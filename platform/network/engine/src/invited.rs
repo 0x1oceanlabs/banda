@@ -627,6 +627,14 @@ impl NetworkModule {
         if role.is_some() {
             call.allowed(Right::Administer).await?;
         }
+        // Not given out until what a viewer reads has been read whole
+        // (#3418, Roma 2026-12-14); one who is a viewer already stays one.
+        if role == Some(Role::Viewer) {
+            return Err(Refusal::invalid(
+                "The viewer role is not given out yet: an invitation brings a member or an \
+                 admin.",
+            ));
+        }
         let person = person(&call)?;
         if self.paired.relay().is_none() && self.doors().await.is_empty() {
             return Err(Refusal::conflict(

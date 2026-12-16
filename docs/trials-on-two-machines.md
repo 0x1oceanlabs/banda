@@ -95,7 +95,7 @@ banda call network.invitation "{\"id\":\"$id\"}" | jq -r '.ok.links[0]'
 
 That link brings a device of the machine's owner. One that brings a new
 Person as a member of the machine (ADR 0179, decision 15) is
-`banda call network.invite '{"role":"member","name":"Lena"}'` (or `admin`, `viewer`; the name is needed with a role),
+`banda call network.invite '{"role":"member","name":"Lena"}'` (or `admin`; the name is needed with a role),
 whose link is read by its id the same way.
 
 The link is at the relay, first, because `machine.toml` names one. It

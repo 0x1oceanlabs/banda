@@ -4,7 +4,7 @@ How a team puts Banda on a server of its own: a Linux machine with no
 screen whose Agents work day and night, and that the team's members
 reach from their own devices. It is a machine with members, each with a
 role ([ADR 0179](adr/0179-a-machine-has-members-and-a-role-says-what-each-may-do.md)):
-up to ten people, admins, members and viewers.
+up to ten people, admins and members.
 
 From a clean machine to a first member, in seven steps. Run every
 command but the two `sudo` ones as the team's user.

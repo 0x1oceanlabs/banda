@@ -1719,7 +1719,8 @@ banda_kernel::methods! {
         /// joins as them: give it only to a device of yours. With a role,
         /// which only an admin offers, it brings a Person new to this
         /// machine, a member with that role (ADR 0179, decision 15), whose
-        /// name the others see them by is needed with it. It answers what
+        /// name the others see them by is needed with it; `viewer` is
+        /// refused, as that role is not given out yet. It answers what
         /// the invitation is told by, never its secret, as the receipt
         /// keeps its answer: `network.invitation` reads that.
         command invite(Inviting) -> Invitation, Read;

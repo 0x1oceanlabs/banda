@@ -151,11 +151,13 @@ test("an invitation is made with the role picked and the name given, and Cancel 
   const engine = machine([you({ ...OWNER, name: "Roma" })], true)
   const root = await shown(engine)
   await act(async () => button(root, "Invite…")!.click())
-  const viewer = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(
-    (one) => one.textContent === "Viewer"
-  )!
-  await act(async () => viewer.click())
-  expect(document.body.textContent).not.toContain("Members run programs")
+  // The viewer role is not given out yet (#3418).
+  const tabs = [...document.querySelectorAll<HTMLElement>("[role=tab]")]
+  expect(tabs.map((one) => one.textContent)).toEqual(["Admin", "Member"])
+  expect(document.body.textContent).toContain("A member works in every")
+  await act(async () => tabs[0]!.click())
+  expect(document.body.textContent).toContain("An admin does all a member does")
+  expect(document.body.textContent).not.toContain("A member works in every")
   // No link without a name.
   expect(button(document, "Make a link")!.disabled).toBe(true)
   const field = document.querySelector<HTMLInputElement>(
@@ -172,10 +174,10 @@ test("an invitation is made with the role picked and the name given, and Cancel 
   await act(async () => button(document, "Make a link")!.click())
   await act(async () => {})
   expect(engine.command).toHaveBeenCalledWith("network.invite", {
-    role: "viewer",
+    role: "admin",
     name: "Lena",
   })
-  expect(document.body.textContent).toContain("Invite Lena as viewer")
+  expect(document.body.textContent).toContain("Invite Lena as admin")
   expect(document.body.textContent).toContain("https://relay.test/#h.s")
   await act(async () => button(document, "Cancel the invitation")!.click())
   expect(engine.command).toHaveBeenCalledWith("network.uninvite", {

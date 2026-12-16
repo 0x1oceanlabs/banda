@@ -1664,7 +1664,7 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
         "call",
         "network.invite",
         "--params",
-        r#"{"role":"viewer","name":"Cy"}"#,
+        r#"{"role":"member","name":"Cy"}"#,
     ]);
     let id = json!({ "id": owners["ok"]["id"] });
     let refused = commanded(&mut session, "network.uninvite", None, id.clone()).await;
@@ -1713,6 +1713,83 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     common::wait_for(Duration::from_secs(10), gone).expect("her devices removed");
     let (_, goodbye) = come_in_from(engine.door(), &second, &laptop, Some(BROWSER)).await;
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+}
+
+/// The viewer role is not given out yet (#3418): a viewer is only made of
+/// a member, whom an admin lowers, which lets them reach nothing they did
+/// not before. Nobody who is no member here becomes one by any road, as
+/// `banda` or as an Agent.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
+    let engine = start_with_an_agent();
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap();
+    // The owner's own Agent, an admin's, in a Project they trust.
+    assert_eq!(made["ok"]["trusted"], json!(true), "{made}");
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    engine.banda(&["call", "agents.send", "--project", work, "--params", &hello]);
+    let shells = engine.dir.path().join("shells.json");
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
+    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    let as_agent = |args: &[&str]| {
+        let mut agent = banda(&engine.dir, args);
+        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+            agent.env(name, shells["session"][name].as_str().unwrap());
+        }
+        let said = agent.output().unwrap();
+        assert!(!said.status.success(), "{said:?}");
+        refusal(&said.stderr)
+    };
+    let viewer = |person: &Value| json!({ "person": person, "role": "viewer" }).to_string();
+    let offer = r#"{"role":"viewer","name":"Cy"}"#;
+    let nobody = json!(banda_kernel::PersonId::new());
+
+    // An admin invites no viewer, and gives a Person who is none here no
+    // role; an Agent does neither, and lowers no member.
+    let refused = engine.refused(&["call", "network.invite", "--params", offer]);
+    assert_eq!(
+        refused["error"]["message"],
+        "The viewer role is not given out yet: an invitation brings a member or an admin.",
+        "{refused}"
+    );
+    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
+    let refused = engine.refused(&["call", "members.role", "--params", &viewer(&nobody)]);
+    assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+    for (method, params) in [
+        ("network.invite", offer.to_owned()),
+        ("members.role", viewer(&nobody)),
+        ("members.role", viewer(&ann)),
+    ] {
+        let refused = as_agent(&["call", method, "--params", &params]);
+        assert_eq!(refused["error"]["code"], "forbidden", "{method}: {refused}");
+    }
+    let roles = || {
+        let members = engine.banda(&["call", "members.list"])["ok"].clone();
+        let members = members.as_array().unwrap().iter();
+        members.map(|one| one["role"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(roles(), ["admin", "member"]);
+
+    // An admin lowers Ann: she reads, and changes nothing.
+    let lowered = engine.banda(&["call", "members.role", "--params", &viewer(&ann)]);
+    assert_eq!(lowered["ok"]["role"], "viewer", "{lowered}");
+    let read = commanded(&mut session, "members.list", None, json!({})).await;
+    assert!(read["ok"].is_array(), "{read}");
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let refused = commanded(&mut session, "agents.send", Some(work), hello).await;
+    assert_eq!(
+        refused["error"]["message"], "A viewer of this machine reads, and changes nothing.",
+        "{refused}"
+    );
+
+    // Taken out, she is no member to lower.
+    let out = json!({ "person": ann }).to_string();
+    engine.banda(&["call", "members.remove", "--params", &out]);
+    let refused = engine.refused(&["call", "members.role", "--params", &viewer(&ann)]);
+    assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+    assert_eq!(roles(), ["admin"]);
 }
 
 /// A gateway account's key is the machine admin's to read, and its own
