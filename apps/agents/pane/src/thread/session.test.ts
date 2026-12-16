@@ -22,7 +22,7 @@ vi.mock("@banda/ui/components/sonner", () => ({
   },
 }))
 
-const { named, rewindTo, seeWhenPresent, threadArgs } =
+const { named, rewindTo, seeWhenPresent, threadArgs, wentBack } =
   await import("./session")
 const { mark, sendingTo } = await import("../list/sent")
 
@@ -279,6 +279,19 @@ test("a Copy's files gone back with a Task that did not is said, and not where t
   said.warnings = []
   await expect(rewindTo(failing(refused), PROJECT, TURN)).rejects.toBe(refused)
   expect(said.warnings).toEqual([])
+})
+
+test("a rewind whose answer was lost went through once its turn left its own Task, and not while that is not read", () => {
+  const unsure = { thread: THREAD, turn: TURN }
+  const other = "0196f000-0000-7000-8000-000000000002" as ThreadId
+  const turns = (...ids: string[]) => ({
+    turns: ids.map((id) => ({ id })) as never,
+  })
+  expect(wentBack(unsure, THREAD, turns("a", TURN))).toBe(false)
+  expect(wentBack(unsure, THREAD, undefined)).toBe(false)
+  expect(wentBack(unsure, other, turns("b"))).toBe(false)
+  expect(wentBack(unsure, THREAD, turns("a"))).toBe(true)
+  expect(wentBack(unsure, THREAD, turns())).toBe(true)
 })
 
 test("a Task opened by its ID alone names no Harness or title until it reads its own", () => {

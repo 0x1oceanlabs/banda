@@ -61,6 +61,7 @@ import {
   proposedPlan,
   sent,
   working,
+  type ThreadState,
 } from "./state"
 
 /**
@@ -275,6 +276,35 @@ export async function rewindTo(
   }
 }
 
+/** A rewind to before `turn`'s message whose answer was lost: whether
+ * `thread` went back shows in what the Pane reads of it. */
+type Unsure = { thread: ThreadId | null; turn: TurnId; back: () => void }
+
+/** Whether `unsure` went through, as the Pane shows `state` of `thread`:
+ * its turn left. Not known while the Thread is not read. */
+export const wentBack = (
+  unsure: Omit<Unsure, "back">,
+  thread: ThreadId | null,
+  state: Pick<ThreadState, "turns"> | undefined
+): boolean =>
+  unsure.thread === thread &&
+  state !== undefined &&
+  !state.turns.some((turn) => turn.id === unsure.turn)
+
+/** Holds the latest rewind whose answer was lost, as it is set, and calls
+ * its `back` once, when it went through (`wentBack`). */
+function useUnsure(thread: ThreadId | null, state: ThreadState | undefined) {
+  const [unsure, setUnsure] = useState<Unsure>()
+  const done = useRef<Unsure>(undefined)
+  useEffect(() => {
+    if (!unsure || done.current === unsure) return
+    if (!wentBack(unsure, thread, state)) return
+    done.current = unsure
+    unsure.back()
+  }, [unsure, thread, state])
+  return setUnsure
+}
+
 /** The Thread a Pane with `args` shows, and what its Person may do there. */
 export function useThreadSession({
   engine,
@@ -327,6 +357,7 @@ export function useThreadSession({
   const state = live.state === "ready" ? live.view : undefined
   const sending = useAct()
   const acting = useAct()
+  const setUnsure = useUnsure(thread, state)
   const reader = useImageReader(engine, project)
   const harnesses = useHarnesses(engine)
   // A new Thread starts on a Harness that is on: the one the Person put
@@ -815,23 +846,34 @@ export function useThreadSession({
     moveTo,
     /** Forks the Thread at the end of `turn` and opens the fork. */
     fork,
-    /** Takes the Thread back to before `turn`'s message; resolves
-     * whether it went. With `files`, for a Thread in a Copy, the Copy's
-     * files go back first to how they were as the turn began (ADR 0153):
-     * git's to do, before the rewind's fact lets its checkpoints go. */
-    rewind: async (turn: TurnView, files = false) =>
-      (await acting.act(
+    /** Takes the Thread back to before `turn`'s message, and calls `back`
+     * once it went: as the engine answers, or, where its answer was lost,
+     * as the turn leaves (#3868). With `files`, for a Thread in a Copy,
+     * the Copy's files go back first to how they were as the turn began
+     * (ADR 0153): git's to do, before the rewind's fact lets its
+     * checkpoints go. */
+    rewind: async (turn: TurnView, back: () => void, files = false) => {
+      setUnsure(undefined)
+      const went = await acting.act(
         named("Edit", async () => {
           const copy = files && thread !== null && worksIn !== undefined
-          await rewindTo(
-            engine,
-            project,
-            turn.id,
-            copy ? { thread, worksIn } : undefined
-          )
+          try {
+            await rewindTo(
+              engine,
+              project,
+              turn.id,
+              copy ? { thread, worksIn } : undefined
+            )
+          } catch (error) {
+            if (notDone(error)?.outcome === "may_have_run")
+              setUnsure({ thread, turn: turn.id, back })
+            throw error
+          }
           return true
         })
-      )) !== undefined,
+      )
+      if (went) back()
+    },
     /** How many of its Copy's files would go back with a rewind to before
      * `turn`'s message, none where Banda kept no checkpoint of them; left
      * out for a Thread that works in its Project's folder. */
