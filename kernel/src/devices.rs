@@ -91,7 +91,7 @@ use ts_rs::TS;
 
 use bounds::Unproved;
 pub use bounds::{Knock, Pipes, pipes};
-use standing::{Changes, revoked, stands};
+use standing::{Changes, stands};
 
 /// The protocols this engine speaks at its door. A client says the range
 /// it speaks, and the door picks the newest both do.
@@ -620,7 +620,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
             "The first frame at the door must be hello, signed by a device this machine paired.",
         )),
     };
-    let (caller, device, welcome, until) = match admitted {
+    let (caller, device, welcome, paired) = match admitted {
         Ok(admitted) => admitted,
         Err(reason) => {
             let farewell = door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref());
@@ -631,7 +631,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
     unproved.welcomed();
     let kernel = door.kernel.clone();
     let ended = async {
-        let reason = changes.lost(&door, device, until).await;
+        let reason = changes.lost(&door, device, &paired).await;
         door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref())
     };
     api::session(kernel, &door.engine, caller, welcome, sink, stream, ended).await
@@ -833,7 +833,7 @@ impl Door {
 }
 
 /// Who a `hello` is, the device its session is, what its `welcome` says
-/// of the door, and until when a guest's session lasts; or why it gets
+/// of the door, and the device's record as it came in; or why it gets
 /// none. Only a `hello` that proves a device this machine knows learns
 /// more than `forbidden`.
 fn admit(
@@ -841,7 +841,7 @@ fn admit(
     door_nonce: &str,
     origin: Option<&str>,
     hello: DeviceFrame,
-) -> Result<(Caller, DeviceId, api::Welcomed, Option<i64>), Refusal> {
+) -> Result<(Caller, DeviceId, api::Welcomed, Device), Refusal> {
     let forbidden =
         || Refusal::forbidden("This machine has not paired this device, or its key does not fit.");
     let DeviceFrame::Hello {
@@ -900,12 +900,7 @@ fn admit(
         Some(guest) => caller.as_guest(guest.project, guest.of),
         None => caller,
     };
-    Ok((
-        caller,
-        device,
-        welcome,
-        paired.guest.map(|guest| guest.until),
-    ))
+    Ok((caller, device, welcome, paired))
 }
 
 /// The newest protocol both this Banda and the other end speak, the other
@@ -934,6 +929,25 @@ pub fn pick(theirs: Protocols, version: Option<&str>) -> Result<u32, Refusal> {
             PROTOCOLS.min, PROTOCOLS.max, theirs.min, theirs.max
         ),
     ))
+}
+
+/// Why a device this machine removed gets no session, and loses the ones
+/// it has.
+fn revoked() -> Refusal {
+    Refusal::new(
+        Code::Revoked,
+        "This device was removed from this machine. Pair it again.",
+    )
+}
+
+/// Why a guest this machine expects no more gets no session, and loses
+/// the one it has: its time ran out, its move ended, the Person removed
+/// it, or they are no member now.
+fn unexpected() -> Refusal {
+    Refusal::new(
+        Code::Revoked,
+        "This machine expects no Task from that one now. Ask for the move again.",
+    )
 }
 
 #[cfg(test)]

@@ -161,7 +161,8 @@ impl Devices for Paired {
 /// `seen.device` answers the device its caller's session came by, and
 /// `seen.govern`, which needs `Administer`, too, as `seen.raise` does,
 /// which needs `Read` and asks `Administer` as it runs: a guest reaches
-/// them and `seen.leave`.
+/// them and `seen.leave`. `seen.late` answers as `device` does, a second
+/// later.
 struct Seen;
 
 #[async_trait::async_trait]
@@ -180,14 +181,14 @@ impl Module for Seen {
 
     fn right(&self, method: &str) -> Option<Right> {
         match method {
-            "device" | "leave" | "raise" => Some(Right::Read),
+            "device" | "leave" | "raise" | "late" => Some(Right::Read),
             "govern" => Some(Right::Administer),
             _ => None,
         }
     }
 
     fn kind(&self, method: &str) -> Option<Kind> {
-        matches!(method, "device" | "leave" | "govern" | "raise").then_some(Kind::Call)
+        matches!(method, "device" | "leave" | "govern" | "raise" | "late").then_some(Kind::Call)
     }
 
     fn guests_reach(&self, method: &str) -> bool {
@@ -197,6 +198,9 @@ impl Module for Seen {
     async fn call(&self, call: Call, method: &str, _params: Value) -> Result<Value, Refusal> {
         if method == "raise" {
             call.allowed(Right::Administer).await?;
+        }
+        if method == "late" {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
         Ok(json!({ "device": call.device(), "participant": call.participant() }))
     }
@@ -1359,6 +1363,10 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     let follow = json!({ "type": "subscribe", "project": work, "after": 0 });
     let followed = asked(&mut socket, 5, follow).await;
     assert_eq!(followed["ok"]["subscription"], 5, "{followed}");
+    // A call that still runs answers nothing after the goodbye.
+    let mut late = call("seen.late");
+    late["id"] = json!(6);
+    say(&mut socket, late).await;
     take_out(&world, ann).await;
     let goodbye = loop {
         let heard = next(&mut socket).await;
@@ -1370,6 +1378,12 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let host = world.paired.host_key();
     assert!(the_machine_s(host, &challenge, BROWSER, &came, &goodbye));
+    let after = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next()).await;
+    let after = after.expect("the connection ends with it");
+    assert!(
+        !matches!(after, Some(Ok(Message::Text(_)))),
+        "nothing after the goodbye: {after:?}"
+    );
     let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
     let goodbye = next(&mut again).await;
@@ -1419,18 +1433,34 @@ async fn a_machine_a_member_expected_is_expected_no_more_once_they_are_taken_out
     let (mut bos, welcome) = come(&his, of_bo).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
 
+    // Two expect one machine, the later one's record kept: each session
+    // is its own Person's.
+    let shared = key();
+    let of_both = world.paired.expect(&shared, ann, work, until);
+    let (mut ann_shared, welcome) = come(&shared, of_both).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    (world.paired.known.lock().unwrap())
+        .get_mut(&of_both)
+        .unwrap()
+        .person = bo;
+    let (mut bo_shared, welcome) = come(&shared, of_both).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
     // Its session ends with her, before its time is out, and it comes in
     // no more; another member's stays.
     take_out(&world, ann).await;
-    for goodbye in [next(&mut anns).await, come(&hers, of_ann).await.1] {
+    let hers = come(&hers, of_ann).await.1;
+    for goodbye in [next(&mut anns).await, hers, next(&mut ann_shared).await] {
         assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
         assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
         let words = goodbye["reason"]["message"].as_str().unwrap();
         assert!(words.contains("expects no Task"), "{words}");
     }
     let leave = json!({ "type": "call", "method": "seen.leave" });
-    let left = asked(&mut bos, 1, leave).await;
-    assert_eq!(left["ok"]["participant"]["id"], json!(bo), "{left}");
+    for his in [&mut bos, &mut bo_shared] {
+        let left = asked(his, 1, leave.clone()).await;
+        assert_eq!(left["ok"]["participant"]["id"], json!(bo), "{left}");
+    }
 }
 
 #[tokio::test]

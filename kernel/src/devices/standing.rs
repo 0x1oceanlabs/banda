@@ -1,9 +1,9 @@
 //! Who has a session at the door: a device's record and the machine's
 //! members say it, at its `hello` and for as long as its session lasts.
 
-use super::{Device, DeviceId, Door, now_ms};
+use super::{Device, Door, left, revoked, unexpected};
 use crate::access::Role;
-use crate::{Code, PersonId, Refusal};
+use crate::{DeviceId, PersonId, Refusal, now_ms};
 use std::collections::BTreeMap;
 use tokio::sync::watch;
 
@@ -40,17 +40,12 @@ impl Changes {
         }
     }
 
-    /// Waits until `device` stands here no more ([`stands`]), and says
-    /// why. A guest's time, which is `until`, runs out by itself.
-    pub(super) async fn lost(
-        mut self,
-        door: &Door,
-        device: DeviceId,
-        until: Option<i64>,
-    ) -> Refusal {
+    /// Waits until `device`, which came in as `came` says, stands here no
+    /// more ([`stands`]), and says why. A guest's time runs out by itself.
+    pub(super) async fn lost(mut self, door: &Door, device: DeviceId, came: &Device) -> Refusal {
         let over = async {
-            match until {
-                Some(until) => tokio::time::sleep(super::left(until)).await,
+            match came.guest {
+                Some(guest) => tokio::time::sleep(left(guest.until)).await,
                 None => std::future::pending().await,
             }
         };
@@ -63,8 +58,16 @@ impl Changes {
                     else => std::future::pending().await,
                 }
                 let stands = match door.devices.device(device) {
-                    Some(paired) => stands(door, &paired),
-                    None if until.is_some() => Err(unexpected()),
+                    // The session acts as whom it came in as, though another
+                    // member expects the same machine since.
+                    Some(now) => stands(
+                        door,
+                        &Device {
+                            person: came.person,
+                            ..now
+                        },
+                    ),
+                    None if came.guest.is_some() => Err(unexpected()),
                     None => Err(revoked()),
                 };
                 if let Err(reason) = stands {
@@ -77,23 +80,4 @@ impl Changes {
             () = over => unexpected(),
         }
     }
-}
-
-/// Why a device this machine removed gets no session, and loses the ones
-/// it has.
-pub(super) fn revoked() -> Refusal {
-    Refusal::new(
-        Code::Revoked,
-        "This device was removed from this machine. Pair it again.",
-    )
-}
-
-/// Why a guest this machine expects no more gets no session, and loses
-/// the one it has: its time ran out, its move ended, the Person removed
-/// it, or they are no member now.
-fn unexpected() -> Refusal {
-    Refusal::new(
-        Code::Revoked,
-        "This machine expects no Task from that one now. Ask for the move again.",
-    )
 }

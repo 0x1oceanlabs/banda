@@ -469,7 +469,10 @@ impl Members {
     /// The role of `person` on this machine, or none, by the Person
     /// their name names ([`Members::named`]).
     fn role_of(&self, person: PersonId) -> Option<Role> {
-        self.read().get(&self.named(person)).copied()
+        // Named before the read: one inside another waits for a change
+        // that waits for it.
+        let person = self.named(person);
+        self.read().get(&person).copied()
     }
 
     /// The Person `person` names on this machine: a member's own ID is

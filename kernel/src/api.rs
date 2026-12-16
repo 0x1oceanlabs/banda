@@ -699,7 +699,9 @@ pub(crate) async fn session(
             writing.store(true, Relaxed);
             let sent = sink.send(text(&frame)).await;
             writing.store(false, Relaxed);
-            if sent.is_err() {
+            // Nothing follows a `goodbye`: not the answer of a call that
+            // still runs.
+            if sent.is_err() || matches!(frame, EngineFrame::Goodbye { .. }) {
                 break;
             }
             if let Some(written) = written {
@@ -719,7 +721,12 @@ pub(crate) async fn session(
             // A farewell first, and what came before the silence is heard.
             biased;
             farewell = &mut ended => {
-                let _ = out.send(EngineFrame::from(farewell).into()).await;
+                // What it hears ends first, also for one that reads no more.
+                end_all(&mut subscriptions);
+                let goodbye = out.send(EngineFrame::from(farewell).into());
+                if tokio::time::timeout(SILENT, goodbye).await.is_err() {
+                    writer.abort();
+                }
                 break;
             }
             message = stream.next() => message,
@@ -860,11 +867,16 @@ pub(crate) async fn session(
             }
         }
     }
-    for task in subscriptions.into_values() {
-        task.abort();
-    }
+    end_all(&mut subscriptions);
     drop(out);
     let _ = writer.await;
+}
+
+/// Ends what `subscriptions` hold.
+fn end_all(subscriptions: &mut HashMap<u64, JoinHandle<()>>) {
+    for (_, task) in subscriptions.drain() {
+        task.abort();
+    }
 }
 
 /// `busy` when `subscriptions` hold [`HEARINGS`] running, `id` not one.
