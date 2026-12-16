@@ -98,31 +98,27 @@ export function withPanes(
     }
     const key = item.kind === "card" ? rowKey(item.entry.row) : undefined
     const panes = key === undefined ? undefined : owned.get(key)
-    if (
-      folded &&
-      item.kind === "card" &&
-      key !== undefined &&
-      key === focus &&
-      !drawn.has(key)
-    ) {
-      drawn.add(key)
-      const shut = folded.has(blockKey(key))
-      placed.push({ ...item, open: panes ? { folded: shut } : {} })
-      if (panes && !shut) placed.push(...rowsUnder(item, panes, "block"))
-      continue
-    }
+    const open = folded !== undefined && key === focus
     // Once: a Task drawn twice keeps its Panes at its first card.
-    if (key === undefined || !panes || drawn.has(key)) {
+    if (
+      item.kind !== "card" ||
+      key === undefined ||
+      drawn.has(key) ||
+      !(panes || open)
+    ) {
       placed.push(item)
       continue
     }
     drawn.add(key)
-    if (item.kind !== "card" || key !== focus) {
-      placed.push({ ...item, panes } as Item)
-      continue
+    if (open) {
+      const shut = folded.has(blockKey(key))
+      placed.push({ ...item, open: panes ? { folded: shut } : {} })
+      if (panes && !shut) placed.push(...rowsUnder(item, panes, "block"))
+    } else if (key !== focus) placed.push({ ...item, panes })
+    else {
+      placed.push(item)
+      under = rowsUnder(item, panes ?? [], true)
     }
-    placed.push(item)
-    under = rowsUnder(item, panes, true)
   }
   placed.push(...under)
   return {

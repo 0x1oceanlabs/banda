@@ -357,8 +357,9 @@ function Piece({
   }
 }
 
-/** The card's title, at 500 in Your turn and in the open Task's block,
- * grey at work and dimmer put away, but in that block; while a model writes one, it shimmers (ADR 0077, decision 3). */
+/** The card's title, at 500 in Your turn, grey at work and dimmer put
+ * away; in the open Task's block at 500 and never grey. While a model
+ * writes one, it shimmers (ADR 0077, decision 3). */
 function Title({
   row,
   card,
