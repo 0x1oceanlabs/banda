@@ -5228,7 +5228,9 @@ mod tests {
         // week at most; one that moves is woken anew where it lands.
         // And what waits in the outbox for another Project's Task: the
         // Project's outbox carries it, wherever its Task went.
-        const APART: [&str; 12] = [
+        // And the ask of its move (#3700): it ends as the Task leaves.
+        const APART: [&str; 13] = [
+            "agents_moves",
             "agents_queued",
             "agents_woken",
             "agents_drains",
