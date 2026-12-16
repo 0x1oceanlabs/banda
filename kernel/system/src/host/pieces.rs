@@ -17,8 +17,9 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Keeps `piece` at byte `at` of the file `path`, which its first piece
 /// makes, with its folder: the next one, or one kept already, as a piece
-/// sent again. `false` for any other, which changes nothing. A piece is kept whole or not at all, so one the disk refused
-/// may come again; and through no link ([`plain`]).
+/// sent again. `false` for any other, which changes nothing. A piece is
+/// kept whole or not at all, so one the disk refused may come again; and
+/// through no link ([`plain`]).
 pub fn keep(path: &Path, at: u64, piece: &[u8]) -> io::Result<bool> {
     plain(path)?;
     if at == 0
