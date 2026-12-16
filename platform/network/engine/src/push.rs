@@ -129,7 +129,6 @@ impl Pushes {
     }
 
     /// Whether `device` takes pushes from this machine.
-    #[cfg(test)]
     pub(crate) fn has(&self, device: DeviceId) -> bool {
         self.kept.lock().unwrap().contains_key(&device)
     }

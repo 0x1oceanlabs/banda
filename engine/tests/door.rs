@@ -2311,14 +2311,20 @@ async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
             .filter(|line| line.contains("a call was not pushed") && line.contains(device))
             .count()
     };
-    // Her Tasks are read once before it, as what calls already is no news.
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    let hello = json!({ "harness": "fake", "text": "hello" });
-    let sent = commanded(&mut ann, "agents.send", Some(&work), hello).await;
-    assert!(sent["error"].is_null(), "{sent}");
-    let pushed = common::wait_for(Duration::from_secs(30), || {
-        (tried(&her_phone) > 0).then_some(())
-    });
+    // Her Tasks are read once before one is news, so on a slow machine it
+    // may be a later one.
+    let mut pushed = None;
+    for _ in 0..4 {
+        let hello = json!({ "harness": "fake", "text": "hello" });
+        let sent = commanded(&mut ann, "agents.send", Some(&work), hello).await;
+        assert!(sent["error"].is_null(), "{sent}");
+        pushed = common::wait_for(Duration::from_secs(10), || {
+            (tried(&her_phone) > 0).then_some(())
+        });
+        if pushed.is_some() {
+            break;
+        }
+    }
     pushed.unwrap_or_else(|| panic!("her phone was not pushed to: {:?}", log()));
     assert_eq!(tried(&my_phone), 0, "{:?}", log());
 

@@ -51,6 +51,7 @@ it: the module reads it as `[notify]` says (`pane/src/system.ts`).
 
 - [ADR 0048](../../docs/adr/0048-the-toasts-are-sonner-s-and-a-bell-shows-the-last-ones-again.md): The toasts are Sonner's, and a bell shows the last ones again
 - [ADR 0056](../../docs/adr/0056-the-notifications-module-tells-the-person.md): The notifications module tells the Person
+- [ADR 0196](../../docs/adr/0196-who-is-told-of-a-call-and-on-which-device-is-decided-on-the-machine.md): Who is told of a call, and on which device, is decided on the machine; it amends 0056, decision 1
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

@@ -7,8 +7,10 @@ use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::Value;
-use std::collections::HashMap;
-use tokio::task::{JoinHandle, JoinSet};
+use std::collections::{BTreeSet, HashMap};
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
 /// Reads who calls a Person: their Tasks on this machine, as they are
 /// listed for them.
@@ -50,26 +52,53 @@ pub struct Called {
 /// as long as the engine runs. `calls` is read for a Person only while
 /// some device of theirs takes pushes.
 pub fn start(paired: Paired, calls: impl Calls) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut changes = paired.changes();
-        // Each one's reading ends as it is dropped.
-        let mut followed: HashMap<PersonId, JoinSet<()>> = HashMap::new();
-        loop {
-            let pushed = paired.pushed();
-            followed.retain(|person, _| pushed.contains_key(person));
-            for person in pushed.into_keys() {
-                followed.entry(person).or_insert_with(|| {
-                    let (calls, teller) = (calls.clone(), Teller::new(paired.clone(), person));
-                    let mut reading = JoinSet::new();
-                    reading.spawn(async move { calls.follow(person, teller).await });
-                    reading
-                });
+    let (changes, takers) = (paired.changes(), paired.clone());
+    tokio::spawn(read_each(
+        changes,
+        move || takers.pushed().into_keys().collect(),
+        move |person| {
+            let (calls, teller) = (calls.clone(), Teller::new(paired.clone(), person));
+            async move { calls.follow(person, teller).await }
+        },
+    ))
+}
+
+/// How long a reading that broke waits before it begins again.
+const AGAIN: Duration = Duration::from_secs(5);
+
+/// Runs `read` for each Person `takers` says, looking again at each of
+/// `changes`: one of theirs at a time, ended as they take no more, and
+/// begun again where it broke, so nobody goes untold without a word.
+async fn read_each<R: Future<Output = ()> + Send + 'static>(
+    mut changes: watch::Receiver<u64>,
+    takers: impl Fn() -> BTreeSet<PersonId>,
+    read: impl Fn(PersonId) -> R,
+) {
+    // Each ends as this does.
+    let mut reading = JoinSet::new();
+    let mut read_now: HashMap<PersonId, AbortHandle> = HashMap::new();
+    loop {
+        let takers = takers();
+        read_now.retain(|person, theirs| {
+            let stays = takers.contains(person);
+            if !stays {
+                theirs.abort();
             }
-            if changes.changed().await.is_err() {
-                return;
+            stays && !theirs.is_finished()
+        });
+        for person in takers {
+            (read_now.entry(person)).or_insert_with(|| reading.spawn(read(person)));
+        }
+        tokio::select! {
+            changed = changes.changed() => if changed.is_err() { return },
+            Some(ended) = reading.join_next() => {
+                if let Err(error) = ended && error.is_panic() {
+                    tracing::warn!(%error, "a Person's Tasks are not read: again in a moment");
+                    tokio::time::sleep(AGAIN).await;
+                }
             }
         }
-    })
+    }
 }
 
 /// Tells one Person's devices what is news in how their Tasks stand.
@@ -154,6 +183,10 @@ fn said(task: &str, call: &Called, machine: Option<&str>) -> Pushed {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::oneshot::error::TryRecvError;
+    use tokio::sync::{mpsc, oneshot};
 
     /// A Task that stands at `stands`, and calls for `what` with `words`.
     fn task(task: &str, stands: u8, call: Option<(&'static str, Option<&str>)>) -> Standing<u8> {
@@ -228,5 +261,41 @@ mod tests {
             told(now()),
             ["works: Done", "asks: Asks: Yes?", "new: Failed"]
         );
+    }
+
+    /// One whose reading broke is read again, and one who takes no more
+    /// pushes is read no more.
+    #[tokio::test(start_paused = true)]
+    async fn a_person_is_read_while_they_take_pushes_and_again_after_it_broke() {
+        let person = PersonId::new();
+        let (changed, changes) = watch::channel(0);
+        let takers = Arc::new(Mutex::new(BTreeSet::from([person])));
+        let (began, mut begins) = mpsc::channel(8);
+        let (said, first) = (takers.clone(), AtomicBool::new(true));
+        tokio::spawn(read_each(
+            changes,
+            move || said.lock().unwrap().clone(),
+            move |_| {
+                let (began, breaks) = (began.clone(), first.swap(false, Ordering::SeqCst));
+                async move {
+                    // Dropped as the reading ends.
+                    let (reads, held) = oneshot::channel::<()>();
+                    began.send(held).await.unwrap();
+                    assert!(!breaks, "the first reading breaks");
+                    std::future::pending::<()>().await;
+                    drop(reads);
+                }
+            },
+        ));
+        assert!(begins.recv().await.unwrap().await.is_err());
+        let mut again = begins.recv().await.expect("read again");
+        // Nothing about them changed: their reading goes on.
+        changed.send_modify(|count| *count += 1);
+        tokio::time::sleep(AGAIN).await;
+        assert!(matches!(again.try_recv(), Err(TryRecvError::Empty)));
+        // They take no more.
+        takers.lock().unwrap().clear();
+        changed.send_modify(|count| *count += 1);
+        assert!(again.await.is_err());
     }
 }
