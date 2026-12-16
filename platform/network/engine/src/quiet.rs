@@ -213,10 +213,7 @@ impl crate::NetworkModule {
         &self,
         call: &banda_kernel::Call,
     ) -> Result<watch::Receiver<Quieted>, Refusal> {
-        Ok(match self.whose_quiet(call, Right::Read).await? {
-            Whose::Owner(_) => self.paired.quieted(),
-            Whose::Member(person) => self.paired.their_quieted(person),
-        })
+        Ok(self.paired.quieted_of(call.own(Right::Read).await?))
     }
 }
 
@@ -315,6 +312,15 @@ impl Paired {
             .subscribe()
     }
 
+    /// `person`'s Quiet, now and as it changes: the owner's, or another
+    /// member's.
+    fn quieted_of(&self, person: PersonId) -> watch::Receiver<Quieted> {
+        match self.owner_of(person) {
+            Some(_) => self.quieted(),
+            None => self.their_quieted(person),
+        }
+    }
+
     /// The Person's Quiet, now and as it changes (ADR 0181). One whose
     /// `until` has passed is said as it was: a reader asks
     /// [`Quiet::holds`] at the moment it needs to know.
@@ -350,14 +356,7 @@ impl Paired {
     /// Whether `person`'s Quiet holds at `now`, so nothing calls them (ADR
     /// 0181): its `until` read by this machine's clock.
     pub fn quiet_holds(&self, person: PersonId, now: i64) -> bool {
-        let quiet = match self.owner_of(person) {
-            Some(_) => self.0.quiet.told.borrow().quiet,
-            None => {
-                let theirs = self.0.quiet.theirs.lock().unwrap();
-                theirs.get(&person).and_then(|said| said.borrow().quiet)
-            }
-        };
-        quiet.is_some_and(|quiet| quiet.holds(now))
+        (self.quieted_of(person).borrow().quiet).is_some_and(|quiet| quiet.holds(now))
     }
 
     /// Carries the Person's Quiet, as `from` and this machine have it,

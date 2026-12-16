@@ -14,7 +14,7 @@ use crate::model::{ListedThread, ThreadId, UNTITLED};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
 use crate::standing::{stands, woke_at};
-use banda_kernel::ProjectId;
+use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
@@ -275,6 +275,15 @@ pub const KINDS: [&str; 25] = [
     "wait.set",
     "wait.ended",
 ];
+
+/// The facts of [`KINDS`], as a follower of a Project's log asks for them.
+pub fn heard() -> EventFilter {
+    EventFilter {
+        module: Some("agents".to_owned()),
+        subject: None,
+        kinds: Some(KINDS.map(str::to_owned).to_vec()),
+    }
+}
 
 #[cfg(test)]
 mod tests {

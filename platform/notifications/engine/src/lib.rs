@@ -7,7 +7,7 @@
 //! none of it.
 //!
 //! Who calls a Person, how, and what a tap on the call opens are said by
-//! whoever reads their Tasks for them ([`Calls`]), in the agents module's
+//! whoever reads their Tasks for them ([`start`]), in the agents module's
 //! words: this part names no App. The network module keeps the facts of
 //! each Person's devices ([`Paired`]) and sends the pushes.
 //!
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-pub use tell::{Called, Calls, Standing, Teller, start};
+pub use tell::{Called, Standing, Teller, start};
 
 /// The notifications' engine part, over the network's devices.
 pub struct Notifications {
@@ -40,7 +40,7 @@ impl Notifications {
 
     async fn pushes(&self, call: Call, _: Nothing) -> Result<Pushes, Refusal> {
         let person = call.own(Right::Read).await?;
-        Ok(Pushes::now(&self.paired, person, now_ms()))
+        Ok(Pushes::now(&self.paired, person))
     }
 }
 
@@ -69,12 +69,12 @@ pub enum Held {
 }
 
 impl Pushes {
-    /// Where a call of `person`'s goes at `now`: the one place that says
+    /// Where a call of `person`'s goes now: the one place that says
     /// it, for what pushes and for who asks.
-    fn now(paired: &Paired, person: PersonId, now: i64) -> Pushes {
+    fn now(paired: &Paired, person: PersonId) -> Pushes {
         Pushes {
             devices: paired.pushed().remove(&person).unwrap_or_default(),
-            held: held(paired.looking(person), paired.quiet_holds(person, now)),
+            held: held(paired.looking(person), paired.quiet_holds(person, now_ms())),
         }
     }
 }

@@ -5,7 +5,7 @@
 //! the `notifications` module's to say: this one has the facts, and sends.
 
 use crate::invited::person;
-use crate::{NetworkModule, Paired, PairedDevice, PushTo, Pushed, asks, written};
+use crate::{NetworkModule, Paired, PushTo, Pushed, asks, written};
 use banda_kernel::{Call, DeviceId, Nothing, PersonId, Refusal, Stream, watching_as};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,11 +15,9 @@ impl Paired {
     /// the owner's, the network's, and each member's own (ADR 0196,
     /// decision 7).
     pub fn pushed(&self) -> BTreeMap<PersonId, Vec<DeviceId>> {
-        let mut paired = self.listed();
-        paired.extend(self.listed_apart());
         let mut pushed: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for (id, _) in self.0.pushes.all() {
-            if let Some(one) = paired.iter().find(|one| one.id == id) {
+            if let Some(one) = self.paired_now(id) {
                 let person = one.person.unwrap_or(self.0.owner);
                 pushed.entry(person).or_default().push(id);
             }
@@ -59,13 +57,13 @@ impl Paired {
     /// Pushes `pushed` to `device`, where it said a push reaches it; or
     /// says why none went.
     pub async fn push(&self, device: DeviceId, pushed: &Pushed) -> Result<(), Refusal> {
-        let live = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
-        if self.find(live).is_none() {
+        if self.paired_now(device).is_none() {
             return Err(Refusal::not_found("This machine has no such device."));
         }
+        let took = self.0.pushes.has(device);
         let sent = self.0.pushes.push(device, pushed).await;
         // Its push service may say it is gone: it takes no more.
-        if !self.0.pushes.has(device) {
+        if took && !self.0.pushes.has(device) {
             self.0.kept.send_modify(|kept| *kept += 1);
         }
         sent

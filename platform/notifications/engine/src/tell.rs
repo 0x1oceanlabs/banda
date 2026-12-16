@@ -2,7 +2,7 @@
 //! tell them.
 
 use crate::Pushes;
-use banda_kernel::{PersonId, now_ms};
+use banda_kernel::PersonId;
 use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -12,26 +12,12 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
-/// Reads who calls a Person: their Tasks on this machine, as they are
-/// listed for them.
-pub trait Calls: Clone + Send + Sync + 'static {
-    /// Where a Task stands, which this part only compares.
-    type Stands: PartialEq + Send + 'static;
-
-    /// Hands `teller` `person`'s Tasks, whole, now and each time one may
-    /// stand elsewhere, until it is dropped.
-    fn follow(
-        &self,
-        person: PersonId,
-        teller: Teller<Self::Stands>,
-    ) -> impl Future<Output = ()> + Send;
-}
-
 /// A Task as it stands for its reader.
-pub struct Standing<S> {
+pub struct Standing {
     /// Which it is: a later push of the same takes the place of this one.
     pub task: String,
-    pub stands: S,
+    /// How it stands, which this part only compares.
+    pub stands: Value,
     /// What it calls them for; none while it calls them for nothing.
     pub call: Option<Called>,
 }
@@ -49,17 +35,18 @@ pub struct Called {
 }
 
 /// Tells each Person's devices of each Task that begins to call them, for
-/// as long as the engine runs. `calls` is read for a Person only while
-/// some device of theirs takes pushes.
-pub fn start(paired: Paired, calls: impl Calls) -> JoinHandle<()> {
+/// as long as the engine runs. `read` hands a [`Teller`] that Person's
+/// Tasks, for as long as it is let run: only while some device of theirs
+/// takes pushes.
+pub fn start<R: Future<Output = ()> + Send + 'static>(
+    paired: Paired,
+    read: impl Fn(PersonId, Teller) -> R + Send + 'static,
+) -> JoinHandle<()> {
     let (changes, takers) = (paired.changes(), paired.clone());
     tokio::spawn(read_each(
         changes,
         move || takers.pushed().into_keys().collect(),
-        move |person| {
-            let (calls, teller) = (calls.clone(), Teller::new(paired.clone(), person));
-            async move { calls.follow(person, teller).await }
-        },
+        move |person| read(person, Teller::new(paired.clone(), person)),
     ))
 }
 
@@ -102,13 +89,13 @@ async fn read_each<R: Future<Output = ()> + Send + 'static>(
 }
 
 /// Tells one Person's devices what is news in how their Tasks stand.
-pub struct Teller<S> {
+pub struct Teller {
     paired: Paired,
     person: PersonId,
-    news: News<S>,
+    news: News,
 }
 
-impl<S: PartialEq> Teller<S> {
+impl Teller {
     fn new(paired: Paired, person: PersonId) -> Self {
         Teller {
             paired,
@@ -120,12 +107,12 @@ impl<S: PartialEq> Teller<S> {
     /// Takes `tasks`, all the Person's as they stand now on the machine
     /// called `machine`, and pushes what is news to each of their devices
     /// that takes pushes. What is held then is told of no more.
-    pub fn take(&mut self, tasks: Vec<Standing<S>>, machine: Option<&str>) {
+    pub fn take(&mut self, tasks: Vec<Standing>, machine: Option<&str>) {
         let began = self.news.began(tasks, machine);
         if began.is_empty() {
             return;
         }
-        let Pushes { devices, held } = Pushes::now(&self.paired, self.person, now_ms());
+        let Pushes { devices, held } = Pushes::now(&self.paired, self.person);
         if held.is_some() {
             return;
         }
@@ -144,12 +131,12 @@ impl<S: PartialEq> Teller<S> {
 
 /// Where each Task stood before, by its tag; none before the first time,
 /// which tells of nothing: those called already.
-struct News<S>(Option<HashMap<String, S>>);
+struct News(Option<HashMap<String, Value>>);
 
-impl<S: PartialEq> News<S> {
+impl News {
     /// What a push says of each of `tasks` that calls and stands elsewhere
     /// than before, on the machine called `machine`.
-    fn began(&mut self, tasks: Vec<Standing<S>>, machine: Option<&str>) -> Vec<Pushed> {
+    fn began(&mut self, tasks: Vec<Standing>, machine: Option<&str>) -> Vec<Pushed> {
         let began = match &self.0 {
             Some(known) => (tasks.iter())
                 .filter(|task| known.get(&task.task) != Some(&task.stands))
@@ -189,10 +176,10 @@ mod tests {
     use tokio::sync::{mpsc, oneshot};
 
     /// A Task that stands at `stands`, and calls for `what` with `words`.
-    fn task(task: &str, stands: u8, call: Option<(&'static str, Option<&str>)>) -> Standing<u8> {
+    fn task(task: &str, stands: u8, call: Option<(&'static str, Option<&str>)>) -> Standing {
         Standing {
             task: task.to_owned(),
-            stands,
+            stands: json!(stands),
             call: call.map(|(what, words)| Called {
                 title: "Deploy docs".to_owned(),
                 project: "banda".to_owned(),
@@ -237,7 +224,7 @@ mod tests {
     fn a_task_is_told_of_as_it_begins_to_call_and_not_while_it_goes_on() {
         let mut news = News(None);
         let asks = || task("asks", 2, Some(("Asks", Some("Yes?"))));
-        let mut told = |tasks: Vec<Standing<u8>>| -> Vec<String> {
+        let mut told = |tasks: Vec<Standing>| -> Vec<String> {
             (news.began(tasks, None).into_iter())
                 .map(|pushed| format!("{}: {}", pushed.tag, pushed.body))
                 .collect()

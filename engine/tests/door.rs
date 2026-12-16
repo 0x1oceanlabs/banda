@@ -62,13 +62,7 @@ impl Engine {
     }
 
     fn start_on(dir: tempfile::TempDir, path: Option<String>) -> Engine {
-        Self::start_logging(dir, path, "warn")
-    }
-
-    /// The same, its log saying what is at `level` and over.
-    fn start_logging(dir: tempfile::TempDir, path: Option<String>, level: &str) -> Engine {
         let mut serve = banda(&dir, &["serve", "--with-parent"]);
-        serve.env("BANDA_LOG", level);
         if let Some(path) = path {
             serve.env("PATH", path);
         }
@@ -151,7 +145,8 @@ fn banda(dir: &tempfile::TempDir, args: &[&str]) -> Command {
         .env("BANDA_STATE", at("state"))
         .env("BANDA_CACHE", at("cache"))
         .env("BANDA_THUMBNAILS", "")
-        .env("BANDA_LOG", "warn")
+        // With each push that did not go, and to which device.
+        .env("BANDA_LOG", "warn,banda_notifications=info")
         // A title's run would open a session of its own, whose shells a
         // test reads (ADR 0118).
         .env("BANDA_AUTO_TITLE", "off")
@@ -1483,17 +1478,11 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
 /// is handed for `banda` in `shells.json` of its places.
 #[cfg(unix)]
 fn start_with_an_agent() -> Engine {
-    start_with_an_agent_logging("warn")
-}
-
-/// The same, its log saying what is at `level` and over.
-#[cfg(unix)]
-fn start_with_an_agent_logging(level: &str) -> Engine {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config");
     common::fake_harness(&config, &dir.path().join("shells.json"), None);
     let path = fake_tailscale(&dir);
-    Engine::start_logging(dir, Some(path), level)
+    Engine::start_on(dir, Some(path))
 }
 
 /// The secret of the invitation `made` answered and its links, as its
@@ -2254,7 +2243,7 @@ fn pushes_nowhere() -> Value {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
-    let engine = start_with_an_agent_logging("info");
+    let engine = start_with_an_agent();
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let (hers, mine) = (key(), key());

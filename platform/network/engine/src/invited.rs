@@ -342,6 +342,12 @@ impl Paired {
         })
     }
 
+    /// The device `id` as it is paired now, the network's or a member's;
+    /// none once it was removed.
+    pub(super) fn paired_now(&self, id: DeviceId) -> Option<PairedDevice> {
+        self.find(|one| one.id == id && one.removed_at.is_none())
+    }
+
     /// The members' devices paired now, the oldest first: `network.list`
     /// says them beside the network's.
     pub(super) fn listed_apart(&self) -> Vec<PairedDevice> {
@@ -518,7 +524,6 @@ impl Paired {
             self.let_go(*device);
         }
         if gone.is_some() {
-            self.0.kept.send_modify(|kept| *kept += 1);
             self.0.removals.send_modify(|removed| *removed += 1);
         }
         Ok(())
@@ -538,7 +543,6 @@ impl Paired {
             return Ok(false);
         }
         self.let_go(device);
-        self.0.kept.send_modify(|kept| *kept += 1);
         self.0.removals.send_modify(|removed| *removed += 1);
         Ok(true)
     }

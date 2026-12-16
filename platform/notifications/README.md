@@ -18,8 +18,8 @@ Each machine tells of its own Tasks, each Person of what calls them ([ADR
 
 The engine part decides this in one place (`Pushes::now`), which the
 pusher asks before each push and `banda call notifications.pushes` answers
-its caller. It names no App: who calls a Person is handed to it
-(`Calls`, which `engine/src/calling.rs` gives from the agents module's
+its caller. It names no App: how a Person's Tasks stand is handed to it
+(`tell.rs`'s `Teller`, by `engine/src/calling.rs`, from the agents module's
 counts), and the facts of their devices are the network module's. Each
 Person's Tasks, the owner's and a member's alike, are read in the engine's
 own process, as them, by two reads and nothing that acts.
