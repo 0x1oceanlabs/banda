@@ -32,8 +32,8 @@ use crate::talk::By;
 use crate::{Message, Sent, Target, Waiting, waits};
 use crate::{held, queued, store};
 use banda_kernel::{
-    AgentId, Call, Code, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant,
-    ProjectId, Refusal, Tx, Undelivered,
+    AgentId, Call, CommandId, Effect, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -710,7 +710,7 @@ pub(crate) async fn deliver_once_more(
     let author = Participant::Agent(agent);
     let carried = (project.deliver(to, id, method, author, params.clone())).await;
     match (carried, again) {
-        (Err(Undelivered::Refused(refused)), Some(again)) if refused.code == Code::MayHaveRun => {
+        (Err(Undelivered::Refused(refused)), Some(again)) if refused.code.is_unsure() => {
             project.deliver(to, again, method, author, params).await
         }
         (carried, _) => carried,

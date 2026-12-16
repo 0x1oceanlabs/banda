@@ -461,7 +461,8 @@ same PR.
   the call, the hello or the follow, the CLI says
   `{"error": {"code", "message"}}` on stderr, on a line of its own, and
   exits by the refusal's code: 4 `not_found`, 5 `forbidden`, 6
-  `conflict`, 7 `may_have_run`, 1 any other. A wrong command line, or a
+  `conflict`, 7 `may_have_run` or a newer Banda's code this one does not
+  know, 1 any other. A wrong command line, or a
   CLI that cannot do its part, says so on stderr and exits 2; no engine
   that answers, 69. A refusal names the next step (decision 7): the
   kernel's strict read says the fields the method takes and `banda

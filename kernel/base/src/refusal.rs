@@ -49,7 +49,9 @@ pub enum Wants {
     Command,
 }
 
-/// Why a call was not done. A caller decides what to do by this alone.
+/// Why a call was not done. A caller decides what to do by this alone. A
+/// newer Banda may say a code that is not here: whoever reads one takes it
+/// as `may_have_run`, and shows the message (#3588).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -86,13 +88,23 @@ pub enum Code {
     /// or in the code of an App from a folder, and the message says what.
     Internal,
     /// A code of a newer Banda that this build does not know, by its word
-    /// (#3588): refused for what the message says, and no more is known,
-    /// so not whether anything ran. No engine says one of its own; one
-    /// that passes a refusal on says the word as it came.
+    /// (#3588). No engine says one of its own; one that passes a refusal
+    /// on says the word as it came.
     #[serde(untagged)]
     #[ts(skip)]
     #[schemars(skip)]
-    Unknown(String),
+    Unknown(#[serde(deserialize_with = "word")] String),
+}
+
+/// A code as every code is written, in snake case: no line of its own, as
+/// a door signs a goodbye's code and its message a line each.
+fn word<'de, D: serde::Deserializer<'de>>(said: D) -> Result<String, D::Error> {
+    let said = String::deserialize(said)?;
+    let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+    match !said.is_empty() && said.chars().all(fits) {
+        true => Ok(said),
+        false => Err(serde::de::Error::custom("a code is a word in snake case")),
+    }
 }
 
 impl Code {
@@ -100,19 +112,24 @@ impl Code {
     /// answer, as long as it would keep a value (ADR 0082, decision 4). A
     /// passing one is not kept, so a resend may go through. `may_have_run`
     /// is kept: a resend must not run again what may have run; so is
-    /// `expired`, so a resend past its time gets it too. A new code decides
-    /// here.
+    /// `expired`, so a resend past its time gets it too, and a code not
+    /// known here, as it [may have run](Code::is_unsure). A new code
+    /// decides here.
     pub fn is_final(&self) -> bool {
         match self {
             Code::Invalid | Code::NotFound | Code::Forbidden | Code::Conflict => true,
-            Code::MayHaveRun | Code::Expired => true,
+            Code::MayHaveRun | Code::Unknown(_) | Code::Expired => true,
             // The call ran nothing, and an App put right answers the resend.
             Code::AppUnavailable | Code::Protocol | Code::Internal | Code::Busy => false,
             // It ends a session, and answers no command.
             Code::Revoked => false,
-            // Nothing says that a later try is refused too.
-            Code::Unknown(_) => false,
         }
+    }
+
+    /// Whether what was asked may have been done all the same: the code
+    /// says so, or this build does not know what it says.
+    pub fn is_unsure(&self) -> bool {
+        matches!(self, Code::MayHaveRun | Code::Unknown(_))
     }
 }
 
@@ -280,11 +297,13 @@ mod tests {
         let read: Refusal = serde_json::from_value(said.clone()).unwrap();
         assert_eq!(read.code, Code::Unknown("asleep".to_owned()));
         assert_eq!(read.to_string(), "asleep: It sleeps.");
-        assert!(!read.code.is_final());
+        assert!(read.code.is_unsure() && read.code.is_final());
         assert_eq!(serde_json::to_value(&read).unwrap(), said);
         let known: Code = serde_json::from_value(json!("may_have_run")).unwrap();
         assert_eq!(known, Code::MayHaveRun);
-        assert!(serde_json::from_value::<Code>(json!(7)).is_err());
+        for no_word in [json!(7), json!(""), json!("revoked\nThis device")] {
+            assert!(serde_json::from_value::<Code>(no_word).is_err());
+        }
     }
 
     #[derive(Debug, Deserialize)]

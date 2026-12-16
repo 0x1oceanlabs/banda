@@ -453,8 +453,14 @@ fn changes(pass: Pass) -> mpsc::UnboundedReceiver<()> {
         loop {
             let mut client = match Client::connect_as(&pass).await {
                 Ok(client) => client,
-                // Its pass is over: so is its session.
-                Err(Failure::Refused(_)) => return,
+                // Its pass is over: so is its session. One full for now,
+                // or that says what only a newer banda knows, is asked
+                // again, as one that does not answer.
+                Err(Failure::Refused(refusal))
+                    if !matches!(refusal.code, Code::Busy | Code::Unknown(_)) =>
+                {
+                    return;
+                }
                 Err(_) => {
                     tokio::time::sleep(AGAIN_AFTER).await;
                     continue;
@@ -708,10 +714,11 @@ fn said(text: String, error: bool) -> Value {
 
 fn refused(refusal: &Refusal) -> Value {
     // One that may have run, as a window that answered late, says so
-    // itself; of a newer engine's code, no one here knows.
-    let nothing = match refusal.code {
-        Code::MayHaveRun | Code::Unknown(_) => "",
-        _ => " Nothing was done.",
+    // itself.
+    let nothing = if refusal.code.is_unsure() {
+        ""
+    } else {
+        " Nothing was done."
     };
     let text = format!("Refused ({}): {}{nothing}", refusal.code, refusal.message);
     said(text, true)

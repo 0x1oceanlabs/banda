@@ -170,15 +170,14 @@ fn exit_code(code: &Code) -> u8 {
         Code::NotFound => 4,
         Code::Forbidden => 5,
         Code::Conflict => 6,
-        Code::MayHaveRun => 7,
+        Code::MayHaveRun | Code::Unknown(_) => 7,
         Code::Invalid
         | Code::Expired
         | Code::AppUnavailable
         | Code::Protocol
         | Code::Revoked
         | Code::Busy
-        | Code::Internal
-        | Code::Unknown(_) => 1,
+        | Code::Internal => 1,
     }
 }
 
@@ -273,7 +272,7 @@ mod tests {
             (Code::Conflict, 6),
             (Code::MayHaveRun, 7),
             (Code::Internal, 1),
-            (Code::Unknown("asleep".to_owned()), 1),
+            (Code::Unknown("asleep".to_owned()), 7),
         ];
         for (code, exit) in codes {
             assert_eq!(exit_code(&code), exit, "{code}");
