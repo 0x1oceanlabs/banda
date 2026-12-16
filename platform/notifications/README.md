@@ -44,8 +44,10 @@ What no machine says, the window decides by itself, all in
 `pane/src/itself.ts`: a terminal's calls, a browser's tab that waits for
 its Person, every call of a machine of an older build or not heard now,
 and what called already as the machine's first word came.
-Whatever a machine says, it tells of nothing in Quiet, nor of what it finds
-in a Project's first list.
+Of these it tells of nothing in a Project's first list of Tasks
+(`#ofFirstList`): that called before it looked, as all that a device finds
+which opens Banda for the first time. In Quiet the window tells of nothing,
+whatever a machine says.
 
 ## Where things are
 

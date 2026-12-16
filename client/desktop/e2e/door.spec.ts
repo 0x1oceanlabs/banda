@@ -1,8 +1,15 @@
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
-import { toSection, firstThread, startWindow, type Window } from "./window"
+import { expect, type Page, test } from "@playwright/test"
+import {
+  firstThread,
+  send,
+  startWindow,
+  threadNamed,
+  toSection,
+  type Window,
+} from "./window"
 
 let window: Window
 
@@ -10,13 +17,12 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-test("a browser at this machine's door shows a code; the window asks the Person, and allowed there, the page is the window; removed, it asks again (ADR 0124, decisions 3 and 6; SE5)", async () => {
-  test.setTimeout(120_000)
-  window = await startWindow()
-  const { app, page } = window
-  const { composer } = await firstThread(page)
-  await expect(composer).toBeVisible()
-  // The door, as the desktop's own page reaches it.
+/** A browser at the machine's door: a window with no desktop behind its
+ * page. */
+async function atDoor({ app, page }: Window): Promise<{
+  tab: Page
+  door: string
+}> {
   const { url } = await page.evaluate(() =>
     (
       globalThis as unknown as {
@@ -25,8 +31,6 @@ test("a browser at this machine's door shows a code; the window asks the Person,
     ).banda.engine()
   )
   const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
-
-  // A browser: a window with no desktop behind its page, at the door.
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -34,6 +38,29 @@ test("a browser at this machine's door shows a code; the window asks the Person,
       void browser.loadURL(door)
     }, door),
   ])
+  return { tab, door }
+}
+
+/** Lets in the browser `tab` at the door, as the Person allows it in
+ * `window`. */
+async function letIn({ page }: Window, tab: Page): Promise<void> {
+  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
+    "data-pairing",
+    "asked"
+  )
+  await page
+    .locator("[data-devices-asking]")
+    .getByRole("button", { name: "Allow", exact: true })
+    .click()
+}
+
+test("a browser at this machine's door shows a code; the window asks the Person, and allowed there, the page is the window; removed, it asks again (ADR 0124, decisions 3 and 6; SE5)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await expect(composer).toBeVisible()
+  const { tab, door } = await atDoor(window)
   const card = tab.locator("[data-pairing]")
   // The window, by its Thread's message box: there, if not on a screen,
   // as this browser's window is never shown.
@@ -200,35 +227,12 @@ test("a browser at a machine's door shows that machine's look and follows its fi
     dir,
     look: lookToml('theme = "banda"\nmode = "dark"'),
   })
-  const { app, page } = window
+  const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
   await expect(page.locator("html")).toHaveAttribute("data-glass", "")
-  const { url } = await page.evaluate(() =>
-    (
-      globalThis as unknown as {
-        banda: { engine: () => Promise<{ url: string }> }
-      }
-    ).banda.engine()
-  )
-  const [tab] = await Promise.all([
-    app.waitForEvent("window"),
-    app.evaluate(
-      ({ BrowserWindow }, door) => {
-        const browser = new BrowserWindow({ show: false })
-        void browser.loadURL(door)
-      },
-      url.replace(/^ws/, "http").replace(/\/ws$/, "/")
-    ),
-  ])
-  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
-    "data-pairing",
-    "asked"
-  )
-  await page
-    .locator("[data-devices-asking]")
-    .getByRole("button", { name: "Allow", exact: true })
-    .click()
+  const { tab } = await atDoor(window)
+  await letIn(window, tab)
   await expect(
     tab.getByRole("textbox", { name: "Message to Fake AI" })
   ).toBeAttached({ timeout: 30_000 })
@@ -286,34 +290,11 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
     dir,
     look: 'theme = "macos"\nmode = "dark"\n[motion]\noff = true\n[desk]\nglass = true\n',
   })
-  const { app, page } = window
+  const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
-  const { url } = await page.evaluate(() =>
-    (
-      globalThis as unknown as {
-        banda: { engine: () => Promise<{ url: string }> }
-      }
-    ).banda.engine()
-  )
-  const [tab] = await Promise.all([
-    app.waitForEvent("window"),
-    app.evaluate(
-      ({ BrowserWindow }, door) => {
-        const browser = new BrowserWindow({ show: false })
-        void browser.loadURL(door)
-      },
-      url.replace(/^ws/, "http").replace(/\/ws$/, "/")
-    ),
-  ])
-  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
-    "data-pairing",
-    "asked"
-  )
-  await page
-    .locator("[data-devices-asking]")
-    .getByRole("button", { name: "Allow", exact: true })
-    .click()
+  const { tab } = await atDoor(window)
+  await letIn(window, tab)
   await expect(
     tab.getByRole("textbox", { name: "Message to Fake AI" })
   ).toBeAttached({ timeout: 30_000 })
@@ -348,4 +329,33 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   await toSection(own, "Appearance")
   await expect(own.getByRole("switch", { name: "Glass" })).toBeChecked()
   await expect(own.locator('[data-theme="macos"]')).toBeChecked()
+})
+
+test("a browser let in for the first time tells of no Task that was done already, and of the next one that is (#3728)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { composer } = await firstThread(window.page)
+  await expect(composer).toBeVisible()
+  const done = async (text: string) => {
+    await send(window, text)
+    return threadNamed(window, text)!.id
+  }
+  const old = [await done("first"), await done("second")]
+
+  // What its page says it did with each call (`teller.ts`): what is news
+  // there it toasts, or says where the Person is that it does not.
+  const { tab } = await atDoor(window)
+  const said: string[] = []
+  tab.on("console", (message) => said.push(message.text()))
+  const of = (task: string) =>
+    said.filter((line) => line.includes("teller: ") && line.includes(task))
+  const told = (task: string) =>
+    of(task).filter((line) => /: (toasted|no toast, )/.test(line))
+  await letIn(window, tab)
+  await expect
+    .poll(() => old.map((task) => of(task).length > 0), { timeout: 30_000 })
+    .toEqual([true, true])
+  const next = await done("third")
+  await expect.poll(() => told(next), { timeout: 30_000 }).toHaveLength(1)
+  expect(old.flatMap(told)).toEqual([])
 })

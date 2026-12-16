@@ -10,10 +10,13 @@
  *   or while the window does not hear it;
  * - what called already as the window came to hear its machine, as a Task
  *   that failed while the engine started again.
+ *
+ * Of those, what a Project's first list holds called before the window
+ * looked, as all that a new device finds, and is told of by nobody (#3728).
  */
 import type { Said } from "@banda/contract/notifications"
 import type { WindowApi } from "@banda/ui/module"
-import type { Call } from "@banda/ui/pane"
+import type { Call, Lists } from "@banda/ui/pane"
 import { hostsAway } from "@banda/ui/status"
 import { newsOf } from "./tell"
 import { Words } from "./words"
@@ -24,12 +27,8 @@ export class News {
   readonly #traced: (what: string, key: string) => void
   readonly #words = new Words()
   #calling: readonly Call[] = []
-  // The Projects already listed: a Project's first list is what already was.
-  #known = new Set<string>()
-  // The other machines out of reach as they last listed: what they did
-  // meanwhile comes in one list as they are heard again, and their cards
-  // update silently (ADR 0098, decision 18).
-  #away: ReadonlySet<string> = new Set()
+  // What was listed the last time.
+  #lists: Lists = {}
   /** The calls, by key, that are news no more while they call so: told
    * of, or never to be; and whether a machine said to tell of each. */
   readonly #settled = new Map<string, boolean>()
@@ -45,24 +44,26 @@ export class News {
     const { fresh, gone } = newsOf(this.#calling, this.#window.calls.get())
     this.#calling = this.#window.calls.get()
     for (const { key } of [...gone, ...fresh]) this.#settled.delete(key)
-    const lists = this.#window.items.get()
+    // The other machines out of reach as they last listed: what they did
+    // meanwhile comes in one list as they are heard again, and their cards
+    // update silently (ADR 0098, decision 18).
+    const away = hostsAway(this.#lists)
     // While Quiet is on, nothing is news, so none is told as it ends
     // either (ADR 0098, decision 21).
     const quiet = this.#window.quiet()
     for (const call of fresh) {
       const never = quiet
         ? "Quiet"
-        : !this.#known.has(call.project)
+        : this.#ofFirstList(call)
           ? "its Project's first list"
-          : call.host !== undefined && this.#away.has(call.host)
+          : call.host !== undefined && away.has(call.host)
             ? `${call.host} was away`
             : undefined
       if (never === undefined) continue
       this.#traced(`not told, ${never}`, call.key)
       this.#settled.set(call.key, false)
     }
-    this.#known = new Set(Object.keys(lists))
-    this.#away = hostsAway(lists)
+    this.#lists = this.#window.items.get()
     const said = this.#said()
     const own = fresh.filter((call) => {
       if (this.#settled.has(call.key)) return false
@@ -71,6 +72,16 @@ export class News {
       return !its && this.#settle(call)
     })
     return { news: [...said, ...own], gone }
+  }
+
+  /** Whether `call` is of its Project's first list, which is what already
+   * was: for a Task the first that holds any, as an App that lists none
+   * may come before the Agents'. A machine that says what to tell of knows
+   * which is old, also in a Project that comes. */
+  #ofFirstList(call: Call): boolean {
+    if (this.#itsMachines(call)) return false
+    const listed = this.#lists[call.project]
+    return call.byEngine ? !listed?.length : listed === undefined
   }
 
   /** What is news as a machine says `said`. */
@@ -98,7 +109,7 @@ export class News {
 
   /** Whether the machine of `call`, which was `before`, says whether to
    * tell of it. */
-  #itsMachines(call: Call, before: Call | undefined): boolean {
+  #itsMachines(call: Call, before?: Call): boolean {
     return (
       call.byEngine === true &&
       this.#window.telling.decides(call.host) &&
