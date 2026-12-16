@@ -235,7 +235,9 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
     }).items
   // Each item, in brackets where it is of the block, and its gap above.
   const lines = (items: readonly Item[]) =>
-    items.map((item, i) => {
+    items.flatMap((item, i) => {
+      // Inbox zero stands above, as nothing calls.
+      if (item.kind === "piece" && item.piece.kind === "zero") return []
       const id =
         item.kind === "card"
           ? item.entry.row.listed.id
@@ -245,7 +247,7 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
       return `${inBlock(item) ? `[${id}]` : id} ${gapAbove(items[i - 1], item)}`
     })
   expect(lines(drawn("p:t1"))).toEqual([
-    "section 0",
+    "section 4",
     "[t1] 0",
     "[diff] 0",
     "[shell] 0",
@@ -259,7 +261,7 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
   expect(opened(drawn("p:t1"))).toEqual([{ folded: false }])
   // Folded, they stand nowhere else either.
   const shut = drawn("p:t1", [blockKey("p:t1")])
-  expect(lines(shut)).toEqual(["section 0", "[t1] 0", "kid 2", "t2 1"])
+  expect(lines(shut)).toEqual(["section 4", "[t1] 0", "kid 2", "t2 1"])
   expect(opened(shut)).toEqual([{ folded: true }])
   // With no Pane beside its Agent there is nothing to fold.
   expect(lines(drawn("p:t2"))[3]).toBe("[t2] 2")
