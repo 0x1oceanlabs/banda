@@ -9,6 +9,8 @@
  * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
  * what it lists itself (#943).
  */
+import { useHere } from "@banda/core/react"
+import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark, works } from "@banda/ui/components/banda-mark"
 import { useItem } from "@banda/ui/hooks/use-item"
 import { useMinute, useNow } from "@banda/ui/hooks/use-now"
@@ -44,11 +46,15 @@ function ThreadHeader(props: HeaderProps) {
     (later?.until !== undefined && !later.woke) ||
       (thread !== undefined && works(thread.mark))
   )
+  const next = useHere((here) => here.next === true)
   if (!thread) return null
   const look = headerLookOf(thread, now)
   const rests = look.look === "rest"
   switch (props.at) {
     case "start":
+      // An Arc is known by its orb in the new window, as in the sidebar;
+      // how it stands its head says in words (#2742, row 67).
+      if (next && thread.arc) return <ArcOrb dim={Boolean(thread.away)} />
       return (
         <ThreadMark
           listed={thread}
