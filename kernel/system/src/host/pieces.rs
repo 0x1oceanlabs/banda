@@ -49,16 +49,17 @@ pub fn keep(path: &Path, at: u64, piece: &[u8]) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The piece of the file `path` from byte `at`, none past its end, and the
-/// file's whole size; through no link ([`plain`]).
-pub fn read(path: &Path, at: u64) -> io::Result<(Vec<u8>, u64)> {
+/// The piece of the file `path` from byte `at`, none past its end, and
+/// whether more follows; through no link ([`plain`]).
+pub fn read(path: &Path, at: u64) -> io::Result<(Vec<u8>, bool)> {
     plain(path)?;
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
     file.seek(SeekFrom::Start(at.min(size)))?;
     let mut piece = Vec::with_capacity(PIECE);
     file.take(PIECE as u64).read_to_end(&mut piece)?;
-    Ok((piece, size))
+    let more = at.saturating_add(piece.len() as u64) < size;
+    Ok((piece, more))
 }
 
 /// Refuses `path` where it, or the folder it is in, is a link. One not
@@ -78,12 +79,12 @@ pub fn plain(path: &Path) -> io::Result<()> {
 }
 
 /// Removes each file and folder of `folder` that nothing was written to
-/// for a day, a folder by what is in it too; but `but`.
-pub fn sweep(folder: &Path, but: Option<&Path>) {
-    sweep_at(folder, but, SystemTime::now());
+/// for a day, a folder by what is in it too.
+pub fn sweep(folder: &Path) {
+    sweep_at(folder, SystemTime::now());
 }
 
-fn sweep_at(folder: &Path, but: Option<&Path>, now: SystemTime) {
+fn sweep_at(folder: &Path, now: SystemTime) {
     let inside = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
     let old = |path: &Path| {
         (fs::symlink_metadata(path).and_then(|found| found.modified()))
@@ -91,13 +92,12 @@ fn sweep_at(folder: &Path, but: Option<&Path>, now: SystemTime) {
     };
     for entry in inside(folder) {
         let path = entry.path();
-        if but == Some(path.as_path()) || !old(&path) {
-            continue;
-        }
         // Of the entry itself: a link to a folder is no folder.
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if !old(&path) || is_folder && !inside(&path).all(|kept| old(&kept.path())) {
+            continue;
+        }
         let gone = match is_folder {
-            true if !inside(&path).all(|kept| old(&kept.path())) => continue,
             true => remove_all(&path),
             false => remove_left(&path),
         };
@@ -139,11 +139,11 @@ mod tests {
         let path = data.path().join("whole");
         let bytes: Vec<u8> = (0..PIECE + 7).map(|n| (n % 251) as u8).collect();
         fs::write(&path, &bytes).unwrap();
-        let size = bytes.len() as u64;
-        let (first, whole) = read(&path, 0).unwrap();
-        assert_eq!((first.len(), whole), (PIECE, size));
-        assert_eq!(read(&path, PIECE as u64).unwrap().0, bytes[PIECE..]);
-        assert_eq!(read(&path, size + 9).unwrap(), (Vec::new(), size));
+        let (first, more) = read(&path, 0).unwrap();
+        assert_eq!((first.len(), more), (PIECE, true));
+        let last = read(&path, PIECE as u64).unwrap();
+        assert_eq!(last, (bytes[PIECE..].to_vec(), false));
+        assert_eq!(read(&path, u64::MAX).unwrap(), (Vec::new(), false));
     }
 
     /// A link at the file, or at the folder it is in, is neither written
@@ -166,27 +166,25 @@ mod tests {
         assert_eq!(fs::read(theirs.join("file")).unwrap(), b"ab");
     }
 
-    /// What waited a day goes, a folder only as all in it did; what is
-    /// younger and what is named to stay stay.
+    /// What waited a day goes, a folder only as all in it did.
     #[test]
-    fn what_waited_a_day_goes_but_what_is_named() {
+    fn what_waited_a_day_goes_and_what_is_younger_stays() {
         let data = tempfile::tempdir().unwrap();
         let at = |name: &str| data.path().join(name);
-        for name in ["file", "copy/part", "out/file"] {
+        for name in ["file", "copy/part"] {
             keep(&at(name), 0, b"ab").unwrap();
         }
         let now = SystemTime::now();
-        sweep_at(data.path(), None, now + DAY - Duration::from_secs(60));
+        sweep_at(data.path(), now + DAY - Duration::from_secs(60));
         assert!(at("file").exists() && at("copy/part").exists(), "younger");
         // A folder whose file is written to still is in use.
         let young = File::options().write(true).open(at("copy/part")).unwrap();
         young.set_modified(now + DAY).unwrap();
-        sweep_at(data.path(), Some(&at("out")), now + DAY);
-        assert!(!at("file").exists());
-        assert!(at("copy/part").exists() && at("out/file").exists());
+        sweep_at(data.path(), now + DAY);
+        assert!(!at("file").exists() && at("copy/part").exists());
         young.set_modified(now).unwrap();
         drop(young);
-        sweep_at(data.path(), Some(&at("out")), now + DAY);
+        sweep_at(data.path(), now + DAY);
         assert!(!at("copy").exists());
     }
 }

@@ -91,7 +91,7 @@ pub fn piece(folder: Option<&Path>, path: &Path, at: u64) -> io::Result<(Vec<u8>
 pub fn take(folder: &Path, at: u64, piece: &[u8]) -> io::Result<bool> {
     if at == 0 {
         if let Some(copies) = folder.parent() {
-            pieces::sweep(copies, None);
+            pieces::sweep(copies);
         }
         forget(folder);
     }

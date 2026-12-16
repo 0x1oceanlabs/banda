@@ -318,10 +318,11 @@ impl Kernel {
     }
 
     /// Where the file of a move from here is made, emptied of what a move
-    /// before left: one move goes from here at a time (`moving`), and
-    /// what comes here waits apart, so neither's sweep takes the other's.
+    /// before left: one move goes from here at a time (`moving`). It is
+    /// apart from `moves/`, whose sweep would take one that goes for more
+    /// than a day.
     fn outgoing(&self) -> Result<PathBuf, Refusal> {
-        let out = out(&self.moves());
+        let out = self.projects_data.with_file_name("moves-out");
         let _ = crate::host::remove_all(&out);
         banda_system::kernel::folder_made(&out).map_err(Error::from)?;
         Ok(out)
@@ -372,11 +373,6 @@ fn guests_alone(ask: &Own<'_>) -> Result<(), Refusal> {
     }
 }
 
-/// Where a move from here is made in `moves`.
-fn out(moves: &Path) -> PathBuf {
-    moves.join("out")
-}
-
 /// Where the move `id` of `project` waits in `moves`.
 fn waiting(moves: &Path, project: ProjectId, id: &str) -> PathBuf {
     moves.join(format!("{project}-{id}.banda"))
@@ -417,8 +413,7 @@ fn keep(
 ) -> Result<(), Refusal> {
     let path = &waiting(moves, project, id);
     if at == 0 {
-        // A move from here is made apart, in `out`, and may go for longer.
-        pieces::sweep(moves, Some(&out(moves)));
+        pieces::sweep(moves);
         others(moves, project, Some(path));
     }
     if at.saturating_add(piece.len() as u64) > most {
@@ -452,7 +447,6 @@ fn sha256_of(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, SystemTime};
 
     const ID: &str = "0190c9f0-0000-7000-8000-000000000001";
 
@@ -477,30 +471,18 @@ mod tests {
         assert!(!waiting(moves.path(), p(), ID).exists());
     }
 
-    /// A piece that is not the next one is refused in words. As a move's
-    /// first piece comes, a file that waited a day goes, and a move from
-    /// here, in `out`, stays however long it goes.
+    /// A piece that is not the next one is refused, and as a move's first
+    /// piece comes, a file that waited a day goes.
     #[test]
-    fn a_piece_ahead_is_refused_and_a_first_one_sweeps_all_but_out() {
+    fn a_piece_ahead_is_refused_and_a_first_one_sweeps() {
         let moves = tempfile::tempdir().unwrap();
-        let aged = |path: &Path| {
-            let then = SystemTime::now() - Duration::from_secs(24 * 60 * 60 + 60);
-            let file = File::options().write(true).open(path).unwrap();
-            file.set_modified(then).unwrap();
-        };
-        std::fs::create_dir(out(moves.path())).unwrap();
-        let (left, going) = (moves.path().join("left"), out(moves.path()).join("going"));
-        for path in [&left, &going] {
-            std::fs::write(path, b"ab").unwrap();
-            aged(path);
-        }
-        // Unix alone opens a folder, to age it too.
-        #[cfg(unix)]
-        (File::open(out(moves.path())).unwrap())
-            .set_modified(SystemTime::UNIX_EPOCH)
+        let left = moves.path().join("left");
+        let file = File::create(&left).unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
             .unwrap();
+        drop(file);
         keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
-        assert!(!left.exists() && going.exists());
+        assert!(!left.exists());
         let refused = keep(moves.path(), (p(), ID), 5, b"cd", MOST).unwrap_err();
         assert_eq!(refused.code, crate::Code::Conflict);
     }
