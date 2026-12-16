@@ -1216,6 +1216,33 @@ a[data-file][data-kind="text"] {
   background: var(--block);
 }
 
+/* A section of a Task's details while the Person puts them in order
+   (#2742, row 45): it sways, every other one against its neighbours. By
+   `rotate`, as a dragged one goes by `transform`. */
+@keyframes section-sway {
+  0%,
+  100% {
+    rotate: -0.35deg;
+  }
+  50% {
+    rotate: 0.35deg;
+  }
+}
+[data-section-sways] {
+  animation: section-sway 0.52s ease-in-out infinite;
+}
+[data-section-sways]:nth-of-type(even) {
+  animation-delay: -0.26s;
+}
+html[data-still] [data-section-sways] {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-section-sways] {
+    animation: none;
+  }
+}
+
 /* A diagram: no "mermaid" bar. In the reply it stays still, so the
    thread scrolls over it; fullscreen is where it zooms and pans. Its
    colours are the look's (`lib/diagram-look.ts`). */
