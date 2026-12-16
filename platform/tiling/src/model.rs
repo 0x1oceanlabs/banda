@@ -1428,6 +1428,7 @@ fn check_share(value: Option<&str>, what: &str, of: &str) -> Result<(), Refusal>
 pub(crate) mod tests {
     use super::*;
     use crate::placing::agents_place;
+    use crate::view::{View, look};
     use serde_json::json;
 
     /// The first arrangement.
@@ -2640,12 +2641,19 @@ pub(crate) mod tests {
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![vec![3]], vec![]]);
         assert_eq!(list[0].id, window[0].id);
 
-        // Nothing opened yet, the empty one there was goes, and the
-        // window's own is at the bottom.
+        // Nothing opened yet, the empty one there was goes, the window's own
+        // is at the bottom, and a view of the one that went is of the first.
+        let seen = |list: &Arrangement, view: &View| {
+            let shape = serde_json::to_value(list).unwrap();
+            look(&serde_json::from_value(shape).unwrap(), view, None)
+        };
         let mut list = start();
+        let view = seen(&list, &View::default());
         take(&mut list, window.clone(), &seed()).unwrap();
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![]]);
         assert_eq!([list[0].id, list[1].id], [window[0].id, window[2].id]);
+        let current = seen(&list, &view).current.unwrap();
+        assert_eq!(current.id, window[0].id.to_string());
 
         let mut list = start();
         let mut same = vec![workspace(vec![
