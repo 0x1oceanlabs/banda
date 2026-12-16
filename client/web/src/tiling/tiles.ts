@@ -204,13 +204,15 @@ export function cardSides(): boolean {
 const CARD_SIDES = "[data-next-card][data-card-sides]"
 
 /** The new window's card as it draws its two sides now, the Agent's
- * column its first track; none where it draws none. */
+ * column its first track: none where the Person sees no border between
+ * them, one side whole, a Pane zoomed or the overview over them. */
 export function cardRoom(): CardRoom | undefined {
-  const card = document.querySelector(CARD_SIDES)
+  const card = document.querySelector(`${CARD_SIDES}:not([inert])`)
   const scale = card?.clientWidth
   if (!card || !scale) return undefined
-  const track = parseFloat(getComputedStyle(card).gridTemplateColumns)
-  if (!Number.isFinite(track)) return undefined
+  const tracks = getComputedStyle(card).gridTemplateColumns.split(" ")
+  const track = parseFloat(tracks[0])
+  if (tracks.length !== 2 || !Number.isFinite(track)) return undefined
   const rem = remInPx() / scale
   return {
     share: track / scale,

@@ -106,8 +106,8 @@ export function widthFor(at: number, steps: Steps, floor = 0, most = 1): Width {
 }
 
 /** How near a set width a border of the new window holds at it, in pixels
- * (#2742, row 53), unless the look's `snap` is 0, which holds none. */
-export const MAGNET = 14
+ * (#2742, row 53); not at all where the look's `snap` is 0. */
+export const magnetOf = (snap: number) => (snap > 0 ? 14 : 0)
 
 /** A column's Panes as they stand: each one's share as drawn, and its own
  * height, if it has one. */

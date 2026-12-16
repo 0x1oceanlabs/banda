@@ -20,7 +20,7 @@ import {
 } from "react"
 import { columnsOf } from "../look"
 import { free, share as shareOf, type Width } from "../tiling/model"
-import { fitting, MAGNET, widthFor } from "../tiling/sizing"
+import { fitting, magnetOf, THRESHOLD, widthFor } from "../tiling/sizing"
 import { cardRoom } from "../tiling/tiles"
 import { type Marks, WidthMarks } from "../tiling/WidthMarks"
 
@@ -113,13 +113,16 @@ export function Border({
     const x0 = event.clientX
     const { presets: steps, snap } = columnsOf()
     const { share: from, least, most, scale } = room
-    const held = { steps, snap: snap > 0 ? MAGNET : 0, scale }
+    const held = { steps, snap: magnetOf(snap), scale }
     let width: Width | undefined
 
     // A move comes once a frame, and draws the card straight: the line
     // goes as far as the pointer went, from where it was.
+    // A click's shake moves nothing: the magnet would take it far.
     const move = (to: PointerEvent) => {
-      const at = from + (to.clientX - x0) / scale
+      const by = to.clientX - x0
+      if (width === undefined && Math.abs(by) < THRESHOLD) return
+      const at = from + by / scale
       width = widthFor(at, held, least, most)
       element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? at))
       setMarks(marksOf(width))
