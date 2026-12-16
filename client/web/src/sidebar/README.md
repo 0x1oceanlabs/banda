@@ -97,9 +97,10 @@ block (#2742, row 8; `inBlock` in `model/flat.ts`): one fill with a
 card's corners, the Panes' rows at once under its card, before its
 children at work, its title never grey. A click on the card, its Agent in
 focus, folds the Panes and the next shows them, kept by the Task's key in
-the list's view (`blockKey`); from a Pane beside its Agent it goes to the
-Agent first. Opening a Task draws the list at once, under the pointer
-too, as the Person's hand did it.
+the list's view (`blockKey`), as ← and → do on the card picked; from a
+Pane beside its Agent, and over the card in a narrow window, it opens the
+Task as any card does. The block's rows go with its card, under the
+pointer too, where every other row waits.
 Under the pointer only a card's time gives way to its acts on a row of
 one line (`Line.stays`): its sign stays, with its tooltip and its menu
 (#2742, row 83).

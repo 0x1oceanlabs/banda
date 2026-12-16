@@ -141,6 +141,12 @@ test("the open Task and its Panes are one block: a click on its card goes to its
   await expect(block).toHaveCount(1)
   await card.click()
   await expect(row).toBeVisible()
+  // ← and → do the same on the card picked.
+  await sidebar.getByRole("listbox").focus()
+  await page.keyboard.press("ArrowLeft")
+  await expect(row).toHaveCount(0)
+  await page.keyboard.press("ArrowRight")
+  await expect(row).toBeVisible()
 
   // Another Task takes the block, and this one's Panes go with it.
   await cardOf(sidebar, "read one").click()
