@@ -93,8 +93,8 @@ pub enum Mode {
     /// It asks before it changes anything.
     Supervised,
     /// It edits on its own, and asks when it needs its Person's yes.
-    /// Until ADR 0200 a fourth mode, "accept_edits", stood below it: a log
-    /// or a file that has that word means Auto.
+    // Until ADR 0200 a fourth mode, "accept_edits", stood below it: a log
+    // or a file that has that word means Auto.
     #[serde(alias = "accept_edits")]
     Auto,
     /// It never asks.

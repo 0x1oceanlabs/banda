@@ -137,7 +137,7 @@
           "const": "supervised"
         },
         {
-          "description": "It edits on its own, and asks when it needs its Person's yes.\nUntil ADR 0200 a fourth mode, \"accept_edits\", stood below it: a log\nor a file that has that word means Auto.",
+          "description": "It edits on its own, and asks when it needs its Person's yes.",
           "type": "string",
           "const": "auto"
         },
