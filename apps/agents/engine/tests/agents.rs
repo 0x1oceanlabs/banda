@@ -18227,7 +18227,9 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         async |work| {
             let (home, _) = work.beside("Home").await;
             let (over, _) = work.finish(None, "hello").await;
-            let thread = work.send(None, "wait").await["task"].clone();
+            // Its turn runs: one still queued starts anew after the restart,
+            // and waits there with no end.
+            let thread = work.waiting(None).await["task"].clone();
             work.ask_move(&thread, home.project).await.unwrap();
             (home.project, thread, over)
         },
