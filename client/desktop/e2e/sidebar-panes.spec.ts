@@ -191,7 +191,7 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   // A right click opens the menu its header's button opens, with its rows.
   await files.click({ button: "right" })
   const menu = page.getByRole("menu", { name: "Pane menu" })
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeFocused()
   await expect(menu.getByRole("menuitem", { name: /^Close/ })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: /^Zoom/ })).toBeVisible()
   await page.keyboard.press("Escape")
@@ -222,6 +222,7 @@ test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its
   await page.keyboard.press("Shift+F10")
   await expect(menu).toBeFocused()
   await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
   await leaveSidebar(page)
 
   // A Pane on another workspace: its menu acts on it, not on the one in

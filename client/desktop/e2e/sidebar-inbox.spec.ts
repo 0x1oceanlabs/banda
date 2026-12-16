@@ -689,6 +689,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   expect(Math.abs(shown.x - (at.x + 120))).toBeLessThanOrEqual(8)
   await expect(menu.getByRole("menuitem", { name: /^Archive/ })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toHaveCount(0)
+  await expect(menu).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
 
