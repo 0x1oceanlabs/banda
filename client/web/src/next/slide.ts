@@ -4,9 +4,11 @@
  * by pulls nothing out, from the window's left edge at once, and in again
  * a moment after the pointer left them and the sidebar itself. It is no
  * choice of the Person's: nothing is kept, and the logo's click still
- * shows the sidebar for good.
+ * shows the sidebar for good. What they do in it holds it out, wherever
+ * the pointer is: a title they write, or a menu or a question it opened.
  */
 import { Store } from "@banda/core/react"
+import { FIELDS } from "@banda/ui/lib/keys"
 
 /** How long the pointer rests on the logo first. */
 export const RESTS = 300
@@ -18,38 +20,83 @@ export const GOES = 200
 /** Not drawn; out; or on its way in again. */
 export type Slid = "in" | "out" | "going"
 
-/** What is out now, and what the pointer says of it. */
-export function newSlide() {
+/** Where the pointer is: on the logo; on the window's edge or the sidebar
+ * that is out; or on neither. */
+type At = "logo" | "side" | undefined
+
+/** Whether the sidebar is out, by where the pointer is. `held` says that
+ * it stays out for now though the pointer left. */
+export function newSlide(held: () => boolean = () => false) {
   const slid = new Store<Slid>("in")
   let timer: ReturnType<typeof setTimeout> | undefined
   const after = (wait: number, then: () => void) => {
     clearTimeout(timer)
     timer = setTimeout(then, wait)
   }
+  const out = () => slid.set("out")
+  const go = () => {
+    if (held()) return after(STAYS, go)
+    slid.set("going")
+    after(GOES, () => slid.set("in"))
+  }
   return {
     slid,
-    /** The pointer came on the logo. */
-    logo: () => {
-      if (slid.get() === "in") after(RESTS, () => slid.set("out"))
-      else {
-        clearTimeout(timer)
-        slid.set("out")
-      }
-    },
-    /** It came on the window's edge, or on the sidebar. */
-    over: () => {
+    /** The pointer came `at` one of them, or left them. */
+    pointer: (at: At) => {
       clearTimeout(timer)
-      slid.set("out")
+      if (at === "logo" && slid.get() === "in") after(RESTS, out)
+      else if (at) out()
+      else if (slid.get() !== "in") after(STAYS, go)
     },
-    /** It left what it was on. */
-    left: () => {
-      if (slid.get() === "in") return clearTimeout(timer)
-      after(STAYS, () => {
-        slid.set("going")
-        after(GOES, () => slid.set("in"))
-      })
-    },
-    /** Nothing more comes of what it was on. */
+    /** Nothing more comes of where it was. */
     stop: () => clearTimeout(timer),
   }
+}
+
+/** The bar's logo, as it marks itself (`bar/mark/Mark.tsx`). */
+const LOGO = "[data-logo]"
+/** The window's left edge, and the sidebar that is out (`Side.tsx`). */
+const SIDE = "[data-side-edge], [data-slid]"
+/** An open menu or question, the list's while the sidebar is out. */
+const POPUP = "[data-open]:is([role=menu], [role=dialog], [role=alertdialog])"
+
+function heldOut(): boolean {
+  const at = document.activeElement
+  return (
+    document.querySelector(POPUP) !== null ||
+    (at !== null && at.matches(FIELDS) && at.closest(SIDE) !== null)
+  )
+}
+
+/** The slide of the sidebar hidden just now, with what follows the
+ * pointer for it and gives what stops that. */
+export function pointerSlide() {
+  const slide = newSlide(heldOut)
+  const follow = () => {
+    const began = performance.now()
+    let was: At
+    const moved = (event: PointerEvent, to: EventTarget | null) => {
+      // A finger has no place to rest, and a drag goes where it goes.
+      if (event.pointerType === "touch") return
+      if (event.buttons !== 0 && slide.slid.get() === "in") return
+      const on = to instanceof Element ? to : undefined
+      const at = on?.closest(LOGO) ? "logo" : on?.closest(SIDE) && "side"
+      if (at === was) return
+      was = at || undefined
+      // Hidden by its edge let go at the window's, the pointer is there
+      // already: that asks for nothing.
+      if (performance.now() - began >= STAYS) slide.pointer(was)
+    }
+    const over = (event: PointerEvent) => moved(event, event.target)
+    const out = (event: PointerEvent) =>
+      event.relatedTarget === null && moved(event, null)
+    document.addEventListener("pointerover", over)
+    document.addEventListener("pointerout", out)
+    return () => {
+      document.removeEventListener("pointerover", over)
+      document.removeEventListener("pointerout", out)
+      slide.stop()
+    }
+  }
+  return { slid: slide.slid, follow }
 }

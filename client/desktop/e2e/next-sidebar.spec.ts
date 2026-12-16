@@ -209,8 +209,11 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
   await page.mouse.move(card.width / 2, card.y + card.height / 2)
 
   // From the edge, over the card, which keeps its place.
-  await page.mouse.move(2, card.y + card.height / 2)
-  await expect(slid).toHaveAttribute("data-slid", "out")
+  await expect(async () => {
+    await page.mouse.move(card.width / 2, card.y + card.height / 2)
+    await page.mouse.move(2, card.y + card.height / 2)
+    await expect(slid).toHaveAttribute("data-slid", "out", { timeout: 200 })
+  }).toPass()
   await expect(cardOf(sidebar, "read one")).toBeVisible()
   expect(await main.boundingBox()).toEqual(card)
   await cardOf(sidebar, "read one").hover()
@@ -220,6 +223,7 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
   await cardOf(sidebar, "read one").click({ button: "right" })
   const pin = page.getByRole("menuitem", { name: "Pin", exact: true })
   await pin.hover()
+  await page.mouse.move(card.width / 2, card.y + card.height - 20)
   await page.waitForTimeout(600)
   await expect(slid).toHaveAttribute("data-slid", "out")
   await pin.click()
