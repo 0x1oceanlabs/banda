@@ -1919,14 +1919,19 @@ pub fn lane_beside(
 /// Only the one found is read as JSON.
 const LATEST_MESSAGE: &str = "SELECT json_extract(body, '$.text') FROM agents_items WHERE id = (
          SELECT i.id FROM agents_turns t CROSS JOIN agents_items i ON i.id = t.message
-         WHERE t.thread = ?1 AND i.thread = ?1 AND i.sub IS NULL
+         WHERE t.thread = ?1 AND t.state != 'withdrawn'
+             AND t.opener NOT IN (?2, ?3) AND i.thread = ?1 AND i.sub IS NULL
          ORDER BY i.at DESC, i.rowid DESC LIMIT 1)";
 
 /// The start of the latest message sent into the Thread: one a turn of
-/// its was asked for, not an Agent's reply.
+/// its was asked for, not an Agent's reply, a notice of Banda's, or one
+/// whose own turn was taken back, though the turn that ran took it in.
 pub fn latest_message(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    let [itself, told] = Opener::BY_NOTICE.map(word);
     let text: Option<Option<String>> = sql
-        .query_row(LATEST_MESSAGE, params![thread], |row| row.get(0))
+        .query_row(LATEST_MESSAGE, params![thread, itself, told], |row| {
+            row.get(0)
+        })
         .optional()?;
     Ok(text
         .flatten()
@@ -2076,8 +2081,17 @@ pub fn rename(sql: &Connection, thread: ThreadId, title: &str, was: &str) -> Res
 const SENT_IN: &str =
     "thread = ?1 AND sub IS NULL AND json_extract(body, '$.kind') = 'message' AND author != ?2";
 
-/// The first message sent into the Thread, its text and its images: what
-/// its title was taken from. None once a rewind took every message.
+/// A message its Thread shows somewhere, among `agents_items`. One it
+/// shows nowhere, as the Pane's `withdrawn` in `thread/state.ts` hides it,
+/// is in no turn, and a Person took back each of its own turns before any
+/// ran it: `0` here, where a message with no turn of its own has NULL.
+pub const SHOWN: &str = "(turn IS NOT NULL OR (
+    SELECT MAX(t.state != 'withdrawn') FROM agents_turns t
+    WHERE t.thread = agents_items.thread AND t.message = agents_items.id) IS NOT 0)";
+
+/// The first message sent into the Thread and not taken back, its text and
+/// its images: what its title was taken from. None once a rewind took every
+/// message.
 pub fn first_message(
     sql: &Connection,
     thread: ThreadId,
@@ -2086,7 +2100,7 @@ pub fn first_message(
     let agent = json(&Participant::Agent(agent))?;
     let item = sql
         .query_row(
-            &format!("{ITEM} WHERE {SENT_IN} ORDER BY rowid LIMIT 1"),
+            &format!("{ITEM} WHERE {SENT_IN} AND {SHOWN} ORDER BY rowid LIMIT 1"),
             params![thread, agent],
             read_item,
         )
@@ -2098,7 +2112,7 @@ pub fn first_message(
 }
 
 /// The texts of the latest `count` messages sent into the Thread, with
-/// any text, the latest first.
+/// any text, the latest first; none taken back.
 pub fn latest_messages(
     sql: &Connection,
     thread: ThreadId,
@@ -2108,6 +2122,7 @@ pub fn latest_messages(
     let mut statement = sql.prepare(&format!(
         "SELECT json_extract(body, '$.text') FROM agents_items
          WHERE {SENT_IN} AND TRIM(COALESCE(json_extract(body, '$.text'), '')) != ''
+             AND {SHOWN}
          ORDER BY rowid DESC LIMIT ?3"
     ))?;
     let agent = json(&Participant::Agent(agent))?;
@@ -3064,7 +3079,7 @@ mod tests {
             );
             assert!(read.contains("agents_items_questions"), "{read}");
         }
-        let read = plan(LATEST_MESSAGE, &[&"t"]);
+        let read = plan(LATEST_MESSAGE, &[&"t", &"by_itself", &"told"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
@@ -3076,17 +3091,42 @@ mod tests {
     }
 
     /// The list's latest message is the one its latest turn was asked
-    /// with, not a reply; none before any turn.
+    /// with, not a reply, a notice nor one taken back; none before any
+    /// turn. A title reads each message the Thread shows (#3820).
     #[test]
     fn a_listed_threads_message_is_its_latest_turns() {
         let kept = kept();
-        assert_eq!(latest_message(&kept.sql, kept.thread).unwrap(), None);
+        let latest = || latest_message(&kept.sql, kept.thread).unwrap();
+        let titled = || latest_messages(&kept.sql, kept.thread, kept.agent, 5).unwrap();
+        let take_back =
+            |turn| set_turn(&kept.sql, turn, TurnState::Withdrawn, None, None, 9).unwrap();
+        assert_eq!(latest(), None);
+        take_back(kept.asked("taken back first").0);
+        assert_eq!(latest(), None);
         for text in ["first", "second"] {
             let (turn, _) = kept.turn(text);
             kept.put(Some(turn), reply("a reply"), None);
         }
-        let latest = latest_message(&kept.sql, kept.thread).unwrap();
-        assert_eq!(latest.as_deref(), Some("second"));
+        assert_eq!(latest().as_deref(), Some("second"));
+        take_back(kept.asked("taken back").0);
+        assert_eq!(latest().as_deref(), Some("second"));
+        assert_eq!(titled(), ["second", "first"]);
+        let first = first_message(&kept.sql, kept.thread, kept.agent).unwrap();
+        assert_eq!(first.unwrap().0, "first");
+        // One sent into the turn that runs, its own taken back: the row goes
+        // on saying that turn's message.
+        let (running, _) = kept.turn("third");
+        let (own, sent) = kept.asked("sent now");
+        take_back(own);
+        set_item_turn(&kept.sql, sent, Some(running)).unwrap();
+        assert_eq!(latest().as_deref(), Some("third"));
+        assert_eq!(titled(), ["sent now", "third", "second", "first"]);
+        for opener in Opener::BY_NOTICE {
+            let (turn, _) = kept.asked("a notice");
+            let opened = "UPDATE agents_turns SET opener = ?2 WHERE id = ?1";
+            (kept.sql.execute(opened, params![turn, word(opener)])).unwrap();
+            assert_eq!(latest().as_deref(), Some("third"), "{opener:?}");
+        }
     }
 
     fn migrated() -> Connection {

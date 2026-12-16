@@ -48,6 +48,8 @@ export const THREADS_FILTER = {
     "thread.started",
     "message.posted",
     "message.steered",
+    "message.edited",
+    "turn.queued",
     "turn.started",
     "turn.ended",
     "thread.rewound",
@@ -209,6 +211,9 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  *   what an Arc's Person has not read may have moved: only the engine
  *   says which Arc is main and counts an Arc's unread messages and their
  *   sum (ADR 0187, decision 8);
+ * - a waiting message changed, was taken back, or waits in a turn of its
+ *   own as the turn that ran could not take it (#3820): only the engine
+ *   knows which message is its latest then;
  * - the engine said where a Thread stands for another Person than the
  *   list's reader (#3425): only the engine reads where it stands for the
  *   reader. The reader's own marks fold, as one gesture asks one call.
@@ -217,31 +222,27 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
   const fact = decodeFact(event)
   if (fact?.kind === "marks.moved" || fact?.kind === "thread.arrived")
     return true
-  if (fact && whoseIs(state, fact) === "another")
-    return (
-      fact.kind === "thread.stands" &&
-      state.tasks.some((thread) => thread.id === event.subject)
-    )
-  if (fact && (fact.kind === "thread.kind" || MOVES_UNREAD.has(fact.kind)))
-    return state.tasks.some(
-      (thread) =>
-        thread.id === event.subject &&
-        (fact.kind === "thread.kind" || thread.kind === "arc")
-    )
-  if (
-    fact &&
-    (movesSubagents(fact) ||
-      fact.kind === "wait.set" ||
-      fact.kind === "wait.ended")
-  )
-    return state.tasks.some((thread) => thread.id === event.subject)
   if (fact?.kind === "thread.renamed")
     return state.tasks.some((thread) =>
       thread.waits?.some((wait) => wait.subject === event.subject)
     )
+  if (fact?.kind === "thread.rewound")
+    return state.tasks.some((thread) => thread.id === fact.payload.thread)
+  const row = state.tasks.find((thread) => thread.id === event.subject)
+  if (!fact || !row) return false
+  if (whoseIs(state, fact) === "another") return fact.kind === "thread.stands"
+  // Not one by its own Agent's name: a notice opened that turn, or a restart
+  // cut it and it goes on, so no message is the latest for it.
+  if (fact.kind === "turn.queued")
+    return !(event.author.kind === "agent" && event.author.id === row.agent)
   return (
-    fact?.kind === "thread.rewound" &&
-    state.tasks.some((thread) => thread.id === fact.payload.thread)
+    movesSubagents(fact) ||
+    fact.kind === "message.edited" ||
+    (fact.kind === "turn.ended" && fact.payload.state === "withdrawn") ||
+    fact.kind === "wait.set" ||
+    fact.kind === "wait.ended" ||
+    fact.kind === "thread.kind" ||
+    (row.kind === "arc" && MOVES_UNREAD.has(fact.kind))
   )
 }
 
