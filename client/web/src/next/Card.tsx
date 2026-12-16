@@ -296,11 +296,10 @@ export const Card = memo(function Card({
       from && <Opens modules={modules} from={from} closed={kept} frame={own} />,
     [from, modules, kept, own]
   )
-  // The lower tile's own + opens in it, under its last Pane (row 40).
+  // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
   const plusBelow = useMemo(
-    () =>
-      last && <Opens modules={modules} from={last} place="below" frame={own} />,
+    () => last && <Opens modules={modules} from={last} frame={own} />,
     [last, modules, own]
   )
   // Shown, the details leave the focus in the Agent, and a panel hidden

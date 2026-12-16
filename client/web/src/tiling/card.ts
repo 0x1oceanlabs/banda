@@ -116,15 +116,11 @@ export function cardOf(
     deck ??
     run.find((column) => column.entries.some((entry) => entry !== thread))
   const shows = focus !== thread ? focus : first?.entries[first.active]
-  const others = (columns: readonly Column[]) =>
-    columns.flatMap((column) =>
-      column.entries.filter((entry) => entry !== thread)
-    )
+  const lower = below.flatMap((column) => column.entries)
   const upper = [
-    ...others(run.filter((column) => !below.includes(column))),
+    ...entries.filter((entry) => entry !== thread && !lower.includes(entry)),
     ...(beside ? [beside] : []),
   ]
-  const lower = others(below)
   // The one in focus, else the one its first column shows.
   const tileOf = (panes: Entry[], column: Column | undefined): CardTile => {
     const inFocus = panes.indexOf(focus as Entry)
