@@ -281,7 +281,7 @@ pub(crate) fn copy_all(
 /// on with; any other failure as it is.
 pub(crate) fn apart(error: io::Error) -> Error {
     if error.kind() != io::ErrorKind::AlreadyExists {
-        return Error::from(error);
+        return memory::refusal(error);
     }
     let apart = "This Task's session went on another way in that Project, so it stays here.";
     Refusal::conflict(apart).into()

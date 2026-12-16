@@ -22,8 +22,10 @@ use crate::model::{Opener, ThreadId, TurnState};
 use crate::rules::prompt::{self, quoted};
 use crate::rules::title;
 use crate::{notices, store};
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
-use banda_system::host::{copy_beneath, move_folder, read_beneath, remove_all, write_beneath};
+use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Tx, hidden};
+use banda_system::host::{
+    copy_beneath, move_folder, read_beneath, refused_name, remove_all, write_beneath,
+};
 use chrono::TimeZone as _;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -52,15 +54,20 @@ const ARCS: [&str; 2] = ["memory", "arcs"];
 /// hole outside the Project's data: the environment makes what is not
 /// there yet, and makes it whole.
 pub fn hole(data: &Path) -> Option<PathBuf> {
-    let mut path = data.to_owned();
-    for part in ARCS {
+    blocked(data).is_none().then(|| data.join(arcs()))
+}
+
+/// The first folder on the way to the Arcs' that is a link, or cannot be
+/// looked at, beneath the Project's `data`; none where the way is free.
+fn blocked(data: &Path) -> Option<PathBuf> {
+    let mut path = PathBuf::new();
+    ARCS.iter().find_map(|part| {
         path.push(part);
-        match found(&path) {
-            Ok(at) if at.as_ref().is_none_or(|at| !at.file_type().is_symlink()) => {}
-            _ => return None,
+        match found(&data.join(&path)) {
+            Ok(at) if at.as_ref().is_none_or(|at| !at.file_type().is_symlink()) => None,
+            _ => Some(path.clone()),
         }
-    }
-    Some(path)
+    })
 }
 
 /// The Arcs' folder, beneath the Project's data.
@@ -124,7 +131,26 @@ const EARLIER: &str = ".earlier-";
 /// With none in `from`, nor a mark that one was there, nothing changes.
 /// Where only Banda's log comes, or not even that, what was not carried
 /// stays in its place, and gets the log's lines it lacks.
+///
+/// One that cannot be taken says why in words where it can ([`refusal`]).
 pub fn take(
+    from: &Path,
+    to: &Path,
+    arc: ThreadId,
+    aside: impl FnOnce() -> io::Result<PathBuf>,
+) -> io::Result<()> {
+    taken(from, to, arc, aside).map_err(|error| match unmoved(&error) {
+        true => error,
+        // The copy does not say which file it failed at.
+        false => match shut(from, &own(arc)) {
+            Some(file) => unread(&file, &error),
+            None => error,
+        },
+    })
+}
+
+/// [`take`], which names no file it could not read.
+fn taken(
     from: &Path,
     to: &Path,
     arc: ThreadId,
@@ -144,11 +170,13 @@ pub fn take(
         return Ok(());
     }
     // `move_folder` is a plain rename, which follows a link on the way.
-    if hole(to).is_none() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "the Arcs' Memory there is behind a link",
-        ));
+    if let Some(link) = blocked(to) {
+        let said = format!(
+            "Where the Arc goes, `{}` in the Project's data is a link or cannot be read, and \
+             its Memory goes through none: put a plain folder there, then move the Arc again.",
+            link.display()
+        );
+        return Err(Unmoved::error(io::ErrorKind::PermissionDenied, said));
     }
     let place = to.join(&own);
     let before = match found(&place)? {
@@ -178,6 +206,140 @@ pub fn take(
         tracing::warn!(%error, "an Arc's Memory could not be marked as carried");
     }
     Ok(())
+}
+
+/// Why an Arc's Memory does not move, in the words its Person is told: it
+/// goes in an [`io::Error`] through what copies a Task, to [`refusal`].
+#[derive(Debug)]
+struct Unmoved(String);
+
+impl Unmoved {
+    fn error(kind: io::ErrorKind, said: String) -> io::Error {
+        io::Error::new(kind, Self(said))
+    }
+}
+
+impl std::fmt::Display for Unmoved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unmoved {}
+
+/// Whether `error` says in words why a Memory does not move.
+fn unmoved(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|why| why.is::<Unmoved>())
+}
+
+/// What a Task's move that failed with `error` is refused with: in words
+/// where its Arc's Memory is why, and any other as it is.
+pub fn refusal(error: io::Error) -> Error {
+    match unmoved(&error) {
+        true => Refusal::conflict(error.to_string()).into(),
+        false => error.into(),
+    }
+}
+
+/// `error`, of a Memory whose `file`, beneath the Project's data, Banda
+/// cannot read.
+fn unread(file: &Path, error: &io::Error) -> io::Error {
+    let said = format!(
+        "Banda cannot read `{}` of the Arc's Memory, so the Arc stays where it is: let it be \
+         read, or take it away, then move the Arc again.",
+        file.display()
+    );
+    Unmoved::error(error.kind(), said)
+}
+
+/// The first file or folder found of the Memory `own` in `data` that cannot
+/// be read, beneath `data`.
+fn shut(data: &Path, own: &Path) -> Option<PathBuf> {
+    let mut left = vec![own.to_owned()];
+    while let Some(at) = left.pop() {
+        let entries = match std::fs::read_dir(data.join(&at)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return Some(at),
+        };
+        for entry in entries.flatten() {
+            let path = at.join(entry.file_name());
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => left.push(path),
+                Ok(kind) if kind.is_file() && read_beneath(data, &path, 1).is_err() => {
+                    return Some(path);
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// Puts the files of an Arc's Memory that came from another machine, whose
+/// names its Agent gave on that one's system, into a folder of this one's:
+/// refuses one this machine cannot hold by its name, in words ([`refusal`]).
+#[derive(Default)]
+pub struct Landing {
+    /// The folders made for them so far.
+    folders: HashSet<PathBuf>,
+}
+
+impl Landing {
+    /// Runs `put`, which writes the file `written` beneath the folder
+    /// `root`: the bytes of its path beneath a Project's data as the other
+    /// machine wrote them, a `/` between its names.
+    pub fn put(
+        &mut self,
+        root: &Path,
+        written: &[u8],
+        put: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let file = String::from_utf8_lossy(written);
+        // Windows would take such a name for another, as one that ends in a
+        // dot, or for a folder and a file, as one with a `\` in it.
+        let misread = (cfg!(windows) && std::str::from_utf8(written).is_err())
+            || file.split('/').any(|name| refused_name(name).is_some());
+        let put = if misread {
+            Err(io::ErrorKind::InvalidFilename.into())
+        } else if self.merged(root, Path::new(&*file)) {
+            Err(io::ErrorKind::AlreadyExists.into())
+        } else {
+            put()
+        };
+        put.map_err(|error| unheld(&file, error))
+    }
+
+    /// Whether the disk takes a folder on the way to `file` for another that
+    /// is there, as a Mac does where their case alone differs.
+    fn merged(&mut self, root: &Path, file: &Path) -> bool {
+        let new: Vec<&Path> = (file.ancestors().skip(1))
+            .take_while(|folder| holds(folder) && **folder != arcs())
+            .filter(|folder| self.folders.insert(folder.to_path_buf()))
+            .collect();
+        (new.iter()).any(|folder| std::fs::symlink_metadata(root.join(folder)).is_ok())
+    }
+}
+
+/// `error`, or where it says this machine's disk cannot hold the `file` of
+/// an Arc's Memory by its name, the words its Person is told: as a Mac
+/// holds no two whose case alone differs, and Windows none with a `?`.
+fn unheld(file: &str, error: io::Error) -> io::Error {
+    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
+    // A Mac's `EILSEQ`, of a name that is not UTF-8: std has no kind for it.
+    let unspelt = cfg!(target_os = "macos") && error.raw_os_error() == Some(92);
+    let named = matches!(
+        error.kind(),
+        AlreadyExists | InvalidFilename | NotADirectory
+    );
+    if !unspelt && !named {
+        return error;
+    }
+    let said = format!(
+        "This machine cannot hold the file `{file}` of the Arc's Memory by that name, or beside \
+         another so alike: rename it where the Arc is, then move it again."
+    );
+    Unmoved::error(InvalidFilename, said)
 }
 
 /// Whether the Memory of `arc` in `to` went on as the one in `from`, whose
@@ -1085,11 +1247,66 @@ mod tests {
         if std::fs::read(&shut).is_ok() {
             return; // Root reads all.
         }
-        take(&from, &to, arc, || Ok(aside.clone())).unwrap_err();
+        let refused = take(&from, &to, arc, || Ok(aside.clone())).unwrap_err();
+        let named = own(arc).join("shut.md").display().to_string();
+        assert!(words(refused).contains(&format!("cannot read `{named}`")));
         let place = to.join(own(arc));
         assert_eq!(read(&place, "MEMORY.md").unwrap(), "as it was");
         assert!(!place.join("shut.md").exists());
         assert!(!aside.join(arc.to_string()).exists());
+        // A folder no one opens is named too, and a Memory that is whole
+        // leaves a failure as it was.
+        std::fs::remove_file(&shut).unwrap();
+        let folder = from.join(own(arc)).join("topics");
+        write(&folder.join("a.md"), b"a");
+        let mode = |mode| std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&folder, mode(0o000)).unwrap();
+        let refused = take(&from, &to, arc, || Ok(aside.clone())).unwrap_err();
+        std::fs::set_permissions(&folder, mode(0o700)).unwrap();
+        let named = own(arc).join("topics").display().to_string();
+        assert!(words(refused).contains(&format!("cannot read `{named}`")));
+        let full = || Err(io::Error::from(io::ErrorKind::StorageFull));
+        let mark = Mark {
+            states: vec![digest(&to, &own(arc)).unwrap()],
+            ..Mark::default()
+        };
+        let said = serde_json::to_vec(&mark).unwrap();
+        write_beneath(&from, &Mark::path(arc), &said).unwrap();
+        let other = take(&from, &to, arc, full).unwrap_err();
+        assert_eq!(other.kind(), io::ErrorKind::StorageFull);
+        assert!(!unmoved(&other));
+    }
+
+    /// What the Person is told of `error`.
+    #[cfg(unix)]
+    fn words(error: io::Error) -> String {
+        assert!(unmoved(&error), "{error:?}");
+        Refusal::from(refusal(error)).message
+    }
+
+    #[test]
+    fn a_folder_the_disk_takes_for_another_is_refused_by_the_files_name() {
+        let root = tempfile::tempdir().unwrap();
+        let mut landing = Landing::default();
+        let mut land = |file: &str| {
+            let to = root.path().join(file);
+            landing.put(root.path(), file.as_bytes(), || {
+                std::fs::create_dir_all(to.parent().unwrap())?;
+                std::fs::File::create_new(&to).map(drop)
+            })
+        };
+        land("memory/arcs/a/topics/one.md").unwrap();
+        land("memory/arcs/a/topics/two.md").unwrap();
+        land("memory/arcs/a/Plans/one.md").unwrap();
+        // What a Mac answers for `plans` where `Plans` is: one is there.
+        std::fs::create_dir(root.path().join("memory/arcs/a/plans")).ok();
+        let refused = land("memory/arcs/a/plans/two.md").unwrap_err();
+        assert!(unmoved(&refused));
+        assert!(refused.to_string().contains("`memory/arcs/a/plans/two.md`"));
+        // A failure that is not the name's stays as it is.
+        let full = || Err(io::ErrorKind::StorageFull.into());
+        let other = (Landing::default().put(root.path(), b"memory/arcs/b/a.md", full)).unwrap_err();
+        assert!(!unmoved(&other));
     }
 
     #[cfg(unix)]
@@ -1107,8 +1324,9 @@ mod tests {
         write(&out.join("arcs").join(arc.to_string()).join("x"), b"theirs");
         std::fs::create_dir_all(&to).unwrap();
         symlink(&out, to.join("memory")).unwrap();
-        let refused = take(&from, &to, arc, none);
-        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        let refused = take(&from, &to, arc, none).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert!(words(refused).contains("`memory` in the Project's data is a link"));
         assert!(out.join("arcs").join(arc.to_string()).join("x").is_file());
         // A link where the Memory to take is, or on the way, is none.
         let clean = root.path().join("clean");
