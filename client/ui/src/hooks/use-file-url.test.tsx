@@ -1,4 +1,4 @@
-import type { Engine, Status } from "@banda/contract"
+import { type Engine, Lost, type Status } from "@banda/contract"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import {
@@ -129,7 +129,7 @@ test("a restart of the engine is heard once its boot changes, not as it first op
 test("an address is asked for again before its hour ends, and soon after a sleep that outlived it, in which no timer ran (#3856)", () => {
   const MINUTE = 60_000
   vi.useFakeTimers()
-  const ask = vi.fn()
+  const ask = vi.fn(async () => {})
   const stop = renewing(ask)
   expect(ask).toHaveBeenCalledTimes(1)
   vi.advanceTimersByTime(49 * MINUTE)
@@ -144,4 +144,26 @@ test("an address is asked for again before its hour ends, and soon after a sleep
   stop()
   vi.advanceTimersByTime(120 * MINUTE)
   expect(ask).toHaveBeenCalledTimes(3)
+})
+
+test("an ask with no answer, as just after a sleep, is asked again at the next look; so is one once the clock was set back", async () => {
+  vi.useFakeTimers()
+  const ask = vi.fn(async () => {})
+  ask.mockRejectedValueOnce(new Lost())
+  const stop = renewing(ask)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(ask).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(ask).toHaveBeenCalledTimes(2)
+  vi.setSystemTime(Date.now() - 3 * 60 * 60_000)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(ask).toHaveBeenCalledTimes(3)
+  stop()
+})
+
+test("a link that ends is no refusal of the file", async () => {
+  const { engine, call } = session()
+  relayBytesFrom(engine)
+  call.mockRejectedValueOnce(new Lost())
+  await expect(fileMint(engine, "p")!("notes.md")).rejects.toThrow(Lost)
 })
