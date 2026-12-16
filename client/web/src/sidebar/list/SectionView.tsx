@@ -5,7 +5,7 @@ import { CutTips } from "@banda/ui/components/fade-text"
 import { Separator } from "@banda/ui/components/separator"
 import { sameData, useThisNamed } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
-import type { PaneState } from "@banda/ui/pane"
+import { focusedTile, type PaneState } from "@banda/ui/pane"
 import { CheckIcon } from "lucide-react"
 import { actsOf } from "../model/acts"
 import { callWordOf } from "@banda/ui/lib/stand-words"
@@ -77,6 +77,9 @@ function sameCard(was: CardRowProps, now: CardRowProps): boolean {
   )
 }
 
+/** The Sheet over the Panes, as the Top layer names its parts. */
+const SHEET = '[data-top="sheet"]'
+
 /**
  * One card of the list, with its acts, each naming the key in force that
  * does it on the pick: Z for Later, S for Archive and Unarchive; Wake,
@@ -97,11 +100,19 @@ const CardRow = memo(function CardRow({
   // A click on the open Task's card folds its Panes, and the next shows
   // them (#2742, row 8). From a Pane beside its Agent it goes to the
   // Agent first, as a click on any card does. Over the card, in a narrow
-  // window, it only gives the card back.
+  // window, it only gives the card back, and under the Sheet it takes the
+  // Sheet away. The second click of a double one, whose first may have
+  // opened the Task, does nothing. The keys go on where they were.
   const key = blockKey(rowKey(row))
   const fold =
     placed.current && item.open?.folded !== undefined && !over
-      ? () => sidebar?.toggle(key)
+      ? (clicks: number) => {
+          if (document.querySelector(SHEET)) return false
+          if (clicks > 1) return true
+          sidebar?.toggle(key)
+          focusedTile()?.focus({ preventScroll: true })
+          return true
+        }
       : undefined
   const acts: CardAct[] = actsOf(row.stand, row.listed).map((act) => ({
     act,
