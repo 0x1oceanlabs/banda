@@ -449,7 +449,7 @@ impl Paired {
         let _changing = self.0.changing.lock().unwrap();
         let host_key = self.host_key_text();
         let mut log = self.0.log.lock().unwrap();
-        let mine = self.0.known.lock().unwrap().clone();
+        let mut mine = self.0.known.lock().unwrap().clone();
         let key = (mine.iter().find(|one| Some(one.id) == caller)).map(|one| one.key.clone());
         if entries.first() == log.entries().first() {
             // Its own network: there is only what it lacks to take.
@@ -482,7 +482,9 @@ impl Paired {
                     None if there.iter().any(|had| had.device.id == one.id) => DeviceId::new(),
                     None => one.id,
                 };
-                moved.push((one.id, id));
+                if id != one.id {
+                    moved.push((one.id, id));
+                }
                 let (at, does) = match had {
                     Some(had) if !one.here || had.device.window_of.as_ref() == Some(&host_key) => {
                         continue;
@@ -513,16 +515,28 @@ impl Paired {
                 let _ = theirs.append(&self.0.host, now_ms(), None, log::Does::Logins { logins });
             }
             self.carry_said(log.read(), &mut theirs);
+            // Each moved is known by its id there too, which that log does not
+            // say was another here: what it was handed is kept by both before
+            // the log, so stopped between the two, neither loses it.
+            let there_too: Vec<PairedDevice> = (moved.iter())
+                .filter_map(|&(was, id)| {
+                    let one = mine.iter().find(|one| one.id == was)?;
+                    Some(PairedDevice { id, ..one.clone() })
+                })
+                .collect();
+            mine.extend(there_too);
+            self.write_handed(&mine).map_err(internal)?;
             let file = self.0.state.join(log::FILE);
             std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
             theirs.keep().map_err(internal)?;
             // Where a device's pushes go stays, under what it is now.
             let pushes = self.0.pushes.all();
-            for (was, now) in moved.into_iter().filter(|(was, now)| was != now) {
+            for (was, now) in moved {
                 if let Some((_, to)) = pushes.iter().find(|(id, _)| *id == was) {
                     let _ = self.0.pushes.keep(now, Some(to.clone()));
                 }
             }
+            *self.0.known.lock().unwrap() = mine;
             *log = theirs;
             self.settle(&mut log)?;
         }
@@ -536,7 +550,7 @@ impl Paired {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use banda_kernel::{Code, PersonId};
     use std::sync::{Arc, Mutex};
@@ -553,7 +567,7 @@ mod tests {
         Before,
     }
 
-    fn machine() -> (tempfile::TempDir, Paired) {
+    pub(crate) fn machine() -> (tempfile::TempDir, Paired) {
         let dir = tempfile::tempdir().unwrap();
         let paired = Paired::open(dir.path(), PersonId::new()).unwrap();
         (dir, paired)
@@ -565,7 +579,7 @@ mod tests {
     }
 
     /// `joins` joins the network of `into`, by hand.
-    fn pair(into: &Paired, joins: &Paired) {
+    pub(crate) fn pair(into: &Paired, joins: &Paired) {
         let owner = Owner::machine();
         let admit = Admit {
             host_key: joins.host_key_text(),

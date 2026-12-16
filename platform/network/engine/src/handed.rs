@@ -17,6 +17,7 @@
 
 use crate::PairedDevice;
 use crate::files::{keep_json, read_or_none};
+use crate::invited::Owner;
 use banda_kernel::{DeviceId, Refusal};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -168,6 +169,14 @@ pub(crate) fn read(file: &Path) -> Vec<(DeviceId, Vec<Machine>)> {
         .collect()
 }
 
+/// What each device in `known` was handed, by its id, but those handed
+/// nothing.
+pub(crate) fn rows(known: &[PairedDevice]) -> impl Iterator<Item = (DeviceId, &Vec<Machine>)> {
+    (known.iter())
+        .filter(|one| !one.machines.is_empty())
+        .map(|one| (one.id, &one.machines))
+}
+
 /// Keeps `handed` in `file`.
 pub(crate) fn keep<'a>(
     file: &Path,
@@ -186,7 +195,114 @@ pub(crate) fn keep<'a>(
     keep_json(file, &handed)
 }
 
+/// The most other machines a device is handed.
+pub(crate) const MACHINES_MOST: usize = 16;
+
 impl crate::Paired {
+    /// Keeps other machines `device` was let in on, beside those it had
+    /// (ADR 0152, decision 6): one handed again by its host key is as
+    /// handed now, and past the most the oldest go.
+    pub(crate) fn hand(
+        &self,
+        _: Owner,
+        device: DeviceId,
+        machines: Vec<Machine>,
+    ) -> Result<PairedDevice, Refusal> {
+        if machines.len() > MACHINES_MOST {
+            return Err(Refusal::invalid(format!(
+                "A device is handed {MACHINES_MOST} machines at most."
+            )));
+        }
+        let mut machines = machines;
+        for machine in &mut machines {
+            crate::machine_named(&machine.name, &machine.host_key)?;
+            if !machine.has_road() {
+                return Err(Refusal::invalid(
+                    "A machine is handed with its door, its relay or both.",
+                ));
+            }
+            if (machine.door.as_deref()).is_some_and(|door| crate::door_host(door).is_none()) {
+                return Err(Refusal::invalid(
+                    "A machine's door is an https address with no path: https://name or \
+                     https://name:port.",
+                ));
+            }
+            // Kept as its origin, as the log keeps one.
+            if let Some(relay) = &mut machine.relay {
+                *relay = relay_origin(relay).ok_or_else(|| {
+                    Refusal::invalid("A machine's relay is an http or https address.")
+                })?;
+            }
+        }
+        let _changing = self.0.changing.lock().unwrap();
+        let mine = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
+        // Handed as it is already: nothing changes, nor moves in order.
+        if let Some(one) = self.0.known.lock().unwrap().iter().find(|one| mine(one))
+            && machines.iter().all(|now| one.machines.contains(now))
+        {
+            return Ok(one.clone());
+        }
+        // One the network removed is handed to none: a window that
+        // reaches it still may name it.
+        machines.retain(|one| !crate::gone(self.0.log.lock().unwrap().read(), one));
+        let mut known = self.0.known.lock().unwrap().clone();
+        let Some(one) = known.iter_mut().find(|one| mine(one)) else {
+            return Err(Refusal::not_found("This machine has no such device."));
+        };
+        // A machine handed again is as handed now; one not handed now
+        // stays, as a window hands only the machines it reaches; past the
+        // most, the oldest go.
+        one.machines
+            .retain(|had| machines.iter().all(|now| now.host_key != had.host_key));
+        one.machines.extend(machines);
+        let over = one.machines.len().saturating_sub(MACHINES_MOST);
+        one.machines.drain(..over);
+        let handed = one.clone();
+        self.keep_handed(known)?;
+        Ok(handed)
+    }
+
+    /// Lets `device` go of the machine of the host key `host_key` it was
+    /// handed: it reaches it no more, unless that machine is of this
+    /// machine's network, which hands it its members itself. One it was
+    /// not handed is let go already.
+    pub(crate) fn unhand(
+        &self,
+        _: Owner,
+        device: DeviceId,
+        host_key: &str,
+    ) -> Result<PairedDevice, Refusal> {
+        crate::host_key_fits(host_key)?;
+        let _changing = self.0.changing.lock().unwrap();
+        let mut known = self.0.known.lock().unwrap().clone();
+        let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
+        else {
+            return Err(Refusal::not_found("This machine has no such device."));
+        };
+        let had = one.machines.len();
+        one.machines.retain(|machine| machine.host_key != host_key);
+        if one.machines.len() == had {
+            return Ok(one.clone());
+        }
+        let let_go = one.clone();
+        self.keep_handed(known)?;
+        Ok(let_go)
+    }
+
+    /// Writes what each device in `known` was handed, whole.
+    pub(crate) fn write_handed(&self, known: &[PairedDevice]) -> std::io::Result<()> {
+        keep(&self.0.handed_file, rows(known))
+    }
+
+    /// Writes what each device in `known` was handed, whole, and only then
+    /// has the door read `known`.
+    fn keep_handed(&self, known: Vec<PairedDevice>) -> Result<(), Refusal> {
+        self.write_handed(&known).map_err(crate::internal)?;
+        *self.0.known.lock().unwrap() = known;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(())
+    }
+
     /// The other machines `device` reaches beside this one: those of this
     /// machine's network that say a door or a relay, at the first door
     /// each says in the log, as the device it is here; then those it was

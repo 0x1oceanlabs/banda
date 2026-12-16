@@ -164,9 +164,6 @@ const ORIGIN_MOST: usize = 255;
 /// as: the caller has its answer first.
 const JOINED_ENDS_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The most other machines a device is handed.
-const MACHINES_MOST: usize = 16;
-
 /// How many devices may ask to be paired at once: more are told to try
 /// again, so whoever reaches the door fills no memory.
 const ASKING_MOST: usize = 8;
@@ -453,11 +450,7 @@ impl Paired {
         // What was handed that does not read is handed again.
         let handed_file = state.join(HANDED);
         let handed = handed::read(&handed_file);
-        let machines = |id: DeviceId| {
-            (handed.iter().find(|(one, _)| *one == id))
-                .map(|(_, machines)| machines.clone())
-                .unwrap_or_default()
-        };
+        let machines = |id| Some(&handed.iter().find(|(one, _)| *one == id)?.1);
         let known = read_through(log.read(), &host_key, machines);
         let members = members_of(log.read(), &host_key);
         let held = held_of(log.read(), &host_key, None);
@@ -792,91 +785,6 @@ impl Paired {
         }
     }
 
-    /// Keeps other machines `device` was let in on, beside those it had
-    /// (ADR 0152, decision 6): one handed again by its host key is as
-    /// handed now, and past the most the oldest go.
-    fn hand(
-        &self,
-        _: Owner,
-        device: DeviceId,
-        machines: Vec<Machine>,
-    ) -> Result<PairedDevice, Refusal> {
-        if machines.len() > MACHINES_MOST {
-            return Err(Refusal::invalid(format!(
-                "A device is handed {MACHINES_MOST} machines at most."
-            )));
-        }
-        let mut machines = machines;
-        for machine in &mut machines {
-            machine_named(&machine.name, &machine.host_key)?;
-            if !machine.has_road() {
-                return Err(Refusal::invalid(
-                    "A machine is handed with its door, its relay or both.",
-                ));
-            }
-            if (machine.door.as_deref()).is_some_and(|door| door_host(door).is_none()) {
-                return Err(Refusal::invalid(
-                    "A machine's door is an https address with no path: https://name or \
-                     https://name:port.",
-                ));
-            }
-            // Kept as its origin, as the log keeps one.
-            if let Some(relay) = &mut machine.relay {
-                *relay = handed::relay_origin(relay).ok_or_else(|| {
-                    Refusal::invalid("A machine's relay is an http or https address.")
-                })?;
-            }
-        }
-        let _changing = self.0.changing.lock().unwrap();
-        let mine = |one: &PairedDevice| one.id == device && one.removed_at.is_none();
-        // Handed as it is already: nothing changes, nor moves in order.
-        if let Some(one) = self.0.known.lock().unwrap().iter().find(|one| mine(one))
-            && machines.iter().all(|now| one.machines.contains(now))
-        {
-            return Ok(one.clone());
-        }
-        // One the network removed is handed to none: a window that
-        // reaches it still may name it.
-        machines.retain(|one| !gone(self.0.log.lock().unwrap().read(), one));
-        let mut known = self.0.known.lock().unwrap().clone();
-        let Some(one) = known.iter_mut().find(|one| mine(one)) else {
-            return Err(Refusal::not_found("This machine has no such device."));
-        };
-        // A machine handed again is as handed now; one not handed now
-        // stays, as a window hands only the machines it reaches; past the
-        // most, the oldest go.
-        one.machines
-            .retain(|had| machines.iter().all(|now| now.host_key != had.host_key));
-        one.machines.extend(machines);
-        let over = one.machines.len().saturating_sub(MACHINES_MOST);
-        one.machines.drain(..over);
-        let handed = one.clone();
-        self.keep_handed(known)?;
-        Ok(handed)
-    }
-
-    /// Lets `device` go of the machine of the host key `host_key` it was
-    /// handed: it reaches it no more, unless that machine is of this
-    /// machine's network, which hands it its members itself. One it was
-    /// not handed is let go already.
-    fn unhand(&self, _: Owner, device: DeviceId, host_key: &str) -> Result<PairedDevice, Refusal> {
-        host_key_fits(host_key)?;
-        let _changing = self.0.changing.lock().unwrap();
-        let mut known = self.0.known.lock().unwrap().clone();
-        let Some(one) = (known.iter_mut()).find(|one| one.id == device && one.removed_at.is_none())
-        else {
-            return Err(Refusal::not_found("This machine has no such device."));
-        };
-        let had = one.machines.len();
-        one.machines.retain(|machine| machine.host_key != host_key);
-        if one.machines.len() == had {
-            return Ok(one.clone());
-        }
-        let let_go = one.clone();
-        self.keep_handed(known)?;
-        Ok(let_go)
-    }
-
     /// The machines this one expects now, the oldest first.
     fn expected(&self) -> Vec<Guest> {
         let now = now_ms();
@@ -1070,10 +978,10 @@ impl Paired {
             log.keep().map_err(internal)?;
         }
         let mut known = self.0.known.lock().unwrap();
-        let had = |id: DeviceId| {
-            (known.iter().find(|one| one.id == id))
-                .map(|one| one.machines.clone())
-                .unwrap_or_default()
+        let had = |id| {
+            (known.iter())
+                .find(|one| one.id == id && one.removed_at.is_none())
+                .map(|one| &one.machines)
         };
         let read = read_through(log.read(), &host_key, had);
         let live = |all: &[PairedDevice], id: DeviceId| {
@@ -1083,8 +991,16 @@ impl Paired {
             .filter(|one| one.removed_at.is_none() && !live(&read, one.id))
             .map(|one| one.id)
             .collect();
+        let passed = !handed::rows(&known).eq(handed::rows(&read));
+        let passed = passed.then(|| read.clone());
         *known = read;
         drop(known);
+        // The file says what is handed now, by the ids there are now: the
+        // log of another network says none of those before. One not written
+        // is found by the ids this log says, and written with the next.
+        if let Some(Err(error)) = passed.map(|now| self.write_handed(&now)) {
+            tracing::warn!(%error, "what the devices are handed now was not kept");
+        }
         for device in &lost {
             self.let_go(*device);
         }
@@ -1158,20 +1074,6 @@ impl Paired {
         }
         let key = host_key.to_owned();
         self.record(owner, by, log::Does::Remove { key })
-    }
-
-    /// Writes what each device in `known` was handed, whole, and only then
-    /// has the door read `known`.
-    fn keep_handed(&self, known: Vec<PairedDevice>) -> Result<(), Refusal> {
-        let handed = (known.iter()).filter(|one| !one.machines.is_empty());
-        handed::keep(
-            &self.0.handed_file,
-            handed.map(|one| (one.id, &one.machines)),
-        )
-        .map_err(internal)?;
-        *self.0.known.lock().unwrap() = known;
-        self.0.kept.send_modify(|kept| *kept += 1);
-        Ok(())
     }
 }
 
@@ -1267,15 +1169,15 @@ fn gone(read: &log::Read, machine: &Machine) -> bool {
 /// The devices `read` has, as this machine of `host_key` says them, each
 /// paired now with the machines `machines` says it was handed: but one
 /// the network removed, which is handed to none any more.
-fn read_through(
+fn read_through<'a>(
     read: &log::Read,
     host_key: &str,
-    machines: impl Fn(DeviceId) -> Vec<Machine>,
+    machines: impl Fn(DeviceId) -> Option<&'a Vec<Machine>>,
 ) -> Vec<PairedDevice> {
     (read.devices.iter())
         .map(|one| {
             let device = &one.device;
-            let mut handed = machines(device.id);
+            let mut handed = one.ids().find_map(&machines).cloned().unwrap_or_default();
             handed.retain(|machine| !gone(read, machine));
             let removed_at = one.removed_for(host_key);
             PairedDevice {
@@ -2411,6 +2313,8 @@ fn asks(call: &Call) -> Result<DeviceId, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handed::MACHINES_MOST;
+    use crate::joining::tests::{machine, pair};
 
     pub(crate) fn add(key: &str, name: &str) -> Add {
         Add {
@@ -3335,6 +3239,160 @@ mod tests {
             .unwrap();
         assert!(arc.reached(Some(phone.id)).is_empty(), "nor handed again");
         assert_eq!(arc.machines().len(), 1);
+    }
+
+    /// A machine outside the network, as one device was handed it.
+    fn outside(name: &str, byte: u8) -> Machine {
+        Machine {
+            name: name.to_owned(),
+            host_key: URL_SAFE_NO_PAD.encode([byte; 32]),
+            door: Some(format!("https://{name}.example.ts.net")),
+            relay: None,
+            device: DeviceId::new(),
+        }
+    }
+
+    /// What a device was handed is its own, whatever id it has: as its
+    /// machine joins a network that knows it by another, it reaches the
+    /// same machines, now and as the engine opens again (#3045, 4c). The
+    /// file says them by both ids before the log says the new one, so an
+    /// engine stopped between the two loses none.
+    #[test]
+    fn a_device_known_by_another_id_in_the_network_joined_keeps_what_it_was_handed() {
+        let ((_at_arc, arc), (at_mac, mac)) = (machine(), machine());
+        let owner = crate::invited::Owner::machine;
+        let key = URL_SAFE_NO_PAD.encode([9; 32]);
+        let there = (arc.add_as(add(&key, "Window"), None, arc.0.owner).unwrap()).id;
+        let here = (mac.add_as(add(&key, "Window"), None, mac.0.owner).unwrap()).id;
+        assert_ne!(there, here);
+        let devbox = outside("devbox", 7);
+        mac.hand(owner(), here, vec![devbox.clone()]).unwrap();
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        arc.admit(owner(), admit, None).unwrap();
+        // A join that stops as it puts its own log aside, with none there:
+        // the new log is not written, and the file says both ids already.
+        let log = at_mac.path().join(log::FILE);
+        let aside = at_mac.path().join("log.aside");
+        std::fs::rename(&log, &aside).unwrap();
+        assert!(mac.join(owner(), arc.entries(), None).is_err());
+        let both = handed::read(&at_mac.path().join(HANDED));
+        assert_eq!(
+            both,
+            [(here, vec![devbox.clone()]), (there, vec![devbox.clone()])]
+        );
+        std::fs::rename(&aside, &log).unwrap();
+        mac.join(owner(), arc.entries(), None).unwrap();
+        assert!(
+            mac.device(here).is_none(),
+            "it is as the network has it now"
+        );
+        assert!(
+            mac.reached(Some(there)).contains(&devbox),
+            "and keeps its own"
+        );
+        drop(mac);
+        let again = Paired::open(at_mac.path(), PersonId::new()).unwrap();
+        assert!(
+            again.reached(Some(there)).contains(&devbox),
+            "as it opens again"
+        );
+    }
+
+    /// Two machines of one network that paired one device while apart know
+    /// it by one id as their logs meet, and it keeps what each handed it.
+    /// Removed and paired again, it was let go of, and is handed none.
+    #[test]
+    fn a_device_two_machines_paired_apart_keeps_what_each_handed_it_and_one_removed_does_not() {
+        let ((at_arc, arc), (at_mac, mac)) = (machine(), machine());
+        let owner = crate::invited::Owner::machine;
+        pair(&arc, &mac);
+        // Apart, each pairs the phone, and hands it a machine.
+        let key = URL_SAFE_NO_PAD.encode([9; 32]);
+        let phone = || add(&key, "Phone");
+        let (devbox, harbor) = (outside("devbox", 7), outside("harbor", 8));
+        let at = |paired: &Paired, machine: &Machine| {
+            let id = (paired.add_as(phone(), None, paired.0.owner).unwrap()).id;
+            paired.hand(owner(), id, vec![machine.clone()]).unwrap();
+            id
+        };
+        assert_ne!(at(&arc, &devbox), at(&mac, &harbor));
+        // Their logs meet.
+        let (arcs, macs) = (arc.entries(), mac.entries());
+        arc.take(owner(), macs).unwrap();
+        mac.take(owner(), arcs).unwrap();
+        let of = |paired: &Paired| {
+            let mut all = paired.listed().into_iter().filter(|one| one.key == key);
+            let one = all.next().expect("the phone, live");
+            assert!(all.next().is_none(), "once");
+            one
+        };
+        assert_eq!(of(&arc).id, of(&mac).id);
+        assert_eq!(of(&arc).machines, std::slice::from_ref(&devbox));
+        assert_eq!(of(&mac).machines, std::slice::from_ref(&harbor));
+        for (at, has) in [(&at_arc, &devbox), (&at_mac, &harbor)] {
+            let again = Paired::open(at.path(), PersonId::new()).unwrap();
+            assert_eq!(of(&again).machines, std::slice::from_ref(has));
+        }
+        let gone = of(&arc).id;
+        arc.remove(owner(), gone, None).unwrap();
+        let again = (arc.add_as(phone(), None, arc.0.owner)).unwrap();
+        assert_ne!(again.id, gone);
+        assert!(again.machines.is_empty(), "let go of as it was removed");
+        // The removal and the new pairing heard at once let go of it too.
+        mac.take(owner(), arc.entries()).unwrap();
+        assert_eq!(of(&mac).id, again.id);
+        assert!(of(&mac).machines.is_empty(), "and where both are heard");
+        // So is one paired here while apart, as another machine removed its
+        // key and paired it again: the removal ended what was here.
+        let tablet = || add(&URL_SAFE_NO_PAD.encode([10; 32]), "Tablet");
+        let pairs = |paired: &Paired| paired.add_as(tablet(), None, paired.0.owner).unwrap().id;
+        let first = pairs(&arc);
+        arc.remove(owner(), first, None).unwrap();
+        let again = pairs(&arc);
+        let apart = pairs(&mac);
+        mac.hand(owner(), apart, vec![harbor.clone()]).unwrap();
+        mac.take(owner(), arc.entries()).unwrap();
+        assert!(mac.device(apart).is_none() && mac.device(again).is_some());
+        assert!(mac.reached(Some(again)).iter().all(|one| *one != harbor));
+    }
+
+    /// A window that counts at its own machine alone, paired by a code
+    /// after, is the network's by another id, and keeps what it was handed.
+    #[test]
+    fn a_window_paired_by_a_code_after_its_own_machine_paired_it_keeps_what_it_was_handed() {
+        let (state, paired) = machine();
+        let owner = crate::invited::Owner::machine;
+        let key = URL_SAFE_NO_PAD.encode([9; 32]);
+        let pairs = |here: bool| {
+            let add = Add {
+                here,
+                ..add(&key, "Window")
+            };
+            paired.add_as(add, None, paired.0.owner).unwrap().id
+        };
+        let first = pairs(true);
+        paired.remove(owner(), first, None).unwrap();
+        let alone = pairs(true);
+        let devbox = outside("devbox", 7);
+        paired.hand(owner(), alone, vec![devbox.clone()]).unwrap();
+        let by_code = pairs(false);
+        assert_ne!(by_code, alone);
+        let its_own = std::slice::from_ref(&devbox);
+        assert_eq!(paired.reached(Some(by_code)), its_own);
+        let again = Paired::open(state.path(), PersonId::new()).unwrap();
+        assert_eq!(again.reached(Some(by_code)), its_own);
+        // Nor does it lose it in a network that knows the window by no
+        // other id, whose log says nothing of the one it was handed by.
+        let (_at_arc, arc) = machine();
+        pair(&arc, &again);
+        let joined = Paired::open(state.path(), PersonId::new()).unwrap();
+        assert!(joined.reached(Some(by_code)).contains(&devbox));
+        // Removed, the file says nothing of it under any id.
+        joined.remove(owner(), by_code, None).unwrap();
+        assert!(handed::read(&state.path().join(HANDED)).is_empty());
     }
 
     /// #3352: Add pairs the window at the new machine and hands it, then

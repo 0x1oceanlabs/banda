@@ -118,6 +118,10 @@ before reads the file whole after a rollback (`handed.rs`). It keeps no
 relay, so a machine handed by its relay alone has no road once it writes
 the file, and is reached by none until it is handed again. `network.unhand` lets a
 device go of one it was handed, as the Person removes it from a window.
+What a device was handed is its own, whatever id the log says it by: the
+id the network joined has it by (`join`), or another add of its key, as two
+machines paired it apart (`log::Member::also`). One removed is let go of,
+and has none as it is paired again.
 A machine handed that is no member and was handed a road short is asked
 by its hold, once live, the roads it says itself (`network.shown` there):
 its first door and its relay, of the forms a window hands, kept in
