@@ -303,16 +303,16 @@ impl Members {
         }
     }
 
-    /// The role `participant` stands by from now on, for one refused by it
-    /// to ask again once it is another ([`Stands::changed`]).
+    /// What `participant` stands by, followed from now on: read before
+    /// something is asked as them, to ask it again once it is another.
     pub(crate) fn stands(self: &Arc<Self>, participant: &Participant) -> Stands {
-        // Heard from before it is read, so no change falls between.
-        let changes = self.changes();
         Stands {
-            by: self.role_by(participant),
             members: self.clone(),
             participant: *participant,
-            changes,
+            // Heard from before it is read, so no change falls between.
+            changes: self.changes(),
+            falls: self.falls.subscribe(),
+            by: self.role_by(participant),
         }
     }
 
@@ -324,10 +324,10 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<Held, Refusal> {
+        let stands = self.stands(participant);
         self.allows(participant, right, trusted)?;
         Ok(Held {
-            members: self.clone(),
-            participant: *participant,
+            stands,
             right,
             trusted,
         })
@@ -604,8 +604,7 @@ impl Members {
 
 /// A right its caller was let in by, as [`Members::hold`] found it.
 pub(crate) struct Held {
-    members: Arc<Members>,
-    participant: Participant,
+    stands: Stands,
     right: Right,
     trusted: bool,
 }
@@ -614,40 +613,46 @@ impl Held {
     /// Waits until its caller may do it no more, and says why. Whether the
     /// Project is trusted stays as it was found: trust taken back ends its
     /// Agents' sessions by itself.
-    pub(crate) async fn lost(self) -> Refusal {
-        let mut changes = self.members.changes();
-        let mut falls = self.members.falls.subscribe();
+    pub(crate) async fn lost(mut self) -> Refusal {
         loop {
-            // Asked once it listens, so no change falls between the two.
-            if let Err(why) = (self.members).allows(&self.participant, self.right, self.trusted) {
+            let by = &self.stands;
+            if let Err(why) = (by.members).allows(&by.participant, self.right, self.trusted) {
                 return why;
             }
-            // The members it holds keep who says either.
-            tokio::select! {
-                _ = changes.changed() => {}
-                _ = falls.changed() => {}
-            }
+            self.stands.changed().await;
         }
     }
 }
 
-/// The role a caller stands by, as [`Members::stands`] found it.
+/// The role a caller stands by, as [`Members::stands`] found it: the one
+/// place that knows what moves it.
 pub(crate) struct Stands {
     members: Arc<Members>,
     participant: Participant,
     by: Option<Role>,
     changes: tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>>,
+    falls: tokio::sync::watch::Receiver<()>,
 }
 
 impl Stands {
     /// Waits until the role its caller stands by is another: a change of
-    /// another member says nothing to them.
+    /// another member says nothing to them. One that came since it was
+    /// last read counts whatever it was: what was asked meanwhile may have
+    /// been decided by a role that came and went.
     pub(crate) async fn changed(&mut self) {
-        // The members it holds keep who says it.
-        while self.changes.changed().await.is_ok() {
+        let mut moved = self.changes.borrow_and_update().has_changed();
+        moved |= self.falls.borrow_and_update().has_changed();
+        loop {
             let now = self.members.role_by(&self.participant);
-            if std::mem::replace(&mut self.by, now) != now {
+            moved |= now != self.by;
+            self.by = now;
+            if moved {
                 return;
+            }
+            // The members it holds keep who says either.
+            tokio::select! {
+                _ = self.changes.changed() => {}
+                _ = self.falls.changed() => {}
             }
         }
     }
@@ -1029,7 +1034,8 @@ mod tests {
 
     /// The role a caller stands by changes with their own alone, an
     /// Agent's with its Person's (#3739): not as another member comes, nor
-    /// where it is the same again before it is heard.
+    /// where it is the same again before it is heard, but where it moved
+    /// before the wait.
     #[tokio::test]
     async fn the_role_a_caller_stands_by_changes_with_their_own_alone() {
         use futures::FutureExt;
@@ -1045,12 +1051,19 @@ mod tests {
         for participant in [Participant::Person(ann), Participant::Agent(anns)] {
             roles(Role::Viewer, &[]);
             let mut stands = members.stands(&participant);
-            assert!(stands.changed().now_or_never().is_none());
+            let mut waits = Box::pin(stands.changed());
+            assert!((&mut waits).now_or_never().is_none());
             roles(Role::Viewer, &[(bo, Role::Member)]);
-            assert!(stands.changed().now_or_never().is_none(), "another came");
+            assert!((&mut waits).now_or_never().is_none(), "another came");
             roles(Role::Member, &[]);
             roles(Role::Viewer, &[]);
-            assert!(stands.changed().now_or_never().is_none(), "as before");
+            assert!((&mut waits).now_or_never().is_none(), "as before");
+            roles(Role::Member, &[]);
+            assert!(waits.now_or_never().is_some());
+            assert!(stands.changed().now_or_never().is_none(), "said once");
+            // It fell and rose while something was asked, which the fall
+            // may have refused.
+            roles(Role::Viewer, &[]);
             roles(Role::Member, &[]);
             assert!(stands.changed().now_or_never().is_some());
             assert!(stands.changed().now_or_never().is_none(), "said once");

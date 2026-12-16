@@ -1435,33 +1435,27 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     use banda_kernel::access::Role;
     let world = world().await;
     let (ann, mut socket) = member(&world, "Ann", Role::Member).await;
-    // Until the answer to `id`, how many pieces each stream said; then it.
-    let until = async |socket: &mut Socket, id: u64| {
-        let mut pieces = HashMap::<u64, usize>::new();
-        loop {
-            let frame = next(socket).await;
-            match frame["type"].as_str() {
-                Some("piece") => *pieces.entry(frame["stream"].as_u64().unwrap()).or_default() += 1,
-                _ if frame["id"] == id => return (frame, pieces),
-                _ => panic!("{frame}"),
-            }
-        }
+    // How many pieces stream `id` said among `heard`, which is nothing else.
+    let pieces = |heard: &[Value], id: u64| {
+        assert!(heard.iter().all(|one| one["type"] == "piece"), "{heard:?}");
+        heard.iter().filter(|one| one["stream"] == id).count()
+    };
+    let answered = async |socket: &mut Socket, id: u64| {
+        let heard = heard_until(socket, |frame| frame["id"] == id).await;
+        heard.last().unwrap().clone()
     };
     let opened = ["seen.looks", "seen.runs", "window.requests"];
     for (id, method) in (1..).zip(opened) {
         let params = json!({ "can": ["act"] });
         let open = json!({ "type": "stream", "id": id, "method": method, "params": params });
         say(&mut socket, open).await;
-        let (held, _) = until(&mut socket, id).await;
+        let held = answered(&mut socket, id).await;
         assert_eq!(held["ok"]["stream"], id, "{held}");
     }
     // Still a member, she hears them all.
     role(&world, ann, "member").await;
-    let late = json!({ "type": "call", "id": 5, "method": "seen.late" });
-    say(&mut socket, late).await;
-    let (late, heard) = until(&mut socket, 5).await;
-    assert!(late["ok"].is_object(), "{late}");
-    assert!((1..3).all(|id| heard[&id] > 1), "{heard:?}");
+    let heard = heard_by_now(&mut socket, 5).await;
+    assert!((1..3).all(|id| pieces(&heard, id) > 1), "{heard:?}");
 
     // A viewer, she hears why what needs more ends, each once, and no
     // piece of it after. What a viewer reads is heard still, and her
@@ -1485,18 +1479,14 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
         lost.insert(frame["id"].as_u64().unwrap());
     }
     assert_eq!(lost, [2, 3].into());
-    let late = json!({ "type": "call", "id": 6, "method": "seen.late" });
-    say(&mut socket, late).await;
-    let (late, heard) = until(&mut socket, 6).await;
-    assert!(late["ok"].is_object(), "{late}");
-    assert!(heard[&1] > 1, "{heard:?}");
-    assert!(!heard.contains_key(&2), "{heard:?}");
+    let heard = heard_by_now(&mut socket, 6).await;
+    assert!(pieces(&heard, 1) > 1, "{heard:?}");
+    assert_eq!(pieces(&heard, 2), 0, "{heard:?}");
 
     // Made a member again, she opens it anew, by the same id too.
     role(&world, ann, "member").await;
-    let open = json!({ "type": "stream", "id": 2, "method": "seen.runs" });
-    say(&mut socket, open).await;
-    let (again, _) = until(&mut socket, 2).await;
+    say(&mut socket, runs(2, false, json!({}))).await;
+    let again = answered(&mut socket, 2).await;
     assert_eq!(again["ok"]["stream"], 2, "{again}");
 }
 
@@ -1522,13 +1512,9 @@ async fn role(world: &World, person: PersonId, role: &str) {
     commanded(world, "members.role", params).await;
 }
 
-/// Asks for `seen.runs` as stream `id`, to be kept where `again`.
-async fn runs(socket: &mut Socket, id: u64, again: bool, params: Value) {
-    let mut open = json!({ "type": "stream", "id": id, "method": "seen.runs", "params": params });
-    if again {
-        open["again"] = json!(true);
-    }
-    say(socket, open).await;
+/// What asks for `seen.runs` as stream `id`, to be kept where `again`.
+fn runs(id: u64, again: bool, params: Value) -> Value {
+    json!({ "type": "stream", "id": id, "method": "seen.runs", "params": params, "again": again })
 }
 
 /// The frames `socket` hears until `done` says so of one, that one last.
@@ -1562,23 +1548,22 @@ async fn a_stream_a_role_refused_is_heard_once_it_is_raised_and_only_by_who_aske
     let world = world().await;
     let (ann, mut hers) = member(&world, "Ann", Role::Viewer).await;
     let (_, mut his) = member(&world, "Bob", Role::Member).await;
-    runs(&mut his, 1, true, json!({ "mark": "his" })).await;
-    assert_eq!(next(&mut his).await["ok"]["stream"], 1);
+    let opened = asked(&mut his, 1, runs(1, true, json!({ "mark": "his" }))).await;
+    assert_eq!(opened["ok"]["stream"], 1);
 
     // Kept, as she asked; not, as one that asks it not; let go; and kept,
     // and gone by then.
-    runs(&mut hers, 1, true, json!({ "mark": "hers" })).await;
-    runs(&mut hers, 2, false, json!({ "mark": "unmarked" })).await;
-    runs(&mut hers, 3, true, json!({ "mark": "let go" })).await;
-    runs(&mut hers, 4, true, json!({ "gone": true })).await;
-    for id in 1..5 {
-        let refused = next(&mut hers).await;
-        assert_eq!(refused["id"], id, "{refused}");
+    for (id, again, params) in [
+        (1, true, json!({ "mark": "hers" })),
+        (2, false, json!({ "mark": "unmarked" })),
+        (3, true, json!({ "mark": "let go" })),
+        (4, true, json!({ "gone": true })),
+    ] {
+        let refused = asked(&mut hers, id, runs(id, again, params)).await;
         assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     }
-    let stop = json!({ "type": "unsubscribe", "id": 5, "subscription": 3 });
-    say(&mut hers, stop).await;
-    assert_eq!(next(&mut hers).await["id"], 5);
+    let stop = json!({ "type": "unsubscribe", "subscription": 3 });
+    asked(&mut hers, 5, stop).await;
 
     // The members change and her role does not: nothing is said.
     let (_, _cat) = member(&world, "Cat", Role::Viewer).await;
@@ -1592,13 +1577,10 @@ async fn a_stream_a_role_refused_is_heard_once_it_is_raised_and_only_by_who_aske
         (heard.iter()).partition(|frame| frame["type"] == "piece");
     assert!(pieces.len() > 1, "{heard:?}");
     assert!(pieces.iter().all(|piece| piece["stream"] == 1), "{heard:?}");
-    let answer = |id: u64| {
-        let mut of = answers.iter().filter(|frame| frame["id"] == id);
-        (of.next().copied(), of.count())
-    };
+    let answer = |id: u64| answers.iter().find(|frame| frame["id"] == id).unwrap();
     assert_eq!(answers.len(), 2, "{heard:?}");
-    assert_eq!(answer(1).0.unwrap()["ok"]["stream"], 1, "{heard:?}");
-    assert_eq!(answer(4).0.unwrap()["error"]["code"], "not_found");
+    assert_eq!(answer(1)["ok"]["stream"], 1, "{heard:?}");
+    assert_eq!(answer(4)["error"]["code"], "not_found");
     let first = (heard.iter()).find(|frame| frame["id"] == 1 || frame["stream"] == 1);
     assert_eq!(first.unwrap()["type"], "result", "{heard:?}");
     assert_eq!(["hers", "unmarked", "let go"].map(marked), [1, 0, 0]);
@@ -1615,11 +1597,10 @@ async fn a_role_that_rises_and_falls_again_and_again_leaves_a_stream_as_the_last
     use banda_kernel::access::Role;
     let world = world().await;
     let (ann, mut socket) = member(&world, "Ann", Role::Viewer).await;
-    let asks = async |socket: &mut Socket| runs(socket, 1, true, json!({})).await;
+    let asks = async |socket: &mut Socket| asked(socket, 1, runs(1, true, json!({}))).await;
     let refused = |frame: &Value| frame["error"]["code"] == "forbidden";
     let opened = |frame: &Value| frame["ok"]["stream"] == 1;
-    asks(&mut socket).await;
-    assert!(refused(&next(&mut socket).await));
+    assert!(refused(&asks(&mut socket).await));
 
     // Raised twice: cut between the two, it is asked again, as the client
     // asks it, and kept again.
@@ -1629,8 +1610,7 @@ async fn a_role_that_rises_and_falls_again_and_again_leaves_a_stream_as_the_last
         heard_until(&mut socket, |frame| frame["type"] == "piece").await;
         role(&world, ann, "viewer").await;
         heard_until(&mut socket, refused).await;
-        asks(&mut socket).await;
-        assert!(refused(&next(&mut socket).await));
+        assert!(refused(&asks(&mut socket).await));
     }
 
     // Raised and lowered with no time to hear it between: it may have
@@ -1648,7 +1628,7 @@ async fn a_role_that_rises_and_falls_again_and_again_leaves_a_stream_as_the_last
         if !cut {
             return pieces;
         }
-        asks(socket).await;
+        assert!(refused(&asks(socket).await));
     };
     assert!(!settles(&mut socket).await, "a viewer hears a piece");
     role(&world, ann, "member").await;
@@ -1662,19 +1642,19 @@ async fn the_streams_a_session_keeps_are_bounded_and_go_with_it() {
     let (ann, mut socket) = member(&world, "Ann", Role::Viewer).await;
     let mark = json!({ "mark": "goes with it" });
     const MOST: u64 = 2_048;
+    let code = async |id: u64, socket: &mut Socket| {
+        let refused = asked(socket, id, runs(id, true, mark.clone())).await;
+        refused["error"]["code"].clone()
+    };
     for id in 1..=MOST {
-        runs(&mut socket, id, true, mark.clone()).await;
-        assert_eq!(next(&mut socket).await["error"]["code"], "forbidden");
+        assert_eq!(code(id, &mut socket).await, "forbidden");
     }
-    runs(&mut socket, MOST + 1, true, mark.clone()).await;
-    assert_eq!(next(&mut socket).await["error"]["code"], "busy");
+    assert_eq!(code(MOST + 1, &mut socket).await, "busy");
     // One let go makes room for another, and one kept is asked again.
-    let stop = json!({ "type": "unsubscribe", "id": 0, "subscription": 1 });
-    say(&mut socket, stop).await;
-    assert_eq!(next(&mut socket).await["id"], 0);
+    let stop = json!({ "type": "unsubscribe", "subscription": 1 });
+    asked(&mut socket, 0, stop).await;
     for id in [MOST + 1, 2] {
-        runs(&mut socket, id, true, mark.clone()).await;
-        assert_eq!(next(&mut socket).await["error"]["code"], "forbidden");
+        assert_eq!(code(id, &mut socket).await, "forbidden");
     }
 
     // The session over, a role raised opens none of them.

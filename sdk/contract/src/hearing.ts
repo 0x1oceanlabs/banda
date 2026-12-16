@@ -28,14 +28,12 @@ export type Hearing = {
 }
 
 /**
- * Asks the engine for `hearing` as stream `id`, anew. One that only
+ * How the engine is asked for `hearing` as stream `id`. One that only
  * watches is asked `again`: refused as its caller may not hear it, the
  * engine keeps it, and opens it once they may. One heard `once` is not, as
  * it would act late.
  */
 export function asked(id: number, hearing: Hearing): ClientFrame {
-  hearing.sent = true
-  hearing.opened = false
   const { project, copy, method, params, once } = hearing
   return {
     type: "stream",

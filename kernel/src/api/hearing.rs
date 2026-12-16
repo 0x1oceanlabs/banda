@@ -27,29 +27,32 @@ pub(super) async fn while_held(
     let _ = out.send(result(id, Err(why))).await;
 }
 
-/// Opens stream `id`, refused its caller, once they may hear it: `opens` is
-/// asked again each time the role they `stand` by changed, and says nothing
-/// while it is `forbidden` still. Opened, it is answered and heard as any
-/// other.
-pub(super) async fn once_let(
+/// Answers stream `id` that it opened, then gives what hears it, for as
+/// long as its caller may.
+pub(super) async fn opened(
     id: u64,
+    (pieces, held): (Stream, Held),
+    out: mpsc::Sender<Outgoing>,
+) -> impl Future<Output = ()> {
+    // The answer goes out before the first piece.
+    let ok = serde_json::json!({ "stream": id });
+    let _ = out.send(result(id, Ok(ok))).await;
+    while_held(id, held, out.clone(), hear(id, pieces, out))
+}
+
+/// What `opens` gives a caller it refused, once they may hear it: it is
+/// asked again each time the role they `stand` by changed, while it is
+/// `forbidden` still.
+pub(super) async fn once_let(
     opens: impl AsyncFn() -> Result<(Stream, Held), Refusal>,
     mut stand: Stands,
-    out: mpsc::Sender<Outgoing>,
-) {
+) -> Result<(Stream, Held), Refusal> {
     loop {
         stand.changed().await;
-        let (pieces, held) = match opens().await {
-            Ok(opened) => opened,
-            Err(still) if still.code == Code::Forbidden => continue,
-            Err(refusal) => {
-                let _ = out.send(result(id, Err(refusal))).await;
-                return;
-            }
-        };
-        let ok = serde_json::json!({ "stream": id });
-        let _ = out.send(result(id, Ok(ok))).await;
-        return while_held(id, held, out.clone(), hear(id, pieces, out)).await;
+        match opens().await {
+            Err(still) if still.code == Code::Forbidden => {}
+            then => return then,
+        }
     }
 }
 

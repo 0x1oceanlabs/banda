@@ -69,8 +69,7 @@ project?: ProjectId,
 copy?: string, method: string, params: JsonValue, 
 /**
  * Refused `forbidden`, it is kept, and answered a second time, `ok`
- * before its pieces, once the members of the machine changed so
- * that its caller may hear it. For one that only watches: what
- * acts would act late.
+ * before its pieces, once its caller's role lets them hear it. For
+ * one that only watches: what acts would act late.
  */
 again?: boolean, } | { "type": "ping", id: number, };

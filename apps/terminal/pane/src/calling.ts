@@ -23,8 +23,8 @@ type Following = {
   calls?: Calls
   each: ReadonlyMap<TerminalId, Calling>
   hears: Set<(calls: Calls) => void>
-  /** The Person's role did not reach it as it was asked last. */
-  refused: boolean
+  /** Its engine ended or refused it, and says nothing now. */
+  over: boolean
   stop: () => void
 }
 
@@ -32,18 +32,12 @@ const following = new WeakMap<Engine, Map<ProjectId, Following>>()
 
 const NONE: Calls = { terminals: [] }
 
-/** Starts the one stream of `project`'s calls, for `one`, kept in
- * `projects`. An engine that does not say them says none, and once it
- * ended the next to follow starts it again. */
-function start(
-  engine: Engine,
-  project: ProjectId,
-  projects: Map<ProjectId, Following>,
-  one: Following
-): void {
-  one.refused = false
+/** Starts the one stream of `project`'s calls, for `one`. An engine that
+ * does not say them says none, and once it ended the next to follow
+ * starts it again. */
+function start(engine: Engine, project: ProjectId, one: Following): void {
   const said = (calls: Calls) => {
-    one.refused = false
+    one.over = false
     one.calls = calls
     one.each = new Map(
       calls.terminals.map((now) => {
@@ -53,10 +47,10 @@ function start(
     )
     for (const hear of one.hears) hear(calls)
   }
-  one.stop = engine.stream(project, "terminal.calls", {}, said, (refusal) => {
+  one.over = false
+  one.stop = engine.stream(project, "terminal.calls", {}, said, () => {
     said(NONE)
-    one.refused = refusal?.code === "forbidden"
-    if (!one.refused && projects.get(project) === one) projects.delete(project)
+    one.over = true
   })
 }
 
@@ -75,14 +69,14 @@ export function followCalls(
   following.set(engine, projects)
   let one = projects.get(project)
   if (!one) {
-    one = { each: new Map(), hears: new Set(), refused: false, stop: () => {} }
+    one = { each: new Map(), hears: new Set(), over: true, stop: () => {} }
     projects.set(project, one)
-    start(engine, project, projects, one)
-  } else if (one.refused) {
-    // It comes back by itself once the Person's role reaches it, but not
-    // on an engine from before that.
+  }
+  // One the Person's role did not reach comes back by itself once it does,
+  // but not on an engine from before that: asked anew too.
+  if (one.over) {
     one.stop()
-    start(engine, project, projects, one)
+    start(engine, project, one)
   }
   one.hears.add(hear)
   if (one.calls) hear(one.calls)
