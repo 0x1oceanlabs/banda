@@ -1216,6 +1216,33 @@ a[data-file][data-kind="text"] {
   background: var(--block);
 }
 
+/* A head of a Task's details: its ⋯, and the chevron of an open one, show
+   under the pointer, with the keyboard's focus in it and while the menu of
+   ⋯ is open; always on a coarse pointer. Only then has ⋯ any room. The
+   head says it in a variable its parts read, as the sidebar's does. */
+[data-section-head] {
+  --section-tools: 0;
+}
+[data-section-head]:hover,
+[data-section-head]:has(:focus-visible),
+[data-section-head]:has([data-popup-open]) {
+  --section-tools: 1;
+}
+@media (pointer: coarse) {
+  [data-section-head] {
+    --section-tools: 1;
+  }
+}
+[data-section-tools="come"] {
+  opacity: var(--section-tools);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+[data-section-room] {
+  flex: none;
+  width: calc(var(--section-tools) * 1.25rem);
+  /* Without it, not the head's gap either. */
+  margin-left: calc((var(--section-tools) - 1) * 0.375rem);
+}
 /* A section of a Task's details while the Person puts them in order
    (#2742, row 45): it sways, every other one against its neighbours. By
    `rotate`, as a dragged one goes by `transform`. */

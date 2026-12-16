@@ -104,15 +104,7 @@ export function DetailsSection({
         {sum}
       </span>
       {/* The room ⋯ takes while it shows, so the sum moves aside for it. */}
-      {tools && !arranged && (
-        <span
-          aria-hidden
-          className={cn(
-            "-ml-1.5 w-0 shrink-0 transition-[width,margin] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-            "group-hover/head:ml-0 group-hover/head:w-5 group-has-focus-visible/head:ml-0 group-has-focus-visible/head:w-5 group-has-data-popup-open/head:ml-0 group-has-data-popup-open/head:w-5"
-          )}
-        />
-      )}
+      {tools && !arranged && <span aria-hidden data-section-room="" />}
     </>
   )
   const look =
@@ -136,8 +128,7 @@ export function DetailsSection({
               aria-hidden
               className={cn(
                 "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-                open &&
-                  "rotate-90 opacity-0 group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100"
+                open && "rotate-90 opacity-(--section-tools)"
               )}
             />
           </button>
@@ -146,16 +137,14 @@ export function DetailsSection({
         )}
         {tools && (
           <span
-            data-section-tools=""
-            className={
+            data-section-tools={arranged ? "stay" : "come"}
+            className={cn(
+              "flex items-center",
               arranged
-                ? "flex shrink-0 items-center pr-1"
-                : cn(
-                    "absolute inset-y-0 flex items-center opacity-0 transition-opacity duration-(--dur-fast) group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100 has-data-popup-open:opacity-100 motion-reduce:transition-none",
-                    // Before the chevron, where the head has one.
-                    folds ? "right-6.5" : "right-2"
-                  )
-            }
+                ? "shrink-0 pr-1"
+                : // Before the chevron, where the head has one.
+                  ["absolute inset-y-0", folds ? "right-6.5" : "right-2"]
+            )}
           >
             {tools}
           </span>

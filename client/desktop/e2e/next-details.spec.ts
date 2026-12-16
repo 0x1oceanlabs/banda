@@ -271,7 +271,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await expect.poll(order).toEqual([PLAN, GIT, PULLS])
 
   // â‹¯ stands in the head under the pointer, and takes no room else.
-  const more = beside.getByRole("button", { name: /^Changes: hide/ })
+  const more = beside.getByRole("button", { name: "Hide or move Changes" })
   await expect(more.locator("..")).toHaveCSS("opacity", "0")
   await head(GIT).hover()
   await expect(more.locator("..")).toHaveCSS("opacity", "1")
