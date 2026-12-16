@@ -265,7 +265,7 @@ export function ThreadDetails({
               // The dock's own room under the composer, `pb-4`.
               maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
             }}
-            className="absolute z-10 hidden flex-col rounded-card border bg-block has-[section:not(:empty)]:flex"
+            className="absolute z-float hidden flex-col rounded-card border bg-block has-[section:not(:empty)]:flex"
           >
             <ScrollArea
               stop={false}
