@@ -1690,8 +1690,12 @@ async fn a_project_moves_to_another_machine_by_its_method() {
     add(&there, person, &landed, "third").await.unwrap();
     let all = json!(["first", "second", "third"]);
     assert_eq!(notes_of(&there, person, project.id).await, all);
-    for machine in [a.path(), b.path()] {
-        let left = walkdir(&machine.join(".data/moves"));
+    // Made apart where it goes from, and waiting in `moves` where it comes.
+    for moves in [
+        a.path().join(".data/moves-out"),
+        b.path().join(".data/moves"),
+    ] {
+        let left = walkdir(&moves);
         let files: Vec<_> = left.into_iter().filter(|path| path.is_file()).collect();
         assert_eq!(files, Vec::<PathBuf>::new(), "no move's file is left");
     }
