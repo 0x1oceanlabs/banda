@@ -86,7 +86,7 @@ export function Sections({
               <div
                 data-arcs=""
                 // More Arcs than half the place holds scroll in their card.
-                className="inset-shadow-2xs mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-shadow-background/25 inset-ring-foreground/12 dark:inset-shadow-foreground/25"
+                className="mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-ring-foreground/12"
               >
                 {part(arcs)}
               </div>
