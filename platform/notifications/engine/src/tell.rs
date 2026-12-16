@@ -1,16 +1,18 @@
-//! What is news to a Person in how their Tasks stand, and the pushes that
-//! tell them.
+//! What is news to a Person in how their Tasks stand, and who is told: the
+//! devices that take pushes, and the windows that hear.
 
-use crate::Pushes;
+use crate::{Pushes, Windows, tells_on};
 use banda_kernel::{PersonId, ProjectId};
 use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
+use ts_rs::TS;
 
 /// A Task as it stands for its reader.
 pub struct Standing {
@@ -22,6 +24,16 @@ pub struct Standing {
     pub call: Option<Called>,
 }
 
+impl Standing {
+    /// Its call, as a window hears it.
+    fn tell(&self) -> Option<Tell> {
+        Some(Tell {
+            task: self.task.clone(),
+            chime: self.call.as_ref()?.chime,
+        })
+    }
+}
+
 /// The Projects of a Person's that were read now, each with its Tasks as
 /// they stand.
 pub type Read = HashMap<ProjectId, Vec<Standing>>;
@@ -30,6 +42,7 @@ pub type Read = HashMap<ProjectId, Vec<Standing>>;
 pub struct Called {
     pub title: String,
     pub project: String,
+    pub chime: Chime,
     /// What it calls for, in a word: `Asks`, `Done`.
     pub what: &'static str,
     /// What it tells them as it calls.
@@ -38,50 +51,89 @@ pub struct Called {
     pub opens: Value,
 }
 
-/// Tells each Person's devices of each Task that begins to call them, for
-/// as long as the engine runs. `read` hands a [`Teller`] that Person's
-/// Tasks, for as long as it is let run: only while some device of theirs
-/// takes pushes.
+/// How a Task calls its Person, as `[notify]` and `[sound]` name it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "notifications/")]
+pub enum Chime {
+    Done,
+    Asking,
+    Failed,
+}
+
+/// A Task that calls you.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "notifications/")]
+pub struct Tell {
+    pub task: String,
+    /// How it calls: what the window's own list says of it may be older.
+    pub chime: Chime,
+}
+
+/// What this machine says to a window of the Tasks that call you.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "notifications/")]
+pub enum Said {
+    /// First, once: those that call you already. Whether to tell of each
+    /// is the window's to say, which may have seen it begin; of what
+    /// begins to call from now on, it is this machine's.
+    Calling(Vec<Tell>),
+    /// Those that begin to call you, for this device to tell you of.
+    Tell(Vec<Tell>),
+}
+
+/// Tells each Person of each Task that begins to call them, for as long as
+/// the engine runs: by `windows`, and by pushes. `read` hands a [`Teller`]
+/// that Person's Tasks, for as long as it is let run: only while some
+/// device of theirs takes pushes or has a window that hears.
 pub fn start<R: Future<Output = ()> + Send + 'static>(
     paired: Paired,
+    windows: Windows,
     read: impl Fn(PersonId, Teller) -> R + Send + 'static,
 ) -> JoinHandle<()> {
-    let (changes, takers) = (paired.changes(), paired.clone());
+    let changes = [paired.changes(), windows.changes()];
+    let (takers, hearers) = (paired.clone(), windows.clone());
     tokio::spawn(read_each(
         changes,
-        move || takers.pushed().into_keys().collect(),
-        move |person| read(person, Teller::new(paired.clone(), person)),
+        move || {
+            let mut told = hearers.persons();
+            told.extend(takers.pushed().into_keys());
+            told
+        },
+        move |person| read(person, Teller::new(paired.clone(), windows.clone(), person)),
     ))
 }
 
 /// How long a reading that broke waits before it begins again.
 const AGAIN: Duration = Duration::from_secs(5);
 
-/// Runs `read` for each Person `takers` says, looking again at each of
-/// `changes`: one of theirs at a time, ended as they take no more, and
+/// Runs `read` for each Person `told` says, looking again at each of
+/// `changes`: one of theirs at a time, ended as they are told no more, and
 /// begun again where it broke, so nobody goes untold without a word.
 async fn read_each<R: Future<Output = ()> + Send + 'static>(
-    mut changes: watch::Receiver<u64>,
-    takers: impl Fn() -> BTreeSet<PersonId>,
+    [mut devices, mut windows]: [watch::Receiver<u64>; 2],
+    told: impl Fn() -> BTreeSet<PersonId>,
     read: impl Fn(PersonId) -> R,
 ) {
     // Each ends as this does.
     let mut reading = JoinSet::new();
     let mut read_now: HashMap<PersonId, AbortHandle> = HashMap::new();
     loop {
-        let takers = takers();
+        let told = told();
         read_now.retain(|person, theirs| {
-            let stays = takers.contains(person);
+            let stays = told.contains(person);
             if !stays {
                 theirs.abort();
             }
             stays && !theirs.is_finished()
         });
-        for person in takers {
+        for person in told {
             (read_now.entry(person)).or_insert_with(|| reading.spawn(read(person)));
         }
         tokio::select! {
-            changed = changes.changed() => if changed.is_err() { return },
+            changed = devices.changed() => if changed.is_err() { return },
+            changed = windows.changed() => if changed.is_err() { return },
             Some(ended) = reading.join_next() => {
                 if let Err(error) = ended && error.is_panic() {
                     tracing::warn!(%error, "a Person's Tasks are not read: again in a moment");
@@ -92,30 +144,52 @@ async fn read_each<R: Future<Output = ()> + Send + 'static>(
     }
 }
 
-/// Tells one Person's devices what is news in how their Tasks stand.
+/// Tells one Person what is news in how their Tasks stand.
 pub struct Teller {
     paired: Paired,
+    windows: Windows,
+    /// Whether a window came since [`Teller::take`] looked.
+    changes: watch::Receiver<u64>,
     person: PersonId,
     news: News,
 }
 
 impl Teller {
-    fn new(paired: Paired, person: PersonId) -> Self {
+    fn new(paired: Paired, windows: Windows, person: PersonId) -> Self {
         Teller {
             paired,
+            changes: windows.changes(),
+            windows,
             person,
             news: News(None),
         }
     }
 
+    /// Returns as a window came or went: one that came waits for what
+    /// [`Teller::take`] says it.
+    pub async fn called_for(&mut self) {
+        // It holds the sender itself, which never goes.
+        let _ = self.changes.changed().await;
+    }
+
     /// Takes `read`, the Person's Tasks as they stand now on the machine
-    /// called `machine`, and pushes what is news to each of their devices
-    /// that takes pushes. What is held then is told of no more. `away` are
+    /// called `machine`, and tells what is news: by a push to each of their
+    /// devices that takes pushes, and to each window that is to tell it
+    /// ([`tells_on`]). What is held then is told of no more. A window
+    /// that came since the last time hears instead what calls them now:
+    /// before that it does not leave it to this machine. `away` are
     /// their Projects in the archive, or whose folder is missing; one that
     /// could not be read this time is in neither.
     pub fn take(&mut self, read: Read, away: &[ProjectId], machine: Option<&str>) {
+        let calling: Vec<_> = (read.values().flatten())
+            .filter_map(Standing::tell)
+            .collect();
         let began = self.news.began(read, away, machine);
-        if began.is_empty() {
+        let (tells, pushes): (Vec<_>, Vec<_>) = began.into_iter().unzip();
+        let goes = |device| tells_on(&self.paired, self.person, device);
+        self.changes.mark_unchanged();
+        self.windows.tell(self.person, goes, calling, tells);
+        if pushes.is_empty() {
             return;
         }
         let Pushes { devices, held } = Pushes::now(&self.paired, self.person);
@@ -123,7 +197,7 @@ impl Teller {
             return;
         }
         for device in devices {
-            for pushed in began.clone() {
+            for pushed in pushes.clone() {
                 let paired = self.paired.clone();
                 tokio::spawn(async move {
                     if let Err(refusal) = paired.push(device, &pushed).await {
@@ -132,6 +206,14 @@ impl Teller {
                 });
             }
         }
+    }
+}
+
+impl Drop for Teller {
+    /// Its reading ended, or broke: no window goes on leaving it to this
+    /// machine.
+    fn drop(&mut self) {
+        self.windows.let_go(self.person);
     }
 }
 
@@ -148,18 +230,26 @@ struct Known {
 }
 
 impl News {
-    /// What a push says of each Task in `read` that calls and stands
+    /// What a window and a push say of each Task in `read` that calls and stands
     /// elsewhere than before, on the machine called `machine`. One in a
     /// Project that was `away` called already, as those did before the
     /// first time (#3705).
-    fn began(&mut self, read: Read, away: &[ProjectId], machine: Option<&str>) -> Vec<Pushed> {
+    fn began(
+        &mut self,
+        read: Read,
+        away: &[ProjectId],
+        machine: Option<&str>,
+    ) -> Vec<(Tell, Pushed)> {
         let first = self.0.is_none();
         let Known { stood, away: were } = self.0.get_or_insert_default();
         let began = (read.iter())
             .filter(|(project, _)| !first && !were.contains(project))
             .flat_map(|(_, tasks)| tasks)
             .filter(|task| stood.get(&task.task).map(|(_, stands)| stands) != Some(&task.stands))
-            .filter_map(|task| Some(said(&task.task, task.call.as_ref()?, machine)))
+            .filter_map(|task| {
+                let said = said(&task.task, task.call.as_ref()?, machine);
+                Some((task.tell()?, said))
+            })
             .collect();
         // What is not read now stays as it was known: a Task may move out.
         stood.retain(|_, (project, _)| !read.contains_key(project));
@@ -206,6 +296,7 @@ mod tests {
             call: call.map(|(what, words)| Called {
                 title: "Deploy docs".to_owned(),
                 project: "banda".to_owned(),
+                chime: Chime::Done,
                 what,
                 words: words.map(str::to_owned),
                 opens: json!({ "project": "01", "pane": { "kind": "a.pane" } }),
@@ -250,7 +341,7 @@ mod tests {
         let mut told = |tasks: Vec<Standing>| -> Vec<String> {
             let read = HashMap::from([(docs, tasks)]);
             (news.began(read, &[], None).into_iter())
-                .map(|pushed| format!("{}: {}", pushed.tag, pushed.body))
+                .map(|(_, pushed)| format!("{}: {}", pushed.tag, pushed.body))
                 .collect()
         };
         // The first time tells of none: what called already.
@@ -287,7 +378,7 @@ mod tests {
                 .map(|(project, tags)| (*project, tags.iter().map(done).collect()))
                 .collect();
             (news.began(read, away, None).into_iter())
-                .map(|pushed| pushed.tag)
+                .map(|(tell, _)| tell.task)
                 .collect()
         };
         let none: [String; 0] = [];
@@ -313,11 +404,12 @@ mod tests {
     async fn a_person_is_read_while_they_take_pushes_and_again_after_it_broke() {
         let person = PersonId::new();
         let (changed, changes) = watch::channel(0);
+        let (_windows, windows) = watch::channel(0);
         let takers = Arc::new(Mutex::new(BTreeSet::from([person])));
         let (began, mut begins) = mpsc::channel(8);
         let (said, first) = (takers.clone(), AtomicBool::new(true));
         tokio::spawn(read_each(
-            changes,
+            [changes, windows],
             move || said.lock().unwrap().clone(),
             move |_| {
                 let (began, breaks) = (began.clone(), first.swap(false, Ordering::SeqCst));

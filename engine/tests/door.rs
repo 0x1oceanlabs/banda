@@ -2418,3 +2418,105 @@ async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
     held(&mut ann, json!("quiet")).await;
     held(&mut owner, Value::Null).await;
 }
+
+/// The window of a device hears what it is to tell its Person of (ADR
+/// 0196, decisions 2, 5 and 6): each while they look at none, the ones
+/// they look at otherwise, and none in Quiet; never another Person's. Each
+/// word is the window's next, so one it was not to hear would come first.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_hears_the_calls_its_device_is_to_tell_of() {
+    let engine = start_with_an_agent();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let (hers, mac_key, phone_key) = (key(), key(), key());
+    let (_, her_phone, _ann) = a_member_comes_in(&engine, &hers).await;
+    let mut mine = Vec::new();
+    for (key, name) in [(&mac_key, "The Mac"), (&phone_key, "The phone")] {
+        let made = engine.banda(&["call", "network.invite", "--params", "{}"]);
+        mine.push(invited_in(&engine, &secret_of(&engine, &made), key, name).await);
+    }
+    // A window of `device`'s that hears `method`, past its first piece.
+    let hears = async |device: &Value, key: &Ed25519KeyPair, method: &str| {
+        let (mut window, _) = come_in_from(engine.door(), device, key, Some(BROWSER)).await;
+        let stream = json!({ "type": "stream", "id": 1, "method": method, "params": {} });
+        let mut said = called(&mut window, stream).await;
+        while said["type"] != "piece" {
+            assert!(said["error"].is_null(), "{said}");
+            said = next(&mut window).await;
+        }
+        (window, said["data"].clone())
+    };
+    let (mut on_mac, first) = hears(&mine[0], &mac_key, "notifications.tells").await;
+    assert_eq!(first, json!({ "calling": [] }), "this machine decides");
+    let (mut on_phone, _) = hears(&mine[1], &phone_key, "notifications.tells").await;
+    let (mut on_hers, _) = hears(&her_phone, &hers, "notifications.tells").await;
+
+    let runs = || {
+        let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+        let sent = engine.banda(&[
+            "call",
+            "agents.send",
+            "--params",
+            &hello,
+            "--project",
+            &work,
+        ]);
+        sent["ok"]["task"].clone()
+    };
+    // The word `window` hears next.
+    let word = async |window: &mut Socket| {
+        let said = tokio::time::timeout(Duration::from_secs(20), next(window)).await;
+        said.map(|said| said["data"].clone())
+    };
+    let call = |task: &Value| json!({ "task": task, "chime": "done" });
+    let done = |task: &Value| json!({ "tell": [call(task)] });
+    let held = async |why: &str| {
+        let held = common::wait_for(Duration::from_secs(10), || {
+            let said = engine.banda(&["call", "notifications.pushes", "--params", "{}"]);
+            (said["ok"]["held"].as_str().unwrap_or("none") == why).then_some(())
+        });
+        held.unwrap_or_else(|| panic!("not held by {why}"));
+    };
+
+    // The owner looks at neither: both tell them.
+    let first = runs();
+    assert_eq!(word(&mut on_mac).await.unwrap(), done(&first));
+    assert_eq!(word(&mut on_phone).await.unwrap(), done(&first));
+    // A window that comes now hears that it calls, as no news.
+    let (_, calling) = hears(&mine[0], &mac_key, "notifications.tells").await;
+    assert_eq!(calling, json!({ "calling": [call(&first)] }));
+
+    // They look at the Mac: it alone tells them.
+    let (mac_in_front, _) = hears(&mine[0], &mac_key, "network.front").await;
+    let on_the_mac = runs();
+    assert_eq!(word(&mut on_mac).await.unwrap(), done(&on_the_mac));
+    // At both: both do, and the phone was not told of the one before.
+    let (phone_in_front, _) = hears(&mine[1], &phone_key, "network.front").await;
+    let on_both = runs();
+    assert_eq!(word(&mut on_mac).await.unwrap(), done(&on_both));
+    assert_eq!(word(&mut on_phone).await.unwrap(), done(&on_both));
+
+    // In Quiet neither does, nor as it ends.
+    drop((mac_in_front, phone_in_front));
+    held("none").await;
+    engine.banda(&["call", "network.quiet", "--params", "{}"]);
+    held("quiet").await;
+    let in_quiet = runs();
+    let ends = common::wait_for(Duration::from_secs(20), || {
+        let tasks = engine.banda(&["call", "agents.tasks", "--project", &work]);
+        (listed(&tasks, &in_quiet)["stands"]["calls"] == "done").then_some(())
+    });
+    ends.expect("the Task is done in Quiet");
+    // Its news is read within the moment facts gather.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    engine.banda(&["call", "network.quiet", "--params", r#"{"until":0}"#]);
+    held("none").await;
+    let after = runs();
+    assert_eq!(word(&mut on_mac).await.unwrap(), done(&after));
+    assert_eq!(word(&mut on_phone).await.unwrap(), done(&after));
+
+    // None of it was another Person's to hear.
+    let hers = tokio::time::timeout(Duration::from_millis(500), next(&mut on_hers)).await;
+    assert!(hers.is_err(), "{hers:?}");
+}

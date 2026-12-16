@@ -95,6 +95,9 @@ pub struct HostContext<'a> {
     /// This machine's host key and the devices it paired, which the
     /// engine's door asks and the network module changes (ADR 0124).
     pub devices: &'a Paired,
+    /// The windows that hear which Tasks to tell of, which the engine tells
+    /// (ADR 0196).
+    pub windows: &'a banda_notifications::Windows,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
     pub node: Option<&'a banda_system::host::Node>,
@@ -294,7 +297,7 @@ mod build {
     /// Whom this machine tells of a Task that calls, over the devices the
     /// network module keeps (ADR 0196).
     pub fn notifications(host: &HostContext<'_>) -> Notifications {
-        Notifications::new(host.devices.clone())
+        Notifications::new(host.devices.clone(), host.windows.clone())
     }
 
     /// Banda's settings are the settings Pane's to write (ADR 0073,
@@ -520,6 +523,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         restart: &Restart::new(banda_updates::restart::Moves::Itself),
         apps: &Apps::new(crate::modules::described(), places.installed()),
         devices: &devices,
+        windows: &banda_notifications::Windows::default(),
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &banda_agents::moving::Carries::new(),

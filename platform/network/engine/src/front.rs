@@ -32,6 +32,11 @@ impl Paired {
         (self.0.front.borrow().iter()).any(|(whose, _)| *whose == person)
     }
 
+    /// Whether `person` looks at it on `device`.
+    pub fn looks_at(&self, person: PersonId, device: DeviceId) -> bool {
+        self.0.front.borrow().contains(&(person, device))
+    }
+
     /// Whether `person` looks at it on a device other than `device`, now
     /// and as it changes: where another Person looks is not said.
     pub(super) fn elsewhere(&self, person: PersonId, device: DeviceId) -> Stream {
@@ -126,6 +131,7 @@ mod tests {
         paired.looks(owner, mac, true);
         assert_eq!(heard.recv().await, Some(Value::Bool(false)));
         assert!(paired.looking(owner));
+        assert!(paired.looks_at(owner, mac) && !paired.looks_at(owner, phone));
         // Two of the phone's windows: it looks there until both let go.
         paired.looks(owner, phone, true);
         assert_eq!(heard.recv().await, Some(Value::Bool(true)));
