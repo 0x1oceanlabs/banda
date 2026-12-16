@@ -75,7 +75,14 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(looks.nth(2)).toBeFocused()
   await expect(peek.locator('img[src^="data:image/svg+xml"]')).toBeVisible()
   await page.screenshot({ path: "test-results/thread-look-steps.png" })
-  await expect(peek.getByRole("button", { name: "Next" })).toBeDisabled()
+  // At the last, › takes its press and does nothing: no press through it
+  // on the backdrop closes Quick Look.
+  const next = peek.getByRole("button", { name: "Next" })
+  await expect(next).toBeDisabled()
+  const at = (await next.boundingBox())!
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
+  await expect(looks.nth(2)).toBeFocused()
   // Its ‹ at the side steps as ← does.
   await peek.getByRole("button", { name: "Previous" }).click()
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
@@ -97,9 +104,20 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await expect(composer).toHaveText("a  b")
 
-  // A press on the backdrop beside the block closes it.
+  // A press on the backdrop beside the block closes it, and the keys stay
+  // on the block: Space opens it again.
+  await looks.nth(1).focus()
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20)
   await expect(peek).toBeHidden()
+  await expect(looks.nth(1)).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
+
+  // With no more to fill, the menu's key closes it and opens the menu.
+  await page.keyboard.press("Alt+Space")
+  await expect(peek).toBeHidden()
+  await expect(page.getByRole("dialog", { name: "Banda menu" })).toBeVisible()
+  await page.keyboard.press("Escape")
   await looks.nth(1).focus()
   await page.keyboard.press("Space")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")

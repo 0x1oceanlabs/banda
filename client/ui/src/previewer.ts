@@ -85,6 +85,9 @@ export type PreviewProps = {
   /** What the view keeps with its Pane, as markdown its Source shown. */
   kept: { [key: string]: JsonValue }
   keep: (kept: { [key: string]: JsonValue }) => void
+  /** False where nothing is kept, as of a reply's block, whose source the
+   * reply holds: the view offers no switch it would keep, as Source. */
+  keeps?: boolean
 }
 
 export type Previewer = {

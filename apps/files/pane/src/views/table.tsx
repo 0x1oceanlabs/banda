@@ -65,13 +65,12 @@ const ARROW = 18
 const SORT_MOST = 8 * 1024 * 1024
 
 export default function TableView(props: PreviewProps) {
-  const { kept, keep } = props
+  const { kept, keep, keeps = true } = props
   const source = kept.source === true
   return (
     <>
-      <InHeader>
-        {/* A chat's table over the whole window has its source in the reply. */}
-        <span className="contents in-data-whole:hidden">
+      {keeps && (
+        <InHeader>
           <HeaderButton
             label="Source"
             on={source}
@@ -79,8 +78,8 @@ export default function TableView(props: PreviewProps) {
           >
             <CodeIcon />
           </HeaderButton>
-        </span>
-      </InHeader>
+        </InHeader>
+      )}
       {source ? <CodeView {...props} /> : <Csv {...props} />}
     </>
   )
