@@ -43,6 +43,12 @@ use uuid::Uuid;
 /// cannot: a laptop that wakes, or a tailnet that comes back.
 const REACHING: Duration = Duration::from_secs(10 * 60);
 
+/// The same for a Project's move, to when its last try starts: no one
+/// cancels it, and its Project is handed off here meanwhile. That machine
+/// answered `network.expect` a moment ago, so this is for a road that fell
+/// since, not for its sleep.
+const REACHING_STEADY: Duration = Duration::from_secs(60);
+
 /// The wait between two tries to reach it.
 const AGAIN: Duration = Duration::from_secs(15);
 
@@ -51,8 +57,8 @@ enum Unreached {
     /// Nothing answers there now, and the words say what was tried: it
     /// may later, as a machine that sleeps.
     Now(String),
-    /// Nothing answers, and no road to it is set up here, as the words
-    /// say: a carry has nothing to wait for.
+    /// Nothing answers, and no road to it may come yet, as the words say:
+    /// a carry has nothing to wait for.
     NoRoad(String),
     /// It answered, and refused: another host key, or a guest it expects
     /// no more.
@@ -151,8 +157,8 @@ impl From<Unreached> for Refusal {
     fn from(unreached: Unreached) -> Self {
         match unreached {
             Unreached::Refused(refusal) => refusal,
-            // Not that machine's word, and it may pass: only the relay may
-            // reach it, which no road here says.
+            // Not that machine's word, and it may pass: it wakes, or a road
+            // to it is set up.
             Unreached::Now(why) | Unreached::NoRoad(why) => Refusal::app_unavailable(why),
         }
     }
@@ -217,15 +223,22 @@ impl Roads {
         };
         let here = self.named();
         let there = &to.machine;
-        let why = format!("{there} could not be reached from {here}: {why}.");
-        Err(match &ssh {
-            None if to.doors.is_empty() => Unreached::NoRoad(format!(
-                "{here} has no road to {there}: serve {there}'s door on your tailnet, or add \
-                 {there} to hosts.toml on {here} with its ssh."
-            )),
-            // No ssh starts here, nor will in a while.
-            Some(ssh) if to.doors.is_empty() && !ssh.started() => Unreached::NoRoad(why),
-            _ => Unreached::Now(why),
+        let mut why = format!("{there} could not be reached from {here}: {why}.");
+        if to.doors.is_empty() && ssh.is_none() {
+            why += &format!(
+                " Serve {there}'s door on your tailnet, or add {there} to hosts.toml on {here} \
+                 with its ssh."
+            );
+        }
+        // A road that may come yet: a door at an address that reads, the
+        // relay, as its machine wakes, or an ssh that starts here.
+        let may_come = to.doors.iter().any(|door| door_at(door).is_some())
+            || self.paired.relay_to(&to.host_key).is_some()
+            || ssh.as_ref().is_some_and(BySsh::started);
+        Err(if may_come {
+            Unreached::Now(why)
+        } else {
+            Unreached::NoRoad(why)
         })
     }
 
@@ -364,16 +377,21 @@ fn bytes_of(data: &str) -> u64 {
 }
 
 /// Comes to the other machine's door, trying again while it does not
-/// answer: a laptop wakes, a tailnet comes back.
-async fn reach(roads: &Roads, watch: &dyn Watch, to: &There) -> Result<Guest, Stayed> {
-    let until = tokio::time::Instant::now() + REACHING;
+/// answer, for as long as `within`: a laptop wakes, a tailnet comes back.
+async fn reach(
+    roads: &Roads,
+    watch: &dyn Watch,
+    to: &There,
+    within: Duration,
+) -> Result<Guest, Stayed> {
+    let until = tokio::time::Instant::now() + within;
     loop {
         match roads.there(to).await {
             Ok(door) => return Ok(door),
             Err(gone @ (Unreached::Refused(_) | Unreached::NoRoad(_))) => {
                 return Err(Refusal::from(gone).into());
             }
-            Err(Unreached::Now(why)) if tokio::time::Instant::now() >= until => {
+            Err(Unreached::Now(why)) if tokio::time::Instant::now() + AGAIN >= until => {
                 return Err(Stayed::Cannot(why));
             }
             Err(Unreached::Now(_)) => tokio::time::sleep(AGAIN).await,
@@ -472,7 +490,9 @@ impl banda_kernel::Mover for Roads {
         // Till it is asked to land, nothing landed there.
         let sent = async {
             let to: There = said(door.clone())?;
-            let mut door = reach(self, &Steady, &to).await.map_err(refused)?;
+            let mut door = reach(self, &Steady, &to, REACHING_STEADY)
+                .await
+                .map_err(refused)?;
             let next = |at| piece_of(file.to_owned(), at);
             let take = json!({ "project": to.project, "move": id });
             let sent = send_pieces(&mut door, &Steady, "projects.take_piece", take, next);
@@ -514,7 +534,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         here(from, None, "agents.move_task", ask).await?;
         return Ok(());
     };
-    let mut door = reach(&roads.roads, watch, to).await?;
+    let mut door = reach(&roads.roads, watch, to, REACHING).await?;
 
     // The two keep a Task the same way, or nothing is packed.
     let ours = here(from, None, "agents.keeps", json!({})).await?;
@@ -656,5 +676,74 @@ mod tests {
             let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; size]);
             assert_eq!(bytes_of(&data), size as u64, "{size}");
         }
+    }
+
+    /// What a failed go to `to` from the machine of `paired` says, where
+    /// its `hosts.toml` names no machine.
+    async fn fails(paired: &Paired, to: &There) -> Unreached {
+        paired.goes_by(Arc::new(crate::hello::Lent));
+        let config = tempfile::tempdir().unwrap();
+        let name = "arc".to_owned();
+        let roads = Roads {
+            paired: paired.clone(),
+            config: config.path().to_owned(),
+            named: watch::channel(Named {
+                name,
+                icon: banda_kernel::MachineIcon::Laptop,
+            })
+            .1,
+        };
+        roads.there(to).await.err().expect("no road")
+    }
+
+    /// The machine of `host_key`, whose door is at `doors` on the tailnet.
+    fn devbox(host_key: String, doors: &[&str]) -> There {
+        There {
+            machine: "devbox".to_owned(),
+            host: None,
+            host_key,
+            device: banda_kernel::DeviceId::new(),
+            project: ProjectId::new(),
+            doors: doors.iter().map(|&door| door.to_owned()).collect(),
+            port: None,
+        }
+    }
+
+    /// A machine of the network with no door on the tailnet may be asleep
+    /// at its relay, so a move waits for it (#3185); with no relay set
+    /// here, or for a machine of no network of this one's, it has no road.
+    #[tokio::test]
+    async fn a_move_waits_for_a_machine_only_a_relay_may_reach() {
+        use crate::peers::tests::machine;
+        let owner = PersonId::new();
+        let (arc, other) = (machine(owner).await, machine(owner).await);
+        let to = devbox(other.paired.host_key_text(), &[]);
+        arc.joins(&other).await;
+        let gone = fails(&arc.paired, &to).await;
+        assert!(matches!(&gone, Unreached::NoRoad(why) if why.contains("hosts.toml on arc")));
+
+        // A relay where nothing answers.
+        let (_says, relay) = watch::channel(Some("http://127.0.0.1:9".to_owned()));
+        arc.paired.answer_at_key(relay, arc.door.clone());
+        let gone = fails(&arc.paired, &to).await;
+        assert!(matches!(&gone, Unreached::Now(why) if why.contains("127.0.0.1")));
+
+        let stranger = devbox("A".repeat(43), &[]);
+        let gone = fails(&arc.paired, &stranger).await;
+        assert!(matches!(gone, Unreached::NoRoad(_)));
+    }
+
+    /// What is no door's address is said to be none, and a move with no
+    /// other road waits for nothing (#3185).
+    #[tokio::test]
+    async fn a_move_to_what_is_no_door_s_address_says_so_at_once() {
+        let arc = crate::peers::tests::machine(PersonId::new()).await;
+        let to = devbox(arc.paired.host_key_text(), &["devbox.example.ts.net"]);
+        let Unreached::NoRoad(why) = fails(&arc.paired, &to).await else {
+            panic!("it waits for an address that never reads");
+        };
+        let said = "devbox.example.ts.net is no door's address";
+        assert!(why.contains(said), "{why}");
+        assert!(why.contains("names no relay"), "no relay was asked: {why}");
     }
 }

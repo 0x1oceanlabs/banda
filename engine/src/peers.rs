@@ -252,6 +252,15 @@ pub(crate) mod tests {
                 .unwrap()
         }
 
+        /// Makes this machine, named arc, and `devbox` one network.
+        pub(crate) async fn joins(&self, devbox: &Machine) {
+            let admit = json!({ "host_key": self.paired.host_key_text(), "name": "arc" });
+            let log = devbox.call("network.admit", admit).await;
+            let joined = self.call("network.join", json!({ "entries": log })).await;
+            let taken = json!({ "entries": joined["entries"] });
+            devbox.call("network.take", taken).await;
+        }
+
         /// This machine as another of the network sees it, with a door on
         /// the tailnet.
         fn member(&self) -> Member {
@@ -315,11 +324,7 @@ pub(crate) mod tests {
             Came::Away
         ));
 
-        let admit = json!({ "host_key": arc.paired.host_key_text(), "name": "arc" });
-        let log = devbox.call("network.admit", admit).await;
-        let joined = arc.call("network.join", json!({ "entries": log })).await;
-        let taken = json!({ "entries": joined["entries"] });
-        devbox.call("network.take", taken).await;
+        arc.joins(&devbox).await;
         // One network: devbox proves its host key, lets arc in as the
         // machine it is, and says it has no such Project.
         assert!(matches!(

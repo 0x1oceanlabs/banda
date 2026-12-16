@@ -26,7 +26,7 @@ use crate::dialled::{Dial, Dialled, Seed, Signer};
 pub(crate) use crate::reaches::{At, Reaches};
 pub use crate::reaches::{HELD_LONG, WAITS_FIRST, WAITS_MOST};
 use crate::ssh::BySsh;
-use crate::{Machine, Paired};
+use crate::{Machine, Paired, door_at};
 use async_trait::async_trait;
 use banda_kernel::devices::{Devices, Pipe};
 use banda_kernel::{Call, Code, DeviceId, Refusal};
@@ -746,7 +746,7 @@ impl Ways for AsMachine<'_> {
                     Some(_) => self.paired.ping_by_key(self.host_key).await,
                     None => self.paired.by_key(self.host_key).await,
                 };
-                pipe.ok_or_else(|| "it does not answer through this machine's relay".to_owned())
+                pipe.ok_or_else(|| self.paired.no_pipe_by_key(self.host_key))
             }
             Road::Ssh => match self.ssh {
                 Some(ssh) => ssh.door(by).await,
@@ -776,6 +776,9 @@ impl Ways for AsMachine<'_> {
 /// A pipe to the door on the tailnet at `by`, as `doors` connects there;
 /// else why not.
 pub(crate) async fn door_pipe(doors: &dyn Hello, by: &str) -> Result<Box<dyn Pipe>, String> {
+    if door_at(by).is_none() {
+        return Err(format!("{by} is no door's address"));
+    }
     (doors.tailnet(by).await)
         .ok_or_else(|| format!("its door on the tailnet, {by}, does not answer"))
 }
@@ -1503,7 +1506,7 @@ mod tests {
         };
         assert_eq!(
             why,
-            "Not a member here.; it does not answer through this machine's relay"
+            "Not a member here.; this machine names no relay to reach it by its key: name the same one in both machines' machine.toml"
         );
         let last = last.map(|last| last.message);
         assert_eq!(

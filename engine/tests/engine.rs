@@ -3240,7 +3240,7 @@ fn a_move_starts_ssh_only_to_a_machine_that_hosts_toml_names() {
     let option = Some("-oProxyCommand=true");
     moves_by_ssh(&arc, here, task, "roma@elsewhere", option);
     let said = did_not_move(&arc, here, task);
-    assert!(said.contains("no road to roma@elsewhere"), "{said}");
+    assert!(said.contains("add roma@elsewhere to hosts.toml"), "{said}");
     assert!(!asked.exists(), "{:?}", std::fs::read_to_string(&asked));
 
     // By a name a row has, ssh goes where that row says.
@@ -3311,7 +3311,7 @@ fn a_move_that_cannot_go_on_says_why_in_the_task_and_one_cancelled_leaves_it() {
     arc.ok("agents.move_to", Some(here), now);
     let said = did_not_move(&arc, here, &task);
     assert!(
-        said.contains("Work on devbox") && said.contains("no road to devbox"),
+        said.contains("Work on devbox") && said.contains("add devbox to hosts.toml"),
         "{said}"
     );
     assert_eq!(tasks(&arc, here), std::slice::from_ref(&task));
