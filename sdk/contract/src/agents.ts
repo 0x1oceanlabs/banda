@@ -109,6 +109,7 @@ export type { ToolStatus } from "./generated/agents/ToolStatus"
 export type { Touched } from "./generated/agents/Touched"
 export type { Touching } from "./generated/agents/Touching"
 export type { TouchKind } from "./generated/agents/TouchKind"
+export type { DetailsLayout } from "./generated/agents/DetailsLayout"
 export type { Doing } from "./generated/agents/Doing"
 export type { DoingKind } from "./generated/agents/DoingKind"
 export type { DoingNow } from "./generated/agents/DoingNow"
@@ -246,6 +247,7 @@ export const DEFAULT_AGENTS: Agents = {
   enter: "steer",
   seen_after: 2.5,
   waits_in_inbox: true,
+  details: { order: [], hidden: [] },
 }
 
 /** The agents module's `agents.toml`. */
