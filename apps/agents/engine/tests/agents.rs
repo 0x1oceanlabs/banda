@@ -2195,6 +2195,9 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     let (b, _) = world.finish(None, "good day").await;
     let wait = |view: &ThreadView, ask: Value| world.call(agent_of(view), "agents.wait", ask);
     let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    let link = |thread: &Value, pull: &str| {
+        say(json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" }))
+    };
     let pull = "https://github.com/acme/app/pull/7";
     let to = "show Roma the pictures before it merges";
     let meant = format!(" You meant to: {to}.");
@@ -2207,8 +2210,7 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     assert!(said.contains("linked just now"), "{said}");
 
     for thread in [&a, &b] {
-        let asked = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
-        say(asked).await.unwrap();
+        link(thread, pull).await.unwrap();
         world.until_waits(thread, 1).await;
     }
     let refused = wait(&va, json!({ "on": "#8", "to": to })).await;
@@ -2227,8 +2229,7 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     assert_eq!(waits["waits"][0]["to"], to);
 
     // Linked again, and told twice: the words stay until the watch ends.
-    let again = json!({ "subject": pull, "thread": a, "waits": true, "label": "#7" });
-    say(again).await.unwrap();
+    link(&a, pull).await.unwrap();
     for (count, news) in [
         (1, "Update on #7: every check passed."),
         (2, "Update on #7: merged."),
@@ -2265,8 +2266,7 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
 
     // One more #7, of another repository.
     let other = "https://github.com/acme/site/pull/7";
-    let asked = json!({ "subject": other, "thread": a, "waits": true, "label": "#7" });
-    say(asked).await.unwrap();
+    link(&a, other).await.unwrap();
     world.until_waits(&a, 2).await;
     let refused = wait(&va, json!({ "on": "#7", "to": to })).await;
     let refused = refused.unwrap_err();
