@@ -9,23 +9,25 @@ use crate::module::Stream;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 
-/// Forwards a stream's pieces, then says that it ended, or why its caller
-/// hears it no more, once they lost the right they `held` it by.
-pub(super) async fn hear(stream: u64, pieces: Stream, held: Held, out: mpsc::Sender<Outgoing>) {
-    let last = tokio::select! {
+/// Runs `hears`, which forwards what subscription or stream `id` hears,
+/// until it ends or its caller loses the right they `held` it by: then it
+/// says why, and forwards no more.
+pub(super) async fn while_held(
+    id: u64,
+    held: Held,
+    out: mpsc::Sender<Outgoing>,
+    hears: impl Future<Output = ()>,
+) {
+    let why = tokio::select! {
         biased;
-        why = held.lost() => result(stream, Err(why)),
-        whole = forward(stream, pieces, &out) => match whole {
-            true => EngineFrame::Ended { stream }.into(),
-            false => return,
-        },
+        why = held.lost() => why,
+        () = hears => return,
     };
-    let _ = out.send(last).await;
+    let _ = out.send(result(id, Err(why))).await;
 }
 
-/// Forwards a stream's pieces until it ends; `false` when the connection
-/// does first.
-async fn forward(stream: u64, mut pieces: Stream, out: &mpsc::Sender<Outgoing>) -> bool {
+/// Forwards a stream's pieces, then says that it ended.
+pub(super) async fn hear(stream: u64, mut pieces: Stream, out: mpsc::Sender<Outgoing>) {
     while let Some(data) = pieces.recv().await {
         let (written, sent) = oneshot::channel();
         let piece = Outgoing {
@@ -33,10 +35,10 @@ async fn forward(stream: u64, mut pieces: Stream, out: &mpsc::Sender<Outgoing>) 
             written: Some(written),
         };
         if out.send(piece).await.is_err() || sent.await.is_err() {
-            return false;
+            return;
         }
     }
-    true
+    let _ = out.send(EngineFrame::Ended { stream }.into()).await;
 }
 
 /// Replays the stored events after `after`, then forwards live ones, with no

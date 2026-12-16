@@ -1369,7 +1369,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
 
     // Taken out, her session ends at once, and what it heard with it: the
     // machine says so itself, though its port here let go of no device.
-    // A stream of hers may hear its own refusal first.
+    // What she hears may say its own refusal first.
     // She comes in no more.
     let road =
         json!({ "type": "stream", "method": "window.requests", "params": { "can": ["act"] } });
@@ -1388,7 +1388,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     take_out(&world, ann).await;
     let goodbye = loop {
         let heard = next(&mut socket).await;
-        let refused = heard["id"] == 4 && heard["error"]["code"] == "forbidden";
+        let refused = heard["error"]["code"] == "forbidden";
         if heard["type"] != "event" && !refused {
             break heard;
         }

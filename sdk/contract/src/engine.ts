@@ -119,6 +119,10 @@ export class Refused extends Error {
  * the connection broke before the engine answered. */
 const LOST = "The engine went away before it answered."
 
+/** What a stream that acts says after why the engine ended it, once it
+ * had begun; `banda call` says the same. */
+const MAY_HAVE = "What was asked may have been done."
+
 /** The connection broke before the engine answered, or the client was
  * closed. */
 export class Lost extends Error {
@@ -1400,8 +1404,11 @@ export class Engine {
           this.#hearing.delete(frame.id)
           // One that acts and began: what it did by now is done.
           const cut = hearing.once && hearing.opened
+          const { message } = frame.error
           hearing.onEnd(
-            cut ? { ...frame.error, code: "may_have_run" } : frame.error
+            cut
+              ? { code: "may_have_run", message: `${message} ${MAY_HAVE}` }
+              : frame.error
           )
         } else if (hearing) hearing.opened = true
         break

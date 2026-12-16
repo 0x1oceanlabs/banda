@@ -101,7 +101,8 @@ export const roadLayer = <R>(asked: Readonly<Record<string, Asked<R>>>) =>
         })
       )
       // The client hears the stream again after the engine restarts; it
-      // ends only when this session takes the road again.
+      // ends only when this session takes the road again, or its Person's
+      // role no more gives it, which the owner's always does.
       const requests = Stream.callback<WindowRequest>((queue) =>
         Effect.acquireRelease(
           Effect.sync(() =>

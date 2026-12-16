@@ -47,9 +47,6 @@ const DONE_FOR = 10_000
 /** How often a hook's lines are shown at most, as it prints them. */
 const LINES_EVERY = 200
 
-/** What a run says when the connection broke under it: it is not asked
- * again, as it may have run. */
-export const LOST = "The connection was lost; this may have gone through."
 /** What a run says when its stream ended with neither ✓ nor an error. */
 export const UNSAID = "Git stopped without saying how it ended."
 
@@ -312,7 +309,7 @@ function endWords(
 ): string {
   if (error) return problem(error, NAMES[action])
   if (!refusal) return UNSAID
-  return refusal.code === "may_have_run" ? LOST : refusal.message
+  return refusal.message
 }
 
 /**

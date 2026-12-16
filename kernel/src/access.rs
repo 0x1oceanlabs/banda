@@ -462,8 +462,14 @@ impl Members {
             .extend(wrote.iter().map(|person| self.named(*person)));
         was.unknown |= unknown;
         let after = self.standing_of(Some(was));
+        drop(acting);
         // A starter named late can raise it: only a fall is said.
-        (after != before && lower(after, before) == after).then_some(after)
+        let fell = after != before && lower(after, before) == after;
+        if fell {
+            // What it holds is asked again, as when a role changes.
+            self.roles.send_modify(|_| ());
+        }
+        fell.then_some(after)
     }
 
     /// The member a machine whose log says none has: its owner, an admin
@@ -563,7 +569,8 @@ impl Members {
         self.roles.send_replace(roles);
     }
 
-    /// The members now, and each time they change.
+    /// The members now, and each time they change or an Agent's standing
+    /// among them falls.
     pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>> {
         self.roles.subscribe()
     }
@@ -583,7 +590,7 @@ pub(crate) struct Held {
 
 impl Held {
     /// Waits until its caller may do it no more, as a role was lowered or
-    /// taken away, and says why. Whether the Project is trusted stays as it
+    /// taken away or a lower one wrote to an Agent's subject, and says why. Whether the Project is trusted stays as it
     /// was found: trust taken back ends its Agents' sessions by itself.
     pub(crate) async fn lost(self) -> Refusal {
         let mut changes = self.members.changes();
@@ -957,6 +964,13 @@ mod tests {
         }
         role(Role::Member);
         assert!((&mut hers).now_or_never().is_none(), "a member runs too");
+        // Ann, a member now, writes to a Task of an admin's Agent.
+        let admins = AgentId::new();
+        members.acts_for(admins, Some(owner), &[], false);
+        let mut lowered = hold(Participant::Agent(admins), Right::Administer);
+        assert!((&mut lowered).now_or_never().is_none());
+        members.acts_for(admins, Some(owner), &[ann], false);
+        assert!(lowered.now_or_never().is_some());
         assert_eq!(its.now_or_never().unwrap().message, ONLY_AN_ADMIN);
         role(Role::Viewer);
         assert!(hers.now_or_never().is_some());

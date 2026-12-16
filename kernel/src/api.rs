@@ -73,7 +73,7 @@
 mod hearing;
 mod origin;
 
-use crate::access::{Caller, Carried};
+use crate::access::{Caller, Carried, Right};
 use crate::devices::{Protocols, Proved, pick};
 use crate::events::{Event, EventFilter};
 use crate::router::Queue;
@@ -90,7 +90,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use hearing::{follow, hear};
+use hearing::{follow, hear, while_held};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -810,13 +810,15 @@ pub(crate) async fn session(
                 after,
                 filter,
             } => {
-                match kernel.follow(caller.clone(), project).await {
-                    Ok(project) => {
+                let followed = kernel.follow(caller.clone(), project).await;
+                let hold = || (kernel.members).hold(&caller.participant, Right::Read, false);
+                match followed.and_then(|project| Ok((project, hold()?))) {
+                    Ok((project, held)) => {
                         // The answer goes out before the first event.
                         let ok = serde_json::json!({ "subscription": id });
                         let _ = out.send(result(id, Ok(ok))).await;
-                        let follower =
-                            tokio::spawn(follow(project, id, after, filter, out.clone()));
+                        let hears = follow(project, id, after, filter, out.clone());
+                        let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, follower) {
                             old.abort();
                         }
@@ -840,7 +842,8 @@ pub(crate) async fn session(
                         // The answer goes out before the first piece.
                         let ok = serde_json::json!({ "stream": id });
                         let _ = out.send(result(id, Ok(ok))).await;
-                        let hearing = tokio::spawn(hear(id, pieces, held, out.clone()));
+                        let hears = hear(id, pieces, out.clone());
+                        let hearing = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, hearing) {
                             old.abort();
                         }
