@@ -558,3 +558,20 @@ test("a refusal by a code this build does not know may have run, and one it know
   expect(came("may_have_run")).toBe("may_have_run")
   expect(came("busy")).toBe("refused")
 })
+
+test("a call the engine never took, as it said goodbye by a code this build does not know, was not done", async () => {
+  const engine = new Engine(address)
+  await flush()
+  Socket.made[0].say({
+    type: "goodbye",
+    reason: { code: "half_done", message: "Not now." },
+  })
+  await flush()
+  await expect(
+    outcome(engine.command("agents.send", { text: "hi" }, "project"))
+  ).resolves.toMatchObject({
+    outcome: "refused",
+    error: { message: "Not now.", unsent: true },
+  })
+  engine.close()
+})

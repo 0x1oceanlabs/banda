@@ -110,10 +110,14 @@ export type Status =
 /** The engine refused the call. Decide by `refusal.code`; show `message`. */
 export class Refused extends Error {
   readonly refusal: Refusal
-  constructor(refusal: Refusal) {
+  /** Whether the engine refused the connection, by its goodbye, and not
+   * the call, which did not go then. */
+  readonly unsent: boolean
+  constructor(refusal: Refusal, { unsent = false }: { unsent?: boolean } = {}) {
     super(refusal.message)
     this.name = "Refused"
     this.refusal = refusal
+    this.unsent = unsent
   }
 }
 
@@ -212,7 +216,7 @@ export type NotDone = Refused | Unreachable | Lost
  * What an act came to (ADR 0106, laws 4 and 5; #1226): done, with its
  * answer; refused, not done; or it may have run, as it was on its way as
  * its machine or the connection went, or the engine says so
- * (`mayHaveRun`): the caller looks before it asks again. A switch on
+ * (`may_have_run`, or a code this build does not know): the caller looks before it asks again. A switch on
  * `outcome` that leaves out the third case does not compile where its
  * result must be whole.
  */
@@ -237,12 +241,11 @@ const MAY_HAVE_RUN: Readonly<Record<Code, boolean>> = {
   internal: false,
 }
 
-/** Whether what `refusal` answers may have been done all the same: its
- * code says so, or is a newer Banda's, which this build does not know
- * (#3588). */
-export function mayHaveRun({ code }: Refusal): boolean {
-  return !Object.hasOwn(MAY_HAVE_RUN, code) || MAY_HAVE_RUN[code]
-}
+/** Whether a call the engine refused with `code` may have been done all the
+ * same: the code says so, or is a newer Banda's, which this build does not
+ * know (#3588). */
+const mayHaveRun = (code: Code): boolean =>
+  !Object.hasOwn(MAY_HAVE_RUN, code) || MAY_HAVE_RUN[code]
 
 /** The outcome an act's error says, or none for an error no engine and no
  * link gave, as a bug's, which the caller throws on. */
@@ -251,7 +254,7 @@ export function notDone(
 ): Exclude<Outcome<never>, { outcome: "done" }> | undefined {
   const went =
     error instanceof Refused
-      ? mayHaveRun(error.refusal)
+      ? !error.unsent && mayHaveRun(error.refusal.code)
       : error instanceof Unreachable || error instanceof Lost
         ? error.may_have_run
         : undefined
@@ -1127,7 +1130,8 @@ export class Engine {
    * down for a command sent `once`, in its machine's words (`#gone`). */
   #unopened(): Error {
     const { status } = this
-    if (status.state === "refused") return new Refused(status.refusal)
+    if (status.state === "refused")
+      return new Refused(status.refusal, { unsent: true })
     if (this.#closed) return new Lost()
     return this.#gone(false)
   }

@@ -23,8 +23,8 @@ import {
   type CommandOptions,
   type Engine,
   Lost,
-  mayHaveRun,
   newId,
+  notDone,
   type ProjectId,
   type ProjectSummary,
   Refused,
@@ -150,8 +150,9 @@ export type Why =
    * or as its host refused it. */
   | { kind: "expired" }
   /** It may have gone through: its time passed after it went as its
-   * machine went, or its host says its run there was cut short. */
-  | { kind: "went" }
+   * machine went, or its host says its run there was cut short; or its
+   * host refused it by a code this build does not know, in its words. */
+  | { kind: "went"; message?: string }
   /** Its host refused it for another reason, in its words. */
   | { kind: "refused"; message: string }
 
@@ -514,7 +515,8 @@ export class Waiting implements Readable<readonly Wait[]> {
    * One past its time is not sent: it comes back. Answered, it is gone,
    * saying nothing. Refused, it comes back: `expired` past its time by its
    * host's clock, as one that may have gone through where its run there
-   * was cut short (`may_have_run`), or in its host's words. Refused unsent
+   * was cut short (`may_have_run`), or it says why by a code this build
+   * does not know; or in its host's words. Refused unsent
    * as its machine went again, it waits as it was; on its way as it went,
    * or as the window was refused after, it waits as one that may have
    * gone through, to go again as it is. One held for its edit, in this
@@ -873,12 +875,14 @@ export class Waiting implements Readable<readonly Wait[]> {
 
 /** Why its host refused a message: past its time by its host's clock;
  * cut short there, so it may have gone through, as its host keeps for
- * good, or for a reason this window does not know (`mayHaveRun`); or in its
- * host's words. */
-function whyOf({ refusal }: Refused): Why {
-  if (refusal.code === "expired") return { kind: "expired" }
-  if (mayHaveRun(refusal)) return { kind: "went" }
-  return { kind: "refused", message: refusal.message }
+ * good, or by a code this build does not know, in its words; or refused
+ * in its words. */
+function whyOf(error: Refused): Why {
+  const { code, message } = error.refusal
+  if (code === "expired") return { kind: "expired" }
+  if (code === "may_have_run") return { kind: "went" }
+  const went = notDone(error)?.outcome === "may_have_run"
+  return { kind: went ? "went" : "refused", message }
 }
 
 /** The longest a message waits: as long as "Keep for" offers. */

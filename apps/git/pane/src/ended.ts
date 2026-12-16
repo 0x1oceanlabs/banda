@@ -45,12 +45,13 @@ function detailsShown(project: ProjectId): (string | null)[] {
   return [...(drawn.get(project)?.values() ?? [])]
 }
 
-/** What a run cut off on its way needs for Check to say what became of
- * it: what it did, and the commit it started from. */
+/** What a run that may have gone through needs for Check to say what
+ * became of it: what it did, and the commit it started from. */
 export type Unsure = { action: Action; head: string | undefined }
 
 /** How a run of the git button ended, as the card says it. One cut off
- * on its way, which may have gone through, carries `check`. */
+ * on its way, or refused by a code this build does not know, may have gone
+ * through, and carries `check`. */
 export type Ended =
   | { is: "done"; title: string; detail?: string }
   | { is: "failed"; message: string; check?: Unsure }

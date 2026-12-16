@@ -308,7 +308,7 @@ test("a message its host refuses comes back: expired by the host's clock, as one
     ["expired", { kind: "expired" }],
     ["cut short", { kind: "went" }],
     ["gone", { kind: "refused", message: "There is no such Task." }],
-    ["newer", { kind: "went" }],
+    ["newer", { kind: "went", message: "Half of it went." }],
   ])
   expect(waiting.get()).toEqual([
     expect.not.objectContaining({ went: true, going: true }),
