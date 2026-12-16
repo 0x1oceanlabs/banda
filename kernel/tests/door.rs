@@ -163,8 +163,19 @@ impl Devices for Paired {
 /// which needs `Read` and asks `Administer` as it runs: a guest reaches
 /// them and `seen.leave`. `seen.late` answers as `device` does, a second
 /// later. Its streams say a piece again and again while they are heard:
-/// `seen.looks` needs `Read`, and `seen.runs` needs `Run`.
+/// `seen.looks` needs `Read`, and `seen.runs` needs `Run`. One asked with
+/// `gone` is refused as not there, and one with a `mark` is told in
+/// [`MARKED`].
 struct Seen;
+
+/// The `mark` of each stream of [`Seen`] asked with one, as it opened.
+static MARKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// How often [`Seen`] opened a stream marked `mark`.
+fn marked(mark: &str) -> usize {
+    let all = MARKED.lock().unwrap();
+    all.iter().filter(|one| *one == mark).count()
+}
 
 #[async_trait::async_trait]
 impl Module for Seen {
@@ -211,7 +222,18 @@ impl Module for Seen {
         Ok(json!({ "device": call.device(), "participant": call.participant() }))
     }
 
-    async fn stream(&self, _: Call, _: &str, _: Value) -> Result<banda_kernel::Stream, Refusal> {
+    async fn stream(
+        &self,
+        _: Call,
+        _: &str,
+        params: Value,
+    ) -> Result<banda_kernel::Stream, Refusal> {
+        if params["gone"] == true {
+            return Err(Refusal::new(banda_kernel::Code::NotFound, "It is gone."));
+        }
+        if let Some(mark) = params["mark"].as_str() {
+            MARKED.lock().unwrap().push(mark.to_owned());
+        }
         let (say, pieces) = tokio::sync::mpsc::channel(1);
         tokio::spawn(async move {
             while say.send(json!({})).await.is_ok() {
@@ -1412,17 +1434,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
 async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     use banda_kernel::access::Role;
     let world = world().await;
-    let (ann, phone) = (PersonId::new(), key());
-    let member = NewMember {
-        person: ann,
-        role: Role::Member,
-        by: world.owner,
-        name: Some("Ann".into()),
-    };
-    let (device, _) = invited(&world, &phone, member).await;
-    let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
-    say(&mut socket, hello(device, &phone, &challenge, BROWSER)).await;
-    assert_eq!(next(&mut socket).await["type"], "welcome");
+    let (ann, mut socket) = member(&world, "Ann", Role::Member).await;
     // Until the answer to `id`, how many pieces each stream said; then it.
     let until = async |socket: &mut Socket, id: u64| {
         let mut pieces = HashMap::<u64, usize>::new();
@@ -1444,11 +1456,7 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
         assert_eq!(held["ok"]["stream"], id, "{held}");
     }
     // Still a member, she hears them all.
-    let role = async |role: &str| {
-        let params = json!({ "person": ann, "role": role });
-        commanded(&world, "members.role", params).await
-    };
-    role("member").await;
+    role(&world, ann, "member").await;
     let late = json!({ "type": "call", "id": 5, "method": "seen.late" });
     say(&mut socket, late).await;
     let (late, heard) = until(&mut socket, 5).await;
@@ -1458,7 +1466,7 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     // A viewer, she hears why what needs more ends, each once, and no
     // piece of it after. What a viewer reads is heard still, and her
     // session goes on.
-    role("viewer").await;
+    role(&world, ann, "viewer").await;
     let mut lost = std::collections::BTreeSet::new();
     let by = std::time::Instant::now() + Duration::from_secs(5);
     while lost.len() < 2 {
@@ -1485,11 +1493,197 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     assert!(!heard.contains_key(&2), "{heard:?}");
 
     // Made a member again, she opens it anew, by the same id too.
-    role("member").await;
+    role(&world, ann, "member").await;
     let open = json!({ "type": "stream", "id": 2, "method": "seen.runs" });
     say(&mut socket, open).await;
     let (again, _) = until(&mut socket, 2).await;
     assert_eq!(again["ok"]["stream"], 2, "{again}");
+}
+
+/// Opens a session of `name`, a member of `world` by `role`.
+async fn member(world: &World, name: &str, role: banda_kernel::access::Role) -> (PersonId, Socket) {
+    let (person, phone) = (PersonId::new(), key());
+    let member = NewMember {
+        person,
+        role,
+        by: world.owner,
+        name: Some(name.into()),
+    };
+    let (device, _) = invited(world, &phone, member).await;
+    let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
+    say(&mut socket, hello(device, &phone, &challenge, BROWSER)).await;
+    assert_eq!(next(&mut socket).await["type"], "welcome");
+    (person, socket)
+}
+
+/// Gives the member `person` the role `role`, as `world`'s owner does.
+async fn role(world: &World, person: PersonId, role: &str) {
+    let params = json!({ "person": person, "role": role });
+    commanded(world, "members.role", params).await;
+}
+
+/// Asks for `seen.runs` as stream `id`, to be kept where `again`.
+async fn runs(socket: &mut Socket, id: u64, again: bool, params: Value) {
+    let mut open = json!({ "type": "stream", "id": id, "method": "seen.runs", "params": params });
+    if again {
+        open["again"] = json!(true);
+    }
+    say(socket, open).await;
+}
+
+/// The frames `socket` hears until `done` says so of one, that one last.
+async fn heard_until(socket: &mut Socket, done: impl Fn(&Value) -> bool) -> Vec<Value> {
+    let mut heard = Vec::new();
+    let hears = async {
+        loop {
+            heard.push(next(socket).await);
+            if done(heard.last().unwrap()) {
+                break;
+            }
+        }
+    };
+    let ended = tokio::time::timeout(Duration::from_secs(5), hears).await;
+    assert!(ended.is_ok(), "it never came: {heard:?}");
+    heard
+}
+
+/// What a session hears before a call it makes now is answered.
+async fn heard_by_now(socket: &mut Socket, call: u64) -> Vec<Value> {
+    let late = json!({ "type": "call", "id": call, "method": "seen.late" });
+    say(socket, late).await;
+    let mut heard = heard_until(socket, |frame| frame["id"] == call).await;
+    assert!(heard.pop().unwrap()["ok"].is_object());
+    heard
+}
+
+#[tokio::test]
+async fn a_stream_a_role_refused_is_heard_once_it_is_raised_and_only_by_who_asked_so() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, mut hers) = member(&world, "Ann", Role::Viewer).await;
+    let (_, mut his) = member(&world, "Bob", Role::Member).await;
+    runs(&mut his, 1, true, json!({ "mark": "his" })).await;
+    assert_eq!(next(&mut his).await["ok"]["stream"], 1);
+
+    // Kept, as she asked; not, as one that asks it not; let go; and kept,
+    // and gone by then.
+    runs(&mut hers, 1, true, json!({ "mark": "hers" })).await;
+    runs(&mut hers, 2, false, json!({ "mark": "unmarked" })).await;
+    runs(&mut hers, 3, true, json!({ "mark": "let go" })).await;
+    runs(&mut hers, 4, true, json!({ "gone": true })).await;
+    for id in 1..5 {
+        let refused = next(&mut hers).await;
+        assert_eq!(refused["id"], id, "{refused}");
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    }
+    let stop = json!({ "type": "unsubscribe", "id": 5, "subscription": 3 });
+    say(&mut hers, stop).await;
+    assert_eq!(next(&mut hers).await["id"], 5);
+
+    // The members change and her role does not: nothing is said.
+    let (_, _cat) = member(&world, "Cat", Role::Viewer).await;
+    assert_eq!(heard_by_now(&mut hers, 6).await, [] as [Value; 0]);
+
+    // Raised, she hears the one she kept, its answer before its pieces, and
+    // why the other is not there; nothing of the rest.
+    role(&world, ann, "member").await;
+    let heard = heard_by_now(&mut hers, 7).await;
+    let (pieces, answers): (Vec<_>, Vec<_>) =
+        (heard.iter()).partition(|frame| frame["type"] == "piece");
+    assert!(pieces.len() > 1, "{heard:?}");
+    assert!(pieces.iter().all(|piece| piece["stream"] == 1), "{heard:?}");
+    let answer = |id: u64| {
+        let mut of = answers.iter().filter(|frame| frame["id"] == id);
+        (of.next().copied(), of.count())
+    };
+    assert_eq!(answers.len(), 2, "{heard:?}");
+    assert_eq!(answer(1).0.unwrap()["ok"]["stream"], 1, "{heard:?}");
+    assert_eq!(answer(4).0.unwrap()["error"]["code"], "not_found");
+    let first = (heard.iter()).find(|frame| frame["id"] == 1 || frame["stream"] == 1);
+    assert_eq!(first.unwrap()["type"], "result", "{heard:?}");
+    assert_eq!(["hers", "unmarked", "let go"].map(marked), [1, 0, 0]);
+
+    // His went on all along, opened once.
+    let heard = heard_by_now(&mut his, 2).await;
+    assert!(heard.len() > 1);
+    assert!(heard.iter().all(|frame| frame["type"] == "piece"));
+    assert_eq!(marked("his"), 1);
+}
+
+#[tokio::test]
+async fn a_role_that_rises_and_falls_again_and_again_leaves_a_stream_as_the_last_one_says() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, mut socket) = member(&world, "Ann", Role::Viewer).await;
+    let asks = async |socket: &mut Socket| runs(socket, 1, true, json!({})).await;
+    let refused = |frame: &Value| frame["error"]["code"] == "forbidden";
+    let opened = |frame: &Value| frame["ok"]["stream"] == 1;
+    asks(&mut socket).await;
+    assert!(refused(&next(&mut socket).await));
+
+    // Raised twice: cut between the two, it is asked again, as the client
+    // asks it, and kept again.
+    for _ in 0..2 {
+        role(&world, ann, "member").await;
+        heard_until(&mut socket, opened).await;
+        heard_until(&mut socket, |frame| frame["type"] == "piece").await;
+        role(&world, ann, "viewer").await;
+        heard_until(&mut socket, refused).await;
+        asks(&mut socket).await;
+        assert!(refused(&next(&mut socket).await));
+    }
+
+    // Raised and lowered with no time to hear it between: it may have
+    // opened and been cut, and is then asked again, or never opened.
+    for _ in 0..10 {
+        role(&world, ann, "member").await;
+        role(&world, ann, "viewer").await;
+    }
+    let mut call = 10;
+    let mut settles = async |socket: &mut Socket| loop {
+        let heard = heard_by_now(socket, call).await;
+        call += 1;
+        let cut = heard.iter().skip_while(|frame| !opened(frame)).any(refused);
+        let pieces = heard.iter().any(|frame| frame["type"] == "piece");
+        if !cut {
+            return pieces;
+        }
+        asks(socket).await;
+    };
+    assert!(!settles(&mut socket).await, "a viewer hears a piece");
+    role(&world, ann, "member").await;
+    assert!(settles(&mut socket).await, "a member hears none");
+}
+
+#[tokio::test]
+async fn the_streams_a_session_keeps_are_bounded_and_go_with_it() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, mut socket) = member(&world, "Ann", Role::Viewer).await;
+    let mark = json!({ "mark": "goes with it" });
+    const MOST: u64 = 2_048;
+    for id in 1..=MOST {
+        runs(&mut socket, id, true, mark.clone()).await;
+        assert_eq!(next(&mut socket).await["error"]["code"], "forbidden");
+    }
+    runs(&mut socket, MOST + 1, true, mark.clone()).await;
+    assert_eq!(next(&mut socket).await["error"]["code"], "busy");
+    // One let go makes room for another, and one kept is asked again.
+    let stop = json!({ "type": "unsubscribe", "id": 0, "subscription": 1 });
+    say(&mut socket, stop).await;
+    assert_eq!(next(&mut socket).await["id"], 0);
+    for id in [MOST + 1, 2] {
+        runs(&mut socket, id, true, mark.clone()).await;
+        assert_eq!(next(&mut socket).await["error"]["code"], "forbidden");
+    }
+
+    // The session over, a role raised opens none of them.
+    socket.close(None).await.unwrap();
+    while let Some(Ok(_)) = socket.next().await {}
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    role(&world, ann, "member").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(marked("goes with it"), 0);
 }
 
 /// Takes the member `person` out, as `world`'s owner does.

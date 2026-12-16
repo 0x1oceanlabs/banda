@@ -1,4 +1,4 @@
-import type { Engine, ProjectId } from "@banda/contract"
+import type { Engine, ProjectId, Refusal } from "@banda/contract"
 import type { Calls, TerminalId } from "@banda/contract/terminal"
 import { expect, test } from "vitest"
 import {
@@ -112,7 +112,7 @@ test("a terminal's Pane is called by what called while it calls, with its Mark a
  * gives it. */
 function fakeEngine() {
   const streams = new Set<(calls: Calls) => void>()
-  const ends = new Set<() => void>()
+  const ends = new Set<(refusal?: Refusal) => void>()
   let started = 0
   const engine = {
     stream: (
@@ -120,7 +120,7 @@ function fakeEngine() {
       __: string,
       ___: object,
       piece: never,
-      end: () => void
+      end: (refusal?: Refusal) => void
     ) => {
       started += 1
       streams.add(piece)
@@ -134,6 +134,9 @@ function fakeEngine() {
   return {
     engine,
     say: (calls: Calls) => streams.forEach((piece) => piece(calls)),
+    /** Refuses what is heard, and keeps it, as the client does. */
+    forbid: () =>
+      ends.forEach((end) => end({ code: "forbidden", message: "No." })),
     end: () => {
       for (const end of ends) end()
       streams.clear()
@@ -190,6 +193,20 @@ test("a stream that ended says none, and the next to follow starts it again", ()
   expect(callingOf(engine, project, one!)?.called?.since).toBe(7)
   stopPane()
   stopWatch()
+})
+
+test("a stream the Person's role does not reach says none, and is heard again once it does", () => {
+  const { engine, say, forbid, open, started } = fakeEngine()
+  const heard: Calls[] = []
+  const stop = followCalls(engine, project, (calls) => heard.push(calls))
+  forbid()
+  expect(heard).toEqual([{ terminals: [] }])
+  followCalls(engine, project, () => {})()
+  say(calls)
+  expect(callingOf(engine, project, one!)?.called?.since).toBe(7)
+  expect(started()).toBe(1)
+  stop()
+  expect(open()).toBe(0)
 })
 
 test("what a terminal's Pane said it is called is forgotten only by the Pane that said it", () => {

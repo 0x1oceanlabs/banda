@@ -66,4 +66,11 @@ project?: ProjectId,
 /**
  * A Copy of that Project, as a call names one.
  */
-copy?: string, method: string, params: JsonValue, } | { "type": "ping", id: number, };
+copy?: string, method: string, params: JsonValue, 
+/**
+ * Refused `forbidden`, it is kept, and answered a second time, `ok`
+ * before its pieces, once the members of the machine changed so
+ * that its caller may hear it. For one that only watches: what
+ * acts would act late.
+ */
+again?: boolean, } | { "type": "ping", id: number, };

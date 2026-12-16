@@ -728,8 +728,14 @@ The kernel holds only what every module needs, and it names no module.
   window lets it go (`unsubscribe`). The access decision runs when it
   starts, and again as the machine's members change (`Held` in
   `access.rs`): one its Person's lowered role may hear no more ends with
-  that refusal, as if they had let it go, and the session goes on. Each
-  stream has one piece on its way at a time, so a window that reads
+  that refusal, as if they had let it go, and the session goes on. One
+  asked with `again` and refused `forbidden` is kept by its session
+  (`once_let` in `api/hearing.rs`), among the streams it may hold: once
+  the members changed so that its caller may hear it, it is opened by the
+  same decision and answered a second time, `ok`. The client asks so for
+  each stream that only watches, and asks again at once for one cut as it
+  was heard, so it goes on from there; one that acts is never asked again.
+  Each stream has one piece on its way at a time, so a window that reads
   slowly holds the module back, which sends more in the next piece.
   Nothing of a stream is logged; a window that connects again asks again
   and hears it from the start.

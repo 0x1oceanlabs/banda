@@ -43,8 +43,10 @@ function start(engine: Engine, project: ProjectId, watch: Watched): void {
     {},
     (status) => tell(watch, status),
     (refusal) => {
-      watch.stop = undefined
       tell(watch, null)
+      // It comes back by itself, once the Person's role reaches it.
+      if (refusal?.code === "forbidden") return
+      watch.stop = undefined
       // Ended unasked, it is asked again while some still hear it;
       // refused, by the next to come.
       if (refusal) return

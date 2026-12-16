@@ -90,7 +90,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use hearing::{follow, hear, while_held};
+use hearing::{follow, hear, once_let, while_held};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -222,6 +222,13 @@ pub enum ClientFrame {
         method: String,
         #[serde(default)]
         params: Value,
+        /// Refused `forbidden`, it is kept, and answered a second time, `ok`
+        /// before its pieces, once the members of the machine changed so
+        /// that its caller may hear it. For one that only watches: what
+        /// acts would act late.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        again: bool,
     },
     /// Asks whether the host still answers (ADR 0082, decision 11).
     Ping {
@@ -832,23 +839,35 @@ pub(crate) async fn session(
                 copy,
                 method,
                 params,
+                again,
             } => {
-                let pieces =
-                    kernel.stream_in(caller.clone(), &method, project, copy.as_deref(), params);
-                match SESSION.scope(this, pieces).await {
-                    Ok((pieces, held)) => {
+                let (kernel, caller) = (kernel.clone(), caller.clone());
+                // Heard from before it is asked, so no change falls between.
+                let changes = again.then(|| kernel.members.changes());
+                let opens = async move || {
+                    let (caller, params) = (caller.clone(), params.clone());
+                    (kernel.stream_in(caller, &method, project, copy.as_deref(), params)).await
+                };
+                let hearing = match (SESSION.scope(this, opens()).await, changes) {
+                    (Ok((pieces, held)), _) => {
                         // The answer goes out before the first piece.
                         let ok = serde_json::json!({ "stream": id });
                         let _ = out.send(result(id, Ok(ok))).await;
                         let hears = hear(id, pieces, out.clone());
-                        let hearing = tokio::spawn(while_held(id, held, out.clone(), hears));
-                        if let Some(old) = subscriptions.insert(id, hearing) {
-                            old.abort();
-                        }
+                        tokio::spawn(while_held(id, held, out.clone(), hears))
                     }
-                    Err(refusal) => {
+                    (Err(refusal), Some(changes)) if refusal.code == Code::Forbidden => {
                         let _ = out.send(result(id, Err(refusal))).await;
+                        let waits = once_let(id, opens, changes, out.clone());
+                        tokio::spawn(SESSION.scope(this, waits))
                     }
+                    (Err(refusal), _) => {
+                        let _ = out.send(result(id, Err(refusal))).await;
+                        continue;
+                    }
+                };
+                if let Some(old) = subscriptions.insert(id, hearing) {
+                    old.abort();
                 }
             }
             ClientFrame::Unsubscribe { id, subscription } => {
