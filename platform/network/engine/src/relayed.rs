@@ -121,13 +121,14 @@ pub(crate) async fn keep(
             Some(url) => bind(&seed, &url).await,
             None => None,
         };
+        // Before it is said to listen: who hears that may dial by it.
+        door.paired.0.endpoint.send_replace(endpoint.clone());
         bound.send_replace(
             endpoint
                 .as_ref()
                 .map(Endpoint::bound_sockets)
                 .unwrap_or_default(),
         );
-        door.paired.0.endpoint.send_replace(endpoint.clone());
         let go_on = match &endpoint {
             Some(endpoint) => {
                 wait = AGAIN;
@@ -152,9 +153,9 @@ pub(crate) async fn keep(
             },
         };
         if let Some(endpoint) = endpoint {
+            bound.send_replace(Vec::new());
             door.paired.0.endpoint.send_replace(None);
             endpoint.close().await;
-            bound.send_replace(Vec::new());
             tracing::info!("the door by the host key is closed");
         }
         if !go_on {
