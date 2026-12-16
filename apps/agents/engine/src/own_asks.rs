@@ -221,17 +221,16 @@ pub struct Unask {
 
 /// Takes back an open Question that `author`'s own Task asked with `ask`:
 /// the asker's alone, as only the one that asked knows it needs no answer.
-/// A Person skips one, with the door every answer has.
+/// A Person has no Task of their own, so none is theirs to take back: they
+/// skip one, with the door every answer has.
 pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<String, Error> {
-    let Participant::Agent(agent) = author else {
-        return Err(Refusal::invalid(
-            "The Agent that asked takes its Question back: a Person skips it.",
-        )
-        .into());
+    let own = match author {
+        Participant::Agent(agent) => store::thread_of(tx.sql(), agent)?,
+        Participant::Person(_) | Participant::Machine(_) => None,
     };
-    let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
+    let asked = own.map(|task| store::asking_rows(tx.sql(), task));
     let mut open = Vec::new();
-    for (asking, _) in store::asking_rows(tx.sql(), thread)? {
+    for (asking, _) in asked.transpose()?.unwrap_or_default() {
         // One a Person asked for the Task is theirs.
         if matches!(
             who_asked(tx.sql(), asking.item)?,
