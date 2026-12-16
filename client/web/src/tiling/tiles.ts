@@ -35,10 +35,12 @@
 import { followMoves } from "@banda/ui/lib/frames"
 import { boxOf, type TileBox, type TileState } from "@banda/ui/lib/tile"
 import type { Moving } from "../motion"
+import { AGENT_LEAST, type CardRoom, PANEL_LEAST } from "./card"
 import {
   type ColumnMotion,
   type Place,
   places,
+  remInPx,
   scrolled,
   scrollOf,
 } from "./layout"
@@ -197,7 +199,25 @@ export function inCard(id: string): boolean {
 /** Whether the new window's card draws two sides now, the Thread's and
  * the panel's: only there is a side given the card whole (#3315). */
 export function cardSides(): boolean {
-  return document.querySelector("[data-next-card][data-card-sides]") !== null
+  return document.querySelector(CARD_SIDES) !== null
+}
+const CARD_SIDES = "[data-next-card][data-card-sides]"
+
+/** The new window's card as it draws its two sides now, the Agent's
+ * column its first track; none where it draws none. */
+export function cardRoom(): CardRoom | undefined {
+  const card = document.querySelector(CARD_SIDES)
+  const scale = card?.clientWidth
+  if (!card || !scale) return undefined
+  const track = parseFloat(getComputedStyle(card).gridTemplateColumns)
+  if (!Number.isFinite(track)) return undefined
+  const rem = remInPx() / scale
+  return {
+    share: track / scale,
+    least: AGENT_LEAST * rem,
+    most: 1 - PANEL_LEAST * rem,
+    scale,
+  }
 }
 
 /** The Strip `strip` is no longer drawn. */

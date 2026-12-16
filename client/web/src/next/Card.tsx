@@ -36,15 +36,22 @@ import {
 } from "react"
 import { identityOf, leads } from "../registry"
 import {
+  AGENT_LEAST,
   besideIn,
   cardOf,
   closedIn,
   groupsOf,
+  PANEL_LEAST,
   shownFrom,
   sized,
 } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
-import { entries, type Entry, type Workspaces } from "../tiling/model"
+import {
+  entries,
+  type Entry,
+  type Width,
+  type Workspaces,
+} from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { drawnCard } from "../tiling/tiles"
@@ -57,11 +64,6 @@ import { AGENT_WIDTH, Border, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
-/** The Agent's column at its least, in rem, as `--agent-width` has it
- * (`Card.test.ts` holds the two together). */
-export const AGENT_LEAST = 21.25
-/** The side panel at its least beside the Agent, in rem (row 52). */
-const PANEL_LEAST = 20
 /** The least room two sides need: the two leasts, and the card's own
  * padding and borders, 1.5 rem at the most. */
 const TWO_SIDES = AGENT_LEAST + PANEL_LEAST + 1.5
@@ -266,8 +268,8 @@ export const Card = memo(function Card({
   // The Agent's column as wide as the Person dragged it, which is its
   // column's width, the engine's to keep; none asks for the look's.
   const agent = columns?.thread
-  const size = (share: number | undefined) =>
-    agent !== undefined && void own.arrange(sized(agent, share))
+  const size = (width: Width | undefined) =>
+    agent !== undefined && void own.arrange(sized(agent, width))
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
   const kept = useMemo(
@@ -346,7 +348,14 @@ export const Card = memo(function Card({
         {shown === undefined && <Nothing />}
         {asked && !lost && <Asks asked={asked} closing={closing} />}
         {beside && columns && (
-          <Border card={card} share={width} draw={drawAt} onWidth={size} />
+          // A border of its own for each Task: another's width is no step.
+          <Border
+            key={agent}
+            card={card}
+            share={width}
+            draw={drawAt}
+            onWidth={size}
+          />
         )}
         {tabs && (
           <div className={cn("flex min-w-0 items-center pr-2", side)}>

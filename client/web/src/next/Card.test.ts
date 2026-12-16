@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { widthOf } from "./Border"
-import { AGENT_LEAST, detailsFront } from "./Card"
+import { AGENT_LEAST } from "../tiling/card"
+import { detailsFront } from "./Card"
 
 test("the card's least for the Agent's column is the theme's, `--agent-width`'s", () => {
   const css = readFileSync(

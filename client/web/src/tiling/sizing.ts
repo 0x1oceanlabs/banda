@@ -69,6 +69,18 @@ export type Steps = {
   scale: number
 }
 
+/** The steps that stand between `least` and `most`, as a size can. */
+export function fitting(
+  steps: readonly Width[],
+  least: number,
+  most: number
+): Width[] {
+  return steps.filter((step) => {
+    const at = share(step)
+    return at !== undefined && at >= least && at <= most
+  })
+}
+
 /** `at`, kept between `least` and `most`, and held at the nearest step
  * there within `snap` pixels of it, if one is. */
 function held(
@@ -79,20 +91,23 @@ function held(
 ) {
   at = Math.min(most, Math.max(least, at))
   let best: { step: Width; off: number } | undefined
-  for (const step of steps) {
-    const value = share(step)
-    if (value === undefined || value < least || value > most) continue
-    const off = Math.abs(value - at) * scale
+  for (const step of fitting(steps, least, most)) {
+    const off = Math.abs((share(step) ?? at) - at) * scale
     if (off <= snap && (!best || off < best.off)) best = { step, off }
   }
   return best?.step ?? free(at)
 }
 
 /** The width a column dragged to `at` of the room takes: never under
- * `floor`, the least it is drawn at, nor over the whole. */
-export function widthFor(at: number, steps: Steps, floor = 0): Width {
-  return held(at, steps, floor, 1)
+ * `floor`, the least it is drawn at, nor over `most`, the whole but where
+ * another keeps its own least beside it. */
+export function widthFor(at: number, steps: Steps, floor = 0, most = 1): Width {
+  return held(at, steps, floor, most)
 }
+
+/** How near a set width a border of the new window holds at it, in pixels
+ * (#2742, row 53), unless the look's `snap` is 0, which holds none. */
+export const MAGNET = 14
 
 /** A column's Panes as they stand: each one's share as drawn, and its own
  * height, if it has one. */

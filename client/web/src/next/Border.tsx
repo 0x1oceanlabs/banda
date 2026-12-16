@@ -4,8 +4,11 @@
  * while it is dragged the card is drawn straight, as the pointer moves,
  * and let go it says the share the column was drawn at, which the card
  * asks the engine to keep and the Tiling draws at once: what the drag
- * drew goes with the drag. A double-click, or Enter, gives the look's
- * width back; Esc puts it back as it was; ← and → size it too.
+ * drew goes with the drag. Near one of the look's set widths it holds
+ * there (row 53): they show on the card's top edge while it is dragged,
+ * and for a moment as a key steps the column. A double-click, or Enter,
+ * gives the look's width back; Esc puts it back as it was; ← and → size
+ * it too.
  */
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -15,12 +18,19 @@ import {
   useRef,
   useState,
 } from "react"
+import { columnsOf } from "../look"
+import { free, share as shareOf, type Width } from "../tiling/model"
+import { fitting, MAGNET, widthFor } from "../tiling/sizing"
+import { cardRoom } from "../tiling/tiles"
+import { type Marks, WidthMarks } from "../tiling/WidthMarks"
 
 /** The custom property the card's first column is as wide as. */
 export const AGENT_WIDTH = "--agent-width"
 /** And the one a drag draws it with, over that one, while it lasts: the
  * card's own drawing is never written over. */
 const AGENT_DRAG = "--agent-drag"
+/** Where the border stands, dragged or not. */
+const STANDS = `var(${AGENT_DRAG}, var(${AGENT_WIDTH}))`
 
 /** The Agent's column `share` of the card wide, as the card draws it:
  * never under its own least, nor leaving the side panel under its. */
@@ -29,6 +39,30 @@ export const widthOf = (share: number, least: number, beside: number) =>
 
 /** A step of the keys, of the card's width. */
 const STEP = 0.02
+
+/** How long the set widths show once a key sized the column, in ms. */
+const FLASH = 900
+
+/** The column's `width` as its marks say it: the set widths the card has
+ * room for now, the one it is at, and its name, else its share. */
+function marksOf(width: Width): Marks | undefined {
+  const room = cardRoom()
+  const at = shareOf(width)
+  if (!room || at === undefined) return undefined
+  const dots = fitting(columnsOf().presets, room.least, room.most).map(
+    (step) => {
+      const stands = shareOf(step) ?? 0
+      // A share is kept to three places (`free`).
+      const held = step === width || free(stands) === free(at)
+      return { step, held, at: `${stands * 100}%` }
+    }
+  )
+  return {
+    dots,
+    at: STANDS,
+    says: dots.find((dot) => dot.held)?.step ?? `${Math.round(at * 100)}%`,
+  }
+}
 
 export function Border({
   card,
@@ -41,44 +75,52 @@ export function Border({
   share: number | undefined
   /** A share as the card draws it (`widthOf`, with its leasts). */
   draw: (share: number) => string
-  /** The share to keep; none for the look's own. */
-  onWidth: (share: number | undefined) => void
+  /** The width to keep; none for the look's own. */
+  onWidth: (width: Width | undefined) => void
 }) {
   const [dragging, setDragging] = useState(false)
+  const [marks, setMarks] = useState<Marks>()
+  // A width the engine keeps that no drag here gave came by a key, or
+  // from another window: the set widths show for a moment.
+  const was = useRef(share)
+  const dragged = useRef<number>(undefined)
+  useEffect(() => {
+    if (was.current === share) return
+    was.current = share
+    const own = dragged.current === share
+    dragged.current = undefined
+    if (own || share === undefined) return
+    setMarks(marksOf(free(share)))
+    const timer = setTimeout(() => setMarks(undefined), FLASH)
+    return () => clearTimeout(timer)
+  }, [share])
   // A drag ends with the border: one side whole, or a window grown
   // narrow, takes the border away under the pointer.
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [])
-  // The share the column is drawn at now, whatever was asked: the
-  // card's first track.
-  const drawn = () => {
-    const element = card.current
-    if (!element || element.clientWidth === 0) return undefined
-    const track = parseFloat(getComputedStyle(element).gridTemplateColumns)
-    return Number.isFinite(track) ? track / element.clientWidth : undefined
-  }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const element = card.current
-    const from = drawn()
-    if (event.button !== 0 || !element || from === undefined) return
+    const room = cardRoom()
+    if (event.button !== 0 || !element || !room) return
     event.preventDefault()
     const handle = event.currentTarget
     handle.setPointerCapture(event.pointerId)
     const root = document.documentElement
     root.dataset.drag = "width"
     const x0 = event.clientX
-    const width = element.clientWidth
-    let moved = false
+    const { presets: steps, snap } = columnsOf()
+    const { share: from, least, most, scale } = room
+    const held = { steps, snap: snap > 0 ? MAGNET : 0, scale }
+    let width: Width | undefined
 
     // A move comes once a frame, and draws the card straight: the line
     // goes as far as the pointer went, from where it was.
     const move = (to: PointerEvent) => {
-      moved = true
-      element.style.setProperty(
-        AGENT_DRAG,
-        draw(from + (to.clientX - x0) / width)
-      )
+      const at = from + (to.clientX - x0) / scale
+      width = widthFor(at, held, least, most)
+      element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? at))
+      setMarks(marksOf(width))
     }
     const finish = (keep: boolean) => {
       stop.current = undefined
@@ -88,12 +130,15 @@ export function Border({
       window.removeEventListener("keydown", onKey, true)
       delete root.dataset.drag
       setDragging(false)
+      setMarks(undefined)
       // The card draws what the engine keeps, so the drag's drawing goes
       // first: a share the engine keeps already, or refuses, draws
       // nothing anew.
-      const kept = keep && moved ? drawn() : undefined
       element.style.removeProperty(AGENT_DRAG)
-      if (kept !== undefined) onWidth(kept)
+      if (!keep || width === undefined) return
+      const kept = shareOf(width)
+      if (kept !== share) dragged.current = kept
+      onWidth(width)
     }
     const up = () => finish(true)
     const lost = () => finish(false)
@@ -118,30 +163,36 @@ export function Border({
       return
     }
     const by = { ArrowLeft: -STEP, ArrowRight: STEP }[event.key]
-    const from = drawn()
-    if (by === undefined || from === undefined) return
+    const room = cardRoom()
+    if (by === undefined || !room) return
     event.preventDefault()
-    onWidth(from + by)
+    const at = Math.max(room.least, Math.min(room.most, room.share + by))
+    onWidth(free(at))
   }
 
   return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="The Agent's width"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={share === undefined ? undefined : Math.round(share * 100)}
-      tabIndex={0}
-      data-dragging={dragging ? "" : undefined}
-      // On the panel's side of the line: the Thread's scrollbar is at
-      // the other, and stays the pointer's.
-      className="group/border absolute inset-y-0 left-[var(--agent-drag,var(--agent-width))] z-raised w-1.5 cursor-col-resize touch-none outline-none"
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => onWidth(undefined)}
-      onKeyDown={onKeyDown}
-    >
-      <span className="pointer-events-none absolute inset-y-0 left-0 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/border:opacity-100 group-focus-visible/border:opacity-100 group-data-dragging/border:opacity-100" />
-    </div>
+    <>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="The Agent's width"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={
+          share === undefined ? undefined : Math.round(share * 100)
+        }
+        tabIndex={0}
+        data-dragging={dragging ? "" : undefined}
+        // On the panel's side of the line: the Thread's scrollbar is at
+        // the other, and stays the pointer's.
+        className="group/border absolute inset-y-0 left-[var(--agent-drag,var(--agent-width))] z-raised w-1.5 cursor-col-resize touch-none outline-none"
+        onPointerDown={onPointerDown}
+        onDoubleClick={() => onWidth(undefined)}
+        onKeyDown={onKeyDown}
+      >
+        <span className="pointer-events-none absolute inset-y-0 left-0 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/border:opacity-100 group-focus-visible/border:opacity-100 group-data-dragging/border:opacity-100" />
+      </div>
+      <WidthMarks now={marks} />
+    </>
   )
 }

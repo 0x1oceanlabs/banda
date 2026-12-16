@@ -27,7 +27,7 @@ import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
-import { cardSides } from "./tiles"
+import { cardRoom, cardSides } from "./tiles"
 import {
   type Change,
   closableAt,
@@ -57,7 +57,7 @@ import {
   sayRefused,
 } from "./opening"
 import { besiding, dropBeside } from "./beside"
-import { shownFrom } from "./card"
+import { agentStep, shownFrom } from "./card"
 import {
   across,
   carry,
@@ -155,9 +155,18 @@ const EDGES = [
 
 /**
  * Steps the focused column's width through the look's presets, by what
- * the window shows: a preset its `min` hides is passed over.
+ * the window shows: a preset its `min` hides is passed over. The new
+ * window's card has one border to size by (ADR 0188), so there it is the
+ * Agent's column, whatever has the focus (`agentStep`; #2742, row 53).
  */
 function resize(tiling: Tiling, by: 1 | -1, wrap = false) {
+  if (tiling.here.get().next) {
+    const room = cardRoom()
+    tiling.change((w) =>
+      agentStep(w, leads, room, columnsOf().presets, by, wrap)
+    )
+    return
+  }
   tiling.change((w) => {
     const workspace = current(w)
     const column = workspace.columns[workspace.focus]
@@ -386,6 +395,8 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Columns",
     title: "The column's previous width, round",
     // Alt+Shift+R is the height now, as niri's; Alt+Ctrl+Left steps back.
+    // In the new window, which has no heights, it is this one's
+    // (`window/keys.ts`).
     run: (tiling) => resize(tiling, -1, true),
   },
   {
