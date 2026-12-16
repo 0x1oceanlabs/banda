@@ -7660,7 +7660,13 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             .any(|tool| tool["method"] == "harnesses.limits")
     );
     machine.retain(|tool| !tool["method"].as_str().unwrap().starts_with("harnesses."));
-    // The last: what its Person decided, read across Tasks (#3445).
+    // The last: its own Question taken back (#3492).
+    let back = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&back["name"], &back["method"], &back["seldom"]),
+        (&json!("unask"), &json!("agents.unask"), &json!(true))
+    );
+    // Before it: what its Person decided, read across Tasks (#3445).
     let decided = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
         (&decided["name"], &decided["method"], &decided["kind"]),
@@ -13243,6 +13249,90 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
     assert_eq!(own_asked(&view).unwrap().0, waits, "none was planted");
 }
 
+/// The Agent that asked takes its own Question back (#3492): it closes
+/// unanswered, its Task calls its Person no more and no turn opens. Nobody
+/// else takes it, and one answered already is answered. Another Task's
+/// Agent reads it with the answers it offers, before and after.
+#[tokio::test]
+async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "remember apples").await;
+    let (asker, turns) = (agent_of(&view), view.turns.len());
+    let (_, other) = world.finish(None, "hi there").await;
+    let leader = agent_of(&other);
+    let ask = |title: &str| {
+        let choices = json!([{ "name": "Two plans" }, { "name": "Three columns", "pick": true }]);
+        let asked = json!({ "title": title, "about": "Both are built.", "choices": choices });
+        world.call(asker, "agents.ask", asked)
+    };
+    let unask = |who, named: Value| world.call(who, "agents.unask", named);
+    let open = || async { world.listed(&task).await.asking };
+    let none = unask(asker, json!({})).await.unwrap_err();
+    assert!(none.message.contains("no such Question open"), "{none:?}");
+
+    ask("Which layout?").await.unwrap();
+    let item = open().await[0].item;
+    // Read by the Task that leads: the answers it offers, and the pick.
+    let read = || async {
+        let page = world.call(leader, "agents.entries", json!({ "task": task }));
+        let page = page.await.unwrap();
+        let entries = page["entries"].as_array().unwrap().clone();
+        let says = |entry: &Value| entry["body"]["kind"] == "question";
+        entries.into_iter().rfind(says).unwrap()["body"].clone()
+    };
+    let said = read().await;
+    assert_eq!(said["choices"], json!(["Two plans", "Three columns"]));
+    assert_eq!(
+        (&said["pick"], &said["about"], &said["state"]),
+        (
+            &json!("Three columns"),
+            &json!("Both are built."),
+            &json!("open")
+        )
+    );
+
+    // Another Task's Agent names it in vain, and a Person skips it.
+    let named = json!({ "question": item });
+    assert!(unask(leader, named.clone()).await.is_err());
+    assert!(unask(world.person(), named.clone()).await.is_err());
+    assert_eq!(open().await.len(), 1);
+
+    // Two open, it names one.
+    ask("And the copy?").await.unwrap();
+    let several = unask(asker, json!({})).await.unwrap_err();
+    assert!(several.message.contains("2 Questions open"), "{several:?}");
+    assert!(several.message.contains(&item.to_string()), "{several:?}");
+    let told = unask(asker, named.clone()).await.unwrap();
+    assert!(told.as_str().unwrap().contains("\"Which layout?\""));
+    let left = open().await;
+    assert_eq!((left.len(), left[0].title.as_str()), (1, "And the copy?"));
+    assert!(unask(asker, named).await.is_err(), "taken back once");
+
+    let second = left[0].item;
+    unask(asker, json!({ "question": second })).await.unwrap();
+    assert!(open().await.is_empty());
+    let view = world.until(&task, |_| true).await;
+    assert_eq!(view.turns.len(), turns, "no turn opens");
+    assert_eq!(read().await["state"], "closed");
+
+    // One the Person answered first stays answered.
+    ask("And now?").await.unwrap();
+    let third = open().await[0].item;
+    let values = json!({ "answer": "1", "answer_custom": "for a week" });
+    let answer = json!({ "item": third, "choice": "accept", "values": values });
+    (world.call(world.person(), "agents.answer", answer).await).unwrap();
+    assert!(unask(asker, json!({ "question": third })).await.is_err());
+    let said = read().await;
+    assert_eq!(
+        (&said["state"], &said["answer"]),
+        (
+            &json!("answered"),
+            &json!("Two plans. They added: for a week")
+        )
+    );
+}
+
 /// What a Person decided is read by another Task of the Project (#3445),
 /// where it was asked: open, then answered, with the answer by its name,
 /// the Person's own words, who answered and when; a fork's copy is its
@@ -13252,7 +13342,7 @@ async fn another_task_reads_what_the_person_decided() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (task, view) = world.finish(None, "remember apples").await;
-    let choices = json!([{ "name": "Two plans" }, { "name": "Three columns" }]);
+    let choices = json!([{ "name": "Two plans", "pick": true }, { "name": "Three columns" }]);
     let asked = json!({ "title": "Which layout?", "about": "Both are built.", "choices": choices });
     (world.call(agent_of(&view), "agents.ask", asked).await).unwrap();
     let view = world.until(&task, |v| own_asked(v).is_some()).await;
@@ -13281,6 +13371,7 @@ async fn another_task_reads_what_the_person_decided() {
         )
     );
     assert_eq!(open["answers"], json!(["Two plans", "Three columns"]));
+    assert_eq!(open["pick"], "Two plans");
     assert!(open.get("by").is_none() && open.get("answered").is_none());
 
     let values = json!({ "answer": "2", "answer_custom": "keep the old copy" });

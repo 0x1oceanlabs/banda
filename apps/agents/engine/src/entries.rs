@@ -15,6 +15,7 @@ use crate::model::{
     SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind,
     ToolStatus, TurnId, TurnState, TurnView,
 };
+use crate::own_asks;
 use crate::rules::title::one_line;
 use banda_kernel::{AgentId, Participant, Refusal};
 use schemars::JsonSchema;
@@ -149,6 +150,14 @@ pub enum Said {
         title: String,
         /// The answers it offers, by their names.
         choices: Vec<String>,
+        /// The one its Agent would choose.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pick: Option<String>,
+        /// What it is about, a long one's start and end.
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        about: Option<String>,
         state: QuestionState,
         #[ts(optional)]
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -386,16 +395,39 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             plan,
             note,
             form,
+            app,
+            about,
+            values,
             ..
-        } => Said::Question {
-            title: title_line(title, TEXT).0,
-            choices: choices.iter().map(|choice| choice.name.clone()).collect(),
-            state: *state,
-            answer: answer.clone(),
-            plan: plan.as_deref().map(|plan| middle_out(plan, TEXT).0),
-            note: note.clone(),
-            form: form.is_some(),
-        },
+        } => {
+            let fields = form.as_deref().unwrap_or_default();
+            // One asked with `ask` offers its form's answers: its choices
+            // are the buttons that send it (ADR 0191).
+            let offered = own_asks::offered(app.as_deref(), fields);
+            let answer = match (&offered, answer.as_deref()) {
+                (Some(_), Some(answer)) => Some(own_asks::said(fields, answer, values.as_ref())),
+                (_, answer) => answer.map(str::to_owned),
+            };
+            let pick = offered.as_ref().and_then(|offered| offered.pick);
+            Said::Question {
+                title: title_line(title, TEXT).0,
+                choices: match &offered {
+                    Some(offered) => offered
+                        .answers
+                        .iter()
+                        .map(|&name| name.to_owned())
+                        .collect(),
+                    None => choices.iter().map(|choice| choice.name.clone()).collect(),
+                },
+                pick: pick.map(str::to_owned),
+                about: about.as_deref().map(|about| middle_out(about, TEXT).0),
+                state: *state,
+                answer,
+                plan: plan.as_deref().map(|plan| middle_out(plan, TEXT).0),
+                note: note.clone(),
+                form: form.is_some(),
+            }
+        }
         Body::Notice { text } => Said::Notice {
             text: middle_out(text, TEXT).0,
         },
@@ -460,10 +492,11 @@ fn size(said: &Said) -> usize {
             answer,
             plan,
             note,
+            about,
             ..
         } => {
             let choices: usize = choices.iter().map(|choice| chars(choice)).sum();
-            chars(title) + choices + of(answer) + of(plan) + of(note)
+            chars(title) + choices + of(answer) + of(plan) + of(note) + of(about)
         }
         Said::Messaged { text, .. } => of(text),
         Said::Sent { sent } => chars(&sent.to.title) + chars(&sent.text),

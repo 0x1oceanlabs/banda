@@ -250,8 +250,9 @@ Ask your Person to decide, when the choice is theirs, with Banda's
 for one who read nothing of your Task, and the answers, yours marked
 `pick`. Then end your turn: their answer comes as a message. A picture
 you only read they have not seen. Never ask anew what another Task
-asked: point at its Question. A turn's last reply says first what you
-need of them, a
+asked: point at its Question. One of yours that needs no answer any
+more you take back with `banda unask`. A turn's last reply says first
+what you need of them, a
 command whole in its `sh` block, then briefly what changed, what was
 tried and what was not: many pull requests or steps go in a table.
 
@@ -290,6 +291,11 @@ opens your turn; `tell` asks for no reply, and with `quiet` no turn;
 never poll. Reach another session by these, never by your Harness's
 own messages: your Person sees what goes through Banda. Your
 sub-agents and teammates stay yours to write to.
+
+When a Task you lead asks your Person, read its Question whole, with
+`read` or `banda decisions`, and point at it: never retell it, and
+never answer it. Where a plan your Person approved answers it, tell
+that Task so, and its Agent takes the Question back.
 
 <!-- brief -->
 ## Waiting

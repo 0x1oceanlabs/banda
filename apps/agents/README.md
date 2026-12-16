@@ -736,10 +736,14 @@ PR.
   Person all the same: it stands as theirs, and moves to another Project
   only once answered. A new session is handed one that waits still
   (`handoff.rs`).
+  Its own Agent alone takes back one that needs no answer any more
+  (`agents.unask`, `banda unask`; #3492, ADR 0191's decision 5), named by
+  its entry when its Task has several open: it closes, as one a Harness
+  took back does, the Person sees "No longer asked", and no turn opens.
   What the Person decided is read by any Task of the Project
   (`agents.decisions`, `decisions.rs`; #3445, by ADR 0191's decision 4):
   the latest 50 such Questions, open or answered, with its Task, what it is
-  about, the answers offered, what they answered by name and in their own
+  about, the answers offered and the Agent's pick, what they answered by name and in their own
   words, who answered and when (`by` and `answered`, from the entry's
   `answered_by` and `answered_at`; one answered before they were kept
   says neither). It is read where the Task keeps it, with no copy; a
@@ -747,6 +751,8 @@ PR.
   the fork answered none of it. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
+  `read` says such a Question so too, its answers and not the form's
+  buttons (`own_asks::offered`).
   A Question says what it decides with `on`, a pull request's or an
   issue's page, made whole by `banda_forge` (`PullRef::url`, an issue's
   as a pull request's) and refused in any other form, a bare `#12` too;

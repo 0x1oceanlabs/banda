@@ -972,6 +972,11 @@ banda_kernel::methods! {
         /// answered, the latest answered first. Read an answer here, rather than
         /// have it typed to you again.
         call decisions(decisions::DecisionsAsk) -> decisions::Decisions, Read, tool "decisions", seldom;
+        /// Takes back a Question you asked with `ask` that needs no answer
+        /// any more, as when a plan your Person approved answers it: they
+        /// see it is no longer asked. `question` names it, by its entry,
+        /// when your Task has several open.
+        command unask(own_asks::Unask) -> String, Write, tool "unask", seldom;
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
         /// if it was put off, moves there, and the turn's message goes
@@ -2439,6 +2444,11 @@ impl Agents {
     async fn ask(&self, call: Call, ask: own_asks::AskPerson) -> Result<String, Refusal> {
         let author = call.participant();
         call.command(move |tx| own_asks::ask(tx, author, ask)).await
+    }
+
+    async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {
+        let author = call.participant();
+        (call.command(move |tx| own_asks::unask(tx, author, unask))).await
     }
 
     async fn go_on(

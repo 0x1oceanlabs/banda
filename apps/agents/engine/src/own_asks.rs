@@ -10,6 +10,9 @@
 //!   open, and the Task takes other turns while it waits.
 //! - The Person's answer ([`decided`]) is told to the Task's Agent as
 //!   their message, which starts its next turn.
+//! - Its Agent takes back one that needs no answer any more ([`unask`]),
+//!   as when a plan its Person approved answers it: it closes, and is
+//!   never recorded as the Person's answer (ADR 0191, decision 5).
 //!
 //! A Harness's own questions and permissions are not these: they are held
 //! by the Harness's wait (`questions.rs`, `live.rs`), and say nothing of
@@ -17,7 +20,10 @@
 
 use crate::asks::{self, Ask};
 use crate::decisions;
-use crate::model::{Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, Values};
+use crate::model::{
+    Asking, Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, Values,
+};
+use crate::questions;
 use crate::rules::message::own_thread;
 use crate::rules::title::a_line;
 use crate::store;
@@ -203,6 +209,66 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<Strin
     })
 }
 
+/// Which of its open Questions an Agent takes back.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct Unask {
+    /// The Question, by its entry, when your Task has several open.
+    #[ts(optional)]
+    pub question: Option<ItemId>,
+}
+
+/// Takes back an open Question that `author`'s own Task asked with `ask`:
+/// the asker's alone, as only the one that asked knows it needs no answer.
+/// A Person skips one, with the door every answer has.
+pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<String, Error> {
+    let Participant::Agent(agent) = author else {
+        return Err(Refusal::invalid(
+            "The Agent that asked takes its Question back: a Person skips it.",
+        )
+        .into());
+    };
+    let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
+    let mut open = Vec::new();
+    for (asking, _) in store::asking_rows(tx.sql(), thread)? {
+        if is_own(tx.sql(), asking.item)? {
+            open.push(asking);
+        }
+    }
+    let named = match unask.question {
+        Some(item) => open.iter().find(|asking| asking.item == item),
+        None if open.len() > 1 => {
+            let each = open
+                .iter()
+                .map(|one| format!("\"{}\" ({})", one.title, one.item));
+            return Err(Refusal::conflict(format!(
+                "Your Task has {} Questions open, so name one: {}.",
+                open.len(),
+                each.collect::<Vec<_>>().join(", ")
+            ))
+            .into());
+        }
+        None => open.first(),
+    };
+    let Some(Asking { item, title, .. }) = named else {
+        return Err(Refusal::not_found(
+            "Your Task has no such Question open: it was answered or taken back, or it was not \
+             asked with `ask`.",
+        )
+        .into());
+    };
+    questions::withdrawn(tx, author, *item)?;
+    Ok(format!(
+        "Taken back: \"{title}\". Your Person sees it is no longer asked."
+    ))
+}
+
+/// Whether the entry `item` is a Question an Agent asked with `ask`.
+fn is_own(sql: &rusqlite::Connection, item: ItemId) -> Result<bool, Error> {
+    let body = store::item(sql, item)?.map(|(_, item)| item.body);
+    Ok(matches!(body, Some(Body::Question { app: Some(app), .. }) if app == APP))
+}
+
 /// Whether `thread`'s Agent asks its Person other than with `ask`: a
 /// Question of those open is neither one of these, which holds no turn so
 /// that the Task takes others while it waits, nor Banda's own for a held
@@ -212,8 +278,7 @@ pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bo
         if asking.held.is_some() {
             continue;
         }
-        let body = store::item(sql, asking.item)?.map(|(_, item)| item.body);
-        if !matches!(body, Some(Body::Question { app: Some(app), .. }) if app == APP) {
+        if !is_own(sql, asking.item)? {
             return Ok(true);
         }
     }
@@ -273,16 +338,47 @@ pub(crate) fn chosen<'a>(
         _ => None,
     };
     let chosen = filled(ANSWER).map(|value| {
-        let row = rows(form).and_then(|rows| rows.iter().find(|row| row.value == value));
+        let row = rows(form).and_then(|(rows, _)| rows.iter().find(|row| row.value == value));
         row.map_or(value, |row| row.name.as_str())
     });
     (chosen, filled(OWN))
 }
 
-/// The answers such a Question's form offers.
-pub(crate) fn rows(form: &[Field]) -> Option<&[OptionChoice]> {
+/// The Person's answer to such a Question, as a page of a Task's entries
+/// says it.
+pub(crate) fn said(form: &[Field], answer: &str, values: Option<&Values>) -> String {
+    match chosen(form, answer, values) {
+        (Some(chosen), Some(own)) => format!("{chosen}. They added: {own}"),
+        (Some(one), None) | (None, Some(one)) => one.to_owned(),
+        (None, None) => "skipped".to_owned(),
+    }
+}
+
+/// What a Question asked with `ask` offers: each answer by its name, and
+/// the one its Agent would choose.
+pub(crate) struct Offered<'a> {
+    pub answers: Vec<&'a str>,
+    pub pick: Option<&'a str>,
+}
+
+/// What the Question of `app` with this `form` offers; none for one that
+/// was not asked with `ask`.
+pub(crate) fn offered<'a>(app: Option<&str>, form: &'a [Field]) -> Option<Offered<'a>> {
+    if app != Some(APP) {
+        return None;
+    }
+    let (rows, pick) = rows(form)?;
+    let pick = rows.iter().find(|row| Some(&row.value) == pick);
+    Some(Offered {
+        answers: rows.iter().map(|row| row.name.as_str()).collect(),
+        pick: pick.map(|row| row.name.as_str()),
+    })
+}
+
+/// The answers such a Question's form offers, and the place of the pick.
+fn rows(form: &[Field]) -> Option<(&[OptionChoice], Option<&String>)> {
     match &form.iter().find(|field| field.id == ANSWER)?.input {
-        Input::Choice { choices, .. } => Some(choices),
+        Input::Choice { choices, default } => Some((choices, default.as_ref())),
         _ => None,
     }
 }
