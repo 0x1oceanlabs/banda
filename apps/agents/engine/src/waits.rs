@@ -90,7 +90,7 @@ const LONGEST: i64 = 30 * LASTS;
 
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
-const NEWS: usize = 400;
+pub(crate) const NEWS: usize = 400;
 
 /// What goes after the news in the Agent's prompt: whose words they are,
 /// and what not to do about them (ADR 0159, decision 7).

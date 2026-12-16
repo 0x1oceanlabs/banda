@@ -81,7 +81,7 @@ impl Wake for ArcWarning {
         };
         // Which models, `limits` says: no word of theirs is carried.
         let whose = match warned.some_models {
-            true => " for some of its models",
+            true => " for some models",
             false => "",
         };
         let anew = (warned.resets_at)
@@ -89,10 +89,9 @@ impl Wake for ArcWarning {
             .unwrap_or_default();
         format!(
             "The account of the Task {} of your Person's Project {from} has spent {}% of its \
-             {limit} limit{whose}{anew}; at its end the Tasks that need it stop. See now, by \
-             `limits` and `tasks` with `scope: person`, whose work cannot wait till then: ask \
-             your Person with `ask_switch` to move those of your own Project, and tell a Task \
-             of another to ask for itself.",
+             {limit} limit{whose}{anew}. By `limits` and `tasks` with `scope: person`, see now \
+             whose work cannot wait: `ask_switch` asks your Person to move your Project's Tasks; \
+             tell a Task of another to ask itself.",
             self.task,
             warned.used.floor()
         )
@@ -180,10 +179,10 @@ pub(super) async fn carry(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notices::NOTICE;
+    use crate::waits::NEWS;
 
     #[test]
-    fn its_longest_line_is_a_notice_whole() {
+    fn its_longest_line_is_told_whole() {
         let warned = serde_json::json!({
             "id": ThreadId::new(), "limit": "monthly", "some_models": true, "used": 100.0,
             "resets_at": 4_102_444_800_000_i64,
@@ -194,6 +193,7 @@ mod tests {
             warned: Warned::deserialize(warned).unwrap(),
         };
         let says = warning.says(ProjectId::new());
-        assert!(says.len() <= NOTICE, "{} of {NOTICE}: {says}", says.len());
+        let long = says.chars().count();
+        assert!(long <= NEWS, "{long} of {NEWS}: {says}");
     }
 }
