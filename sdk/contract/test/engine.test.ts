@@ -1110,7 +1110,8 @@ test("a stream the engine ends later, as a role no more reaches it, says why; on
         data: JSON.stringify({ type: "result", id, error }),
       })
     )
-  expect(ends).toEqual([error, { ...error, code: "may_have_run" }])
+  const message = "A viewer reads. What was asked may have been done."
+  expect(ends).toEqual([error, { code: "may_have_run", message }])
 })
 
 test("with its machine away, a call that acts and a stream that acts are refused at once and never sent; reads, and only reads, wait", async () => {

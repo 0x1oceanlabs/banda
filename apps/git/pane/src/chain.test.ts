@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { Engine, type ProjectId, Unreachable } from "@banda/contract"
 import type { Status } from "@banda/contract/git"
-import { check, LOST, run, runOf, stop, UNSAID } from "./chain"
+import { check, run, runOf, stop, UNSAID } from "./chain"
 import { hearStatus } from "./status"
 import { fakeEngine } from "./testing"
 
@@ -12,7 +12,7 @@ test("git.act is heard once: a broken connection does not push again", async () 
   expect(act).toMatchObject({ method: "git.act", once: true })
   expect(runOf("lost").is).toBe("running")
   act!.onEnd({ code: "may_have_run", message: "gone" })
-  expect(runOf("lost")).toEqual({ is: "failed", message: LOST })
+  expect(runOf("lost")).toEqual({ is: "failed", message: "gone" })
 })
 
 test("a stream that ends unsaid fails the run, and one that said stays", async () => {
@@ -252,7 +252,7 @@ test("only a run cut off on its way offers Check", async () => {
   const unknown = fakeEngine()
   await run(unknown.engine, "no-status", null, "push")
   unknown.streams[0]!.onEnd({ code: "may_have_run", message: "gone" })
-  expect(runOf("no-status")).toEqual({ is: "failed", message: LOST })
+  expect(runOf("no-status")).toEqual({ is: "failed", message: "gone" })
   await check(engine, "refused-no-check")
   expect(runOf("refused-no-check")).toMatchObject({ is: "failed" })
 })

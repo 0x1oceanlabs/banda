@@ -8,7 +8,7 @@
 use crate::Failure;
 use crate::modules;
 use banda_kernel::methods::{Takes, Tool};
-use banda_kernel::{Kind, Method, Refusal};
+use banda_kernel::{Does, Kind, Method, Refusal};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -68,6 +68,21 @@ pub fn known(installed: Option<&Path>) -> Vec<Known> {
 pub fn keeps_receipt(method: &str, installed: Option<&Path>) -> bool {
     (known(installed).iter())
         .any(|known| known.method == method && known.line.kind == Kind::Command)
+}
+
+/// What `refusal` says where it ended a stream of `method` the engine had
+/// opened: one that acts may have run, as the window's client says it too
+/// (`sdk/contract/src/engine.ts`).
+pub fn cut_off(method: &str, refusal: Refusal) -> Refusal {
+    let acts =
+        (known(None).iter()).any(|known| known.method == method && known.line.does == Does::Act);
+    if !acts {
+        return refusal;
+    }
+    Refusal::may_have_run(format!(
+        "{} What was asked may have been done.",
+        refusal.message
+    ))
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.
@@ -347,6 +362,18 @@ mod tests {
             let example = said["example"].as_str().unwrap();
             assert!(example.starts_with(&format!("banda call {}", known.method)));
         }
+    }
+
+    #[test]
+    fn a_stream_cut_off_may_have_run_where_it_acts() {
+        let why = || Refusal::forbidden("A viewer reads.");
+        assert_eq!(cut_off("terminal.watch", why()), why());
+        let cut = cut_off("files.move", why());
+        assert_eq!(cut.code, banda_kernel::Code::MayHaveRun);
+        assert_eq!(
+            cut.message,
+            "A viewer reads. What was asked may have been done."
+        );
     }
 
     #[test]

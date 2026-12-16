@@ -787,7 +787,9 @@ impl Client {
                     id: of,
                     error: Some(refusal),
                     ..
-                } if of == id => return Err(Failure::Refused(refusal)),
+                } if of == id => {
+                    return Err(Failure::Refused(crate::methods::cut_off(method, refusal)));
+                }
                 _ => {}
             }
         }
