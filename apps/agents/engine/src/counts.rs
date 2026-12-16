@@ -9,8 +9,8 @@
 //! Pure: the caller brings the lists and the time.
 
 use crate::agent_pane::TASK_PANE;
+use crate::model::{Asking, ListedThread, ThreadId, UNTITLED};
 pub use crate::model::{Calls, Stand, Stands};
-use crate::model::{ListedThread, ThreadId, UNTITLED};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
 use crate::standing::{stands, woke_at};
@@ -18,6 +18,7 @@ use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
+use uuid::Uuid;
 
 /// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
 /// counts it: its Person's turn, at work, or waiting on a fact. None where
@@ -81,6 +82,42 @@ pub struct CountedThread {
     #[ts(as = "std::collections::BTreeMap<String, Value>")]
     #[serde(default)]
     pub opens: Value,
+    /// The Questions that wait behind the one it calls for: each calls its
+    /// Person too, as it is asked (#3760). The row stays one.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub behind: Vec<Behind>,
+}
+
+/// A Question that waits behind its Task's first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Behind {
+    /// Which it is, and when it was asked, as [`Stands`] says them.
+    pub by: Uuid,
+    pub since: Option<i64>,
+    /// What it asks, and the word it is told in, as [`CountedThread`] has
+    /// them of the first.
+    pub calls: Option<String>,
+    pub call: &'static str,
+}
+
+/// The word a Question is told in: "Held" for a message `held` for its
+/// Person's yes (ADR 0166).
+const fn asks_or_held(held: bool) -> &'static str {
+    if held { "Held" } else { "Asks" }
+}
+
+/// What `asks` says in a notice: its first line with words, as an Agent
+/// may ask in more, with a picture under them. Markdown's marks stay: the
+/// Pane's `headline` takes them out.
+fn words(asks: &Asking) -> Option<&str> {
+    (asks.held.as_deref()).or_else(|| asks.title.lines().find(|line| !line.trim().is_empty()))
+}
+
+/// `words` on one line and no longer than a notice shows, if they say
+/// anything.
+fn brief(words: &str) -> Option<String> {
+    Some(start(&one_line(words), CALLS)).filter(|words| !words.is_empty())
 }
 
 impl CountedThread {
@@ -92,8 +129,7 @@ impl CountedThread {
     /// its own (#2745).
     pub fn call(&self) -> Option<&'static str> {
         Some(match self.stands.calls? {
-            Calls::Asking if self.held_message => "Held",
-            Calls::Asking => "Asks",
+            Calls::Asking => asks_or_held(self.held_message),
             Calls::Done => "Done",
             Calls::Failed => "Failed",
             Calls::Woke | Calls::Held => return None,
@@ -183,14 +219,7 @@ impl AgentCounts {
                     project_name: name.to_owned(),
                     stands,
                     calls: match (stands.stand, stands.calls) {
-                        // Its first line with words: an Agent may ask in
-                        // more, with a picture under them. Markdown's
-                        // marks stay: the Pane's `headline` takes them out.
-                        (_, Some(Calls::Asking)) => thread.asking.first().and_then(|asks| {
-                            asks.held
-                                .as_deref()
-                                .or_else(|| asks.title.lines().find(|line| !line.trim().is_empty()))
-                        }),
+                        (_, Some(Calls::Asking)) => thread.asking.first().and_then(words),
                         (_, Some(Calls::Failed)) => {
                             (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
                         }
@@ -199,11 +228,21 @@ impl AgentCounts {
                         (Stand::WaitsOn, _) => thread.waits.first().map(|on| on.label.as_str()),
                         _ => None,
                     }
-                    .map(|words| start(&one_line(words), CALLS))
-                    .filter(|words| !words.is_empty()),
+                    .and_then(brief),
                     held_message: stands.calls == Some(Calls::Asking)
                         && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
                     opens: opens(project, thread.thread.id, shown_title(thread)),
+                    behind: match stands.calls {
+                        Some(Calls::Asking) => (thread.asking.iter().skip(1))
+                            .map(|asks| Behind {
+                                by: asks.item.into(),
+                                since: asks.asked,
+                                calls: words(asks).and_then(brief),
+                                call: asks_or_held(asks.held.is_some()),
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    },
                 };
                 let place = match stands.stand {
                     Stand::Working => 1,
@@ -503,6 +542,50 @@ mod tests {
         assert!(json!(own).get("held_message").is_none());
     }
 
+    /// #3760: the row is one, for the Question asked first; those behind it
+    /// are told of beside it.
+    #[test]
+    fn a_task_says_each_question_that_waits() {
+        let asks = |title: &str, at, held: Option<&str>| Asking {
+            item: ItemId::new(),
+            asked: Some(at),
+            title: title.to_owned(),
+            choices: Vec::new(),
+            asker: None,
+            held: held.map(str::to_owned),
+        };
+        let asking = vec![
+            asks("Which?", 8, None),
+            asks("\nWhere?\nHere or there.", 9, None),
+            asks("Let in a message?", 10, Some("Docs: count the files")),
+        ];
+        let behind = |asks: &Asking, calls: &str, call| Behind {
+            by: asks.item.into(),
+            since: asks.asked,
+            calls: Some(calls.to_owned()),
+            call,
+        };
+        let meant = [
+            behind(&asking[1], "Where?", "Asks"),
+            behind(&asking[2], "Docs: count the files", "Held"),
+        ];
+        let threads = [ListedThread {
+            asking,
+            ..turn(thread("Site copy", 10), TurnState::Running, 5)
+        }];
+        let here = ProjectThreads {
+            project: ProjectId::new(),
+            name: "banda",
+            threads: &threads,
+        };
+        let counts = AgentCounts::of([here], 100, true);
+        assert_eq!((counts.asking, counts.threads.len()), (1, 1));
+        assert_eq!(counts.threads[0].calls.as_deref(), Some("Which?"));
+        assert_eq!(counts.threads[0].behind, meant);
+        // It is the machine's own, for who tells: a bar draws the row.
+        assert!(json!(counts.threads[0]).get("behind").is_none());
+    }
+
     /// A Task that does not ring its reader (`rings.rs`, #3425) calls
     /// them for nothing: what it asks, its turn's end and a step that
     /// waits are not their turn. Its work and its wake still count.
@@ -567,6 +650,7 @@ mod tests {
                 calls: None,
                 held_message: false,
                 opens: opens(project, thread, "Fix the bar"),
+                behind: Vec::new(),
             }],
         };
         assert_eq!(
@@ -831,6 +915,7 @@ mod tests {
             calls: None,
             held_message,
             opens: Value::Null,
+            behind: Vec::new(),
         };
         let said = |stands, held| row(stands, held).call();
         assert_eq!(said(Stands::turn(Calls::Asking), false), Some("Asks"));

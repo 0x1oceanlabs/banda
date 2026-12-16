@@ -10,10 +10,11 @@ import type { Chime } from "@banda/ui/sound"
 import type { Notify } from "@banda/contract/look"
 import type { Call } from "@banda/ui/pane"
 import type { Desktop, Notice } from "./desktop"
+import { thingOf } from "./tell"
 import type { Told } from "./told"
 import { loudestChime } from "./sound"
 
-/** More calls than this at once make one notice that names them all. */
+/** More things than this that call at once make one notice of them all. */
 export const MANY = 2
 
 /** The key of the notice for many. */
@@ -123,10 +124,12 @@ export function joinedOf(calls: readonly Call[], detail: boolean): Told {
 
 /** One notice of many calls at once, named in it. */
 export function summaryOf(calls: readonly Call[]): Notice {
+  // Each Task once, whatever it asks.
+  const titles = new Map(calls.map((call) => [thingOf(call), call.title]))
   return {
     key: SUMMARY,
-    title: `${calls.length} Tasks call you`,
-    body: calls.map((call) => call.title).join(", "),
+    title: `${titles.size} Tasks call you`,
+    body: [...titles.values()].join(", "),
     answer: "Show",
     lasts: calls.some((call) => call.chime !== "done"),
   }

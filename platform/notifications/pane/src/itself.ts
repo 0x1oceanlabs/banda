@@ -18,7 +18,7 @@ import type { Said } from "@banda/contract/notifications"
 import type { WindowApi } from "@banda/ui/module"
 import type { Call, Lists } from "@banda/ui/pane"
 import { hostsAway } from "@banda/ui/status"
-import { newsOf } from "./tell"
+import { eachOf, newsOf, thingOf } from "./tell"
 import { Words } from "./words"
 
 export class News {
@@ -40,9 +40,11 @@ export class News {
 
   /** What is news as the lists say now, and what stopped calling. */
   listed(): { news: Call[]; gone: Call[] } {
-    const before = new Map(this.#calling.map((call) => [call.key, call]))
-    const { fresh, gone } = newsOf(this.#calling, this.#window.calls.get())
-    this.#calling = this.#window.calls.get()
+    const before = this.#calling
+    this.#calling = eachOf(this.#window.calls.get())
+    const { fresh, gone } = newsOf(before, this.#calling)
+    // What a tab of the window's that waited called for, till now.
+    const tabs = new Set(before.filter((call) => !call.byEngine).map(thingOf))
     for (const { key } of [...gone, ...fresh]) this.#settled.delete(key)
     // The other machines out of reach as they last listed: what they did
     // meanwhile comes in one list as they are heard again, and their cards
@@ -67,7 +69,7 @@ export class News {
     const said = this.#said()
     const own = fresh.filter((call) => {
       if (this.#settled.has(call.key)) return false
-      const its = this.#itsMachines(call, before.get(call.key))
+      const its = !tabs.has(thingOf(call)) && this.#itsMachines(call)
       if (its) this.#traced("its machine says whether to tell of", call.key)
       return !its && this.#settle(call)
     })
@@ -103,19 +105,17 @@ export class News {
     return this.#words.take(
       this.#calling,
       (call) => this.#settle(call, true),
-      (task) => this.#traced("a machine's word found no new call of", task)
+      (id) => this.#traced("a machine's word found no new call of", id)
     )
   }
 
-  /** Whether the machine of `call`, which was `before`, says whether to
-   * tell of it. */
-  #itsMachines(call: Call, before?: Call): boolean {
+  /** Whether the machine of `call` says whether to tell of it. One whose
+   * thing called by a tab that waits no more it said so of before. */
+  #itsMachines(call: Call): boolean {
     return (
       call.byEngine === true &&
       this.#window.telling.decides(call.host) &&
-      !this.#words.left(call) &&
-      // It said so while the window showed a tab that waited in its place.
-      (before === undefined || before.byEngine === true)
+      !this.#words.left(call)
     )
   }
 

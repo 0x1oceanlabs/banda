@@ -8,4 +8,9 @@ export type Tell = { task: string,
 /**
  * How it calls: what the window's own list says of it may be older.
  */
-chime: Chime, };
+chime: Chime, 
+/**
+ * What calls, as its App names it (`Stands.by`): a Task may ask two
+ * things at once. None of an engine from before it said so.
+ */
+by?: string, };

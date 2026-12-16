@@ -21,8 +21,10 @@ pub type Read = HashMap<ProjectId, Vec<Called>>;
 
 /// A Task's call, in its App's words.
 pub struct Called {
-    /// Which it is: a later push of the same takes the place of this one.
     pub task: String,
+    /// Whether it waits behind another call of its Task, as a second
+    /// Question does: a notice of its own tells of it.
+    pub behind: bool,
     pub chime: Chime,
     /// What calls, which tells one call of the Task from its next: a
     /// Question, or a turn that ended.
@@ -45,6 +47,7 @@ impl Called {
         Tell {
             task: self.task.clone(),
             chime: self.chime,
+            by: Some(self.by.clone()),
         }
     }
 }
@@ -66,6 +69,11 @@ pub struct Tell {
     pub task: String,
     /// How it calls: what the window's own list says of it may be older.
     pub chime: Chime,
+    /// What calls, as its App names it (`Stands.by`): a Task may ask two
+    /// things at once. None of an engine from before it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub by: Option<String>,
 }
 
 /// What this machine says to a window of the Tasks that call you.
@@ -234,16 +242,25 @@ struct Known {
     /// found it away.
     at: i64,
     read: HashMap<ProjectId, i64>,
-    /// The last call of each Task, by its tag.
+    /// What each Task called for the last time it did.
     calls: HashMap<String, Last>,
 }
 
-/// The last call known of a Task.
+/// What a Task called for, as it was read last.
+#[derive(Default)]
 struct Last {
-    by: String,
-    since: i64,
+    /// What called, one or more at a time, and since when each.
+    each: Vec<(String, i64)>,
     /// The Project it calls in still, as that was read last.
     calls_in: Option<ProjectId>,
+}
+
+impl Last {
+    /// Since when the first of them called, and the latest.
+    fn span(&self) -> Option<(i64, i64)> {
+        let since = || self.each.iter().map(|(_, since)| *since);
+        since().min().zip(since().max())
+    }
 }
 
 impl Known {
@@ -251,21 +268,23 @@ impl Known {
     /// knew.
     ///
     /// A Task that called already calls anew by something else, however
-    /// long ago that began: a Question behind the one answered now, or a
-    /// turn that failed behind a Question. One that did not calls anew if
+    /// long ago that began: another Question, or a turn that failed behind
+    /// one. One that did not calls anew if
     /// that began since the last reading, so not as it comes out of the
     /// archive or is marked unread, nor as its Project comes back or comes
     /// here (#3705, #3715); a time to come is another machine's, which the
     /// Task came from.
     fn is_new(&self, project: ProjectId, call: &Called, now: i64) -> bool {
         let last = self.calls.get(&call.task);
-        if let Some(last) = last
+        let span = last.and_then(Last::span);
+        if let (Some(last), Some((first, _))) = (last, span)
             && last.calls_in.is_some()
         {
-            return call.by != last.by && call.since >= last.since;
+            return last.each.iter().all(|(by, _)| *by != call.by) && call.since >= first;
         }
         let read = self.read.get(&project).unwrap_or(&self.at);
-        (read - LATE..=now).contains(&call.since) && last.is_none_or(|last| call.since > last.since)
+        (read - LATE..=now).contains(&call.since)
+            && span.is_none_or(|(_, latest)| call.since > latest)
     }
 
     /// The clock was set back to `at`: what was known at a later time was
@@ -273,7 +292,9 @@ impl Known {
     fn set_back(&mut self, at: i64) {
         self.at = at;
         (self.read.values_mut()).for_each(|read| *read = at.min(*read));
-        (self.calls.values_mut()).for_each(|last| last.since = last.since.min(at - LATE));
+        (self.calls.values_mut())
+            .flat_map(|last| &mut last.each)
+            .for_each(|(_, since)| *since = (at - LATE).min(*since));
     }
 }
 
@@ -307,16 +328,15 @@ impl News {
         }
         known.at = at;
         (known.read).extend(read.keys().chain(away).map(|&project| (project, at)));
+        let mut calling: HashMap<String, Last> = HashMap::new();
         for (&project, calls) in read {
-            known.calls.extend(calls.iter().map(|call| {
-                let last = Last {
-                    by: call.by.clone(),
-                    since: call.since.min(now),
-                    calls_in: Some(project),
-                };
-                (call.task.clone(), last)
-            }));
+            for call in calls {
+                let last = calling.entry(call.task.clone()).or_default();
+                last.calls_in = Some(project);
+                (last.each).push((call.by.clone(), call.since.min(now)));
+            }
         }
+        known.calls.extend(calling);
         began
     }
 }
@@ -328,7 +348,11 @@ fn said(call: &Called, machine: Option<&str>) -> Pushed {
     Pushed {
         title: format!("{} · {}", call.title, call.project),
         body: format!("{}{at}{words}", call.what),
-        tag: call.task.clone(),
+        // A later push of the same tag takes the place of this one.
+        tag: match call.behind {
+            true => format!("{}:{}", call.task, call.by),
+            false => call.task.clone(),
+        },
         // In base64url, as the page's `PushTap.tsx` reads it.
         to: Some(format!(
             "./#go/{}",
@@ -350,6 +374,7 @@ mod tests {
     fn call(task: &str, since: i64, what: &'static str, words: Option<&str>) -> Called {
         Called {
             task: task.to_owned(),
+            behind: false,
             chime: match what {
                 "Asks" => Chime::Asking,
                 "Failed" => Chime::Failed,
@@ -463,20 +488,42 @@ mod tests {
         assert_eq!(told(10 * MINUTE, &[done]), NONE);
     }
 
-    /// A Question asked while another waits is silent until that one is
-    /// answered, and is told of then.
+    /// A Question asked while another waits is told of as it is asked, by a
+    /// notice of its own, and not again as the first is answered (#3760).
     #[test]
-    fn a_question_behind_another_is_told_of_once_that_is_answered() {
+    fn a_question_behind_another_is_told_of_as_it_is_asked() {
         let (mut news, docs) = (News(None), ProjectId::new());
-        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
-        assert_eq!(told(MINUTE, &[]), NONE);
-        let first = ("one", MINUTE + 10, "Asks");
-        assert_eq!(told(MINUTE + 20, &[first]), ["one: Asks"]);
-        // The second is asked at 2 min; the Task calls for the first still.
-        assert_eq!(told(2 * MINUTE + 10, &[first]), NONE);
-        let second = ("one", 2 * MINUTE, "Asks");
-        assert_eq!(told(9 * MINUTE, &[second]), ["one: Asks"]);
-        assert_eq!(told(10 * MINUTE, &[second]), NONE);
+        // The push of each call told of: its tag and its words.
+        let mut told = |at, asks: &[i64]| -> Vec<(String, String)> {
+            let calls = asks.iter().enumerate().map(|(nth, &since)| Called {
+                by: since.to_string(),
+                behind: nth > 0,
+                ..call("one", since, "Asks", Some(&format!("{since}?")))
+            });
+            let read = HashMap::from([(docs, calls.collect())]);
+            (news.began(&read, at..at, &[], None).into_iter())
+                .map(|(tell, pushed)| {
+                    assert_eq!(tell.task, "one");
+                    assert!(pushed.body.contains(&tell.by.unwrap()));
+                    (pushed.tag, pushed.body)
+                })
+                .collect()
+        };
+        let push = |tag: &str, body: &str| (tag.to_owned(), body.to_owned());
+        assert_eq!(told(0, &[]), []);
+        assert_eq!(told(20, &[10]), [push("one", "Asks: 10?")]);
+        assert_eq!(told(40, &[10, 30]), [push("one:30", "Asks: 30?")]);
+        assert_eq!(told(50, &[10, 30]), []);
+        // Two more at once, as the first is answered.
+        assert_eq!(
+            told(70, &[30, 60, 61]),
+            [push("one:60", "Asks: 60?"), push("one:61", "Asks: 61?")]
+        );
+        // All but the last are answered, and it is asked still.
+        assert_eq!(told(MINUTE, &[61]), []);
+        // Out of the archive they call as they did.
+        assert_eq!(told(MINUTE + 10, &[]), []);
+        assert_eq!(told(MINUTE + 20, &[61]), []);
     }
 
     /// What calls behind something else is told of as it comes to the

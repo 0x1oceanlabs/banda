@@ -523,7 +523,17 @@ export type Listed = {
    * of a Question, Try again of a failed turn.
    */
   answers?: readonly Answering[]
+  /** The Questions that wait, the first asked first: its row says that
+   * one, and its Person is told of each (`Call.asks`). */
+  asks?: readonly ListedAsk[]
 }
+
+/** A Question that waits, as `Listed` says the first; `by` names it as
+ * `Stands.by` does. */
+export type ListedAsk = { by: string } & Pick<
+  Listed,
+  "calls" | "asker" | "heldMessage" | "answers"
+>
 
 /** One way to answer a call: an action, by its id, with its args. */
 export type Answering = {
@@ -602,6 +612,13 @@ export type Call = {
    * tell of it (ADR 0196). Not a terminal, nor a Task by what another App
    * says of it, as a tab of the Window's that waits. */
   byEngine?: true
+  /** What calls, as its engine names it (`Stands.by`): none of an engine
+   * from before. */
+  by?: string
+  /** The Questions it calls for, this one too, each a call to tell of by
+   * itself (`Listed.asks`): what counts or draws calls has one for a
+   * thing. */
+  asks?: readonly Call[]
 }
 
 /** The thing `agent` works in, as a Thread its Agent's, and its Project;

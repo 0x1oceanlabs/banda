@@ -11,6 +11,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type {
+  Asking,
   Choice,
   CrewBrief,
   ListedThread,
@@ -21,6 +22,7 @@ import { markSaid, mayArchive } from "@banda/ui/status"
 import {
   type Answering,
   type Listed,
+  type ListedAsk,
   type ListedLater,
   type ListedSubagents,
   NO_REASON,
@@ -40,25 +42,15 @@ export const RETRY = "agents.retry"
 export const SHOW = "agents.show"
 
 /**
- * What answers a Thread's call there and then (ADR 0056, decision 3): the
- * first Question's Allow and Deny, when a click answers it; Sign in, or
- * Try again, for a turn that failed. None otherwise: Open, its toast's
- * own, opens the Thread.
+ * What answers a turn that failed there and then (ADR 0056, decision 3):
+ * Sign in, or Try again. None otherwise: Open, its toast's own, opens the
+ * Thread.
  */
-export function answersOf(
+function againOf(
   thread: ListedThread,
   mark: Listed["mark"],
   project: ProjectId
 ): Answering[] {
-  if (mark === "asking") {
-    const asking = thread.asking[0]
-    if (!asking?.choices?.length) return []
-    return choicesOf(asking.choices).map((choice) => ({
-      label: choice.name,
-      action: ANSWER,
-      args: { project, item: asking.item, choice: choice.id },
-    }))
-  }
   const { latest } = thread
   if (mark !== "failed" || !latest) return []
   if (latest.failure?.class === "sign_in")
@@ -76,6 +68,28 @@ export function answersOf(
       args: { project, turn: latest.turn },
     },
   ]
+}
+
+/** What answers the Question `asking` there and then (ADR 0056, decision
+ * 3), when a click does: its Allow and Deny. */
+const answering = (asking: Asking, project: ProjectId): Answering[] =>
+  choicesOf(asking.choices ?? []).map((choice) => ({
+    label: choice.name,
+    action: ANSWER,
+    args: { project, item: asking.item, choice: choice.id },
+  }))
+
+/** The Question `asking` as it calls: what it says, who asks, and what
+ * answers it. */
+function askOf(asking: Asking, project?: ProjectId): ListedAsk {
+  const answers = project ? answering(asking, project) : []
+  return {
+    by: asking.item,
+    calls: headline(asking.held ?? asking.title),
+    ...(asking.asker ? { asker: asking.asker } : {}),
+    ...(asking.held ? { heldMessage: true as const } : {}),
+    ...(answers.length ? { answers } : {}),
+  }
 }
 
 /** The choices a toast shows: the first that allows once and the first
@@ -106,10 +120,14 @@ export function listedOf(
     stands?.stand === "turn" && mark === "rest"
       ? waiting(thread.plan)?.needs
       : undefined
+  // Each Question that waits, the first asked first: its row says that
+  // one, and the Person is told of each (#3760).
+  const asks =
+    mark === "asking" ? thread.asking.map((one) => askOf(one, project)) : []
+  const [first] = asks
   const calls =
     mark === "asking"
-      ? thread.asking[0] &&
-        headline(thread.asking[0].held ?? thread.asking[0].title)
+      ? first?.calls
       : mark === "failed"
         ? latest?.reason || NO_REASON
         : mark === "done"
@@ -118,9 +136,8 @@ export function listedOf(
   // What its Agent told its Person as its turn went into the wait (ADR
   // 0168): a card's line 2 says it after "Waits on".
   const waitNote = waits && latest?.into_wait ? latest.note : undefined
-  const asker = mark === "asking" ? thread.asking[0]?.asker : undefined
-  const heldMessage = mark === "asking" && !!thread.asking[0]?.held
-  const answers = project ? answersOf(thread, mark, project) : []
+  const answers =
+    first?.answers ?? (project ? againOf(thread, mark, project) : [])
   // A Thread is titled by its first message: that says nothing new.
   const line = thread.message?.split("\n", 1)[0].trim()
   const said = line && line !== thread.title ? line : undefined
@@ -169,9 +186,11 @@ export function listedOf(
       : {}),
     ...(thread.crew ? { crew: thread.crew } : {}),
     ...(calls ? { calls } : {}),
-    ...(asker ? { asker } : {}),
-    ...(heldMessage ? { heldMessage: true as const } : {}),
+    ...(first?.asker ? { asker: first.asker } : {}),
+    ...(first?.heldMessage ? { heldMessage: true as const } : {}),
     ...(answers.length ? { answers } : {}),
+    // None, a moment after the last is answered: then nothing is told.
+    ...(mark === "asking" ? { asks } : {}),
     ...(said ? { said } : {}),
     ...(harness ? { by: harness } : {}),
     ...(thread.harness ? { harness: thread.harness } : {}),

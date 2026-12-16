@@ -16,7 +16,7 @@ import {
   works,
 } from "./lib/mark-state"
 import { sleeps, wokeOf } from "./lib/later"
-import type { Attention, Call, Listed, Lists } from "./pane"
+import type { Attention, Call, Listed, ListedAsk, Lists } from "./pane"
 import type { Chime } from "./sound/families"
 
 /**
@@ -372,22 +372,46 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
     (listed ?? []).flatMap((thing): Call[] => {
       const chime = CHIMES[thing.mark]
       if (!chime || standOf(thing, now) !== "turn") return []
-      const detail = thing.calls ?? thing.said
+      const itself = {
+        key: `${project}:${thing.id}`,
+        project: project as ProjectId,
+        about: thing.id,
+        chime,
+        title: thing.title,
+        pane: thing.pane,
+        ...(thing.host !== undefined && { host: thing.host }),
+        since: thing.changed,
+        ...(thing.stands && { byEngine: true as const }),
+      }
+      const says = ({
+        calls,
+        asker,
+        heldMessage,
+        answers,
+        by,
+      }: Omit<ListedAsk, "by"> & { by?: string }) => ({
+        ...(calls ? { detail: calls } : {}),
+        ...(asker ? { asker } : {}),
+        ...(heldMessage ? { heldMessage } : {}),
+        ...(answers?.length ? { answers } : {}),
+        ...(by !== undefined && { by }),
+      })
+      // Where its engine says that it asks: not of another App's mark.
+      const asks =
+        thing.stands?.calls === "asking" && chime === "asking"
+          ? thing.asks
+          : undefined
       return [
         {
-          key: `${project}:${thing.id}`,
-          project: project as ProjectId,
-          about: thing.id,
-          chime,
-          title: thing.title,
-          ...(detail ? { detail } : {}),
-          ...(thing.asker ? { asker: thing.asker } : {}),
-          ...(thing.heldMessage ? { heldMessage: true as const } : {}),
-          pane: thing.pane,
-          ...(thing.host !== undefined && { host: thing.host }),
-          since: thing.changed,
-          ...(thing.answers?.length ? { answers: thing.answers } : {}),
-          ...(thing.stands && { byEngine: true as const }),
+          ...itself,
+          ...says({
+            ...thing,
+            calls: thing.calls ?? thing.said,
+            by: thing.stands?.by,
+          }),
+          ...(asks && {
+            asks: asks.map((one) => ({ ...itself, ...says(one) })),
+          }),
         },
       ]
     })

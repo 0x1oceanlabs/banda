@@ -28,7 +28,15 @@ import {
   summaryOf,
   toldOfCall,
 } from "./system"
-import { lookedAt, placeOf, type Quiet, silentWith, tell } from "./tell"
+import {
+  eachOf,
+  lookedAt,
+  placeOf,
+  type Quiet,
+  silentWith,
+  tell,
+  thingOf,
+} from "./tell"
 import { clickToasts, toastTold } from "./toast"
 import { type Button, clicked, type Told } from "./told"
 
@@ -58,6 +66,8 @@ export function startTelling(
   const traced = (what: string, key: string) =>
     console.debug(`banda: teller: ${what} ${key}`)
   const itsNews = new News(window, traced)
+  // What calls now, each Question of a Task by itself.
+  const calling = () => eachOf(window.calls.get())
   // The toasts up, and the notices the desktop shows: one per thing, and
   // one for many.
   const toasted = new Set<string>()
@@ -148,7 +158,7 @@ export function startTelling(
     const showing = [
       ...(up.has(JOINED) ? joined : []),
       ...[...toasted].flatMap((key) => {
-        const was = window.calls.get().find((one) => one.key === key)
+        const was = calling().find((one) => one.key === key)
         return was?.chime === "done" && up.has(key) ? [was] : []
       }),
     ].filter((one) => one.key !== call.key)
@@ -161,7 +171,8 @@ export function startTelling(
   }
   const answer = (thing: Thing & { pane: PaneState }) => {
     window.run("pane.pick", { project: thing.project, pane: thing.pane })
-    withdraw([`${thing.project}:${thing.about}`])
+    const its = calling().filter((call) => thingOf(call) === thingOf(thing))
+    withdraw(its.map((call) => call.key))
   }
 
   const tellNews = async () => {
@@ -192,7 +203,7 @@ export function startTelling(
     const chime = loudestChime(chimes)
     if (chime) sounds(chime)
     if (!desktop || notices.length === 0) return
-    if (notices.length > MANY) {
+    if (new Set(notices.map(thingOf)).size > MANY) {
       for (const call of notices) summarized.add(call.key)
       const icon = await iconOf(loudestOf(notices))
       desktop.show({
@@ -218,9 +229,7 @@ export function startTelling(
   // gathered is not told, though they look away before the moment ends,
   // as two quick Alt+U go to it and on.
   const seen = () =>
-    withdraw(
-      lookedAt(window.calls.get(), window.here.get()).map((call) => call.key)
-    )
+    withdraw(lookedAt(calling(), window.here.get()).map((call) => call.key))
 
   const gather = (news: readonly Call[]) => {
     gathered.push(...news)
@@ -250,7 +259,7 @@ export function startTelling(
       if (key === SUMMARY) return window.run("sidebar.show")
       const button = toldThere.get(key)
       if (button) return void press(clicked(button)!)
-      const call = window.calls.get().find((each) => each.key === key)
+      const call = calling().find((each) => each.key === key)
       if (call) answer(call)
     }) ?? (() => undefined),
   ]

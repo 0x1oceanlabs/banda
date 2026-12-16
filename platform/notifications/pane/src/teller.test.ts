@@ -395,6 +395,59 @@ test("on a device that opens Banda for the first time, what called already is to
   toast.dismiss()
 })
 
+// #3760, Roma's word: a second Question is told of as it is asked.
+test("each Question of a Task is told of as it is asked, by a toast of its own that goes as it is answered", async () => {
+  const { telling, says } = fakeTelling(undefined)
+  const { window, here, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+  const word = (by: string) =>
+    says({ tell: [{ task: "t1", chime: "asking", by }] })
+  /** The Task asking each of `asks`, its engine's word naming `by`. */
+  const asking = (asks: string[], by = asks[0]) => ({
+    p: [
+      stood("t1", {
+        mark: "asking",
+        stands: { stand: "turn", calls: "asking", by },
+        asks: asks.map((by) => ({ by, calls: `${by}?` })),
+      }),
+    ],
+  })
+
+  say(asking(["one"]))
+  word("one")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1:one"])
+
+  // The word and the list of the second come in either order.
+  word("two")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1:one"])
+  say(asking(["one", "two"]))
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(new Set(toasts())).toEqual(new Set(["p:t1:one", "p:t1:two"]))
+
+  // The first is answered: its toast goes, and the second's stays, with
+  // nothing told anew. The list says so a moment before its engine's word.
+  const told = vi.spyOn(console, "debug").mockImplementation(() => {})
+  say(asking(["two"], "one"))
+  say(asking(["two"]))
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1:two"])
+  expect(told.mock.calls.flat()).toEqual([
+    "banda: teller: toast withdrawn p:t1:one",
+  ])
+
+  // Looking at the Task takes back all it asks.
+  say(asking(["two", "three"]))
+  word("three")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toHaveLength(2)
+  here.set(at("t1"))
+  expect(toasts()).toEqual([])
+  teller.stop()
+  toast.dismiss()
+})
+
 test("a Task done while its tab waits is told of as the tab waits no more", async () => {
   const { telling, word } = fakeTelling(undefined)
   const { window, say } = fakeWindow({ p: [] }, { telling })

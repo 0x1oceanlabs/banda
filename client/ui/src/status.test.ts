@@ -399,6 +399,30 @@ test("what asks, failed or finished unseen calls, with what it said", () => {
   expect(calls[0]).toMatchObject({ key: "s:t2", project: "s", since: 1 })
 })
 
+test("each Question of a thing is a call to tell of beside its one, and counts no more", () => {
+  const asking = thing({
+    id: "t1",
+    mark: "asking",
+    calls: "Which?",
+    stands: { stand: "turn", calls: "asking", by: "q1" },
+    asks: [
+      { by: "q1", calls: "Which?" },
+      { by: "q2", calls: "Where?", asker: "Reviewer" },
+    ],
+  })
+  const [call, ...more] = callsOf({ s: [asking] }, 0)
+  expect(more).toEqual([])
+  expect(call).toMatchObject({ key: "s:t1", by: "q1", detail: "Which?" })
+  expect(call!.asks).toMatchObject([
+    { about: "t1", by: "q1", detail: "Which?" },
+    { about: "t1", by: "q2", detail: "Where?", asker: "Reviewer" },
+  ])
+  expect(attentionOf({ s: [asking] }, 0).waiting).toBe(1)
+  // Another App's mark on its row says nothing of what its engine asks.
+  const [tab] = callsOf({ s: [{ ...asking, stands: undefined }] }, 0)
+  expect(tab!.asks).toBeUndefined()
+})
+
 test("a call carries its asker, and no call without one has the field", () => {
   const asking = (id: string, asker?: string): Listed =>
     thing({ id, mark: "asking", ...(asker ? { asker } : {}) })

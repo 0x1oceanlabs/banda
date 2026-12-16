@@ -2533,7 +2533,13 @@ async fn a_window_hears_the_calls_its_device_is_to_tell_of() {
         let said = tokio::time::timeout(Duration::from_secs(20), next(window)).await;
         said.map(|said| said["data"].clone())
     };
-    let call = |task: &Value| json!({ "task": task, "chime": "done" });
+    // What calls is named as the Task's own list names it.
+    let call = |task: &Value| {
+        let tasks = engine.banda(&["call", "agents.tasks", "--project", &work]);
+        let by = listed(&tasks, task)["stands"]["by"].clone();
+        assert!(by.is_string(), "{tasks}");
+        json!({ "task": task, "chime": "done", "by": by })
+    };
     let done = |task: &Value| json!({ "tell": [call(task)] });
     let held = async |why: &str| {
         let held = common::wait_for(Duration::from_secs(10), || {
