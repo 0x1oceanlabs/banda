@@ -2754,7 +2754,7 @@ impl Module for Agents {
     /// From now on, a Project lets go of its hosts of a Harness whose
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
-        self.moves.opened(&project);
+        self.moves.opened(&project).await?;
         queue::follow_drains(&project, &self.working);
         // Once for a Project, as the engine starts: nothing of this run
         // is in its way then.
@@ -2884,7 +2884,7 @@ impl Module for Agents {
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
-            moving::MOVE => moving::settle(tx, effect),
+            moving::MOVE => moving::settle(&self.moves, tx, effect),
             queued::ASK => queued::settle(tx, effect, settled),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),

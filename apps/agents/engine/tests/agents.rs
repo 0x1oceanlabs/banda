@@ -17461,6 +17461,198 @@ async fn an_agent_asks_for_its_tasks_move_and_cancels_it_where_its_person_trusts
     assert!(work.lists(&thread).await && !home.lists(&thread).await);
 }
 
+/// A carrier that says what it was given to carry, and leaves each Task
+/// where it is; `stuck`, it never comes to an end.
+struct Given {
+    stuck: bool,
+    said: tokio::sync::mpsc::UnboundedSender<banda_agents::moving::Carried>,
+}
+
+#[async_trait::async_trait]
+impl banda_agents::moving::Carrier for Given {
+    async fn carry(
+        &self,
+        moved: &banda_agents::moving::Carried,
+        _: &dyn banda_agents::moving::Watch,
+    ) -> Result<(), banda_agents::moving::Stayed> {
+        self.said.send(moved.clone()).unwrap();
+        match self.stuck {
+            true => std::future::pending().await,
+            false => Ok(()),
+        }
+    }
+}
+
+type Heard = tokio::sync::mpsc::UnboundedReceiver<banda_agents::moving::Carried>;
+
+/// Agents whose Tasks' moves go to a [`Given`], and what it says.
+fn carried_by_one(stuck: bool) -> (Agents, Heard) {
+    let (said, heard) = tokio::sync::mpsc::unbounded_channel();
+    let carries = banda_agents::moving::Carries::new();
+    carries.by(Arc::new(Given { stuck, said }));
+    (Agents::new(harnesses()).carried_by(carries), heard)
+}
+
+/// The Task `heard` next says was given to carry, in time.
+async fn next_carried(heard: &mut Heard) -> Value {
+    let one = tokio::time::timeout(Duration::from_secs(20), heard.recv()).await;
+    json!(one.expect("a Task is carried").unwrap().thread)
+}
+
+impl World {
+    /// The Person asks for `thread`'s move to the Project `to`.
+    async fn ask_move(
+        &self,
+        thread: &Value,
+        to: ProjectId,
+    ) -> Result<Value, banda_kernel::Refusal> {
+        let ask = json!({ "thread": thread, "project": to });
+        self.call(self.person(), "agents.move_to", ask).await
+    }
+
+    /// Waits until `agents.moving` says these Tasks, and no other.
+    async fn until_moving(&self, threads: &[&Value]) {
+        let says = (self.kernel).stream(
+            self.person(),
+            "agents.moving",
+            Some(self.project),
+            json!({}),
+        );
+        let mut says = says.await.unwrap();
+        loop {
+            let piece = next_piece(&mut says).await;
+            let said: Vec<&Value> = (piece.as_array().unwrap().iter())
+                .map(|one| &one["thread"])
+                .collect();
+            if said == threads {
+                return;
+            }
+        }
+    }
+
+    /// The Project's data, beneath the tests' `root`.
+    fn data(&self, root: &Path) -> PathBuf {
+        (root.join(".data/projects")).join(self.project.to_string())
+    }
+}
+
+/// A Task that waits longer than a day for its rest moves still (#3700):
+/// no later ask lets go of its own, and nothing says it waits once it
+/// went.
+#[tokio::test]
+async fn a_move_asked_for_days_ago_goes_once_its_task_rests() {
+    let root = tempfile::tempdir().unwrap();
+    let (agents, mut heard) = carried_by_one(false);
+    let work = World::new_with(root.path(), agents).await;
+    let (home, _) = work.beside("Home").await;
+    let sent = work.send(None, "wait").await;
+    let long = sent["task"].clone();
+    work.ask_move(&long, home.project).await.unwrap();
+    work.until_moving(&[&long]).await;
+    let sql = rusqlite::Connection::open(work.data(root.path()).join("project.sqlite3")).unwrap();
+    let aged = sql.execute(
+        "UPDATE agents_moves SET asked = json_set(asked, '$.asked_at', 1000)",
+        [],
+    );
+    assert_eq!(aged.unwrap(), 1);
+
+    let (other, _) = work.finish(None, "hello").await;
+    work.ask_move(&other, home.project).await.unwrap();
+    assert_eq!(next_carried(&mut heard).await, other);
+    let again = work.ask_move(&long, home.project).await.unwrap_err();
+    assert_eq!(again.code, Code::Conflict, "it waits still: {again:?}");
+
+    work.on_turn("agents.stop", &sent["turn"]).await.unwrap();
+    assert_eq!(next_carried(&mut heard).await, long);
+    work.until_moving(&[]).await;
+}
+
+/// A move the outbox gave up on says so in its Task, waits no more, and
+/// may be asked for again at once, as its line says (#3700).
+#[test]
+fn a_move_given_up_on_can_be_asked_for_again() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, home, thread) = first.block_on(async {
+        let (agents, mut heard) = carried_by_one(true);
+        let work = World::new_with(root.path(), agents).await;
+        let (home, _) = work.beside("Home").await;
+        let (thread, _) = work.finish(None, "hello").await;
+        work.ask_move(&thread, home.project).await.unwrap();
+        assert_eq!(next_carried(&mut heard).await, thread);
+        (work.owner, work.project, home.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let often = "UPDATE kernel_outbox SET cuts = 99 WHERE state = 'running'";
+    assert_eq!(sql.execute(often, []).unwrap(), 1, "the move's job alone");
+    drop(sql);
+
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let (agents, mut heard) = carried_by_one(false);
+        let work = World {
+            kernel: World::open_with(root.path(), owner, agents).await,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        let gave_up = |text: &String| text.starts_with("notice: This Task did not move");
+        work.until(&thread, |v| texts(v).iter().any(gave_up)).await;
+        work.until_moving(&[]).await;
+        work.ask_move(&thread, home).await.unwrap();
+        assert_eq!(next_carried(&mut heard).await, thread);
+        work.until_moving(&[]).await;
+    });
+}
+
+/// What an engine before kept of a Project's moves in a file is carried
+/// by this one, once, and the file is gone (#3700).
+#[test]
+fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, thread) = first.block_on(async {
+        let work = World::new(root.path()).await;
+        let (home, _) = work.beside("Home").await;
+        let thread = work.send(None, "wait").await["task"].clone();
+        work.ask_move(&thread, home.project).await.unwrap();
+        (work.owner, work.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    let data = root.path().join(".data/projects").join(project.to_string());
+    let file = data.join("moves/asked.json");
+    let sql = rusqlite::Connection::open(data.join("project.sqlite3")).unwrap();
+    let asked: String = sql
+        .query_row("SELECT asked FROM agents_moves", [], |row| row.get(0))
+        .unwrap();
+    sql.execute("DELETE FROM agents_moves", []).unwrap();
+    std::fs::create_dir_all(data.join("moves")).unwrap();
+    std::fs::write(&file, format!("[{asked}]")).unwrap();
+
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let (agents, mut heard) = carried_by_one(false);
+        let work = World {
+            kernel: World::open_with(root.path(), owner, agents).await,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        work.thread(&thread).await;
+        assert_eq!(next_carried(&mut heard).await, thread);
+        assert!(!file.exists());
+        work.until_moving(&[]).await;
+        let left = "SELECT COUNT(*) FROM agents_moves";
+        let left = sql.query_row(left, [], |row| row.get::<_, i64>(0));
+        assert_eq!(left.unwrap(), 0);
+        assert!(heard.try_recv().is_err(), "once");
+    });
+}
+
 #[tokio::test]
 async fn a_thread_at_work_that_asks_or_into_no_project_does_not_move() {
     let root = tempfile::tempdir().unwrap();
