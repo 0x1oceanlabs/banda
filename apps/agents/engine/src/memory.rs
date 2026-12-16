@@ -133,7 +133,7 @@ pub fn take(
     let _writes = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
     let own = own(arc);
     let here = from.join(&own);
-    let mut mark = Mark::read(from, arc);
+    let mark = Mark::read(from, arc);
     // A link in its place, or on the way to it, is none.
     let comes = match found(&here) {
         Ok(Some(at)) => at.is_dir(),
@@ -247,7 +247,7 @@ fn digest(data: &Path, own: &Path) -> io::Result<String> {
 
 /// The files its Agent keeps in the Memory's `folder`, by their paths in it,
 /// in one order on every system: none where no folder is. Not the days of
-/// Banda's log ([`days`]), nor what the system puts there, nor a link, which
+/// Banda's log ([`is_day`]), nor what the system puts there, nor a link, which
 /// none carries.
 fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     if found(folder)?.is_none() {
@@ -260,7 +260,7 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
             let (path, kind) = (within.join(entry.file_name()), entry.file_type()?);
             if kind.is_dir() {
                 left.push(path);
-            } else if kind.is_file() && within != Path::new("log") && entry.file_name() != SYSTEMS {
+            } else if kind.is_file() && !is_day(&path) && entry.file_name() != SYSTEMS {
                 files.push(path);
             }
         }
@@ -269,9 +269,16 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// Whether the file `path` of a Memory is a day of Banda's log, as [`line`]
+/// names it: any other is its Agent's, in the log's folder too.
+fn is_day(path: &Path) -> bool {
+    let date = |name: &str| chrono::NaiveDate::parse_from_str(name, "%Y-%m-%d.md");
+    path.parent() == Some(Path::new("log"))
+        && (path.file_name().and_then(|name| name.to_str())).is_some_and(|name| date(name).is_ok())
+}
+
 /// The days of the log of the Memory `own` in `data`, by their files' names,
-/// and the bytes of each. Only a plain file is a day, and what the system
-/// puts there is none.
+/// and the bytes of each.
 fn days(data: &Path, own: &Path) -> io::Result<BTreeMap<String, u64>> {
     let (folder, mut days) = (data.join(own).join("log"), BTreeMap::new());
     if found(&folder)?.is_none_or(|found| !found.is_dir()) {
@@ -279,7 +286,7 @@ fn days(data: &Path, own: &Path) -> io::Result<BTreeMap<String, u64>> {
     }
     for day in std::fs::read_dir(folder)? {
         let (day, at) = day.and_then(|day| Ok((day.file_name(), day.metadata()?)))?;
-        if at.is_file() && day != SYSTEMS {
+        if at.is_file() && is_day(&Path::new("log").join(&day)) {
             days.insert(day.to_string_lossy().into_owned(), at.len());
         }
     }
@@ -863,12 +870,18 @@ mod tests {
         take(&a, &b, arc, none).unwrap();
         write(&in_a.join("log/2026-12-15.md"), b"- first\n");
         write(&in_b.join("MEMORY.md"), b"one\n");
-        // What its Agent put in a folder there is its own, not Banda's log.
+        // What its Agent put there is its own, not Banda's log.
         write(&in_b.join("log/notes/plan.md"), b"a plan\n");
+        write(&in_b.join("log/plan.md"), b"a plan\n");
         take(&b, &a, arc, || Ok(aside)).unwrap();
         assert!(earlier(&a, arc).is_empty());
         assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "one\n");
         assert_eq!(read(&in_a, "log/2026-12-15.md").unwrap(), "- first\n");
+        assert!(
+            files(&in_a)
+                .unwrap()
+                .contains(&Path::new("log").join("plan.md"))
+        );
         write(&in_a.join("log/notes/plan.md"), b"another\n");
         take(&b, &a, arc, none).unwrap();
         let kept = &earlier(&a, arc)[0];
