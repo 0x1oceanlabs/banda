@@ -25,9 +25,12 @@ use crate::{notices, store};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
 use banda_system::host::{copy_beneath, move_folder, read_beneath, remove_all, write_beneath};
 use chrono::TimeZone as _;
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 /// The most of `MEMORY.md` a session is told, in characters.
 pub const INDEX_MOST: usize = 8_000;
@@ -76,12 +79,28 @@ pub fn holds(path: &Path) -> bool {
     path.starts_with(arcs())
 }
 
-/// What ends the name of the file beside an Arc's folder that says which
-/// states of its Memory were carried: the [`digest`] of each, a line each.
-/// It goes along with the Memory, so what an earlier stay left is known
-/// there for one of them, or for none; and it is there still when the
-/// Agent deleted the whole folder (#3721).
+/// What ends the name of the file beside an Arc's folder that is its
+/// Memory's [`Mark`].
 const CARRIED: &str = ".carried";
+
+/// What is known of an Arc's Memory that was carried. It goes along with the
+/// Memory, and stays where that was; and it is there still when the Agent
+/// deleted the whole folder (#3721).
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+struct Mark {
+    /// The [`digest`] of each state that was carried, so what an earlier
+    /// stay left is known for one of them, or for none.
+    states: Vec<String>,
+    /// How many bytes each day of the log had, by its file's name, as the
+    /// Memory was last carried from here or to here: what a day has past
+    /// them came since.
+    days: BTreeMap<String, u64>,
+}
+
+/// Held by whoever writes an Arc's log, or takes a Memory along: a line may
+/// still come where the Arc was as it moves back there.
+static WRITES: Mutex<()> = Mutex::new(());
 
 /// What a Mac's Finder puts in a folder it shows.
 const SYSTEMS: &str = ".DS_Store";
@@ -101,9 +120,10 @@ const EARLIER: &str = ".earlier-";
 /// there. That one comes back if the copy fails; else:
 ///
 /// - it was carried on from there ([`CARRIED`]), so what comes is that one
-///   gone on, be it that its Agent deleted all of it: it stays in the folder
-///   `aside` makes, which is swept, and the lines its log got since, as the
-///   last turn's that came after the Memory went, are added to what came;
+///   gone on, be it that its Agent deleted all of it: the lines its log got
+///   since, as the last turn's that came after the Memory went, are added
+///   to the one in `from` first, and it stays in the folder `aside` makes,
+///   which is swept;
 /// - it was not, as an engine from before this left it: it is the only one
 ///   there is, so it is kept beside its place ([`EARLIER`]) and the Arc is
 ///   told of it ([`told`]). Banda never removes it.
@@ -117,13 +137,14 @@ pub fn take(
     arc: ThreadId,
     aside: impl FnOnce() -> io::Result<PathBuf>,
 ) -> io::Result<()> {
+    let _writes = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
     let own = own(arc);
     let here = from.join(&own);
-    let mut carried = carried(from, arc);
+    let mut mark = Mark::read(from, arc);
     // A link in its place, or on the way to it, is none.
     let comes = match found(&here) {
         Ok(Some(at)) => at.is_dir(),
-        Ok(None) => !carried.is_empty(),
+        Ok(None) => !mark.states.is_empty(),
         Err(_) => false,
     };
     if hole(from).is_none() || !comes {
@@ -137,24 +158,19 @@ pub fn take(
         ));
     }
     let place = to.join(&own);
-    let earlier = || place.with_file_name(format!("{arc}{EARLIER}{}", uuid::Uuid::now_v7()));
-    let there = found(&place)?;
-    // One that cannot be read did not go on.
-    let went_on = there.as_ref().is_some_and(std::fs::Metadata::is_dir)
-        && digest(to, &own).is_ok_and(|now| carried.contains(&now));
-    let log = own.join("log");
-    let (before, swept) = match there {
-        None => (None, None),
-        Some(at) if at.is_dir() && !went_on => {
-            if files(&here)?.is_empty() && add_days((from, &log), (to, &log)).is_ok() {
+    let before = match found(&place)? {
+        None => None,
+        Some(at) if at.is_dir() && !went_on(from, to, arc, &mark) => {
+            if files(&here)?.is_empty() {
+                if let Err(error) = add_days(from, to, &own, &BTreeMap::new()) {
+                    tracing::warn!(%error, "an Arc's log could not be added to the one there");
+                }
                 return Ok(());
             }
-            (Some(earlier()), None)
+            let name = format!("{arc}{EARLIER}{}", uuid::Uuid::now_v7());
+            Some(place.with_file_name(name))
         }
-        Some(_) => {
-            let aside = aside()?;
-            (Some(aside.join(arc.to_string())), Some(aside))
-        }
+        Some(_) => Some(aside()?.join(arc.to_string())),
     };
     if let Some(before) = &before {
         move_folder(&place, before)?;
@@ -164,47 +180,53 @@ pub fn take(
             tracing::warn!(%error, "an Arc's Memory from before could not be put back");
         }
     })?;
-    // The Memory is there. What its log cannot take is kept, not swept.
-    if let (true, Some(before), Some(aside)) = (went_on, &before, &swept)
-        && let Err(error) = add_days(
-            (aside, &Path::new(&arc.to_string()).join("log")),
-            (to, &log),
-        )
-    {
-        tracing::warn!(%error, "an Arc's log from before could not be added to the one that came");
-        if let Err(error) = move_folder(before, &earlier()) {
-            tracing::warn!(%error, "an Arc's Memory from before could not be kept");
-        }
-    }
-    // One the copy left a part of behind is not marked as it is now:
-    // unmarked, it is only kept where it need not be.
-    if let (Ok(now), Ok(came)) = (digest(from, &own), digest(to, &own))
-        && now == came
-        && !carried.contains(&now)
-    {
-        carried.push(now);
-    }
-    // In `from` too, where a move that is refused yet leaves the Arc.
-    for data in [to, from] {
-        if let Err(error) = write_beneath(data, &mark(arc), carried.join("\n").as_bytes()) {
-            tracing::warn!(%error, "an Arc's Memory could not be marked as carried");
-        }
+    // The Memory is there. Unmarked, it is only kept where it need not be.
+    if let Err(error) = mark.carry(from, to, arc) {
+        tracing::warn!(%error, "an Arc's Memory could not be marked as carried");
     }
     Ok(())
 }
 
-/// The file that says which states of `arc`'s Memory were carried, beneath
-/// the Project's data ([`CARRIED`]).
-fn mark(arc: ThreadId) -> PathBuf {
-    arcs().join(format!("{arc}{CARRIED}"))
+/// Whether the Memory of `arc` in `to` went on as the one in `from`, whose
+/// `mark` it is: it is as it was in one of the states carried. The lines its
+/// log got since are added to the one in `from` first. One that cannot be
+/// read, or whose lines cannot be added, did not go on.
+fn went_on(from: &Path, to: &Path, arc: ThreadId, mark: &Mark) -> bool {
+    let own = own(arc);
+    digest(to, &own).is_ok_and(|now| mark.states.contains(&now))
+        && add_days(to, from, &own, &Mark::read(to, arc).days).is_ok()
 }
 
-/// The states of `arc`'s Memory in `from` that were carried, as its
-/// [`mark`] says.
-fn carried(from: &Path, arc: ThreadId) -> Vec<String> {
-    let said = read_beneath(from, &mark(arc), LOG_MOST).ok().flatten();
-    let said = String::from_utf8(said.unwrap_or_default()).unwrap_or_default();
-    said.lines().map(str::to_owned).collect()
+impl Mark {
+    /// Where `arc`'s is, beneath the Project's data.
+    fn path(arc: ThreadId) -> PathBuf {
+        arcs().join(format!("{arc}{CARRIED}"))
+    }
+
+    /// The one of `arc`'s Memory in `data`: one that is not there, or
+    /// cannot be read, says nothing was carried.
+    fn read(data: &Path, arc: ThreadId) -> Self {
+        let said = read_beneath(data, &Self::path(arc), LOG_MOST);
+        let said = said.ok().flatten().unwrap_or_default();
+        serde_json::from_slice(&said).unwrap_or_default()
+    }
+
+    /// Writes it as `arc`'s Memory came from `from` to `to`, in `from` too,
+    /// where a move that is refused yet leaves the Arc. One the copy left a
+    /// part of behind is not among the states.
+    fn carry(mut self, from: &Path, to: &Path, arc: ThreadId) -> io::Result<()> {
+        let own = own(arc);
+        if let (Ok(now), Ok(came)) = (digest(from, &own), digest(to, &own))
+            && now == came
+            && !self.states.contains(&now)
+        {
+            self.states.push(now);
+        }
+        self.days = days(to, &own)?;
+        let said = serde_json::to_vec(&self)?;
+        write_beneath(to, &Self::path(arc), &said)?;
+        write_beneath(from, &Self::path(arc), &said)
+    }
 }
 
 /// What tells one state of the Memory `own` in `data` from another: a hash
@@ -252,42 +274,45 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Adds to the days of one log the lines they lack of `from`, another: each
-/// log a Project's data and the log's folder beneath it. Only plain files
-/// are days, and what the system puts there is none.
-fn add_days(from: (&Path, &Path), to: (&Path, &Path)) -> io::Result<()> {
-    let folder = from.0.join(from.1);
+/// The days of the log of the Memory `own` in `data`, by their files' names,
+/// and the bytes of each. Only a plain file is a day, and what the system
+/// puts there is none.
+fn days(data: &Path, own: &Path) -> io::Result<BTreeMap<String, u64>> {
+    let (folder, mut days) = (data.join(own).join("log"), BTreeMap::new());
     if found(&folder)?.is_none_or(|found| !found.is_dir()) {
-        return Ok(());
+        return Ok(days);
     }
     for day in std::fs::read_dir(folder)? {
-        let day = day?;
-        if day.file_type()?.is_file() && day.file_name() != SYSTEMS {
-            let [from, to] = [from, to].map(|(data, log)| (data, log.join(day.file_name())));
-            add_lines(&read_day(from.0, &from.1)?, to.0, &to.1)?;
+        let (day, at) = day.and_then(|day| Ok((day.file_name(), day.metadata()?)))?;
+        if at.is_file() && day != SYSTEMS {
+            days.insert(day.to_string_lossy().into_owned(), at.len());
+        }
+    }
+    Ok(days)
+}
+
+/// Adds to the log of the Memory `own` in `to` the lines the one in `from`
+/// has past the bytes `known` of each day, where it lacks them: after its
+/// own, as the time in each says when it was. So a line its Agent took out
+/// of what was carried does not come back.
+fn add_days(from: &Path, to: &Path, own: &Path, known: &BTreeMap<String, u64>) -> io::Result<()> {
+    for (name, bytes) in days(from, own)? {
+        let known = known.get(&name).copied().unwrap_or(0);
+        if bytes <= known {
+            continue;
+        }
+        let day = own.join("log").join(name);
+        let (more, has) = (read_day(from, &day)?, read_day(to, &day)?);
+        let more = more.get(known as usize..).unwrap_or_default();
+        let there: HashSet<&[u8]> = has.split(|&byte| byte == b'\n').collect();
+        let lacks = (more.split(|&byte| byte == b'\n'))
+            .filter(|line| !line.is_empty() && !there.contains(line));
+        let lacks: Vec<&[u8]> = lacks.collect();
+        if !lacks.is_empty() {
+            write_day(to, &day, &has, &lacks)?;
         }
     }
     Ok(())
-}
-
-/// Adds to the log's `day` in `data` the lines of `from` that it lacks,
-/// after its own: the time in each says when it was. One that is in `from`
-/// twice is in the day twice then.
-fn add_lines(from: &[u8], data: &Path, day: &Path) -> io::Result<()> {
-    let has = read_day(data, day)?;
-    let mut left: Vec<&[u8]> = has.split(|&byte| byte == b'\n').collect();
-    let mut lacks = Vec::new();
-    for line in from.split(|&byte| byte == b'\n') {
-        match left.iter().position(|has| *has == line) {
-            Some(at) => drop(left.swap_remove(at)),
-            None if line.is_empty() => {}
-            None => lacks.push(line),
-        }
-    }
-    if lacks.is_empty() {
-        return Ok(());
-    }
-    write_day(data, day, has.clone(), &lacks)
 }
 
 /// The log's `day` in `data`, empty when there is none; one past
@@ -302,7 +327,8 @@ fn read_day(data: &Path, day: &Path) -> io::Result<Vec<u8>> {
 
 /// Writes the log's `day` in `data`, which `has` some lines, with `more`
 /// after them, whole or not at all.
-fn write_day(data: &Path, day: &Path, mut has: Vec<u8>, more: &[&[u8]]) -> io::Result<()> {
+fn write_day(data: &Path, day: &Path, has: &[u8], more: &[&[u8]]) -> io::Result<()> {
+    let mut has = has.to_vec();
     if !has.is_empty() && !has.ends_with(b"\n") {
         has.push(b'\n');
     }
@@ -483,27 +509,44 @@ struct Line {
 
 /// Queues [`LOG`] for `turn`, which ends now as `state`, if its Thread is
 /// an Arc: as the one place a turn's end is written writes it, whoever
-/// opened the turn. Its line says when, what opened the turn, and the first
-/// line of its last reply. One Arc's lines are its key's, so they are added
-/// one at a time, in the order its turns ended, and none is lost.
+/// opened the turn. One Arc's lines are its key's, so they are added one at
+/// a time, in the order its turns ended, and none is lost. One that cannot
+/// be made is said in the engine's log, and the turn ends all the same.
 pub fn ended(tx: &mut Tx<'_>, turn: &store::Turn, state: TurnState) -> Result<(), Error> {
-    let Some(arc) = store::thread(tx.sql(), turn.thread)?.filter(|arc| !arc.kind.is_task()) else {
-        return Ok(());
-    };
-    let Some(at) = chrono::Local.timestamp_millis_opt(tx.now()).single() else {
-        return Ok(());
+    match line(tx.sql(), turn, state, tx.now()) {
+        Ok(Some(line)) => tx.enqueue(LOG, &format!("log:{}", turn.thread), &line),
+        Ok(None) => Ok(()),
+        Err(error) => {
+            tracing::warn!(%error, "an Arc's log line could not be made");
+            Ok(())
+        }
+    }
+}
+
+/// The line of `turn`, which ended `at` as `state`: when, what opened it,
+/// and the first line of its last reply. None for a Thread that is no Arc.
+fn line(
+    sql: &Connection,
+    turn: &store::Turn,
+    state: TurnState,
+    at: i64,
+) -> Result<Option<Line>, Error> {
+    let arc = store::thread(sql, turn.thread)?.filter(|arc| !arc.kind.is_task());
+    let at = chrono::Local.timestamp_millis_opt(at).single();
+    let (Some(arc), Some(at)) = (arc, at) else {
+        return Ok(None);
     };
     let from = match turn.from_thread {
-        Some(from) => store::thread(tx.sql(), from)?.map(|from| from.title),
+        Some(from) => store::thread(sql, from)?.map(|from| from.title),
         None => None,
     };
-    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
+    let reply = store::last_reply(sql, turn.thread, turn.id, turn.agent)?;
     let said = match (reply.as_deref().map(first_line), state) {
         (None, state) => format!("{}, no reply", how(state)),
         (Some(said), TurnState::Done) => said,
         (Some(said), state) => format!("{}: {said}", how(state)),
     };
-    let line = Line {
+    Ok(Some(Line {
         arc: turn.thread,
         date: at.format("%Y-%m-%d").to_string(),
         line: format!(
@@ -512,8 +555,7 @@ pub fn ended(tx: &mut Tx<'_>, turn: &store::Turn, state: TurnState) -> Result<()
             quoted(&arc.title),
             by(turn.opener, from.as_deref()),
         ),
-    };
-    tx.enqueue(LOG, &format!("log:{}", turn.thread), &line)
+    }))
 }
 
 /// The [`LOG`] effect: adds its line to the day's log. A log that cannot be
@@ -569,16 +611,15 @@ fn first_line(reply: &str) -> String {
     title::start(&clean, LINE_MOST)
 }
 
-/// Adds `line` to its Arc's log of its day, whole or not at all. Its caller
-/// is the only writer of that log at a time ([`ended`]).
+/// Adds `line` to its Arc's log of its day, whole or not at all.
 async fn append(data: &Path, Line { arc, date, line }: Line) -> io::Result<()> {
     let (data, day) = (
         data.to_owned(),
         own(arc).join("log").join(format!("{date}.md")),
     );
     crate::images::blocking(move || {
-        let has = read_day(&data, &day)?;
-        write_day(&data, &day, has, &[line.as_bytes()])
+        let _writes = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
+        write_day(&data, &day, &read_day(&data, &day)?, &[line.as_bytes()])
     })
     .await
 }
@@ -750,17 +791,18 @@ mod tests {
         let arc = arc();
         let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
         write(&in_a.join("MEMORY.md"), b"let go of\n");
+        write(&in_a.join("log/2026-12-15.md"), b"- let go of\n");
         take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
         std::fs::remove_dir_all(&in_b).unwrap();
         // Through a third place, as the artefact a machine packs.
         let packed = root.path().join("packed");
         std::fs::create_dir_all(&packed).unwrap();
         take(&b, &packed, arc, || panic!("nothing to set aside")).unwrap();
-        write(&in_a.join("log/2026-12-15.md"), b"- late\n");
+        write(&in_a.join("log/2026-12-15.md"), b"- let go of\n- late\n");
         take(&packed, &a, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(read(&in_a, "MEMORY.md"), None);
         assert!(earlier(&a, arc).is_empty());
-        // The line that came after it went is Banda's, and stays.
+        // Of its log, only the line that came after it went.
         assert_eq!(read(&in_a, "log/2026-12-15.md").unwrap(), "- late\n");
         assert!(aside.join(arc.to_string()).join("MEMORY.md").is_file());
         // What was carried nowhere is not touched by one deleted elsewhere.
@@ -783,17 +825,21 @@ mod tests {
         write(&in_a.join("MEMORY.md"), b"one\n");
         write(&in_a.join(day), b"- 10:00, same\n");
         take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
-        write(
-            &in_a.join(day),
-            b"- 10:00, same\n- 10:00, same\n- 10:01, late\n",
-        );
+        write(&in_a.join(day), b"- 10:00, same\n- 10:01, late\n");
         write(&in_b.join(day), b"- 10:00, same\n- 11:00, there");
         take(&b, &a, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(
             read(&in_a, day).unwrap(),
-            "- 10:00, same\n- 11:00, there\n- 10:00, same\n- 10:01, late\n"
+            "- 10:00, same\n- 11:00, there\n- 10:01, late\n"
         );
         assert!(earlier(&a, arc).is_empty());
+        // A day past the bound that got nothing since keeps no one back.
+        write(&in_a.join(day), &vec![b'x'; LOG_MOST as usize + 1]);
+        for (from, to) in [(&a, &b), (&b, &a), (&a, &b)] {
+            let aside = tempfile::tempdir().unwrap();
+            take(from, to, arc, || Ok(aside.path().to_owned())).unwrap();
+            assert!(earlier(to, arc).is_empty());
+        }
     }
 
     /// A day too full for the lines it lacks: the earlier stay is kept,
@@ -901,7 +947,11 @@ mod tests {
         write(&in_a.join(&deep).join("note.md"), b"deep");
         take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
         assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "one\n");
-        assert!(carried(&a, arc).is_empty() && carried(&b, arc).is_empty());
+        assert!(
+            [&a, &b]
+                .iter()
+                .all(|data| Mark::read(data, arc).states.is_empty())
+        );
         // So what is left there is kept, with all it has.
         take(&b, &a, arc, || panic!("it is kept")).unwrap();
         let kept = &earlier(&a, arc)[0];

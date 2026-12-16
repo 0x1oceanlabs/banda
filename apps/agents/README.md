@@ -93,11 +93,12 @@ PR.
   links and what is deeper than `host::copy_beneath` goes, in place of
   what an earlier stay of the Arc's left there. A file beside the folder,
   `memory/arcs/<arc>.carried`, says which states of the Memory were
-  carried, by a hash of each: what an earlier stay left goes beneath
-  `moves/`, to the sweep, only where it is one of them, and the lines of
-  its log that the one that came lacks are added to that. So it goes too
-  where the Agent deleted its whole folder since (#3721). One that was
-  carried nowhere, as an engine from before #3627 leaves it, is kept beside the Arc's folder, as
+  carried, by a hash of each, and how long each day of its log was then:
+  what an earlier stay left goes beneath `moves/`, to the sweep, only
+  where it is one of them, and the lines its log got since are added to
+  the one that comes. So it goes too where the Agent deleted its whole
+  folder since (#3721). One that was carried nowhere, as an engine from
+  before #3627 leaves it, is kept beside the Arc's folder, as
   `memory/arcs/<arc>.earlier-<ID>/`, and the Arc's sessions in that
   Project are told so; Banda never removes it. A copy that fails puts
   back what was there. An engine that dies before the copy ends puts
