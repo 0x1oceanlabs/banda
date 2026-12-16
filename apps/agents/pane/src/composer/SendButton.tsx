@@ -57,7 +57,7 @@ export function SendButton({
   onStop: (turn: TurnView) => void
   /** Stop's tooltip, with its key. */
   stopTitle?: string
-  /** In the new window, the keys that send: it is ↑ whatever it does, and
+  /** In the new window, its keys: it sends by ↑ whatever it does, and
    * its tooltip says what each key does (#2742, row 60). */
   plain?: SendKeys
   /** Sends the message, into the turn if `steer`. */
@@ -69,7 +69,7 @@ export function SendButton({
         size="icon-sm"
         className="ml-1 rounded-full"
         aria-label="Stop"
-        title={stopTitle}
+        title={plain ? keyed("Stop", plain.stop) : stopTitle}
         onClick={() => onStop(working)}
       >
         <SquareIcon className="size-2.5 fill-current" />
@@ -122,19 +122,20 @@ export function SendButton({
   )
 }
 
-/** The keys that send a message: Enter's, and the one for the other way,
- * as the Person has them. */
-export type SendKeys = { send?: string; other?: string }
+/** The one button's keys, as the Person has them: Esc's, while it stops
+ * the turn; Enter's, and the one that sends the other way. */
+export type SendKeys = { stop?: string; send?: string; other?: string }
+
+const keyed = (what: string, key?: string) => (key ? `${what} · ${key}` : what)
 
 /** What the keys do with a message, for the one button: "Send · Enter", or
  * while a turn runs "Steer · Enter, Queue · Ctrl+Enter", `enter`'s way
  * first. */
-export function keysWords(enter: Enter | undefined, keys: SendKeys): string {
-  const says = (what: string, key?: string) => (key ? `${what} · ${key}` : what)
-  if (enter === undefined) return says("Send", keys.send)
+function keysWords(enter: Enter | undefined, keys: SendKeys): string {
+  if (enter === undefined) return keyed("Send", keys.send)
   const [first, then] =
     enter === "steer" ? ["Steer", "Queue"] : ["Queue", "Steer"]
-  return `${says(first, keys.send)}, ${says(then, keys.other)}`
+  return `${keyed(first, keys.send)}, ${keyed(then, keys.other)}`
 }
 
 /** Send while the message would wait for its machine (ADR 0105, Q2),

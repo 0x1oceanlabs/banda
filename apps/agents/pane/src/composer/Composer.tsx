@@ -445,16 +445,11 @@ export function Composer({
             held={held}
             whenBack={whenBack}
             onStop={onStop}
-            stopTitle={
-              !next
-                ? keyFor("agents.composer.stop", "Stop")
-                : runs && stopKey
-                  ? `Stop · ${stopKey}`
-                  : "Stop"
-            }
+            stopTitle={keyFor("agents.composer.stop", "Stop")}
             plain={
               next
                 ? {
+                    stop: runs && stopKey,
                     send: keyFor("agents.composer.send"),
                     other: keyFor("agents.composer.send-other"),
                   }
