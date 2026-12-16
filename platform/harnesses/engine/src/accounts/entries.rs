@@ -364,10 +364,37 @@ impl Harnesses {
     }
 }
 
+/// The first of `base`, `base-2`, `base-3`… that no entry of `list` has, a
+/// removed Account's too: the list holds it still, so its ID is taken.
+pub(super) fn free_id(list: &[Harness], base: &str) -> String {
+    (std::iter::once(base.to_owned()))
+        .chain((2..).map(|n| format!("{base}-{n}")))
+        .find(|id| !list.iter().any(|one| one.id == *id))
+        .expect("the numbers do not run out")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::list::listed_in;
+
+    #[test]
+    fn a_free_id_is_one_no_entry_has_nor_a_removed_one() {
+        let text = concat!(
+            "[[harness]]\nid = \"claude\"\n[[harness]]\nid = \"codex\"\n",
+            "[[harness]]\nid = \"claude-2\"\nof = \"claude\"\n",
+            "[[harness]]\nid = \"claude-4\"\nof = \"claude\"\n",
+        );
+        let mut list = listed_in(Path::new("h"), text).unwrap();
+        let removed = list.iter_mut().find(|one| one.id == "claude-2").unwrap();
+        removed.retired = Some(crate::accounts::Retirement {
+            to: "claude".into(),
+            by: banda_kernel::Participant::Person(banda_kernel::PersonId::new()),
+        });
+        assert_eq!(free_id(&list, "z-ai"), "z-ai");
+        assert_eq!(free_id(&list, "codex"), "codex-2");
+        assert_eq!(free_id(&list, "claude"), "claude-3");
+    }
 
     /// The border ADR 0167 draws: `list.rs` is what a Harness is and how it
     /// starts, and asks this module for what is an Account's.
@@ -415,6 +442,7 @@ mod tests {
             "fn views",
             "fn keeping",
             "fn retired",
+            "fn free_id",
             "fn replacement",
             "fn from_omarchy",
             "fn discovered",

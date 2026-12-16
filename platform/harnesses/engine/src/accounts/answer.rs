@@ -3,6 +3,7 @@
 //! is called, and which of them a new Thread starts on. The window, the CLI
 //! and an Agent read it and work out none of it.
 
+use crate::list::Harness;
 use crate::model::HarnessView;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -90,10 +91,12 @@ pub struct NewAccount {
 }
 
 /// The list of `accounts` as of its machine's log's position `at`, as
-/// `agents.toml`'s `[start]` names its default and fallback.
+/// `agents.toml`'s `[start]` names its default and fallback; `listed`
+/// is every entry, a removed Account's too, whose ID no new one takes.
 pub(super) fn answer(
     at: i64,
     accounts: Vec<HarnessView>,
+    listed: &[Harness],
     (account, fallback): (Option<String>, Option<String>),
     mut models: BTreeMap<String, Vec<String>>,
 ) -> AccountList {
@@ -113,7 +116,7 @@ pub(super) fn answer(
             id: one.harness.clone(),
             title,
             next: NewAccount {
-                id: free_id(&one.harness, |id| accounts.iter().any(|one| one.id == id)),
+                id: super::entries::free_id(listed, &one.harness),
                 name,
                 colour,
             },
@@ -159,14 +162,6 @@ pub(super) fn title(accounts: &[HarnessView], harness: &str) -> String {
         .or_else(|| named(accounts.iter().find(|one| one.id == harness)))
         .or_else(|| named(accounts.iter().find(|one| one.harness == harness)))
         .unwrap_or_else(|| harness.to_owned())
-}
-
-/// The first of `base`, `base-2`, `base-3`… that is not `taken`.
-pub(super) fn free_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
-    (std::iter::once(base.to_owned()))
-        .chain((2..).map(|n| format!("{base}-{n}")))
-        .find(|id| !taken(id))
-        .expect("the numbers do not run out")
 }
 
 /// What a new account is called and coloured beside `theirs`, the entries
@@ -232,7 +227,7 @@ mod tests {
     #[test]
     fn the_default_and_the_fallback_are_on_and_never_the_same() {
         let roles = |account, fallback| {
-            let said = answer(0, list(), start(account, fallback), BTreeMap::new());
+            let said = answer(0, list(), &[], start(account, fallback), BTreeMap::new());
             (said.default, said.fallback)
         };
         let some = |id: &str| Some(id.to_owned());
@@ -256,6 +251,7 @@ mod tests {
         let said = answer(
             0,
             off,
+            &[],
             start(Some("claude"), Some("codex")),
             BTreeMap::new(),
         );
@@ -264,7 +260,7 @@ mod tests {
 
     #[test]
     fn each_harness_has_its_title_and_its_next_account() {
-        let said = answer(0, list(), start(None, None), BTreeMap::new());
+        let said = answer(0, list(), &[], start(None, None), BTreeMap::new());
         let of = |id: &str| said.harnesses.iter().find(|h| h.id == id).unwrap();
         assert_eq!(
             said.harnesses.iter().map(|h| &*h.id).collect::<Vec<_>>(),
@@ -275,16 +271,13 @@ mod tests {
         assert_eq!(of("claude").next.name, "Claude Code 3");
         // Colour 1 is Personal's: the next takes the first left.
         assert_eq!(of("claude").next.colour, 2);
-        // `claude` is its own entry's ID.
-        assert_eq!(of("claude").next.id, "claude-2");
-        assert_eq!(of("codex").next.id, "codex-2");
         // A Harness Banda does not know is called as its own entry.
         assert_eq!(of("pi").title, "Pi");
         let numbered = vec![
             entry("c1", "claude", "C1", true, 1),
             entry("c3", "claude", "C3", true, 2),
         ];
-        let said = answer(0, numbered, start(None, None), BTreeMap::new());
+        let said = answer(0, numbered, &[], start(None, None), BTreeMap::new());
         assert_eq!(said.harnesses[0].next.name, "C4");
     }
 
@@ -297,7 +290,7 @@ mod tests {
             ),
             ("gone".to_owned(), vec!["x".to_owned()]),
         ]);
-        let said = answer(0, list(), start(None, None), models);
+        let said = answer(0, list(), &[], start(None, None), models);
         let of = |id: &str| said.harnesses.iter().find(|h| h.id == id).unwrap();
         assert_eq!(of("claude").models, ["opus", "haiku"]);
         // None named: the window takes the Harness's first three.
