@@ -2,9 +2,8 @@
 //! --host <machine> …` (ADR 0124, decisions 1 and 6; ADR 0081, decision
 //! 13). The CLI is a device there, by a key of its own, as a window is.
 //!
-//! - The machines are those of `hosts.toml`, the file the window reads:
-//!   each a name, where ssh goes, and the `banda` there, or none to find
-//!   this Banda's own.
+//! - The machines are those of `hosts.toml`, the file the window reads,
+//!   and ssh to them is the network module's (`banda_network::ssh`).
 //! - `banda pair <machine>` pairs this device by its ssh login, which gives
 //!   what the login already gives: it starts that machine's engine where
 //!   none runs (`banda start` there), pairs this key (`banda devices add`),
@@ -22,9 +21,10 @@
 //! refused under a pass.
 
 use crate::client::{Client, Comes, Pass};
-use crate::places::{FOLDER, Places, app_name};
+use crate::places::{BANDAS, Places, app_name, own};
 use crate::{Failure, status};
 use banda_kernel::{DeviceId, Refusal};
+use banda_network::ssh::{Row, Sits, Unsaid};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
@@ -32,7 +32,6 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
-use std::process::Stdio;
 use std::sync::OnceLock;
 
 /// The machine `--host` names, for every command of this run.
@@ -46,29 +45,6 @@ pub fn set(machine: String) {
 /// The machine this run's commands go to; none for this one.
 pub fn named() -> Option<&'static str> {
     HOST.get().map(String::as_str)
-}
-
-/// One machine of `hosts.toml` that ssh reaches.
-#[derive(Debug, PartialEq, Eq)]
-struct Entry {
-    name: String,
-    ssh: String,
-    banda: Option<String>,
-}
-
-/// One machine of `hosts.toml`, as the file has it: one joined at its
-/// door has no `ssh` (ADR 0152, decision 2).
-#[derive(Deserialize)]
-struct Listed {
-    name: String,
-    ssh: Option<String>,
-    banda: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Hosts {
-    #[serde(default)]
-    hosts: Vec<Listed>,
 }
 
 /// What this device keeps of a machine it paired at.
@@ -86,134 +62,23 @@ fn invalid(words: impl Into<String>) -> Failure {
     Failure::Refused(Refusal::invalid(words))
 }
 
-/// Where ssh goes, and the `banda` there, in characters no shell takes
-/// for its own, as the window takes them (`client/desktop/src/hosts.ts`).
-fn plain(entry: &Entry) -> bool {
-    let destination = |c: char| c.is_ascii_alphanumeric() || "._@:[]/-".contains(c);
-    let path = |c: char| c.is_ascii_alphanumeric() || "._/~-".contains(c);
-    !entry.ssh.is_empty()
-        && !entry.ssh.starts_with('-')
-        && entry.ssh.chars().all(destination)
-        && entry.banda.as_deref().is_none_or(|banda| {
-            (banda.starts_with('/') || banda.starts_with("~/")) && banda.chars().all(path)
-        })
-}
-
-/// Machine `name` of `text`, `hosts.toml`'s.
-fn entry_in(text: &str, name: &str) -> Result<Entry, Failure> {
-    let hosts: Hosts = toml::from_str(text)
-        .map_err(|error| invalid(format!("hosts.toml does not read: {error}")))?;
-    let found = hosts.hosts.into_iter().find(|one| one.name == name);
-    // This program goes by ssh alone.
-    let found = match found {
-        Some(Listed { ssh: None, .. }) => {
-            return Err(invalid(format!(
-                "{name} is reached at its door alone: it has no ssh in hosts.toml, which \
-                 this command goes by. Add its ssh address in Settings → Machines."
-            )));
+impl From<Unsaid> for Failure {
+    fn from(unsaid: Unsaid) -> Failure {
+        match unsaid {
+            Unsaid::Refused(refusal) => Failure::Refused(refusal),
+            Unsaid::Broken(words) => Failure::Broken(words),
         }
-        Some(Listed {
-            name,
-            ssh: Some(ssh),
-            banda,
-        }) => Some(Entry { name, ssh, banda }),
-        None => None,
-    };
-    match found {
-        Some(entry) if plain(&entry) => Ok(entry),
-        Some(_) => Err(invalid(format!(
-            "hosts.toml's {name} has an ssh or a banda that Banda does not take."
-        ))),
-        None => Err(invalid(format!(
-            "There is no machine \"{name}\" in hosts.toml: add it in Settings → Machines, or \
-             there, as [[hosts]] with name and ssh."
-        ))),
     }
 }
 
-fn entry(places: &Places, name: &str) -> Result<Entry, Failure> {
-    let text = std::fs::read_to_string(places.config.join("hosts.toml")).unwrap_or_default();
-    entry_in(&text, name)
+/// Machine `name` of this Banda's `hosts.toml`.
+fn row(places: &Places, name: &str) -> Result<Row, Failure> {
+    Row::of(&places.config, name).map_err(Failure::Refused)
 }
 
-/// What runs `banda <words>` there through `sh`, whatever the login shell
-/// is, as the window runs it (`throughSh`): the `banda` of `hosts.toml`,
-/// else the first of this Banda's own it finds there: on PATH, the newest
-/// copy in its data folder, or macOS's app; with none, it exits 127.
-fn remote(banda: Option<&str>, words: &str) -> String {
-    let runtime =
-        r#"env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" BANDA_OVER_SSH=1"#;
-    let lines = match banda {
-        Some(banda) => vec![format!("exec {runtime} {banda} {words}")],
-        None => vec![
-            r#"case $(uname) in Darwin) d="$HOME/Library/Application Support" ;; *) d="${XDG_DATA_HOME:-$HOME/.local/share}" ;; esac"#.to_owned(),
-            format!(
-                r#"b=$(command -v {FOLDER}) || b=$(ls -1d "$d"/{FOLDER}/engine/*/banda 2>/dev/null | sort -V | tail -n 1)"#
-            ),
-            format!(
-                r#"[ -x "$b" ] || b="/Applications/{}.app/Contents/Resources/banda""#,
-                app_name()
-            ),
-            format!(
-                r#"[ -x "$b" ] || {{ echo "no {} here" >&2; exit 127; }}"#,
-                app_name()
-            ),
-            format!(r#"exec {runtime} "$b" {words}"#),
-        ],
-    };
-    format!("sh -c '{}'", lines.join("; "))
-}
-
-/// ssh's own options here: no terminal, no forward of the config's, and a
-/// machine that does not answer given up soon. It may ask, as a
-/// passphrase, on the Person's terminal.
-const SSH: [&str; 7] = [
-    "-T",
-    "-o",
-    "ClearAllForwardings=yes",
-    "-o",
-    "ConnectTimeout=10",
-    "-o",
-    "RemoteCommand=none",
-];
-
-/// What `banda <words>` printed on `entry`'s machine, over ssh; why not,
-/// in the Person's words, when it ended badly.
-async fn said(entry: &Entry, words: &str) -> Result<String, Failure> {
-    let output = tokio::process::Command::new("ssh")
-        .args(SSH)
-        .arg("--")
-        .arg(&entry.ssh)
-        .arg(remote(entry.banda.as_deref(), words))
-        .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output()
-        .await
-        .map_err(|error| Failure::broken(format!("ssh did not start: {error}")))?;
-    let printed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    match output.status.code() {
-        Some(0) => Ok(printed),
-        Some(255) => Err(Failure::broken(format!(
-            "ssh could not reach {}.",
-            entry.ssh
-        ))),
-        Some(127) => Err(Failure::broken(format!(
-            "No {} found on {}: install it there, or set banda in hosts.toml.",
-            app_name(),
-            entry.name
-        ))),
-        // Its own refusal, as it printed it.
-        _ => match serde_json::from_str::<serde_json::Value>(&printed) {
-            Ok(refused) if refused.get("error").is_some() => {
-                let refusal = serde_json::from_value(refused["error"].clone());
-                Err(refusal.map_or_else(Failure::broken, Failure::Refused))
-            }
-            _ => Err(Failure::broken(format!(
-                "banda on {} could not do its part.",
-                entry.name
-            ))),
-        },
-    }
+/// What `banda <words>` printed on `row`'s machine, over ssh.
+async fn said(row: &Row, words: &str) -> Result<String, Failure> {
+    Ok(row.said(own(), &BANDAS, words).await?)
 }
 
 /// This device's key, in `cli.key` in the state, made there on first use.
@@ -278,9 +143,9 @@ pub async fn pair(places: &Places, name: &str) -> Result<(), Failure> {
             "banda pair is the Person's: an Agent pairs no device.",
         )));
     }
-    let entry = entry(places, name)?;
+    let row = row(places, name)?;
     // It starts the engine where none runs, and says how it runs.
-    let running: status::Status = serde_json::from_str(&said(&entry, "start").await?)
+    let running: status::Status = serde_json::from_str(&said(&row, "start").await?)
         .map_err(|_| Failure::broken(format!("banda on {name} said something unexpected.")))?;
     let (Some(door), Some(host_key)) = (running.door, running.host_key) else {
         return Err(Failure::broken(format!(
@@ -294,7 +159,7 @@ pub async fn pair(places: &Places, name: &str) -> Result<(), Failure> {
         "devices add --key {public} --name \"{}\" --kind cli",
         device_name(places).await
     );
-    let added: serde_json::Value = serde_json::from_str(&said(&entry, &words).await?)
+    let added: serde_json::Value = serde_json::from_str(&said(&row, &words).await?)
         .map_err(|_| Failure::broken(format!("banda on {name} said something unexpected.")))?;
     let device: DeviceId = serde_json::from_value(added["ok"]["id"].clone())
         .map_err(|_| Failure::broken(format!("{name} did not pair this device.")))?;
@@ -322,13 +187,13 @@ pub async fn connect(places: &Places, name: &str) -> Result<Client, Failure> {
             "banda --host is the Person's: an Agent's banda acts on the machine it runs on.",
         )));
     }
-    let entry = entry(places, name)?;
+    let row = row(places, name)?;
     let Some(kept) = kept(places).remove(name) else {
         return Err(invalid(format!(
             "This device is not paired on {name}. Pair it once: banda pair {name}"
         )));
     };
-    let pipe = door_through_ssh(&entry, kept.door, true)?;
+    let pipe = (row.door(kept.door, &Sits::Person)).map_err(Failure::Broken)?;
     let nowhere = format!(
         "{name}'s door does not answer through ssh: its Banda may be stopped. Start it there, \
          or pair again: banda pair {name}"
@@ -338,101 +203,9 @@ pub async fn connect(places: &Places, name: &str) -> Result<Client, Failure> {
     Client::at_door(pipe, &kept, &sign, &nowhere, Comes::Hand).await
 }
 
-/// The door on loopback `port` of the machine `entry` names, its bytes on
-/// the pipes of an `ssh -W` to it. With `person`, someone sits at a
-/// terminal: ssh says what it has to say there, and may ask. It ends as
-/// its pipes close.
-fn door_through_ssh(
-    entry: &Entry,
-    port: u16,
-    person: bool,
-) -> Result<Box<dyn crate::client::Pipe>, Failure> {
-    let (asks, errors) = match person {
-        true => ("BatchMode=no", Stdio::inherit()),
-        false => ("BatchMode=yes", Stdio::null()),
-    };
-    let mut ssh = tokio::process::Command::new("ssh")
-        .args(SSH)
-        .args(["-o", asks])
-        .arg("-W")
-        .arg(format!("127.0.0.1:{port}"))
-        .arg("--")
-        .arg(&entry.ssh)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(errors)
-        .spawn()
-        .map_err(|error| Failure::broken(format!("ssh did not start: {error}")))?;
-    let (Some(to), Some(from)) = (ssh.stdin.take(), ssh.stdout.take()) else {
-        return Err(Failure::broken("ssh gave no pipe."));
-    };
-    drop(ssh);
-    Ok(Box::new(tokio::io::join(from, to)))
-}
-
-/// The door on loopback `port` of machine `name` of the `hosts.toml` in
-/// `config`, through this machine's own ssh to it, for an engine that
-/// comes there as a guest (ADR 0125, decision 5); none where `hosts.toml`
-/// names no such machine, or ssh does not start.
-pub async fn pipe(
-    config: &std::path::Path,
-    name: &str,
-    port: u16,
-) -> Option<Box<dyn crate::client::Pipe>> {
-    let text = std::fs::read_to_string(config.join("hosts.toml")).unwrap_or_default();
-    let entry = entry_in(&text, name).ok()?;
-    door_through_ssh(&entry, port, false).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const TOML: &str = "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\n\n[[hosts]]\nname = \"mac\"\n\
-                        ssh = \"m1\"\nbanda = \"~/bin/banda-dev\"\n\n[[hosts]]\nname = \"evil\"\n\
-                        ssh = \"-oProxyCommand=x\"\n";
-
-    #[test]
-    fn a_machine_is_one_of_hosts_toml_by_its_name() {
-        let arc = entry_in(TOML, "arc").ok().unwrap();
-        assert_eq!((arc.ssh.as_str(), arc.banda), ("roma@arc", None));
-        let mac = entry_in(TOML, "mac").ok().unwrap();
-        assert_eq!(mac.banda.as_deref(), Some("~/bin/banda-dev"));
-        assert!(matches!(entry_in(TOML, "evil"), Err(Failure::Refused(_))));
-        // One joined at its door, with no ssh, is no machine to go to by
-        // ssh, and takes no other machine's road away.
-        let beside = format!(
-            "{TOML}\n[[hosts]]\nname = \"harbor\"\ndoor = \"https://harbor.tail1.ts.net\"\n"
-        );
-        assert_eq!(entry_in(&beside, "arc").ok().unwrap().ssh, "roma@arc");
-        let Err(Failure::Refused(alone)) = entry_in(&beside, "harbor") else {
-            panic!("a machine with no ssh is refused");
-        };
-        assert!(alone.message.contains("at its door alone"), "{alone:?}");
-        assert!(matches!(
-            entry_in(TOML, "nowhere"),
-            Err(Failure::Refused(_))
-        ));
-        assert!(matches!(entry_in("", "arc"), Err(Failure::Refused(_))));
-        assert!(matches!(
-            entry_in("[[hosts", "arc"),
-            Err(Failure::Refused(_))
-        ));
-    }
-
-    #[test]
-    fn the_command_there_runs_the_banda_named_or_finds_this_one() {
-        assert_eq!(
-            remote(Some("~/bin/banda-dev"), "start"),
-            "sh -c 'exec env XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\" \
-             BANDA_OVER_SSH=1 ~/bin/banda-dev start'"
-        );
-        let found = remote(None, "devices list");
-        assert!(found.starts_with("sh -c 'case $(uname) in Darwin)"));
-        assert!(found.ends_with("\"$b\" devices list'"));
-        // Nothing ends sh's quotes.
-        assert!(!found[7..found.len() - 1].contains('\''));
-    }
 
     #[test]
     fn a_machine_that_says_another_s_host_key_is_not_paired() {

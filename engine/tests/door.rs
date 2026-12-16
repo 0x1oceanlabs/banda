@@ -818,6 +818,16 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     // With what the CLI said beside: this failed with no refusal at all,
     // and nothing told why (#2461).
     assert_eq!(refused["error"]["code"], "revoked", "{refused}: {erred:?}");
+
+    // What ssh says as it pairs reaches the Person: why it was refused, or
+    // a sign-in's link it waits on.
+    let ssh = "#!/bin/sh\necho 'roma@arc: Permission denied (publickey).' >&2\nexit 255\n";
+    std::fs::write(here.path().join("bin/ssh"), ssh).unwrap();
+    let refused = banda(&here, &["pair", "arc"]).env("PATH", &path).output();
+    let refused = refused.unwrap();
+    let erred = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success());
+    assert!(erred.contains("Permission denied (publickey)"), "{erred}");
 }
 
 /// What the engine answers the call `frame` on `socket`.

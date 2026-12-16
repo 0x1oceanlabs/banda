@@ -2193,3 +2193,23 @@ fn only_the_relay_s_adapter_names_iroh_in_the_network_module() {
         "what names iroh outside the relay's adapter",
     );
 }
+
+/// The one file of the engine's program that starts `ssh` (#3380): its
+/// options, its script and where it goes are written once. What the
+/// window's main starts yet is its own list, `starts-ssh`
+/// (`client/desktop/src/architecture.test.ts`).
+#[test]
+fn only_the_network_s_ssh_rs_starts_ssh() {
+    let roots = (["apps", "platform", "engine/src"]
+        .iter()
+        .chain(&KERNEL_SOURCES))
+    .map(|root| repository().join(root))
+    .collect::<Vec<_>>();
+    let found = counted(&roots, |name, _, code| {
+        match name == "platform/network/engine/src/ssh.rs" {
+            true => 0,
+            false => holds(&cut::spoken(code), &["Command::new(\"ssh\")"]),
+        }
+    });
+    falls(found, &[], "what starts ssh outside the network's ssh.rs");
+}

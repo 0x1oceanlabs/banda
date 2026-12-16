@@ -73,6 +73,7 @@ mod relayed;
 pub mod sealed;
 mod served;
 mod shown;
+pub mod ssh;
 
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};

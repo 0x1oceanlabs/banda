@@ -1,0 +1,29 @@
+{
+  "options": [
+    "-T",
+    "-a",
+    "-x",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "RemoteCommand=none",
+    "-o",
+    "Tunnel=no",
+    "-o",
+    "LogLevel=INFO",
+    "-o",
+    "ForwardAgent=no",
+    "-o",
+    "ForwardX11=no",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "ControlPath=none",
+    "-o",
+    "ControlMaster=no",
+    "-o",
+    "ClearAllForwardings=yes"
+  ],
+  "named": "sh -c 'exec env XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\" BANDA_OVER_SSH=1 ~/bin/banda-dev start'",
+  "found": "sh -c 'case $(uname) in Darwin) d=\"$HOME/Library/Application Support\" ;; *) d=\"${XDG_DATA_HOME:-$HOME/.local/share}\" ;; esac; b=$(command -v banda-dev) || b=$(ls -1d \"$d\"/banda-dev/engine/*/banda 2>/dev/null | sort -V | tail -n 1); [ -x \"$b\" ] || b=\"/Applications/Banda Dev.app/Contents/Resources/banda\"; [ -x \"$b\" ] || { echo \"no Banda Dev here\" >&2; o=$(command -v banda) || o=$(ls -1d \"$d\"/banda/engine/*/banda 2>/dev/null | sort -V | tail -n 1); [ -x \"$o\" ] && echo \"Banda is there: $o\" >&2; o=$(command -v banda-local) || o=$(ls -1d \"$d\"/banda-local/engine/*/banda 2>/dev/null | sort -V | tail -n 1); [ -x \"$o\" ] && echo \"Banda Local is there: $o\" >&2; exit 127; }; exec env XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\" BANDA_OVER_SSH=1 \"$b\" start'"
+}

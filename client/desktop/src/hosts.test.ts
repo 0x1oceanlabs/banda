@@ -240,6 +240,26 @@ it("the ssh that asks takes no agent, no X11, no forward, no tunnel, no command 
   )
 })
 
+it("the engine's ssh and this one's are given the same, and run one command there (#3380)", () => {
+  // The engine's own test reads it too (platform/network/engine/src/ssh.rs).
+  const shared = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../platform/network/engine/fixtures/ssh.json",
+        import.meta.url
+      ),
+      "utf8"
+    )
+  ) as { options: string[]; named: string; found: string }
+  const own = { folder: "banda-dev", name: "Banda Dev" }
+  expect(startCommand("~/bin/banda-dev", own)).toBe(shared.named)
+  expect(startCommand(undefined, own)).toBe(shared.found)
+  // Besides them, this one waits out a sign-in by Tailscale.
+  const options = (args: readonly string[]) =>
+    args.filter((arg) => arg !== "-o" && !arg.startsWith("ServerAlive")).sort()
+  expect(options(askArgs(DEVBOX).slice(0, -3))).toEqual(options(shared.options))
+})
+
 /** The folders a test made, removed after each test. */
 const folders: string[] = []
 

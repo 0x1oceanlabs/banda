@@ -22,6 +22,7 @@
 
 use crate::Failure;
 use banda_kernel::{Channel, PersonId, api};
+use banda_network::ssh::Banda;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -196,7 +197,24 @@ pub const APP_ID: &str = env!("BANDA_APP_ID");
 /// Every Banda's folder: Stable's, Dev's and a checkout's. The fence hides
 /// them all (`fence.rs`), on Linux so far, and none is a Project's
 /// ([`Places::own`]).
-pub const FOLDERS: [&str; 3] = ["banda", "banda-dev", "banda-local"];
+pub const FOLDERS: [&str; 3] = [BANDAS[0].folder, BANDAS[1].folder, BANDAS[2].folder];
+
+/// Every Banda by its folder and its app's name, as the window names them
+/// (`client/desktop/src/channel.ts`).
+pub const BANDAS: [Banda; 3] = [
+    Banda {
+        folder: "banda",
+        name: "Banda",
+    },
+    Banda {
+        folder: "banda-dev",
+        name: "Banda Dev",
+    },
+    Banda {
+        folder: "banda-local",
+        name: "Banda Local",
+    },
+];
 
 /// Whether this Banda was built from a checkout, not released: its own
 /// folder, `banda-local`.
@@ -244,14 +262,16 @@ pub fn channel() -> Channel {
     }
 }
 
+/// This Banda, of them all.
+pub fn own() -> Banda {
+    let own = BANDAS.into_iter().find(|one| one.folder == FOLDER);
+    own.unwrap_or(BANDAS[2])
+}
+
 /// This Banda's name, as its app is called: what `banda --version` says
 /// first and `banda status` says in `app` (ADR 0141, decision 4).
 pub fn app_name() -> &'static str {
-    match FOLDER {
-        "banda" => "Banda",
-        "banda-dev" => "Banda Dev",
-        _ => "Banda Local",
-    }
+    own().name
 }
 
 const RUNNING: &str = "engine.json";

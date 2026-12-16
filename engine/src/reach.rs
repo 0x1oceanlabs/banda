@@ -15,18 +15,18 @@
 //!   named. It tries the doors that machine said, on the tailnet, with
 //!   TLS by the system's certificates; then its own ssh to the machine of
 //!   that name in this machine's `hosts.toml`, as `banda --host` goes
-//!   (`there.rs`). At each, the door must prove the host key the asking
+//!   (`banda_network::ssh`). At each, the door must prove the host key the asking
 //!   device pinned, or nothing is said to it.
 //!
 //! The device that asked is never a road: it may be gone.
 
 use crate::Failure;
 use crate::client::{Client, Comes, Pipe};
-use crate::there;
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::{
     Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
+use banda_network::ssh::{Row, Sits};
 use banda_network::{Paired, door_at};
 use banda_system::host::pieces;
 use serde::Deserialize;
@@ -226,10 +226,20 @@ impl Roads {
             };
         // Then this machine's own ssh to it, where hosts.toml names it: by
         // the name the device that asked has it under, then by its own.
+        let names = to.host.iter().chain([&to.machine]);
+        let rows: Vec<_> = names
+            .filter_map(|name| Some((to.port?, name, Row::of(&self.config, name).ok()?)))
+            .collect();
+        let agent = match rows.is_empty() {
+            true => None,
+            false => (tokio::task::spawn_blocking(crate::service::agent).await)
+                .ok()
+                .flatten(),
+        };
+        let sits = Sits::Nobody { agent };
         let mut named = false;
-        for name in to.host.iter().chain([&to.machine]) {
-            let Some(port) = to.port else { break };
-            let Some(pipe) = there::pipe(&self.config, name, port).await else {
+        for (port, name, row) in rows {
+            let Ok(pipe) = row.door(port, &sits) else {
                 continue;
             };
             named = true;

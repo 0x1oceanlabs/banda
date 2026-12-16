@@ -206,18 +206,29 @@ const RUNS = new Set([
   "runCallback",
 ])
 
-/** How often `source` runs an effect: each `x.runPromise` and its like,
- * read as TypeScript reads it, so none in a comment or a string. */
-function effectRuns(source: string, file: string): number {
+/** How many nodes of `source` are what `is` looks for, read as
+ * TypeScript reads it, so none in a comment. */
+function nodesOf(
+  source: string,
+  file: string,
+  is: (node: ts.Node) => boolean
+): number {
   let found = 0
   const visit = (node: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(node) && RUNS.has(node.name.text))
-      found += 1
+    if (is(node)) found += 1
     ts.forEachChild(node, visit)
   }
   visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true))
   return found
 }
+
+/** How often `source` runs an effect: each `x.runPromise` and its like. */
+const effectRuns = (source: string, file: string) =>
+  nodesOf(
+    source,
+    file,
+    (node) => ts.isPropertyAccessExpression(node) && RUNS.has(node.name.text)
+  )
 
 /** The edge itself, which registers Electron's callbacks on its runtime. */
 const EDGE = "client/desktop/src/main.ts"
@@ -251,6 +262,52 @@ test("the lint finds each way an effect is run, and none in a comment, nor a str
   expect(count("const run = Effect.runSync")).toBe(1)
   expect(count("// Effect.runPromise(a)\nStream.runHead(s)")).toBe(0)
   expect(count("const run = yield* FiberSet.makeRuntimePromise()")).toBe(0)
+})
+
+/** Each file of main's that starts `ssh`, or makes the arguments of one a
+ * Terminal starts, and how often (#3380). The engine's program starts its
+ * own in one place (platform/network/engine/src/ssh.rs), which these move
+ * to: a list that only falls, to what a Terminal is given. */
+// list: starts-ssh
+const STARTS_SSH: Record<string, number> = {
+  // A port of another machine's, opened here.
+  "client/desktop/src/forward.ts": 1,
+  // "Sign in to Claude on <name>", in a Terminal.
+  "client/desktop/src/machines.ts": 1,
+  // The road to a machine's door, what ssh's config says of it, and the
+  // commands there.
+  "client/desktop/src/routes.ts": 5,
+}
+
+/** How often `source` starts ssh: each call given "ssh" as it is, the
+ * program, and each that makes a Terminal's arguments. */
+const sshStarts = (source: string, file: string) =>
+  nodesOf(
+    source,
+    file,
+    (node) =>
+      ts.isCallExpression(node) &&
+      (node.expression.getText() === "terminalArgs" ||
+        node.arguments.some(
+          (one) => ts.isStringLiteralLike(one) && one.text === "ssh"
+        ))
+  )
+
+test("the lint finds each start of ssh, and none in a comment or a list", () => {
+  const count = (source: string) => sshStarts(source, "x.ts")
+  expect(count('outputOf(run,\n  "ssh", ["-G"]); spawn("ssh", args)')).toBe(2)
+  expect(count('terminalArgs(to, "claude")')).toBe(1)
+  expect(count('// spawn("ssh")\nconst keys = ["ssh", "banda"]')).toBe(0)
+})
+
+test("main starts ssh only where the list holds", () => {
+  const starts = Object.fromEntries(
+    mains.flatMap((file) => {
+      const count = sshStarts(readFileSync(file, "utf8"), file)
+      return count > 0 ? [[relative(root, file), count]] : []
+    })
+  )
+  expect(starts).toEqual(STARTS_SSH)
 })
 
 /** Each leaf of the bridge (ADR 0028) by its dotted path, the tables the
