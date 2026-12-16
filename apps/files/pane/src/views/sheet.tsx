@@ -69,10 +69,8 @@ export default function SheetView({ file, engine, project }: PreviewProps) {
               ))}
             </span>
           )}
-          <span>
-            {countWords(Math.max(0, rows.length - 1), "row")}
-            {truncated && " · only its first 10,000 rows and 500 columns"}
-          </span>
+          <span>{countWords(Math.max(0, rows.length - 1), "row")}</span>
+          {truncated && <span>only its first 10,000 rows and 500 columns</span>}
         </>
       }
     />

@@ -59,6 +59,7 @@ export function Whole({
           project,
           kept: NOTHING_KEPT,
           keep: ignore,
+          keeps: false,
         })}
       </Suspense>
     </div>

@@ -80,7 +80,8 @@ function Picture({
     return () => element.removeEventListener("wheel", wheel)
   }, [fit, most])
 
-  // Measured as it loads, and as the Pane changes size.
+  // Measured as it loads, and as the Pane or the picture's own box changes
+  // size: over the whole window that box is sized once its pixels are known.
   useEffect(() => {
     const element = stage.current
     if (!element) return
@@ -89,8 +90,9 @@ function Picture({
       if (shown) setFit(shown)
     })
     observer.observe(element)
+    if (image.current) observer.observe(image.current)
     return () => observer.disconnect()
-  }, [])
+  }, [url])
 
   const step = (by: number) =>
     setZoom((zoom) => zoomAt(zoom, by, { x: 0, y: 0 }, most))

@@ -6,7 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent,
+  type MouseEvent,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import { type Owner, withHost } from "@banda/core"
@@ -70,8 +70,11 @@ export function usePeek() {
   const closePeek = useCallback(() => setPeek(null), [])
   const fillPeek = useCallback(() => {
     if (!peekNow.current) return false
-    setPeek((was) => was && (was.whole ? was : { ...was, fill: !was.fill }))
-    return true
+    // Over the whole window it has no more to fill: its key closes it, and
+    // is the menu's again.
+    const { whole } = peekNow.current
+    setPeek((was) => was && (whole ? null : { ...was, fill: !was.fill }))
+    return !whole
   }, [])
   useTop(peek !== null, {
     part: "peek",
@@ -116,6 +119,9 @@ export function Peek({
     shell.open(peek.pane, peek.project, { again: false, update: true })
   const keyFor = useKeyLabel()
   const { project, pane, fill, whole, from } = peek
+  // A press that began on the backdrop: its click closes Quick Look, and a
+  // drag of a picture that ends there does not.
+  const pressed = useRef(false)
   useQuickLookKeys(from, onOpen, onClose)
   // Where the block it shows stands among its Pane's, as the page draws
   // them now.
@@ -210,7 +216,7 @@ export function Peek({
       icon={Icon}
       onClose={onClose}
       closeTitle="Close · Space or Esc"
-      className={whole ? ON_SCRIM : undefined}
+      className={whole ? `${ON_SCRIM} frame:ms-(--frame-inset)` : undefined}
     >
       <h2 className="min-w-0 truncate font-medium">{title}</h2>
       {whole && place && (
@@ -238,12 +244,18 @@ export function Peek({
     // Over the whole window at once, the sidebar and the Bar too, on a
     // backdrop with no tile (#3671): its line lies on the backdrop, and so
     // does a block that sits at its own size (`data-own-size`); anything
-    // else has a sheet. A click on the backdrop closes it.
+    // else has a sheet. A click on the backdrop closes it; its press goes
+    // no further, so the keys stay on the block. On the system's title bar
+    // it takes its presses itself, beside the system's buttons.
     return (
       <div
-        className="@container/look fixed inset-0 z-peek flex animate-in flex-col bg-scrim/75 p-2 backdrop-blur-xs duration-150 fade-in-0 motion-reduce:animate-none"
+        className="@container/look fixed inset-0 z-peek flex animate-in flex-col bg-scrim/75 p-2 backdrop-blur-xs duration-150 fade-in-0 motion-reduce:animate-none frame:[-webkit-app-region:no-drag]"
         onPointerDown={(event) => {
-          if (event.button === 0 && onBackdrop(event)) onClose()
+          pressed.current = event.button === 0 && onBackdrop(event)
+          if (pressed.current) event.preventDefault()
+        }}
+        onClick={(event) => {
+          if (pressed.current && onBackdrop(event)) onClose()
         }}
       >
         <section
@@ -257,7 +269,7 @@ export function Peek({
               <div className="flex min-h-0 flex-1 items-center gap-3">
                 <Step by={-1} from={from} place={place} />
                 <div
-                  data-sheet=""
+                  data-look-sheet=""
                   className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-popover shadow-lift has-data-own-size:bg-transparent has-data-own-size:shadow-none has-data-[slot=spinner]:bg-transparent has-data-[slot=spinner]:shadow-none"
                 >
                   {body}
@@ -292,12 +304,15 @@ export function Peek({
 const ON_SCRIM =
   "border-b-0 text-foreground [--foreground:var(--color-paper)] [--muted-foreground:color-mix(in_srgb,var(--color-paper)_70%,transparent)] [--muted:color-mix(in_srgb,var(--color-paper)_14%,transparent)]"
 
-/** Whether a press is on the backdrop: on no button or line, no block that
- * sits at its own size, and no sheet. */
-function onBackdrop({ target }: PointerEvent): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("button, header, [data-own-size]")) return false
-  const sheet = target.closest("[data-sheet]")
+/** Whether a press is on the backdrop: on no button, line or step, no
+ * block that sits at its own size, no sheet, and no menu of its own, which
+ * is drawn outside it. */
+function onBackdrop({ target, currentTarget }: MouseEvent): boolean {
+  if (!(target instanceof Element) || !currentTarget.contains(target))
+    return false
+  if (target.closest("button, header, [data-look-step], [data-own-size]"))
+    return false
+  const sheet = target.closest("[data-look-sheet]")
   return !sheet || sheet.querySelector("[data-own-size]") !== null
 }
 
@@ -319,24 +334,30 @@ function Step({
   if (!place) return null
   const name = by < 0 ? "Previous" : "Next"
   return (
-    <Button
-      variant="ghost"
-      size={inLine ? "icon-xs" : "icon"}
-      aria-label={name}
-      title={`${name} · ${by < 0 ? "←" : "→"}`}
+    // The press is the step's, at the first and the last too, where its
+    // button takes none; and it takes no focus: the keys stay where they
+    // were, as ← and →.
+    <span
+      data-look-step=""
       className={cn(
-        ON_SCRIM,
-        "shrink-0 bg-muted",
-        inLine ? "@4xl/look:hidden" : "hidden rounded-full @4xl/look:flex"
+        "shrink-0",
+        inLine ? "flex @4xl/look:hidden" : "hidden @4xl/look:flex"
       )}
-      disabled={by < 0 ? place.at <= 1 : place.at >= place.of}
-      // It takes no focus: the keys stay where they were, as ← and →.
-      tabIndex={-1}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => stepLook(from, by)}
     >
-      {by < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-    </Button>
+      <Button
+        variant="ghost"
+        size={inLine ? "icon-xs" : "icon"}
+        aria-label={name}
+        title={`${name} · ${by < 0 ? "←" : "→"}`}
+        className={cn(ON_SCRIM, "bg-muted", !inLine && "rounded-full")}
+        disabled={by < 0 ? place.at <= 1 : place.at >= place.of}
+        tabIndex={-1}
+        onClick={() => stepLook(from, by)}
+      >
+        {by < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+      </Button>
+    </span>
   )
 }
 
