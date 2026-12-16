@@ -1853,8 +1853,11 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     // there by its Person.
     add(&there, person, &project, "there alone").await.unwrap();
     *cut.lock().unwrap() = Cut::Not;
-    let met = move_to(&here, person, project.id, b.path(), false).await;
-    let met = met.unwrap_err();
+    let again = json!({
+        "project": project.id, "to": host_of(b.path()), "name": "there", "seal": "machine-key",
+        "door": { "machine": "there" }, "folder": b.path().join("Again"),
+    });
+    let met = moved(&here, person, again).await.unwrap_err();
     assert!(met.message.contains("it is here as it was"), "{met:?}");
     add(&here, person, &project, "on").await.unwrap();
     let doubled = add(&there, person, &project, "late").await.unwrap_err();

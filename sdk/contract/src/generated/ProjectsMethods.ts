@@ -9,6 +9,8 @@ import type { CallMethod } from "./CallMethod";
 import type { CommandMethod } from "./CommandMethod";
 import type { CreateProject } from "./CreateProject";
 import type { Foreign } from "./Foreign";
+import type { KeepHere } from "./KeepHere";
+import type { KeptHere } from "./KeptHere";
 import type { LandedAsk } from "./LandedAsk";
 import type { LocateProject } from "./LocateProject";
 import type { Lost } from "./Lost";
@@ -187,6 +189,15 @@ landed: CallMethod<LandedAsk, boolean>,
  * trusted only where a Person moves it.
  */
 move_to: CommandMethod<MoveTo, Moved>, 
+/**
+ * Keeps a Project here that moved to a machine which does not
+ * answer, or that changed here and on another since a move: it is
+ * written to here again. The other machine is not asked, as
+ * `move_to` there does: if the Project arrived there, it goes on
+ * there apart. With `check`, it changes nothing, and says where
+ * the Project went and what follows. Only a Person keeps one.
+ */
+keep_here: CommandMethod<KeepHere, KeptHere>, 
 /**
  * Keeps a piece of a Project's file a machine moves here, at byte
  * `at`: only that machine, expected for that Project, reaches it.
