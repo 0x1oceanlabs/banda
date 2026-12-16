@@ -62,6 +62,8 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   await opens(plus, "Terminal")
   await opens(plus, "Browser")
   await expect.poll(() => names(upper)).toHaveLength(3)
+  // The terminal's tab takes its program's name as it starts.
+  await expect.poll(() => names(upper)).not.toContain("Terminal")
   const [files, shell, web] = await names(upper)
 
   /** Takes a tab by its middle to where `at` says; let go by the test. */
@@ -120,6 +122,7 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   // The lower one's + opens in it, and a tab goes up and down by hand.
   await opens(plus.nth(1), "Terminal")
   await expect.poll(() => names(lower)).toHaveLength(2)
+  await expect.poll(() => names(lower)).not.toContain("Terminal")
   await carry(tab(upper, web), await middle(tab(lower, files)))
   await page.mouse.up()
   await expect.poll(() => names(lower)).toHaveLength(3)
