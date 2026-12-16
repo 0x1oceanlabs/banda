@@ -12,6 +12,10 @@
  * card, which it draws in the panel (the kit's `Aside`). It has no ×,
  * and is there only while the Thread has something to say in it.
  *
+ * A panel split in two has a row for each tile (rows 39 and 40), and a tab
+ * is carried along its row, to the other, or below to split the panel
+ * (`carry.ts`): the others slide apart for it.
+ *
  * The old window's Deck has tabs of its own (`tiling/Tabs.tsx`), which
  * stay as they are and go with it: nothing is shared between the two.
  */
@@ -21,10 +25,12 @@ import { type AsidePlace, CARD_HEAD } from "@banda/ui/components/pane-header"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SquareMenuIcon, XIcon } from "lucide-react"
+import type { PointerEvent } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
 import { AgentMark, type Frame } from "../tiling/PaneFrame"
+import { type Carry, slidesOf } from "./carry"
 
 /** A tab's shell, and its button's: a Pane's and the pinned one's. */
 const TAB =
@@ -42,6 +48,9 @@ export function CardTabs({
   called,
   marked,
   frame,
+  tile = 0,
+  carry,
+  onLift,
 }: {
   entries: readonly Entry[]
   /** Which of `entries` is in front; none while the details are. */
@@ -62,15 +71,25 @@ export function CardTabs({
   /** An Agent opened it, and the Person has not looked at it yet. */
   marked: (entry: Entry) => boolean
   frame: Frame
+  /** Which of the panel's tiles the row is over, the upper 0. */
+  tile?: number
+  /** The tab carried now, over any row. */
+  carry?: Carry
+  /** A tab pressed, which a move carries; none where none is. */
+  onLift?: (event: PointerEvent<HTMLElement>, entry: string) => void
 }) {
   const said = useSaid()
   const names = useKeptNames()
+  const { by, cell } = carry ? slidesOf(carry, tile) : {}
   return (
     <div
       role="tablist"
+      data-tabs={tile}
       data-focused={focused}
+      data-over={cell && ""}
+      data-carrying={carry && ""}
       className={cn(
-        "group/tabs flex min-w-0 items-center gap-1 overflow-x-auto px-2 text-ui [scrollbar-width:none]",
+        "group/tabs relative flex min-w-0 items-center gap-1 overflow-x-auto rounded-control px-2 text-ui transition-colors duration-(--dur-fast) ease-(--ease) [scrollbar-width:none] data-over:bg-foreground/5",
         CARD_HEAD
       )}
     >
@@ -99,6 +118,14 @@ export function CardTabs({
           </button>
         </div>
       )}
+      {cell && (
+        <span
+          aria-hidden
+          data-cell=""
+          className="pointer-events-none absolute left-0 h-7 rounded-control border-2 border-foreground/20 bg-muted/40"
+          style={{ width: cell.width, translate: `${cell.left}px 0` }}
+        />
+      )}
       {entries.map((entry, e) => {
         const { title, Icon } = nameOf(
           entry.pane,
@@ -108,6 +135,9 @@ export function CardTabs({
         const call = called(entry)
         const shown = e === active
         const closes = entry.id !== lead
+        // A Thread has a place of its own, the first tab or the last.
+        const carries = onLift && entry.id !== lead && entry.id !== beside
+        const slides = by?.get(entry.id)
         // The hand's close, the action the key runs: it asks first
         // where the Pane says what closing it ends (`closing.ts`).
         const close = () =>
@@ -119,7 +149,14 @@ export function CardTabs({
             key={entry.id}
             role="presentation"
             data-shown={shown}
-            className={cn("flex", TAB)}
+            data-carries={carries ? entry.id : undefined}
+            className={cn(
+              "flex group-data-carrying/tabs:transition-[translate] group-data-carrying/tabs:duration-(--dur) group-data-carrying/tabs:ease-(--ease) in-data-still:transition-none motion-reduce:transition-none",
+              TAB,
+              // The copy under the pointer stands for it.
+              carry?.entry === entry.id && "opacity-0"
+            )}
+            style={slides ? { translate: `${slides}px 0` } : undefined}
           >
             <button
               type="button"
@@ -130,6 +167,9 @@ export function CardTabs({
               className={TAB_BUTTON}
               // The focus stays in the tile, as a Deck's names take none.
               onMouseDown={(event) => event.preventDefault()}
+              onPointerDown={
+                carries ? (event) => onLift(event, entry.id) : undefined
+              }
               // Its Pane in front: the focus gone there puts the details
               // back, as the card says.
               onClick={() => void frame.focus(entry.id)}

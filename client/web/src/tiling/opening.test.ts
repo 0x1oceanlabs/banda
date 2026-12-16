@@ -135,3 +135,29 @@ test("in the card, the Diff this Task's Group has is the one, though another Tas
   const away = openingHere(loose, project, diff, placing, "l", "group")
   expect(away && "list" in away && focused(away)?.id).toBe("d")
 })
+
+test("the lower tile's + opens under its last Pane, in this Task's Group, though another Task shows the same (#2742, row 40)", () => {
+  const placing = { flow: "row" as const, scratch: () => false }
+  const diff = { kind: "git.diff", args: { scope: "changes" } } as PaneState
+  const state = workspaces(
+    [
+      column("a", [thread("t")], "g"),
+      column("b", [entry("x", "files.files")], "g"),
+      column("c", [entry("y", "files.file")], "g"),
+      column("d", [thread("u")], "h"),
+      column("e", [entry("d1", "git.diff", { scope: "changes" })], "h"),
+    ],
+    []
+  )
+  expect(
+    openingHere(state, project, diff, placing, "y", "below")
+  ).toMatchObject({
+    command: {
+      method: "workspaces.open",
+      params: {
+        kind: "git.diff",
+        place: { to: "stack", column: "c", index: 1 },
+      },
+    },
+  })
+})

@@ -1,0 +1,141 @@
+/**
+ * The side panel split in two and its tabs carried (#2742, rows 39, 40,
+ * 41 and 51; #3865), in the new window. Its pictures are
+ * `next-tiles-*.png`, in the dark and the light.
+ */
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { expect, type Locator, test } from "@playwright/test"
+import {
+  firstThread,
+  GLASS,
+  startWindow,
+  wallpaper,
+  type Window,
+} from "./window"
+
+let window: Window
+test.afterEach(async () => window?.close())
+
+/** The window's picture, in the light and the dark. */
+async function shoot(name: string) {
+  const { page, dir } = window
+  wallpaper(dir)
+  for (const mode of ["light", "dark"] as const) {
+    writeFileSync(
+      join(dir, "config/look.toml"),
+      `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
+    )
+    const html = expect(page.locator("html"))
+    await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
+    // The desk's picture paints a frame after the look comes.
+    await page.waitForTimeout(250)
+    await page.screenshot({
+      path: `test-results/next-tiles-${name}-${mode}.png`,
+    })
+  }
+}
+
+test("a tab is carried along its row, below to split the panel, and up again; each tile has its own tabs, its + opens there, and the last lower tab closed leaves one (#3865)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  for (const name of ["one.txt", "two.txt"])
+    writeFileSync(join(dir, "root", "Work", name), `${name}\n`)
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const upper = card.locator("[data-tabs='0']")
+  const lower = card.locator("[data-tabs='1']")
+  const tab = (row: Locator, name: string) =>
+    row.getByRole("tab", { name, exact: true })
+  const names = (row: Locator) => row.locator("[data-carries]").allInnerTexts()
+  const plus = card.getByRole("button", { name: "Open beside the Agent" })
+  const opens = async (button: Locator, name: string) => {
+    await button.click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
+  await opens(plus, "Files")
+  await expect.poll(() => names(upper)).toEqual(["Work"])
+  await opens(plus, "Terminal")
+  await opens(plus, "Browser")
+  await expect.poll(() => names(upper)).toHaveLength(3)
+  const [files, shell, web] = await names(upper)
+
+  /** Takes a tab by its middle to where `at` says; let go by the test. */
+  const carry = async (from: Locator, at: { x: number; y: number }) => {
+    const box = (await from.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(at.x, at.y, { steps: 8 })
+  }
+  const middle = async (of: Locator) => {
+    const box = (await of.boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+
+  // Along its row: past the next one's middle it takes its place.
+  const next = (await tab(upper, shell).boundingBox())!
+  await carry(tab(upper, files), { x: next.x + next.width, y: next.y + 8 })
+  await expect(card.locator("[data-cell]")).toHaveCount(1)
+  // The place below shows from the first move.
+  await expect(card.getByText("Drop here: below")).toBeVisible()
+  await shoot("along")
+  await page.mouse.up()
+  await expect.poll(() => names(upper)).toEqual([shell, files, web])
+  await expect(page.locator("[data-carried]")).toHaveCount(0)
+
+  // Esc puts it back, and a press that does not move is a click.
+  const floor = (await card.boundingBox())!
+  const below = { x: floor.x + floor.width - 200, y: floor.y + 700 }
+  await carry(tab(upper, web), below)
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect(lower).toHaveCount(0)
+  await expect.poll(() => names(upper)).toEqual([shell, files, web])
+  await tab(upper, files).click()
+  await expect(tab(upper, files)).toHaveAttribute("aria-selected", "true")
+
+  // Below it is a tile of its own, in front there.
+  await carry(tab(upper, files), below)
+  await shoot("below")
+  await page.mouse.up()
+  await expect.poll(() => names(lower)).toEqual([files])
+  await expect.poll(() => names(upper)).toEqual([shell, web])
+  await expect(tab(lower, files)).toHaveAttribute("aria-selected", "true")
+  await expect(card.getByRole("region", { name: files })).toBeVisible()
+  await shoot("split")
+  // The engine keeps it: the page built anew draws the two.
+  await page.reload()
+  await expect.poll(() => names(lower)).toEqual([files])
+
+  // The lower one's + opens in it, and a tab goes up and down by hand.
+  await opens(plus.nth(1), "Terminal")
+  await expect.poll(() => names(lower)).toHaveLength(2)
+  await carry(tab(upper, web), await middle(tab(lower, files)))
+  await page.mouse.up()
+  await expect.poll(() => names(lower)).toHaveLength(3)
+  expect(await names(upper)).toEqual([shell])
+  await carry(tab(lower, web), await middle(tab(upper, shell)))
+  await page.mouse.up()
+  await expect.poll(() => names(upper)).toHaveLength(2)
+
+  // The panel whole stays whole as the focus goes between its tiles.
+  await card
+    .getByRole("button", { name: "The side panel over the card" })
+    .click()
+  await tab(lower, files).click()
+  await tab(upper, web).click()
+  await expect(
+    card.getByRole("button", { name: "Back beside the Agent" })
+  ).toBeVisible()
+  await card.getByRole("button", { name: "Back beside the Agent" }).click()
+
+  // The last of the lower closed, the panel is one again.
+  for (const name of await names(lower)) {
+    await tab(lower, name).click({ button: "middle" })
+  }
+  await expect(lower).toHaveCount(0)
+})
