@@ -2192,7 +2192,7 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (a, va) = world.finish(None, "hello").await;
-    let (b, vb) = world.finish(None, "good day").await;
+    let (b, _) = world.finish(None, "good day").await;
     let wait = |view: &ThreadView, ask: Value| world.call(agent_of(view), "agents.wait", ask);
     let say = |told: Value| world.call(world.person(), "pulls.say", told);
     let pull = "https://github.com/acme/app/pull/7";
