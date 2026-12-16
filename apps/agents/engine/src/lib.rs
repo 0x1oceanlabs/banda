@@ -2791,11 +2791,9 @@ impl Module for Agents {
         let heard = project.listen(standing::LISTENER, standing::moves());
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
         wakes::start(&project, self.arcs.clone()).await?;
-        // Arcs catch up once (ADR 0185), and their main one is elected (0187).
+        // A Person's main Arc is elected (ADR 0187).
         if project.trusted() {
-            let start =
-                |tx: &mut Tx<'_>| wakes::catch_ups(tx).and_then(|()| arcs::elect_later(tx, true));
-            project.write(start).await?;
+            project.write(|tx| arcs::elect_later(tx, true)).await?;
         }
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {

@@ -8,14 +8,17 @@
 //! told once, by the window's ID, the same from all of them.
 //!
 //! What is carried, `agents.warn_arc`, has no word in it, the account's
-//! name neither: the Arc reads that itself.
+//! name neither: the Arc reads that itself. There is no catch-up: an Arc
+//! no machine reached as it was said, or made since, is not told.
 
-use super::{Known, Wake, to_arcs};
+use super::{Known, Once, Wake, to_arcs};
 use crate::model::ThreadId;
-use crate::{starters, store, times};
+use crate::{starters, times};
 use banda_harnesses::Warned;
-use banda_harnesses::model::{LimitId, WindowKind};
-use banda_kernel::{AgentId, Effect, Error, Listener, ModuleProject, Outcome, ProjectId, Tx};
+use banda_harnesses::model::WindowKind;
+use banda_kernel::{
+    AgentId, Effect, Error, Listener, ModuleProject, Outcome, PersonId, ProjectId, Tx,
+};
 use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,39 +28,30 @@ use ts_rs::TS;
 /// The listener of the machine's accounts, as `app.toml` declares it.
 pub(super) const LISTENER: &str = "arc-limits";
 
+/// What an Arc is told of it by, among the causes of `agents_woken`.
+pub(super) const LIMIT: &str = "limit";
+
 /// The effect that carries the warning to the Arcs it wakes.
 pub const WARN: &str = "warn-arcs";
 
-/// What an Arc is told of an account near its end.
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct NearEnd {
-    /// A Task of the Project it comes from that runs on the account.
-    pub task: ThreadId,
-    /// The account's window, by which an Arc is told once.
-    pub id: LimitId,
-    pub limit: WindowKind,
-    /// The share spent, out of 100.
-    pub used: u8,
-    /// When the window starts again, in milliseconds since 1970.
-    #[serde(default)]
-    #[ts(optional, type = "number")]
-    pub resets_at: Option<i64>,
-}
-
-/// What `agents.warn_arc` takes: `arc` is told of `near`.
+/// What `agents.warn_arc` takes: `arc` is told of the account `task` runs
+/// on, a Task of the Project it is carried from, as `harnesses` warned.
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct ArcWarning {
     pub arc: ThreadId,
-    pub near: NearEnd,
+    pub task: ThreadId,
+    pub warned: Warned,
 }
 
-/// The [`WARN`] effect: `near`, whose Task's Agent is `agent`.
+/// The [`WARN`] effect: the Arcs of `person` are told, for `agent`, whose
+/// Task `task` is.
 #[derive(Deserialize, Serialize)]
 struct Near {
+    person: PersonId,
     agent: AgentId,
-    near: NearEnd,
+    task: ThreadId,
+    warned: Warned,
 }
 
 impl Wake for ArcWarning {
@@ -68,33 +62,31 @@ impl Wake for ArcWarning {
     }
 
     /// By the window alone: several Projects carry one, each its own Task.
-    fn once(&self) -> (String, String, String) {
-        let window = self.near.id.to_string();
-        (String::new(), "limit".to_owned(), window)
+    fn once(&self) -> Once {
+        Once {
+            task: String::new(),
+            cause: LIMIT.to_owned(),
+            mark: self.warned.id.to_string(),
+        }
     }
 
     fn says(&self, from: ProjectId) -> String {
-        let NearEnd {
-            task,
-            limit,
-            used,
-            resets_at,
-            ..
-        } = self.near;
-        let limit = match limit {
+        let limit = match self.warned.limit {
             WindowKind::Session => "session",
             WindowKind::Weekly => "weekly",
             WindowKind::Monthly => "monthly",
             WindowKind::Other => "usage",
         };
-        let anew = resets_at
+        let anew = (self.warned.resets_at)
             .map(|at| format!(", which starts anew {}", times::whole(at)))
             .unwrap_or_default();
         format!(
-            "The account that the Task {task} of your Person's Project {from} runs on has spent \
-             {used}% of a {limit} limit{anew}. `limits` shows a machine's accounts, `tasks` with \
+            "The account that the Task {} of your Person's Project {from} runs on has spent \
+             {}% of a {limit} limit{anew}. `limits` shows a machine's accounts, `tasks` with \
              `scope: person` who runs on which, and `ask_switch` asks your Person to move Tasks \
-             of your own Project."
+             of your own Project.",
+            self.task,
+            self.warned.used.floor()
         )
     }
 }
@@ -143,45 +135,36 @@ fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
             continue;
         };
         if told.insert(person) {
-            let near = NearEnd {
+            let key = format!("warn:{}:{task}", warned.id);
+            let near = Near {
+                person,
+                agent,
                 task,
-                id: warned.id,
-                limit: warned.limit,
-                used: warned.used as u8,
-                resets_at: warned.resets_at,
+                warned: warned.clone(),
             };
-            tx.enqueue(
-                WARN,
-                &format!("warn:{}:{task}", warned.id),
-                &Near { agent, near },
-            )?;
+            tx.enqueue(WARN, &key, &near)?;
         }
     }
     Ok(())
 }
 
-/// Carries a queued warning to the Arcs of its Task's Person.
+/// Carries a queued warning to the Arcs of its Person.
 pub(super) async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
     bound: Option<u32>,
 ) -> Outcome {
-    let Ok(Near { agent, near }) = Near::deserialize(&effect.payload) else {
+    let Ok(near) = Near::deserialize(&effect.payload) else {
         return Outcome::Fail("a warning for Arcs that reads amiss".into());
     };
-    let task = near.task;
-    let person = project.read(move |sql| match store::thread(sql, task)? {
-        Some(_) => starters::acts_for(sql, task),
-        None => Ok(None),
-    });
-    if let Ok(Some(person)) = person.await {
-        let warning = |arc| ArcWarning {
-            arc,
-            near: near.clone(),
-        };
-        // An Arc on that account is told too: it is near its end as well.
-        to_arcs(&project, known, (agent, person), None, warning, bound).await;
-    }
+    let warning = |arc| ArcWarning {
+        arc,
+        task: near.task,
+        warned: near.warned.clone(),
+    };
+    // An Arc on that account is told too: it is near its end as well.
+    let whose = (near.agent, near.person);
+    to_arcs(&project, known, whose, None, warning, bound).await;
     Outcome::Done
 }

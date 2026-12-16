@@ -76,6 +76,10 @@ const AGAIN: Duration = Duration::from_secs(60);
 /// more: a week.
 const WOKEN_KEPT: i64 = 7 * waits::LASTS;
 
+/// How long it keeps that it was told of a limit: as long as the longest
+/// window lasts, a month.
+const LIMIT_KEPT: i64 = 31 * waits::LASTS;
+
 /// The facts that change which Arcs are here, or what one hears, beside
 /// where Tasks stand.
 const MOVE_ARCS: [&str; 4] = [
@@ -105,14 +109,22 @@ pub struct ArcWake {
     pub told: Option<String>,
 }
 
+/// What an Arc is told once by, as `agents_woken` keeps it.
+pub struct Once {
+    task: String,
+    cause: String,
+    /// What tells this time from the one before: a turn, a limit's window.
+    mark: String,
+}
+
 /// What wakes an Arc, carried to its engine by a command of its own.
-pub trait Wake: Serialize + Clone + Send + 'static {
+pub trait Wake: Serialize + Send + 'static {
     /// The command, without the module's prefix.
     const METHOD: &'static str;
     /// The Arc it wakes.
     fn arc(&self) -> ThreadId;
-    /// What an Arc is told once by: the Task, the cause and its mark.
-    fn once(&self) -> (String, String, String);
+    /// What an Arc is told once by.
+    fn once(&self) -> Once;
     /// Banda's line, of a fact of the Project `from`.
     fn says(&self, from: ProjectId) -> String;
 }
@@ -124,7 +136,7 @@ impl Wake for ArcWake {
         self.arc
     }
 
-    fn once(&self) -> (String, String, String) {
+    fn once(&self) -> Once {
         by_turn(self.task, self.cause, self.mark)
     }
 
@@ -150,9 +162,12 @@ impl Wake for ArcWake {
 
 /// What an Arc is told once by of `task`: why it calls, as turn `mark` was
 /// its latest.
-fn by_turn(task: ThreadId, cause: Calls, mark: Option<TurnId>) -> (String, String, String) {
-    let mark = mark.map(|mark| mark.to_string()).unwrap_or_default();
-    (task.to_string(), store::word(cause), mark)
+fn by_turn(task: ThreadId, cause: Calls, mark: Option<TurnId>) -> Once {
+    Once {
+        task: task.to_string(),
+        cause: store::word(cause),
+        mark: mark.map(|mark| mark.to_string()).unwrap_or_default(),
+    }
 }
 
 /// The [`WAKE`] effect: `task`, whose Agent is `agent`, wakes Arcs.
@@ -173,13 +188,17 @@ struct Said {
 }
 
 /// Listens, as `project` opens, for what wakes Arcs: where its Tasks stand,
-/// and the accounts of its machine that near their end.
+/// and the accounts of its machine that near their end. Its Arcs catch up
+/// once.
 pub async fn start(project: &ModuleProject, known: Arc<Known>) -> Result<(), Error> {
     let heard = project.listen(LISTENER, heard()).await?;
     tokio::spawn(watch(heard, known));
     let filter = project.hears(limits::LISTENER)?;
     if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
         tokio::spawn(limits::watch(heard));
+    }
+    if project.trusted() {
+        project.write(catch_ups).await?;
     }
     Ok(())
 }
@@ -195,7 +214,8 @@ pub async fn run(
     match effect.kind.as_str() {
         limits::WARN => limits::carry(project, effect, known, bound).await,
         CATCH_UP => catch_up(project, effect, known, bound).await,
-        _ => carry(project, effect, known, bound).await,
+        WAKE => carry(project, effect, known, bound).await,
+        other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
 }
 
@@ -602,14 +622,10 @@ fn live(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<bool, Error
         && starters::acts_for(sql, arc)? == Some(person))
 }
 
-/// Keeps that `arc` was told of a `task` for a `cause` by its `mark`
-/// ([`Wake::once`]), or that it still stands so: whether it was not told
-/// yet.
-fn told(
-    tx: &mut Tx<'_>,
-    arc: ThreadId,
-    (task, cause, mark): (String, String, String),
-) -> Result<bool, Error> {
+/// Keeps that `arc` was told by `once`, or that it still stands so:
+/// whether it was not told yet.
+fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
+    let Once { task, cause, mark } = once;
     let now = tx.now();
     let stands = tx.sql().execute(
         "UPDATE agents_woken SET at = ?5
@@ -638,7 +654,7 @@ struct CatchUp {
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
 /// it.
-pub fn catch_ups(tx: &mut Tx<'_>) -> Result<(), Error> {
+fn catch_ups(tx: &mut Tx<'_>) -> Result<(), Error> {
     let mut read = tx
         .sql()
         .prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
@@ -735,12 +751,15 @@ async fn catch_up(
         for one in found {
             new += usize::from(told(tx, arc, by_turn(one.task, one.cause, one.mark))?);
         }
-        // What stands no more is let go after a week: a whole read kept
-        // what still stands just now.
+        // What stands no more is let go after a week, a limit after a
+        // month: a whole read kept what still stands just now.
         if whole {
-            let gone = tx.now() - WOKEN_KEPT;
-            let forget = "DELETE FROM agents_woken WHERE arc = ?1 AND at < ?2";
-            tx.sql().execute(forget, params![arc, gone])?;
+            let now = tx.now();
+            tx.sql().execute(
+                "DELETE FROM agents_woken
+                 WHERE arc = ?1 AND at < CASE cause WHEN ?2 THEN ?3 ELSE ?4 END",
+                params![arc, limits::LIMIT, now - LIMIT_KEPT, now - WOKEN_KEPT],
+            )?;
         }
         if quiet || new == 0 {
             return Ok(());
