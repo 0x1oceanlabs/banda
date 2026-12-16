@@ -4,8 +4,8 @@
 //! moves a Task. Its Person's yes moves them, as their own gesture.
 //!
 //! - The Agent calls `ask_switch` with the Tasks and the account, by its
-//!   ID as `limits` names it. It may ask for its own Task and the Tasks
-//!   it started, each to another account of the Harness it runs on.
+//!   ID as `limits` names it. It may ask for any Task of its Project
+//!   (#3449), each to another account of the Harness it runs on.
 //! - Its Task asks its Person one Question, as an App asks (`asks.rs`):
 //!   a form with a row for each Task, all ticked, and `moves_to`, which
 //!   the window reads to show both accounts' limits beside it.
@@ -82,7 +82,7 @@ pub fn ask(
     let mut rows: Vec<OptionChoice> = Vec::new();
     let mut from: Vec<String> = Vec::new();
     for thread in ask.tasks {
-        let (task, (_, parent), _) = (store::thread_rows(tx.sql(), Some(thread), None, None)?)
+        let (task, ..) = (store::thread_rows(tx.sql(), Some(thread), None, None)?)
             .pop()
             .ok_or_else(|| Refusal::not_found(format!("There is no Task {thread}.")))?;
         let title = if task.title.is_empty() {
@@ -90,12 +90,6 @@ pub fn ask(
         } else {
             &task.title
         };
-        if thread != own && parent != Some(own) {
-            return Err(Refusal::forbidden(format!(
-                "\"{title}\" is neither your Task nor one you started: ask only for those."
-            ))
-            .into());
-        }
         let on = harnesses.find(&task.harness);
         if task.harness == to.id {
             let already = format!("\"{title}\" runs on {} already.", to.name);
@@ -190,7 +184,7 @@ pub fn decided(
         return Ok(());
     }
     let says = if answer != MOVE {
-        "Your Person said no: your Tasks stay where they are.".to_owned()
+        "Your Person said no: the Tasks stay where they are.".to_owned()
     } else {
         match harnesses.get(&to) {
             Ok(to) => moved(tx, harnesses, author, &to, form, values.as_ref())?,

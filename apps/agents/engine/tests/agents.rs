@@ -12956,7 +12956,7 @@ async fn a_thread_moves_to_another_account_and_keeps_its_session() {
 }
 
 /// An Agent asks its Person to move Tasks to another account (#2866):
-/// its own and those it started, each to another account of its Harness.
+/// any of its Project (#3449), each to another account of its Harness.
 /// One Question in its Task; the Person's yes moves those still ticked,
 /// as `switch` does, and the Agent is told as their message.
 #[cfg(unix)]
@@ -12975,14 +12975,23 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
         world.call(who, "agents.ask_switch", params)
     };
 
-    // Only an Agent asks, only for its own Task and those it started, and
-    // only to another account of the Harness they run on.
+    // Only an Agent asks, only for a Task of its Project, and only to
+    // another account of the Harness they run on.
     assert!(
         ask(world.person(), json!([lead]), "claude-b")
             .await
             .is_err()
     );
-    assert!(ask(agent, json!([theirs]), "claude-b").await.is_err());
+    let elsewhere = ask(
+        agent,
+        json!([banda_agents::model::ThreadId::new()]),
+        "claude-b",
+    )
+    .await;
+    assert!(
+        (elsewhere.unwrap_err().message).starts_with("There is no Task"),
+        "one of another Project"
+    );
     assert!(ask(agent, json!([lead]), "other").await.is_err());
     assert!(ask(agent, json!([lead]), "claude-a").await.is_err());
     assert!(ask(agent, json!([]), "claude-b").await.is_err());
@@ -12992,10 +13001,11 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     let moved = world.call(agent, "agents.switch", params).await;
     assert!(moved.is_err(), "an Agent still moves none itself");
 
-    ask(agent, json!([lead, child]), "claude-b").await.unwrap();
+    let tasks = json!([lead, child, theirs]);
+    ask(agent, tasks, "claude-b").await.unwrap();
     let view = world.until(&lead, |v| move_asked(v).is_some()).await;
     let (item, title, form, note) = move_asked(&view).unwrap();
-    assert_eq!(title, "Move 2 Tasks from claude-a to claude-b?");
+    assert_eq!(title, "Move 3 Tasks from claude-a to claude-b?");
     assert_eq!(note.as_deref(), Some("claude-a is at 92%"));
     let Input::Choices {
         choices, default, ..
@@ -13003,8 +13013,8 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     else {
         panic!("a row for each Task");
     };
-    assert_eq!(choices.len(), 2);
-    assert_eq!(default.len(), 2, "each ticked");
+    assert_eq!(choices.len(), 3);
+    assert_eq!(default.len(), 3, "each ticked");
     assert_eq!(world.listed(&lead).await.asking.len(), 1, "its Task asks");
     // Nothing moved yet, and its Agent does not answer it.
     assert_eq!(world.thread(&child).await.thread.harness, "claude-a");
@@ -13012,17 +13022,19 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     let by_agent = world.call(agent, "agents.answer", answer("move", json!([child])));
     assert!(by_agent.await.is_err(), "only a Person answers");
 
-    // The Person unticks their lead's own Task: only the child moves.
-    let yes = answer("move", json!([child]));
+    // The Person unticks their lead's own Task: the child moves, and the
+    // Task the Agent did not start.
+    let yes = answer("move", json!([child, theirs]));
     world
         .call(world.person(), "agents.answer", yes)
         .await
         .unwrap();
     assert_eq!(world.thread(&child).await.thread.harness, "claude-b");
+    assert_eq!(world.thread(&theirs).await.thread.harness, "claude-b");
     assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
     let told = |v: &ThreadView| {
         texts(v).iter().any(|t| {
-            t.starts_with("message: Your Person moved to claude-b: \"look around\".")
+            t.starts_with("message: Your Person moved to claude-b: \"look around\", \"another of the Person's\".")
                 && t.ends_with("They kept where they were: \"lead the track\".")
         })
     };
@@ -13058,7 +13070,7 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
         .await
         .unwrap();
     let said_no = |v: &ThreadView| {
-        let no = "message: Your Person said no: your Tasks stay where they are.";
+        let no = "message: Your Person said no: the Tasks stay where they are.";
         texts(v).iter().any(|t| t == no)
     };
     world.until(&lead, said_no).await;

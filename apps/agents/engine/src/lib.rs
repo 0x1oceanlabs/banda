@@ -956,9 +956,9 @@ banda_kernel::methods! {
         /// Harness, else with its history (ADR 0078, decisions 4 and 5). Only
         /// a Person moves a Thread.
         command switch(Switch) -> (), Write;
-        /// Asks your Person to move your Task and those you started to
-        /// another account of their Harness, as `limits` shows yours near
-        /// its end. Their answer comes as a message.
+        /// Asks your Person to move Tasks of your Project to another
+        /// account of their Harness, as `limits` shows one near its end.
+        /// Their answer comes as a message.
         command ask_switch(switch_asks::AskSwitch) -> String, Write, tool "ask_switch";
         /// Asks your Person to decide, when the choice is theirs. It shows
         /// in your Task and stays open past your turn: end the turn, and

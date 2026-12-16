@@ -613,12 +613,13 @@ PR.
   resumption; removal never signs out or deletes an adopted profile.
   The default cannot be removed until another enabled default is chosen.
 - **An Agent asks to move Tasks to another account** (#2866,
-  `switch_asks.rs`): `ask_switch` names its own Task and those it
-  started, each to another account of its Harness. Its Task asks one
-  Question with a tick per Task and `moves_to`, by which the window shows
-  both accounts' limits (`asking/SwitchAsk.tsx`). Only the Person's yes
-  moves them, by `switching::switch`, the move `agents.switch` makes, and
-  the Agent is told as their message. An Agent's `switch` is refused.
+  `switch_asks.rs`): `ask_switch` names Tasks of its Project, whoever
+  started them (#3449), each to another account of its Harness. Its Task
+  asks one Question with a tick per Task and `moves_to`, by which the
+  window shows both accounts' limits (`asking/SwitchAsk.tsx`). Only the
+  Person's yes moves them, by `switching::switch`, the move
+  `agents.switch` makes, and the Agent is told as their message. An
+  Agent's `switch` is refused.
 - **The Harness's notices**, such as warnings, join the Thread as lines of
   their own.
 - **A notice for the Agent** says what another module did for the
