@@ -54,7 +54,7 @@
 //! the Person it was paired by, and every act of it names the device
 //! ([`Caller::device`]). Removing a device ends its sessions at once, each
 //! told `revoked` ([`Devices::removals`]). Taking a member out ends those
-//! of their devices, and of the machines they expected, as at once.
+//! of their devices, and of the machines they expected, at once too.
 //!
 //! A guest comes in the same way (ADR 0125, decision 4): another of the
 //! Person's machines, which a device that is the Person here told this one
@@ -631,7 +631,7 @@ async fn serve(door: Arc<Door>, origin: Option<String>, knock: Option<Knock>, so
     unproved.welcomed();
     let kernel = door.kernel.clone();
     let ended = async {
-        let reason = changes.lost(&door, device, &paired).await;
+        let reason = changes.lost(&door, device, paired).await;
         door.farewell(reason, &nonce, origin.as_deref(), heard.as_ref())
     };
     api::session(kernel, &door.engine, caller, welcome, sink, stream, ended).await
