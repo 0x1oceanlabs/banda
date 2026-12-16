@@ -227,5 +227,126 @@ test("the pull requests a Task links are a section of its details, and a row ope
   await expect(card.getByRole("tab", { name: /#41/ })).toBeVisible()
 })
 
+test("the Person puts the sections in order and hides them, for every Task: by ⋯, by a drag, and in Edit details (#3835)", async () => {
+  const bin = fakeGh({ 41: "RUNNING" })
+  const shells = test.info().outputPath("shells.json")
+  window = await startWindow({
+    env: {
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      FAKE_AGENT_SHELLS: shells,
+    },
+  })
+  const { page, dir } = window
+  const { composer } = await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
+  await composer.fill("hello")
+  await composer.press("Enter")
+  let own: Record<string, string> | null = null
+  await expect.poll(() => (own ??= handed(shells))).not.toBeNull()
+  plan(own!, [
+    { text: "Read the notes", state: "done" },
+    { text: "Build the page", state: "in_progress" },
+  ])
+  call(window, "pulls.link", {
+    pull: "https://github.com/o/r/pull/41",
+    thread: tasksOf(window)[0]!.id,
+  })
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const beside = card.getByRole("complementary", { name: "Task details" })
+  const at = (id: string) => beside.locator(`[data-section="${id}"]`)
+  const head = (id: string) => at(id).locator("[data-section-head]")
+  const order = () =>
+    beside
+      .locator("[data-section]:not(:empty)")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("data-section")))
+  const file = () => {
+    const path = join(dir, "config/agents.toml")
+    return existsSync(path) ? readFileSync(path, "utf8") : ""
+  }
+  const [PLAN, GIT, PULLS] = ["agents.plan", "git.branch", "pulls.linked"]
+  await expect.poll(order).toEqual([PLAN, GIT, PULLS])
+
+  // ⋯ stands in the head under the pointer, and takes no room else.
+  const more = beside.getByRole("button", { name: /^Changes: hide/ })
+  await expect(more.locator("..")).toHaveCSS("opacity", "0")
+  await head(GIT).hover()
+  await expect(more.locator("..")).toHaveCSS("opacity", "1")
+  await more.click()
+  await shoot("more")
+  await page.getByRole("menuitem", { name: "Move up" }).click()
+  await expect.poll(order).toEqual([GIT, PLAN, PULLS])
+  await expect
+    .poll(file)
+    .toContain('order = ["git.branch", "agents.plan", "pulls.linked"]')
+  // The first one goes no higher.
+  await head(GIT).hover()
+  await more.click()
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled()
+  await page.getByRole("menuitem", { name: "Hide Changes" }).click()
+  await expect.poll(order).toEqual([PLAN, PULLS])
+  await expect.poll(file).toContain('hidden = ["git.branch"]')
+
+  // A key that asks for a hidden one's row shows it for that alone.
+  await composerIn(card).click()
+  await page.keyboard.press("Alt+Shift+KeyG")
+  await expect(page.getByPlaceholder(/branch/i)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect.poll(order).toEqual([PLAN, PULLS])
+
+  // A right-click: every section is its head, the hidden one too.
+  await beside.getByText("Build the page").click({ button: "right" })
+  const done = beside.getByRole("button", { name: "Done" })
+  await expect(done).toBeVisible()
+  await expect(beside.getByText("Build the page")).toHaveCount(0)
+  await expect.poll(order).toEqual([GIT, PLAN, PULLS])
+  await expect(at(GIT)).toHaveCSS("opacity", "0.45")
+  await shoot("edit")
+  await beside.getByRole("button", { name: "Show Changes" }).click()
+  await expect(at(GIT)).toHaveCSS("opacity", "1")
+  await expect.poll(file).toContain("hidden = []")
+  await page.keyboard.press("Escape")
+  await expect(done).toHaveCount(0)
+  await expect(beside.getByText("Build the page")).toBeVisible()
+
+  // A head dragged starts Edit details, and the drag goes on.
+  const from = (await head(PULLS).boundingBox())!
+  await page.mouse.move(from.x + 40, from.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 40, from.y, { steps: 4 })
+  await expect(done).toBeVisible()
+  const first = (await at(GIT).boundingBox())!
+  await page.mouse.move(from.x + 44, first.y + 6, { steps: 8 })
+  await expect.poll(order).toEqual([PULLS, GIT, PLAN])
+  // The held one is under the pointer, where it was taken.
+  const heldAt = (await at(PULLS).boundingBox())!
+  expect(Math.abs(heldAt.y + 14 - (first.y + 6))).toBeLessThan(3)
+  await shoot("drag")
+  await page.mouse.up()
+  await expect.poll(order).toEqual([PULLS, GIT, PLAN])
+  await expect
+    .poll(file)
+    .toContain('order = ["pulls.linked", "git.branch", "agents.plan"]')
+  await done.click()
+  // The release folded nothing.
+  await expect(beside.getByRole("button", { name: /^PR 41/ })).toBeVisible()
+
+  // All hidden, it says so, and how to have them back.
+  const hidden = [PLAN, GIT, PULLS].join(" ")
+  window.banda(
+    "act",
+    "agents.details.arrange",
+    "--args",
+    JSON.stringify({ hidden })
+  )
+  await expect(beside).toHaveText("Every section is hiddenEdit details")
+  await shoot("none")
+  await beside.getByRole("button", { name: "Edit details" }).click()
+  await expect.poll(order).toEqual([PULLS, GIT, PLAN])
+})
+
 const composerIn = (card: ReturnType<Window["page"]["locator"]>) =>
   card.getByRole("textbox", { name: "Message to Fake AI" })

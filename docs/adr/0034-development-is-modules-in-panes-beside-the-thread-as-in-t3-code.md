@@ -173,7 +173,9 @@ the rest are our defaults, as T3 Code does, and stay Roma's to change.
    (#2742, rows 45, 47 and 48): what a module gives is a section with a
    name, its main fact and a fold, the same for every Task; git's is
    Changes. The card looks as the composer does, with no shadow, and goes
-   down to its bottom line at most._
+   down to its bottom line at most. The Person puts the sections in order
+   and hides some, the same for every Task (row 50, #3835): `[details]` in
+   `agents.toml`, which is theirs on each of their devices._
    - **Branch:** the branch, with search over local and remote ones,
      "Create branch …" and "Copy branch name"; ahead and behind.
    - **The main button** follows the state, as T3 Code's eleven rules:

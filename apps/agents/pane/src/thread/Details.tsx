@@ -20,7 +20,8 @@
  * is, "2/5", in the attention's colour while a step waits for the Person.
  *
  * In the new window each section has a head that folds it
- * (`DetailsSection`; #2742, rows 45, 47 and 48), which `folds` keeps; the
+ * (`DetailsSection`; #2742, rows 45, 47 and 48), in the order the Person
+ * put them (`sections.tsx`); the
  * card beside the messages looks as the composer does and grows down to
  * its bottom line; and what the session read is not in it.
  */
@@ -45,24 +46,16 @@ import {
   DETAILS_GAP as GAP,
   DETAILS_BESIDE,
   type DetailsProps,
-  SectionFold,
 } from "@banda/ui/components/thread-details"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
-import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
+import { DetailsSections } from "./sections"
 import { TaskPlan } from "./TaskPlan"
 import { Told } from "./Told"
 import { progress } from "./plan"
-
-/** The sections the Person folded, by the id of what fills each, the same
- * for every Task on this device: one not here is open. */
-const folds = kept(
-  "banda.agents.details-folded",
-  (value): value is true => value === true
-)
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
@@ -177,43 +170,34 @@ export function ThreadDetails({
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
   const next = useHere((here) => here.next === true)
-  const folded = folds.use()
   if (!drawn) return null
   const far = progress(plan)
 
-  const sections = next
-    ? "flex flex-col gap-0.5 pb-1 empty:hidden last:pb-0"
-    : "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
-  const section = (id: string, label: string | undefined, holds: ReactNode) => (
-    <section key={id} aria-label={label} className={sections}>
-      <SectionFold
-        value={
-          next
-            ? {
-                open: !folded[id],
-                turn: (open) => (open ? folds.drop(id) : folds.put(id, true)),
-              }
-            : null
-        }
-      >
-        {holds}
-      </SectionFold>
+  const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
+  const section = (id: string, label: string, holds: ReactNode) => (
+    <section
+      key={id}
+      aria-label={label}
+      className="flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
+    >
+      {holds}
     </section>
   )
-  const card = (
+  const card = next ? (
+    <DetailsSections
+      sections={[
+        { id: "agents.plan", label: "Plan", holds: steps },
+        // Its own head names each.
+        ...details.map(({ id, Fill }) => ({ id, holds: <Fill {...props} /> })),
+      ]}
+      opening={props.opening}
+      run={run}
+    />
+  ) : (
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
-      {far &&
-        section(
-          "agents.plan",
-          "Plan",
-          <TaskPlan steps={plan} working={working} onGo={onGo} />
-        )}
-      {/* In the new window its own head names it. */}
-      {details.map(({ id, Fill }) =>
-        section(id, next ? undefined : id, <Fill {...props} />)
-      )}
+      {steps && section("agents.plan", "Plan", steps)}
+      {details.map(({ id, Fill }) => section(id, id, <Fill {...props} />))}
       {told &&
-        !next &&
         props.thread &&
         section(
           "agents.told",
@@ -282,7 +266,7 @@ export function ThreadDetails({
               // The dock's own room under the composer, `pb-4`.
               maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
             }}
-            className="absolute z-float hidden flex-col rounded-card border bg-block has-[section:not(:empty)]:flex"
+            className="absolute z-float flex flex-col rounded-card border bg-block not-has-[section:not(:empty),[data-none]]:hidden"
           >
             <ScrollArea
               stop={false}

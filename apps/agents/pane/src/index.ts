@@ -36,6 +36,7 @@ import { waitingThreads } from "./list/waiting"
 import { move } from "./list/marks-moved"
 import { answering, showTask, textOf } from "./list/answering"
 import { agentsSection } from "./settings/Section"
+import { arrangeDetails } from "./thread/arrange"
 import { inboundRows } from "./settings/Inbound"
 
 /**
@@ -192,6 +193,7 @@ export const agents = defineModule({
     // Its zoom sizes its words (ADR 0063, decision 5).
     ...zoomActions(THREAD, "agents.task", "the Task", "Task"),
     details,
+    arrangeDetails,
     thread("find", "Find in the Task", { code: "KeyF", primary: true }),
     thread("message-previous", "Go to your message before", {
       code: "ArrowUp",

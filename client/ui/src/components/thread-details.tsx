@@ -59,14 +59,23 @@ export const DETAILS_CHAT_LEFT = `max(0px, min((100% - ${MESSAGES}px) / 2, 100% 
 /** Whether the section of the card a module draws in is open, and the way
  * to open or fold it: the card's, which keeps it. None in the old window,
  * whose sections have no head. */
-export type SectionFold = { open: boolean; turn: (open: boolean) => void }
+export type SectionFold = {
+  open: boolean
+  turn: (open: boolean) => void
+  /** What the card puts in the head of the section of this `name`: its ⋯
+   * before the chevron, or, while `arranged`, what stands at its end. */
+  tools?: (name: string) => ReactNode
+  /** The Person puts the sections in order now: each is its head alone. */
+  arranged?: boolean
+}
 export const SectionFold = createContext<SectionFold | null>(null)
 
 /**
  * One section of the card, as a module fills it (#2742, rows 45 and 47):
  * a quiet head with its name, `sum`, its main fact, and a chevron, which
  * folds and opens what it holds; the chevron shows while it is folded, and
- * open only under the pointer or the focus, as the sidebar's. One that
+ * open only under the pointer or the focus, as the sidebar's. The card's
+ * own ⋯ (`SectionFold.tools`) stands before it. One that
  * holds nothing says all in its sum and has no chevron. `asked`, it is
  * open for now, as a key asks for a row of it. In the old window it is
  * what it holds alone.
@@ -84,40 +93,74 @@ export function DetailsSection({
 }) {
   const fold = useContext(SectionFold)
   if (!fold) return children
-  const open = fold.open || asked
-  const head = (
+  const { arranged = false } = fold
+  const open = !arranged && (fold.open || asked)
+  const folds = !!children && !arranged
+  const tools = fold.tools?.(name)
+  const words = (
     <>
       <span className="shrink-0">{name}</span>
       <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
         {sum}
       </span>
+      {/* The room ⋯ takes while it shows, so the sum moves aside for it. */}
+      {tools && !arranged && (
+        <span
+          aria-hidden
+          className={cn(
+            "-ml-1.5 w-0 shrink-0 transition-[width,margin] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+            "group-hover/head:ml-0 group-hover/head:w-5 group-has-focus-visible/head:ml-0 group-has-focus-visible/head:w-5 group-has-data-popup-open/head:ml-0 group-has-data-popup-open/head:w-5"
+          )}
+        />
+      )}
     </>
   )
   const look =
-    "flex h-7 w-full items-center gap-1.5 rounded-control px-2 text-left text-meta text-muted-foreground"
-  if (!children) return <div className={look}>{head}</div>
+    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-meta text-muted-foreground"
   return (
     <>
-      <button
-        type="button"
-        aria-expanded={open}
-        className={cn(
-          look,
-          "group/head outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-          ROW_HOVER
+      <div data-section-head="" className="group/head relative flex">
+        {folds ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            className={cn(
+              look,
+              "outline-none group-hover/head:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+              ROW_HOVER
+            )}
+            onClick={() => fold.turn(!open)}
+          >
+            {words}
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+                open &&
+                  "rotate-90 opacity-0 group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100"
+              )}
+            />
+          </button>
+        ) : (
+          <div className={look}>{words}</div>
         )}
-        onClick={() => fold.turn(!open)}
-      >
-        {head}
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-            open &&
-              "rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-visible/head:opacity-100"
-          )}
-        />
-      </button>
+        {tools && (
+          <span
+            data-section-tools=""
+            className={
+              arranged
+                ? "flex shrink-0 items-center pr-1"
+                : cn(
+                    "absolute inset-y-0 flex items-center opacity-0 transition-opacity duration-(--dur-fast) group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100 has-data-popup-open:opacity-100 motion-reduce:transition-none",
+                    // Before the chevron, where the head has one.
+                    folds ? "right-6.5" : "right-2"
+                  )
+            }
+          >
+            {tools}
+          </span>
+        )}
+      </div>
       {open && children}
     </>
   )
