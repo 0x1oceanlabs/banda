@@ -860,8 +860,12 @@ mod tests {
         let (first, _) = next_change(&known, &wanted, &[]).unwrap();
         assert_eq!(first, "model");
         // The big one has an Auto of its own.
-        known.options[0] = select("mode", "default", &["default", "acceptEdits", "plan", "auto"])
-            .category(Category::Mode);
+        known.options[0] = select(
+            "mode",
+            "default",
+            &["default", "acceptEdits", "plan", "auto"],
+        )
+        .category(Category::Mode);
         assert_eq!(
             next_change(&known, &wanted, &[first]),
             Some((
