@@ -12,10 +12,10 @@ pub struct Running {
     pub native: bool,
     /// The mode it runs in, when that is one of Banda's.
     pub mode: Option<Mode>,
-    /// Whether this native Harness offers neither `Auto` nor `FullAccess`
-    /// of its own (such as Antigravity, whose freest mode is
-    /// `accept-edits`) and currently runs in `AcceptEdits`, so Banda
-    /// fulfills `FullAccess` by answering its permission requests.
+    /// Whether this native Harness has no Auto and no Full access of its
+    /// own, as Antigravity, whose freest mode is `accept-edits`, and runs
+    /// in that mode of it ([`EDITS`]) now, so Banda fulfills `FullAccess`
+    /// by answering its permission requests.
     pub bridges_full_access: bool,
     /// It plans before it changes anything.
     pub plan: bool,
@@ -48,12 +48,8 @@ pub struct Commands {
 /// Each mode as the Harnesses with modes of their own name it: Claude
 /// Code's first, then Codex's, then Antigravity's; from the strictest to
 /// the freest.
-const MODES: [(Mode, [&str; 3]); 4] = [
+const MODES: [(Mode, [&str; 3]); 3] = [
     (Mode::Supervised, ["default", "read-only", "default"]),
-    (
-        Mode::AcceptEdits,
-        ["acceptEdits", "workspace-write", "accept-edits"],
-    ),
     (Mode::Auto, ["auto", "agent", "auto"]),
     (
         Mode::FullAccess,
@@ -64,6 +60,11 @@ const MODES: [(Mode, [&str; 3]); 4] = [
         ],
     ),
 ];
+/// The mode each Harness has between Supervised and its Auto: it edits on
+/// its own and asks before the rest. Banda calls it Auto too, and a Task
+/// in Auto runs in it only where the Harness, or its model, has no Auto
+/// of its own (ADR 0200).
+const EDITS: [&str; 3] = ["acceptEdits", "workspace-write", "accept-edits"];
 /// Planning: one of Claude Code's modes, and Codex's collaboration mode.
 const PLAN: &str = "plan";
 const WORKING: &str = "default";
@@ -276,11 +277,17 @@ fn is_collaboration(option: &acp::SessionConfigOption) -> bool {
     &*option.id.0 == COLLABORATION || category(option).as_deref() == Some(COLLABORATION)
 }
 
-fn mode_of(value: &str) -> Option<Mode> {
+/// The mode a Harness itself calls `value`.
+fn own_mode(value: &str) -> Option<Mode> {
     MODES
         .iter()
         .find(|(_, values)| values.contains(&value))
         .map(|(mode, _)| *mode)
+}
+
+/// The mode Banda calls a Harness's `value`.
+fn mode_of(value: &str) -> Option<Mode> {
+    own_mode(value).or_else(|| EDITS.contains(&value).then_some(Mode::Auto))
 }
 
 /// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
@@ -291,11 +298,8 @@ pub(super) fn native(options: &[acp::SessionConfigOption]) -> bool {
         return false;
     };
     let offers = values(modes);
-    (0..3).any(|harness| {
-        MODES[..2]
-            .iter()
-            .all(|(_, names)| offers.contains(&names[harness]))
-    })
+    let (_, strictest) = MODES[0];
+    (0..3).any(|harness| offers.contains(&strictest[harness]) && offers.contains(&EDITS[harness]))
 }
 
 /// What a session runs with, from its options.
@@ -326,12 +330,11 @@ pub(super) fn running(known: &Known) -> Running {
     offered.sort_by_key(rank);
     let mode = mode_now.as_deref().and_then(mode_of);
     let offers_auto_or_full = modes.is_some_and(|m| {
-        values(m)
-            .into_iter()
-            .filter_map(mode_of)
+        (values(m).into_iter().filter_map(own_mode))
             .any(|m| matches!(m, Mode::Auto | Mode::FullAccess))
     });
-    let bridges_full_access = native && !offers_auto_or_full && mode == Some(Mode::AcceptEdits);
+    let in_edits = mode_now.as_deref().is_some_and(|now| EDITS.contains(&now));
+    let bridges_full_access = native && !offers_auto_or_full && in_edits;
     Running {
         native,
         mode,
@@ -479,12 +482,14 @@ fn wanted_value(
         if wanted.plan && offers.contains(&PLAN) {
             return choice(PLAN);
         }
-        // The chosen mode, or else the freest one below it.
+        // The chosen mode, or else the freest one below it: Auto by the
+        // Harness's own name for it before the one that stands in.
         let at = MODES.iter().position(|(m, _)| *m == wanted.mode)?;
-        return MODES[..=at]
-            .iter()
-            .rev()
-            .flat_map(|(_, values)| values)
+        return (MODES[..=at].iter().rev())
+            .flat_map(|(mode, names)| {
+                let stands_in: &[&str] = if *mode == Mode::Auto { &EDITS } else { &[] };
+                names.iter().chain(stands_in)
+            })
             .find_map(|value| choice(value));
     }
     if native && is_collaboration(option) {
@@ -797,7 +802,7 @@ mod tests {
         ];
         assert_eq!(settle(claude.clone(), &Settings::default()), ["mode=auto"]);
         let planning = Settings {
-            mode: Mode::AcceptEdits,
+            mode: Mode::Auto,
             plan: true,
             ..Settings::default()
         };
@@ -807,6 +812,36 @@ mod tests {
             ..Settings::default()
         };
         assert!(settle(claude, &supervised).is_empty(), "it runs so already");
+    }
+
+    #[test]
+    fn auto_is_the_harnesss_own_where_it_has_one_else_the_mode_that_edits() {
+        let claude = |now: &str, offers: &[&str]| {
+            vec![select("mode", now, offers).category(acp::SessionConfigOptionCategory::Mode)]
+        };
+        let auto = Settings {
+            mode: Mode::Auto,
+            ..Settings::default()
+        };
+        // Left in `acceptEdits`, as by a plan that is done, its Task is in
+        // Auto, and its next turn runs in Claude Code's own.
+        let offers = ["default", "acceptEdits", "plan", "auto"];
+        let left = claude("acceptEdits", &offers);
+        assert_eq!(
+            running(&Known::new(left.clone())).mode,
+            Some(Mode::Auto),
+            "as Banda calls it"
+        );
+        assert_eq!(settle(left, &auto), ["mode=auto"]);
+        // A model with no Auto runs in the one that edits: Auto still.
+        let offers = ["default", "acceptEdits", "plan", "bypassPermissions"];
+        assert_eq!(
+            settle(claude("default", &offers), &auto),
+            ["mode=acceptEdits"]
+        );
+        let runs = running(&Known::new(claude("acceptEdits", &offers)));
+        assert_eq!(runs.mode, Some(Mode::Auto));
+        assert!(!runs.answers_by_mode(Mode::FullAccess), "it has its own");
     }
 
     #[test]

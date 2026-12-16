@@ -21,7 +21,6 @@ import {
   CircleAlertIcon,
   InfoIcon,
   ShieldAlertIcon,
-  ShieldCheckIcon,
   ShieldEllipsisIcon,
   ShieldIcon,
   type LucideIcon,
@@ -31,14 +30,12 @@ import { FOOTER_CONTROL } from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, reasonOf, warns } from "./fence"
 
-/** The modes in the order of how freely the Agent acts (ADR 0003,
- * decision 9); `short`, the word the composer's footer shows for a name
- * too long for it. What Full access means follows the fence
+/** The modes in the order of how freely the Agent acts, the same three for
+ * every Agent (ADR 0200). What Full access means follows the fence
  * (`fullAccessAbout`). */
 const MODES: (Choice & {
   id: Mode
   icon: LucideIcon
-  short?: string
   /** What it asks about, in a new Task's quiet line; none for the one
    * that never asks. */
   asks?: string
@@ -51,17 +48,9 @@ const MODES: (Choice & {
     icon: ShieldIcon,
   },
   {
-    id: "accept_edits",
-    name: "Auto-accept edits",
-    short: "Accept edits",
-    about: "Edits files without asking, and asks before anything else.",
-    asks: "asks before anything but edits",
-    icon: ShieldCheckIcon,
-  },
-  {
     id: "auto",
     name: "Auto",
-    about: "Decides itself what to ask about.",
+    about: "Edits on its own, asks only when it needs your yes.",
     asks: "asks when it needs your yes",
     icon: ShieldEllipsisIcon,
   },
@@ -109,10 +98,16 @@ function ChoiceItems({
   )
 }
 
+/** The word a mode had that went into Auto (ADR 0200): a Task's old events,
+ * a draft kept on this device and an older engine say it still. */
+const WAS_AUTO = "accept_edits"
+
 /** The mode `settings` name, as {@link MODES} words it; one this window
  * does not know reads as Supervised, the mode that asks. */
 function modeOf(settings: Settings) {
-  return MODES.find((m) => m.id === settings.mode) ?? MODES[0]
+  const named: string = settings.mode
+  const id = named === WAS_AUTO ? "auto" : named
+  return MODES.find((m) => m.id === id) ?? MODES[0]
 }
 
 /** What the mode of `settings` asks about, in the words of a new Task's
@@ -188,7 +183,7 @@ export function ModeMenu({
       >
         <mode.icon />
         <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
-          {mode.short ?? mode.name}
+          {mode.name}
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
@@ -388,7 +383,7 @@ function ModeItems({
       <DropdownMenuGroup>
         <DropdownMenuLabel>How freely it acts</DropdownMenuLabel>
         <ChoiceItems
-          value={settings.mode}
+          value={modeOf(settings).id}
           choices={choices}
           onChange={(mode) => onChange({ ...settings, mode: mode as Mode })}
         />

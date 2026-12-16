@@ -36,7 +36,8 @@ where the fence does not hold, and ADR 0115, decision 3.
   or by anything else, goes as written: only Full access is kept as the
   Person chose it (ADR 0083, F0-3).
 - A model of Claude Code's that has no Auto runs in Auto-accept edits,
-  and its Thread says so.
+  and its Thread says so. _Changed by ADR 0200: that is Auto there, and
+  nothing is said._
 
 **Consequences.**
 

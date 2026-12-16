@@ -1111,7 +1111,7 @@ test("a Person chooses the model and the mode under the message box", async () =
   await composer.fill("plan done")
   await composer.press("Enter")
   await expect(thread.getByText("The plan is ready.")).toBeVisible()
-  await expect(mode("Auto-accept edits")).toBeVisible()
+  await expect(mode("Auto")).toBeVisible()
   await expect(planMode).toBeHidden()
   await page.mouse.move(0, 0)
   await page.screenshot({ path: "test-results/7-after-the-plan.png" })

@@ -685,7 +685,8 @@ PR.
   `pulls`, whose facts others read, and come back with each news of it
   until its watch ends.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
-  modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
+  modes are Supervised, Auto and Full access, the same for every Harness
+  (ADR 0200). Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
   acts decides what it asks. Each message keeps the settings its Thread
   had when it was sent, and its turn sets them on the session when it

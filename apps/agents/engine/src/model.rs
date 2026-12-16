@@ -92,9 +92,10 @@ pub struct WrittenFrom {
 pub enum Mode {
     /// It asks before it changes anything.
     Supervised,
-    /// It edits files without asking, and asks before anything else.
-    AcceptEdits,
-    /// It decides itself what to ask about.
+    /// It edits on its own, and asks when it needs its Person's yes.
+    /// Until ADR 0200 a fourth mode, "accept_edits", stood below it: a log
+    /// or a file that has that word means Auto.
+    #[serde(alias = "accept_edits")]
     Auto,
     /// It never asks.
     #[default]
@@ -106,7 +107,6 @@ impl Mode {
     pub fn name(self) -> &'static str {
         match self {
             Mode::Supervised => "Supervised",
-            Mode::AcceptEdits => "Auto-accept edits",
             Mode::Auto => "Auto",
             Mode::FullAccess => "Full access",
         }
@@ -2574,5 +2574,14 @@ mod tests {
         let grew = r#"{"kind":"reply.grew","payload":{"item":"0195f0a8-0000-7000-8000-000000000000","turn":"0195f0a8-0000-7000-8000-000000000001","text":"Hi"}}"#;
         let fact: Fact = serde_json::from_str(grew).unwrap();
         assert_eq!(serde_json::to_string(&fact).unwrap(), grew);
+    }
+
+    #[test]
+    fn a_log_from_when_there_were_four_modes_reads_as_three() {
+        let was: Settings =
+            serde_json::from_str(r#"{"mode":"accept_edits","plan":true,"options":{}}"#).unwrap();
+        assert_eq!((was.mode, was.plan), (Mode::Auto, true));
+        let now = serde_json::to_value(was.mode).unwrap();
+        assert_eq!(now, "auto", "and is written so");
     }
 }

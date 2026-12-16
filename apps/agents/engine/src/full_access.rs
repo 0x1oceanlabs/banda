@@ -161,7 +161,7 @@ mod tests {
         for fence in [partly(), docker(), missing()] {
             assert_eq!(chosen(Mode::FullAccess, &fence), Some(Chosen::Unfenced));
         }
-        for mode in [Mode::Supervised, Mode::AcceptEdits, Mode::Auto] {
+        for mode in [Mode::Supervised, Mode::Auto] {
             assert_eq!(chosen(mode, &holds()), None);
             assert_eq!(chosen(mode, &missing()), None);
         }

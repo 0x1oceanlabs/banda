@@ -151,10 +151,8 @@ pub fn ask(
 /// Whether the Thread's mode allows the tool without asking.
 fn allowed(mode: Mode, tool: ToolKind) -> bool {
     let reads = matches!(tool, ToolKind::Read | ToolKind::Search | ToolKind::Think);
-    let edits = matches!(tool, ToolKind::Edit | ToolKind::Delete | ToolKind::Move);
     match mode {
         Mode::Supervised => reads,
-        Mode::AcceptEdits => reads || edits,
         Mode::Auto | Mode::FullAccess => true,
     }
 }
@@ -585,7 +583,6 @@ mod tests {
     fn without_modes_of_its_own_a_harness_is_answered_by_the_mode() {
         for (mode, read, run, edit) in [
             (Mode::Supervised, true, false, false),
-            (Mode::AcceptEdits, true, false, true),
             (Mode::Auto, true, true, true),
             (Mode::FullAccess, true, true, true),
         ] {

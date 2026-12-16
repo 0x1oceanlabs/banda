@@ -92,7 +92,8 @@ Access, the fence, and how parts talk.
 | [0145](0145-a-task-works-in-its-projects-folder-or-in-a-copy-of-its-own.md) | A Task works in its Project's folder, or in a Copy of its own | **standing** | carries out 0026 decision 8 and 0034 decision 11 for git; steps 1 to 4 built, but for `AGENTS.md`'s worktree rule, which waits for a real Harness tried in a Copy, and the Panes of #2097: a Copy is kept by its name, which is its ID (decision 7), and git's adapter is the git App's, given to the kernel by the engine, not a part of the platform's (decision 8); plain folders and undo are ADRs to come; decision 9 amended by 0150 |
 | [0153](0153-edit-from-here-puts-a-copy-s-files-back.md) | Edit from here puts a Copy's files back | **standing** | amends 0027 decision 1 for a Task in a Copy; not built yet |
 | [0115](0115-the-fence-is-off-until-it-is-designed-whole.md) | The fence is off until it is designed whole | **standing** | suspends 0083 decision 1 until a new ADR turns the fence on; decision 3 changed by 0144 |
-| [0144](0144-a-new-task-starts-in-auto-where-the-fence-does-not-hold.md) | A new Task starts in Auto where the fence does not hold | **standing** | changes 0083 decision 1 (a new Thread's mode) and 0115 decision 3; Supervised stays on a Harness with no modes of its own |
+| [0144](0144-a-new-task-starts-in-auto-where-the-fence-does-not-hold.md) | A new Task starts in Auto where the fence does not hold | **standing** | changes 0083 decision 1 (a new Thread's mode) and 0115 decision 3; Supervised stays on a Harness with no modes of its own; a limit changed by 0200 |
+| [0200](0200-a-task-runs-in-one-of-three-modes-the-same-for-every-agent.md) | A Task runs in one of three modes, the same for every Agent | **standing** | changes 0003 (9) and a limit of 0144: Auto-accept edits is in Auto |
 | [0123](0123-the-door-comes-with-the-session-that-follows-the-person-and-isolating-agents-waits.md) | The door comes with the session that follows the Person, and isolating Agents waits | **standing** | decisions 2, 4 amended by 0124 |
 
 ### Machines
@@ -144,7 +145,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
-| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11), 0170 (8) |
+| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11), 0170 (8), 0200 (9) |
 | [0004](0004-signing-in-to-a-harness-in-the-ways-it-offers.md) | Signing in to a Harness in the ways it offers | **standing** | decision 5 changed by 0043; key accounts added by 0078; decision 2 was temporary |
 | [0006](0006-a-thread-is-a-session-with-no-agent-to-manage.md) | A Thread is a session, with no Agent to manage | **standing** | decision 1 replaced by 0078; changed by 0102 (2), 0083 (3) |
 | [0012](0012-the-banda-skill-is-a-module-that-grows-by-topics.md) | The Banda skill is a module that grows by topics | **standing** | MCP hand-over of the core changed by 0037 decision 7 |

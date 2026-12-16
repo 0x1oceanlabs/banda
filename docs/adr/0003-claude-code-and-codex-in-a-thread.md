@@ -119,6 +119,8 @@ ADR 0002, decision 9, as decision 9 below says.
      with Plan on its own. Full access is the default, and an Agent's file
      can change it.
      _Changed by ADR 0006, decision 3: the Harness entry holds the default._
+     _Changed by ADR 0200: the modes are three, and Auto-accept edits is in
+     Auto._
    - For Claude Code and Codex, each mode becomes the Harness's own mode,
      and the Harness enforces it.
    - For any other ACP agent, the engine answers the agent's Questions by

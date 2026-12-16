@@ -252,7 +252,7 @@ impl OneFile for AgentsSettings {
 /// what it leaves out, the Harness chooses.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Start {
-    /// How freely its Agent acts: "supervised", "accept_edits", "auto" or
+    /// How freely its Agent acts: "supervised", "auto" or
     /// "full_access".
     pub mode: Option<Mode>,
     /// The Agent makes a plan before it changes anything.
@@ -523,6 +523,16 @@ mod tests {
             !start(&file, "claude").options.is_empty(),
             "a wrong key elsewhere leaves the rest"
         );
+    }
+
+    #[test]
+    fn a_file_that_names_the_mode_auto_took_in_starts_in_auto() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("agents.toml");
+        let text = "[start.claude]\nmode = \"accept_edits\"\n";
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(start(&file, "claude").mode, Some(Mode::Auto));
+        assert!(resolved(Some(text)).2.is_empty(), "no Problem of it");
     }
 
     #[test]

@@ -3682,8 +3682,14 @@ async fn a_threads_settings_become_its_harnesss_options() {
     assert_eq!(last_reply(&view), "message: The plan is ready.");
     assert_eq!(
         (view.settings.mode, view.settings.plan),
-        (Mode::AcceptEdits, false),
+        (Mode::Auto, false),
         "the Task follows the Harness out of its plan"
+    );
+    // The session is left in `acceptEdits`, and goes to the Auto it has.
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    assert_eq!(
+        last_reply(&view),
+        "message: Mode auto, model smart, brief true"
     );
 }
 
