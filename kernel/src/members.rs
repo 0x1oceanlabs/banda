@@ -29,7 +29,9 @@ crate::methods! {
         /// decision 21).
         command role(SetRole) -> Member, Administer;
         /// Takes a member out of this machine: their devices are let in no
-        /// more. The Person who set the machine up stays.
+        /// more, and what they have open here ends at once, with the moves
+        /// they have coming from other machines. The Person who set the
+        /// machine up stays.
         command remove(RemoveMember) -> (), Administer;
         /// Names the caller here, as the others see them (ADR 0179,
         /// decision 23), again too: the window asks the owner once, in
