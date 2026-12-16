@@ -275,6 +275,27 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
   expect(lines(stillOf(drawn("p:t1"), drawn("p:t2")))).toEqual(
     lines(drawn("p:t2"))
   )
+  // A Pane that comes meanwhile waits, as it would move the cards below,
+  // and one that leaves the Group for the section "Panes" keeps its place.
+  const row = (id: string) => (item: Item) =>
+    item.kind === "piece" && item.piece.kind === "pane"
+      ? item.piece.pane.id === id
+      : false
+  const whole = drawn("p:t1")
+  const less = whole.filter((item) => !row("shell")(item))
+  expect(stillOf(less, whole).some(row("shell"))).toBe(false)
+  const loose = whole.map((item): Item =>
+    row("shell")(item) && item.kind === "piece" && item.piece.kind === "pane"
+      ? {
+          ...item,
+          region: "region:section:Panes",
+          piece: { kind: "pane", key: item.piece.key, pane: item.piece.pane },
+        }
+      : item
+  )
+  expect(stillOf(whole, loose).findIndex(row("shell"))).toBe(
+    whole.findIndex(row("shell"))
+  )
   // So it is as its Task goes to another section, and its card waits.
   const ended = drawn("p:t1").map((item) =>
     inBlock(item) ? { ...item, region: "elsewhere" } : item
