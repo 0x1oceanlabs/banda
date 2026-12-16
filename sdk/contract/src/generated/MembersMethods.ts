@@ -23,7 +23,9 @@ list: CallMethod<Nothing, Array<Member>>,
 role: CommandMethod<SetRole, Member>, 
 /**
  * Takes a member out of this machine: their devices are let in no
- * more. The Person who set the machine up stays.
+ * more, and what they have open here ends at once, with the moves
+ * they have coming from other machines. The Person who set the
+ * machine up stays.
  */
 remove: CommandMethod<RemoveMember, null>, 
 /**
