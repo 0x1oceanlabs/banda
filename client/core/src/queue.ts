@@ -23,6 +23,7 @@ import {
   type CommandOptions,
   type Engine,
   Lost,
+  mayHaveRun,
   newId,
   type ProjectId,
   type ProjectSummary,
@@ -872,11 +873,12 @@ export class Waiting implements Readable<readonly Wait[]> {
 
 /** Why its host refused a message: past its time by its host's clock;
  * cut short there, so it may have gone through, as its host keeps for
- * good; or in its host's words. */
-function whyOf({ refusal: { code, message } }: Refused): Why {
-  if (code === "expired") return { kind: "expired" }
-  if (code === "may_have_run") return { kind: "went" }
-  return { kind: "refused", message }
+ * good, or for a reason this window does not know (`mayHaveRun`); or in its
+ * host's words. */
+function whyOf({ refusal }: Refused): Why {
+  if (refusal.code === "expired") return { kind: "expired" }
+  if (mayHaveRun(refusal)) return { kind: "went" }
+  return { kind: "refused", message: refusal.message }
 }
 
 /** The longest a message waits: as long as "Keep for" offers. */

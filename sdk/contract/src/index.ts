@@ -53,6 +53,7 @@ export {
   PROTOCOL,
   Refused,
   Unreachable,
+  mayHaveRun,
   notDone,
   outcome,
   type Address,

@@ -3,7 +3,15 @@
  * so a test can break the connection exactly where it wants to.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { Engine, Lost, outcome, PROTOCOL, Refused } from "../src/index"
+import {
+  type Code,
+  Engine,
+  Lost,
+  notDone,
+  outcome,
+  PROTOCOL,
+  Refused,
+} from "../src/index"
 import { PROTOCOL_RANGE } from "../src/generated/PROTOCOL_RANGE"
 
 type Frame = { [key: string]: unknown }
@@ -538,4 +546,15 @@ test("an engine that refuses the secret it welcomed started again: the client as
   door.say({ type: "goodbye", reason: no })
   expect(stranger.status.state).toBe("refused")
   stranger.close()
+})
+
+test("a refusal by a code this build does not know may have run, and one it knows says itself", () => {
+  const came = (code: string) =>
+    notDone(new Refused({ code: code as Code, message: "" }))?.outcome
+  // A newer Banda's, as of something half done (#3807); and a word every
+  // object has.
+  expect(came("half_done")).toBe("may_have_run")
+  expect(came("constructor")).toBe("may_have_run")
+  expect(came("may_have_run")).toBe("may_have_run")
+  expect(came("busy")).toBe("refused")
 })
