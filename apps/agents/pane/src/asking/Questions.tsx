@@ -9,7 +9,6 @@ import {
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Choice, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
-import { Satellite } from "@banda/ui/components/satellite"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { FIELDS } from "@banda/ui/lib/keys"
@@ -42,6 +41,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
+import { AskMark } from "./AskMark"
 import { CrewStartBody } from "./CrewStart"
 import { SwitchAskBody } from "./SwitchAsk"
 import { startHead } from "../thread/crew"
@@ -70,7 +70,7 @@ import {
   Words,
 } from "./QuestionForm"
 import { kept } from "../thread/kept"
-import { type Asked, byHarness, type QuestionBody } from "../thread/state"
+import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
 /** How a Question is answered: with one of its choices, and what its form
  * holds. */
@@ -300,18 +300,12 @@ export function QuestionCard({
           </span>
         ) : who ? (
           <span className="flex min-w-0 items-center gap-1.5 text-meta font-semibold text-attention">
-            <span aria-hidden className="flex shrink-0">
-              {asker ? (
-                <Satellite state="asks" size={10} />
-              ) : (
-                <span className="size-1.5 rounded-full bg-attention" />
-              )}
-            </span>
+            <AskMark other={asker !== undefined} />
             <span className="truncate">{`${who} asks · ${short(item.at, inChat ? now : undefined)}`}</span>
           </span>
         ) : (
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-attention">
-            <span aria-hidden className="size-1.5 rounded-full bg-attention" />
+            <AskMark />
             Needs you
           </span>
         )}

@@ -8,13 +8,11 @@ import type {
 } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { agent, event, person, subagent as lane } from "../testing"
+import { asked as askedOf, declined, declineOnce, openAsks } from "./asks"
 import {
   EMPTY,
   apply,
-  asked as askedOf,
   atWork,
-  declined,
-  declineOnce,
   fromView,
   withPage,
   withWhole,
@@ -30,7 +28,6 @@ import {
   threadOf,
   writerOf,
   writing,
-  openAsks,
 } from "./state"
 import { steerable, waiting, whyWaits } from "./queued"
 import { timeline } from "./timeline"

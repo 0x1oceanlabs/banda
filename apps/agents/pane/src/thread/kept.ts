@@ -3,7 +3,7 @@
  * it past its turn, so it holds none, and waits beside the turns that
  * come after.
  */
-import type { QuestionBody } from "./state"
+import type { QuestionBody } from "./asks"
 
 /** Who asks one: the engine's `own_asks::APP`. */
 const OWN_ASK = "agents.asks"

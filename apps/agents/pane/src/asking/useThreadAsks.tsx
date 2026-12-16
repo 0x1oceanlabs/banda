@@ -1,0 +1,136 @@
+/**
+ * The Questions of a Thread, as its Pane draws and answers them: in the
+ * new window each in the chat, with the line that counts them over the
+ * composer (ADR 0199); in the old one the first, docked there (ADR 0058,
+ * decision 6). The Pane puts them in their places and hands on its keys.
+ */
+import { useRef } from "react"
+import { useHere } from "@banda/core/react"
+import type { Engine, ProjectId } from "@banda/contract"
+import type { Asking, Item } from "@banda/contract/agents"
+import { type Asked, asked, byHarness, byOther } from "../thread/asks"
+import { drawerOf } from "../thread/claims"
+import { crewAsker } from "../thread/crew"
+import { kept } from "../thread/kept"
+import type { Followed } from "../thread/live-thread"
+import { askerOf } from "../thread/subagents"
+import { AskBar } from "./AskBar"
+import { aboutOf, keyAnswer, type Press, waitsFor } from "./asking"
+import type { Values } from "./form"
+import { StandsInChat, useAsksInChat } from "./InChat"
+import { type AnswerKeys, QuestionCard } from "./Questions"
+
+export function useThreadAsks({
+  engine,
+  project,
+  state,
+  claimed,
+  listed,
+  readEarlier,
+  name,
+  short,
+  running,
+  answering,
+  onAnswer,
+  onGo,
+}: {
+  engine: Engine
+  project: ProjectId
+  state: Followed | undefined
+  /** Those an App draws itself, docked in the Slot: they have no card
+   * here, and so no keys of one (ADR 0132, #2030). */
+  claimed: readonly string[]
+  /** All that wait, as the Task's list names them. */
+  listed: readonly Asking[] | undefined
+  readEarlier: () => Promise<boolean>
+  /** The Agent's Harness, and its short name. */
+  name: string
+  short: string
+  /** A turn of the Thread's runs. */
+  running: boolean
+  answering: boolean
+  onAnswer: (ask: Item["id"], choice: string, values?: Values) => void
+  /** Scrolls the chat to a Question. */
+  onGo: (ask: string) => void
+}) {
+  const inChat = useHere((here) => here.next === true)
+  const { open, keyed, stands } = useAsksInChat(
+    inChat,
+    state,
+    claimed,
+    listed,
+    readEarlier
+  )
+  const docked = inChat ? undefined : drawerOf(state && asked(state), claimed)
+  // The one the keys answer.
+  const its = inChat ? keyed : docked
+  // One the Agent asked with `ask` holds no turn (ADR 0191): while a turn
+  // runs beside it, Esc is that turn's Stop, and not the Question's no.
+  const stops = its !== undefined && kept(its.body) && running
+  const keys = useRef<AnswerKeys>(null)
+
+  // What names the sub-agent or the Crew's agent that asks.
+  const askerIn = ({ body }: Asked) =>
+    state &&
+    (askerOf(body.sub, state.subagents) ?? crewAsker(body.crew, state.crews))
+  const cardOf = (ask: Asked) => (
+    <QuestionCard
+      // A new Question opens afresh.
+      key={ask.id}
+      engine={engine}
+      project={project}
+      item={ask}
+      about={state && aboutOf(state.items, ask)}
+      asker={askerIn(ask)}
+      name={name}
+      short={short}
+      answering={answering}
+      onAnswer={(choice, values) => onAnswer(ask.id, choice, values)}
+      keys={ask.id === its?.id ? keys : undefined}
+      keyed={ask.id === its?.id}
+      inChat={inChat}
+    />
+  )
+  return {
+    /** The card docked on the composer, in the old window. */
+    docked: docked && cardOf(docked),
+    /** The card of Question `id`, for its entry in the chat. */
+    inChat: (id: string) => {
+      const ask = open.find((one) => one.id === id)
+      return (
+        ask && (
+          <StandsInChat id={id} stands={stands}>
+            {cardOf(ask)}
+          </StandsInChat>
+        )
+      )
+    },
+    /** The line over the composer that counts those in the chat. */
+    line: open.length > 0 && (
+      <AskBar
+        waits={open.map((ask) => ({
+          id: ask.id,
+          who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+          other: byOther(ask.body),
+          words: waitsFor(ask.body),
+          at: ask.at,
+        }))}
+        onGo={onGo}
+      />
+    ),
+    /** Whether Esc says no to one, and so stops no turn. */
+    takesEsc: its !== undefined && !stops,
+    /** What `press` in the Pane does to them, if anything; whether it
+     * did. */
+    press: (press: Press | undefined): boolean => {
+      const answer = press && keyAnswer(press)
+      if (!answer || (answer === "decline" && stops)) return false
+      // With none in sight, Enter shows the first, and answers nothing.
+      if (answer === "main" && !its && open.length > 0) {
+        onGo(open[0].id)
+        return true
+      }
+      return keys.current?.(answer) ?? false
+    },
+  }
+}

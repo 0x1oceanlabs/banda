@@ -53,9 +53,8 @@ import { type WhenPresent, whenPresent } from "./presence"
 import { useLooking } from "./looking"
 import { imagesOf, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, useDraftKey } from "../composer/drafts"
+import { asked, declined } from "./asks"
 import {
-  asked,
-  declined,
   endedTurn,
   NO_OFFER,
   DEFAULT_SETTINGS,

@@ -18,7 +18,7 @@ import {
 } from "./asking"
 import { agent, subagent } from "../testing"
 import { askerOf } from "../thread/subagents"
-import type { Asked, QuestionBody } from "../thread/state"
+import type { Asked, QuestionBody } from "../thread/asks"
 
 const choice = (id: string, allows: boolean, always = false): Choice => ({
   id,
