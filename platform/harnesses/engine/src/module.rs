@@ -295,6 +295,10 @@ impl Module for HarnessesModule {
         "harnesses"
     }
 
+    fn manifest(&self) -> &'static str {
+        include_str!("../../app.toml")
+    }
+
     fn scope(&self) -> Scope {
         Scope::Machine
     }

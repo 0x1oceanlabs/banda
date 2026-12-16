@@ -183,7 +183,10 @@ The kernel holds only what every module needs, and it names no module.
   (`[needs.listens.<name>]`, `ModuleProject::hears`), and the kernel
   refuses one it does not declare, so who hears whom is read in the
   manifests (ADR 0082, decisions 2 and 5). Reading the log is not held so
-  yet (#1928). A listener new to a log starts at its head. In one scope a
+  yet (#1928). Of the machine's log, one who only reads is told what its
+  `app.toml` gives readers: facts by their kinds, or by the field that
+  names the reader's device (`[readers]`), and with no such table none.
+  A listener new to a log starts at its head. In one scope a
   reaction acks its fact in the transaction it writes in (`Tx::ack`), so
   it runs once, and a second ack is refused. One that cannot, its work
   outside the store (git's checkpoints) or what it follows spanning
@@ -813,7 +816,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `held.rs` | What waits for an older machine, held until it is newer (ADR 0183, decision 5) |
 | `ids.rs` | Who acts: the IDs every part says, from `banda-base` |
 | `kernel.rs` | The kernel: this machine's Projects and the modules that serve them |
-| `listens.rs` | What a module hears of another, as its manifest declares (ADR 0082, decision 2) |
+| `listens.rs` | What a module hears of another, and one who only reads of the machine's log, as the manifests declare (ADR 0082, decision 2) |
 | `members.rs` | The kernel's `members.*`: who is a member of this machine and as what (ADR 0179) |
 | `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014) |
 | `module.rs` | The `Module` trait, through which alone the kernel knows a module; its scope and streams |
@@ -828,7 +831,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |
-| `router.rs` | The router: a call, command, stream or follow to its module, past the wall and the access decision |
+| `router.rs` | The router: a call, command, stream or follow to its module, past the wall and the access decision; `router/follows.rs`, who follows a log and which of its events they are told |
 | `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
 | `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
 | `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |

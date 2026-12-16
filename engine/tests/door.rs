@@ -1997,6 +1997,66 @@ async fn a_viewer_is_answered_of_this_machine_alone() {
     assert!(said.contains(arc.host_key()), "{said}");
 }
 
+/// The machine's log is every Person's: one who only reads is told of it
+/// what their window shows, and the facts of their own device (#3418).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_is_told_of_the_machines_log_what_their_own_window_shows() {
+    let engine = start_with_an_agent();
+    let (work, _, as_agent) = a_task(&engine);
+    let call = |method: &str, params: Value| {
+        let said = engine.banda(&["call", method, "--params", &params.to_string()]);
+        assert!(said.get("ok").is_some(), "{method}: {said}");
+        said["ok"].clone()
+    };
+    let phone = key();
+    let (ann, device, mut hers) = a_member_comes_in(&engine, &phone).await;
+
+    // The owner, Ann and the Agent each open a Pane; a setting changes,
+    // and a Problem is kept.
+    let pane = json!({ "project": work, "kind": "files.tree", "args": {} });
+    call("workspaces.open", pane.clone());
+    let opened = commanded(&mut hers, "workspaces.open", None, pane).await;
+    assert!(opened["ok"]["pane"].is_string(), "{opened}");
+    let asked = r#"{"kind":"files.tree","args":{"dir":"."}}"#;
+    as_agent(&["call", "workspaces.open_pane", "--params", asked]);
+    let set = json!({ "file": "machine.toml", "key": "name", "value": "\"desk\"" });
+    call("settings.set", set);
+    let broke = json!({ "source": "engine", "kind": "panic", "message": "it broke" });
+    call("problems.record", broke);
+    call("members.role", json!({ "person": ann, "role": "viewer" }));
+
+    let (mut session, welcome) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
+    let follow = json!({ "type": "subscribe", "id": 1, "project": welcome["machine"], "after": 0 });
+    let followed = called(&mut session, follow).await;
+    assert_eq!(followed["ok"]["subscription"], 1, "{followed}");
+    // The last fact a viewer is told ends the reading.
+    let last = call("projects.create", json!({ "name": "Last" }))["id"].clone();
+    let mut heard = Vec::new();
+    while heard
+        .last()
+        .is_none_or(|event: &Value| event["payload"]["project"] != last)
+    {
+        heard.push(next(&mut session).await["event"].clone());
+    }
+    let told = |module: &str, kind: &str| {
+        let of = |event: &Value| event["module"] == module && event["kind"] == kind;
+        heard.iter().any(of)
+    };
+    assert!(told("problems", "recorded"), "{heard:?}");
+    assert!(told("workspaces", "pane.asked"), "{heard:?}");
+    // Of the arrangements, her own device's alone.
+    let panes = |event: &&Value| event["module"] == "workspaces" && event["kind"] != "pane.asked";
+    let arranged: Vec<_> = heard.iter().filter(panes).collect();
+    let by_hers = |event: &&Value| event["payload"]["device"] == device;
+    assert!(!arranged.is_empty(), "{heard:?}");
+    assert!(arranged.iter().all(by_hers), "{arranged:?}");
+    for module in ["settings", "members", "network"] {
+        let of = |event: &Value| event["module"] == module;
+        assert!(!heard.iter().any(of), "{module}: {heard:?}");
+    }
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]
@@ -2297,11 +2357,19 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     assert_eq!(members.as_array().unwrap().len(), 3, "{members}");
 }
 
-/// A Task of the owner's in a Project of theirs, its first turn done, and
-/// Ann come in as a member: the Project, the Task, her session, and the
-/// Task's Agent's `banda` under its pass, which does what it is asked.
+/// [`a_task`], and Ann come in as a member, with her session.
 #[cfg(unix)]
 async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&str]) -> Value) {
+    let (work, task, as_agent) = a_task(engine);
+    let (_, _, session) = a_member_comes_in(engine, &key()).await;
+    (work, task, session, as_agent)
+}
+
+/// A Task of the owner's in a Project of theirs, its first turn done: the
+/// Project, the Task, and its Agent's `banda` under its pass, which does
+/// what it is asked.
+#[cfg(unix)]
+fn a_task(engine: &Engine) -> (String, Value, impl Fn(&[&str]) -> Value) {
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
@@ -2333,8 +2401,7 @@ async fn a_task_and_ann(engine: &Engine) -> (String, Value, Socket, impl Fn(&[&s
         assert!(said.status.success(), "{args:?}: {said:?}");
         serde_json::from_slice::<Value>(&said.stdout).unwrap()
     };
-    let (_, _, session) = a_member_comes_in(engine, &key()).await;
-    (work, task, session, as_agent)
+    (work, task, as_agent)
 }
 
 /// `task` in `list`, as `agents.tasks` answered it.

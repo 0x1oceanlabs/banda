@@ -12,7 +12,8 @@ of a search.
   says what it does and why, and its `methods!` table there is its contract.
 - **`skill/`**, its topics of the Banda skill.
 - **`app.toml`**, what no code says ([how a module declares
-  itself](../../apps/README.md)).
+  itself](../../apps/README.md)): also which of its facts one who only
+  reads the machine is told.
 
 ## Its decisions
 

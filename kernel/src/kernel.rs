@@ -5,6 +5,7 @@
 use crate::access::{Caller, Members};
 use crate::apps::App;
 use crate::environment::Environment;
+use crate::listens::Readers;
 use crate::methods::Tool;
 use crate::module::{Module, Scope, Stream};
 use crate::outbox::Boot;
@@ -14,7 +15,7 @@ use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
 use crate::{Code, Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{RwLock, watch};
@@ -53,6 +54,9 @@ pub struct Kernel {
     /// This machine's scope (ADR 0025, decision 1): a store and a log like
     /// a Project's, for the modules of the machine. None while no module is.
     pub(crate) machine: Option<Arc<Project>>,
+    /// What one who only reads hears of the machine's log, by the part that
+    /// wrote it: its modules stay as they opened.
+    pub(crate) readers: Arc<HashMap<&'static str, Readers>>,
     pub(crate) passes: Arc<Passes>,
     /// The road from a module to the window (ADR 0029).
     pub(crate) window: Arc<Window>,

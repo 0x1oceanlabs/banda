@@ -24,3 +24,10 @@ settings = ["tiling.toml"]
 [needs.listens.removed-devices]
 from = "network"
 kinds = ["removed"]
+
+# What one who only reads this machine hears of its facts (#3418): those of
+# their own device's arrangement, which each names, and the Panes an Agent
+# asked for, which a window that shows its Task places (ADR 0120).
+[readers]
+kinds = ["pane.asked"]
+whose = "device"

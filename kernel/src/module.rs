@@ -127,7 +127,8 @@ pub trait Module: Send + Sync + 'static {
     /// (`[needs.listens]`, ADR 0082, decision 2), and refuses it a
     /// listener of another's facts it does not declare
     /// ([`ModuleProject::hears`](crate::ModuleProject::hears)). One that
-    /// hears only its own says nothing.
+    /// hears only its own says nothing. And it reads in it what one who
+    /// only reads hears of a module of the machine (`[readers]`).
     fn manifest(&self) -> &'static str {
         ""
     }

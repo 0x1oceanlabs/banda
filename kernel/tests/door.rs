@@ -165,7 +165,8 @@ impl Devices for Paired {
 /// later. Its streams say a piece again and again while they are heard:
 /// `seen.looks` needs `Read`, and `seen.runs` needs `Run`. One asked with
 /// `gone` is refused as not there, and one with a `mark` is told in
-/// [`MARKED`].
+/// [`MARKED`]. `seen.say` writes the fact `kind` with its params; its
+/// manifest gives readers those of the kind `open`, and their device's.
 struct Seen;
 
 /// The `mark` of each stream of [`Seen`] asked with one, as it opened.
@@ -183,6 +184,10 @@ impl Module for Seen {
         "seen"
     }
 
+    fn manifest(&self) -> &'static str {
+        "[readers]\nkinds = [\"open\"]\nwhose = \"device\"\n"
+    }
+
     fn scope(&self) -> Scope {
         Scope::Machine
     }
@@ -195,6 +200,7 @@ impl Module for Seen {
         match method {
             "device" | "leave" | "raise" | "late" | "looks" => Some(Right::Read),
             "runs" => Some(Right::Run),
+            "say" => Some(Right::Write),
             "govern" => Some(Right::Administer),
             _ => None,
         }
@@ -204,6 +210,7 @@ impl Module for Seen {
         match method {
             "device" | "leave" | "govern" | "raise" | "late" => Some(Kind::Call),
             "looks" | "runs" => Some(Kind::Stream),
+            "say" => Some(Kind::Command),
             _ => None,
         }
     }
@@ -212,7 +219,16 @@ impl Module for Seen {
         matches!(method, "leave" | "govern" | "raise")
     }
 
-    async fn call(&self, call: Call, method: &str, _params: Value) -> Result<Value, Refusal> {
+    async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        if method == "say" {
+            let by = call.participant();
+            let says = call.command(move |tx| {
+                tx.emit(params["kind"].as_str().unwrap(), 1, None, by, &params)?;
+                Ok(())
+            });
+            says.await?;
+            return Ok(Value::Null);
+        }
         if method == "raise" {
             call.allowed(Right::Administer).await?;
         }
@@ -1488,6 +1504,88 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     say(&mut socket, runs(2, false, json!({}))).await;
     let again = answered(&mut socket, 2).await;
     assert_eq!(again["ok"]["stream"], 2, "{again}");
+}
+
+/// The machine's log is every Person's and every Project's: one who only
+/// reads is told of it what the module of each fact gives readers.
+#[tokio::test]
+async fn one_who_only_reads_is_told_of_the_machines_log_what_its_modules_give_readers() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let (ann, mut socket) = member(&world, "Ann", Role::Member).await;
+    let call = json!({ "type": "call", "method": "seen.device" });
+    let hers = asked(&mut socket, 1, call).await["ok"]["device"].clone();
+    let machine = world.kernel.machine().unwrap();
+    // One fact readers are given, one no one's, the owner's and hers.
+    let says = async || {
+        let none = Value::Null;
+        for (kind, device) in [
+            ("open", &none),
+            ("shut", &none),
+            ("shut", &json!(world.device)),
+            ("shut", &hers),
+        ] {
+            commanded(
+                &world,
+                "seen.say",
+                json!({ "kind": kind, "device": device }),
+            )
+            .await;
+        }
+        project(&world, "Work").await;
+    };
+    // What `heard` says of the log, each fact by its module and kind, and
+    // whether it names her device.
+    let facts = |heard: &[Value]| -> Vec<String> {
+        let events = heard.iter().filter(|frame| frame["type"] == "event");
+        let named = events.map(|frame| {
+            let event = &frame["event"];
+            let own = event["payload"]["device"] == hers;
+            let of = if own { " hers" } else { "" };
+            format!(
+                "{}.{}{of}",
+                event["module"].as_str().unwrap(),
+                event["kind"].as_str().unwrap()
+            )
+        });
+        named.collect()
+    };
+    let follow = |id: u64, after: i64| json!({ "type": "subscribe", "id": id, "project": machine, "after": after });
+    let given = ["seen.open", "seen.shut hers", "projects.changed"];
+
+    // A member is told all of it.
+    say(&mut socket, follow(2, 0)).await;
+    for kind in ["open", "shut"] {
+        commanded(&world, "seen.say", json!({ "kind": kind })).await;
+    }
+    let heard = facts(&heard_by_now(&mut socket, 3).await);
+    assert!(
+        heard.ends_with(&["seen.open".into(), "seen.shut".into()]),
+        "{heard:?}"
+    );
+
+    // Lowered as she follows it, she is told what readers are, and her
+    // session goes on.
+    role(&world, ann, "viewer").await;
+    heard_by_now(&mut socket, 4).await;
+    says().await;
+    let heard = facts(&heard_by_now(&mut socket, 5).await);
+    assert_eq!(heard, given, "live");
+
+    // So is she of what the log holds from before.
+    let stop = json!({ "type": "unsubscribe", "subscription": 2 });
+    asked(&mut socket, 6, stop).await;
+    say(&mut socket, follow(7, 0)).await;
+    let heard = facts(&heard_by_now(&mut socket, 8).await);
+    assert!(heard.ends_with(&given.map(String::from)), "{heard:?}");
+    let others = |fact: &String| fact == "seen.shut" || fact.starts_with("members.");
+    assert!(!heard.iter().any(others), "{heard:?}");
+
+    // A member again, she is told all of it from there on.
+    role(&world, ann, "member").await;
+    commanded(&world, "seen.say", json!({ "kind": "shut" })).await;
+    let heard = facts(&heard_by_now(&mut socket, 9).await);
+    assert!(heard.ends_with(&["seen.shut".into()]), "{heard:?}");
 }
 
 /// Opens a session of `name`, a member of `world` by `role`.

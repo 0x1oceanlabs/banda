@@ -820,12 +820,12 @@ pub(crate) async fn session(
                 filter,
             } => {
                 match kernel.follow_held(caller.clone(), project).await {
-                    Ok((project, held)) => {
+                    Ok((project, held, told)) => {
                         // The answer goes out before the first event.
                         let ok = serde_json::json!({ "subscription": id });
                         let _ = out.send(result(id, Ok(ok))).await;
                         let again = open_again(&kernel, project.id());
-                        let hears = follow(project, again, id, after, filter, out.clone());
+                        let hears = follow(project, again, id, after, filter, told, out.clone());
                         let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
                         if let Some(old) = subscriptions.insert(id, follower) {
                             old.abort();

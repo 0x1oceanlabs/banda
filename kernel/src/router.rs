@@ -9,13 +9,16 @@ use crate::methods::{Kind, needs_command_id};
 use crate::module::{Call, Module, Scope, Stream, Wall};
 use crate::project::{Coming, Project, arrive};
 use crate::projects::Own;
-use crate::scopes::outside_machine;
 use crate::store::Answer;
 use crate::window::Window;
 use crate::{CommandId, DeviceId, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::Arc;
 use uuid::Uuid;
+
+mod follows;
+
+pub(crate) use follows::Told;
 
 /// One of a session's queues ([`Kernel::queue`]): of commands, by the scope
 /// they run in; or of a module's calls that run in the order sent, by
@@ -947,48 +950,6 @@ impl Kernel {
             .or_else(moved)
             .ok_or_else(|| crate::methods::none(method))?;
         Ok((module.clone(), rest, right))
-    }
-
-    /// The Project `caller` follows, once the Project wall and the access
-    /// decision allow it.
-    pub async fn follow(
-        &self,
-        caller: impl Into<Caller>,
-        project: ProjectId,
-    ) -> Result<Arc<Project>, Refusal> {
-        Ok(self.follow_held(caller.into(), project).await?.0)
-    }
-
-    /// The Project [`Kernel::follow`] answers, and the right its caller
-    /// follows it by, as [`Kernel::stream_in`] answers a stream's.
-    pub(crate) async fn follow_held(
-        &self,
-        caller: Caller,
-        project: ProjectId,
-    ) -> Result<(Arc<Project>, Held), Refusal> {
-        let Caller {
-            participant,
-            only,
-            guest,
-            ..
-        } = caller;
-        guest_only(guest.is_some(), false, "A Project's log")?;
-        let project = match &self.machine {
-            Some(machine) if machine.id() == project => {
-                // Its log holds every Project's Panes: no pass follows it.
-                if only.is_some() {
-                    return Err(outside_machine());
-                }
-                machine.clone()
-            }
-            _ => {
-                access::within(only, Some(project))?;
-                self.project(project).await?
-            }
-        };
-        // Reading needs no trust.
-        let held = self.members.hold(&participant, Right::Read, false)?;
-        Ok((project, held))
     }
 }
 
