@@ -20139,7 +20139,7 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         told_of
             .iter()
             .any(|said| said.contains("This Task is an Arc now")
-                && said.contains(&arcs.join(arc.as_str().unwrap()).display().to_string())),
+                && said.contains(&format!("`{}`", folder.display()))),
         "{told_of:?}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc

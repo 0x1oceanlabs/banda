@@ -83,9 +83,9 @@ PR.
   the reply: the effect `arc-log`, queued where a turn's end is written
   (`writer.rs`), whoever opened it, so the turn never waits for it. The
   effect has the line whole, so it is written though the Arc moved since.
-  Its topic files are the Agent's. A Task made an Arc is told where its
-  Memory is before its next message, as its running session was told
-  nothing. Banda reads and writes there name by name through no link
+  Its topic files are the Agent's. A Task made an Arc is told the whole path
+  of its Memory before its next message, as its running session was told
+  nothing (#3869). Banda reads and writes there name by name through no link
   (`host::read_beneath`, `write_beneath`), and a file that is missing,
   not text or a link is read as nothing, and fails no start or end. The folder outlives the Arc turned back or deleted. A Project's
   move or backup carries it, and so does an Arc's own move
