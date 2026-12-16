@@ -147,4 +147,17 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
     await tab(lower, name).click({ button: "middle" })
   }
   await expect(lower).toHaveCount(0)
+
+  // Over the whole card too, the place below takes no room from the Pane.
+  await card
+    .getByRole("button", { name: "The side panel over the card" })
+    .click()
+  await tab(upper, web).click()
+  const pane = card.getByRole("region", { name: web })
+  const stood = await pane.boundingBox()
+  await carry(tab(upper, web), await middle(pane))
+  await expect(card.getByText("Drop here: below")).toBeVisible()
+  expect(await pane.boundingBox()).toEqual(stood)
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
 })

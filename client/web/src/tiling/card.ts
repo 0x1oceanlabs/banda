@@ -285,21 +285,14 @@ export function paneOf({ kind, args }: Closed): PaneState {
  * lower tile. */
 export type TabSpot = { tile: number; at: number } | "below"
 
-/** Whether the panel can split, by its tab `entry` put below: it is one
- * tile, and the tab leaves another of the Group's there (row 39). */
-export const splits = (
-  { tiles, beside }: Pick<InCard, "tiles" | "beside">,
-  entry: string
-): boolean =>
-  tiles.length === 1 &&
-  tiles[0].panes.some((one) => one.id !== entry && one !== beside)
-
 /**
  * The move that puts the panel's tab `entry` at `spot` (rows 39 to 41):
  * one of the engine's own, into the column its new neighbour stands in,
- * or beside the upper tile's as a new lower one, the focus with it. None
- * where it stands there already, and for a Thread beside, whose place is
- * this device's view and always the last.
+ * or beside its own column as a new lower one, the focus with it. None
+ * where it stands there already; below, where the panel is split, or the
+ * tab leaves no other in its column, or stands stacked with the Thread;
+ * and for a Thread beside, whose place is this device's view and always
+ * the last.
  */
 export function tabMoved(
   state: Workspaces,
@@ -318,8 +311,12 @@ export function tabMoved(
     want: entry,
   })
   if (spot === "below") {
-    const last = card.tiles[0]?.panes.findLast(stays)
-    if (!last || !splits(card, entry)) return undefined
+    const column = workspace.columns.find((one) =>
+      one.entries.some(({ id }) => id === entry)
+    )
+    const last = column?.entries.findLast(stays)
+    if (!last || card.tiles.length > 1 || column?.entries.includes(card.thread))
+      return undefined
     return to({ to: "beside", pane: last.id, side: "right" })
   }
   const tile = card.tiles[spot.tile]

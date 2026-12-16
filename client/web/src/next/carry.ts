@@ -104,11 +104,14 @@ const tabsIn = (row: HTMLElement) => [
 export function useCarry(
   card: RefObject<HTMLElement | null>,
   splits: (entry: string) => boolean,
-  onDrop: (entry: string, spot: TabSpot) => void
+  onDrop: (entry: string, spot: TabSpot) => void,
+  /** The tabs there are, tile by tile: the rows are measured as a tab is
+   * lifted, so one that comes, goes or moves ends the carry. */
+  tabs: string
 ) {
   const [carry, setCarry] = useState<Carry>()
   const stop = useRef<() => void>(undefined)
-  useEffect(() => () => stop.current?.(), [])
+  useEffect(() => () => stop.current?.(), [tabs])
   // The last drawn, so a tab's press is the same function between draws.
   const now = useRef({ splits, onDrop })
   useEffect(() => {

@@ -44,7 +44,6 @@ import {
   PANEL_LEAST,
   shownFrom,
   sized,
-  splits,
   tabMoved,
 } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
@@ -222,11 +221,12 @@ export const Card = memo(function Card({
   const [upper, lower] = tabs && sides ? tiles : [{ panes, front }]
   const { carry, lift } = useCarry(
     card,
-    (entry) => shown !== undefined && splits(shown, entry),
+    (entry) => tabMoved(workspaces, leads, entry, "below") !== undefined,
     (entry, spot) => {
       const plan = tabMoved(workspaces, leads, entry, spot)
       if (plan) void own.arrange(plan)
-    }
+    },
+    tiles.map((tile) => tile.panes.map((pane) => pane.id).join()).join(" ")
   )
   // The Agent's Thread has a place in the side panel, its first tab, for
   // its Task details (row 44; the kit's `Aside`): the Thread draws them
@@ -270,7 +270,8 @@ export const Card = memo(function Card({
         ],
         [
           hides || details ? undefined : upper?.panes[upper.front]?.id,
-          cn(side, tabs ? "row-start-2" : "row-span-2"),
+          // Its cell said, as the place below stands there too.
+          cn(side ?? "col-start-1", tabs ? "row-start-2" : "row-span-2"),
         ],
         [lower?.panes[lower.front]?.id, cn(side, "row-start-4")],
       ])
@@ -441,7 +442,7 @@ export const Card = memo(function Card({
             data-splits={carry.spot === "below" ? "over" : ""}
             className={cn(
               "pointer-events-none z-raised m-2 mt-0 grid h-1/2 place-items-center self-end rounded-card border border-dashed border-foreground/40 bg-foreground/5 text-meta opacity-45 transition-opacity duration-(--dur-fast) ease-(--ease) data-[splits=over]:opacity-100",
-              beside && "col-start-2",
+              beside ? "col-start-2" : "col-start-1",
               "row-start-2"
             )}
           >
