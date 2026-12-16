@@ -14,6 +14,7 @@ import { type Orbit, orbitOf } from "../lib/satellite"
 import { cn } from "../lib/utils"
 import type { Listed } from "../pane"
 import {
+  MARK_WORDS,
   type MarkDoing,
   type MarkState,
   type Shown,
@@ -25,6 +26,7 @@ import { type Held, heldDoing, HOLD } from "../status"
 export {
   loudest,
   MARK_ORDER,
+  MARK_WORDS,
   type MarkDoing,
   type MarkState,
   works,
@@ -97,20 +99,6 @@ export function toneOf(mark: MarkState): string | undefined {
  * counts grey. */
 function hatOf(mark: MarkState, variant: "logo" | "agent") {
   return variant === "logo" && works(mark) ? "text-mark-working" : toneOf(mark)
-}
-
-/** Plain words for each state, for a title or a screen reader. */
-export const MARK_WORDS: Record<MarkState, string> = {
-  rest: "Nothing runs",
-  idle: "Open",
-  working: "Working",
-  asking: "Asks you",
-  done: "Done",
-  failed: "Failed",
-  offline: "Offline",
-  woke: "Woke",
-  later: "Later",
-  waits_on: "Waits on",
 }
 
 /** Where a mark's masks reach, in its user space: past every pose. */

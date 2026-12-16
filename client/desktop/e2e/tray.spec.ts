@@ -24,7 +24,10 @@ const env = { BANDA_TRAY: "recorded" }
 
 /** The recorded tray, in main. */
 type Tray = {
-  bandaTray: { host: boolean; does: { open(): void; quit(): void } }
+  bandaTray: {
+    host: boolean
+    does: { open(): void; openTask(opens: object): void; quit(): void }
+  }
 }
 
 /** What the system's dialog was asked, in main, answered `yes` or not. */
@@ -92,6 +95,21 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
   await expect.poll(seen).toBe("hidden")
   await app.evaluate(({ app }) => void app.emit("second-instance"))
   await expect.poll(seen).toBe("visible")
+
+  // And a row of the menu, on its Task: what the engine says the row opens,
+  // the page goes to, opening the Task's Pane where none shows it.
+  await thread.getByRole("button", { name: /^Close / }).click()
+  await expect(thread).toBeHidden()
+  await close()
+  await expect.poll(seen).toBe("hidden")
+  const [row] = JSON.parse(window.banda("status")).agents.threads
+  await app.evaluate(
+    (_, opens) =>
+      (globalThis as unknown as Tray).bandaTray.does.openTask(opens),
+    row.opens as object
+  )
+  await expect.poll(seen).toBe("visible")
+  await expect(thread.getByText("Waiting.", { exact: true })).toBeVisible()
 
   // Hidden, the tray's Quit Banda asks in the system's dialog while the
   // Agent works; Cancel keeps Banda, its engine and the Agent.

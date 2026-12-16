@@ -118,7 +118,7 @@ fn standing(thread: &CountedThread) -> Standing {
                 chime,
                 what,
                 words: thread.calls.clone(),
-                opens: thread.opens(),
+                opens: thread.opens.clone(),
             }
         }),
     }

@@ -42,6 +42,25 @@ export type MarkState =
    * calm, it looks at what it waits on, to its right, and blinks slowly. */
   | "waits_on"
 
+/** Plain words for each state, for a title or a screen reader. */
+export const MARK_WORDS: Record<MarkState, string> = {
+  rest: "Nothing runs",
+  idle: "Open",
+  working: "Working",
+  asking: "Asks you",
+  done: "Done",
+  failed: "Failed",
+  offline: "Offline",
+  woke: "Woke",
+  later: "Later",
+  waits_on: "Waits on",
+}
+
+/** The words for a thing that calls in `mark`: "Held" where what asks is a
+ * `held` message (ADR 0166, decision 3), as its card says it. */
+export const callWords = (mark: MarkState, held?: boolean): string =>
+  mark === "asking" && held ? "Held" : MARK_WORDS[mark]
+
 /** Which state the logo shows when several are true at once (ADR 0099,
  * decision 9): offline › failed › asking › woke › done › working › rest;
  * open, Later and Waits on call no one, so the logo rests for them. */

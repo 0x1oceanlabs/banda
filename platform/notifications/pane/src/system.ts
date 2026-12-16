@@ -3,11 +3,8 @@
  * decision 3): a notice per thing, or one for many that came at once, each
  * with the mark in its state as its icon.
  */
-import {
-  type MarkColors,
-  MARK_WORDS,
-  stillMark,
-} from "@banda/ui/components/banda-mark"
+import { type MarkColors, stillMark } from "@banda/ui/components/banda-mark"
+import { callWords } from "@banda/ui/lib/mark-state"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import type { Chime } from "@banda/ui/sound"
 import type { Notify } from "@banda/contract/look"
@@ -53,10 +50,10 @@ export function noticeOf(
   }
 }
 
-/** What a call's notice says: its mark's word, or Held for a held
- * message (ADR 0166, decision 3), and, with `detail`, what it said. */
+/** What a call's notice says: its mark's word, and, with `detail`, what it
+ * said. */
 function bodyOf(call: Call, detail: boolean): string {
-  const word = call.heldMessage ? "Held" : MARK_WORDS[call.chime]
+  const word = callWords(call.chime, call.heldMessage)
   if (!detail || !call.detail) return word
   return call.asker ? call.detail : `${word} · ${call.detail}`
 }

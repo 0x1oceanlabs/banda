@@ -115,8 +115,7 @@ const { state } = electron
 const acted: string[] = []
 const does = {
   open: () => void acted.push("open"),
-  openThread: (project: string, thread: string, title: string) =>
-    void acted.push(`thread ${project} ${thread} ${title}`),
+  openTask: (opens: object) => void acted.push(`task ${JSON.stringify(opens)}`),
   quit: () => void acted.push("quit"),
 }
 
@@ -150,6 +149,7 @@ const status: EngineStatus = {
         project: "p1",
         project_name: "bandaso-site",
         stands: { stand: "turn", calls: "asking" },
+        opens: { task: "t1" },
       },
       {
         thread: "t2",
@@ -157,6 +157,7 @@ const status: EngineStatus = {
         project: "p2",
         project_name: "banda",
         stands: { stand: "turn", calls: "done" },
+        opens: { task: "t2" },
       },
       {
         thread: "t3",
@@ -164,6 +165,7 @@ const status: EngineStatus = {
         project: "p2",
         project_name: "banda",
         stands: { stand: "working" },
+        opens: { task: "t3" },
       },
     ],
   },
@@ -309,12 +311,7 @@ describe.each(["linux", "win32"] as const)(
       click("Open Banda")
       click("Sidebar for arc · Done")
       click("Quit Banda")
-      expect(acted).toEqual([
-        "open",
-        "open",
-        "thread p2 t2 Sidebar for arc",
-        "quit",
-      ])
+      expect(acted).toEqual(["open", "open", 'task {"task":"t2"}', "quit"])
       expect(did()).not.toContain("ignores double clicks")
     })
 
