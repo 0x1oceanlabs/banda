@@ -387,6 +387,16 @@ impl Member {
     }
 }
 
+impl Read {
+    /// Each id a device had before, with the one that stands for it now, of
+    /// those paired at the machine of `host_key`.
+    pub fn renamed(&self, host_key: &str) -> impl Iterator<Item = (DeviceId, DeviceId)> {
+        (self.devices.iter())
+            .filter(move |one| one.removed_for(host_key).is_none())
+            .flat_map(|one| one.also.iter().map(|was| (*was, one.device.id)))
+    }
+}
+
 /// The device of `key` among `devices` that is paired now.
 fn live<'a>(devices: &'a mut [Member], key: &str) -> Option<&'a mut Member> {
     (devices.iter_mut()).find(|one| one.device.key == key && one.removed_at.is_none())
