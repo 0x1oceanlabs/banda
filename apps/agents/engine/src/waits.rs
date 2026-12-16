@@ -21,12 +21,14 @@
 //!
 //! With a wait on a Task or a time its Agent may give words, `to`, what
 //! it means to do as the wait ends (#3446): kept on the wait's row, and
-//! said back whole after Banda's news of its end ("You meant to: …",
+//! said back whole after Banda's news of it ("You meant to: …",
 //! [`meant`]), even where the end brings no news of its own. Only that
 //! line, in that Task, carries them: no wait's fact, label, card or other
-//! Task's news. `wait` with nothing asked reads the Task's waits with
-//! them ([`read`]), as its Agent does after a summary of its
-//! conversation.
+//! Task's news. A wait its Task has already, as an App's on a pull
+//! request, takes them by its name, `on` ([`worded`]): they go from the
+//! Agent to its Task's own row, past the App that set the wait. `wait`
+//! with nothing asked reads the Task's waits with them ([`read`]), as its
+//! Agent does after a summary of its conversation.
 //!
 //! A Task that waits on something, and that nothing calls its Person
 //! for, stands Waits on (ADR 0168): [`crate::counts::counted`] says when.
@@ -170,14 +172,68 @@ pub fn unwatched(
 pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
     let waits = call.project().read(move |sql| {
         let thread = own_thread(store::thread_of(sql, agent)?)?;
-        let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
-        let own = waits.map(|(on, _, until, to)| OwnWait {
-            on: on.label,
-            to,
-            since: times::whole(on.since),
-            ends: times::whole(until),
-        });
-        Ok(own.collect())
+        own(sql, thread)
+    });
+    Ok(Waiting {
+        goes_on: false,
+        at: None,
+        waits: Some(waits.await?),
+    })
+}
+
+/// `thread`'s waits, as its own Agent reads them.
+fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<OwnWait>, Error> {
+    let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
+    let own = waits.map(|(on, _, until, to)| OwnWait {
+        on: on.label,
+        to,
+        since: times::whole(on.since),
+        ends: times::whole(until),
+    });
+    Ok(own.collect())
+}
+
+/// Sets what `agent` means to do, `to`, on the wait its own Task has that
+/// is called `on`, as [`read`] names it, or whose subject that is, as a
+/// pull request's address; with none, its words go. Answers the Task's
+/// waits as they are then. It sets and ends no wait.
+pub async fn worded(
+    call: &Call,
+    agent: AgentId,
+    on: String,
+    to: Option<String>,
+) -> Result<Waiting, Refusal> {
+    let waits = call.command(move |tx| {
+        let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
+        let all = store::waits(tx.sql(), thread)?;
+        let mut named = all.iter().filter(|w| w.label == on || w.subject == on);
+        let wait = match (named.next(), named.next()) {
+            (Some(wait), None) => wait,
+            (Some(_), Some(_)) => {
+                return Err(Refusal::invalid(
+                    "More than one of your Task's waits is called so: give its address in `on`.",
+                )
+                .into());
+            }
+            (None, _) => {
+                let labels: Vec<&str> = all.iter().map(|w| w.label.as_str()).collect();
+                return Err(Refusal::not_found(match labels.is_empty() {
+                    true => "Your Task waits on nothing.".to_owned(),
+                    false => format!(
+                        "No wait of your Task is called so. It waits on: {}.",
+                        labels.join(", ")
+                    ),
+                })
+                .into());
+            }
+        };
+        store::keep_words(
+            tx.sql(),
+            thread,
+            (&wait.source, &wait.subject),
+            to.as_deref(),
+        )?;
+        own(tx.sql(), thread)
     });
     Ok(Waiting {
         goes_on: false,
@@ -215,13 +271,17 @@ pub struct WaitAsk {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
+    /// Or a wait you have, as `#42`, to set its `to`.
+    #[serde(default)]
+    #[ts(optional)]
+    on: Option<String>,
     /// What you'll do then, told back: one line, 200 chars at most.
     #[serde(default)]
     #[ts(optional)]
     to: Option<String>,
 }
 
-/// What `wait` asks, of the four it may.
+/// What `wait` asks, of the five it may.
 pub enum Asked {
     /// A turn of that Task, of that Project or this one, and what its
     /// Agent means to do as it ends.
@@ -229,6 +289,8 @@ pub enum Asked {
     /// A time, and what its Agent means to do then, or with none, `off`:
     /// no time more.
     Time(Option<(times::Time, Option<String>)>),
+    /// A wait its Task has, by its name, and the words it takes, or none.
+    On(String, Option<String>),
     /// Nothing: what its Task waits on (#3446).
     Read,
 }
@@ -247,13 +309,21 @@ impl WaitAsk {
             after,
             every,
             off,
+            on,
             to,
         } = self;
         // A field a Harness sends blank is none.
         let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
-        let (at, after, every, to) = (given(at), given(after), given(every), given(to));
+        let (at, after, every) = (given(at), given(after), given(every));
+        let (on, to) = (given(on), given(to));
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
+        if let Some(on) = on {
+            return match (thread, project, timed, off) {
+                (None, None, false, false) => Ok(Asked::On(on.trim().to_owned(), to)),
+                _ => Err(misasked()),
+            };
+        }
         match (thread, project, timed, off) {
             (Some(thread), project, false, false) => Ok(Asked::Task(project, thread, to)),
             (None, None, true, false) => {
@@ -265,12 +335,17 @@ impl WaitAsk {
             }
             (None, None, false, true) if to.is_none() => Ok(Asked::Time(None)),
             (None, None, false, false) if to.is_none() => Ok(Asked::Read),
-            _ => Err(Refusal::invalid(
-                "Give `task` or a time (`at`, `after`, `every`), each with `to` or not; \
-                 `off` alone; or nothing, to read your waits.",
-            )),
+            _ => Err(misasked()),
         }
     }
+}
+
+/// What [`WaitAsk::asked`] says of what asks for none of the five.
+fn misasked() -> Refusal {
+    Refusal::invalid(
+        "Give `task`, a time (`at`, `after`, `every`) or `on`, a wait you have, each with `to` \
+         or not; `off` alone; or nothing, to read your waits.",
+    )
 }
 
 /// What `wait` answers.
@@ -283,7 +358,7 @@ pub struct Waiting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub at: Option<String>,
-    /// Asked nothing: what your Task waits on, the first set first.
+    /// Asked nothing, or `on`: what your Task waits on, the first set first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub waits: Option<Vec<OwnWait>>,

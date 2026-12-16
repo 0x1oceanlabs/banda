@@ -2308,6 +2308,7 @@ impl Agents {
                 talk::wait(&call, agent, (project, thread, to)).await
             }
             Asked::Time(time) => waits::timed(&call, agent, time).await,
+            Asked::On(on, to) => waits::worded(&call, agent, on, to).await,
             Asked::Read => waits::read(&call, agent).await,
         }
     }
