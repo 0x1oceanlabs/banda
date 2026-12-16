@@ -18,9 +18,15 @@
  * Its first section is the Task's Plan (ADR 0163), Threads' own. Where
  * the card is not beside the messages, its button says how far the Plan
  * is, "2/5", in the attention's colour while a step waits for the Person.
+ *
+ * In the new window each section has a head that folds it
+ * (`DetailsSection`; #2742, rows 45, 47 and 48), which `details-folds.ts`
+ * keeps; the card beside the messages looks as the composer does and grows
+ * down to its bottom line; and what the session read is not in it.
  */
-import { type RefObject, useState } from "react"
+import { type ReactNode, type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
+import { useHere } from "@banda/core/react"
 import type { SessionTold, TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -39,13 +45,16 @@ import {
   DETAILS_GAP as GAP,
   DETAILS_BESIDE,
   type DetailsProps,
+  SectionFold,
 } from "@banda/ui/components/thread-details"
+import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
 import { TaskPlan } from "./TaskPlan"
 import { Told } from "./Told"
+import { turnSection, useFolded } from "./details-folds"
 import { progress } from "./plan"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
@@ -89,7 +98,9 @@ export function useDetailsSwitch(
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
-  const drawn = of !== null && hasCard(rows.length, of.plan, of.told)
+  const next = useHere((here) => here.next === true)
+  const drawn =
+    of !== null && hasCard(rows.length, of.plan, next ? undefined : of.told)
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -151,25 +162,45 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
+  const next = useHere((here) => here.next === true)
+  const folded = useFolded()
   if (!drawn) return null
   const far = progress(plan)
 
-  const sections =
-    "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
+  const sections = next
+    ? "flex flex-col gap-0.5 pb-1 empty:hidden last:pb-0"
+    : "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
+  const section = (id: string, label: string, holds: ReactNode) => (
+    <section key={id} aria-label={label} className={sections}>
+      <SectionFold
+        value={
+          next
+            ? {
+                open: !folded.has(id),
+                turn: (open) => turnSection(id, open),
+              }
+            : null
+        }
+      >
+        {holds}
+      </SectionFold>
+    </section>
+  )
   const card = (
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
-      {far && (
-        <section aria-label="Plan" className={sections}>
+      {far &&
+        section(
+          "agents.plan",
+          "Plan",
           <TaskPlan steps={plan} working={working} onGo={onGo} />
-        </section>
-      )}
-      {details.map(({ id, Fill }) => (
-        <section key={id} aria-label={id} className={sections}>
-          <Fill {...props} />
-        </section>
-      ))}
-      {told && props.thread && (
-        <section aria-label="What its session read" className={sections}>
+        )}
+      {details.map(({ id, Fill }) => section(id, id, <Fill {...props} />))}
+      {told &&
+        !next &&
+        props.thread &&
+        section(
+          "agents.told",
+          "What its session read",
           <Told
             engine={props.engine}
             project={props.project}
@@ -177,8 +208,7 @@ export function ThreadDetails({
             told={told}
             run={run}
           />
-        </section>
-      )}
+        )}
     </div>
   )
   // The count, where the card does not show to say it.
@@ -225,7 +255,27 @@ export function ThreadDetails({
     return (
       <>
         <InHeader>{button}</InHeader>
-        {shown && (
+        {shown && next && (
+          <aside
+            aria-label="Task details"
+            style={{
+              width: CARD,
+              top: GAP / 2,
+              right: GAP,
+              // The dock's own room under the composer, `pb-4`.
+              maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
+            }}
+            className="absolute z-10 hidden flex-col rounded-card border bg-block has-[section:not(:empty)]:flex"
+          >
+            <ScrollArea
+              stop={false}
+              className="flex min-h-0 flex-col *:data-[slot=scroll-area-viewport]:min-h-0"
+            >
+              <div className="p-1">{card}</div>
+            </ScrollArea>
+          </aside>
+        )}
+        {shown && !next && (
           <aside
             aria-label="Task details"
             style={{ width: CARD, top: GAP / 2, right: GAP }}

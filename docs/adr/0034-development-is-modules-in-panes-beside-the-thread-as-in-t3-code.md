@@ -169,6 +169,11 @@ the rest are our defaults, as T3 Code does, and stay Roma's to change.
    Pane, shown and hidden from the Thread's header and with a key, its
    rows given by modules (git now, `pulls` after), as the Changes card of
    Claude Code's desktop app is.
+   _Amended 2026-12-16 for the new window, by Roma's choices of 2026-12-10
+   (#2742, rows 45, 47 and 48): what a module gives is a section with a
+   name, its main fact and a fold, the same for every Task; git's is
+   Changes. The card looks as the composer does, with no shadow, and goes
+   down to its bottom line at most._
    - **Branch:** the branch, with search over local and remote ones,
      "Create branch …" and "Copy branch name"; ahead and behind.
    - **The main button** follows the state, as T3 Code's eleven rules:

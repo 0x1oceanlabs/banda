@@ -5,10 +5,15 @@
  * the Task works; colour is only on a step that waits for the Person,
  * which says what they are to do. The Person changes none of it here:
  * a step that has a place in the Task's messages is a button that goes
- * there.
+ * there. In the new window its count is its section's sum (#3822).
  */
+import { useContext } from "react"
 import type { TaskStep } from "@banda/contract/agents"
-import { ROW_HOVER } from "@banda/ui/components/thread-details"
+import {
+  DetailsSection,
+  ROW_HOVER,
+  SectionFold,
+} from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
 import { StepMark } from "../entries/parts/Plan"
 import { progress } from "./plan"
@@ -24,21 +29,27 @@ export function TaskPlan({
   /** Goes to the item a step last changed at. */
   onGo: (at: string) => void
 }) {
+  const bare = useContext(SectionFold) === null
   const far = progress(steps)
   if (!far) return null
+  const count = (
+    <span
+      className={cn(
+        "font-normal tabular-nums",
+        far.waits && "font-medium text-attention"
+      )}
+    >
+      {far.done} of {far.of}
+    </span>
+  )
   return (
-    <>
-      <div className="flex h-7 items-center px-2 text-meta font-medium text-muted-foreground">
-        <span className="flex-1">Plan</span>
-        <span
-          className={cn(
-            "font-normal tabular-nums",
-            far.waits && "font-medium text-attention"
-          )}
-        >
-          {far.done} of {far.of}
-        </span>
-      </div>
+    <DetailsSection name="Plan" sum={count}>
+      {bare && (
+        <div className="flex h-7 items-center px-2 text-meta font-medium text-muted-foreground">
+          <span className="flex-1">Plan</span>
+          {count}
+        </div>
+      )}
       <ol className="flex flex-col pb-0.5">
         {steps.map(({ text, state, needs, at }, index) => {
           const look =
@@ -96,7 +107,7 @@ export function TaskPlan({
           )
         })}
       </ol>
-    </>
+    </DetailsSection>
   )
 }
 
