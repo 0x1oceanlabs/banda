@@ -406,7 +406,7 @@ export function Table({
   const numeric = useMemo(() => (first ? numericColumns(first) : []), [first])
   // The row numbers' column, as wide as the last's.
   const numbers = Math.ceil(measure(String(count))) + 4
-  const width = numbers + widths.reduce((sum, one) => sum + one, 0)
+  const width = `calc(var(--numbers) + ${widths.reduce((sum, one) => sum + one, 0)}px)`
   const header = first?.[0] ?? []
   // The list's rows are the table's past its header.
   const wanted = useCallback(
@@ -475,8 +475,7 @@ export function Table({
       >
         <div
           role="rowheader"
-          style={{ width: numbers }}
-          className="sticky left-0 flex shrink-0 items-center justify-end self-stretch bg-background pr-2 text-muted-foreground tabular-nums"
+          className="sticky left-0 flex w-(--numbers) shrink-0 items-center justify-end self-stretch bg-background pr-2 text-muted-foreground tabular-nums in-data-whole:hidden"
         >
           {index + 1}
         </div>
@@ -493,8 +492,10 @@ export function Table({
   return (
     <div
       data-own-size=""
-      // Over the whole window, a sheet as wide and tall as the table.
-      className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background"
+      // Over the whole window, a sheet as wide and tall as the table, read
+      // larger than in the reply, with no row numbers and no count.
+      style={{ "--count": `${numbers}px` } as CSSProperties}
+      className="flex min-h-0 flex-1 flex-col [--numbers:var(--count)] in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px] in-data-whole:[zoom:1.25]"
     >
       <VirtualList
         role="table"
@@ -513,16 +514,13 @@ export function Table({
             style={{ width }}
             className="flex h-7 items-center border-b bg-background font-medium"
           >
-            <div
-              style={{ width: numbers }}
-              className="sticky left-0 shrink-0 self-stretch bg-background"
-            />
+            <div className="sticky left-0 w-(--numbers) shrink-0 self-stretch bg-background in-data-whole:hidden" />
             {cells(header, true)}
           </div>
         }
         className="flex-1 text-meta outline-none select-text"
       />
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-t px-3 py-1 text-meta text-muted-foreground">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-t px-3 py-1 text-meta text-muted-foreground in-data-whole:has-[>:only-child]:hidden">
         {foot}
       </div>
     </div>

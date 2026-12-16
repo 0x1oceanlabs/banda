@@ -189,7 +189,7 @@ function PaneHeader({
         />
         <span
           aria-hidden
-          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 last:hidden [[data-own]:empty+&]:hidden"
+          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 last:hidden in-data-whole:hidden [[data-own]:empty+&]:hidden"
         />
         {tile.actions}
         {!form && (
