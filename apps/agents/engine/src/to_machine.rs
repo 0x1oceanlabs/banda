@@ -943,7 +943,7 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
         // As the other machine wrote it: this one's system may read a name
         // an Arc's Agent gave as another, or not at all.
         let written = entry.path_bytes().into_owned();
-        let put = || {
+        let mut put = || {
             let name = entry.path()?.into_owned();
             let within = name
                 .components()
@@ -1138,8 +1138,8 @@ mod tests {
             open_artefact(data, id, &sha).err().unwrap()
         };
         let memory = refused("data/memory/arcs/a/Notes.md");
-        assert_eq!(memory.kind(), io::ErrorKind::InvalidFilename);
-        assert!(memory.to_string().contains("Notes.md"), "{memory}");
+        let named = "cannot hold the file `memory/arcs/a/Notes.md`";
+        assert!(memory.to_string().contains(named), "{memory}");
         // Any other file of a Task is as it was.
         let other = refused("data/files/a/Notes.md");
         assert_eq!(other.kind(), io::ErrorKind::AlreadyExists);

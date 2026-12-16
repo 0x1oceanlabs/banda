@@ -51,21 +51,22 @@ const ARCS: [&str; 2] = ["memory", "arcs"];
 /// The Arcs' folder of the Project whose data is in `data`: the hole its
 /// Harness's process writes through the fence, and an Arc's session's
 /// extra root. None when a part of it is a link, which would take the
-/// hole outside the Project's data: the environment makes what is not
-/// there yet, and makes it whole.
+/// hole outside the Project's data, or no folder: the environment makes
+/// what is not there yet, and makes it whole.
 pub fn hole(data: &Path) -> Option<PathBuf> {
     blocked(data).is_none().then(|| data.join(arcs()))
 }
 
-/// The first folder on the way to the Arcs' that is a link, or cannot be
-/// looked at, beneath the Project's `data`; none where the way is free.
-fn blocked(data: &Path) -> Option<PathBuf> {
+/// What stands where a folder on the way to the Arcs' is to be, theirs too,
+/// beneath the Project's `data`: the first place with a link or a file in
+/// it, or that cannot be looked at. None where the way is free.
+fn blocked(data: &Path) -> Option<(PathBuf, io::Result<()>)> {
     let mut path = PathBuf::new();
     ARCS.iter().find_map(|part| {
         path.push(part);
         match found(&data.join(&path)) {
-            Ok(at) if at.as_ref().is_none_or(|at| !at.file_type().is_symlink()) => None,
-            _ => Some(path.clone()),
+            Ok(at) if at.as_ref().is_none_or(std::fs::Metadata::is_dir) => None,
+            at => Some((path.clone(), at.map(drop))),
         }
     })
 }
@@ -139,13 +140,10 @@ pub fn take(
     arc: ThreadId,
     aside: impl FnOnce() -> io::Result<PathBuf>,
 ) -> io::Result<()> {
-    taken(from, to, arc, aside).map_err(|error| match unmoved(&error) {
-        true => error,
-        // The copy does not say which file it failed at.
-        false => match shut(from, &own(arc)) {
-            Some(file) => unread(&file, &error),
-            None => error,
-        },
+    // The copy does not say which file it failed at.
+    taken(from, to, arc, aside).map_err(|error| match shut(from, &own(arc), &error) {
+        Some(file) => unread(&file, error),
+        None => error,
     })
 }
 
@@ -160,23 +158,29 @@ fn taken(
     let own = own(arc);
     let here = from.join(&own);
     let mark = Mark::read(from, arc);
-    // A link in its place, or on the way to it, is none.
-    let comes = match found(&here) {
-        Ok(Some(at)) => at.is_dir(),
-        Ok(None) => !mark.states.is_empty(),
-        Err(_) => false,
+    // A link in its place, or on the way to it, is none. One that is there
+    // and cannot be looked at is never left behind with no word.
+    match blocked(from) {
+        Some((_, Ok(()))) => return Ok(()),
+        Some((folder, Err(error))) => return Err(unread(&folder, error)),
+        None => {}
+    }
+    let comes = match found(&here).map_err(|error| unread(&own, error))? {
+        Some(at) => at.is_dir(),
+        None => !mark.states.is_empty(),
     };
-    if hole(from).is_none() || !comes {
+    if !comes {
         return Ok(());
     }
     // `move_folder` is a plain rename, which follows a link on the way.
-    if let Some(link) = blocked(to) {
+    if let Some((folder, at)) = blocked(to) {
         let said = format!(
-            "Where the Arc goes, `{}` in the Project's data is a link or cannot be read, and \
-             its Memory goes through none: put a plain folder there, then move the Arc again.",
-            link.display()
+            "Where the Arc goes, `{}` in the Project's data is no plain folder Banda can open, so \
+             the Arc stays where it is: put a plain folder there, then move the Arc again.",
+            shown(&folder.to_string_lossy())
         );
-        return Err(Unmoved::error(io::ErrorKind::PermissionDenied, said));
+        let why = at.err().unwrap_or(io::ErrorKind::PermissionDenied.into());
+        return Err(Unmoved::error(said, why));
     }
     let place = to.join(&own);
     let before = match found(&place)? {
@@ -214,8 +218,11 @@ fn taken(
 struct Unmoved(String);
 
 impl Unmoved {
-    fn error(kind: io::ErrorKind, said: String) -> io::Error {
-        io::Error::new(kind, Self(said))
+    /// `why`, said in words: it goes no further itself, so it is logged.
+    /// Its kind is no other failure's, which a caller tells by.
+    fn error(said: String, why: io::Error) -> io::Error {
+        tracing::warn!(error = %why, %said, "an Arc's Memory does not move");
+        io::Error::other(Self(said))
     }
 }
 
@@ -241,34 +248,49 @@ pub fn refusal(error: io::Error) -> Error {
     }
 }
 
+/// `file`, whose name an Agent gave, as a refusal shows it: on one line, and
+/// in the code it is put in.
+fn shown(file: &str) -> String {
+    file.replace(|c| hidden(c) || c == '`', "\u{fffd}")
+}
+
 /// `error`, of a Memory whose `file`, beneath the Project's data, Banda
 /// cannot read.
-fn unread(file: &Path, error: &io::Error) -> io::Error {
+fn unread(file: &Path, error: io::Error) -> io::Error {
     let said = format!(
         "Banda cannot read `{}` of the Arc's Memory, so the Arc stays where it is: let it be \
          read, or take it away, then move the Arc again.",
-        file.display()
+        shown(&file.to_string_lossy())
     );
-    Unmoved::error(error.kind(), said)
+    Unmoved::error(said, error)
 }
 
-/// The first file or folder found of the Memory `own` in `data` that cannot
-/// be read, beneath `data`.
-fn shut(data: &Path, own: &Path) -> Option<PathBuf> {
-    let mut left = vec![own.to_owned()];
-    while let Some(at) = left.pop() {
+/// How many folders deep [`copy_beneath`] goes into a Memory, its own
+/// counted.
+const DEEPEST: usize = 8;
+
+/// The file or folder of the Memory `own` in `data`, beneath `data`, that a
+/// copy of it failed at with `error`: the first that fails so as it is
+/// opened. None where what failed is no file's, as a full disk's error, or
+/// one that the Project's data meets too, as an engine out of handles.
+fn shut(data: &Path, own: &Path, error: &io::Error) -> Option<PathBuf> {
+    let system = error.raw_os_error()?;
+    let so = |error: io::Error| error.raw_os_error() == Some(system);
+    std::fs::read_dir(data).ok()?;
+    let mut left = vec![(own.to_owned(), 1)];
+    while let Some((at, deep)) = left.pop() {
         let entries = match std::fs::read_dir(data.join(&at)) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(_) => return Some(at),
+            Err(error) if so(error) => return Some(at),
+            // A folder past the deepest is opened, and no more.
+            Ok(entries) if deep <= DEEPEST => entries,
+            _ => continue,
         };
         for entry in entries.flatten() {
             let path = at.join(entry.file_name());
             match entry.file_type() {
-                Ok(kind) if kind.is_dir() => left.push(path),
-                Ok(kind) if kind.is_file() && read_beneath(data, &path, 1).is_err() => {
-                    return Some(path);
-                }
+                Ok(kind) if kind.is_dir() => left.push((path, deep + 1)),
+                Ok(kind) if kind.is_symlink() => {}
+                _ if read_beneath(data, &path, 1).is_err_and(so) => return Some(path),
                 _ => {}
             }
         }
@@ -336,10 +358,11 @@ fn unheld(file: &str, error: io::Error) -> io::Error {
         return error;
     }
     let said = format!(
-        "This machine cannot hold the file `{file}` of the Arc's Memory by that name, or beside \
-         another so alike: rename it where the Arc is, then move it again."
+        "This machine cannot hold the file `{}` of the Arc's Memory by that name, or beside \
+         another so alike: rename it where the Arc is, then move it again.",
+        shown(file)
     );
-    Unmoved::error(InvalidFilename, said)
+    Unmoved::error(said, error)
 }
 
 /// Whether the Memory of `arc` in `to` went on as the one in `from`, whose
@@ -1265,16 +1288,59 @@ mod tests {
         std::fs::set_permissions(&folder, mode(0o700)).unwrap();
         let named = own(arc).join("topics").display().to_string();
         assert!(words(refused).contains(&format!("cannot read `{named}`")));
-        let full = || Err(io::Error::from(io::ErrorKind::StorageFull));
-        let mark = Mark {
-            states: vec![digest(&to, &own(arc)).unwrap()],
-            ..Mark::default()
+        // A failure that is none of its files' is told as it was: a full
+        // disk's, beside a file no one reads.
+        write(&shut, b"no one reads it");
+        std::fs::set_permissions(&shut, mode(0o000)).unwrap();
+        let blames = |error: i32| {
+            let error = io::Error::from_raw_os_error(error);
+            super::shut(&from, &own(arc), &error)
         };
-        let said = serde_json::to_vec(&mark).unwrap();
-        write_beneath(&from, &Mark::path(arc), &said).unwrap();
-        let other = take(&from, &to, arc, full).unwrap_err();
-        assert_eq!(other.kind(), io::ErrorKind::StorageFull);
-        assert!(!unmoved(&other));
+        let (denied, full) = (13, 28);
+        assert_eq!(blames(denied), Some(own(arc).join("shut.md")));
+        assert_eq!(blames(full), None);
+        // Where the folders on the way are shut, it is not left behind.
+        let arcs = from.join(arcs());
+        std::fs::set_permissions(&arcs, mode(0o000)).unwrap();
+        let refused = take(&from, &to, arc, || Ok(aside.clone())).unwrap_err();
+        std::fs::set_permissions(&arcs, mode(0o700)).unwrap();
+        assert!(words(refused).contains("cannot read `memory/arcs/"));
+    }
+
+    /// [`DEEPEST`] is the copy's: a file it does not reach stops no move.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_deeper_than_the_copy_goes_stops_no_move() {
+        use std::os::unix::fs::PermissionsExt as _;
+        for deep in [DEEPEST, DEEPEST + 1] {
+            let root = tempfile::tempdir().unwrap();
+            let (from, to) = (root.path().join("from"), root.path().join("to"));
+            std::fs::create_dir_all(&to).unwrap();
+            let arc = arc();
+            let within: PathBuf = (1..deep).map(|_| "a").collect();
+            let shut = own(arc).join(within).join("shut.md");
+            write(&from.join(&shut), b"no one reads it");
+            let none_reads = std::fs::Permissions::from_mode(0o000);
+            std::fs::set_permissions(from.join(&shut), none_reads).unwrap();
+            if std::fs::read(from.join(&shut)).is_ok() {
+                return; // Root reads all.
+            }
+            match take(&from, &to, arc, none) {
+                Err(refused) => {
+                    assert_eq!(deep, DEEPEST);
+                    assert!(words(refused).contains(&shut.display().to_string()));
+                }
+                Ok(()) => assert_eq!(deep, DEEPEST + 1),
+            }
+        }
+    }
+
+    #[test]
+    fn a_name_an_agent_gave_is_shown_on_one_line() {
+        assert_eq!(
+            shown("memory/a\n`b`.md"),
+            "memory/a\u{fffd}\u{fffd}b\u{fffd}.md"
+        );
     }
 
     /// What the Person is told of `error`.
@@ -1325,8 +1391,15 @@ mod tests {
         std::fs::create_dir_all(&to).unwrap();
         symlink(&out, to.join("memory")).unwrap();
         let refused = take(&from, &to, arc, none).unwrap_err();
-        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
-        assert!(words(refused).contains("`memory` in the Project's data is a link"));
+        assert!(words(refused).contains("`memory` in the Project's data is no plain folder"));
+        // So does a file in the folder's place.
+        std::fs::remove_file(to.join("memory")).unwrap();
+        write(&to.join("memory").join("arcs"), b"a file");
+        let refused = take(&from, &to, arc, none).unwrap_err();
+        let named = format!("`{}` in the Project's data is no", arcs().display());
+        assert!(words(refused).contains(&named));
+        std::fs::remove_dir_all(to.join("memory")).unwrap();
+        symlink(&out, to.join("memory")).unwrap();
         assert!(out.join("arcs").join(arc.to_string()).join("x").is_file());
         // A link where the Memory to take is, or on the way, is none.
         let clean = root.path().join("clean");
