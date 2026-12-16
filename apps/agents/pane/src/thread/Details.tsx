@@ -20,9 +20,9 @@
  * is, "2/5", in the attention's colour while a step waits for the Person.
  *
  * In the new window each section has a head that folds it
- * (`DetailsSection`; #2742, rows 45, 47 and 48), which `folds`
- * keeps; the card beside the messages looks as the composer does and grows
- * down to its bottom line; and what the session read is not in it.
+ * (`DetailsSection`; #2742, rows 45, 47 and 48), which `folds` keeps; the
+ * card beside the messages looks as the composer does and grows down to
+ * its bottom line; and what the session read is not in it.
  */
 import { type ReactNode, type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
