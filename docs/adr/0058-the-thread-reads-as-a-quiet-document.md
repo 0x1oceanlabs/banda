@@ -96,10 +96,12 @@ change.
    magenta, `--effort-top`; the rest of the effort stays lighter text._
    _Amended 2026-12-16 for the new window, by Roma's choices of 2026-12-12
    (#2742, rows 54 and 60): the composer and the cards docked on it have
-   the Task's card's corner; its one button is ↑, or ■ while the Agent works and
-   nothing is written, with what each key does in its tooltip; the empty
-   field says any other state; and the Thread's last line says "esc to
-   stop" while Esc stops the turn._
+   the Task's card's corner; its one button is ↑, or ■ while the Agent
+   works and nothing is written, with what each key does in its tooltip;
+   the empty field says any other state; and the Thread's last line says
+   "esc to stop". Two points are the build's default, passed by central on
+   2026-12-16, not Roma's: that line shows only while Esc stops the turn,
+   and where Enter queues the empty field says "Write what comes next…"._
 
 9. **Later, each its own decision.** A plan to comment on by selecting its
    text (Claude Code), a Progress and Outputs panel (Cowork, Work),
