@@ -19604,6 +19604,37 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
     move_across(&work, &home, &arc).await.unwrap();
     assert!(home.lists(&arc).await && !work.lists(&arc).await);
     assert_eq!(read(&at_home).unwrap(), "# Carried\n");
+
+    // An engine from before #3627 left all of it where it was, and the Arc
+    // began a new one here. It moves back by this engine, by either road:
+    // what it left is kept, where no sweep comes, and it is told of it.
+    let kept = |folder: &Path, text: &str| {
+        let beside = std::fs::read_dir(folder.parent().unwrap()).unwrap();
+        let mut beside = beside.map(|entry| entry.unwrap().path());
+        beside.any(|path| path != *folder && read(&path).as_deref() == Some(text))
+    };
+    let alone = |folder: &Path, text: &str| {
+        std::fs::remove_dir_all(folder).unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("MEMORY.md"), text).unwrap();
+    };
+    alone(&at_work, "# All it knew\n");
+    alone(&at_home, "# Thin\n");
+    home.move_to(person, &arc, work.project).await.unwrap();
+    assert_eq!(read(&at_work).unwrap(), "# Thin\n");
+    assert!(kept(&at_work, "# All it knew\n"));
+    let told = work.call(person, "agents.told", json!({ "thread": arc }));
+    let told = told.await.unwrap().to_string();
+    assert!(
+        told.contains("the Memory of an earlier stay of yours"),
+        "{told}"
+    );
+
+    alone(&at_home, "# All it knew at home\n");
+    alone(&at_work, "# Thin at work\n");
+    move_across(&work, &home, &arc).await.unwrap();
+    assert_eq!(read(&at_home).unwrap(), "# Thin at work\n");
+    assert!(kept(&at_home, "# All it knew at home\n"));
 }
 
 #[tokio::test]

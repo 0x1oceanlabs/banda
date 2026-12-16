@@ -458,9 +458,9 @@ mod tests {
         assert_eq!(refused.code, banda_kernel::Code::Conflict, "{refused:?}");
     }
 
-    /// A move cut short is made again, as an unpack of the same artefact:
-    /// what it set aside first stays beside what it sets aside now, as
-    /// each is in a folder of its own and none in the move's.
+    /// A move cut short is made again, as an unpack of the same artefact.
+    /// What was there is not known to have gone on, so it is kept, and so
+    /// is the part that came: nothing of them goes where the sweep comes.
     #[test]
     fn an_arcs_memory_copied_again_after_a_cut_comes_whole_and_loses_nothing() {
         let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -478,19 +478,23 @@ mod tests {
         copy_all(here.path(), there.path(), &files, None).unwrap();
         let index = || std::fs::read_to_string(folder(there.path()).join("MEMORY.md")).unwrap();
         assert_eq!(index(), "an earlier stay", "a plain Task's move");
-        assert!(!moves(there.path()).exists());
 
         copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
         // Cut: a part of it came.
         std::fs::write(folder(there.path()).join("MEMORY.md"), "n").unwrap();
         copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
         assert_eq!(index(), "now");
-        let aside = std::fs::read_dir(moves(there.path())).unwrap();
-        let mut aside: Vec<String> = aside
-            .map(|entry| entry.unwrap().path().join(arc.to_string()))
-            .map(|folder| std::fs::read_to_string(folder.join("MEMORY.md")).unwrap())
+        assert!(!moves(there.path()).exists());
+        // Again, with nothing written there since: that one went on.
+        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        assert_eq!(index(), "now");
+        let arcs = std::fs::read_dir(memory::hole(there.path()).unwrap()).unwrap();
+        let mut kept: Vec<String> = arcs
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| *path != folder(there.path()))
+            .map(|path| std::fs::read_to_string(path.join("MEMORY.md")).unwrap())
             .collect();
-        aside.sort();
-        assert_eq!(aside, ["an earlier stay", "n"]);
+        kept.sort();
+        assert_eq!(kept, ["an earlier stay", "n"]);
     }
 }
