@@ -14,7 +14,7 @@ import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { cn } from "@banda/ui/lib/utils"
 import { useLimitsNow } from "../thread/starts-on"
 import { answersOf, plain } from "./asking"
-import { KeyHint } from "./QuestionForm"
+import { KeyHint, useKeyOf } from "./QuestionForm"
 import type { Answer } from "./Questions"
 import {
   accountLine,
@@ -47,6 +47,7 @@ export function SwitchAskBody({
   const { limits, now, warn } = useLimitsNow(engine)
   const field = tasksField(form)?.id
   const rows = useMemo(() => rowsOf(tasksField(form)), [form])
+  const keyOf = useKeyOf()
   const [ticked, setTicked] = useState(() => rows.map((row) => row.task))
   const { decline, main } = answersOf(choices)
   const lines = accountsOf(rows, to).map((id) =>
@@ -121,7 +122,7 @@ export function SwitchAskBody({
           <Button
             variant="outline"
             size="sm"
-            aria-keyshortcuts="1 Enter"
+            aria-keyshortcuts={keyOf("1 Enter")}
             disabled={answering || ticked.length === 0}
             onClick={move}
             className="w-full justify-start gap-2 pr-1.5 pl-1.5"
@@ -137,7 +138,7 @@ export function SwitchAskBody({
           <Button
             variant="outline"
             size="sm"
-            aria-keyshortcuts="Escape"
+            aria-keyshortcuts={keyOf("Escape")}
             disabled={answering}
             onClick={() => onAnswer(decline.id)}
             className="w-full justify-start gap-2 pl-1.5 text-muted-foreground"

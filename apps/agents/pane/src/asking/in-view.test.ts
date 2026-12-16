@@ -26,9 +26,11 @@ test("the keys answer the focused Question in sight, or else the first", () => {
   const both = new Set(["b", "c"])
   expect(keyedOf(open, both, undefined)?.id).toBe("b")
   expect(keyedOf(open, both, "c")?.id).toBe("c")
-  // The focus may stay in one scrolled away: no key answers it.
-  expect(keyedOf(open, both, "a")?.id).toBe("b")
+  // The focus may stay in one scrolled away: no key answers it, and none
+  // answers another for it.
+  expect(keyedOf(open, both, "a")).toBeUndefined()
   expect(keyedOf(open, new Set(), "a")).toBeUndefined()
-  // Answered, it is open no more.
+  // Answered, it is open no more, and holds the keys from no other.
+  expect(keyedOf(open, both, "gone")?.id).toBe("b")
   expect(keyedOf([], both, "b")).toBeUndefined()
 })

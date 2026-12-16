@@ -22,13 +22,15 @@ export function inSight(card: Span, view: Span): boolean {
   return card.bottom - view.top >= (view.bottom - view.top) * MOST
 }
 
-/** The Question of `open` the keys answer: of those in sight the one that
- * holds the focus, or else the first; none with none in sight. */
+/** The Question of `open` the keys answer: the one that holds the focus,
+ * while it is in sight, and no other then; with the focus in none, the
+ * first in sight. */
 export function keyedOf<Ask extends { id: string }>(
   open: readonly Ask[],
   sight: ReadonlySet<string>,
   focused: string | undefined
 ): Ask | undefined {
-  const seen = open.filter(({ id }) => sight.has(id))
-  return seen.find(({ id }) => id === focused) ?? seen[0]
+  const held = open.find(({ id }) => id === focused)
+  if (held) return sight.has(held.id) ? held : undefined
+  return open.find(({ id }) => sight.has(id))
 }

@@ -77,6 +77,7 @@ export function QuestionForm({
   /** Gets what Enter does from outside the form: whether it did. */
   enter?: React.Ref<() => boolean>
 }) {
+  const keyOf = useKeyOf()
   const [draft, setDraft] = useState(() => draftOf(form))
   const [page, setPage] = useState(0)
   const set = (changes: Draft) => setDraft((now) => ({ ...now, ...changes }))
@@ -218,7 +219,7 @@ export function QuestionForm({
               size="sm"
               variant="outline"
               className="pr-1.5"
-              aria-keyshortcuts="Escape"
+              aria-keyshortcuts={keyOf("Escape")}
               disabled={answering}
               onClick={() => onAnswer(decline.id)}
             >
@@ -261,7 +262,7 @@ export function QuestionForm({
               type="button"
               size="sm"
               className="pr-1.5"
-              aria-keyshortcuts="Enter"
+              aria-keyshortcuts={keyOf("Enter")}
               disabled={
                 answering ||
                 (last
@@ -387,8 +388,15 @@ export function Words({
  * in the chat one alone has them (ADR 0199). */
 export const KeysReach = createContext(true)
 
+/** What a button says of its key, for `aria-keyshortcuts`: nothing where
+ * the keys answer another Question. */
+export function useKeyOf(): (keys: string) => string | undefined {
+  const reach = useContext(KeysReach)
+  return (keys) => (reach ? keys : undefined)
+}
+
 /** The key that gives an answer, on its button, as a quiet cap in the
- * button's own colour. Its button says it in `aria-keyshortcuts`. Where
+ * button's own colour. Its button says it by {@link useKeyOf}. Where
  * the key would answer another Question it keeps its room and is not
  * seen, so no button moves as the keys go from one to the other. */
 export function KeyHint({ children }: { children: React.ReactNode }) {

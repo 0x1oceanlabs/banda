@@ -7,12 +7,16 @@
 
 import { type RefObject, useEffect, useRef } from "react"
 import type { ItemId } from "@banda/contract/agents"
+import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { PEEK, rowOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
 const VIEW = "[data-slot=message-scroller-viewport]"
 /** How long the row stays marked, in ms. */
 const MARKED = 1200
+/** The room under a card shown by its foot, in px, over the fade at the
+ * view's end. */
+const FOOT = 16
 /** What marks it: the Transcript's rows fade a faint fill on it. */
 export const MARK = "data-marked"
 
@@ -33,11 +37,17 @@ export function goTo(
     // it shows and the fade at the top does not cover it.
     const view = row.closest<HTMLElement>(VIEW)
     if (!view) return false
+    const edge = view.getBoundingClientRect()
+    // A Question's card, which a plan may stand above in its row: with its
+    // answers, where it is too tall for the room under the peek.
+    const ask = row.querySelector("[data-ask]")
+    const box = (ask ?? row).getBoundingClientRect()
+    const under = box.top - edge.top - PEEK
     const top =
       view.scrollTop +
-      row.getBoundingClientRect().top -
-      view.getBoundingClientRect().top -
-      PEEK
+      (ask ? Math.max(under, box.bottom - edge.bottom + FOOT) : under)
+    // Else a reply that grows takes it back to what it followed.
+    stopFollowing(view, true)
     view.scrollTo({ top, behavior: still ? "auto" : "smooth" })
     row.toggleAttribute(MARK, true)
     setTimeout(() => row.toggleAttribute(MARK, false), MARKED)
