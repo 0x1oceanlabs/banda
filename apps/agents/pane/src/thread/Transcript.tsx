@@ -282,9 +282,12 @@ export function Transcript({
                 key={key(line)}
                 messageId={line.kind === "item" ? line.item.id : undefined}
                 // A message the Person sends moves near the top, and the
-                // reply grows below it, as in T3 Code.
+                // reply grows below it, as in T3 Code. A Question asked for
+                // them from a terminal is no message.
                 scrollAnchor={
-                  line.kind === "item" && line.item.author.kind === "person"
+                  line.kind === "item" &&
+                  line.item.author.kind === "person" &&
+                  line.item.body.kind !== "question"
                 }
                 data-latest-reply={line === latest || undefined}
                 className={cn(
