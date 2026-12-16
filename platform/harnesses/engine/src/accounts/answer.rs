@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 /// The list of a machine's Accounts as of its log's position `at`: a
-/// window reads it again on a `list_changed` after it.
+/// window reads it again on a `list_changed` after it. One who only reads
+/// the machine is told no login to sign in with: `elsewhere`, `machines`
+/// and `omarchy` come empty to them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "harnesses/")]
 pub struct AccountList {

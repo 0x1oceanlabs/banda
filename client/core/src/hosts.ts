@@ -581,10 +581,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly seen = (key: string): Named => this.#names.seen(key)
 
   /** Whether host `key` is a machine of this machine's network, by the
-   * host key it proved (ADR 0164), as `network.members` says them to any
-   * who may read this machine: only then does this machine's engine carry
-   * it a Pane's close (ADR 0182). None where this device knows no host
-   * key of it, or this machine's engine does not say. */
+   * host key it proved (ADR 0164), as `network.members` says them: only
+   * then does this machine's engine carry it a Pane's close (ADR 0182).
+   * One who only reads here is told of this machine alone, and closes no
+   * Pane. None where this device knows no host key of it, or this
+   * machine's engine does not say. */
   member(key: string): Promise<boolean | undefined> {
     const hostKey = this.#told.find((one) => one.name === key)?.hostKey
     const here = this.#here

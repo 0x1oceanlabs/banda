@@ -100,10 +100,11 @@ use banda_kernel::devices::{self, Asked, Asking, Came, Device, Devices, NewMembe
 use banda_kernel::methods::Nothing;
 use banda_kernel::{
     Call, DeviceId, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope, Stream, now_ms,
-    watching,
+    watching, watching_as,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures::FutureExt as _;
 use ring::hmac;
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -1758,10 +1759,11 @@ banda_kernel::methods! {
         /// the network changes: each by its host key, with the name it was
         /// admitted by and where it says its door is served, the first
         /// first, and this machine marked `here`.
+        // One who only reads is told of this machine alone (#3418).
         stream members(Nothing) -> Vec<Member>, Read;
         /// The other machines this one did not meet at its last try, and
         /// why, in words; none once they meet (#2831).
-        stream unmet(Nothing) -> Vec<meeting::Unmet>, Read;
+        stream unmet(Nothing) -> Vec<meeting::Unmet>, Write, read;
         /// Sets the caller's own Quiet (ADR 0181): until a time in ms,
         /// until turned off with none, or off with a past one. The owner's
         /// is said on all their machines, in the network's log; another
@@ -2175,7 +2177,7 @@ impl NetworkModule {
         Ok(self.paired.machines_of(device))
     }
 
-    async fn shown(&self, _: Call, _: Nothing) -> Result<Shown, Refusal> {
+    async fn shown(&self, call: Call, _: Nothing) -> Result<Shown, Refusal> {
         // This machine's doors as they are served now, as `list` says
         // them: the log says them later, and only while it has room.
         let served = self.doors().await;
@@ -2202,19 +2204,35 @@ impl NetworkModule {
                 added_at: one.added_at,
             })
             .collect();
-        Ok(Shown {
+        let mut shown = Shown {
             machines,
             devices,
             relay: self.paired.relay(),
-        })
+        };
+        // One who only reads is told of this machine (#3418).
+        if call.allowed(Right::Write).await.is_err() {
+            shown.machines.retain(|one| one.here);
+            shown.devices.clear();
+        }
+        Ok(shown)
     }
 
     async fn unmet(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.paired.0.unmet.subscribe()))
     }
 
-    async fn members(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(watching(self.paired.0.members.subscribe()))
+    async fn members(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
+        Ok(watching_as(
+            self.paired.0.members.subscribe(),
+            move |members| {
+                // Asked at each change, as a role may change meanwhile:
+                // `Write` is known at once, and one not known is not told.
+                let asked = call.allowed(Right::Write).now_or_never();
+                let whole = asked.is_some_and(|may| may.is_ok());
+                let told: Vec<&Member> = members.iter().filter(|one| whole || one.here).collect();
+                serde_json::to_value(told).ok()
+            },
+        ))
     }
 
     async fn quiet(&self, call: Call, quieting: Quieting) -> Result<Quieted, Refusal> {

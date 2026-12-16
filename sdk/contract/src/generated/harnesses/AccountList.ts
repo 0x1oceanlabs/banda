@@ -6,7 +6,9 @@ import type { LoginElsewhere } from "./LoginElsewhere";
 
 /**
  * The list of a machine's Accounts as of its log's position `at`: a
- * window reads it again on a `list_changed` after it.
+ * window reads it again on a `list_changed` after it. One who only reads
+ * the machine is told no login to sign in with: `elsewhere`, `machines`
+ * and `omarchy` come empty to them.
  */
 export type AccountList = { at: number, 
 /**

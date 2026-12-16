@@ -1240,10 +1240,12 @@ mod tests {
         let gone: Vec<_> = listed.difference(&reads).collect();
         assert!(gone.is_empty(), "no `Read` method now: {gone:?}");
         for (method, held_by) in told.iter().filter(|(_, held_by)| **held_by != "-") {
-            let held = held_by
-                .split_once("::")
-                .is_some_and(|(file, test)| read(file).contains(&format!("fn {test}(")));
-            assert!(held, "{method}: there is no test {held_by}");
+            for one in held_by.split(' ') {
+                let held = one
+                    .split_once("::")
+                    .is_some_and(|(file, test)| read(file).contains(&format!("fn {test}(")));
+                assert!(held, "{method}: there is no test {one}");
+            }
         }
     }
 
@@ -1294,6 +1296,10 @@ mod tests {
                 "it looks at an App before it is installed, and keeps nothing",
             ),
             ("apps.export", "it reads what an App keeps in a Project"),
+            (
+                "harnesses.account_profiles",
+                "it says the folders of the owner's logins to who works here",
+            ),
             ("harnesses.account", "it asks a Harness who is signed in"),
             (
                 "harnesses.account_status",
@@ -1306,6 +1312,11 @@ mod tests {
             (
                 "harnesses.login_watch",
                 "it reads a sign-in's link and code, for who may run it",
+            ),
+            ("harnesses.setup", "it finds how far a Harness's setup is"),
+            (
+                "harnesses.setup_watch",
+                "it says how far a Harness's setup is",
             ),
             (
                 "network.list",
@@ -1334,6 +1345,10 @@ mod tests {
             (
                 "network.nearby",
                 "it says which machines of the tailnet answer as Banda, for the Person alone",
+            ),
+            (
+                "network.unmet",
+                "it says which machines this one did not meet to who works on it",
             ),
             (
                 "problems.find_issues",

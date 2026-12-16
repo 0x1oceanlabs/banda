@@ -1,8 +1,8 @@
 # What a viewer is answered by each method whose line says `Read` (#3418, #3402).
 # Write a row with the method, once you read what its handler answers. Where a
 # part of it is not a viewer's, its handler asks for more: name the test that
-# holds it. One that answers a secret whole, or does work for its caller, is no
-# `Read`.
+# holds it, or each, a space between them. One that answers a secret whole, or
+# does work for its caller, is no `Read`.
 method	answers	held by
 agents.accounts	which Accounts the Project's Tasks ran on, and how many turns	-
 agents.arcs	the caller's own Arcs	-
@@ -63,13 +63,10 @@ git.repos	the repository's addresses, without credentials	-
 git.rewindable	how many files a rewind would change	-
 git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
-harnesses.account_profiles	where this machine's Accounts are kept	-
-harnesses.accounts	this machine's Accounts; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
 harnesses.limits	how much of each Account's limits is spent, as last read	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
 harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member
-harnesses.setup	how a Harness is set up; what a step printed only to an admin	platform/harnesses/engine/tests/setup.rs::a_viewer_reads_where_a_setup_stands_and_not_what_its_step_printed
-harnesses.setup_watch	how a Harness is set up, as it changes; what a step printed only to an admin	platform/harnesses/engine/tests/setup.rs::a_viewer_reads_where_a_setup_stands_and_not_what_its_step_printed
 harnesses.sign_ins	who this machine's Accounts are signed in as	-
 harnesses.starts_on	the Account a new Task starts on	-
 harnesses.usage	tokens used on this machine and their price, as last collected	platform/harnesses/engine/tests/usage.rs::a_viewer_reads_the_usage_kept_and_starts_no_scan
@@ -86,15 +83,14 @@ network.invitation	the link of an invitation the caller made	-
 network.invite	an invitation for a device of the caller's; one with a role only from an admin	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
 network.leave	nothing: a guest machine ends its own stay	-
 network.machines	the machines the caller's device reaches	-
-network.members	the machines of the owner's network	-
+network.members	this machine; the network's others only to one who works here	engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
 network.push_to	nothing: where the caller's own device is told	-
 network.push_try	whether a word reached the caller's own device	-
 network.quiet	the caller's own Quiet	-
 network.quieted	the caller's own Quiet	-
 network.seal_key	nothing: the key of a device of the owner's	-
-network.shown	this machine and the owner's others, by name	-
+network.shown	this machine's name, doors and relay; the network's others and its devices only to one who works here	engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
 network.uninvite	nothing: it drops the caller's own invitation; one with a role only an admin's	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
-network.unmet	which of the owner's machines were not met	-
 notifications.pushes	which of the caller's own devices are told	-
 notifications.tells	the caller's own Tasks that call	-
 problems.list	what broke in Banda here	-
