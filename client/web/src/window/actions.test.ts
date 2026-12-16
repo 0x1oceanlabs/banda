@@ -6,7 +6,7 @@ import type { Action, Args } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
 import { sameKey } from "@banda/ui/lib/keys"
 import { expect, test, vi } from "vitest"
-import { keysInForce, pressFor, withKeys } from "../actions/actions"
+import { actionFor, keysInForce, pressFor, withKeys } from "../actions/actions"
 import { flowHere, Solo } from "../tiling/flow"
 import { quiet } from "../calls/quiet"
 import { arcHosts, MINE, ON_ARC, R1 } from "../tiling/testing"
@@ -14,11 +14,12 @@ import { SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
 import { handlesOf } from "../tiling/mount"
 import { placingOf } from "../tiling/opening"
 import { branchName, type Choice, isBranch, menuOf } from "../menu/menu"
+import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { itemActionsOf } from "./items"
 import { writeFlow } from "./placing"
 import { Which } from "./which"
-import { byHand, IN_NEXT, IN_OLD } from "./keys"
+import { byHand, IN_NEXT, IN_OLD, keyedIn } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
 import { current, open, sideWhole, start } from "../tiling/model"
 
@@ -178,18 +179,32 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["column.previous-width", "pane.close"])
-  // Alt+Shift+R steps back there, where no Pane has a height; in the
-  // window the Person knows it is a height's still (row 53).
-  const back = { code: "KeyR", mod: true, shift: true }
-  const withBack = (list: typeof ACTIONS) =>
-    list
-      .filter(({ keys = [] }) =>
-        keys.some((key) => JSON.stringify(key) === JSON.stringify(back))
-      )
-      .map(({ id }) => id)
-  expect(withBack(IN_NEXT)).toEqual(["column.previous-width"])
-  expect(withBack(ACTIONS)).toEqual(["pane.next-height"])
+  ).toEqual(["pane.close"])
+  // Alt+Shift+R steps back there, where no Pane has a height, and is a
+  // height's still in the window the Person knows (row 53): Banda's own
+  // before the look comes, then as the engine says, the Person's too.
+  const runs = (next: boolean, code: string, inForce: ActionKeys[]) => {
+    const down = { code, altKey: true, shiftKey: true }
+    const press = { key: "", ctrlKey: false, metaKey: false, ...down }
+    return actionFor(keyedIn(next, inForce), press)?.id
+  }
+  const held = {
+    alt: true,
+    shift: true,
+    ctrl: false,
+    super: false,
+    primary: false,
+  }
+  const said = (code: string): ActionKeys[] => [
+    { id: "pane.next-height", keys: [{ ...held, code }] },
+    { id: "column.previous-width", keys: [] },
+  ]
+  for (const inForce of [[], said("KeyR")]) {
+    expect(runs(true, "KeyR", inForce)).toBe("column.previous-width")
+    expect(runs(false, "KeyR", inForce)).toBe("pane.next-height")
+  }
+  expect(runs(true, "KeyY", said("KeyY"))).toBe("column.previous-width")
+  expect(runs(true, "KeyR", said("KeyY"))).toBeUndefined()
   // The key of a column the whole screen wide gives the card's side in
   // focus the card: a change of what this device looks at, where the
   // window the Person knows asks the engine (#3254). The action itself

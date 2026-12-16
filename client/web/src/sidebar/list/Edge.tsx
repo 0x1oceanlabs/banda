@@ -4,8 +4,9 @@ import {
   useState,
 } from "react"
 import { cn } from "@banda/ui/lib/utils"
+import { columnsOf } from "../../look"
 import { remInPx } from "../../tiling/layout"
-import { MAGNET } from "../../tiling/sizing"
+import { magnetOf, THRESHOLD } from "../../tiling/sizing"
 import { type Marks, WidthMarks } from "../../tiling/WidthMarks"
 import { dragged, HIDES, MIN, SET, WIDTH, widest } from "../model/width"
 
@@ -64,16 +65,21 @@ export function Edge({
     const x0 = event.clientX
     const top = element.getBoundingClientRect().top
     const most = widestNow()
+    const near = magnetOf(columnsOf().snap) / px
+    let pulled = !flush
     let now = { rem: width, top: event.clientY - top, hides: false }
     let frame = 0
     let done = false
 
     const move = (moved: PointerEvent) => {
+      // A click's shake moves nothing: the magnet would take it far.
+      pulled ||= Math.abs(moved.clientX - x0) >= THRESHOLD
+      if (!pulled) return
       const rem = width + (moved.clientX - x0) / px
       const hides = rem < HIDES
       if (hides !== now.hides) onHiding(hides)
       now = {
-        rem: flush ? dragged(rem, most, SET, MAGNET / px) : dragged(rem, most),
+        rem: flush ? dragged(rem, most, SET, near) : dragged(rem, most),
         top: moved.clientY - top,
         hides,
       }
@@ -116,7 +122,7 @@ export function Edge({
     element.addEventListener("pointerup", up)
     element.addEventListener("lostpointercapture", lost)
     window.addEventListener("keydown", onKey, true)
-    setDrag(now)
+    if (!flush) setDrag(now)
   }
 
   const onKeyDown = (event: ReactKeyboardEvent) => {

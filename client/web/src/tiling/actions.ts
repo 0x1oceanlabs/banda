@@ -396,7 +396,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     title: "The column's previous width, round",
     // Alt+Shift+R is the height now, as niri's; Alt+Ctrl+Left steps back.
     // In the new window, which has no heights, it is this one's
-    // (`window/keys.ts`).
+    // (`keyedIn`).
     run: (tiling) => resize(tiling, -1, true),
   },
   {

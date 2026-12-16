@@ -8,7 +8,7 @@
  * here and no Pane kept is the Top layer's (`top/stack.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
+import { type ActionKeys, DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import { scopesOf } from "@banda/ui/hooks/use-scope"
 import { aPageSaid, holdsAlone, withMore } from "@banda/ui/lib/keys"
 import type { Action } from "@banda/ui/module"
@@ -43,10 +43,7 @@ export function useKeys(next = false) {
   const [shipped, setShipped] = useState<string>()
   const inForce = shipped === said ? DEFAULT_KEYS : lookKeys
   const { mod } = inForce
-  const keyed = useMemo(
-    () => withKeys(next ? IN_NEXT : IN_OLD, inForce.actions),
-    [next, inForce]
-  )
+  const keyed = useMemo(() => keyedIn(next, inForce.actions), [next, inForce])
   const keys = useMemo(() => keysInForce(mod, keyed), [mod, keyed])
   const saidNow = useRef(said)
   useEffect(() => {
@@ -97,14 +94,22 @@ export const IN_NEXT = ACTIONS.filter(
   ({ id }) => !TILING.has(id) || IN_CARD.has(id)
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-).map((action) => {
-  if (action.id === "pane.close") return asking(action)
-  // Alt+Shift+R is a Pane's height in the old window, which the card has
-  // none of: here it goes back where Alt+R goes on.
-  if (action.id === "column.previous-width")
-    return { ...action, keys: [{ code: "KeyR", mod: true, shift: true }] }
-  return action
-})
+).map((action) => (action.id === "pane.close" ? asking(action) : action))
+
+/** A window's actions with the keys in force. The key of a Pane's height
+ * in the old window, Alt+Shift+R, goes back in the new one where Alt+R
+ * goes on, as its card has no heights (#2742, row 53): the step back,
+ * which has no key of its own, takes it as it is in force. */
+export function keyedIn(next: boolean, inForce: readonly ActionKeys[]) {
+  if (!next) return withKeys(IN_OLD, inForce)
+  const height = ACTIONS.filter(({ id }) => id === "pane.next-height")
+  const lent = withKeys(height, inForce).flatMap(({ keys }) => keys ?? [])
+  return withKeys(IN_NEXT, inForce).map((action) =>
+    action.id === "column.previous-width"
+      ? { ...action, keys: [...(action.keys ?? []), ...lent] }
+      : action
+  )
+}
 
 /** The action `id` as the hand runs it from what the window draws, a
  * row's × or a menu's line: the new window's own where it has one, as

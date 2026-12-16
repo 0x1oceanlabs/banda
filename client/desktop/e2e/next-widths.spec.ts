@@ -122,7 +122,21 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await page.keyboard.press("Alt+Shift+KeyR")
   await expect.poll(share).toBe(50)
 
-  // The panel hidden has no border, so the key moves nothing unseen.
+  // A click that shakes moves nothing, however near a set width it is.
+  to = await hold(border)
+  await to(2)
+  await page.mouse.up()
+  expect(await share()).toBe(50)
+  await expect(marks).toHaveAttribute("data-width-marks", "gone")
+
+  // A Pane over the whole window leaves no border to see, nor does the
+  // panel hidden: the key moves nothing unseen.
+  await page.keyboard.press("Alt+Shift+KeyF")
+  await expect(border).toHaveCount(0)
+  await page.keyboard.press("Alt+KeyR")
+  await page.keyboard.press("Alt+Shift+KeyF")
+  await expect(border).toBeVisible()
+  expect(await share()).toBe(50)
   await card.getByRole("button", { name: "Hide the side panel" }).click()
   await expect(border).toHaveCount(0)
   await page.keyboard.press("Alt+KeyR")
