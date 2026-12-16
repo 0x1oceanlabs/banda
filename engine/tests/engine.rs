@@ -310,11 +310,20 @@ fn a_script_drives_an_agent_through_the_engine_a_window_started() {
         "follow",
         "--project",
         project,
-        "--after",
-        "999999999",
+        "--kind",
+        "nobody.says.this",
         "--until-idle",
     ]);
     assert!(none.is_empty(), "{none:?}");
+    // A place the log has not come to is of another log (#3783): it ends
+    // at once, and says where to go on from.
+    let past = ["follow", "--project", project, "--after", "999999999"];
+    let past = places.banda(&past).output().unwrap();
+    let said = String::from_utf8_lossy(&past.stderr).into_owned();
+    assert!(
+        !past.status.success() && said.contains("--after 0"),
+        "{said}"
+    );
     let watched = lines(&["call", "git.watch", "--project", project, "--count", "1"]);
     assert_eq!(watched.len(), 1, "{watched:?}");
     assert!(watched[0].get("ok").is_none(), "{watched:?}");
