@@ -43,6 +43,7 @@ import {
 import {
   byApp,
   byOther,
+  isOpenAsk,
   isReply,
   planOf,
   type Row,
@@ -89,14 +90,21 @@ export type Line =
   | { kind: "changes"; turn: TurnView; files: FileChange[] }
 
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
- * Harness's short name, "Claude", who goes on after its sub-agents. */
-export function timeline(state: ThreadState, short: string): Line[] {
+ * Harness's short name, "Claude", who goes on after its sub-agents. With
+ * `inChat` each Question that waits stands where it was asked, to be
+ * answered there (#3805): none in a fold, and a sub-agent's too. */
+export function timeline(
+  state: ThreadState,
+  short: string,
+  inChat = false
+): Line[] {
   const turn = running(state)
-  const lines = cameBack(
-    changed(fold(group(sentApart(rows(state))), state.turns), state),
+  const came = cameBack(
+    changed(fold(group(sentApart(rows(state))), state.turns, inChat), state),
     state,
     short
   )
+  const lines = inChat ? withLanesAsks(came, state) : came
   return turn
     ? working(lines, turn, doing(state, turn))
     : stillAtWork(lines, state, short)
@@ -140,6 +148,21 @@ function sentApart(input: Row[]): Row[] {
     shown.set(row.item.turn, left - 1)
     return false
   })
+}
+
+/** `lines` with the Questions its sub-agents wait on, each before the
+ * first line that came later. They join the lines once those are grouped,
+ * so one parts no line of work and no sub-agents' group; answered, it is
+ * its sub-agent's row's again (ADR 0103, decision 28). */
+function withLanesAsks(lines: Line[], state: ThreadState): Line[] {
+  let out = lines
+  for (const item of state.items) {
+    if (!isOpenAsk(item) || !askedByLane(item)) continue
+    const later = out.findIndex((line) => (atOf(line) ?? -Infinity) > item.at)
+    const line: Line = { kind: "item", item }
+    out = out.toSpliced(later < 0 ? out.length : later, 0, line)
+  }
+  return out
 }
 
 /** Whether `item` is a call that still runs, or waits for its Person, in
@@ -201,15 +224,17 @@ function pictures(item: Item): boolean {
  * before it, whatever calls lie between, as the one a Harness asks with
  * does. They stay out of the turn's fold, so what was chosen reads after
  * what it was chosen from (#2361). A permission is work's, a sub-agent's
- * Question its row's, and an App's its own.
+ * Question its row's, and an App's its own. With `inChat` every one that
+ * waits stays out, whoever asks, as it is answered in its place.
  */
-function asks(lines: Line[]): Set<string> {
+function asks(lines: Line[], inChat: boolean): Set<string> {
   const ids = new Set<string>()
   const said = new Map<string | undefined, string>()
   for (const line of lines) {
     if (line.kind !== "item") continue
     const { item } = line
     if (isReply(item)) said.set(item.turn, item.id)
+    if (inChat && isOpenAsk(item)) ids.add(item.id)
     if (
       item.body.kind !== "question" ||
       !item.body.form ||
@@ -309,11 +334,11 @@ function group(input: Row[]): Line[] {
  * its fold, and only there. */
 const FOLDS: ReadonlySet<TurnView["state"]> = new Set(["done", "stopped"])
 
-function fold(lines: Line[], turns: TurnView[]): Line[] {
+function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
   const starts = new Map<number, Line>()
   const plans = new Map<number, Line>()
   const gone = new Set<number>()
-  const asked = asks(lines)
+  const asked = asks(lines, inChat)
   for (const turn of turns) {
     if (!FOLDS.has(turn.state)) continue
     const its = lines.flatMap((line, at) =>
@@ -571,9 +596,7 @@ export function doing(state: ThreadState, turn: TurnView): Doing | undefined {
   const own = state.items.filter(
     (item) => item.turn === turn.id && !askedByLane(item)
   )
-  const open = (item: Item) =>
-    item.body.kind === "question" && item.body.state === "open"
-  if (own.some(open)) return { kind: "asking" }
+  if (own.some(isOpenAsk)) return { kind: "asking" }
   const words =
     duringWords(state.subagents.filter((lane) => lane.turn === turn.id)) ??
     duringCrew(state.crews, turn.id)
@@ -593,11 +616,7 @@ export function doing(state: ThreadState, turn: TurnView): Doing | undefined {
 export function awaiting(state: ThreadState): Set<string> {
   const asking = new Set(
     state.items.flatMap((item) =>
-      item.body.kind === "question" &&
-      item.body.state === "open" &&
-      item.body.sub === undefined
-        ? [item.turn]
-        : []
+      isOpenAsk(item) && item.body.sub === undefined ? [item.turn] : []
     )
   )
   const calls = new Map<string | undefined, string>()

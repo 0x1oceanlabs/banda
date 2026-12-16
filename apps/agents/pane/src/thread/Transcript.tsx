@@ -24,6 +24,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import {
   isCut,
+  isOpenAsk,
   isReply,
   type Listing,
   threadOf,
@@ -77,6 +78,7 @@ const NO_QUEUE: QueueActions = {
  * finds nothing, gives none of what it may leave out. */
 export function Transcript({
   forYou = false,
+  asksInChat = false,
   finding = "",
   state,
   waits = NO_WAITS,
@@ -92,11 +94,13 @@ export function Transcript({
 }: {
   /** The Threads whose Agents wrote to it. */
   writers?: Listing
-  /** Whether a command is on its way; what acts waits for it. A Question
-   * is answered on the composer (ADR 0058, decision 6). */
+  /** Whether a command is on its way; what acts waits for it. */
   answering?: boolean
   /** The Thread waits for its Person: a Question, or a plan. */
   forYou?: boolean
+  /** Each Question that waits stands where it was asked and is answered
+   * there (ADR 0199). */
+  asksInChat?: boolean
   /** What the Person looks for in it, if anything. */
   finding?: string
   state: Followed
@@ -136,8 +140,8 @@ export function Transcript({
   const turn = working(state)
   const ofLane = lane !== undefined
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short)),
-    [state, short, ofLane]
+    () => (ofLane ? laneTimeline(state) : timeline(state, short, asksInChat)),
+    [state, short, ofLane, asksInChat]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -290,6 +294,11 @@ export function Transcript({
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
                   MARKED,
+                  // A Question's card lights itself.
+                  asksInChat &&
+                    line.kind === "item" &&
+                    isOpenAsk(line.item) &&
+                    "data-marked:bg-transparent",
                   card
                     ? cardRoom(
                         line,

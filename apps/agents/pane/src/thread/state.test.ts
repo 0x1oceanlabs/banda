@@ -30,6 +30,7 @@ import {
   threadOf,
   writerOf,
   writing,
+  openAsks,
 } from "./state"
 import { steerable, waiting, whyWaits } from "./queued"
 import { timeline } from "./timeline"
@@ -1141,6 +1142,27 @@ test("a Question that holds a turn docks before one Banda keeps past its turn", 
     event("question.asked", { item: "q2", turn: "v", title: "Run?", choices })
   )
   expect(askedOf(both)?.id).toBe("q2")
+})
+
+test("every Question that waits is said, the one the Agent waits on first, each kind as it came", () => {
+  const choices = [{ id: "yes", name: "Yes", allows: true, always: false }]
+  const ask = (item: string, over: object = {}) =>
+    event("question.asked", { item, turn: "u", title: "?", choices, ...over })
+  const state = play(
+    ask("kept", { app: "agents.asks" }),
+    ask("lane", { sub: "l" }),
+    ask("own"),
+    ask("lane2", { sub: "m" }),
+    ask("gone"),
+    event(
+      "question.answered",
+      { item: "gone", choice: "yes" },
+      { author: person }
+    )
+  )
+  const ids = openAsks(state).map(({ id }) => id)
+  expect(ids).toEqual(["own", "lane", "lane2", "kept"])
+  expect(askedOf(state)?.id).toBe("own")
 })
 
 test("an answer keeps who answered and when", () => {

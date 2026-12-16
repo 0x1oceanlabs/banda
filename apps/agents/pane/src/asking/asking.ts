@@ -81,6 +81,12 @@ export function aboutWords(question: QuestionBody): string {
   return question.start ? `Crew ${question.start.title}` : named(question.title)
 }
 
+/** What a Question that waits asks, in one line: its first words, or the
+ * Crew it asks to start. */
+export function waitsFor(question: QuestionBody): string {
+  return question.start ? aboutWords(question) : headline(question.title)
+}
+
 /** The kind of tool call Question `asked` asks about: the call of its turn
  * with its title, or else the last that waits. A sub-agent's asks about
  * none of the Agent's calls: its own are in its lane. */

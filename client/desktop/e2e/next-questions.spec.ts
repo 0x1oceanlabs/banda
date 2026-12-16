@@ -1,0 +1,181 @@
+/**
+ * Questions in the new window (ADR 0199, #3805): each stands in the chat
+ * where it was asked and is answered there, and a line over the composer
+ * counts them. Its pictures are `next-questions-*.png`, wide and narrow,
+ * in the dark and the light.
+ */
+import { expect, type Locator, test } from "@playwright/test"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
+import {
+  call,
+  firstThread,
+  GLASS,
+  startWindow,
+  threadNamed,
+  wallpaper,
+  type Window,
+} from "./window"
+
+let window: Window
+test.afterEach(async () => window?.close())
+
+/** The new window with one Task, its first message `text`. */
+async function nextWindow(text: string) {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill(text)
+  await composer.press("Enter")
+  await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
+  window.banda("act", "window.next")
+  const card = page.locator("[data-next-card]")
+  const chat = card.locator("[data-slot=message-scroller-viewport]")
+  return {
+    task: threadNamed(window, text)!.id,
+    card,
+    chat,
+    box: card.getByRole("textbox", { name: "Message to Fake AI" }),
+    line: card.getByRole("group", { name: "Questions that wait" }),
+    question: (name: string) => card.getByRole("group", { name, exact: true }),
+  }
+}
+
+/** The Task's Agent asks its Person to decide, by Banda's `ask`. */
+const ask = (task: string, title: string) =>
+  call(window, "agents.ask", {
+    task,
+    title,
+    about: "Both are built.\n\n| Way | Costs |\n| --- | --- |\n| A | 2 days |",
+    choices: [
+      { name: "Keep both", note: "Nothing goes.", pick: true },
+      { name: "Drop the old one" },
+    ],
+  })
+
+/** Whether `part` is wholly in the chat's view. */
+const inView = (chat: Locator, part: Locator) => async () => {
+  const [view, box] = await Promise.all([
+    chat.boundingBox(),
+    part.boundingBox(),
+  ])
+  return (
+    !!view &&
+    !!box &&
+    box.y >= view.y - 1 &&
+    box.y + box.height <= view.y + view.height + 1
+  )
+}
+
+/** Pictures of the window, wide and narrow, in the light and the dark. */
+async function shoot(name: string) {
+  const { page, dir } = window
+  wallpaper(dir)
+  for (const width of [1440, 728]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const mode of ["light", "dark"] as const) {
+      writeFileSync(
+        join(dir, "config/look.toml"),
+        `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
+      )
+      const html = expect(page.locator("html"))
+      await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
+      // The desk's picture paints a frame after the look comes.
+      await page.waitForTimeout(250)
+      await page.screenshot({
+        path: `test-results/next-questions-${name}-${width}-${mode}.png`,
+      })
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+}
+
+test("a question stands in the chat, is answered there by its keys, and the line over the composer goes with it (#3805)", async () => {
+  const { card, chat, box, line, question } = await nextWindow("hello")
+  await expect(line).toHaveCount(0)
+  await box.fill("please ask first")
+  await box.press("Enter")
+  const run = question("Run a check")
+  await expect(chat.getByRole("group", { name: "Run a check" })).toBeVisible()
+  await expect(run).toContainText(/Fake AI asks · now/)
+  await expect(run).toContainText("Allow Fake AI to run a command?")
+  // It is the card, not a line beside it, and nothing docks.
+  await expect(run).toHaveCount(1)
+  await expect(card.getByText("Waiting for you: Run a check")).toHaveCount(0)
+  await expect(line).toContainText("1 question waits")
+  await expect(line).toContainText("Fake AI: Run a check")
+  // In sight, Enter in the empty composer answers it.
+  await expect(run.getByText("⏎")).toBeVisible()
+  await box.press("Enter")
+  await expect(card.getByText("The check passed.")).toBeVisible()
+  await expect(run).toHaveCount(0)
+  await expect(line).toHaveCount(0)
+})
+
+test("no key answers a question out of sight: Enter brings it, and a row of the line goes to its own (#3805)", async () => {
+  const { task, card, chat, box, line, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  ask(task, "Push it today?")
+  const first = question("Which layout stays?")
+  const second = question("Push it today?")
+  await expect(first).toBeVisible()
+  await expect(second).toBeVisible()
+  await expect(line).toContainText("2 questions wait")
+  await expect(line).toContainText("Fake AI: Which layout stays?")
+
+  // What is said after them takes them out of sight; they wait on.
+  for (const n of [1, 2, 3]) {
+    await box.fill(`more ${n}\n\n${"A line of it.\n\n".repeat(12)}`)
+    await box.press("ControlOrMeta+Enter")
+    await expect(card.getByText(`You said: more ${n}`)).toBeVisible()
+  }
+  await expect.poll(inView(chat, first)).toBe(false)
+  await expect.poll(inView(chat, second)).toBe(false)
+
+  await box.click()
+  await box.press("Enter")
+  await expect.poll(inView(chat, first)).toBe(true)
+  await expect(line).toContainText("2 questions wait")
+
+  // The line opens to a row for each, and a row goes to its question.
+  await line.getByRole("button", { name: /^2 questions wait/ }).click()
+  await expect(line.getByRole("listitem")).toHaveCount(2)
+  await line.getByRole("button", { name: /Push it today\?/ }).click()
+  await expect(chat.locator("[data-marked]")).toContainText("Push it today?")
+  await expect.poll(inView(chat, second)).toBe(true)
+
+  // Both in sight, one alone shows the keys: the focused, or the first.
+  const keys = (at: Locator) => at.getByText("Esc", { exact: true })
+  await second.getByRole("radio").first().focus()
+  await expect(keys(second)).toBeVisible()
+  await expect(keys(first)).toBeHidden()
+  await second.getByRole("button", { name: /^Submit/ }).click()
+  await expect(second).toHaveCount(0)
+  await expect(line).toContainText("1 question waits")
+  await expect(first).toHaveCount(1)
+})
+
+test("a sub-agent's question stands in the chat beside the Agent's own, each saying who asks (#3805)", async () => {
+  const { task, card, line, question } = await nextWindow(
+    "sub-agents three asks"
+  )
+  const reviewer = question("pnpm vitest")
+  await expect(reviewer).toContainText(/Reviewer asks · now/)
+  // It parts no group: the three stay one.
+  await expect(
+    card.getByRole("button", { name: /^3 sub-agents/ })
+  ).toBeVisible()
+  ask(task, "Which layout stays?")
+  const own = question("Which layout stays?")
+  await expect(own).toContainText(/Fake AI asks · now/)
+  await expect(line).toContainText("2 questions wait")
+  await shoot("two")
+  await line.getByRole("button", { name: /^2 questions wait/ }).click()
+  await shoot("line-open")
+  await reviewer.getByRole("button", { name: /^Yes/ }).click()
+  await expect(reviewer).toHaveCount(0)
+  await expect(card.getByText(/^The sub-agents said:/)).toBeVisible()
+  await expect(line).toContainText("1 question waits")
+  // Past its turn, it stands on, in no fold.
+  await expect(own).toBeVisible()
+})

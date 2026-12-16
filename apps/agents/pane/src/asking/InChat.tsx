@@ -1,0 +1,120 @@
+/**
+ * The Questions that stand in the chat, each answered where it was asked
+ * (ADR 0199, #3805): its Thread draws the cards, its entries put them in
+ * their places, and the keys answer the one in sight.
+ */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
+import type { Asked } from "../thread/state"
+import { inSight, keyedOf } from "./in-view"
+
+/** How its Thread draws the card of Question `id`; none for one it draws
+ * no card for, as one its own App draws. */
+type Draw = (id: string) => React.ReactNode
+
+const Cards = createContext<Draw | null>(null)
+
+/** Gives a Thread's entries the cards of its open Questions. */
+export const AsksInChat = Cards.Provider
+
+/** The card of Question `id` in the chat, if its Thread answers it
+ * there. */
+export function useCardInChat(id: string): React.ReactNode {
+  return useContext(Cards)?.(id)
+}
+
+/** What a card in the chat says of itself to its Thread. */
+export type Stands = {
+  /** Whether it is in sight. */
+  onSight: (id: string, sees: boolean) => void
+  /** Whether it holds the focus. */
+  onFocus: (id: string, has: boolean) => void
+}
+
+/** Which of `open` the keys answer, as their cards say what they do. */
+export function useKeyed(open: readonly Asked[]): {
+  keyed: Asked | undefined
+  stands: Stands
+} {
+  const [sight, setSight] = useState<ReadonlySet<string>>(new Set())
+  const [focused, setFocused] = useState<string>()
+  const onSight = useCallback(
+    (id: string, sees: boolean) =>
+      setSight((was) => {
+        if (was.has(id) === sees) return was
+        const now = new Set(was)
+        if (sees) now.add(id)
+        else now.delete(id)
+        return now
+      }),
+    []
+  )
+  const onFocus = useCallback(
+    (id: string, has: boolean) =>
+      setFocused((was) => (has ? id : was === id ? undefined : was)),
+    []
+  )
+  const [stands] = useState<Stands>({ onSight, onFocus })
+  return { keyed: keyedOf(open, sight, focused), stands }
+}
+
+/** How often a card that scrolls says where it is: each twentieth. */
+const STEPS = Array.from({ length: 21 }, (_, step) => step / 20)
+
+/** The box the Thread's messages scroll in. */
+const VIEW = "[data-slot=message-scroller-viewport]"
+
+/** The place of Question `id`'s card in the chat, which says whether it is
+ * in sight and holds the focus. */
+export function StandsInChat({
+  id,
+  stands: { onSight, onFocus },
+  children,
+}: {
+  id: string
+  stands: Stands
+  children: React.ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const card = box.current
+    const root = card?.closest(VIEW)
+    if (!card || !root) return
+    const watch = new IntersectionObserver(
+      (entries) => {
+        const last = entries[entries.length - 1]
+        onSight(
+          id,
+          last.isIntersecting &&
+            last.rootBounds !== null &&
+            inSight(last.boundingClientRect, last.rootBounds)
+        )
+      },
+      { root, threshold: STEPS }
+    )
+    watch.observe(card)
+    return () => {
+      watch.disconnect()
+      onSight(id, false)
+      onFocus(id, false)
+    }
+  }, [id, onSight, onFocus])
+  return (
+    <div
+      ref={box}
+      onFocus={() => onFocus(id, true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          onFocus(id, false)
+      }}
+    >
+      {children}
+    </div>
+  )
+}

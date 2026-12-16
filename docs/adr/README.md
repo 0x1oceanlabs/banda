@@ -193,12 +193,13 @@ The Thread's Pane and the Message box, as the Person sees them.
 | [0015](0015-the-composer-is-a-prompt-editor-as-in-t3-code.md) | The composer is a prompt editor, as in T3 Code | done | its look changed by 0031 |
 | [0031](0031-the-composer-is-a-quiet-card-as-in-t3-code.md) | The composer is a quiet card, as in T3 Code | done | decisions 3, 6 since changed by 0114; Ultracode label by 0103 |
 | [0051](0051-thread-web-links-open-in-banda.md) | A Thread's web links open in Banda | done |  |
-| [0058](0058-the-thread-reads-as-a-quiet-document.md) | The Thread reads as a quiet document | done | decisions 4 and 8 amended by 0103 |
+| [0058](0058-the-thread-reads-as-a-quiet-document.md) | The Thread reads as a quiet document | done | decisions 4 and 8 amended by 0103; 6, first point, replaced by 0199 in the new window |
 | [0063](0063-paths-notes-and-a-right-click-work-in-the-thread.md) | Paths, notes and a right click work in the Thread | done | decision 6 Run amended by 0106 |
 | [0091](0091-the-thread-is-built-from-entries-and-lines-each-in-a-file-of-its-own.md) | The Thread is built from entries and lines, each in a file of its own | done | code layout of the Thread Pane: entries, lines, context; a border test holds it |
 | [0094](0094-a-thread-opens-where-what-the-person-has-not-seen-begins.md) | A Thread opens where what the Person has not seen begins | done | three scroll rules, each held by a window test |
 | [0114](0114-a-new-thread-says-whom-it-writes-to-and-where-and-the-message-box-says-who-and-how.md) | A new Thread says whom it writes to and where, and the Message box says who and how | done | start phrase, who and how pickers, agents.toml [models]; amends 0031 decisions 3, 6 |
 | [0193](0193-what-a-reply-shows-is-looked-at-in-quick-look-and-kept-as-a-pane.md) | What a reply shows is looked at in Quick Look and kept as a Pane | **standing** | amends 0037 (6), adds to 0073 (7); nothing built (#3467) |
+| [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805 |
 
 ### The window
 
