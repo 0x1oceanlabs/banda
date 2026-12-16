@@ -663,6 +663,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Box<FromTask>>,
+        /// The Question whose answer is all it tells, so it shows once
+        /// (#3439); none once its Person changed it (`message.edited`).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question: Option<ItemId>,
         /// Each other than its author who changed it while it waited: its
         /// Task's Agent counts them among those who wrote to it (#3407).
         /// A Person it names is named anew as a Task moves between machines
@@ -1837,6 +1842,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Box<FromTask>>,
+        /// The Question whose answer is all it tells (#3439).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question: Option<ItemId>,
     },
     /// A message into the turn that runs, which it joins instead of
     /// queuing one; or a waiting message a Person sent now. It reads after

@@ -86,7 +86,11 @@ tells?: boolean,
 /**
  * The Task of another Project whose Agent wrote it (ADR 0166).
  */
-from?: FromTask, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
+from?: FromTask, 
+/**
+ * The Question whose answer is all it tells (#3439).
+ */
+question?: ItemId, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
 /**
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.
