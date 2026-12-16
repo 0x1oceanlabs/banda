@@ -286,7 +286,9 @@ export function backWords(why: Why, machine: string, until: number): string {
     case "expired":
       return `Not sent: ${machine} was still away at ${timeOf(until)}.`
     case "went":
-      return `${machine} went away; your message may have gone through.`
+      return why.message
+        ? `${why.message} Your message may have gone through.`
+        : `${machine} went away; your message may have gone through.`
     case "refused":
       return `Not sent: ${why.message}`
   }

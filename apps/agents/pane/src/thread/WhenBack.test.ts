@@ -108,6 +108,9 @@ test("what comes back says why: not sent while the machine was away, may have go
     "arc went away; your message may have gone through."
   )
   expect(
+    backWords({ kind: "went", message: "Half of it went." }, "arc", at1442)
+  ).toBe("Half of it went. Your message may have gone through.")
+  expect(
     backWords(
       { kind: "refused", message: "There is no such Task." },
       "arc",
