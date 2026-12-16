@@ -660,7 +660,8 @@ impl Accounts {
         call: Call,
         harness: String,
     ) -> Result<AccountStatus, Refusal> {
-        let person = matches!(call.participant(), Participant::Person(_));
+        // A running sign-in is its admin's to take up, and no Agent's here.
+        let runs = call.reaches_whole();
         let account = self.account(call, harness.clone()).await?;
         let mut ways: Vec<_> = account
             .account
@@ -694,7 +695,7 @@ impl Accounts {
             }
         }
         Ok(AccountStatus {
-            login: person
+            login: runs
                 .then(|| self.logins.running(&harness, None))
                 .flatten()
                 .and_then(|now| {

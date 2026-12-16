@@ -821,7 +821,7 @@ banda_kernel::methods! {
         /// nothing and keeps nothing. Its appearances say the colours
         /// of each picture, in order: a theme with one scheme has no
         /// other to check. The page's rules are show_visual's.
-        call preview_visual(PreviewVisual) -> Previewed, Read, tool "preview_visual";
+        call preview_visual(PreviewVisual) -> Previewed, Write, read, tool "preview_visual";
         /// Drafts an issue for your Person to send to Banda on GitHub, as
         /// the Banda skill's `problems` topic says: about a Problem of
         /// Banda's, by its fingerprint, or with none about what got in
@@ -1006,7 +1006,7 @@ banda_kernel::methods! {
         /// Thread's artefact, or with `part` "folder" the bundle of its
         /// folder's work, which the Git App packed beside it (ADR 0116,
         /// decision 8). Only a Person reads it.
-        call packed(PieceAsk) -> Piece, Read;
+        call packed(PieceAsk) -> Piece, Write, read;
         /// Keeps a piece of one of a move's files, carried from another
         /// machine, in this Project's data: the next one, or one kept
         /// already; `part` as `packed` takes it. Only a Person carries

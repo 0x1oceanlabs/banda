@@ -82,20 +82,22 @@ export function SharingSettings({ engine }: SectionProps) {
           )}
         </div>
       </Rows>
-      <Group title="Sent by Banda · kept 7 days">
-        <Rows>
-          {shared?.sent.length ? (
-            shared.sent.map((sent) => (
-              <SentRow key={`${sent.made}:${sent.event}`} sent={sent} />
-            ))
-          ) : (
-            <p className="px-4 py-3 text-ui text-muted-foreground">
-              Nothing sent. Each event shows here before it goes, exactly as it
-              goes.
-            </p>
-          )}
-        </Rows>
-      </Group>
+      {!refused && (
+        <Group title="Sent by Banda · kept 7 days">
+          <Rows>
+            {shared?.sent.length ? (
+              shared.sent.map((sent) => (
+                <SentRow key={`${sent.made}:${sent.event}`} sent={sent} />
+              ))
+            ) : (
+              <p className="px-4 py-3 text-ui text-muted-foreground">
+                Nothing sent. Each event shows here before it goes, exactly as
+                it goes.
+              </p>
+            )}
+          </Rows>
+        </Group>
+      )}
       {shared?.never && (
         <p className="rounded-control border border-dashed px-4 py-2 text-meta text-muted-foreground">
           {NEVER[shared.never]}

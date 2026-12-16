@@ -6,6 +6,8 @@
 // Its `codex` is a script its `#!` line runs, which Windows does not.
 #![cfg(unix)]
 
+mod common;
+
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::{Holes, Kernel, Participant, PersonId, Whose};
@@ -250,4 +252,26 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, format!("{text}\n[limits]\nread = false\n")).unwrap();
     assert_eq!(limits(&kernel, owner, true).await["limits"], json!([]));
+}
+
+#[tokio::test]
+async fn a_viewer_reads_the_limits_kept_and_starts_no_read() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, owner) = (PersonId::new(), PersonId::new());
+    let anthropic = Anthropic::start().await;
+    anthropic.answers(200, json!({ "five_hour": { "utilization": 12.5 } }));
+    drop(open(root.path(), first, &anthropic).await);
+    common::let_go(root.path()).await;
+    let (kernel, _) = open(root.path(), owner, &anthropic).await;
+    common::lowered(&kernel, owner, first).await;
+    limits(&kernel, first, true).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(anthropic.asked().len(), 0, "a viewer's read");
+
+    let started = banda_kernel::now_ms() - 1;
+    limits(&kernel, owner, true).await;
+    read_since(&kernel, owner, started).await;
+    assert_eq!(anthropic.asked().len(), 1);
+    let read = limits(&kernel, first, true).await;
+    assert_eq!(read["limits"][0]["windows"][0]["used"], 12.5, "{read}");
 }

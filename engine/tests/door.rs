@@ -1621,6 +1621,9 @@ async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, V
 const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 
 #[cfg(unix)]
+const ONLY_READS: &str = "A viewer of this machine reads, and changes nothing.";
+
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out()
  {
@@ -1790,6 +1793,141 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
     let refused = engine.refused(&["call", "members.role", "--params", &viewer(&ann)]);
     assert_eq!(refused["error"]["code"], "not_found", "{refused}");
     assert_eq!(roles(), ["admin"]);
+}
+
+/// What `src/viewer.tsv` says is no viewer's, where it names this test, and
+/// the methods above `Read` for what they answer or do (#3418).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    let home = dir.path().join("home");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    // A Codex whose sign-in prints its code and waits.
+    let cli = dir.path().join("codex");
+    let script = "#!/bin/sh\n[ \"$1\" = login ] || { echo codex-cli 0.166.0; exit; }\n\
+                  echo open https://sign-in.example and give ABCD-1234\nexec sleep 60\n";
+    std::fs::write(&cli, script).unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let list = format!(
+        "[[harness]]\nid = \"codex\"\ncommand = {:?}\n\
+         args = [\"--key=sk-in-the-file\"]\n\
+         env = {{ FAKE_AGENT_HOME = {:?} }}\n\
+         cli = {{ program = {:?}, variable = \"CODEX_PATH\" }}\n",
+        common::fake_agent(),
+        home,
+        cli,
+    );
+    std::fs::write(config.join("harnesses.toml"), list).unwrap();
+    let engine = Engine::start_served_in(dir);
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let role = |role: &str| {
+        let role = json!({ "person": ann, "role": role }).to_string();
+        engine.banda(&["call", "members.role", "--params", &role]);
+    };
+
+    // The owner signs in, and a Problem is kept.
+    let way = r#"{"harness":"codex","way":"device-code"}"#;
+    let running = engine.banda(&["call", "harnesses.login_account", "--params", way]);
+    let login = running["ok"]["login"].clone();
+    assert!(login.is_string(), "{running}");
+    let broke = r#"{"source":"engine","kind":"panic","message":"it broke"}"#;
+    let kept = engine.banda(&["call", "problems.record", "--params", broke]);
+    let problem = json!({ "fingerprint": kept["ok"]["fingerprint"] });
+
+    let file = json!({ "file": "harnesses.toml" });
+    let codex = json!({ "harness": "codex" });
+    let one = json!({ "login": login });
+
+    // A member, who runs programs as the machine's user, is answered all
+    // but the sign-in, which an admin runs.
+    let read = commanded(&mut session, "settings.get", None, file.clone()).await;
+    assert!(read["ok"].as_str().unwrap().contains("sk-in-the-file"));
+    for method in ["harnesses.list", "harnesses.accounts"] {
+        let read = commanded(&mut session, method, None, json!({})).await;
+        assert!(read.to_string().contains("sk-in-the-file"), "{read}");
+    }
+    let read = commanded(&mut session, "problems.problem", None, problem.clone()).await;
+    assert_ne!(read["ok"]["logs"], json!([]), "{read}");
+    let status = commanded(
+        &mut session,
+        "harnesses.account_status",
+        None,
+        codex.clone(),
+    )
+    .await;
+    assert!(status["ok"]["login"].is_null(), "{status}");
+    let owners = engine.banda(&[
+        "call",
+        "harnesses.account_status",
+        "--params",
+        &codex.to_string(),
+    ]);
+    assert_eq!(owners["ok"]["login"]["login"], login, "{owners}");
+    let refused = commanded(&mut session, "harnesses.login_status", None, one.clone()).await;
+    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+
+    role("viewer");
+    for (method, project, params) in [
+        ("settings.get", None, file),
+        ("harnesses.account_status", None, codex),
+        ("harnesses.login_status", None, one.clone()),
+        (
+            "apps.look",
+            None,
+            json!({ "git": "https://example.invalid/app" }),
+        ),
+        ("screen.windows", None, json!({})),
+        ("sharing.state", None, json!({})),
+        ("problems.find_issues", None, json!({ "words": "" })),
+        ("browser.snapshot", Some(work.as_str()), json!({ "tab": 1 })),
+        (
+            "browser.screenshot",
+            Some(work.as_str()),
+            json!({ "tab": 1 }),
+        ),
+        (
+            "browser.wait_for",
+            Some(work.as_str()),
+            json!({ "tab": 1, "text": "x" }),
+        ),
+        (
+            "agents.preview_visual",
+            Some(work.as_str()),
+            json!({ "html": "<p>Hi</p>" }),
+        ),
+        (
+            "agents.packed",
+            Some(work.as_str()),
+            json!({ "move": "one", "at": 0 }),
+        ),
+    ] {
+        let refused = commanded(&mut session, method, project, params).await;
+        assert_eq!(
+            refused["error"]["message"], ONLY_READS,
+            "{method}: {refused}"
+        );
+    }
+    let watch = json!({ "type": "stream", "id": 1, "method": "harnesses.login_watch",
+        "params": one });
+    let refused = called(&mut session, watch).await;
+    assert_eq!(refused["error"]["message"], ONLY_READS, "{refused}");
+
+    // What a viewer reads, without the part that is not theirs.
+    let read = commanded(&mut session, "problems.problem", None, problem.clone()).await;
+    assert_eq!(read["ok"]["problem"]["message"], "it broke", "{read}");
+    assert_eq!(read["ok"]["logs"], json!([]), "{read}");
+    assert!(read["ok"]["checkout"].is_null(), "{read}");
+    for method in ["harnesses.list", "harnesses.accounts"] {
+        let read = commanded(&mut session, method, None, json!({})).await;
+        assert!(read.to_string().contains("codex"), "{read}");
+        assert!(!read.to_string().contains("sk-in-the-file"), "{read}");
+    }
 }
 
 /// A gateway account's key is the machine admin's to read, and its own

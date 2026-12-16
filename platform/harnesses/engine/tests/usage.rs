@@ -1,4 +1,6 @@
 //! Usage through the real kernel and store, on isolated local journals.
+mod common;
+
 use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::{Kernel, Participant, PersonId};
 use serde_json::{Value, json};
@@ -214,4 +216,21 @@ async fn exact_intervals_and_persistent_malformed_line_warnings() {
     assert!(!value["reads"][0]["problems"].as_array().unwrap().is_empty());
     let again = usage(&kernel, owner, true).await;
     assert_eq!(value["reads"][0]["problems"], again["reads"][0]["problems"]);
+}
+
+#[tokio::test]
+async fn a_viewer_reads_the_usage_kept_and_starts_no_scan() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    setup(root, true);
+    let (first, owner) = (PersonId::new(), PersonId::new());
+    drop(open(root, first).await);
+    common::let_go(root).await;
+    let kernel = open(root, owner).await;
+    common::lowered(&kernel, owner, first).await;
+    let path = root.join("claude/projects/p/session.jsonl");
+    append(&path, &claude("one", banda_kernel::now_ms() - 1000, 100));
+    assert_eq!(usage(&kernel, first, true).await["total"]["requests"], 0);
+    assert_eq!(usage(&kernel, owner, true).await["total"]["requests"], 1);
+    assert_eq!(usage(&kernel, first, true).await["total"]["requests"], 1);
 }

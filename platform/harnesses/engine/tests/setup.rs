@@ -5,6 +5,8 @@
 // Its installer is a line of `sh`, which Windows has not.
 #![cfg(unix)]
 
+mod common;
+
 use banda_environments::Local;
 use banda_harnesses::{Harnesses, HarnessesModule};
 use banda_kernel::{Kernel, Participant, PersonId};
@@ -225,4 +227,49 @@ async fn a_ready_harness_tries_its_history_again_alone_and_asks_no_sign_in() {
     let after = ended(&kernel, owner).await;
     assert_eq!(states(&after), ["failed", "done", "waiting"]);
     assert!(after["login"].is_null());
+}
+
+/// What a step printed, as a sign-in's link, is the machine's admin's to
+/// read (#3418): a viewer reads how the setup stands without it.
+#[tokio::test]
+async fn a_viewer_reads_where_a_setup_stands_and_not_what_its_step_printed() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, owner) = (PersonId::new(), PersonId::new());
+    let line = "echo open https://sign-in.example/code; exit 1";
+    // A member from before: the one who had the machine first.
+    drop(open(root.path(), first, line).await);
+    common::let_go(root.path()).await;
+    let kernel = open(root.path(), owner, line).await;
+    common::lowered(&kernel, owner, first).await;
+
+    ask(&kernel, owner, "harnesses.setup_start", "codex")
+        .await
+        .unwrap();
+    let admins = ended(&kernel, owner).await;
+    assert!(
+        admins["output"]
+            .as_str()
+            .unwrap()
+            .contains("sign-in.example")
+    );
+    let read = ask(&kernel, first, "harnesses.setup", "codex")
+        .await
+        .unwrap();
+    assert_eq!(states(&read), states(&admins));
+    assert_eq!(read["output"], "", "{read}");
+    // Why a step failed may quote what it printed.
+    let why = |setup: &Value| {
+        let steps = setup["steps"].as_array().unwrap();
+        let failed = steps.iter().find(|step| step["state"] == "failed");
+        failed.unwrap()["note"].is_string()
+    };
+    assert!(why(&admins) && !why(&read), "{admins} {read}");
+    let of = json!({ "harness": "codex" });
+    for (who, printed) in [(owner, true), (first, false)] {
+        let who = Participant::Person(who);
+        let heard = kernel.stream(who, "harnesses.setup_watch", None, of.clone());
+        let now = heard.await.unwrap().recv().await.unwrap();
+        let output = now["output"].as_str().unwrap();
+        assert_eq!(output.contains("sign-in.example"), printed, "{now}");
+    }
 }

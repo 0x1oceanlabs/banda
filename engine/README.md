@@ -327,6 +327,9 @@ same PR.
   right, whether it acts, its kind, its tool, and whether a pass and a
   guest reach it. A test of `src/apps.rs` writes it from every
   `methods!` line and fails once when it changed: commit what it wrote.
+  What a viewer is answered by each `Read` method is a row of
+  `src/viewer.tsv`, written by hand as its head says: a test there fails
+  until a new one has its row (#3402).
   A call by
   a name a tool had (`was`) runs that tool, unless another has the name
   now (ADR 0138, decision 5). It adds `skill`,
