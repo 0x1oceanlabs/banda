@@ -17,7 +17,7 @@ import {
   PaneHeader,
   TileHeader,
 } from "@banda/ui/components/pane-header"
-import { lookPlace, stepLook } from "@banda/ui/components/look-buttons"
+import { LookAct, lookPlace, stepLook } from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
@@ -142,30 +142,12 @@ export function Peek({
   )
   const actions = (
     <>
-      {whole ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Open as Pane"
-          title="Open as Pane · ↵"
-          className="shrink-0 bg-muted"
-          onClick={onOpen}
-        >
-          <SquareArrowOutUpRightIcon />
-          <span className="hidden @4xl/look:inline">Open as Pane</span>
-        </Button>
-      ) : (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Open"
-          title="Open as a Pane · ↵"
-          className="shrink-0"
-          onClick={onOpen}
-        >
-          <SquareArrowOutUpRightIcon />
-        </Button>
-      )}
+      <LookAct
+        name={whole ? "Open as Pane" : "Open"}
+        title={whole ? "Open as Pane · ↵" : "Open as a Pane · ↵"}
+        icon={<SquareArrowOutUpRightIcon />}
+        onClick={onOpen}
+      />
       {!whole && (
         <Button
           variant="ghost"
