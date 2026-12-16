@@ -1,9 +1,9 @@
 import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Workspace } from "@banda/contract/workspaces"
-import { beforeEach, expect, test, vi } from "vitest"
-import { NO_VIEW } from "./arrange"
+import { expect, test, vi } from "vitest"
+import { NO_VIEW, type View } from "./arrange"
 import { focused } from "./model"
-import { keepView, loadView, moveOver } from "./store"
+import { moveOver } from "./store"
 import { hear, look, unseen } from "./unheard"
 
 const HOME = "a0000000-0000-4000-8000-000000000001" as ProjectId
@@ -29,24 +29,15 @@ function took(workspaces: Workspace[]) {
   return { call, commandAt } as unknown as Engine & { call: typeof call }
 }
 
-beforeEach(() => {
-  const held = new Map<string, string>()
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => held.get(key) ?? null,
-    setItem: (key: string, value: string) => held.set(key, value),
-    removeItem: (key: string) => held.delete(key),
-  })
-  return () => vi.unstubAllGlobals()
-})
-
 test.each([
   ["before it hears of the Pane", [EMPTY], 1],
   ["once it has heard of the Pane", [ABOVE, EMPTY], 2],
 ])(
   "a page reloaded at the first start, before the engine's answer, goes to the first Pane, refused %s (#3711)",
   async (_, heard, at) => {
-    keepView(hear(unseen(NO_VIEW), [EMPTY], 1).view)
-    const page = hear(unseen(loadView()), heard, at)
+    const before = hear(unseen(NO_VIEW), [EMPTY], 1).view
+    const kept = JSON.parse(JSON.stringify(before)) as View
+    const page = hear(unseen(kept), heard, at)
     expect(focused(page.state)).toBeUndefined()
     const there = took([ABOVE, EMPTY])
     const moved = await moveOver(there, HOME, FIRST, () => page.view)
