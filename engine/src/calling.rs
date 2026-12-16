@@ -14,7 +14,7 @@ use crate::places::Places;
 use crate::status::{self, GATHER, Listed, Lists, PROJECTS_EVERY, Reads};
 use banda_agents::counts::{self, CountedThread};
 use banda_kernel::{Event, Kernel, Participant, PersonId, ProjectId, now_ms};
-use banda_notifications::{Called, Standing, Teller};
+use banda_notifications::{Called, Read, Standing, Teller};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -77,8 +77,15 @@ pub(crate) async fn follow(
         let ms = now_ms();
         if let Some(counted) = lists.counts(ms, status::holds(&places)) {
             let machine = kernel.named().map(|named| named.name);
-            let tasks = counted.threads.iter().map(standing).collect();
-            teller.take(tasks, machine.as_deref());
+            let mut read: Read = (lists.at())
+                .map(|(project, _)| (project, Vec::new()))
+                .collect();
+            for thread in &counted.threads {
+                read.entry(thread.project)
+                    .or_default()
+                    .push(standing(thread));
+            }
+            teller.take(read, lists.away(), machine.as_deref());
         }
         let next = lists.looks_next(now, ms).min(projects_at);
         tokio::select! {

@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-pub use tell::{Called, Standing, Teller, start};
+pub use tell::{Called, Read, Standing, Teller, start};
 
 /// The notifications' engine part, over the network's devices.
 pub struct Notifications {

@@ -13,6 +13,8 @@ Each machine tells of its own Tasks, each Person of what calls them ([ADR
   its window tells them and the machine pushes nothing to them.
 - While they look at none, it pushes to each of their devices that takes
   pushes, unless their Quiet holds. A call held so is told of no more.
+- What calls in a Project as it comes back, from the archive or with its
+  folder, is pushed no more; a new Project's first call is.
 - Where another Person of the machine looks, and their Quiet, change none
   of it.
 
