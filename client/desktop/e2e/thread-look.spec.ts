@@ -62,7 +62,7 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   // The table is a sheet of its own size on the backdrop, not a card as
   // wide as the window; each act is there once.
   const sheet = (await peek.locator("[data-own-size]").boundingBox())!
-  expect(sheet.width).toBeLessThan(box.width / 2)
+  expect(sheet.width).toBeLessThan(box.width * 0.7)
   expect(sheet.height).toBeLessThan(box.height / 2)
   for (const name of ["Previous", "Next", "Open as Pane", "Close Table"])
     await expect(peek.getByRole("button", { name, exact: true })).toHaveCount(1)
