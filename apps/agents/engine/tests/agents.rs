@@ -17485,38 +17485,39 @@ async fn a_move_asked_for_days_ago_goes_once_its_task_rests() {
     work.until_moving(&[]).await;
 }
 
-/// A move the outbox gave up on says so in its Task, waits no more, and
-/// may be asked for again at once, as its line says (#3700).
-#[test]
-fn a_move_given_up_on_can_be_asked_for_again() {
+/// A move the outbox gave up on, as one whose ask this engine cannot read,
+/// says so in its Task, waits no more, and may be asked for again at once,
+/// as its line says (#3700). Cancelled before, it is gone too.
+#[tokio::test]
+async fn a_move_given_up_on_can_be_asked_for_again() {
     let root = tempfile::tempdir().unwrap();
     let (said, heard) = given();
-    let stuck = AtomicBool::new(true);
-    across_a_restart_with(
-        root.path(),
-        || carried_by(&said, stuck.load(SeqCst)),
-        async |work| {
-            let (home, _) = work.beside("Home").await;
-            let (thread, _) = work.finish(None, "hello").await;
-            work.ask_move(&thread, home.project).await.unwrap();
-            assert_eq!(next_carried(&heard).await, thread);
-            (home.project, thread)
-        },
-        |_, project, _| {
-            stuck.store(false, SeqCst);
-            let (sql, _) = store_in(root.path(), project);
-            let often = "UPDATE kernel_outbox SET cuts = 99 WHERE state = 'running'";
-            assert_eq!(sql.execute(often, []).unwrap(), 1, "the move's job alone");
-        },
-        async |work, (home, thread)| {
-            let gave_up = |text: &String| text.starts_with("notice: This Task did not move");
-            work.until(&thread, |v| texts(v).iter().any(gave_up)).await;
-            work.until_moving(&[]).await;
-            work.ask_move(&thread, home).await.unwrap();
-            assert_eq!(next_carried(&heard).await, thread);
-            work.until_moving(&[]).await;
-        },
-    );
+    let work = World::new_with(root.path(), carried_by(&said, false)).await;
+    let (home, _) = work.beside("Home").await;
+    let sent = work.send(None, "wait").await;
+    let thread = sent["task"].clone();
+    let (sql, _) = store_in(root.path(), work.project);
+    let ask_unread = async || {
+        work.ask_move(&thread, home.project).await.unwrap();
+        let spoilt = sql.execute("UPDATE agents_moves SET asked = 'null'", []);
+        assert_eq!(spoilt.unwrap(), 1);
+    };
+    ask_unread().await;
+    let cancel = json!({ "thread": thread });
+    let cancelled = work.call(work.person(), "agents.cancel_move", cancel);
+    cancelled.await.unwrap();
+    work.until_moving(&[]).await;
+
+    ask_unread().await;
+    work.on_turn("agents.stop", &sent["turn"]).await.unwrap();
+    let gave_up = |text: &String| text.starts_with("notice: This Task did not move");
+    let says = |v: &ThreadView| texts(v).iter().any(gave_up);
+    work.until_within(Duration::from_secs(60), &thread, says)
+        .await;
+    work.until_moving(&[]).await;
+    work.ask_move(&thread, home.project).await.unwrap();
+    assert_eq!(next_carried(&heard).await, thread);
+    work.until_moving(&[]).await;
 }
 
 /// A Task deleted, or moved by another road, while its move looks for the
