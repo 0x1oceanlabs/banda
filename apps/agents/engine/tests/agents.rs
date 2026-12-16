@@ -2368,6 +2368,11 @@ async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
     };
     stop().await.unwrap();
     assert!(world.listed(&thread).await.waits.is_empty());
+    // What its turn's end says was held by the wait: it calls from now on,
+    // and not since that turn ended (#3715).
+    let stands = world.listed(&thread).await.stands.unwrap();
+    assert_eq!(json!(stands.calls), "done");
+    assert!(stands.since > view.turns[0].ended, "{stands:?}");
     let told = world.events_of(&thread, "notice.posted").await;
     let said = told.last().unwrap()["text"].as_str().unwrap();
     assert!(said.starts_with("Stopped waiting on "), "{said}");
@@ -8527,7 +8532,7 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     assert_eq!(cards[0]["harness"], "fake");
     // As the bar counts it: it finished, and its Person has not seen it.
     assert_eq!(
-        cards[0]["stands"],
+        whatever_since(&cards[0]["stands"]),
         json!({ "stand": "turn", "calls": "done" })
     );
     // The card is how it finds the Task it asks.
@@ -9589,7 +9594,7 @@ async fn what_waits_is_found_on_every_machine_and_one_that_did_not_answer_whole_
     assert_eq!(cards[0]["task"], b);
     assert_eq!(cards[0]["machine"], "m1pro");
     assert_eq!(
-        cards[0]["stands"],
+        whatever_since(&cards[0]["stands"]),
         json!({ "stand": "turn", "calls": "done" })
     );
     assert!(listed.get("away").is_none(), "{listed}");
@@ -19577,6 +19582,17 @@ fn a_restart_loses_the_crew_at_work_and_closes_its_question() {
     );
 }
 
+/// `stands` as it is but for what calls and since when, which it says just
+/// where a Task calls.
+fn whatever_since(stands: &Value) -> Value {
+    let mut stands = stands.clone();
+    for says in ["since", "by"] {
+        let said = stands.as_object_mut().unwrap().remove(says);
+        assert_eq!(said.is_some(), stands.get("calls").is_some(), "{stands}");
+    }
+    stands
+}
+
 /// Where a Task stands as the engine last said it by `thread.stands`:
 /// open while none was said of it.
 async fn said_to_stand(world: &World, thread: &Value) -> Value {
@@ -19627,7 +19643,7 @@ async fn where_a_task_stands_is_said_after_each_change() {
             }
             _ => {}
         }
-        walked.push(stands_said(&world, &thread).await);
+        walked.push(whatever_since(&stands_said(&world, &thread).await));
     }
     let walk = [done, stands("open"), stands("later"), stands("archived")];
     assert_eq!(walked, walk);
@@ -19703,12 +19719,13 @@ async fn a_change_of_agents_toml_moves_a_task_its_plan_holds() {
     let plan = json!({ "steps": steps });
     world.call(agent, "agents.plan", plan).await.unwrap();
     let held = json!({ "stand": "turn", "calls": "held" });
-    assert_eq!(stands_said(&world, &thread).await, held);
+    let stands = async || whatever_since(&stands_said(&world, &thread).await);
+    assert_eq!(stands().await, held);
 
     let file = config.path().join("agents.toml");
-    for (says, stands) in [("false", json!({ "stand": "open" })), ("true", held)] {
+    for (says, then) in [("false", json!({ "stand": "open" })), ("true", held)] {
         std::fs::write(&file, format!("waits-in-inbox = {says}\n")).unwrap();
-        assert_eq!(stands_said(&world, &thread).await, stands, "{says}");
+        assert_eq!(stands().await, then, "{says}");
     }
 }
 

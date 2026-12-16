@@ -461,8 +461,19 @@ fn keep(
         return Ok(());
     }
     let (now, waits) = (tx.now(), ends.is_some());
+    let went = match waits {
+        true => None,
+        false => went_into_wait(tx.sql(), thread)?,
+    };
     if !store::keep_wait(tx.sql(), thread, (source, subject, label), ends, now)? && !waits {
         return Ok(());
+    }
+    // The wait its latest turn went into ended, and no turn is behind it:
+    // that turn's end calls its Person from now on.
+    if let Some(turn) = went
+        && !into_wait(tx.sql(), turn)?
+    {
+        store::set_calls_from(tx.sql(), turn, now)?;
     }
     let (source, subject) = (source.to_owned(), subject.to_owned());
     let label = label.map(str::to_owned);
@@ -760,6 +771,14 @@ fn told_in_a_row(latest: &[(Opener, TurnState)]) -> usize {
 /// The list says it of a Task's latest turn, and a turn's end says it.
 pub fn into_wait(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
     Ok(of_latest(sql, turn)?.0)
+}
+
+/// `thread`'s latest turn, if it went into a wait ([`into_wait`]).
+fn went_into_wait(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
+    let Some(latest) = store::last_begun(sql, thread)? else {
+        return Ok(None);
+    };
+    Ok(into_wait(sql, latest.turn)?.then_some(latest.turn))
 }
 
 /// What a list says of `turn`, a Task's latest: whether it went into a

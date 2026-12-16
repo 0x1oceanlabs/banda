@@ -2821,6 +2821,8 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
         (&json!(1), &json!(1)),
         "{line}"
     );
+    let [since, by] = ["since", "by"].map(|says| &agents["threads"][0]["stands"][says]);
+    assert!(since.is_i64() && by.is_string(), "{line}");
     let order: Vec<_> = (agents["threads"].as_array().unwrap().iter())
         .map(|row| (row["thread"].clone(), row["stands"].clone()))
         .collect();
@@ -2829,7 +2831,7 @@ fn banda_status_follow_says_who_works_and_who_waits_until_stdin_closes() {
         [
             (
                 asking["task"].clone(),
-                json!({ "stand": "turn", "calls": "asking" })
+                json!({ "stand": "turn", "calls": "asking", "since": since, "by": by })
             ),
             (waiting["task"].clone(), json!({ "stand": "working" })),
         ],

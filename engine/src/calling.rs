@@ -14,7 +14,7 @@ use crate::places::Places;
 use crate::status::{self, GATHER, Listed, Lists, Reads};
 use banda_agents::counts::{Calls, CountedThread};
 use banda_kernel::{Event, EventFilter, Kernel, Participant, PersonId, ProjectId, now_ms};
-use banda_notifications::{Called, Chime, Read, Standing, Teller};
+use banda_notifications::{Called, Chime, Read, Teller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -41,6 +41,8 @@ pub(crate) async fn follow(
     let mut hears = JoinSet::new();
     let mut heard: HashMap<ProjectId, AbortHandle> = HashMap::new();
     loop {
+        // What begins to call from here on may not be in this reading.
+        let at = now_ms();
         let _ = lists.catch_up(&mut as_them).await;
         let logs: HashMap<ProjectId, i64> = lists.logs().collect();
         heard.retain(|log, hears| {
@@ -75,9 +77,9 @@ pub(crate) async fn follow(
             for thread in &counted.threads {
                 read.entry(thread.project)
                     .or_default()
-                    .push(standing(thread));
+                    .extend(called(thread));
             }
-            teller.take(read, lists.away(), machine.as_deref());
+            teller.take(read, at..ms, lists.away(), machine.as_deref());
         }
         tokio::select! {
             Some(log) = moved.recv() => {
@@ -105,23 +107,21 @@ pub(crate) async fn follow(
     }
 }
 
-/// `thread` as the notifications module compares and tells it: what its
-/// call is, and what a tap opens, are the agents module's to say.
-fn standing(thread: &CountedThread) -> Standing {
-    Standing {
+/// What `thread` calls its Person for, as the notifications module tells
+/// it: what it is, since when, and what a tap opens are the agents
+/// module's to say. None of what rings nowhere.
+fn called(thread: &CountedThread) -> Option<Called> {
+    Some(Called {
         task: thread.thread.to_string(),
-        stands: json!([thread.stands, thread.by]),
-        call: (thread.call().zip(thread.stands.calls.and_then(chime))).map(|(what, chime)| {
-            Called {
-                title: thread.title.clone(),
-                project: thread.project_name.clone(),
-                chime,
-                what,
-                words: thread.calls.clone(),
-                opens: thread.opens.clone(),
-            }
-        }),
-    }
+        chime: thread.stands.calls.and_then(chime)?,
+        since: thread.stands.since?,
+        by: thread.stands.by?.to_string(),
+        title: thread.title.clone(),
+        project: thread.project_name.clone(),
+        what: thread.call()?,
+        words: thread.calls.clone(),
+        opens: thread.opens.clone(),
+    })
 }
 
 /// How a window tells of `calls`; none of what rings nowhere.

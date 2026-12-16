@@ -1,5 +1,5 @@
 {
-  "about": "Where each Thread stands at `now` as the bar counts it (ADR 0035, ADR 0169), its stand and why it calls its Person, null when it is not counted: what `standing.rs` says, which the window draws as it is, less what the bar's tally leaves out, asleep or archived. The engine's tests read these cases (counts.rs beside this file).",
+  "about": "Where each Thread stands at `now` as the bar counts it (ADR 0035, ADR 0169), its stand, and why and since when it calls its Person, null when it is not counted: what `standing.rs` says, which the window draws as it is, less what the bar's tally leaves out, asleep or archived. The engine's tests read these cases (counts.rs beside this file).",
   "now": 1000,
   "cases": [
     {
@@ -42,7 +42,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "subagents": { "working": 1, "failed": 0, "only": "Reviewer" }
@@ -60,12 +61,18 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 400
         },
         "asking": [],
         "subagents": { "working": 0, "failed": 1 }
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 400,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "a Question waits while its turn runs",
@@ -81,10 +88,19 @@
           "began": 100
         },
         "asking": [
-          { "item": "019a0000-0000-7000-8000-000000000020", "title": "Run it?" }
+          {
+            "item": "019a0000-0000-7000-8000-000000000020",
+            "asked": 120,
+            "title": "Run it?"
+          }
         ]
       },
-      "counted": { "stand": "turn", "calls": "asking" }
+      "counted": {
+        "stand": "turn",
+        "calls": "asking",
+        "since": 120,
+        "by": "019a0000-0000-7000-8000-000000000020"
+      }
     },
     {
       "case": "a turn ended well, not seen",
@@ -97,11 +113,17 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": []
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "a turn failed, not seen",
@@ -114,11 +136,17 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "failed",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": []
       },
-      "counted": { "stand": "turn", "calls": "failed" }
+      "counted": {
+        "stand": "turn",
+        "calls": "failed",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "Banda stopped while the turn ran, not seen",
@@ -131,11 +159,17 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "interrupted",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": []
       },
-      "counted": { "stand": "turn", "calls": "failed" }
+      "counted": {
+        "stand": "turn",
+        "calls": "failed",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "its Person stopped the turn",
@@ -148,7 +182,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "stopped",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": []
       },
@@ -165,7 +200,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010"
@@ -183,7 +219,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "failed",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010"
@@ -201,12 +238,18 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000011",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000011"
+      }
     },
     {
       "case": "seen, and a Question still asks",
@@ -219,14 +262,24 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [
-          { "item": "019a0000-0000-7000-8000-000000000020", "title": "Which?" }
+          {
+            "item": "019a0000-0000-7000-8000-000000000020",
+            "asked": 120,
+            "title": "Which?"
+          }
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": { "stand": "turn", "calls": "asking" }
+      "counted": {
+        "stand": "turn",
+        "calls": "asking",
+        "since": 120,
+        "by": "019a0000-0000-7000-8000-000000000020"
+      }
     },
     {
       "case": "put off until a time to come",
@@ -239,7 +292,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -288,7 +342,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -300,7 +355,12 @@
           "until": 900
         }
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "put off, and a Question woke it early",
@@ -316,7 +376,11 @@
           "began": 100
         },
         "asking": [
-          { "item": "019a0000-0000-7000-8000-000000000020", "title": "Run it?" }
+          {
+            "item": "019a0000-0000-7000-8000-000000000020",
+            "asked": 300,
+            "title": "Run it?"
+          }
         ],
         "later": {
           "at": 200,
@@ -328,7 +392,12 @@
           "woke": { "at": 300, "by": "question" }
         }
       },
-      "counted": { "stand": "turn", "calls": "asking" }
+      "counted": {
+        "stand": "turn",
+        "calls": "asking",
+        "since": 300,
+        "by": "019a0000-0000-7000-8000-000000000020"
+      }
     },
     {
       "case": "it asks, and its Person put it off",
@@ -344,7 +413,11 @@
           "began": 100
         },
         "asking": [
-          { "item": "019a0000-0000-7000-8000-000000000020", "title": "Run it?" }
+          {
+            "item": "019a0000-0000-7000-8000-000000000020",
+            "asked": 120,
+            "title": "Run it?"
+          }
         ],
         "later": {
           "at": 400,
@@ -368,7 +441,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -393,7 +467,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "archived": { "at": 500 }
@@ -411,12 +486,18 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000011",
           "state": "done",
-          "began": 550
+          "began": 550,
+          "rested": 580
         },
         "asking": [],
         "archived": { "at": 500 }
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 580,
+        "by": "019a0000-0000-7000-8000-000000000011"
+      }
     },
     {
       "case": "archived, and at work again",
@@ -454,7 +535,7 @@
           "until": 900
         }
       },
-      "counted": { "stand": "turn", "calls": "woke" }
+      "counted": { "stand": "turn", "calls": "woke", "since": 900 }
     },
     {
       "case": "woke from Later as its time came, its turn seen, the wake not",
@@ -467,7 +548,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -481,7 +563,12 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": { "stand": "turn", "calls": "woke" }
+      "counted": {
+        "stand": "turn",
+        "calls": "woke",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "woke from Later by itself, its Person stopped the turn",
@@ -494,7 +581,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "stopped",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -506,7 +594,12 @@
           "until": 900
         }
       },
-      "counted": { "stand": "turn", "calls": "woke" }
+      "counted": {
+        "stand": "turn",
+        "calls": "woke",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "put off until its turn ended, which woke it, the turn seen, the wake not",
@@ -519,7 +612,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -532,7 +626,12 @@
           "woke": { "at": 600, "by": "done" }
         }
       },
-      "counted": { "stand": "turn", "calls": "woke" }
+      "counted": {
+        "stand": "turn",
+        "calls": "woke",
+        "since": 600,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "woke from Later by itself, and its Person saw it wake",
@@ -545,7 +644,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -595,7 +695,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -622,7 +723,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -677,7 +779,11 @@
           "began": 950
         },
         "asking": [
-          { "item": "019a0000-0000-7000-8000-000000000020", "title": "Run it?" }
+          {
+            "item": "019a0000-0000-7000-8000-000000000020",
+            "asked": 960,
+            "title": "Run it?"
+          }
         ],
         "later": {
           "at": 200,
@@ -689,7 +795,12 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": { "stand": "turn", "calls": "asking" }
+      "counted": {
+        "stand": "turn",
+        "calls": "asking",
+        "since": 960,
+        "by": "019a0000-0000-7000-8000-000000000020"
+      }
     },
     {
       "case": "woke from Later by itself, its turn ended well, not seen",
@@ -702,7 +813,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -715,7 +827,77 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
+    },
+    {
+      "case": "woke from Later by itself, its turn not seen, the wake seen: since the wake still",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100,
+          "rested": 150
+        },
+        "asking": [],
+        "later": {
+          "at": 200,
+          "by": {
+            "kind": "person",
+            "id": "019a0000-0000-7000-8000-000000000030"
+          },
+          "until": 900,
+          "woke": { "at": 900, "by": "time" },
+          "woke_seen": "seen"
+        }
+      },
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
+    },
+    {
+      "case": "woken by its Person, its turn not seen: since its turn",
+      "thread": {
+        "id": "019a0000-0000-7000-8000-000000000001",
+        "harness": "fake",
+        "title": "One",
+        "updated_at": 100,
+        "agent": "019a0000-0000-7000-8000-000000000002",
+        "latest": {
+          "turn": "019a0000-0000-7000-8000-000000000010",
+          "state": "done",
+          "began": 100,
+          "rested": 150
+        },
+        "asking": [],
+        "later": {
+          "at": 200,
+          "by": {
+            "kind": "person",
+            "id": "019a0000-0000-7000-8000-000000000030"
+          },
+          "until": 2000,
+          "woke": { "at": 900, "by": "woken" }
+        }
+      },
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "woke from Later by itself, its turn failed, not seen",
@@ -728,7 +910,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "failed",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "later": {
@@ -741,7 +924,12 @@
           "woke": { "at": 900, "by": "time" }
         }
       },
-      "counted": { "stand": "turn", "calls": "failed" }
+      "counted": {
+        "stand": "turn",
+        "calls": "failed",
+        "since": 900,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "woke from Later by itself, and archived since",
@@ -754,7 +942,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "seen": "019a0000-0000-7000-8000-000000000010",
@@ -782,7 +971,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "plan": [
@@ -794,7 +984,12 @@
         ],
         "seen": "019a0000-0000-7000-8000-000000000010"
       },
-      "counted": { "stand": "turn", "calls": "held" }
+      "counted": {
+        "stand": "turn",
+        "calls": "held",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "a step of its Plan waits, its turn's end unseen: the end says it",
@@ -807,7 +1002,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "plan": [
@@ -818,7 +1014,12 @@
           }
         ]
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "a step of its Plan waits while it works: its work says it",
@@ -855,7 +1056,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "plan": [
@@ -880,6 +1082,7 @@
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
           "began": 100,
+          "rested": 150,
           "into_wait": true
         },
         "asking": [],
@@ -905,7 +1108,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "waits": [
@@ -917,7 +1121,12 @@
           }
         ]
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "its Person's turn, seen, in a Task that waits: it waits on",
@@ -930,7 +1139,8 @@
         "latest": {
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
-          "began": 100
+          "began": 100,
+          "rested": 150
         },
         "asking": [],
         "waits": [
@@ -983,6 +1193,7 @@
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "done",
           "began": 100,
+          "rested": 150,
           "into_wait": true
         },
         "asking": [],
@@ -1002,7 +1213,12 @@
           }
         ]
       },
-      "counted": { "stand": "turn", "calls": "done" }
+      "counted": {
+        "stand": "turn",
+        "calls": "done",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "it waits on a fact and its turn failed: it failed",
@@ -1016,6 +1232,7 @@
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "failed",
           "began": 100,
+          "rested": 150,
           "into_wait": true
         },
         "asking": [],
@@ -1028,7 +1245,12 @@
           }
         ]
       },
-      "counted": { "stand": "turn", "calls": "failed" }
+      "counted": {
+        "stand": "turn",
+        "calls": "failed",
+        "since": 150,
+        "by": "019a0000-0000-7000-8000-000000000010"
+      }
     },
     {
       "case": "it waits on a fact and its turn failed, seen: it waits on (ADR 0168, decision 1, amended)",
@@ -1042,6 +1264,7 @@
           "turn": "019a0000-0000-7000-8000-000000000010",
           "state": "failed",
           "began": 100,
+          "rested": 150,
           "into_wait": true
         },
         "asking": [],

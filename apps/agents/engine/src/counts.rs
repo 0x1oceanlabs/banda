@@ -18,7 +18,6 @@ use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
-use uuid::Uuid;
 
 /// Where `thread` stands at `now`, as `standing.rs` says it, where the bar
 /// counts it: its Person's turn, at work, or waiting on a fact. None where
@@ -82,12 +81,6 @@ pub struct CountedThread {
     #[ts(as = "std::collections::BTreeMap<String, Value>")]
     #[serde(default)]
     pub opens: Value,
-    /// What calls: the Question it asks first, else its latest turn. One
-    /// that stops calling and calls the same way again, however soon, is
-    /// told apart by it; none while it calls no one.
-    #[serde(skip)]
-    #[ts(skip)]
-    pub by: Option<Uuid>,
 }
 
 impl CountedThread {
@@ -211,10 +204,6 @@ impl AgentCounts {
                     held_message: stands.calls == Some(Calls::Asking)
                         && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
                     opens: opens(project, thread.thread.id, shown_title(thread)),
-                    by: (stands.calls).and_then(|_| match thread.asking.first() {
-                        Some(asks) => Some(asks.item.into()),
-                        None => thread.latest.as_ref().map(|latest| latest.turn.into()),
-                    }),
                 };
                 let place = match stands.stand {
                     Stand::Working => 1,
@@ -343,6 +332,21 @@ mod tests {
     const WORKING: Stands = Stands::at(Stand::Working);
     const WAITS_ON: Stands = Stands::at(Stand::WaitsOn);
 
+    /// Its Person's turn, for `why`, since `at`.
+    const fn calls(why: Calls, at: i64) -> Stands {
+        Stands::turn(why).from(None, Some(at))
+    }
+
+    /// `stands` but for what calls, which is each test's own.
+    fn plain(stands: Stands) -> Stands {
+        Stands { by: None, ..stands }
+    }
+
+    /// [`counted`], as [`plain`] has it.
+    fn stood(thread: &ListedThread, now: i64, holds: bool) -> Option<Stands> {
+        counted(thread, now, holds).map(plain)
+    }
+
     fn thread(title: &str, updated_at: i64) -> ListedThread {
         ListedThread {
             thread: ThreadSummary {
@@ -382,6 +386,7 @@ mod tests {
             turn: TurnId::new(),
             state,
             began,
+            rested: (state != TurnState::Running).then_some(began + 1),
             reason: None,
             note: None,
             failure: None,
@@ -429,13 +434,19 @@ mod tests {
             true,
         );
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.project_name.as_str(), row.stands))
+            .map(|row| {
+                (
+                    row.title.as_str(),
+                    row.project_name.as_str(),
+                    plain(row.stands),
+                )
+            })
             .collect();
         assert_eq!(
             rows,
             [
-                ("New Task", "banda", Stands::turn(Calls::Failed)),
-                ("Fix the bar", "banda", Stands::turn(Calls::Done)),
+                ("New Task", "banda", calls(Calls::Failed, 11)),
+                ("Fix the bar", "banda", calls(Calls::Done, 11)),
                 ("Earlier work", "No Project", WORKING),
                 ("Port the menu", "banda", WORKING),
             ]
@@ -464,6 +475,7 @@ mod tests {
         let project = ProjectId::new();
         let asks = |held: Option<&str>| Asking {
             item: ItemId::new(),
+            asked: Some(8),
             title: "Let in a message?".to_owned(),
             choices: Vec::new(),
             asker: None,
@@ -501,13 +513,14 @@ mod tests {
             ..thread
         };
         let done = turn(thread("Done", 10), TurnState::Done, 5);
-        assert_eq!(counted(&done, 20, true), Some(Stands::turn(Calls::Done)));
-        assert_eq!(counted(&unrung(done.clone()), 20, true), None);
+        assert_eq!(stood(&done, 20, true), Some(calls(Calls::Done, 6)));
+        assert_eq!(stood(&unrung(done.clone()), 20, true), None);
         let failed = turn(thread("Failed", 10), TurnState::Failed, 5);
-        assert_eq!(counted(&unrung(failed), 20, true), None);
+        assert_eq!(stood(&unrung(failed), 20, true), None);
         let asks = ListedThread {
             asking: vec![Asking {
                 item: ItemId::new(),
+                asked: Some(8),
                 title: "Go on?".to_owned(),
                 choices: Vec::new(),
                 asker: None,
@@ -515,8 +528,8 @@ mod tests {
             }],
             ..turn(thread("Asks", 10), TurnState::Running, 5)
         };
-        assert_eq!(counted(&asks, 20, true), Some(Stands::turn(Calls::Asking)));
-        assert_eq!(counted(&unrung(asks), 20, true), Some(WORKING));
+        assert_eq!(stood(&asks, 20, true), Some(calls(Calls::Asking, 8)));
+        assert_eq!(stood(&unrung(asks), 20, true), Some(WORKING));
         let mut planned = done;
         planned.thread.plan = vec![crate::model::TaskStep {
             text: "Amend the ADR".into(),
@@ -524,7 +537,7 @@ mod tests {
             needs: None,
             at: None,
         }];
-        assert_eq!(counted(&unrung(planned), 20, true), None);
+        assert_eq!(stood(&unrung(planned), 20, true), None);
         let threads = [unrung(turn(thread("Done", 10), TurnState::Done, 5))];
         let projects = [ProjectThreads {
             project: ProjectId::new(),
@@ -554,7 +567,6 @@ mod tests {
                 calls: None,
                 held_message: false,
                 opens: opens(project, thread, "Fix the bar"),
-                by: None,
             }],
         };
         assert_eq!(
@@ -605,12 +617,12 @@ mod tests {
             (1, 1, 1, 2)
         );
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.stands, row.calls.as_deref()))
+            .map(|row| (row.title.as_str(), plain(row.stands), row.calls.as_deref()))
             .collect();
         assert_eq!(
             rows,
             [
-                ("Done", Stands::turn(Calls::Done), None),
+                ("Done", calls(Calls::Done, 46), None),
                 ("At work", WORKING, None),
                 ("Earlier wait", WAITS_ON, Some("#7")),
                 ("Later wait", WAITS_ON, Some("#7")),
@@ -631,16 +643,16 @@ mod tests {
         let mut planned = turn(thread("Planned", 10), TurnState::Done, 5);
         planned.thread.plan = vec![waits];
         // Unseen, its turn's end says it; at work, its work.
-        assert_eq!(counted(&planned, 20, true), Some(Stands::turn(Calls::Done)));
+        assert_eq!(stood(&planned, 20, true), Some(calls(Calls::Done, 6)));
         let working = turn(planned.clone(), TurnState::Running, 15);
-        assert_eq!(counted(&working, 20, true), Some(WORKING));
+        assert_eq!(stood(&working, 20, true), Some(WORKING));
         // Seen, it is held, or rests where the file says not to hold it.
         let seen = ListedThread {
             seen: planned.latest.as_ref().map(|latest| latest.turn),
             ..planned
         };
-        assert_eq!(counted(&seen, 20, true), Some(Stands::turn(Calls::Held)));
-        assert_eq!(counted(&seen, 20, false), None);
+        assert_eq!(stood(&seen, 20, true), Some(calls(Calls::Held, 6)));
+        assert_eq!(stood(&seen, 20, false), None);
         // Not held, it waits on what it waits on (ADR 0168, decision 1).
         let mut waiting = seen.clone();
         waiting.waits = vec![crate::model::WaitsOn {
@@ -649,8 +661,8 @@ mod tests {
             label: "#7".into(),
             since: 15,
         }];
-        assert_eq!(counted(&waiting, 20, false), Some(WAITS_ON));
-        assert_eq!(counted(&waiting, 20, true), Some(Stands::turn(Calls::Held)));
+        assert_eq!(stood(&waiting, 20, false), Some(WAITS_ON));
+        assert_eq!(stood(&waiting, 20, true), Some(calls(Calls::Held, 6)));
         let project = ProjectId::new();
         let projects = [ProjectThreads {
             project,
@@ -666,7 +678,7 @@ mod tests {
         // A step that waits no more lets it rest.
         let mut moved = seen;
         moved.thread.plan[0].state = crate::model::TaskStepState::Done;
-        assert_eq!(counted(&moved, 20, true), None);
+        assert_eq!(stood(&moved, 20, true), None);
     }
 
     #[test]
@@ -703,18 +715,18 @@ mod tests {
         };
         assert_eq!(stands(&runs, 1_000, true), asleep);
         assert_eq!(stands(&sleeps, 1_000, true), Stands::at(Stand::Later));
-        assert_eq!(counted(&woke, 1_000, true), Some(Stands::turn(Calls::Woke)));
-        assert_eq!(counted(&woke, 899, true), None, "asleep still");
-        assert_eq!(counted(&seen, 1_000, true), None, "its Person saw it wake");
-        assert_eq!(counted(&woken, 1_000, true), None, "its Person woke it");
-        assert_eq!(counted(&sleeps, 1_000, true), None);
+        assert_eq!(stood(&woke, 1_000, true), Some(calls(Calls::Woke, 900)));
+        assert_eq!(stood(&woke, 899, true), None, "asleep still");
+        assert_eq!(stood(&seen, 1_000, true), None, "its Person saw it wake");
+        assert_eq!(stood(&woken, 1_000, true), None, "its Person woke it");
+        assert_eq!(stood(&sleeps, 1_000, true), None);
         assert_eq!(
-            counted(&sleeps, 2_000, true),
-            Some(Stands::turn(Calls::Woke)),
+            stood(&sleeps, 2_000, true),
+            Some(calls(Calls::Woke, 2_000)),
             "its time came"
         );
         let running = turn(woke.clone(), TurnState::Running, 950);
-        assert_eq!(counted(&running, 1_000, true), Some(WORKING));
+        assert_eq!(stood(&running, 1_000, true), Some(WORKING));
 
         let threads = [woke, seen, woken, sleeps, done];
         let projects = [ProjectThreads {
@@ -724,13 +736,13 @@ mod tests {
         }];
         let counts = AgentCounts::of(projects, 1_000, true);
         let rows: Vec<_> = (counts.threads.iter())
-            .map(|row| (row.title.as_str(), row.stands))
+            .map(|row| (row.title.as_str(), plain(row.stands)))
             .collect();
         assert_eq!(
             rows,
             [
-                ("Done", Stands::turn(Calls::Done)),
-                ("Woke", Stands::turn(Calls::Woke))
+                ("Done", calls(Calls::Done, 401)),
+                ("Woke", calls(Calls::Woke, 900))
             ],
             "it waited from 900, when it woke, not from 100"
         );
@@ -748,8 +760,8 @@ mod tests {
             "in waiting alone"
         );
         assert_eq!(
-            json!(Stands::turn(Calls::Woke)),
-            json!({ "stand": "turn", "calls": "woke" })
+            json!(calls(Calls::Woke, 900)),
+            json!({ "stand": "turn", "calls": "woke", "since": 900 })
         );
     }
 
@@ -819,7 +831,6 @@ mod tests {
             calls: None,
             held_message,
             opens: Value::Null,
-            by: None,
         };
         let said = |stands, held| row(stands, held).call();
         assert_eq!(said(Stands::turn(Calls::Asking), false), Some("Asks"));

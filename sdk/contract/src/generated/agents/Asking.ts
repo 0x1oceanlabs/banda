@@ -5,7 +5,11 @@ import type { ItemId } from "./ItemId";
 /**
  * A Question that waits for an answer, as a list names it.
  */
-export type Asking = { item: ItemId, title: string, 
+export type Asking = { item: ItemId, 
+/**
+ * When it was asked, in ms since the epoch.
+ */
+asked?: number, title: string, 
 /**
  * Its choices, when a click on one answers it: no form to fill in
  * and no plan to read (ADR 0056, decision 3).

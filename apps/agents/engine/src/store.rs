@@ -18,11 +18,13 @@ use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 
 mod images;
+mod latest;
 mod migrations;
 pub use images::{
     attach_image, carry_images, drop_unsent_images, image_ids, image_kind, tool_images,
     unsent_images, visual_ids,
 };
+pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -901,35 +903,6 @@ pub fn last_changed_lines(
         .flatten())
 }
 
-/// The Thread's latest turn that began, and where it stands: one that
-/// waits, or that a Person took back, never did. Whether it went into a
-/// wait the list says (`threads`).
-pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
-    sql.query_row(
-        "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure
-             FROM agents_turns
-             WHERE thread = ?1 AND state NOT IN (?2, ?3)
-             ORDER BY created_at DESC, id DESC LIMIT 1",
-        params![thread, word(TurnState::Queued), word(TurnState::Withdrawn)],
-        |row| {
-            Ok(LatestTurn {
-                turn: row.get(0)?,
-                state: word_of(row, 1)?,
-                began: row.get(2)?,
-                reason: row.get(3)?,
-                note: row.get(4)?,
-                failure: row
-                    .get::<_, Option<String>>(5)?
-                    .and_then(|said| serde_json::from_str(&said).ok()),
-                into_wait: false,
-                quiet: false,
-            })
-        },
-    )
-    .optional()
-    .map_err(Error::from)
-}
-
 /// What `waits::into_wait` reads of `turn`: its Task, who opened it,
 /// whether what its Task waits on was set since it began, and whether
 /// its Task waits on anything.
@@ -1504,9 +1477,9 @@ pub fn copy_turns(
     let mut insert = sql.prepare(
         "INSERT INTO agents_turns (id, thread, agent, author, message, state, reason,
              created_at, failure, settings, started_at, ended_at, opener, from_thread,
-             changed_lines, news)
+             changed_lines, news, calls_from)
          SELECT ?2, ?3, ?4, ?5, ?6, state, reason, created_at, failure, settings,
-             started_at, ended_at, opener, from_thread, changed_lines, news
+             started_at, ended_at, opener, from_thread, changed_lines, news, calls_from
          FROM agents_turns WHERE id = ?1",
     )?;
     for (id, author, message) in turns {
@@ -1892,7 +1865,7 @@ pub fn asking_rows(sql: &Connection, thread: ThreadId) -> Result<Vec<AskingRow>,
                       AND json_extract(body, '$.plan') IS NULL
                      THEN json_extract(body, '$.choices') END,
                 json_extract(body, '$.sub'), json_extract(body, '$.crew'),
-                json_extract(body, '$.held')
+                json_extract(body, '$.held'), at
          FROM agents_items
          WHERE thread = ?1 AND {OPEN_QUESTION} ORDER BY rowid"
     ))?;
@@ -1903,6 +1876,7 @@ pub fn asking_rows(sql: &Connection, thread: ThreadId) -> Result<Vec<AskingRow>,
             .unwrap_or_default();
         let question = Asking {
             item: row.get(0)?,
+            asked: Some(row.get(6)?),
             title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             choices,
             asker: None,
@@ -3514,6 +3488,7 @@ mod tests {
             turn: ran,
             state: TurnState::Running,
             began: 1,
+            rested: None,
             reason: None,
             note: None,
             failure: None,
@@ -3532,6 +3507,7 @@ mod tests {
                 turn: ran,
                 state: TurnState::Failed,
                 began: 7,
+                rested: Some(100),
                 reason: Some("It broke.".to_owned()),
                 note: Some("Tried twice.".to_owned()),
                 failure: None,
@@ -4177,11 +4153,14 @@ mod tests {
         assert_eq!(listed().subagents, subs(1, 1, Some("Explore")));
 
         // The last ends: the Thread works no more, and its turn is Done.
+        set_turn(&kept.sql, turn, TurnState::Done, None, None, 3).unwrap();
         set(&mut reviewer, SubagentState::Done, Some(4));
         let now = listed();
         assert_eq!(now.subagents, None);
         assert!(!now.works());
-        assert_eq!(counted(&now, 0, true), Some(Stands::turn(Calls::Done)));
+        // It calls since then, and not since its turn's end (#3715).
+        let done = Stands::turn(Calls::Done).from(Some(turn.into()), Some(4));
+        assert_eq!(counted(&now, 0, true), Some(done));
 
         // A new turn runs: what failed before it began is not counted, what
         // fails in it is.

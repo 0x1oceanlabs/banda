@@ -7,6 +7,7 @@ use super::{Scope, ThreadId};
 use banda_kernel::ProjectId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use uuid::Uuid;
 
 /// Whether a Thread's sub-agents are at work: running or asking (ADR 0103,
 /// Open questions). Fork and rewind wait for any; Stop reaches the direct
@@ -81,6 +82,17 @@ pub struct Stands {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<Calls>,
+    /// When what calls began to, in ms since the epoch, by what is kept: an
+    /// old call is as old after the Archive or a mark unread. None where
+    /// nothing calls, and from an engine before it said so.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+    /// What calls: the Question asked first, else the latest turn. It tells
+    /// a Task's next call from one that goes on, whose time may move.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Uuid>,
     /// What one put off does all the same: a Later outranks its work and
     /// its Question, so `stand` says neither, and its Mark and what may
     /// be done with it need them, as "When it's done" and quitting.

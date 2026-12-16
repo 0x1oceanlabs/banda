@@ -25,6 +25,7 @@ use rusqlite::{Connection, params};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use uuid::Uuid;
 
 impl Stands {
     /// Its Person's turn, for `calls`.
@@ -32,6 +33,8 @@ impl Stands {
         Stands {
             stand: Stand::Turn,
             calls: Some(calls),
+            since: None,
+            by: None,
             does: None,
         }
     }
@@ -41,8 +44,15 @@ impl Stands {
         Stands {
             stand,
             calls: None,
+            since: None,
+            by: None,
             does: None,
         }
+    }
+
+    /// What calls is `by`, which began to at `since`.
+    pub const fn from(self, by: Option<Uuid>, since: Option<i64>) -> Stands {
+        Stands { by, since, ..self }
     }
 }
 
@@ -58,6 +68,11 @@ const OPEN: Stands = Stands::at(Stand::Open);
 /// decision 1). What it asks, its latest turn unseen and a step that
 /// waits are only for one it rings (`rings.rs`): for another they are not
 /// their turn.
+///
+/// What calls says which it is, and since when (#3715): since the Question asked first, or
+/// since the Task came to rest after its turn ([`LatestTurn::rested`]),
+/// and no earlier than a wake by itself. It is read of what is kept, so a
+/// call is as old after the Archive, a mark unread or a move as before.
 pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if (thread.later.as_ref()).is_some_and(|later| asleep(later, now)) {
         let does = match thread.asking.is_empty() {
@@ -72,8 +87,11 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if thread.is_archived() {
         return Stands::at(Stand::Archived);
     }
-    if !thread.asking.is_empty() && thread.rung.rings() {
-        return Stands::turn(Calls::Asking);
+    let woke = woke(thread, now);
+    if let Some(first) = thread.asking.first()
+        && thread.rung.rings()
+    {
+        return Stands::turn(Calls::Asking).from(Some(first.item.into()), first.asked.max(woke));
     }
     // A sub-agent at work after its turn ended keeps the Task at work
     // (ADR 0103, decision 19).
@@ -89,7 +107,11 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
             let held = holds && thread.rung.rings() && plans::waits(&thread.thread.plan).is_some();
             held.then_some(Calls::Held)
         })
-        .map_or(Stands::at(quiet), Stands::turn)
+        .map_or(Stands::at(quiet), |calls| {
+            let latest = thread.latest.as_ref();
+            let rested = latest.and_then(|latest| latest.rested);
+            Stands::turn(calls).from(latest.map(|latest| latest.turn.into()), rested.max(woke))
+        })
 }
 
 /// What `thread`'s latest turn that ended calls its Person for, while
@@ -112,10 +134,13 @@ fn ended(thread: &ListedThread) -> Option<Calls> {
 /// When `thread` woke from its Later by itself, at `now`, while its
 /// Person has not seen it wake; none otherwise (`wokeAt` in the window).
 pub fn woke_at(thread: &ListedThread, now: i64) -> Option<i64> {
-    let later = thread.later.as_ref()?;
-    if later.woke_seen.is_some() || !woke_by_itself(later, now) {
-        return None;
-    }
+    let seen = thread.later.as_ref()?.woke_seen.is_some();
+    (!seen).then(|| woke(thread, now)).flatten()
+}
+
+/// When `thread` woke from its Later by itself, at `now`, seen or not.
+fn woke(thread: &ListedThread, now: i64) -> Option<i64> {
+    let later = (thread.later.as_ref()).filter(|later| woke_by_itself(later, now))?;
     later.woke.map_or(later.until, |woke| Some(woke.at))
 }
 

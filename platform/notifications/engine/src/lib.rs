@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-pub use tell::{Called, Chime, Read, Said, Standing, Tell, Teller, start};
+pub use tell::{Called, Chime, Read, Said, Tell, Teller, start};
 pub use windows::Windows;
 
 /// The notifications' engine part, over the network's devices.

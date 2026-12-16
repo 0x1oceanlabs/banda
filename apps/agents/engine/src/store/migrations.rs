@@ -531,4 +531,5 @@ CREATE TABLE agents_moves (
     // Whether the step of a move that nothing undoes began, so a cancel and
     // its job decide by one thing (#3706).
     "ALTER TABLE agents_moves ADD COLUMN arriving INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE agents_turns ADD COLUMN calls_from INTEGER;", // when its end began to call its Person, where the wait it went into ended after it with no turn; NULL else (#3715; `waits.rs`)
 ];
