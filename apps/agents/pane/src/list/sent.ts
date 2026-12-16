@@ -245,11 +245,11 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
       without({ ...now, archived: { at: now.updated_at } }, "pinned"),
       "archived"
     )
-  // A pin shows from when the Thread last changed, the host's time, till
-  // the host says its own.
+  // A pin on its way is the latest of all, so it shows where it will
+  // stand once the host says its moment: the last pinned is the last.
   if (sending.pinned?.to === false) now = without(now, "pinned")
   else if (sending.pinned && now.pinned === undefined)
-    now = { ...now, pinned: now.updated_at }
+    now = { ...now, pinned: Number.MAX_SAFE_INTEGER }
   // What it saw of its waking moves forward only, as its host keeps it.
   const woke = sending.woke?.to
   const { later } = now

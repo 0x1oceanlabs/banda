@@ -65,6 +65,13 @@ test("an archive of a Thread that slept puts it back to sleep as it slept, as ar
   ])
 })
 
+test("an archive of a pinned Thread pins it again, as archiving took its pin off (#3773)", () => {
+  expect(stepsOf(thread({ pinned: NOW - HOUR }))).toEqual([
+    { does: "archive", args: { archived: false } },
+    { does: "pin", args: { pinned: true } },
+  ])
+})
+
 /** What takes back an archive of the Thread `id`. */
 const archived = (id: string) => archivedOf(S1, thread({ id }), NOW)
 

@@ -113,6 +113,23 @@ test("Pin, or Unpin on one pinned, on its own after its acts, where the list has
   expect(entriesOf("open", pinned, MOVES).flat()).not.toContain("unpin")
 })
 
+test("another machine's card: what its host does, and nothing of this machine's folders nor the title's field (#3773)", () => {
+  const far = { moves: false, pins: true, far: true }
+  expect(entriesOf("open", { mark: "done", seen: true }, far)).toEqual([
+    ["open", "beside"],
+    ["archive", "later", "unread"],
+    ["pin"],
+    ["fork"],
+    ["copy"],
+  ])
+  expect(entriesOf("working", { mark: "working" }, far)).toEqual([
+    ["open", "beside"],
+    ["later", "done", "stop"],
+    ["pin"],
+    ["copy"],
+  ])
+})
+
 test("in No Project: Make a Project from it…, last of its names, whatever it does (ADR 0046)", () => {
   const scratch = { moves: true, scratch: true }
   expect(entriesOf("open", { mark: "done", seen: true }, scratch)[2]).toEqual([

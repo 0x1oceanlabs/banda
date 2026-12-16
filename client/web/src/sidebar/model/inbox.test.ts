@@ -1038,9 +1038,9 @@ test("what the Person pinned stands in Pinned alone, above Your turn, the first 
   const { tabs, yours, zero, keys, counts, calm } = of(LISTS, SECTIONS)
   expect(drawn).toMatchObject({ tabs, yours, keys, counts, calm })
   expect(drawn.zero).toEqual(zero)
-  // Its head folds it, as any section's does.
+  // Its head folds it, as any section's does, and then says how many call.
   expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 2)).toEqual([
-    "## Pinned, folded",
+    "## Pinned · 1, folded",
     "## Your turn · 5",
   ])
   // The old window's list has no such section: there it stands in its own.
@@ -1072,6 +1072,8 @@ test("a section whose every Task is pinned is not drawn, and a child of a pinned
     "## Working · 1",
     "working: child",
   ])
+  // Folded with none that calls, its head says no number.
+  expect(shape(of(lists, turned("pinned")))[1]).toBe("## Pinned, folded")
 })
 
 test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
