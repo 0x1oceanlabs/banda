@@ -716,8 +716,8 @@ export class Engine {
    *
    * It goes again only while its machine is in reach: once that machine
    * is out of reach (`away`) it fails with `Unreachable` and goes no
-   * more, and it gives up after a few tries with `Lost`; either says
-   * `may_have_run` once it went.
+   * more. Cut off a few times it gives up, as an act sent `once` does.
+   * Either says `may_have_run` once it went.
    */
   async commandAt<M extends MethodOf<"command">>(
     method: M,
@@ -749,9 +749,7 @@ export class Engine {
           throw error.sent()
         if (!(error instanceof Lost)) throw error
         // Stale, it does not wait to go again: an act never does.
-        if (once || this.#stale) throw this.#gone(went)
-        if (attempt === ATTEMPTS)
-          throw went ? new Lost({ may_have_run: true }) : error
+        if (once || this.#stale || attempt === ATTEMPTS) throw this.#gone(went)
       }
     }
   }

@@ -11,6 +11,7 @@ import {
   outcome,
   PROTOCOL,
   Refused,
+  Unreachable,
 } from "../src/index"
 import { PROTOCOL_RANGE } from "../src/generated/PROTOCOL_RANGE"
 
@@ -131,27 +132,30 @@ test("a command that broke off goes again with the same command ID", async () =>
   engine.close()
 })
 
-test("a command gives up after three tries, and says the engine is away and that it may have run, unless it never went", async () => {
-  const engine = new Engine(address)
-  const answer = engine.command("agents.send", { text: "hi" }, "project")
-  answer.catch(() => {})
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await vi.advanceTimersByTimeAsync(5_000)
-    const socket = Socket.made.at(-1)!
-    socket.welcome()
-    await flush()
-    socket.close()
+test("a command gives up after three tries, and says that it may have run, of the machine it was for, unless it never went", async () => {
+  const arc = { unreachable: () => new Unreachable("arc", "arc is away") }
+  for (const [options, name] of [
+    [{}, "Lost"],
+    [arc, "Unreachable"],
+  ] as const) {
+    const engine = new Engine(address, options)
+    const answer = engine.command("agents.send", { text: "hi" }, "project")
+    answer.catch(() => {})
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await vi.advanceTimersByTimeAsync(5_000)
+      const socket = Socket.made.at(-1)!
+      socket.welcome()
+      await flush()
+      socket.close()
+    }
+    await expect(answer).rejects.toMatchObject({ name, may_have_run: true })
+    engine.close()
+    const unsent = engine.command("agents.send", { text: "ho" }, "project")
+    await expect(unsent).rejects.toMatchObject({
+      name: "Lost",
+      may_have_run: false,
+    })
   }
-  await expect(answer).rejects.toMatchObject({
-    name: "Lost",
-    may_have_run: true,
-  })
-  engine.close()
-  const unsent = engine.command("agents.send", { text: "ho" }, "project")
-  await expect(unsent).rejects.toMatchObject({
-    name: "Lost",
-    may_have_run: false,
-  })
 })
 
 test("a command sent once fails as the connection breaks and is not sent again, while a plain one is", async () => {
