@@ -93,6 +93,8 @@ export function Sections({
             {arcs.length > 0 && (
               <div
                 data-arcs=""
+                // No Tab stop of its own as it scrolls: the list is one.
+                tabIndex={-1}
                 // More Arcs than half the place holds scroll in their card.
                 className="mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-ring-foreground/12"
               >
