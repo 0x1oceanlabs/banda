@@ -67,3 +67,17 @@ test("on another machine's Thread it names the machine too", () => {
     "Write to Fake AI on Mac mini. @ files, / commands"
   )
 })
+
+test("an Arc's says in the new window what one is for, by its name, after what waits (#3881)", () => {
+  const arc = { kind: "arc", title: "banda arc" } as const
+  const waits = { planned: false, next: true, arc }
+  expect(whileWaiting("Fake AI", waits)).toBe(
+    "Write to banda arc. It can start Tasks and lead them"
+  )
+  expect(whileWaiting("Fake AI", { ...waits, asking: "own" })).toBe(
+    "Answer above, or write to say no"
+  )
+  expect(whileWaiting("Fake AI", { ...waits, next: false })).toBeUndefined()
+  const task = { kind: "task", title: "Fix it" } as const
+  expect(whileWaiting("Fake AI", { ...waits, arc: task })).toBeUndefined()
+})

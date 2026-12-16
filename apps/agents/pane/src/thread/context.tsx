@@ -93,6 +93,8 @@ export type ThreadActs = {
 export type ThreadAround = {
   /** The Task card of the new window (ADR 0188). */
   card: boolean
+  /** It is an Arc's chat there: a messenger (#3881; `arc-chat.ts`). */
+  arc: boolean
   engine: Engine
   project: ProjectId
   thread: string
@@ -181,8 +183,10 @@ export function ThreadAroundProvider({
   reader,
   acts,
   opens = "beside",
+  arc = false,
   children,
-}: Omit<ThreadAround, "opened" | "card"> & {
+}: Omit<ThreadAround, "opened" | "card" | "arc"> & {
+  arc?: boolean
   opens?: Opens
   children: React.ReactNode
 }) {
@@ -251,6 +255,7 @@ export function ThreadAroundProvider({
   const around = useMemo(
     () => ({
       card,
+      arc: card && arc,
       engine,
       project,
       thread,
@@ -259,7 +264,7 @@ export function ThreadAroundProvider({
       acts: stable,
       opened,
     }),
-    [card, engine, project, thread, host, reader, stable, opened]
+    [card, arc, engine, project, thread, host, reader, stable, opened]
   )
   return (
     <Around.Provider value={around}>

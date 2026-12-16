@@ -1,3 +1,5 @@
+import type { ListedThread } from "@banda/contract/agents"
+
 /**
  * What the empty composer says (ADR 0058, decision 8). While a turn runs
  * that a message can go into, it is the way to steer the Thread; Enter
@@ -27,7 +29,8 @@ export function placeholder(
  * only where it `comesBack` by itself, not stopped or on another build; or
  * Send `held` with nothing to wait in, as while it connects, why; a
  * Question, the Agent's own, which a message declines, or another's; or a
- * plan. None while nothing does.
+ * plan. None while nothing does, but for an `arc`'s, which says in the
+ * new window what one is for (#3881), by the name it goes by.
  */
 export function whileWaiting(
   name: string,
@@ -38,6 +41,7 @@ export function whileWaiting(
     asking,
     planned,
     next,
+    arc,
   }: {
     unreached?: string
     comesBack?: boolean
@@ -45,6 +49,7 @@ export function whileWaiting(
     asking?: "own" | "other"
     planned: boolean
     next: boolean
+    arc?: Pick<ListedThread, "kind" | "title"> | false
   }
 ): string | undefined {
   if (next && unreached !== undefined)
@@ -55,5 +60,8 @@ export function whileWaiting(
     return next
       ? "Answer above, or write to say no"
       : `Answer above, or write to say no and tell ${name} what to do instead`
-  return planned ? "Write to refine the plan, or implement it" : undefined
+  if (planned) return "Write to refine the plan, or implement it"
+  return next && arc && arc.kind === "arc"
+    ? `Write to ${arc.title || "Arc"}. It can start Tasks and lead them`
+    : undefined
 }
