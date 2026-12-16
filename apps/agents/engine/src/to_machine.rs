@@ -938,8 +938,7 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
         }
         match name.strip_prefix("data") {
             Ok(file) if memory::holds(file) => {
-                let held = held(file).and_then(|()| put_entry(&staged, &name, &mut entry));
-                held.map_err(|error| unheld(file, error))?;
+                put_memory(&staged, &name, &mut entry).map_err(|error| unheld(file, error))?;
             }
             _ => put_entry(&staged, &name, &mut entry)?,
         }
@@ -958,14 +957,15 @@ fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()>
     io::copy(from, &mut File::create_new(&to)?).map(drop)
 }
 
-/// Refuses a `file` of an Arc's Memory by a name this machine takes for
-/// another, as Windows does one that ends in a dot.
-fn held(file: &Path) -> io::Result<()> {
-    let mut parts = file.iter().filter_map(|part| part.to_str());
-    match parts.any(|part| refused_name(part).is_some()) {
-        true => Err(io::ErrorKind::InvalidFilename.into()),
-        false => Ok(()),
+/// [`put_entry`] for a file of an Arc's Memory, whose name its Agent gave:
+/// refused where this machine takes that name for another, as Windows does
+/// one that ends in a dot.
+fn put_memory(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()> {
+    let mut parts = name.iter().filter_map(|part| part.to_str());
+    if parts.any(|part| refused_name(part).is_some()) {
+        return Err(io::ErrorKind::InvalidFilename.into());
     }
+    put_entry(staged, name, from)
 }
 
 /// `error`, or where it says this machine's disk cannot hold the `file` of

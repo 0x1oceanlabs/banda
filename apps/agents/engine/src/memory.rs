@@ -59,15 +59,20 @@ pub fn hole(data: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
+/// The Arcs' folder, beneath the Project's data.
+fn arcs() -> PathBuf {
+    ARCS.iter().collect()
+}
+
 /// `arc`'s own folder, beneath the Project's data.
 fn own(arc: ThreadId) -> PathBuf {
-    ARCS.iter().collect::<PathBuf>().join(arc.to_string())
+    arcs().join(arc.to_string())
 }
 
 /// Whether `path`, beneath a Project's data, is of an Arc's Memory, whose
 /// files its Agent names.
 pub fn holds(path: &Path) -> bool {
-    path.starts_with(ARCS.iter().collect::<PathBuf>())
+    path.starts_with(arcs())
 }
 
 /// Takes `arc`'s Memory along as it moves, from the Project whose data is
@@ -120,12 +125,12 @@ pub fn take(
 /// system hides there, as a Mac's `.DS_Store`.
 fn written(folder: &Path) -> io::Result<bool> {
     for entry in std::fs::read_dir(folder)? {
-        let (entry, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
+        let entry = entry?;
+        let (name, kind) = (entry.file_name(), entry.file_type()?);
         if name == "log" || name.to_string_lossy().starts_with('.') {
             continue;
         }
-        let at = std::fs::symlink_metadata(&entry)?;
-        if at.is_file() || at.is_dir() && std::fs::read_dir(&entry)?.next().is_some() {
+        if kind.is_file() || kind.is_dir() && std::fs::read_dir(entry.path())?.next().is_some() {
             return Ok(true);
         }
     }
