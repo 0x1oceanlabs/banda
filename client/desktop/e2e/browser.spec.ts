@@ -2188,8 +2188,12 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   await expect.poll(async () => (await shot()).isError).toBe(true)
   const blocked = await shot()
   expect(blocked.content).toHaveLength(1)
+  // The switch turns what it shows, and it shows the file a moment after
+  // the engine refuses by it: clicked before, it writes `false` again.
+  await expect(enabled).not.toBeChecked()
   await enabled.click()
-  await expect.poll(() => textOf(file)).toContain("enabled = true")
+  // A line of its own: the file's comments name the default so too.
+  await expect.poll(() => textOf(file)).toMatch(/^enabled = true$/m)
   await expect
     .poll(
       async () =>
