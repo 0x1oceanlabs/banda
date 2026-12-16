@@ -149,11 +149,13 @@ export function useAsked(
               console.warn("a Pane asked for on another machine", error)
             )
         },
-        // Ended with no refusal, it is followed again after the last one
-        // heard: the engine here places none twice. With a refusal, that
-        // log is not this window's to follow.
+        // Ended with no refusal, its place may be of a log that is there no
+        // more: it is followed again from where the log stands now. With a
+        // refusal, that log is not this window's to follow.
         (refusal) => {
-          if (!stopped && !refusal) void start()
+          if (stopped || refusal) return
+          last = undefined
+          void start()
         }
       )
     }

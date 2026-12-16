@@ -335,7 +335,8 @@ pub enum EngineFrame {
         event: Event,
     },
     /// The subscription ended, as the engine could not go on with it or its
-    /// Project opened anew with another log: read the view again.
+    /// Project has another log now: read the view again, and follow from
+    /// its place, never from the old one.
     Resync {
         #[ts(type = "number")]
         subscription: u64,
