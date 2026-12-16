@@ -10,6 +10,7 @@ import type { AnswerIssue } from "./AnswerIssue";
 import type { Answered } from "./Answered";
 import type { ArcOf } from "./ArcOf";
 import type { ArcWake } from "./ArcWake";
+import type { ArcWarning } from "./ArcWarning";
 import type { Arrived } from "./Arrived";
 import type { AskPerson } from "./AskPerson";
 import type { AskSwitch } from "./AskSwitch";
@@ -270,6 +271,10 @@ said: CommandMethod<Noticed, null>,
  * A fact of another Project's Task that wakes an Arc of this one (ADR 0185).
  */
 wake_arc: CommandMethod<ArcWake, null>, 
+/**
+ * An account another Project's Tasks run on nears its end, for an Arc of this one (#3449).
+ */
+warn_arc: CommandMethod<ArcWarning, null>, 
 /**
  * This Project's Arcs, for the engine that picks whom a fact wakes.
  */

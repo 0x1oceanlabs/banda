@@ -1586,6 +1586,7 @@ mod tests {
                     "agents.ended",
                     "agents.said",
                     "agents.wake_arc",
+                    "agents.warn_arc",
                 ],
             ),
             (

@@ -24,6 +24,11 @@
 //! brought back here, and when ten minutes went by since it read them, on
 //! this machine and the others (`agents.arcs`). One fact costs one carry
 //! for each Arc it picks.
+//!
+//! An account of this machine that nears its end wakes them too, by the
+//! same road ([`limits`], #3449).
+
+pub mod limits;
 
 use crate::counts;
 use crate::model::{ArcOf, Calls, Stands, TaskKind, ThreadId, TurnId, gathered};
@@ -41,7 +46,7 @@ use std::time::{Duration, Instant};
 use ts_rs::TS;
 
 /// The listener that hears where this Project's Tasks stand, for Arcs.
-pub const LISTENER: &str = "arc-wakes";
+const LISTENER: &str = "arc-wakes";
 
 /// The effect that carries a fact to the Arcs it wakes.
 pub const WAKE: &str = "wake-arcs";
@@ -100,6 +105,56 @@ pub struct ArcWake {
     pub told: Option<String>,
 }
 
+/// What wakes an Arc, carried to its engine by a command of its own.
+pub trait Wake: Serialize + Clone + Send + 'static {
+    /// The command, without the module's prefix.
+    const METHOD: &'static str;
+    /// The Arc it wakes.
+    fn arc(&self) -> ThreadId;
+    /// What an Arc is told once by: the Task, the cause and its mark.
+    fn once(&self) -> (String, String, String);
+    /// Banda's line, of a fact of the Project `from`.
+    fn says(&self, from: ProjectId) -> String;
+}
+
+impl Wake for ArcWake {
+    const METHOD: &'static str = "wake_arc";
+
+    fn arc(&self) -> ThreadId {
+        self.arc
+    }
+
+    fn once(&self) -> (String, String, String) {
+        by_turn(self.task, self.cause, self.mark)
+    }
+
+    fn says(&self, from: ProjectId) -> String {
+        let why = match self.cause {
+            Calls::Asking => "asks your Person",
+            Calls::Failed => "came to your Person's turn: its latest turn failed",
+            Calls::Done => "came to your Person's turn: its latest turn ended",
+            Calls::Woke => "woke from Later by itself",
+            Calls::Held => "waits for your Person on a step of its Plan",
+        };
+        // The App's word, cut here too, as another engine carries it.
+        let on = (self.told.as_deref())
+            .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
+            .unwrap_or_default();
+        format!(
+            "The Task {} of your Person's Project {from} {why}{on}. `tasks` with \
+             `scope: person` shows it.",
+            self.task
+        )
+    }
+}
+
+/// What an Arc is told once by of `task`: why it calls, as turn `mark` was
+/// its latest.
+fn by_turn(task: ThreadId, cause: Calls, mark: Option<TurnId>) -> (String, String, String) {
+    let mark = mark.map(|mark| mark.to_string()).unwrap_or_default();
+    (task.to_string(), store::word(cause), mark)
+}
+
 /// The [`WAKE`] effect: `task`, whose Agent is `agent`, wakes Arcs.
 #[derive(Deserialize, Serialize)]
 struct Woke {
@@ -117,8 +172,35 @@ struct Said {
     stands: Stands,
 }
 
+/// Listens, as `project` opens, for what wakes Arcs: where its Tasks stand,
+/// and the accounts of its machine that near their end.
+pub async fn start(project: &ModuleProject, known: Arc<Known>) -> Result<(), Error> {
+    let heard = project.listen(LISTENER, heard()).await?;
+    tokio::spawn(watch(heard, known));
+    let filter = project.hears(limits::LISTENER)?;
+    if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
+        tokio::spawn(limits::watch(heard));
+    }
+    Ok(())
+}
+
+/// Runs an effect of this module's: [`WAKE`], [`limits::WARN`] or
+/// [`CATCH_UP`].
+pub async fn run(
+    project: ModuleProject,
+    effect: &Effect,
+    known: &Known,
+    bound: Option<u32>,
+) -> Outcome {
+    match effect.kind.as_str() {
+        limits::WARN => limits::carry(project, effect, known, bound).await,
+        CATCH_UP => catch_up(project, effect, known, bound).await,
+        _ => carry(project, effect, known, bound).await,
+    }
+}
+
 /// The facts [`watch`] hears.
-pub fn heard() -> EventFilter {
+fn heard() -> EventFilter {
     let mut kinds = vec!["thread.stands".to_string()];
     kinds.extend(MOVE_ARCS.map(String::from));
     EventFilter {
@@ -132,7 +214,7 @@ pub fn heard() -> EventFilter {
 /// that came to its Person's turn, once: its ack is written with it. The
 /// facts that wake nothing are acked together, once no other is ready,
 /// and those that change which Arcs are here make `known` read again.
-pub async fn watch(mut heard: Listener, known: Arc<Known>) {
+async fn watch(mut heard: Listener, known: Arc<Known>) {
     let mut through = None;
     loop {
         let next = match through {
@@ -363,9 +445,10 @@ impl Known {
 /// The Arcs of `arcs` a fact of `task`, of Project `of`, goes to first:
 /// those that name it, or, with none, those that hear every Project; and
 /// those it goes to where one of the first is not reached. Never `task`
-/// itself, made an Arc as its fact was carried.
-fn picked(arcs: &[ArcOf], task: ThreadId, of: ProjectId) -> (Vec<&ArcOf>, Vec<&ArcOf>) {
-    let others = || arcs.iter().filter(move |arc| arc.task != task);
+/// itself, made an Arc as its fact was carried; none, for a fact of no one
+/// Task.
+fn picked(arcs: &[ArcOf], task: Option<ThreadId>, of: ProjectId) -> (Vec<&ArcOf>, Vec<&ArcOf>) {
+    let others = || arcs.iter().filter(move |arc| Some(arc.task) != task);
     let all: Vec<_> = others().filter(|arc| arc.hears.is_none()).collect();
     let naming: Vec<_> = others()
         .filter(|arc| arc.hears.as_ref().is_some_and(|hears| hears.contains(&of)))
@@ -378,7 +461,7 @@ fn picked(arcs: &[ArcOf], task: ThreadId, of: ProjectId) -> (Vec<&ArcOf>, Vec<&A
 }
 
 /// Carries a queued wake to the Arcs of the Task's Person it picks.
-pub async fn carry(
+async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
@@ -406,10 +489,8 @@ pub async fn carry(
     let Ok(Some(person)) = person.await else {
         return Outcome::Done;
     };
-    let arcs = known.of(&project, agent, person).await;
-    let (first, then) = picked(&arcs, task, project.id());
-    let wake = |arc: &ArcOf| ArcWake {
-        arc: arc.task,
+    let wake = |arc| ArcWake {
+        arc,
         task,
         cause,
         mark,
@@ -417,28 +498,43 @@ pub async fn carry(
         // too.
         told: told.clone().filter(|_| project.trusted()),
     };
-    let mut silent = false;
-    for arc in first {
-        silent |= !wake_one(&project, agent, person, arc.project, wake(arc), bound).await;
-    }
-    if silent {
-        for arc in then {
-            wake_one(&project, agent, person, arc.project, wake(arc), bound).await;
-        }
-    }
+    to_arcs(&project, known, (agent, person), Some(task), wake, bound).await;
     Outcome::Done
 }
 
-/// Wakes `wake.arc`, of Project `to`: whether its machine was reached.
+/// Carries a fact of `project` to the Arcs of `person` it picks, as `wake`
+/// says it to each, for `agent`, whose Task it is of; never to `task`.
+async fn to_arcs<W: Wake>(
+    project: &ModuleProject,
+    known: &Known,
+    (agent, person): (AgentId, PersonId),
+    task: Option<ThreadId>,
+    wake: impl Fn(ThreadId) -> W,
+    bound: Option<u32>,
+) {
+    let arcs = known.of(project, agent, person).await;
+    let (first, then) = picked(&arcs, task, project.id());
+    let mut silent = false;
+    for arc in first {
+        silent |= !wake_one(project, agent, person, arc.project, wake(arc.task), bound).await;
+    }
+    if silent {
+        for arc in then {
+            wake_one(project, agent, person, arc.project, wake(arc.task), bound).await;
+        }
+    }
+}
+
+/// Wakes `wake`'s Arc, of Project `to`: whether its machine was reached.
 /// One of this Project is woken here, for `person`. A refusal that is
-/// final, as of an engine that knows no `agents.wake_arc`, or a wake
+/// final, as of an engine that does not know the command, or a wake
 /// held for an older one, reached it and is let be.
-async fn wake_one(
+async fn wake_one<W: Wake>(
     project: &ModuleProject,
     agent: AgentId,
     person: PersonId,
     to: ProjectId,
-    wake: ArcWake,
+    wake: W,
     bound: Option<u32>,
 ) -> bool {
     if to == project.id() {
@@ -451,7 +547,7 @@ async fn wake_one(
     }
     let params = serde_json::json!(wake);
     let author = Participant::Agent(agent);
-    let carried = project.deliver(to, CommandId::new(), "wake_arc", author, params);
+    let carried = project.deliver(to, CommandId::new(), W::METHOD, author, params);
     match carried.await {
         Ok(_) | Err(Undelivered::Held(_)) => true,
         Err(Undelivered::Refused(refused)) => {
@@ -462,7 +558,7 @@ async fn wake_one(
 }
 
 /// Takes a wake carried from another Project (ADR 0185, decision 7).
-pub async fn wake(call: Call, wake: ArcWake, bound: Option<u32>) -> Result<(), Refusal> {
+pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<(), Refusal> {
     elsewhere::from_elsewhere(&call, None)?;
     let Some(from) = call.delivered_from() else {
         return Ok(());
@@ -477,43 +573,25 @@ pub async fn wake(call: Call, wake: ArcWake, bound: Option<u32>) -> Result<(), R
         .await
 }
 
-/// Opens a turn of `wake.arc`, an Arc of `person` in this Project, for
-/// their Task of the Project `from`, as news is told: once for the same
-/// cause and turn, and only while this Project is `trusted` and the Arc
+/// Opens a turn of `wake`'s Arc, one of `person` in this Project, for a
+/// fact of the Project `from`, as news is told: once for the same
+/// ([`Wake::once`]), and only while this Project is `trusted` and the Arc
 /// not archived (ADR 0185, decision 6), as many a day as its Person's
 /// `bound` lets. Banda says the line itself: nothing of that Task's words
 /// comes with it.
-fn woken(
+fn woken<W: Wake>(
     tx: &mut Tx<'_>,
     from: ProjectId,
     trusted: bool,
     person: PersonId,
-    wake: &ArcWake,
+    wake: &W,
     bound: Option<u32>,
 ) -> Result<(), Error> {
-    if !trusted || !live(tx.sql(), wake.arc, person)? {
+    let arc = wake.arc();
+    if !trusted || !live(tx.sql(), arc, person)? || !told(tx, arc, wake.once())? {
         return Ok(());
     }
-    if !told(tx, wake.arc, wake.task, wake.cause, wake.mark)? {
-        return Ok(());
-    }
-    let why = match wake.cause {
-        Calls::Asking => "asks your Person",
-        Calls::Failed => "came to your Person's turn: its latest turn failed",
-        Calls::Done => "came to your Person's turn: its latest turn ended",
-        Calls::Woke => "woke from Later by itself",
-        Calls::Held => "waits for your Person on a step of its Plan",
-    };
-    // The App's word, cut here too, as another engine carries it.
-    let on = (wake.told.as_deref())
-        .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
-        .unwrap_or_default();
-    let says = format!(
-        "The Task {} of your Person's Project {from} {why}{on}. `tasks` with `scope: person` \
-         shows it.",
-        wake.task
-    );
-    waits::tell_within(tx, wake.arc, &says, bound)
+    waits::tell_within(tx, arc, &wake.says(from), bound)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.
@@ -524,17 +602,15 @@ fn live(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<bool, Error
         && starters::acts_for(sql, arc)? == Some(person))
 }
 
-/// Keeps that `arc` was told of `task` for `cause` as turn `mark` was its
-/// latest, or that it still stands so: whether it was not told yet.
+/// Keeps that `arc` was told of a `task` for a `cause` by its `mark`
+/// ([`Wake::once`]), or that it still stands so: whether it was not told
+/// yet.
 fn told(
     tx: &mut Tx<'_>,
     arc: ThreadId,
-    task: ThreadId,
-    cause: Calls,
-    mark: Option<TurnId>,
+    (task, cause, mark): (String, String, String),
 ) -> Result<bool, Error> {
-    let (now, cause) = (tx.now(), store::word(cause));
-    let mark = mark.map(|mark| mark.to_string()).unwrap_or_default();
+    let now = tx.now();
     let stands = tx.sql().execute(
         "UPDATE agents_woken SET at = ?5
          WHERE arc = ?1 AND task = ?2 AND cause = ?3 AND mark = ?4",
@@ -602,7 +678,7 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
 /// in the Projects it hears, of which it was not told, in one turn. While
 /// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
 /// then goes on with what it has.
-pub async fn catch_up(
+async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
@@ -649,14 +725,15 @@ pub async fn catch_up(
     if !arcs.iter().any(|known| known.task == arc) {
         arcs.push(this);
     }
-    found.retain(|one| (picked(&arcs, one.task, one.project).0.iter()).any(|to| to.task == arc));
+    let to = |one: &AtTurn| picked(&arcs, Some(one.task), one.project).0;
+    found.retain(|one| to(one).iter().any(|to| to.task == arc));
     let caught = move |tx: &mut Tx<'_>| {
         if !live(tx.sql(), arc, person)? {
             return Ok(());
         }
         let mut new = 0;
         for one in found {
-            new += usize::from(told(tx, arc, one.task, one.cause, one.mark)?);
+            new += usize::from(told(tx, arc, by_turn(one.task, one.cause, one.mark))?);
         }
         // What stands no more is let go after a week: a whole read kept
         // what still stands just now.
@@ -703,10 +780,10 @@ mod tests {
         let (p, q) = (ProjectId::new(), ProjectId::new());
         let arcs = [arc(None), arc(Some(vec![p])), arc(Some(vec![q])), arc(None)];
         // The last is the Task itself, made an Arc: it wakes no one.
-        let (first, then) = picked(&arcs, arcs[3].task, p);
+        let (first, then) = picked(&arcs, Some(arcs[3].task), p);
         assert_eq!(tasks(&first), [arcs[1].task]);
         assert_eq!(tasks(&then), [arcs[0].task]);
-        let (first, then) = picked(&arcs, arcs[3].task, ProjectId::new());
+        let (first, then) = picked(&arcs, Some(arcs[3].task), ProjectId::new());
         assert_eq!(tasks(&first), [arcs[0].task]);
         assert!(then.is_empty());
     }

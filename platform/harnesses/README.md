@@ -25,6 +25,12 @@ PR.
   per Harness (Codex's shell variables, Claude Code's sessions folder) moves
   into one launch next.
   `tests/launch.txt` pins what each kind of entry starts as.
+- **An account near its end is said once** (#3449, `limits.rs`): a read
+  of the limits (ADR 0043) that finds a window at `[limits] warn` or over
+  it, where the read before did not, says `limits.warned` on the
+  machine's log, and again once the window started anew or fell under it.
+  Entries signed in to one account say it once for all of them. It is
+  said by the reads there are: with no window open, nobody reads.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

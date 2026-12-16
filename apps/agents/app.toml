@@ -52,3 +52,8 @@ kinds = ["account_changed"]
 [needs.listens.accounts]
 from = "harnesses"
 kinds = ["account_changed"]
+
+# An account of this machine's nears its end: an Arc is woken (#3449).
+[needs.listens.arc-limits]
+from = "harnesses"
+kinds = ["limits.warned"]
