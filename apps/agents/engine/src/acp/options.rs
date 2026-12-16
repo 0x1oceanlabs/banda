@@ -552,41 +552,39 @@ pub struct KeptModel {
     pub missing: Option<(String, String)>,
 }
 
-/// The next option to set for a session to run as `wanted`: the model,
-/// which says what modes there are, as one of Claude Code's has no Auto;
-/// the mode, the plan, then the rest in the Harness's order. `tried` are the
-/// options set already this time.
-pub(super) fn next_change(
-    known: &Known,
-    wanted: &Settings,
-    tried: &[String],
-) -> Option<(String, acp::SessionConfigOptionValue)> {
+/// An option to set, by its id, and to what.
+pub(super) type Change = (String, acp::SessionConfigOptionValue);
+
+/// The next option to set for a session to run as `wanted`: the mode, the
+/// plan, the model, then the rest in the Harness's order. `tried` is what
+/// was set already this time: an option is set again only to another value,
+/// as the mode is where the model just set has an Auto of its own.
+pub(super) fn next_change(known: &Known, wanted: &Settings, tried: &[Change]) -> Option<Change> {
     let (native, options) = (known.native, &known.options);
     let order = |o: &acp::SessionConfigOption| {
-        if is_model(o) {
+        if native && is_mode(o) {
             0
-        } else if native && is_mode(o) {
-            1
         } else if native && is_collaboration(o) {
+            1
+        } else if is_model(o) {
             2
         } else {
             3
         }
     };
-    let mut candidates: Vec<_> = options
-        .iter()
-        .filter(|o| !tried.iter().any(|t| **t == *o.id.0))
-        .collect();
+    let mut candidates: Vec<_> = options.iter().collect();
     candidates.sort_by_key(|o| order(o));
     candidates.into_iter().find_map(|option| {
         let value = wanted_value(option, native, wanted)?;
-        (current(option)? != value).then(|| {
-            let value = match value {
-                OptionValue::Choice(id) => acp::SessionConfigOptionValue::value_id(id),
-                OptionValue::Toggle(on) => acp::SessionConfigOptionValue::boolean(on),
-            };
-            (option.id.0.to_string(), value)
-        })
+        if current(option)? == value {
+            return None;
+        }
+        let value = match value {
+            OptionValue::Choice(id) => acp::SessionConfigOptionValue::value_id(id),
+            OptionValue::Toggle(on) => acp::SessionConfigOptionValue::boolean(on),
+        };
+        let change = (option.id.0.to_string(), value);
+        (!tried.contains(&change)).then_some(change)
     })
 }
 
@@ -627,14 +625,15 @@ mod tests {
     fn settle_known(known: &mut Known, wanted: &Settings) -> Vec<String> {
         let mut tried = Vec::new();
         let mut set = Vec::new();
-        while let Some((id, value)) = next_change(known, wanted, &tried) {
+        while let Some(change) = next_change(known, wanted, &tried) {
+            let (id, value) = change.clone();
             let value = value.as_value_id().unwrap().0.to_string();
             set.push(format!("{id}={value}"));
             let option = known.options.iter_mut().find(|o| *o.id.0 == *id).unwrap();
             if let acp::SessionConfigKind::Select(select) = &mut option.kind {
                 select.current_value = acp::SessionConfigValueId::new(value);
             }
-            tried.push(id);
+            tried.push(change);
         }
         set
     }
@@ -846,33 +845,39 @@ mod tests {
     }
 
     #[test]
-    fn the_model_is_set_before_the_mode_as_it_says_which_modes_there_are() {
+    fn the_mode_is_set_again_where_the_model_just_set_has_an_auto_of_its_own() {
         use acp::SessionConfigOptionCategory as Category;
-        let mut known = Known::new(vec![
-            select("mode", "default", &["default", "acceptEdits", "plan"]).category(Category::Mode),
-            select("model", "small", &["small", "big"]).category(Category::Model),
-        ]);
+        let mode =
+            |now: &str, offers: &[&str]| select("mode", now, offers).category(Category::Mode);
+        let set = |id: &str, to: &str| {
+            let value = acp::SessionConfigOptionValue::value_id(to.to_owned());
+            (id.to_owned(), value)
+        };
+        let small = ["default", "acceptEdits", "plan"];
+        let big = ["default", "acceptEdits", "plan", "auto"];
+        let model = |now: &str| select("model", now, &["small", "big"]).category(Category::Model);
+        let mut known = Known::new(vec![mode("default", &small), model("small")]);
         let mut wanted = Settings {
             mode: Mode::Auto,
             ..Settings::default()
         };
         (wanted.options).insert("model".into(), OptionValue::Choice("big".into()));
-        let (first, _) = next_change(&known, &wanted, &[]).unwrap();
-        assert_eq!(first, "model");
-        // The big one has an Auto of its own.
-        known.options[0] = select(
-            "mode",
-            "default",
-            &["default", "acceptEdits", "plan", "auto"],
-        )
-        .category(Category::Mode);
+        let mut tried = vec![set("mode", "acceptEdits")];
+        assert_eq!(next_change(&known, &wanted, &[]), Some(tried[0].clone()));
+        known.options[0] = mode("acceptEdits", &small);
+        tried.push(set("model", "big"));
         assert_eq!(
-            next_change(&known, &wanted, &[first]),
-            Some((
-                "mode".into(),
-                acp::SessionConfigOptionValue::value_id("auto".to_owned())
-            ))
+            next_change(&known, &wanted, &tried[..1]),
+            Some(tried[1].clone())
         );
+        known.options = vec![mode("acceptEdits", &big), model("big")];
+        tried.push(set("mode", "auto"));
+        assert_eq!(
+            next_change(&known, &wanted, &tried[..2]),
+            Some(tried[2].clone())
+        );
+        // Once each, though the Harness did not take it.
+        assert_eq!(next_change(&known, &wanted, &tried), None);
     }
 
     #[test]

@@ -270,9 +270,10 @@ impl Session {
             // Read again each time: an update may have come since.
             let known = connection.learned.lock().unwrap().get(session).cloned();
             let known = known.unwrap_or_default();
-            let Some((id, value)) = next_change(&known, wanted, &tried) else {
+            let Some(change) = next_change(&known, wanted, &tried) else {
                 break known;
             };
+            let (id, value) = change.clone();
             let name = known
                 .options
                 .iter()
@@ -283,7 +284,7 @@ impl Session {
                 acp::SessionConfigId::new(id.as_str()),
                 value,
             );
-            tried.push(id);
+            tried.push(change);
             if let Err(why) = self.set(set, &name).await {
                 refused.push(why);
             }
@@ -299,7 +300,7 @@ impl Session {
         let mode_set = known
             .options
             .iter()
-            .any(|o| is_mode(o) && tried.iter().any(|t| **t == *o.id.0));
+            .any(|o| is_mode(o) && tried.iter().any(|(id, _)| **id == *o.id.0));
         let planning = wanted.plan && running.plan;
         let bridged = wanted.mode == Mode::FullAccess && running.bridges_full_access;
         if running.native && mode_set && !planning && running.mode != Some(wanted.mode) && !bridged

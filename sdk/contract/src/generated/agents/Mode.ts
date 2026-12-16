@@ -5,4 +5,4 @@
  * that has modes of its own enforces the mode; for any other, the engine
  * answers the Harness's Questions by it.
  */
-export type Mode = "supervised" | "accept_edits" | "auto" | "full_access";
+export type Mode = "supervised" | "auto" | "full_access";
