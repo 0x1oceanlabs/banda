@@ -150,6 +150,7 @@ export function CardTabs({
             role="presentation"
             data-shown={shown}
             data-carries={carries ? entry.id : undefined}
+            data-last={entry.id === beside ? entry.id : undefined}
             className={cn(
               "flex group-data-carrying/tabs:transition-[translate] group-data-carrying/tabs:duration-(--dur) group-data-carrying/tabs:ease-(--ease) in-data-still:transition-none motion-reduce:transition-none",
               TAB,

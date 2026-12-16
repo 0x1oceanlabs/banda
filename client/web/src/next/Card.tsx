@@ -222,7 +222,7 @@ export const Card = memo(function Card({
   const [upper, lower] = tabs && sides ? tiles : [{ panes, front }]
   const { carry, lift } = useCarry(
     card,
-    (entry) => splits(tiles, entry),
+    (entry) => shown !== undefined && splits(shown, entry),
     (entry, spot) => {
       const plan = tabMoved(workspaces, leads, entry, spot)
       if (plan) void own.arrange(plan)

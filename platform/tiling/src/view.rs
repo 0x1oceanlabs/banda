@@ -235,29 +235,33 @@ fn trail_of(workspace: &ShapeWorkspace, view: &View, focused: Option<&str>) -> V
 }
 
 /// The workspace's columns that keep their Group's card whole, with its
-/// focus on column `focus`: of those the view names, each that shares its
-/// Group with another column here, the focus not on the other side of it.
+/// focus on column `focus`: each of a side the view names a column of,
+/// its Group with another column here, the focus not on the other side.
+/// All of the side, so it stays whole as one of its two tiles goes.
 fn whole_in<'a>(
     workspace: &'a ShapeWorkspace,
     view: &'a View,
     focus: usize,
 ) -> impl Iterator<Item = String> + 'a {
     let columns = &workspace.columns;
-    let beside = |column: &ShapeColumn, other: &ShapeColumn| {
-        other.id != column.id && other.group.is_some() && other.group == column.group
+    // A column's side of its Group: the first column, or those after it.
+    let side = |column: &'a ShapeColumn| {
+        let group = column.group.as_ref()?;
+        let first = (columns.iter()).find(|one| one.group.as_ref() == Some(group))?;
+        Some((group, first.id == column.id))
     };
-    let leads = |column: &ShapeColumn| {
-        (columns.iter())
-            .find(|first| first.group == column.group)
-            .is_some_and(|first| first.id == column.id)
+    let across = move |one: &'a ShapeColumn, other: &'a ShapeColumn| {
+        (side(one).zip(side(other)))
+            .is_some_and(|((group, first), (its, leads))| group == its && first != leads)
+    };
+    let named = move |column: &'a ShapeColumn| {
+        (columns.iter()).any(|one| view.whole.contains(&one.id) && side(one) == side(column))
     };
     (columns.iter())
         .filter(move |column| {
-            view.whole.contains(&column.id)
-                && columns.iter().any(|other| beside(column, other))
-                && !(columns.get(focus)).is_some_and(|at| {
-                    beside(column, at) && (leads(column) || leads(at))
-                })
+            named(column)
+                && columns.iter().any(|other| across(column, other))
+                && !columns.get(focus).is_some_and(|at| across(column, at))
         })
         .map(|column| column.id.clone())
 }
@@ -544,8 +548,13 @@ mod tests {
         let shape = grouped(&[("t", &[&["thread"], &["files"], &["shell"]])]);
         let spread = whole(&after(&shape, &["files"]), "files");
         let lower = look(&shape, &spread, Some("shell"));
-        assert_eq!(lower.whole, ["column of files"]);
+        assert_eq!(lower.whole, ["column of files", "column of shell"]);
         assert_eq!(look(&shape, &lower, Some("files")).whole, lower.whole);
+        // Its upper tile closed, the lower one has the card still.
+        let closed = grouped(&[("t", &[&["thread"], &["shell"]])]);
+        let left = look(&closed, &lower, None);
+        assert_eq!(left.whole, ["column of shell"]);
+        assert_eq!(focused(&left), "shell");
         // The Thread is the other side, from either tile.
         assert!(look(&shape, &lower, Some("thread")).whole.is_empty());
         // And the panel hidden comes back as the focus goes to either.

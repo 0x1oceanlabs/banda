@@ -32,13 +32,13 @@ import {
   pushed,
   type Rect,
   standing,
-  swallowClick,
 } from "./moving"
 import { factsOf } from "./useTiling"
 import type { Frame } from "./PaneFrame"
 import { THRESHOLD } from "./sizing"
 import { useHoldsMod, useMod } from "@banda/ui/hooks/use-key-of"
 import { modLabel } from "@banda/ui/lib/keys"
+import { swallowClick } from "@banda/ui/lib/swallow-click"
 
 /** Where a carried Pane lands, and the hint that shows it; none where
  * it would stay. At a Group's end, inside the Group or out of it. */

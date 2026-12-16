@@ -22,7 +22,7 @@ import type { Flow, Via } from "@banda/contract/workspaces"
 import { toast } from "@banda/ui/components/sonner"
 import type { Args } from "@banda/ui/module"
 import type { PaneState, Place } from "@banda/ui/pane"
-import { groupedOf, homeOf, identityOf, showsOf } from "../registry"
+import { groupedOf, homeOf, identityOf, leads, showsOf } from "../registry"
 import {
   asking,
   moved,
@@ -315,10 +315,12 @@ export function openingHere(
   how: Shown = { update: true }
 ): Step {
   const group = groupOf(workspaces, from)
-  // Under a Pane is in its tile, which the lower one's + asks (row 40).
-  const under = place === "below"
+  // From a tab of the side panel, in its own tile, so a click never
+  // splits the panel (#2742, row 40); from the Thread, beside it.
+  const opener = entries(workspaces).find((entry) => entry.id === from)
+  const under = opener !== undefined && !leads(opener)
   const away =
-    (place !== undefined && place !== "group" && !under) ||
+    (place !== undefined && place !== "group" && place !== "below") ||
     group === undefined ||
     groupedOf(pane)
   if (away)
@@ -330,7 +332,12 @@ export function openingHere(
   const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
   if (mine) return toShown(workspaces, mine, wanted, how.update, how.focus)
   if (under)
-    return opening(workspaces, project, pane, { from, place, again: true })
+    return opening(workspaces, project, pane, {
+      from,
+      place: "below",
+      again: true,
+      focus: how.focus,
+    })
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
