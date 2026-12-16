@@ -223,9 +223,8 @@ pub enum ClientFrame {
         #[serde(default)]
         params: Value,
         /// Refused `forbidden`, it is kept, and answered a second time, `ok`
-        /// before its pieces, once the members of the machine changed so
-        /// that its caller may hear it. For one that only watches: what
-        /// acts would act late.
+        /// before its pieces, once its caller's role lets them hear it. For
+        /// one that only watches: what acts would act late.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         again: bool,
@@ -842,13 +841,13 @@ pub(crate) async fn session(
                 again,
             } => {
                 let (kernel, caller) = (kernel.clone(), caller.clone());
-                // Heard from before it is asked, so no change falls between.
-                let changes = again.then(|| kernel.members.changes());
+                // Read before it is asked, so no change falls between.
+                let stands = again.then(|| kernel.members.stands(&caller.participant));
                 let opens = async move || {
                     let (caller, params) = (caller.clone(), params.clone());
                     (kernel.stream_in(caller, &method, project, copy.as_deref(), params)).await
                 };
-                let hearing = match (SESSION.scope(this, opens()).await, changes) {
+                let hearing = match (SESSION.scope(this, opens()).await, stands) {
                     (Ok((pieces, held)), _) => {
                         // The answer goes out before the first piece.
                         let ok = serde_json::json!({ "stream": id });
@@ -856,9 +855,9 @@ pub(crate) async fn session(
                         let hears = hear(id, pieces, out.clone());
                         tokio::spawn(while_held(id, held, out.clone(), hears))
                     }
-                    (Err(refusal), Some(changes)) if refusal.code == Code::Forbidden => {
+                    (Err(refusal), Some(stands)) if refusal.code == Code::Forbidden => {
                         let _ = out.send(result(id, Err(refusal))).await;
-                        let waits = once_let(id, opens, changes, out.clone());
+                        let waits = once_let(id, opens, stands, out.clone());
                         tokio::spawn(SESSION.scope(this, waits))
                     }
                     (Err(refusal), _) => {

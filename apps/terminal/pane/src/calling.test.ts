@@ -195,17 +195,23 @@ test("a stream that ended says none, and the next to follow starts it again", ()
   stopWatch()
 })
 
-test("a stream the Person's role does not reach says none, and is heard again once it does", () => {
+test("a stream the Person's role does not reach says none, and is heard once it does, by itself or asked by the next to follow", () => {
   const { engine, say, forbid, open, started } = fakeEngine()
   const heard: Calls[] = []
   const stop = followCalls(engine, project, (calls) => heard.push(calls))
   forbid()
-  expect(heard).toEqual([{ terminals: [] }])
-  followCalls(engine, project, () => {})()
+  expect(heard.splice(0)).toEqual([{ terminals: [] }])
+  // An engine that keeps it says it as the role is raised.
   say(calls)
-  expect(callingOf(engine, project, one!)?.called?.since).toBe(7)
-  expect(started()).toBe(1)
+  expect(heard.splice(0)).toEqual([calls])
+  // One from before does not: the next to follow asks it anew, for all.
+  forbid()
+  const stopPane = followCalls(engine, project, () => {})
+  expect([started(), open()]).toEqual([2, 1])
+  say(calls)
+  expect(heard).toEqual([{ terminals: [] }, calls])
   stop()
+  stopPane()
   expect(open()).toBe(0)
 })
 

@@ -743,6 +743,8 @@ function Screen({
         hear,
         (refusal) => {
           if (left) return
+          // A role that comes back later starts no shell by itself.
+          if (refusal?.code === "forbidden") followed = false
           // Its shell went with Banda, under a new boot (ADR 0175,
           // decision 8).
           if (

@@ -288,13 +288,32 @@ impl Members {
         right: Right,
         trusted: bool,
     ) -> Result<(), Refusal> {
-        let role = match participant {
+        let role = self.role_by(participant);
+        decide(participant, right, Standing { role, trusted })
+    }
+
+    /// The role `participant` stands by now; none where no member is
+    /// behind them.
+    fn role_by(&self, participant: &Participant) -> Option<Role> {
+        match participant {
             Participant::Agent(agent) => self.standing(*agent),
             _ => self
                 .stands_as(participant)
                 .and_then(|person| self.role_of(person)),
-        };
-        decide(participant, right, Standing { role, trusted })
+        }
+    }
+
+    /// The role `participant` stands by from now on, for one refused by it
+    /// to ask again once it is another ([`Stands::changed`]).
+    pub(crate) fn stands(self: &Arc<Self>, participant: &Participant) -> Stands {
+        // Heard from before it is read, so no change falls between.
+        let changes = self.changes();
+        Stands {
+            by: self.role_by(participant),
+            members: self.clone(),
+            participant: *participant,
+            changes,
+        }
     }
 
     /// What `participant` may do, as [`Members::allows`] decides it, held
@@ -607,6 +626,28 @@ impl Held {
             tokio::select! {
                 _ = changes.changed() => {}
                 _ = falls.changed() => {}
+            }
+        }
+    }
+}
+
+/// The role a caller stands by, as [`Members::stands`] found it.
+pub(crate) struct Stands {
+    members: Arc<Members>,
+    participant: Participant,
+    by: Option<Role>,
+    changes: tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>>,
+}
+
+impl Stands {
+    /// Waits until the role its caller stands by is another: a change of
+    /// another member says nothing to them.
+    pub(crate) async fn changed(&mut self) {
+        // The members it holds keep who says it.
+        while self.changes.changed().await.is_ok() {
+            let now = self.members.role_by(&self.participant);
+            if std::mem::replace(&mut self.by, now) != now {
+                return;
             }
         }
     }
@@ -984,6 +1025,36 @@ mod tests {
         assert!((&mut reads).now_or_never().is_none(), "a viewer reads");
         members.read_as(BTreeMap::from([(owner, Role::Admin)]));
         assert!(reads.now_or_never().is_some());
+    }
+
+    /// The role a caller stands by changes with their own alone, an
+    /// Agent's with its Person's (#3739): not as another member comes, nor
+    /// where it is the same again before it is heard.
+    #[tokio::test]
+    async fn the_role_a_caller_stands_by_changes_with_their_own_alone() {
+        use futures::FutureExt;
+        let (owner, ann, bo) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Arc::new(Members::of(owner));
+        let roles = |role, more: &[(PersonId, Role)]| {
+            let all = [(owner, Role::Admin), (ann, role)];
+            members.read_as(all.iter().chain(more).copied().collect());
+        };
+        roles(Role::Viewer, &[]);
+        let anns = AgentId::new();
+        members.acts_for(anns, Some(ann), &[], false);
+        for participant in [Participant::Person(ann), Participant::Agent(anns)] {
+            roles(Role::Viewer, &[]);
+            let mut stands = members.stands(&participant);
+            assert!(stands.changed().now_or_never().is_none());
+            roles(Role::Viewer, &[(bo, Role::Member)]);
+            assert!(stands.changed().now_or_never().is_none(), "another came");
+            roles(Role::Member, &[]);
+            roles(Role::Viewer, &[]);
+            assert!(stands.changed().now_or_never().is_none(), "as before");
+            roles(Role::Member, &[]);
+            assert!(stands.changed().now_or_never().is_some());
+            assert!(stands.changed().now_or_never().is_none(), "said once");
+        }
     }
 
     /// An Agent stands as the lowest role among the Persons who wrote to
