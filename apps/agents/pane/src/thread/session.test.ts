@@ -22,7 +22,7 @@ vi.mock("@banda/ui/components/sonner", () => ({
   },
 }))
 
-const { named, rewindTo, seeWhenPresent, threadArgs, wentBack } =
+const { becameOf, named, rewindTo, seeWhenPresent, threadArgs } =
   await import("./session")
 const { mark, sendingTo } = await import("../list/sent")
 
@@ -266,32 +266,48 @@ test("a Copy's files gone back with a Task that did not is said, and not where t
     return engine
   }
   const copy = { thread: THREAD, worksIn: "a-copy" }
+  let may = 0
+  const mayHaveGone = () => void may++
   for (const [error, says] of cases) {
     said.warnings = []
-    asked.length = 0
-    await expect(rewindTo(failing(error), PROJECT, TURN, copy)).rejects.toBe(
-      error
-    )
+    asked.length = may = 0
+    await expect(
+      rewindTo(failing(error), PROJECT, TURN, mayHaveGone, copy)
+    ).rejects.toBe(error)
     expect(asked).toEqual(["agents.may_rewind", "git.rewind", "agents.rewind"])
     expect(said.warnings).toHaveLength(says ? 1 : 0)
+    expect(may).toBe(says ? 0 : 1)
   }
   // With no files to go back, nothing of files is said.
   said.warnings = []
-  await expect(rewindTo(failing(refused), PROJECT, TURN)).rejects.toBe(refused)
+  may = 0
+  await expect(
+    rewindTo(failing(refused), PROJECT, TURN, mayHaveGone)
+  ).rejects.toBe(refused)
   expect(said.warnings).toEqual([])
+  // The files' own step lost on its way: the Task was not asked to go.
+  const lost = failing(refused)
+  lost.call = () => Promise.reject(cut)
+  await expect(rewindTo(lost, PROJECT, TURN, mayHaveGone, copy)).rejects.toBe(
+    cut
+  )
+  expect(may).toBe(0)
 })
 
-test("a rewind whose answer was lost went through once its turn left its own Task, and not while that is not read", () => {
-  const unsure = { thread: THREAD, turn: TURN }
+test("a rewind whose answer was lost went once its turn left its own Task, and did not once a turn came after it", () => {
+  const last = "0196f000-0000-7000-8000-000000000012" as TurnId
+  const unsure = { thread: THREAD, turn: TURN, last }
   const other = "0196f000-0000-7000-8000-000000000002" as ThreadId
   const turns = (...ids: string[]) => ({
     turns: ids.map((id) => ({ id })) as never,
   })
-  expect(wentBack(unsure, THREAD, turns("a", TURN))).toBe(false)
-  expect(wentBack(unsure, THREAD, undefined)).toBe(false)
-  expect(wentBack(unsure, other, turns("b"))).toBe(false)
-  expect(wentBack(unsure, THREAD, turns("a"))).toBe(true)
-  expect(wentBack(unsure, THREAD, turns())).toBe(true)
+  expect(becameOf(unsure, THREAD, turns("a", TURN, last))).toBeUndefined()
+  expect(becameOf(unsure, THREAD, undefined)).toBeUndefined()
+  expect(becameOf(unsure, other, turns("b"))).toBeUndefined()
+  expect(becameOf(unsure, THREAD, turns("a"))).toBe("went")
+  expect(becameOf(unsure, THREAD, turns())).toBe("went")
+  // Sent on in its Task: another window's rewind later is not this one.
+  expect(becameOf(unsure, THREAD, turns("a", TURN, last, "b"))).toBe("stayed")
 })
 
 test("a Task opened by its ID alone names no Harness or title until it reads its own", () => {
