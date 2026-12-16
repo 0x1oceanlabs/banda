@@ -31,7 +31,7 @@ use crate::store;
 use crate::transcript::notice;
 use banda_kernel::{
     Call, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId, Refusal, Stream,
-    now_ms, watching_as,
+    Tx, now_ms, watching_as,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -164,6 +164,11 @@ struct Asked {
 struct Job {
     ask: Uuid,
     thread: ThreadId,
+    /// It moves nothing: behind every other job of its Task, it lets go
+    /// of an ask taken from an old file that none of them ended, as the
+    /// file kept one the outbox had given up on.
+    #[serde(default)]
+    left: bool,
 }
 
 /// A move as its carrier reads it: the Task, where it goes, and the
@@ -361,15 +366,22 @@ impl Moves {
     /// an engine before kept in a file become rows first, once.
     pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
         let file = before(project.data());
-        let was: Option<Vec<Asked>> = (std::fs::read(&file).ok())
-            .map(|bytes| serde_json::from_slice(&bytes).unwrap_or_default());
+        let was: Option<Vec<Asked>> = std::fs::read(&file).ok().and_then(|bytes| {
+            (serde_json::from_slice(&bytes))
+                .inspect_err(|error| {
+                    tracing::warn!(%error, "the moves an engine before kept could not be read");
+                })
+                .ok()
+        });
         let moved_in = was.is_some();
         let asked: Vec<Asked> = project
             .write(move |tx| {
                 for asked in was.into_iter().flatten() {
                     // One whose Task left since is of no job.
-                    if store::agent_of(tx.sql(), asked.thread)?.is_some() {
-                        keep(tx.sql(), &asked)?;
+                    let (ask, thread) = (asked.id, asked.thread);
+                    if store::agent_of(tx.sql(), thread)?.is_some() && keep(tx.sql(), &asked)? {
+                        let left = true;
+                        tx.enqueue(MOVE, &thread.to_string(), &Job { ask, thread, left })?;
                     }
                 }
                 let mut all = tx.sql().prepare("SELECT asked FROM agents_moves")?;
@@ -473,7 +485,11 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
         if stop && let Some(running) = store::running(tx.sql(), thread)? {
             crate::stop(tx, author, running.id)?;
         }
-        let job = Job { ask: id, thread };
+        let job = Job {
+            ask: id,
+            thread,
+            left: false,
+        };
         tx.enqueue(MOVE, &thread.to_string(), &job)?;
         // Said before the job can run, so its end is never said first.
         said.say(here, &asked);
@@ -562,9 +578,22 @@ pub async fn run(
     project: ModuleProject,
     effect: &Effect,
 ) -> Outcome {
-    let Ok(Job { ask, thread }) = serde_json::from_value(effect.payload.clone()) else {
+    let Ok(Job { ask, thread, left }) = serde_json::from_value(effect.payload.clone()) else {
         return Outcome::Fail("The move could not be read.".to_owned());
     };
+    // Said no more in the write that ends the ask: the Task can be asked
+    // for again from then, and not before.
+    let ended = {
+        let moves = moves.clone();
+        move |tx: &mut Tx<'_>| {
+            let_go(tx.sql(), ask)?;
+            moves.forget(ask);
+            Ok::<_, Error>(())
+        }
+    };
+    if left {
+        return Outcome::done_writing(ended);
+    }
     let asked = match project.read(move |sql| kept(sql, thread)).await {
         Ok(Some(asked)) if asked.id == ask => asked,
         // Cancelled while it waited, maybe asked again since, which has a
@@ -595,16 +624,15 @@ pub async fn run(
         Err(refusal) => Err(refusal.into()),
     };
     let line = match carried {
-        // Its ask is gone, and what was said of it.
-        Err(Stayed::Cancelled) => return Outcome::Done,
+        // Its ask is gone, or its Task with it.
+        Err(Stayed::Cancelled) => None,
         Ok(()) => None,
         Err(Stayed::Cannot(why)) => {
             Some(format!("This Task did not move to {}. {why}", asked.to()))
         }
     };
-    moves.forget(ask);
     Outcome::done_writing(move |tx| {
-        let_go(tx.sql(), ask)?;
+        ended(tx)?;
         // Gone meanwhile, as one deleted, it takes no line.
         if let Some(line) = &line
             && let Some(agent) = store::agent_of(tx.sql(), thread)?
@@ -617,12 +645,15 @@ pub async fn run(
 
 /// Ends a job the outbox gave up on, as one a restart cut short too often:
 /// its ask goes, so the Task can be asked for again, as its line says.
-pub fn settle(moves: &Moves, tx: &mut banda_kernel::Tx<'_>, effect: &Effect) -> Result<(), Error> {
-    let Ok(Job { ask, thread }) = serde_json::from_value(effect.payload.clone()) else {
+pub fn settle(moves: &Moves, tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
+    let Ok(Job { ask, thread, left }) = serde_json::from_value(effect.payload.clone()) else {
         return Ok(());
     };
     let_go(tx.sql(), ask)?;
     moves.forget(ask);
+    if left {
+        return Ok(());
+    }
     if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         let banda = Participant::Agent(agent);
         let line = "This Task did not move: Banda could not carry it. Ask for the move again.";

@@ -17462,7 +17462,7 @@ async fn an_agent_asks_for_its_tasks_move_and_cancels_it_where_its_person_trusts
 }
 
 /// A carrier that says what it was given to carry, and leaves each Task
-/// where it is; `stuck`, it never comes to an end.
+/// where it is; `stuck`, it goes on until the move is cancelled.
 struct Given {
     stuck: bool,
     said: tokio::sync::mpsc::UnboundedSender<banda_agents::moving::Carried>,
@@ -17473,13 +17473,14 @@ impl banda_agents::moving::Carrier for Given {
     async fn carry(
         &self,
         moved: &banda_agents::moving::Carried,
-        _: &dyn banda_agents::moving::Watch,
+        watch: &dyn banda_agents::moving::Watch,
     ) -> Result<(), banda_agents::moving::Stayed> {
         self.said.send(moved.clone()).unwrap();
-        match self.stuck {
-            true => std::future::pending().await,
-            false => Ok(()),
+        while self.stuck {
+            watch.goes_on().await?;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        Ok(())
     }
 }
 
@@ -17608,18 +17609,44 @@ fn a_move_given_up_on_can_be_asked_for_again() {
     });
 }
 
+/// A Task deleted, or moved by another road, while its move looks for the
+/// other machine takes its ask along: the job ends, and nothing says that
+/// it moves (#3700).
+#[tokio::test]
+async fn a_task_that_goes_while_its_move_is_carried_ends_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (agents, mut heard) = carried_by_one(true);
+    let work = World::new_with(root.path(), agents).await;
+    let (home, _) = work.beside("Home").await;
+    let (first, _) = work.finish(None, "hello").await;
+    let (second, _) = work.finish(None, "good day").await;
+    for thread in [&first, &second] {
+        work.ask_move(thread, home.project).await.unwrap();
+        assert_eq!(next_carried(&mut heard).await, *thread);
+    }
+    work.move_to(work.person(), &first, home.project)
+        .await
+        .unwrap();
+    work.until_moving(&[&second]).await;
+    work.archive(work.person(), &second, true).await.unwrap();
+    work.delete(work.person(), &second).await.unwrap();
+    work.until_moving(&[]).await;
+}
+
 /// What an engine before kept of a Project's moves in a file is carried
-/// by this one, once, and the file is gone (#3700).
+/// by this one, once, and the file is gone. One in it whose job had ended,
+/// as the outbox gave it up, is let go of (#3700).
 #[test]
 fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
     let root = tempfile::tempdir().unwrap();
     let first = tokio::runtime::Runtime::new().unwrap();
-    let (owner, project, thread) = first.block_on(async {
+    let (owner, project, home, thread, over) = first.block_on(async {
         let work = World::new(root.path()).await;
         let (home, _) = work.beside("Home").await;
+        let (over, _) = work.finish(None, "hello").await;
         let thread = work.send(None, "wait").await["task"].clone();
         work.ask_move(&thread, home.project).await.unwrap();
-        (work.owner, work.project, thread)
+        (work.owner, work.project, home.project, thread, over)
     });
     first.shutdown_timeout(Duration::from_secs(5));
     let_go(root.path());
@@ -17631,7 +17658,10 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         .unwrap();
     sql.execute("DELETE FROM agents_moves", []).unwrap();
     std::fs::create_dir_all(data.join("moves")).unwrap();
-    std::fs::write(&file, format!("[{asked}]")).unwrap();
+    let asked: Value = serde_json::from_str(&asked).unwrap();
+    let mut ended = asked.clone();
+    (ended["id"], ended["thread"]) = (json!(uuid::Uuid::new_v4()), over.clone());
+    std::fs::write(&file, json!([asked, ended]).to_string()).unwrap();
 
     let second = tokio::runtime::Runtime::new().unwrap();
     second.block_on(async {
@@ -17649,7 +17679,9 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         let left = "SELECT COUNT(*) FROM agents_moves";
         let left = sql.query_row(left, [], |row| row.get::<_, i64>(0));
         assert_eq!(left.unwrap(), 0);
-        assert!(heard.try_recv().is_err(), "once");
+        assert!(heard.try_recv().is_err(), "once, and never the other");
+        work.ask_move(&over, home).await.unwrap();
+        assert_eq!(next_carried(&mut heard).await, over);
     });
 }
 
