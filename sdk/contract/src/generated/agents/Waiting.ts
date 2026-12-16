@@ -14,6 +14,6 @@ goes_on: boolean,
  */
 at?: string, 
 /**
- * Asked nothing: what your Task waits on, the first set first.
+ * Asked nothing, or `on`: what your Task waits on, the first set first.
  */
 waits?: Array<OwnWait>, };
