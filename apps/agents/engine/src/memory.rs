@@ -910,7 +910,7 @@ mod tests {
     /// Memory where it was, and back by this one.
     #[test]
     fn a_memory_that_was_carried_nowhere_is_kept_beside_the_one_that_comes() {
-        let (root, arc, [a, b, aside], [in_a, in_b]) = stays();
+        let (_root, arc, [a, b, aside], [in_a, in_b]) = stays();
         write(&in_a.join("MEMORY.md"), b"all it knew\n");
         write(&in_a.join("topics/heron.md"), b"a bird\n");
         write(&in_a.join("log/2026-12-14.md"), b"- there\n");
