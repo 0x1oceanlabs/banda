@@ -43,7 +43,6 @@ use crate::{BASE64, emit};
 use banda_harnesses::{Harnesses, claude_sessions};
 use banda_kernel::{Call, Error, ProjectId, Refusal};
 use banda_system::host::pieces::{self, PIECE};
-use banda_system::host::refused_name;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -508,7 +507,7 @@ pub async fn pack(
     let (size, sha256) =
         blocking(move || write_artefact(&data, id, &mut carried, journal.as_deref()))
             .await
-            .map_err(Error::from)?;
+            .map_err(memory::refusal)?;
     Ok(Packed {
         id: id.to_string(),
         thread,
@@ -774,11 +773,7 @@ pub async fn unpack(
         io::ErrorKind::InvalidData => {
             Refusal::conflict("The Task did not come whole: carry it again.")
         }
-        // In words only where they are ours ([`unheld`]).
-        io::ErrorKind::InvalidFilename if error.get_ref().is_some() => {
-            Refusal::conflict(error.to_string())
-        }
-        _ => Error::from(error).into(),
+        _ => memory::refusal(error).into(),
     })?;
     let Carried {
         version,
@@ -942,21 +937,28 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
     }
     made(data, id)?;
     let mut tar = tar::Archive::new(File::open(&path)?);
+    let mut landing = memory::Landing::default();
     for entry in tar.entries()? {
         let mut entry = entry?;
-        let name = entry.path()?.into_owned();
-        let within = name
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)));
-        let ours = name == Path::new("thread.json") || name.starts_with("data");
-        if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
-            return Err(bad("an entry no artefact has"));
-        }
-        match name.strip_prefix("data") {
-            Ok(file) if memory::holds(file) => {
-                put_memory(&staged, &name, &mut entry).map_err(|error| unheld(file, error))?;
+        // As the other machine wrote it: this one's system may read a name
+        // an Arc's Agent gave as another, or not at all.
+        let written = entry.path_bytes().into_owned();
+        let put = || {
+            let name = entry.path()?.into_owned();
+            let within = name
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)));
+            let ours = name == Path::new("thread.json") || name.starts_with("data");
+            if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
+                return Err(bad("an entry no artefact has"));
             }
-            _ => put_entry(&staged, &name, &mut entry)?,
+            put_entry(&staged, &name, &mut entry)
+        };
+        let noted = (written.strip_prefix(b"data/"))
+            .filter(|file| memory::holds(Path::new(&*String::from_utf8_lossy(file))));
+        match noted {
+            Some(file) => landing.put(&staged.join("data"), file, put)?,
+            None => put()?,
         }
     }
     let said = fs::read(staged.join("thread.json")).map_err(|_| bad("no thread.json"))?;
@@ -971,36 +973,6 @@ fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()>
         fs::create_dir_all(folder)?;
     }
     io::copy(from, &mut File::create_new(&to)?).map(drop)
-}
-
-/// [`put_entry`] for a file of an Arc's Memory, whose name its Agent gave:
-/// refused where this machine takes that name for another, as Windows does
-/// one that ends in a dot.
-fn put_memory(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()> {
-    let mut parts = name.iter().filter_map(|part| part.to_str());
-    if parts.any(|part| refused_name(part).is_some()) {
-        return Err(io::ErrorKind::InvalidFilename.into());
-    }
-    put_entry(staged, name, from)
-}
-
-/// `error`, or where it says this machine's disk cannot hold the `file` of
-/// an Arc's Memory by its name, the words its Person is told: as a Mac
-/// holds no two whose case alone differs, and Windows none with a `?`.
-fn unheld(file: &Path, error: io::Error) -> io::Error {
-    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
-    if !matches!(
-        error.kind(),
-        AlreadyExists | InvalidFilename | NotADirectory
-    ) {
-        return error;
-    }
-    let said = format!(
-        "This machine cannot hold the file `{}` of the Arc's Memory by that name, or beside \
-         another so alike: rename it where the Arc is, then move it again.",
-        file.display()
-    );
-    io::Error::new(InvalidFilename, said)
 }
 
 /// Takes the Thread packed as move `id` out of this Project, for the
@@ -1171,5 +1143,41 @@ mod tests {
         // Any other file of a Task is as it was.
         let other = refused("data/files/a/Notes.md");
         assert_eq!(other.kind(), io::ErrorKind::AlreadyExists);
+    }
+
+    #[test]
+    fn a_memorys_name_is_read_as_the_other_machine_wrote_it() {
+        let root = tempfile::tempdir().unwrap();
+        let opened = |name: &[u8]| {
+            let (data, id) = (root.path(), Uuid::new_v4());
+            made(data, id).unwrap();
+            let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
+            let mut header = tar::Header::new_gnu();
+            // Set as bytes: `append_data` reads a path as this system does.
+            header.as_old_mut().name[..name.len()].copy_from_slice(name);
+            header.set_size(1);
+            header.set_mode(0o600);
+            header.set_cksum();
+            tar.append(&header, &b"x"[..]).unwrap();
+            tar.finish().unwrap();
+            drop(tar);
+            let sha = sha256(&part(data, id)).unwrap();
+            open_artefact(data, id, &sha).err().unwrap()
+        };
+        let back = opened(br"data/memory/arcs/a/one\two.md");
+        let bytes = opened(b"data/memory/arcs/a/\xff.md");
+        // Where it lands, the artefact goes on to what this one lacks.
+        let lacks = |error: &io::Error| error.to_string() == "no thread.json";
+        match cfg!(windows) {
+            true => assert!(back.to_string().contains(r"one\two.md"), "{back}"),
+            false => assert!(lacks(&back), "{back}"),
+        }
+        match cfg!(target_os = "linux") {
+            true => assert!(lacks(&bytes), "{bytes}"),
+            false => assert!(
+                bytes.to_string().contains("cannot hold the file"),
+                "{bytes}"
+            ),
+        }
     }
 }
