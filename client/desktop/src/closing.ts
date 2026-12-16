@@ -39,7 +39,7 @@
  * Quit Banda key. A Pane's own window closes as anywhere (ADR 0025,
  * decision 9).
  */
-import { Clock, Effect } from "effect"
+import { Cause, Clock, Console, Effect } from "effect"
 
 /** Where the app is, as its window closes or it is asked to quit. */
 export type Closing = {
@@ -269,3 +269,24 @@ export function quitAsking<R>(asker: Asker<R>): Effect.Effect<void, never, R> {
     )
   })
 }
+
+/** How long Banda waits for its parts to close as it quits: over the
+ * longest a part may take, the engine's on Windows (30 seconds, then the
+ * kill; engine.ts). */
+export const CLOSES = "45 seconds"
+
+/**
+ * Closes main's parts as Banda quits (`dispose`, its runtime's), and ends
+ * however that went: a part that fails to close, or never does, is said
+ * in the log. Banda has no window by then, and a main left running keeps
+ * the Person from opening it again (#3647).
+ */
+export const closeParts = (dispose: () => Promise<void>): Effect.Effect<void> =>
+  Effect.tryPromise(dispose).pipe(
+    Effect.timeout(CLOSES),
+    Effect.catchCause((cause) =>
+      Console.error(
+        `banda: quitting, though its parts did not close: ${Cause.pretty(cause)}`
+      )
+    )
+  )
