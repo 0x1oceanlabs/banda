@@ -131,6 +131,10 @@ function barOf(platform: NodeJS.Platform): Bar {
   }
 }
 
+/** `words` as a menu draws them whole: one `&` marks the next letter as the
+ * item's key, and is not drawn. */
+const drawn = (words: string) => words.replaceAll("&", "&&")
+
 /** The menu bar icon, or the tray's on `platform`, of the Banda named
  * `name`, whose own version is `version`; shown from now on, with no
  * status yet. `own` is the folder of that Banda's own marks, which say
@@ -171,8 +175,10 @@ export function menuBar(
       case "thread": {
         const mark = rowIconOf(item.stands, platform)
         return {
-          label: item.label,
-          ...(item.sublabel !== undefined && { sublabel: item.sublabel }),
+          label: drawn(item.label),
+          ...(item.sublabel !== undefined && {
+            sublabel: drawn(item.sublabel),
+          }),
           ...(mark && { icon: image(mark) }),
           click: () => does.openTask(item.opens),
         }

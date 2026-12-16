@@ -171,6 +171,23 @@ const status: EngineStatus = {
   },
 }
 
+/** `status` with one Task at work, named `title`, of the Project `of`. */
+const named = (title: string, of: string): EngineStatus => {
+  const task = status.agents!.threads[2]!
+  const threads = [{ ...task, title, project_name: of }]
+  return { ...status, agents: { ...status.agents!, threads } }
+}
+
+it.each(["darwin", "linux", "win32"] as const)(
+  "a row keeps its & on %s, where one alone marks a key",
+  (platform) => {
+    on(platform).show(named("R&D notes", "Q&A"))
+    const row = state.menu?.[1]
+    expect(row?.label).toContain("R&&D notes")
+    if (platform === "darwin") expect(row?.sublabel).toBe("Q&&A · Working")
+  }
+)
+
 beforeEach(() => {
   state.did.length = 0
   state.on.clear()
