@@ -1,0 +1,88 @@
+/**
+ * An Arc's chat in the new window (#3881; ADR 0187, decision 6): a
+ * messenger with an assistant, its messages in bubbles beside its orb and
+ * what it did one line over them. A Task's chat stays as it is. Its
+ * pictures are `next-arc-*.png`, wide and narrow, in the dark and the
+ * light.
+ */
+import { expect, type Locator, test } from "@playwright/test"
+import {
+  call,
+  firstThread,
+  leaveSidebar,
+  pictures,
+  send,
+  sidebarOf,
+  startWindow,
+  threadNamed,
+  type Window,
+} from "./window"
+
+let window: Window | undefined
+test.afterEach(async () => {
+  await window?.close()
+  window = undefined
+})
+
+/** How far `at` reaches, on the page. */
+async function sides(at: Locator) {
+  const box = (await at.boundingBox())!
+  return { left: box.x, right: box.x + box.width, top: box.y }
+}
+
+test("an Arc's chat has its messages in bubbles beside its orb, what it did one line over them, and a long answer as wide as the chat; a Task's has none of it (#3881)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "banda arc")
+  await send(window, "read one")
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "banda arc")!.id,
+    arc: true,
+  })
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const card = page.locator("[data-next-card]")
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const orbs = card.locator("[data-chat] [data-slot=arc-orb]")
+  const bubbles = card.locator("[data-chat] [data-slot=bubble-content]")
+
+  // A Task's: the Person's bubble alone, and no orb.
+  await sidebar.getByRole("option", { name: /^read one,/ }).click()
+  await expect(card.getByText("You said: read one")).toBeVisible()
+  await expect(bubbles).toHaveCount(1)
+  await expect(orbs).toHaveCount(0)
+
+  // An Arc's: what it said is in a bubble that hugs its words, its orb at
+  // the left of it.
+  await sidebar.locator("[data-arc]").click()
+  const reply = bubbles.filter({ hasText: "You said: banda arc" })
+  await expect(reply).toBeVisible()
+  await expect(orbs).toHaveCount(1)
+  await expect(box).toHaveAttribute(
+    "aria-placeholder",
+    "Write to banda arc. It can start Tasks and lead them"
+  )
+  const short = await sides(reply)
+  expect((await sides(orbs)).right).toBeLessThanOrEqual(short.left)
+
+  // What it did is one line over its answer, which is as wide as the chat.
+  await box.fill("toil")
+  await box.press("Enter")
+  const worked = card.getByRole("button", { name: /^Worked/ })
+  await expect(worked).toBeVisible({ timeout: 30_000 })
+  await expect(orbs).toHaveCount(2)
+  const long = bubbles.last()
+  const wide = await sides(long)
+  const did = await sides(worked)
+  expect(did.top).toBeLessThan(wide.top)
+  expect(wide.left).toBe(short.left)
+  expect(wide.right).toBeGreaterThan(short.right)
+  // The orb is beside the line, the first of what it did.
+  expect((await sides(orbs.last())).top).toBeLessThan(wide.top)
+  await leaveSidebar(page)
+  await pictures(window, "next-arc")
+  // Its steps open under the line.
+  await worked.click()
+  await pictures(window, "next-arc-open")
+})

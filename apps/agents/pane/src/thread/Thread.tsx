@@ -738,6 +738,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 reader={reader}
                 acts={acts}
                 opens={opens}
+                arc={writers.own?.kind === "arc"}
               >
                 <AsksInChat value={asks.inChat}>
                   <Transcript
@@ -897,6 +898,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
             planned: planned !== undefined,
             next,
+            arc: !turn && writers.own,
           })}
           plan={plan}
           focused={focused && !covered}

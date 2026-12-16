@@ -294,8 +294,9 @@ export function filesWords(back: Back | undefined): string {
   return `Its copy goes back to how it was before this message: ${many} changed since.`
 }
 
-/** The Agent's reply: markdown as prose, without a bubble; another
- * Task's Agent's, under its {@link Writer}, in a bubble on the left. */
+/** The Agent's reply: markdown as prose, without a bubble, but an Arc's
+ * in one (#3881); another Task's Agent's, under its {@link Writer}, in a
+ * bubble on the left. */
 export function AgentMessage({
   entry,
   text,
@@ -318,7 +319,7 @@ export function AgentMessage({
    * from this response" (ADR 0027, decision 3); null while it cannot. */
   onFork?: (() => void) | null
 }) {
-  const { card, thread } = useThreadAround()
+  const { card, arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
   const lookTable = useLookTable()
   const show = useMemo(
@@ -376,6 +377,14 @@ export function AgentMessage({
               ) : (
                 reply
               )}
+            </BubbleContent>
+          </Bubble>
+        ) : arc && text ? (
+          // An Arc's: a short one hugs its words, a long one is as wide as
+          // the chat (#2742, rows 68 and 71).
+          <Bubble variant="block" className="max-w-full">
+            <BubbleContent className="border-0 px-4 py-2.5">
+              {reply}
             </BubbleContent>
           </Bubble>
         ) : (

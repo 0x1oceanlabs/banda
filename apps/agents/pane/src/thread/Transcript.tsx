@@ -12,6 +12,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@banda/ui/components/message-scroller"
+import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useNow } from "@banda/ui/hooks/use-now"
 import {
@@ -22,6 +23,7 @@ import {
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
+import { isPersons, orbAt } from "./arc-chat"
 import { isOpenAsk } from "./asks"
 import {
   isCut,
@@ -124,7 +126,7 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { card, thread, reader, acts } = useThreadAround()
+  const { card, arc, thread, reader, acts } = useThreadAround()
   // What is looked for is looked for in the whole Thread: what comes
   // before the entries held is read, in one read (P4-1), and with it the
   // calls a page cut (P4-1a-2).
@@ -213,6 +215,7 @@ export function Transcript({
     () => state.forkedFrom && threadOf(writers, state.forkedFrom),
     [writers, state.forkedFrom]
   )
+  const byTask = (item: Item) => writerOf(writers, item) !== undefined
   const viewport = useRef<HTMLDivElement>(null)
   const messages = lines.flatMap((line) =>
     line.kind === "item" &&
@@ -313,14 +316,20 @@ export function Transcript({
                       )
                     : line.kind === "item" &&
                         line.item.body.kind === "message" &&
-                        cn("pb-6", line !== lastRow && "-mb-6")
+                        cn("pb-6", line !== lastRow && "-mb-6"),
+                  arc && !isPersons(line) && ORB_ROOM
                 )}
               >
+                {arc && orbAt(line, lines[index - 1], byTask) && <Orb />}
                 <LineOf line={line} facts={facts} />
               </MessageScrollerItem>
             ))}
             {turn?.state === "queued" && (
-              <MessageScrollerItem key="getting-ready">
+              <MessageScrollerItem
+                key="getting-ready"
+                className={arc ? ORB_ROOM : undefined}
+              >
+                {arc && <Orb />}
                 <Trace>
                   {state.now === "restarts" ? (
                     // The engine drains before a restart: the turn waits,
@@ -406,6 +415,13 @@ function cardRoom(
     !person && before?.kind === "fold" && "-mt-2"
   )
 }
+
+/** An Arc's lines leave its orb's room at their left, all of them, so
+ * they stand in one column. */
+const ORB_ROOM = "relative ps-8"
+
+/** An Arc's orb beside the first of what it says. */
+const Orb = () => <ArcOrb className="absolute start-0 top-0.5 size-5.5" />
 
 const MINUTE = 60_000
 
