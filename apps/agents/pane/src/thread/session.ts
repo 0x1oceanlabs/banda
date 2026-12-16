@@ -9,7 +9,7 @@
  * (ADR 0105).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { newId, Refused, type Engine, type ProjectId } from "@banda/contract"
+import { newId, notDone, type Engine, type ProjectId } from "@banda/contract"
 import {
   KEEP,
   Unreachable,
@@ -248,6 +248,32 @@ export function named<T>(
 /** Said when a Copy's files went back and its Thread then did not. */
 const FILES_ONLY =
   "The files went back, but the Task did not. Edit from here again."
+
+/** Takes a Thread back to before `turn`'s message. With `copy`, the Copy
+ * it works in, that Copy's files go back first. */
+export async function rewindTo(
+  engine: Engine,
+  project: ProjectId,
+  turn: TurnId,
+  copy?: { thread: ThreadId; worksIn: string }
+): Promise<void> {
+  if (copy) {
+    const { thread, worksIn } = copy
+    // Asked first whether the Thread may go back: one that may not leaves
+    // its files as they are. Each goes once, so nothing of it lands later,
+    // by itself (ADR 0106, law 4).
+    const once = { project, once: true }
+    await engine.call("agents.may_rewind", { turn }, once)
+    await engine.in(worksIn).call("git.rewind", { thread, turn }, once)
+  }
+  try {
+    await engine.command("agents.rewind", { turn }, project)
+  } catch (error) {
+    // Not where it may have gone all the same.
+    if (copy && notDone(error)?.outcome === "refused") toast.warning(FILES_ONLY)
+    throw error
+  }
+}
 
 /** The Thread a Pane with `args` shows, and what its Person may do there. */
 export function useThreadSession({
@@ -796,24 +822,13 @@ export function useThreadSession({
     rewind: async (turn: TurnView, files = false) =>
       (await acting.act(
         named("Edit", async () => {
-          const back = files && thread !== null && worksIn !== undefined
-          if (back) {
-            // Asked first whether the Thread may go back: one that may
-            // not leaves its files as they are. Each goes once, so
-            // nothing of it lands later, by itself (ADR 0106, law 4).
-            const once = { project, once: true }
-            await engine.call("agents.may_rewind", { turn: turn.id }, once)
-            await engine
-              .in(worksIn)
-              .call("git.rewind", { thread, turn: turn.id }, once)
-          }
-          try {
-            await engine.command("agents.rewind", { turn: turn.id }, project)
-          } catch (error) {
-            // Refused, it did not go; lost on the way, it may have.
-            if (back && error instanceof Refused) toast.warning(FILES_ONLY)
-            throw error
-          }
+          const copy = files && thread !== null && worksIn !== undefined
+          await rewindTo(
+            engine,
+            project,
+            turn.id,
+            copy ? { thread, worksIn } : undefined
+          )
           return true
         })
       )) !== undefined,
