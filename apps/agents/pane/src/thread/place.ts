@@ -20,6 +20,10 @@ const FOOT = 16
 /** What marks it: the Transcript's rows fade a faint fill on it. */
 export const MARK = "data-marked"
 
+/** Takes the mark off the row that has it: one row is marked at a time,
+ * the last one gone to. */
+let unmark: (() => void) | undefined
+
 /** Shows the row of `items` at `at`, or the first drawn after it, in the
  * messages inside `area`; whether there was one. */
 export function goTo(
@@ -49,8 +53,14 @@ export function goTo(
     // Else a reply that grows takes it back to what it followed.
     stopFollowing(view, true)
     view.scrollTo({ top, behavior: still ? "auto" : "smooth" })
+    unmark?.()
     row.toggleAttribute(MARK, true)
-    setTimeout(() => row.toggleAttribute(MARK, false), MARKED)
+    const timer = setTimeout(() => unmark?.(), MARKED)
+    unmark = () => {
+      clearTimeout(timer)
+      row.toggleAttribute(MARK, false)
+      unmark = undefined
+    }
     return true
   }
   return false
