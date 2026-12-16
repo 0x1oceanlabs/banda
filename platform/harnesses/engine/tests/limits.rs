@@ -298,7 +298,7 @@ async fn an_account_past_warn_is_said_once_and_the_next_one_by_its_own_read() {
     assert_eq!(said.len(), 1);
     assert_eq!(
         (&said[0]["limit"], &said[0]["used"]),
-        (&json!("weekly"), &json!(81.0))
+        (&json!("Weekly"), &json!(81.0))
     );
     let (_, said) = run("p@example.com", 200, week(95.0, "2099-01-01T00:00:00.4Z")).await;
     assert_eq!(said.len(), 1, "once for a window");
