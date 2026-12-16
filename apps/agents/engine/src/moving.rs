@@ -367,7 +367,10 @@ impl Moves {
         let asked: Vec<Asked> = project
             .write(move |tx| {
                 for asked in was.into_iter().flatten() {
-                    keep(tx.sql(), &asked)?;
+                    // One whose Task left since is of no job.
+                    if store::agent_of(tx.sql(), asked.thread)?.is_some() {
+                        keep(tx.sql(), &asked)?;
+                    }
                 }
                 let mut all = tx.sql().prepare("SELECT asked FROM agents_moves")?;
                 let all = all.query_map([], |row| store::column(row, 0))?;
