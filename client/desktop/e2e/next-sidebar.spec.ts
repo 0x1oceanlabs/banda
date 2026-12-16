@@ -99,8 +99,8 @@ test("the open Task and its Panes are one block: a click on its card goes to its
   window = await startWindow()
   const { page } = window
   const { composer, thread } = await firstThread(page)
+  // None at work beside the terminal: the window would not close (#3796).
   await send(window, "read one")
-  await send(window, "wait one")
   // The reply starts with “You said: ”, so a fence cannot.
   await composer.fill("Some code:\n\n```bash\necho hi\n```")
   await composer.press("Enter")
