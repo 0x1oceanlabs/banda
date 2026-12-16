@@ -10,8 +10,8 @@
  * hidden to the tray reads as not in front, its page `hidden`, or the
  * machine would think the Person looks and push no call to the phone.
  */
-import { expect, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { expect, test } from "@playwright/test"
+import { asItIs, firstThread, startWindow, type Window } from "./window"
 
 let window: Window | undefined
 
@@ -21,35 +21,6 @@ test.afterEach(async () => {
 })
 
 const env = { BANDA_TRAY: "recorded" }
-
-/**
- * Lets `page` read as it is, in front or not. Playwright tells Chromium
- * to emulate a focused page (`Emulation.setFocusEmulationEnabled`), under
- * which a hidden window's page stays `visible`; only the session that
- * asked can take it back, and Playwright has no option for it, so this
- * reaches that session inside Playwright. If Playwright moves it, this
- * says so, rather than the test passing on an emulated page.
- */
-async function asItIs(page: Page): Promise<void> {
-  type Inside = {
-    _connection: {
-      toImpl?: (page: Page) => {
-        delegate?: {
-          _mainFrameSession?: {
-            _client?: { send(method: string, params: object): Promise<void> }
-          }
-        }
-      }
-    }
-  }
-  const session = (page as unknown as Inside)._connection.toImpl?.(page)
-    ?.delegate?._mainFrameSession?._client
-  if (!session)
-    throw new Error(
-      "Playwright's session of the page is not where it was: find it again, or a hidden page reads visible"
-    )
-  await session.send("Emulation.setFocusEmulationEnabled", { enabled: false })
-}
 
 /** The recorded tray, in main. */
 type Tray = {

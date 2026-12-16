@@ -14,6 +14,7 @@ import {
   agentAnswers,
   agentCalls,
   agentSays,
+  asItIs,
   bandaMenu,
   firstThread,
   FREE,
@@ -568,6 +569,118 @@ async function typeLocalFile({ page, dir }: Window): Promise<void> {
   await addressBar(page).fill(`file://${file}`)
   await addressBar(page).press("Enter")
 }
+
+test("half-typed text in the address waits while the Person is in another window, in its tab alone and only while the address keeps the focus (#3623)", async () => {
+  const address = await serve({
+    "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a>',
+    "/beta": "<title>Beta</title>",
+  })
+  window = await startWindow()
+  const { app, page } = window
+  const { thread, composer } = await firstThread(page)
+  await expect(thread).toBeVisible()
+  await page.keyboard.press("Alt+Shift+Enter")
+  const bar = addressBar(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  const tab = (name: string) =>
+    page
+      .getByRole("tablist", { name: "Tabs" })
+      .getByRole("tab", { name, exact: true })
+  await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
+  await inPages(app, 'document.getElementById("beta").click()')
+  await expect(tab("Beta")).toHaveAttribute("aria-selected", "true")
+  const site = address.replace("http://", "")
+  await expect(bar).toHaveValue(site)
+  // As in a real switch: main's window loses the focus, and its page with it.
+  await asItIs(page)
+  const away = async () => {
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.blur()
+    )
+    await expect.poll(() => page.evaluate("document.hasFocus()")).toBe(false)
+  }
+  const back = async () => {
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.focus()
+    )
+    // Its page has the focus, or the tab's page in it.
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0]!.isFocused()
+        )
+      )
+      .toBe(true)
+  }
+  const half = async () => {
+    await bar.click()
+    await bar.fill("half typed")
+    await bar.press("ArrowLeft")
+  }
+  const halfAndAway = async () => {
+    await half()
+    await away()
+  }
+  const caret = () =>
+    bar.evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ])
+
+  // Away and back: the text and its caret are as they were.
+  await halfAndAway()
+  await expect(bar).toHaveValue("half typed")
+  await back()
+  await expect(bar).toBeFocused()
+  await expect(bar).toHaveValue("half typed")
+  expect(await caret()).toEqual([9, 9])
+
+  // The focus went elsewhere meanwhile: the address is its page's.
+  await away()
+  await composer.evaluate((element: HTMLElement) => element.focus())
+  await back()
+  await expect(bar).toHaveValue(site)
+
+  // Another tab shows meanwhile: what was typed is not its address.
+  await halfAndAway()
+  await tab("Alpha").evaluate((element: HTMLElement) => element.click())
+  await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
+  await expect(bar).toHaveValue(site)
+  await back()
+  await expect(bar).toHaveValue(site)
+  await tab("Beta").click()
+  await expect(tab("Beta")).toHaveAttribute("aria-selected", "true")
+  await expect(bar).toHaveValue(site)
+
+  // A focus that leaves the address in the window drops it, as before.
+  await half()
+  await composer.click()
+  await expect(bar).toHaveValue(site)
+
+  // So does a click in the tab's page, from the address or from away.
+  const pressPage = async () => {
+    // Beta's, made last.
+    const at = (await page.locator("webview").last().boundingBox())!
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  }
+  await half()
+  await pressPage()
+  await expect(bar).toHaveValue(site)
+  await halfAndAway()
+  await pressPage()
+  await back()
+  await expect(bar).toHaveValue(site)
+
+  // A click that comes back to the text puts the caret in it, and selects
+  // none of it.
+  await halfAndAway()
+  await bar.click()
+  await back()
+  await expect(bar).toHaveValue("half typed")
+  const [start, end] = await caret()
+  expect(start).toBe(end)
+})
 
 test("a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)", async () => {
   window = await startWindow()
