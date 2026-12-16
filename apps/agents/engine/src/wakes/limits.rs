@@ -80,19 +80,19 @@ impl Wake for ArcWarning {
             WindowKind::Other => "usage",
         };
         // Which models, `limits` says: no word of theirs is carried.
-        let (whose, stop) = match warned.some_models {
-            true => (" for some of its models", "Tasks on those models"),
-            false => ("", "Tasks on it"),
+        let whose = match warned.some_models {
+            true => " for some of its models",
+            false => "",
         };
         let anew = (warned.resets_at)
             .map(|at| format!(", which starts anew {}", times::whole(at)))
             .unwrap_or_default();
         format!(
-            "The account that the Task {} of your Person's Project {from} runs on has spent \
-             {}% of its {limit} limit{whose}{anew}. Once it is spent, the {stop} stop. `limits` \
-             shows a machine's accounts, and `tasks` with `scope: person` who runs on which: see \
-             whose work cannot wait. `ask_switch` asks your Person to move Tasks of your own \
-             Project; a Task of another asks for itself, once you tell it.",
+            "The account of the Task {} of your Person's Project {from} has spent {}% of its \
+             {limit} limit{whose}{anew}; at its end the Tasks that need it stop. See now, by \
+             `limits` and `tasks` with `scope: person`, whose work cannot wait till then: ask \
+             your Person with `ask_switch` to move those of your own Project, and tell a Task \
+             of another to ask for itself.",
             self.task,
             warned.used.floor()
         )
@@ -175,4 +175,25 @@ pub(super) async fn carry(
     let whose = (near.agent, near.person);
     to_arcs(&project, known, whose, None, warning, bound).await;
     Outcome::Done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notices::NOTICE;
+
+    #[test]
+    fn its_longest_line_is_a_notice_whole() {
+        let warned = serde_json::json!({
+            "id": ThreadId::new(), "limit": "monthly", "some_models": true, "used": 100.0,
+            "resets_at": 4_102_444_800_000_i64,
+        });
+        let warning = ArcWarning {
+            arc: ThreadId::new(),
+            task: ThreadId::new(),
+            warned: Warned::deserialize(warned).unwrap(),
+        };
+        let says = warning.says(ProjectId::new());
+        assert!(says.len() <= NOTICE, "{} of {NOTICE}: {says}", says.len());
+    }
 }
