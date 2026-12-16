@@ -42,6 +42,8 @@ pub fn delete(
     // What waits in it, as in a queue held since a stop, is taken back
     // first, as a withdraw takes it, so a message another Thread's Agent
     // wrote answers that Thread while this one is there still (ADR 0019).
+    // The mark goes first, or the log would say that the Task came back.
+    store::set_archived(tx.sql(), thread, None)?;
     for waiting in store::turns_in(tx.sql(), thread, TurnState::Queued)? {
         writer::apply(tx, author, &waiting, Event::Withdraw)??;
     }

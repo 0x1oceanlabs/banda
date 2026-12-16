@@ -356,6 +356,7 @@ pub fn set_held(sql: &Connection, thread: ThreadId, held: bool) -> Result<(), Er
     Ok(())
 }
 
+/// Moves the Thread in the lists: `writer::touched`'s write alone.
 pub fn touch_thread(sql: &Connection, thread: ThreadId, at: i64) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_threads SET updated_at = ?2 WHERE id = ?1",
@@ -1106,8 +1107,7 @@ pub fn account_uses(sql: &Connection, since: i64) -> Result<Vec<AccountUse>, Err
              WHERE t.started_at IS NOT NULL
          ), threads AS (
              SELECT harness FROM agents_threads
-             WHERE harness IS NOT NULL
-               AND (archived IS NULL OR updated_at > json_extract(archived, '$.at'))
+             WHERE harness IS NOT NULL AND archived IS NULL
          )
          SELECT harness,
                 (SELECT COUNT(*) FROM threads WHERE threads.harness = a.harness),
@@ -3129,6 +3129,30 @@ mod tests {
                 .unwrap()
         };
         assert_eq!((news(old), news(new).as_deref()), (None, Some("#7")));
+    }
+
+    /// A Task something happened in after its archive, by an engine that
+    /// left the mark on it, has none once this one opens its store; one
+    /// nothing happened in stays in Archive (#3197).
+    #[test]
+    fn an_archive_mark_that_held_no_more_is_taken_off_once() {
+        let sql = migrated();
+        sql.pragma_update(None, "foreign_keys", false).unwrap();
+        let row = "INSERT INTO agents_threads
+                     (id, agent, author, harness, title, settings, created_at, updated_at)
+                   VALUES (?1, '', '', 'fake', '', '{}', 0, ?2)";
+        let archived_at_5 = |updated: i64| {
+            let thread = ThreadId::new();
+            sql.execute(row, params![thread, updated]).unwrap();
+            set_archived(&sql, thread, Some(Archived { at: 5 })).unwrap();
+            thread
+        };
+        let (back, there) = (archived_at_5(6), archived_at_5(5));
+        let takes = |m: &&&str| m.contains("SET archived = NULL");
+        let migration = MIGRATIONS.iter().find(takes).unwrap();
+        sql.execute_batch(migration).unwrap();
+        assert!(archived(&sql, back).unwrap().is_none());
+        assert!(archived(&sql, there).unwrap().is_some());
     }
 
     /// An answer a turn of this Project has from before answers were

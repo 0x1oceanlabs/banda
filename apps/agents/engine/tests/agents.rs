@@ -14661,6 +14661,7 @@ async fn a_deleted_thread_takes_back_what_waits_in_it_and_the_thread_that_asked_
         let gone = world.on_turn("agents.withdraw", turn).await;
         assert_eq!(gone.unwrap_err().code, Code::NotFound);
     }
+    assert!(world.facts("thread.unarchived").await.is_empty());
     // A hears back, as from a withdraw, and goes on (ADR 0019).
     let view = world.until(&a, settled(2)).await;
     let said = texts(&view);
@@ -14722,13 +14723,15 @@ async fn anything_new_after_the_archive_brings_the_thread_back() {
     world.archive(person, &thread, true).await.unwrap();
     let at = world.listed(&thread).await.archived.unwrap().at;
 
-    // A new turn: the mark stays, but no longer holds.
+    // A new turn takes the mark off.
     a_moment().await;
     let (_, view) = world.finish(Some(&thread), "remember pears").await;
     let listed = world.listed(&thread).await;
-    assert_eq!(listed.archived.map(|a| a.at), Some(at));
+    assert_eq!(listed.archived, None);
     assert!(listed.thread.updated_at > at);
     assert!(!listed.is_archived());
+    let back = world.facts("thread.unarchived").await;
+    assert_eq!((back.len(), back[0].author), (1, person));
 
     // Archived again, it is archived from now.
     world.archive(person, &thread, true).await.unwrap();
@@ -14749,6 +14752,15 @@ async fn anything_new_after_the_archive_brings_the_thread_back() {
     assert!(!world.listed(&thread).await.is_archived());
     world.ended(&sent).await;
     assert!(!world.listed(&thread).await.is_archived());
+
+    // Back, its time opens a turn, as one in Archive has none (#3197).
+    let turns = world.thread(&thread).await.turns.len();
+    let wait = json!({ "after": "0.01m" });
+    world
+        .call(agent_of(&view), "agents.wait", wait)
+        .await
+        .unwrap();
+    world.until(&thread, |v| v.turns.len() == turns + 1).await;
 }
 
 #[tokio::test]
@@ -20136,6 +20148,30 @@ async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() 
     other.until(&all, |v| woken_for(v, &control) == 1).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(woken_for(&home.thread(&naming).await, &again), 0);
+}
+
+/// An Arc a message brought back from the Archive is woken as before it
+/// was put there (#3197).
+#[tokio::test]
+async fn an_arc_a_message_brought_back_from_the_archive_is_woken_again() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    // The main Arc, which is never archived, hears all: it is made first.
+    let (main, _) = home.finish(None, "all of it").await;
+    make_arc(&home, &main, None).await;
+    home.until(&main, |v| v.thread.main).await;
+    let (naming, _) = home.finish(None, "work's").await;
+    make_arc(&home, &naming, Some(vec![work.project])).await;
+
+    // Away, what it names goes to the main one, which reads the Arcs.
+    home.archive(home.person(), &naming, true).await.unwrap();
+    let (away, _) = work.finish(None, "while it is away").await;
+    home.until(&main, |v| woken_for(v, &away) == 1).await;
+    home.finish(Some(&naming), "are you there?").await;
+    let (task, _) = work.finish(None, "for work").await;
+    home.until(&naming, |v| woken_for(v, &task) == 1).await;
+    assert_eq!(woken_for(&home.thread(&main).await, &task), 0);
 }
 
 #[tokio::test]

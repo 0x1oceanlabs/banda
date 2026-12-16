@@ -168,6 +168,32 @@ fn strings(code: &str) -> Vec<String> {
         .collect()
 }
 
+/// A Task's time has one door, `writer::touched`, which takes the Task out
+/// of Archive with it, and its archive mark one writer, `marks.rs`, but
+/// that a deleted Task's goes first: so a query that asks `archived IS
+/// NULL` asks enough (#3197).
+#[test]
+fn only_the_writer_moves_a_tasks_time_and_only_marks_its_archive() {
+    for (path, code) in code() {
+        let name = path.file_name().unwrap().to_string_lossy();
+        let code = shipped(&code);
+        let one_line = code.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (word, files) in [
+            ("touch_thread", &["writer.rs"][..]),
+            ("set_archived", &["marks.rs", "deleting.rs"]),
+            ("SET updated_at", &[]),
+            ("SET archived", &["migrations.rs"]),
+        ] {
+            assert!(
+                name == "store.rs" || files.contains(&&*name) || !one_line.contains(word),
+                "{} says {word}: a Task's time moves by writer::touched, and its archive mark \
+                 by marks.rs",
+                path.display()
+            );
+        }
+    }
+}
+
 /// A Question has two writers (ADR 0191): `questions.rs` writes what a
 /// Harness asks, and `asks.rs` what Banda keeps for an App or for an
 /// Agent's own `ask`. No other file writes the fact that asks one.

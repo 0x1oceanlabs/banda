@@ -1047,7 +1047,7 @@ impl Transcript {
                     store::set_item_crew(tx.sql(), id, crew)?;
                 }
                 if sub.is_none() && crew.is_none() {
-                    store::touch_thread(tx.sql(), thread, tx.now())?;
+                    crate::writer::touched(tx, agent, thread)?;
                 }
                 emit(tx, agent, thread, &fact)?;
                 // Its agent asks while it is open (#1846).

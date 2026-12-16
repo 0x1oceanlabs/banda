@@ -1588,9 +1588,10 @@ pub struct ListedThread {
     #[serde(default, skip_serializing_if = "unread_none")]
     pub unread: u32,
     /// When its Person archived it (ADR 0096), for everyone in it, unless
-    /// one brought it back or put it off since. It is archived only while it neither
-    /// works nor asks and nothing happened in it after: `updated_at <=
-    /// archived.at`, both the host's times.
+    /// one brought it back or put it off since, or something happened in
+    /// it. An older engine leaves the mark then, so it is archived only
+    /// while it neither works nor asks and `updated_at <= archived.at`,
+    /// both the host's times.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<Archived>,
@@ -2001,8 +2002,8 @@ pub enum Fact {
     /// pin (#3205). Its `archived.at` is the event's own `at`.
     #[serde(rename = "thread.archived")]
     ThreadArchived { thread: ThreadId },
-    /// The Thread left Archive: its Person brought it back, or a Later
-    /// took it out (ADR 0074, decision 4).
+    /// The Thread left Archive: its Person brought it back, a Later took
+    /// it out (ADR 0074, decision 4), or something happened in it.
     #[serde(rename = "thread.unarchived")]
     ThreadUnarchived { thread: ThreadId },
     /// The Person pinned the Thread, or took its pin off (#3205,

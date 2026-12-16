@@ -78,9 +78,10 @@ rung?: Ring,
 unread?: number, 
 /**
  * When its Person archived it (ADR 0096), for everyone in it, unless
- * one brought it back or put it off since. It is archived only while it neither
- * works nor asks and nothing happened in it after: `updated_at <=
- * archived.at`, both the host's times.
+ * one brought it back or put it off since, or something happened in
+ * it. An older engine leaves the mark then, so it is archived only
+ * while it neither works nor asks and `updated_at <= archived.at`,
+ * both the host's times.
  */
 archived?: Archived, 
 /**
