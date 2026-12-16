@@ -598,6 +598,10 @@ export type Call = {
   since: number
   /** What answers it there and then (`Listed.answers`). */
   answers?: readonly Answering[]
+  /** Its engine says that it calls (`Listed.stands`), and so whether to
+   * tell of it (ADR 0196). Not a terminal, nor a Task by what another App
+   * says of it, as a tab of the Window's that waits. */
+  byEngine?: true
 }
 
 /** The thing `agent` works in, as a Thread its Agent's, and its Project;

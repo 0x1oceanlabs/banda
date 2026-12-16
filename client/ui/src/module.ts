@@ -11,6 +11,7 @@ import type { Key } from "./lib/keys"
 import { ZOOM_KEYS, zoomId } from "./lib/zoom"
 import type { Notify } from "@banda/contract/look"
 import type { Named } from "@banda/contract/machines"
+import type { Said } from "@banda/contract/notifications"
 import type { Call, Listed, Lists, PaneKind, PaneState, Watch } from "./pane"
 import type { SoundSettings } from "./sound/settings"
 import type { Section } from "./settings"
@@ -175,6 +176,14 @@ export type WindowApi = {
    * while it is, and the Inbox still fills. Only for the part that tells
    * the Person. */
   quiet: () => boolean
+  /** What the machines the Window reaches say to tell the Person of
+   * (ADR 0196, decision 3): whether the one of `host`, this one with
+   * none, decides so for its Tasks, and what each says of them. Only for
+   * the part that tells the Person. */
+  telling: {
+    decides: (host?: string) => boolean
+    hear: (heard: (said: Said) => void) => () => void
+  }
   /** Whether the Person looks at Banda on another device now, as a
    * machine the Window reaches says (ADR 0124, decision 10): a window
    * they do not look at tells of nothing while they do. Only for the

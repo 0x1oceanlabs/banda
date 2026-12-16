@@ -10,7 +10,8 @@
  * `PushKept` is the other half: while pushes are on, it says to every
  * machine the page reaches where a push finds this device. And `Looking`
  * says to each, from any device, that the Person looks at Banda here: a
- * machine pushes only while they look at none. `SealKept` says to each
+ * machine pushes only while they look at none. `Told` hears from each
+ * what this device is to tell them of. `SealKept` says to each
  * this device's seal key, so a Project's file is sealed to it too.
  */
 import type { Engine } from "@banda/contract"
@@ -23,6 +24,7 @@ import { elsewhere } from "./elsewhere"
 import { kept, later, turnOn, useStand } from "./push"
 import { useReached } from "./reached"
 import { sayTo } from "./seal"
+import { telling } from "./telling"
 
 export function PushAsk({ engine }: { engine: Engine }) {
   const stand = useStand()
@@ -103,6 +105,36 @@ export function SealKept({ engine }: { engine: Engine }) {
     // A browser with no X25519 says none: the phrase still opens files.
     void sayTo(reached.map((one) => one.engine)).catch(() => {})
   }, [reached])
+  return null
+}
+
+/** Hears from each machine the page reaches which of its Tasks to tell
+ * the Person of here (`telling.ts`). */
+export function Told({ engine }: { engine: Engine }) {
+  return useReached(engine).map((one, at) => <Tells key={at} {...one} />)
+}
+
+function Tells({ engine, host }: { engine: Engine; host?: string }) {
+  useEffect(() => {
+    const gone = () => telling.gone(host)
+    // A machine from before it refuses the stream: the window decides.
+    const stop = engine.stream(
+      undefined,
+      "notifications.tells",
+      {},
+      (said) => telling.say(host, said),
+      gone
+    )
+    // The stream is asked again by itself once the connection is back.
+    const unwatch = engine.watch(({ state }) => {
+      if (state !== "open") gone()
+    })
+    return () => {
+      unwatch()
+      stop()
+      gone()
+    }
+  }, [engine, host])
   return null
 }
 

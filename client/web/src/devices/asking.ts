@@ -17,9 +17,9 @@ import type {
 import { problem, short } from "@banda/ui/lib/words"
 import { share, uniteBySsh } from "./network"
 
-/** A machine a window reaches: its engine, and what the window calls
- * it, "arc" or "this Mac". */
-export type Reached = { engine: Engine; name: string }
+/** A machine a window reaches: its engine, what the window calls it,
+ * "arc" or "this Mac", and its key in `hosts.toml`, none for this one. */
+export type Reached = { engine: Engine; name: string; host?: string }
 
 /** A device that asks, and the machine whose door it asks at. */
 export type Asked = { ask: Ask; at: Reached }

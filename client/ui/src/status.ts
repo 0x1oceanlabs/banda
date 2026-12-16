@@ -387,6 +387,7 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
           ...(thing.host !== undefined && { host: thing.host }),
           since: thing.changed,
           ...(thing.answers?.length ? { answers: thing.answers } : {}),
+          ...(thing.stands && { byEngine: true as const }),
         },
       ]
     })

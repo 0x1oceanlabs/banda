@@ -1,17 +1,18 @@
 /**
  * What the notifications module does with what calls in the lists (ADR
- * 0011, ADR 0056, decision 1): it finds what is news, gathers it for a
- * moment, plays the loudest sound (ADR 0009) and tells of each call where
- * the Person will notice it: a toast, or a system notification. A call
- * that stops, or that the Person looks at, takes them back.
+ * 0011, ADR 0056, decision 1): it takes what is news (`itself.ts`; ADR
+ * 0196, decision 3), gathers it for a moment, plays the loudest sound
+ * (ADR 0009) and tells of each call where the Person will notice it: a
+ * toast, or a system notification. A call that stops, or that the Person
+ * looks at, takes them back.
  */
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
 import type { Thing, WindowApi } from "@banda/ui/module"
 import type { Call, PaneState } from "@banda/ui/pane"
-import { hostsAway } from "@banda/ui/status"
 import { type Chime, player } from "@banda/ui/sound"
 import { type Desktop, desktopOf } from "./desktop"
+import { News } from "./itself"
 import { keep } from "./recent"
 import { GATHER, loudestChime, type Played, plays } from "./sound"
 import {
@@ -27,7 +28,7 @@ import {
   summaryOf,
   toldOfCall,
 } from "./system"
-import { lookedAt, newsOf, placeOf, type Quiet, silentWith, tell } from "./tell"
+import { lookedAt, placeOf, type Quiet, silentWith, tell } from "./tell"
 import { clickToasts, toastTold } from "./toast"
 import { type Button, clicked, type Told } from "./told"
 
@@ -47,13 +48,6 @@ export function startTelling(
   window: WindowApi,
   desktop: Desktop | undefined = desktopOf()
 ): Teller {
-  let calling: readonly Call[] = []
-  // The Projects already listed: a Project's first list is what already was.
-  let known = new Set<string>()
-  // The other machines out of reach as they last listed: what they did
-  // meanwhile comes in one list as they are heard again, and their cards
-  // update silently (ADR 0098, decision 18).
-  let away: ReadonlySet<string> = new Set()
   let gathered: Call[] = []
   let last: Played | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -63,6 +57,7 @@ export function startTelling(
   // client/desktop/e2e/window.ts), to say why its toast never came (#1703).
   const traced = (what: string, key: string) =>
     console.debug(`banda: teller: ${what} ${key}`)
+  const itsNews = new News(window, traced)
   // The toasts up, and the notices the desktop shows: one per thing, and
   // one for many.
   const toasted = new Set<string>()
@@ -76,7 +71,6 @@ export function startTelling(
   const quietNow = async (): Promise<Quiet> => ({
     desktop: await desktopQuiet(window.look().notify, desktop),
     banda: window.quiet(),
-    elsewhere: window.elsewhere(),
   })
 
   // Takes back what was told of each of `keys`, and what still gathers:
@@ -115,7 +109,10 @@ export function startTelling(
     const sight = window.sight(thing)
     // What it tells of is in sight: it says it there itself.
     if (sight === "on-screen") return
-    const place = placeOf(sight, notify, await quietNow())
+    const place = placeOf(sight, notify, {
+      ...(await quietNow()),
+      elsewhere: itsNews.elsewhere(),
+    })
     if (!place) return
     const named = of && !said.project ? projectNameOf(of) : undefined
     const told = named ? { ...said, project: named } : said
@@ -151,7 +148,7 @@ export function startTelling(
     const showing = [
       ...(up.has(JOINED) ? joined : []),
       ...[...toasted].flatMap((key) => {
-        const was = calling.find((one) => one.key === key)
+        const was = window.calls.get().find((one) => one.key === key)
         return was?.chime === "done" && up.has(key) ? [was] : []
       }),
     ].filter((one) => one.key !== call.key)
@@ -173,15 +170,15 @@ export function startTelling(
     gathered = []
     const { notify, sound } = window.look()
     const quiet = await quietNow()
-    const own = await desktopSounds
+    const noticeSounds = await desktopSounds
     const chimes: Chime[] = []
     const notices: Call[] = []
     for (const call of news.values()) {
       const sight = window.sight(call)
-      const telling = tell(call.chime, sight, notify, quiet, own)
+      const why = { ...quiet, elsewhere: itsNews.elsewhere(call) }
+      const telling = tell(call.chime, sight, notify, why, noticeSounds)
       if (telling.toast) traced("toasted", call.key)
-      else
-        traced(`no toast, ${sight}, quiet ${JSON.stringify(quiet)}`, call.key)
+      else traced(`no toast, ${sight}, quiet ${JSON.stringify(why)}`, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
       if (telling.toast || telling.system) keep(told)
@@ -221,35 +218,21 @@ export function startTelling(
   // gathered is not told, though they look away before the moment ends,
   // as two quick Alt+U go to it and on.
   const seen = () =>
-    withdraw(lookedAt(calling, window.here.get()).map((call) => call.key))
+    withdraw(
+      lookedAt(window.calls.get(), window.here.get()).map((call) => call.key)
+    )
 
-  const heard = () => {
-    const lists = window.items.get()
-    const now = window.calls.get()
-    const { fresh, gone } = newsOf(calling, now)
-    calling = now
-    const projects = new Set(Object.keys(lists))
-    // While Quiet is on, nothing is news, so none is told as it ends
-    // either (ADR 0098, decision 21).
-    const quiet = window.quiet()
-    const news = fresh.filter((call) => {
-      const why = quiet
-        ? "Quiet"
-        : !known.has(call.project)
-          ? "its Project's first list"
-          : call.host !== undefined && away.has(call.host)
-            ? `${call.host} was away`
-            : undefined
-      if (why) traced(`not told, ${why}`, call.key)
-      return why === undefined
-    })
-    known = projects
-    away = hostsAway(lists)
-    withdraw(gone.map((call) => call.key))
+  const gather = (news: readonly Call[]) => {
     gathered.push(...news)
     seen()
     if (news.length === 0) return
     timer ??= setTimeout(() => void tellNews(), GATHER)
+  }
+
+  const heard = () => {
+    const { news, gone } = itsNews.listed()
+    withdraw(gone.map((call) => call.key))
+    gather(news)
   }
 
   heard()
@@ -257,6 +240,8 @@ export function startTelling(
     clickToasts(),
     // Set anew after each change of the lists, so it hears once.
     window.calls.subscribe(heard),
+    // What a machine says to tell of, whose call may be listed already.
+    window.telling.hear((said) => gather(itsNews.heard(said))),
     // Where the Person is changes what they look at.
     window.here.subscribe(seen),
     // A click on a notice brings the window to the front and goes there;
@@ -265,7 +250,7 @@ export function startTelling(
       if (key === SUMMARY) return window.run("sidebar.show")
       const button = toldThere.get(key)
       if (button) return void press(clicked(button)!)
-      const call = calling.find((each) => each.key === key)
+      const call = window.calls.get().find((each) => each.key === key)
       if (call) answer(call)
     }) ?? (() => undefined),
   ]

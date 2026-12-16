@@ -339,10 +339,12 @@ PR.
     out of reach calls no one, as no look reaches it.
   - The `notifications` module tells of it (`platform/notifications/pane`),
     from its `start`, asking the window only what it knows (`WindowApi`:
-    `items`, `calls`, `here`, `sight`, `look`, `projects`, `run`). It
-    compares what calls with what called before: what starts calling is news,
-    what stops is taken back, even before it was told, and a Project's
-    first list is what already was. A toast's
+    `items`, `calls`, `telling`, `here`, `sight`, `look`, `projects`,
+    `run`). What of a machine's Tasks is news, and whether this device
+    tells of it, the machine says (`telling`, `devices/telling.ts`; ADR
+    0196); of the rest the window finds out, by what called before and
+    what had a list at all (`itself.ts`). What stops calling is taken
+    back, even before it was told. A toast's
     button goes to its Thread by the Window's `pane.pick`, the one way to
     go to an Agent, which a sidebar row, the small inbox and `Alt+U` run
     too (ADR 0087, decision 7).

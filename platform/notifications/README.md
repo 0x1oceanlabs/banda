@@ -26,13 +26,27 @@ counts), and the facts of their devices are the network module's. Each
 Person's Tasks, the owner's and a member's alike, are read in the engine's
 own process, as them, by two reads and nothing that acts.
 
-A window still works out for itself what is news to it: that comes from
-the engine part next (ADR 0196, decision 3).
+A window hears the same decision for its own device, on the stream
+`notifications.tells` (`windows.rs`): first, once, what calls its Person
+already; then each Task that begins to call them, for this device to tell
+of. From that first word on this machine decides for its Tasks. The window
+keeps the how: toast, sound, notice, bell, its `[notify]`, the desktop's Do
+Not Disturb, and that a thing looked at is not told of. A word and the call
+it is about come to it by two roads, so a word waits for its call up to
+10 s (`pane/src/words.ts`).
+
+What no machine says, the window decides by itself, all in
+`pane/src/itself.ts`: a terminal's calls, a browser's tab that waits for
+its Person, every call of a machine of an older build or not heard now,
+and what called already as the machine's first word came.
+Whatever a machine says, it tells of nothing in Quiet, nor of what it finds
+in a Project's first list.
 
 ## Where things are
 
 - **`engine/`**, its part in the engine: `lib.rs` says where a Person's
-  calls go now, `tell.rs` what is news and what a push says.
+  calls go now, `tell.rs` what is news and what a push says, `windows.rs`
+  the windows that hear it.
 - **`pane/`**, its part in the page: one `defineModule` in
   `pane/src/index.ts`, with its Panes, actions and widgets.
 - **`desktop/`**, its part in Electron's main process.

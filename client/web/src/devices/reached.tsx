@@ -78,7 +78,7 @@ const reachedOf = (
   { engine, name: here },
   ...named.map((one) => {
     const [key, name] = one.split("\n") as [string, string]
-    return { engine: hosts.engine(key), name }
+    return { engine: hosts.engine(key), name, host: key }
   }),
 ]
 
