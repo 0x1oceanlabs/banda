@@ -906,11 +906,17 @@ pub(crate) async fn session(
 /// What ends once `project`, whose log closed, is open again: as a backup of
 /// it landed over it, under its own id.
 fn open_again(kernel: &Kernel, project: ProjectId) -> impl Future<Output = ()> + use<> {
-    let (projects, mut opened) = (kernel.projects.clone(), kernel.opened.subscribe());
+    // Weak, as it holds no Project while it waits.
+    let (projects, mut opened) = (Arc::downgrade(&kernel.projects), kernel.opened.subscribe());
     async move {
-        while crate::kernel::open_in(&projects, project).await.is_err()
-            && opened.changed().await.is_ok()
-        {}
+        while let Some(projects) = projects.upgrade()
+            && crate::kernel::open_in(&projects, project).await.is_err()
+        {
+            drop(projects);
+            if opened.changed().await.is_err() {
+                return;
+            }
+        }
     }
 }
 
