@@ -69,9 +69,9 @@ pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> R
     put(tx, by, thread, a_line(text, NOTICE, "notice")?)
 }
 
-/// [`post`] of a line of Banda's own, made of parts each bounded where it
-/// is made, as news and an Agent's words of a wait ([`waits`]), or of a
-/// path of Banda's own data: whole.
+/// [`post`] of a line of Banda's own, whole: its parts are each bounded
+/// where they are made, as news and an Agent's words of a wait
+/// ([`waits`]), or a path of Banda's data.
 pub(crate) fn put(
     tx: &mut Tx<'_>,
     by: Participant,
