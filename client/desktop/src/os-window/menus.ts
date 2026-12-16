@@ -125,22 +125,11 @@ export const menusLayer = (menus: Menus) =>
           Effect.sync(() =>
             menus.menuBar({
               open: () => void run(windows.openBanda),
-              // The Thread's Pane where a workspace shows it, or opened
-              // (the page's `pane.pick`, as a call's notice goes there);
-              // the Thread Pane's kind is the agents module's
-              // (ThreadPane.tsx).
-              openThread: (project, thread, title) =>
+              // The Task's Pane where a workspace shows it, or opened, as a
+              // call's notice goes there.
+              openTask: (opens) =>
                 void run(
-                  Effect.andThen(
-                    windows.openBanda,
-                    runOwn("pane.pick", {
-                      project,
-                      pane: {
-                        kind: "agents.task",
-                        args: { thread, harness: "", title },
-                      },
-                    })
-                  )
+                  Effect.andThen(windows.openBanda, runOwn("pane.pick", opens))
                 ),
               // Quit Banda, asking first while Agents work (closing.ts).
               quit: quitting.byIcon,

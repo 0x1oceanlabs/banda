@@ -21,8 +21,9 @@
  * says what the icon and the menu are for a line; tray.ts draws them.
  */
 import type { EngineStatus } from "@banda/contract"
-import type { Calls, Stands } from "@banda/contract/agents"
+import type { CountedThread, Stands } from "@banda/contract/agents"
 import { saidOf } from "@banda/contract/version"
+import { callWords } from "@banda/ui/lib/mark-state"
 import { STAND_WORDS } from "@banda/ui/status"
 
 /** Whether Banda lives in the menu bar here, or in the tray: on macOS,
@@ -131,32 +132,21 @@ export type Item =
       /** The line under the row, which only macOS draws. */
       sublabel?: string
       stands: Stands
-      project: string
-      thread: string
-      title: string
+      /** What it opens, as the page's `pane.pick` takes it. */
+      opens: CountedThread["opens"]
     }
   | { kind: "line"; label: string }
   | { kind: "separator" }
   | { kind: "open"; label: string }
   | { kind: "quit"; label: string }
 
-/** How a row says why it calls its Person, under it, as the mark's
- * words. */
-const CALL_WORDS: Record<Calls, string> = {
-  asking: "Asks you",
-  failed: "Failed",
-  done: "Done",
-  woke: "Woke",
-  held: "Waits for you",
-}
-
-/** What a row says where it stands: why it calls its Person, else where
- * it stands, as the window's headings name it. `banda status` lists only
- * its Person's turn, work and a wait on a fact. */
+/** What a row says where it stands: why it calls its Person, as the mark
+ * says it, else where it stands, as the window's headings name it. `banda
+ * status` lists only its Person's turn, work and a wait on a fact. */
 function wordOf({ stand, calls }: Stands, heldMessage?: boolean): string {
-  // A message held for its Person's yes is said as its card says it.
-  if (calls === "asking" && heldMessage) return "Held"
-  return calls ? CALL_WORDS[calls] : STAND_WORDS[stand]
+  // A step of its Plan waits for them, which no mark says.
+  if (calls === "held") return "Waits for you"
+  return calls ? callWords(calls, heldMessage) : STAND_WORDS[stand]
 }
 
 /** The longest title a row shows whole. */
@@ -227,9 +217,7 @@ export function menuOf(
             }
           : { label: `${cut(one.title)} · ${state}` }),
         stands: one.stands,
-        project: one.project,
-        thread: one.thread,
-        title: one.title,
+        opens: one.opens,
       })
     }
   }

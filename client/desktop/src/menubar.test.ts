@@ -35,6 +35,7 @@ const thread = (
   project: `p-${project_name}`,
   project_name,
   stands: standsOf(word),
+  opens: { project: `p-${project_name}`, pane: { kind: "its.own", title } },
 })
 
 /** A running engine's line with `threads`, counted as the bar counts. */
@@ -272,14 +273,15 @@ describe("its menu", () => {
     ])
   })
 
-  it("each row names the Thread it opens, in its Project", () => {
+  it("each row carries what its Task opens, as the engine says it", () => {
     const row = menuOf(twoWorkingOneWaiting, "Banda Dev", "x", "darwin").find(
       (item) => item.kind === "thread"
     )
     expect(row).toMatchObject({
-      project: "p-bandaso-site",
-      thread: "t-Pricing page copy",
-      title: "Pricing page copy",
+      opens: {
+        project: "p-bandaso-site",
+        pane: { kind: "its.own", title: "Pricing page copy" },
+      },
       stands: { stand: "turn", calls: "asking" },
     })
   })
@@ -293,6 +295,16 @@ describe("its menu", () => {
     })
   })
 
+  it("says a step of its Plan waits in words of its own", () => {
+    const held = running(thread("Amend the ADR", "banda", "held"))
+    expect(menuOf(held, "Banda", "0.4.0", "darwin")[1]).toMatchObject({
+      sublabel: "banda · Waits for you",
+    })
+    expect(menuOf(held, "Banda", "0.4.0", "linux")[1]).toMatchObject({
+      label: "Amend the ADR · Waits for you",
+    })
+  })
+
   it("cuts a long title, so the menu stays narrow", () => {
     const long = "A".repeat(80)
     const [, row] = menuOf(
@@ -301,7 +313,10 @@ describe("its menu", () => {
       "0.4.0",
       "darwin"
     )
-    expect(row).toMatchObject({ kind: "thread", title: long })
+    expect(row).toMatchObject({
+      kind: "thread",
+      opens: { pane: { title: long } },
+    })
     expect(row?.kind === "thread" && row.label).toBe(`${"A".repeat(43)}…`)
   })
 
@@ -525,9 +540,7 @@ describe("on Linux and Windows (ADR 0136, proposed in #1871)", () => {
     expect(row).toMatchObject({
       kind: "thread",
       label: `${"A".repeat(43)}… · Working`,
-      project: "p-banda",
-      thread: `t-${long}`,
-      title: long,
+      opens: { project: "p-banda", pane: { title: long } },
     })
   })
 

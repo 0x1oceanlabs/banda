@@ -25,6 +25,7 @@
  */
 import { join } from "node:path"
 import type { EngineStatus } from "@banda/contract"
+import type { CountedThread } from "@banda/contract/agents"
 import {
   app,
   Menu,
@@ -58,8 +59,8 @@ export const headless = (): boolean =>
 export type MenuBarDoes = {
   /** Open Banda: the window, brought to the front. */
   readonly open: () => void
-  /** A row: the window, on Thread `thread` of `project`. */
-  readonly openThread: (project: string, thread: string, title: string) => void
+  /** A row: the window, on what its Task `opens`. */
+  readonly openTask: (opens: CountedThread["opens"]) => void
   /** Quit Banda, which asks first while Agents work (closing.ts). */
   readonly quit: () => void
 }
@@ -173,7 +174,7 @@ export function menuBar(
           label: item.label,
           ...(item.sublabel !== undefined && { sublabel: item.sublabel }),
           ...(mark && { icon: image(mark) }),
-          click: () => does.openThread(item.project, item.thread, item.title),
+          click: () => does.openTask(item.opens),
         }
       }
       case "line":

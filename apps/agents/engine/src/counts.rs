@@ -77,6 +77,11 @@ pub struct CountedThread {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held_message: bool,
+    /// What a row of it, or a tap on its call, opens: its Project and its
+    /// Pane, as the page's `pane.pick` takes them.
+    #[ts(as = "std::collections::BTreeMap<String, Value>")]
+    #[serde(default)]
+    pub opens: Value,
     /// What calls: the Question it asks first, else its latest turn. One
     /// that stops calling and calls the same way again, however soon, is
     /// told apart by it; none while it calls no one.
@@ -101,18 +106,18 @@ impl CountedThread {
             Calls::Woke | Calls::Held => return None,
         })
     }
+}
 
-    /// What a tap on its call opens: its Project and its Pane, as the
-    /// page's `pane.pick` takes them and a row of the menu bar opens it.
-    pub fn opens(&self) -> Value {
-        json!({
-            "project": self.project,
-            "pane": {
-                "kind": TASK_PANE,
-                "args": { "thread": self.thread, "harness": "", "title": self.title },
-            },
-        })
-    }
+/// Where Task `thread` of `project`, titled `title`, opens, as
+/// [`CountedThread::opens`] says it.
+fn opens(project: ProjectId, thread: ThreadId, title: &str) -> Value {
+    json!({
+        "project": project,
+        "pane": {
+            "kind": TASK_PANE,
+            "args": { "thread": thread, "harness": "", "title": title },
+        },
+    })
 }
 
 /// Who works and who waits on this machine: how many of each, and each
@@ -205,6 +210,7 @@ impl AgentCounts {
                     .filter(|words| !words.is_empty()),
                     held_message: stands.calls == Some(Calls::Asking)
                         && (thread.asking.first()).is_some_and(|asks| asks.held.is_some()),
+                    opens: opens(project, thread.thread.id, shown_title(thread)),
                     by: (stands.calls).and_then(|_| match thread.asking.first() {
                         Some(asks) => Some(asks.item.into()),
                         None => thread.latest.as_ref().map(|latest| latest.turn.into()),
@@ -434,6 +440,10 @@ mod tests {
                 ("Port the menu", "banda", WORKING),
             ]
         );
+        // Each opens its own Task, in its own Project, by the title it shows.
+        for row in &counts.threads {
+            assert_eq!(row.opens, opens(row.project, row.thread, &row.title));
+        }
         assert_eq!(
             (counts.working, counts.waiting),
             (2, 2),
@@ -543,6 +553,7 @@ mod tests {
                 stands: Stands::turn(Calls::Asking),
                 calls: None,
                 held_message: false,
+                opens: opens(project, thread, "Fix the bar"),
                 by: None,
             }],
         };
@@ -553,6 +564,10 @@ mod tests {
                 "threads": [{
                     "thread": thread, "title": "Fix the bar", "project": project,
                     "project_name": "banda", "stands": { "stand": "turn", "calls": "asking" },
+                    "opens": { "project": project, "pane": {
+                        "kind": crate::AGENT_PANES[0].kind,
+                        "args": { "thread": thread, "harness": "", "title": "Fix the bar" },
+                    } },
                 }],
             })
         );
@@ -791,8 +806,8 @@ mod tests {
         assert_eq!(stands(&stopped, 1_000, true).stand, Stand::Open);
     }
 
-    /// What a Task's call is, and what a tap on it opens, said here and
-    /// not in the engine's pusher (#2745).
+    /// What a Task's call is, said here and not in the engine's pusher
+    /// (#2745).
     #[test]
     fn a_call_says_what_it_is_from_where_the_task_stands() {
         let row = |stands, held_message| CountedThread {
@@ -803,6 +818,7 @@ mod tests {
             stands,
             calls: None,
             held_message,
+            opens: Value::Null,
             by: None,
         };
         let said = |stands, held| row(stands, held).call();
@@ -814,12 +830,5 @@ mod tests {
         assert_eq!(said(Stands::turn(Calls::Woke), false), None);
         assert_eq!(said(Stands::turn(Calls::Held), false), None);
         assert_eq!(said(Stands::at(Stand::Working), false), None);
-
-        let asks = row(Stands::turn(Calls::Asking), false);
-        let opens = asks.opens();
-        assert_eq!(opens["project"], asks.project.to_string());
-        assert_eq!(opens["pane"]["kind"], crate::AGENT_PANES[0].kind);
-        assert_eq!(opens["pane"]["args"]["thread"], asks.thread.to_string());
-        assert_eq!(opens["pane"]["args"]["title"], "Deploy docs");
     }
 }

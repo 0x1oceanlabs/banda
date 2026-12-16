@@ -184,19 +184,14 @@ it.effect(
         ])
         did.length = 0
         held.bar?.open()
-        held.bar?.openThread("work", "t1", "A title")
+        const opens = { project: "work", pane: { kind: "its.own" } }
+        held.bar?.openTask(opens)
         yield* settled
         held.bar?.quit()
         expect(did).toEqual([
           "open Banda",
           "open Banda",
-          `page: pane.pick ${JSON.stringify({
-            project: "work",
-            pane: {
-              kind: "agents.task",
-              args: { thread: "t1", harness: "", title: "A title" },
-            },
-          })}`,
+          `page: pane.pick ${JSON.stringify(opens)}`,
           "Quit Banda, by the icon",
         ])
       }).pipe(Effect.provide(layer))
