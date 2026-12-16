@@ -374,7 +374,7 @@ app.on("will-quit", (event) => {
   if (stopped) return
   event.preventDefault()
   // Not on the runtime, which closes here.
-  void Effect.runPromise(closeParts(() => runtime.dispose())).then(() => {
+  void Effect.runPromise(closeParts(() => runtime.dispose())).finally(() => {
     stopped = true
     app.quit()
   })

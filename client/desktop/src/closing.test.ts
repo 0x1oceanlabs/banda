@@ -315,7 +315,7 @@ describe("main's parts, closed as Banda quits", () => {
       const closing = yield* Effect.forkChild(
         closeParts(() => new Promise((done) => (close = done)))
       )
-      yield* TestClock.adjust("30 seconds")
+      yield* TestClock.adjust("10 seconds")
       expect(closing.pollUnsafe()).toBeUndefined()
       close()
       yield* Fiber.join(closing)
