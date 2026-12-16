@@ -119,21 +119,38 @@ impl Pushes {
         if let Some(subscription) = &subscription {
             read(subscription)?;
         }
-        self.write(&mut self.kept.lock().unwrap(), device, subscription)
+        self.change(&mut self.kept.lock().unwrap(), |next| {
+            match subscription {
+                Some(subscription) => next.insert(device, subscription),
+                None => next.remove(&device),
+            };
+        })
     }
 
-    /// Writes `kept` with where `device`'s pushes go, where that changes it.
-    fn write(
+    /// Has the pushes of each device known before as the first id of
+    /// `renamed` go on under the second, its id now; where it subscribed by
+    /// that one already, that stands. All in one write, or none.
+    pub(crate) fn follow(&self, renamed: impl Iterator<Item = (DeviceId, DeviceId)>) {
+        let followed = self.change(&mut self.kept.lock().unwrap(), |next| {
+            for (was, now) in renamed {
+                if let Some(to) = next.remove(&was) {
+                    next.entry(now).or_insert(to);
+                }
+            }
+        });
+        if let Err(refusal) = followed {
+            tracing::warn!(why = %refusal.message, "where a device's pushes go was not kept under its id now");
+        }
+    }
+
+    /// Writes `kept` as `by` changes it, where that changes it.
+    fn change(
         &self,
         kept: &mut BTreeMap<DeviceId, Subscription>,
-        device: DeviceId,
-        subscription: Option<Subscription>,
+        by: impl FnOnce(&mut BTreeMap<DeviceId, Subscription>),
     ) -> Result<(), Refusal> {
         let mut next = kept.clone();
-        match subscription {
-            Some(subscription) => next.insert(device, subscription),
-            None => next.remove(&device),
-        };
+        by(&mut next);
         if next != *kept {
             let bytes = serde_json::to_vec_pretty(&next).map_err(crate::internal)?;
             banda_system::host::write_private(&self.file, &bytes).map_err(crate::internal)?;
@@ -147,7 +164,9 @@ impl Pushes {
     fn forget(&self, device: DeviceId, gone: &Subscription) {
         let mut kept = self.kept.lock().unwrap();
         if kept.get(&device) == Some(gone) {
-            let _ = self.write(&mut kept, device, None);
+            let _ = self.change(&mut kept, |next| {
+                next.remove(&device);
+            });
         }
     }
 

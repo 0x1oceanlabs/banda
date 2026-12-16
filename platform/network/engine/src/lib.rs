@@ -454,6 +454,9 @@ impl Paired {
         let handed = handed::read(&handed_file);
         let machines = |id| Some(&handed.iter().find(|(one, _)| *one == id)?.1);
         let known = read_through(log.read(), &host_key, machines);
+        // A stop as the log was written left them under the ids before.
+        let pushes = push::Pushes::open(state)?;
+        pushes.follow(log.read().renamed(&host_key));
         let members = members_of(log.read(), &host_key);
         let held = held_of(log.read(), &host_key, None);
         // Guests that do not read are let go of: each is asked for again.
@@ -494,7 +497,7 @@ impl Paired {
             changing: Mutex::new(()),
             removals: watch::channel(0).0,
             kept: watch::channel(0).0,
-            pushes: push::Pushes::open(state)?,
+            pushes,
             front: watch::channel(Vec::new()).0,
             serving: watch::channel(served::Serving::default()).0,
             served_file: state.join(SERVED),
@@ -985,6 +988,8 @@ impl Paired {
             .filter(|one| one.removed_at.is_none() && !live(&read, one.id))
             .map(|one| one.id)
             .collect();
+        // Before who pushes reads the new ids.
+        self.0.pushes.follow(log.read().renamed(&host_key));
         let passed = !handed::rows(&known).eq(handed::rows(&read));
         let passed = passed.then(|| read.clone());
         *known = read;
@@ -3340,6 +3345,63 @@ mod tests {
         mac.take(owner(), arc.entries()).unwrap();
         assert!(mac.device(apart).is_none() && mac.device(again).is_some());
         assert!(mac.reached(Some(again)).iter().all(|one| *one != harbor));
+    }
+
+    /// Two machines that paired a phone while apart both push to it once
+    /// their logs meet, by whichever id stays (#3712); removed and paired
+    /// again, it is pushed nothing till it subscribes.
+    #[test]
+    fn a_device_two_machines_paired_apart_is_pushed_to_by_both_and_one_removed_is_not() {
+        let ((at_arc, arc), (at_mac, mac)) = (machine(), machine());
+        let owner = crate::invited::Owner::machine;
+        pair(&arc, &mac);
+        let phone = || add(&URL_SAFE_NO_PAD.encode([9; 32]), "Phone");
+        // Where the phone has each push: each subscription has its own key.
+        let to_arc = push::tests::subscription("https://arc.example/1");
+        let to_mac = push::tests::subscription("https://mac.example/1");
+        let subscribes = |paired: &Paired, to: &push::Subscription| {
+            let id = (paired.add_as(phone(), None, paired.0.owner).unwrap()).id;
+            paired.0.pushes.keep(id, Some(to.clone())).unwrap();
+            id
+        };
+        let (by_arc, by_mac) = (subscribes(&arc, &to_arc), subscribes(&mac, &to_mac));
+        let (arcs, macs) = (arc.entries(), mac.entries());
+        arc.take(owner(), macs).unwrap();
+        mac.take(owner(), arcs).unwrap();
+        // One id went, whichever: each pushes by the one that stays alone.
+        let stays = [by_arc, by_mac]
+            .into_iter()
+            .find(|id| arc.device(*id).is_some());
+        let stays = stays.expect("one stays");
+        assert_eq!(arc.0.pushes.all(), [(stays, to_arc.clone())]);
+        assert_eq!(mac.0.pushes.all(), [(stays, to_mac.clone())]);
+        for (at, to) in [(&at_arc, &to_arc), (&at_mac, &to_mac)] {
+            let again = Paired::open(at.path(), PersonId::new()).unwrap();
+            assert_eq!(again.0.pushes.all(), [(stays, to.clone())]);
+        }
+        // A stop before the pushes followed is made good as it opens.
+        let (gone, at, to) = match stays == by_arc {
+            true => (by_mac, &at_mac, &to_mac),
+            false => (by_arc, &at_arc, &to_arc),
+        };
+        let pushes = push::Pushes::open(at.path()).unwrap();
+        pushes.keep(stays, None).unwrap();
+        pushes.keep(gone, Some(to.clone())).unwrap();
+        let again = Paired::open(at.path(), PersonId::new()).unwrap();
+        assert_eq!(again.0.pushes.all(), [(stays, to.clone())]);
+        // The removal and the new pairing heard at once.
+        arc.remove(owner(), stays, None).unwrap();
+        arc.add_as(phone(), None, arc.0.owner).unwrap();
+        mac.take(owner(), arc.entries()).unwrap();
+        assert_eq!((arc.0.pushes.all(), mac.0.pushes.all()), (vec![], vec![]));
+
+        // Paired by each before the Mac joins arc's network, by arc's id.
+        let ((_at_arc, arc), (_at_mac, mac)) = (machine(), machine());
+        let (by_arc, by_mac) = (subscribes(&arc, &to_arc), subscribes(&mac, &to_mac));
+        assert_ne!(by_arc, by_mac);
+        pair(&arc, &mac);
+        assert_eq!(mac.0.pushes.all(), [(by_arc, to_mac.clone())]);
+        assert_eq!(arc.0.pushes.all(), [(by_arc, to_arc.clone())]);
     }
 
     /// A window that counts at its own machine alone, paired by a code

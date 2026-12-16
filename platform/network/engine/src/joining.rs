@@ -526,16 +526,16 @@ impl Paired {
                 .collect();
             mine.extend(there_too);
             self.write_handed(&mine).map_err(internal)?;
-            let file = self.0.state.join(log::FILE);
-            std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
-            theirs.keep().map_err(internal)?;
-            // Where a device's pushes go stays, under what it is now.
+            // So is where its pushes go.
             let pushes = self.0.pushes.all();
             for (was, now) in moved {
                 if let Some((_, to)) = pushes.iter().find(|(id, _)| *id == was) {
                     let _ = self.0.pushes.keep(now, Some(to.clone()));
                 }
             }
+            let file = self.0.state.join(log::FILE);
+            std::fs::copy(&file, file.with_extension(left(now_ms()))).map_err(internal)?;
+            theirs.keep().map_err(internal)?;
             *self.0.known.lock().unwrap() = mine;
             *log = theirs;
             self.settle(&mut log)?;
