@@ -845,7 +845,7 @@ pub(crate) async fn first_road<W: Ways>(
             Err(Ok(Some(refusal))) => {
                 ways.said(|| Step::Refused {
                     road,
-                    code: refusal.code,
+                    code: refusal.code.clone(),
                     why: refusal.message.clone(),
                     ms,
                 });

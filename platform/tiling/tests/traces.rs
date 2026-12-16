@@ -159,7 +159,7 @@ impl Tracing {
             params,
             facts: (self.facts != Facts::default()).then(|| self.facts.clone()),
             answer,
-            refused: applied.as_ref().err().map(|refusal| refusal.code),
+            refused: applied.as_ref().err().map(|refusal| refusal.code.clone()),
             after: in_order(self.list.clone()),
         });
         applied
