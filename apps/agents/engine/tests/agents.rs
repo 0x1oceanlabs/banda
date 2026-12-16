@@ -385,6 +385,10 @@ impl World {
             .into_iter()
             .filter(|event| event.seq <= at)
             .collect();
+        // Nor do this one's, where it went there and came back unread.
+        if events.iter().any(|event| event.kind == "thread.arrived") {
+            return;
+        }
         let checkpoint = json!({ "start": start, "events": events, "end": now });
         std::fs::create_dir_all(folder).unwrap();
         let path = folder.join(format!("{id}-{n}.json"));
@@ -17224,6 +17228,16 @@ async fn two_lanes_with_the_same_call_id_keep_their_own_calls() {
 }
 
 impl World {
+    /// The same machine, seen from its Project `project`.
+    fn of(&self, project: ProjectId) -> World {
+        World {
+            kernel: self.kernel.clone(),
+            owner: self.owner,
+            project,
+            harness: self.harness.clone(),
+        }
+    }
+
     /// Another Project of the same machine, `name`, whose new Threads
     /// start on the same Harness, and its folder.
     async fn beside(&self, name: &str) -> (World, PathBuf) {
@@ -17236,12 +17250,7 @@ impl World {
             )
             .await
             .unwrap();
-        let world = World {
-            kernel: self.kernel.clone(),
-            owner: self.owner,
-            project: serde_json::from_value(made["id"].clone()).unwrap(),
-            harness: self.harness.clone(),
-        };
+        let world = self.of(serde_json::from_value(made["id"].clone()).unwrap());
         (world, PathBuf::from(made["folder"].as_str().unwrap()))
     }
 
@@ -17485,6 +17494,19 @@ impl banda_agents::moving::Carrier for Given {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
+
+    async fn rest(
+        &self,
+        _: &banda_agents::moving::Carried,
+        _: Option<&str>,
+        _: CommandId,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no Task leaves by it")
+    }
+
+    async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
+        Ok(())
+    }
 }
 
 type Saying = tokio::sync::mpsc::UnboundedSender<banda_agents::moving::Carried>;
@@ -17616,6 +17638,221 @@ async fn a_move_given_up_on_can_be_asked_for_again() {
     work.ask_move(&thread, home.project).await.unwrap();
     assert_eq!(next_carried(&heard).await, thread);
     work.until_moving(&[]).await;
+}
+
+/// A carrier within the machine, of one engine or of two, one after the
+/// other. It says each step it comes to ([`Stepping::next`]), and takes it
+/// as the test lets it, by `steps`.
+struct Stepping {
+    steps: tokio::sync::Semaphore,
+    comes: tokio::sync::mpsc::UnboundedSender<&'static str>,
+    heard: tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<&'static str>>,
+    /// The command of each try of a last word.
+    words: Mutex<Vec<CommandId>>,
+    /// Held weakly, as the kernel holds it.
+    kernel: Mutex<Option<(std::sync::Weak<Kernel>, PersonId)>>,
+}
+
+impl Stepping {
+    fn new() -> Arc<Stepping> {
+        let (comes, heard) = tokio::sync::mpsc::unbounded_channel();
+        Arc::new(Stepping {
+            steps: tokio::sync::Semaphore::new(0),
+            comes,
+            heard: tokio::sync::Mutex::new(heard),
+            words: Mutex::default(),
+            kernel: Mutex::default(),
+        })
+    }
+
+    /// Agents whose Tasks' moves go to it.
+    fn agents(self: &Arc<Self>) -> Agents {
+        let carries = banda_agents::moving::Carries::new();
+        carries.by(self.clone());
+        Agents::new(harnesses()).carried_by(carries)
+    }
+
+    fn moves_in(&self, world: &World) {
+        *self.kernel.lock().unwrap() = Some((Arc::downgrade(&world.kernel), world.owner));
+    }
+
+    async fn comes_to(&self, step: &'static str) {
+        self.comes.send(step).unwrap();
+        self.steps.acquire().await.unwrap().forget();
+    }
+
+    /// The step it comes to next, in time.
+    async fn next(&self) -> &'static str {
+        let mut heard = self.heard.lock().await;
+        let one = tokio::time::timeout(Duration::from_secs(60), heard.recv()).await;
+        one.expect("a step in time").unwrap()
+    }
+
+    /// How often a last word was tried, always under one command.
+    fn tries(&self) -> usize {
+        let words = self.words.lock().unwrap();
+        assert!(words.iter().all(|one| *one == words[0]), "{words:?}");
+        words.len()
+    }
+}
+
+#[async_trait::async_trait]
+impl banda_agents::moving::Carrier for Stepping {
+    async fn carry(
+        &self,
+        moved: &banda_agents::moving::Carried,
+        watch: &dyn banda_agents::moving::Watch,
+    ) -> Result<(), banda_agents::moving::Stayed> {
+        self.comes_to("asked").await;
+        watch.arriving().await?;
+        self.comes_to("arriving").await;
+        let (kernel, owner) = self.kernel.lock().unwrap().clone().unwrap();
+        let kernel = kernel.upgrade().unwrap();
+        let left = kernel.call(
+            Participant::Person(owner),
+            "agents.move_task",
+            Some(moved.from),
+            Some(CommandId::new()),
+            json!({ "thread": moved.thread, "project": moved.project }),
+        );
+        Ok(left.await.map(drop)?)
+    }
+
+    async fn rest(
+        &self,
+        _: &banda_agents::moving::Carried,
+        _: Option<&str>,
+        command: CommandId,
+    ) -> Result<(), banda_kernel::Refusal> {
+        self.words.lock().unwrap().push(command);
+        self.comes_to("rest").await;
+        Err(banda_kernel::Refusal::app_unavailable("It went away."))
+    }
+
+    async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no other machine")
+    }
+}
+
+/// A cancel and the job decide by one thing (#3706): until the step that
+/// nothing undoes, the cancel stops the move; from then on it is refused,
+/// and the Task moves. Its last word is said again under one command, and
+/// holds up no turn of the Task, come back meanwhile.
+#[tokio::test]
+async fn a_move_is_cancelled_until_it_goes_through_and_never_after() {
+    let root = tempfile::tempdir().unwrap();
+    let carrier = Stepping::new();
+    let work = World::new_with(root.path(), carrier.agents()).await;
+    carrier.moves_in(&work);
+    let (home, _) = work.beside("Home").await;
+    let (thread, _) = work.finish(None, "hello").await;
+    let cancel = async || {
+        let ask = json!({ "thread": thread });
+        work.call(work.person(), "agents.cancel_move", ask).await
+    };
+
+    work.ask_move(&thread, home.project).await.unwrap();
+    assert_eq!(carrier.next().await, "asked");
+    cancel().await.unwrap();
+    carrier.steps.add_permits(1);
+    // The next ask's job waits behind that one, which went no further.
+    work.ask_move(&thread, home.project).await.unwrap();
+    assert_eq!(carrier.next().await, "asked");
+    assert!(work.lists(&thread).await, "cancelled, it stays");
+
+    carrier.steps.add_permits(1);
+    assert_eq!(carrier.next().await, "arriving");
+    let late = cancel().await.unwrap_err();
+    assert_eq!(late.code, Code::Conflict, "{late:?}");
+    carrier.steps.add_permits(1);
+    assert_eq!(carrier.next().await, "rest");
+    assert!(home.lists(&thread).await && !work.lists(&thread).await);
+    work.until_moving(&[]).await;
+
+    home.move_to(home.person(), &thread, work.project)
+        .await
+        .unwrap();
+    work.finish(Some(&thread), "back again").await;
+    let none = cancel().await.unwrap_err();
+    assert_eq!(none.code, Code::NotFound, "that move is over: {none:?}");
+    carrier.steps.add_permits(1);
+    assert_eq!(carrier.next().await, "rest", "once more");
+    // Asked to move again, it goes by the new ask, and the word of the one
+    // before is said still.
+    work.ask_move(&thread, home.project).await.unwrap();
+    work.until_moving(&[&thread]).await;
+    assert_eq!(carrier.next().await, "asked");
+    carrier.steps.add_permits(1);
+    assert_eq!(carrier.next().await, "rest", "and again");
+    assert_eq!(carrier.tries(), 3);
+    let said = texts(&work.thread(&thread).await).join("\n");
+    assert!(!said.contains("did not move"), "{said}");
+}
+
+/// A Task that goes to another Project than its job takes it to, as that
+/// one arrives, takes its ask along: nothing more is said of it (#3706).
+#[tokio::test]
+async fn a_task_that_goes_elsewhere_as_its_move_arrives_has_no_last_word() {
+    let root = tempfile::tempdir().unwrap();
+    let carrier = Stepping::new();
+    let work = World::new_with(root.path(), carrier.agents()).await;
+    carrier.moves_in(&work);
+    let (home, _) = work.beside("Home").await;
+    let (other, _) = work.beside("Other").await;
+    let (thread, _) = work.finish(None, "hello").await;
+    carrier.steps.add_permits(1);
+    work.ask_move(&thread, home.project).await.unwrap();
+    assert_eq!(carrier.next().await, "asked");
+    assert_eq!(carrier.next().await, "arriving");
+    work.move_to(work.person(), &thread, other.project)
+        .await
+        .unwrap();
+    carrier.steps.add_permits(8);
+    work.until_moving(&[]).await;
+    assert!(other.lists(&thread).await && !home.lists(&thread).await);
+    assert_eq!(carrier.tries(), 0, "no last word");
+}
+
+/// An engine that stops once a Task left, with its last word not said,
+/// says it as it starts again, under the same command (#3706). One that
+/// stops as it arrives goes on with it, and no cancel comes between.
+#[test]
+fn a_move_cut_short_goes_on_from_where_it_was_after_a_restart() {
+    for (cut, tries) in [("arriving", 1), ("rest", 2)] {
+        let root = tempfile::tempdir().unwrap();
+        let carrier = Stepping::new();
+        across_a_restart(
+            root.path(),
+            || carrier.agents(),
+            async |work| {
+                carrier.moves_in(work);
+                let (home, _) = work.beside("Home").await;
+                let (thread, _) = work.finish(None, "hello").await;
+                work.ask_move(&thread, home.project).await.unwrap();
+                while carrier.next().await != cut {
+                    carrier.steps.add_permits(1);
+                }
+                (home.project, thread)
+            },
+            async |work, (home, thread)| {
+                carrier.moves_in(work);
+                if cut == "arriving" {
+                    let ask = json!({ "thread": thread });
+                    let late = work.call(work.person(), "agents.cancel_move", ask).await;
+                    assert_eq!(late.unwrap_err().code, Code::Conflict);
+                    for step in ["asked", "arriving"] {
+                        assert_eq!(carrier.next().await, step);
+                        carrier.steps.add_permits(1);
+                    }
+                }
+                assert_eq!(carrier.next().await, "rest");
+                assert_eq!(carrier.tries(), tries);
+                assert!(!work.lists(&thread).await);
+                work.until_moving(&[]).await;
+                assert!(work.of(home).lists(&thread).await);
+            },
+        );
+    }
 }
 
 /// A Task deleted, or moved by another road, while its move looks for the

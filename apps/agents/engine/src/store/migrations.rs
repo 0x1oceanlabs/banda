@@ -528,4 +528,7 @@ CREATE TABLE agents_moves (
     asked TEXT NOT NULL
 );
 "#,
+    // Whether the step of a move that nothing undoes began, so a cancel and
+    // its job decide by one thing (#3706).
+    "ALTER TABLE agents_moves ADD COLUMN arriving INTEGER NOT NULL DEFAULT 0;",
 ];

@@ -2737,6 +2737,7 @@ impl Module for Agents {
             effects::STEER => effects::steer(&self.live, project, &effect).await,
             titles::AUTO => self.auto_title(project, &effect).await,
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
+            moving::OVER => moving::run_over(&self.live, &self.carries, project, &effect).await,
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
@@ -2862,7 +2863,7 @@ impl Module for Agents {
         match kind {
             // A move cut short is carried again from the start, as ADR
             // 0116 lets one be (ADR 0125, decision 2).
-            moving::MOVE => OnRestart::Replay,
+            moving::MOVE | moving::OVER => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
             kind if elsewhere::CARRIED.contains(&kind) => OnRestart::Replay,
@@ -2874,8 +2875,10 @@ impl Module for Agents {
     /// 0166, decision 6), a minute apart at most.
     fn retry(&self, kind: &str) -> Retry {
         match kind {
-            kind if elsewhere::CARRIED.contains(&kind) => Retry::within(elsewhere::WAITS_FOR)
-                .waiting(Duration::from_secs(1), Duration::from_secs(60)),
+            kind if kind == moving::OVER || elsewhere::CARRIED.contains(&kind) => {
+                Retry::within(elsewhere::WAITS_FOR)
+                    .waiting(Duration::from_secs(1), Duration::from_secs(60))
+            }
             wakes::CATCH_UP => wakes::CATCH_UP_WAITS,
             arcs::ELECT => arcs::ELECT_WAITS,
             _ => Retry::default(),
@@ -2884,7 +2887,12 @@ impl Module for Agents {
 
     fn settle(&self, tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
         match effect.kind.as_str() {
-            moving::MOVE => moving::settle(&self.moves, tx, effect),
+            moving::MOVE => moving::settle(&self.moves, tx, effect, settled),
+            // A Task that left waits where it is now for its Person.
+            moving::OVER => {
+                tracing::warn!(ask = effect.key, why = ?settled, "the last word of a move was not heard");
+                Ok(())
+            }
             queued::ASK => queued::settle(tx, effect, settled),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),

@@ -455,9 +455,9 @@ door.
 Another of the Person's machines that brings a Task or a Project here is
 a guest (ADR 0125): `network.expect` lets its host key in for one move
 into one Project, a day at most, and the kernel holds it to the methods a
-move needs. A Project's move asks `moves: true`: only that guest reaches
-the kernel's methods of a move, `projects.take_piece`, `arrive` and
-`landed` (#3596).
+move needs. Each move is a guest of its own (#3717). A Project's move asks
+`moves: true`: only that guest reaches the kernel's methods of a move,
+`projects.take_piece`, `arrive` and `landed` (#3596).
 
 ## Where things are
 

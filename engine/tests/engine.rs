@@ -3243,14 +3243,25 @@ fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
         json!({ "harness": "fake", "text": "wait" }),
     );
     let task = text(&sent["task"]).to_owned();
-    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
-    let expected = devbox.ok("network.expect", None, expect);
-    let to = json!({
-        "machine": "devbox", "host_key": expected["host_key"],
-        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
-    });
-    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
-    arc.ok("agents.move_to", Some(here), ask);
+    // Each ask comes as a guest of its own, as the device that asks has it.
+    let ask = || {
+        let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+        let expected = devbox.ok("network.expect", None, expect);
+        let to = json!({
+            "machine": "devbox", "host_key": expected["host_key"],
+            "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+        });
+        json!({ "thread": task, "project": there, "name": "Work", "there": to })
+    };
+    let guests = || {
+        let listed = devbox.ok("network.list", None, json!({}));
+        listed["guests"].as_array().expect("its guests").len()
+    };
+    // One asked and cancelled as it waits, and the next one, behind it.
+    arc.ok("agents.move_to", Some(here), ask());
+    arc.ok("agents.cancel_move", Some(here), json!({ "thread": task }));
+    arc.ok("agents.move_to", Some(here), ask());
+    assert_eq!(guests(), 2);
 
     // arc's engine goes, with the turn it ran, and the next finds the
     // ask: the Task is at rest now, so it carries it.
@@ -3263,6 +3274,10 @@ fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
     });
     assert!(moved.is_some(), "arc: {:?}", lines(&arc, here, &task));
     assert!(tasks(&arc, here).is_empty());
+    // Neither is expected any more, and the first left without the other's
+    // (#3717).
+    let left = common::wait_for(Duration::from_secs(60), || (guests() == 0).then_some(()));
+    assert!(left.is_some(), "{} expected still", guests());
 }
 
 /// Runs git in `folder`, as a Person with a name would.

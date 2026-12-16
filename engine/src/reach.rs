@@ -52,8 +52,11 @@ enum Unreached {
     /// Nothing answers there now, and the words say what was tried: it
     /// may later, as a machine that sleeps.
     Now(String),
-    /// It answered, and refused: another host key, a guest it expects no
-    /// more, or no road set up at all.
+    /// Nothing answers, and no road to it is set up here, as the words
+    /// say: a carry has nothing to wait for.
+    NoRoad(String),
+    /// It answered, and refused: another host key, or a guest it expects
+    /// no more.
     Refused(Refusal),
 }
 
@@ -86,9 +89,20 @@ struct Guest {
 impl Guest {
     /// One method there, in the Project the guest was expected in.
     async fn call(&mut self, method: &str, params: Value) -> Result<Value, Refusal> {
+        self.call_as(CommandId::new(), method, params).await
+    }
+
+    /// [`Guest::call`] under `command`: called again under it, it is done
+    /// once there.
+    async fn call_as(
+        &mut self,
+        command: CommandId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
         // The network's methods are that machine's, and name no Project.
         let project = (!method.starts_with("network.")).then_some(self.project);
-        let answer = self.client.ask(method, project, CommandId::new(), params);
+        let answer = self.client.ask(method, project, command, params);
         answer.await.map_err(|failure| match failure {
             Failure::Refused(refusal) => refusal,
             other => Refusal::app_unavailable(format!(
@@ -150,22 +164,44 @@ impl Roads {
     }
 }
 
+impl From<Unreached> for Refusal {
+    fn from(unreached: Unreached) -> Self {
+        match unreached {
+            Unreached::Refused(refusal) => refusal,
+            // Not that machine's word, and it may pass: only the relay may
+            // reach it, which no road here says.
+            Unreached::Now(why) | Unreached::NoRoad(why) => Refusal::app_unavailable(why),
+        }
+    }
+}
+
 impl Reach {
     /// One method of this engine, in `project` seen in its Copy `copy`,
     /// where a Task works in one, as `caller`.
     async fn here(
         &self,
         caller: Caller,
-        project: ProjectId,
-        copy: Option<&str>,
+        (project, copy): (ProjectId, Option<&str>),
+        command: CommandId,
         method: &str,
         params: Value,
     ) -> Result<Value, Refusal> {
-        let command = Some(CommandId::new());
+        let (project, command) = (Some(project), Some(command));
         let answer = (self.kernel)
-            .answer_in(caller, method, Some(project), copy, command, None, params)
+            .answer_in(caller, method, project, copy, command, None, params)
             .await?;
         Ok(answer.value)
+    }
+
+    /// Who takes each step of `moved` on this machine: the one who asked,
+    /// by their rights now (#2937): an Agent behind its own Project's
+    /// wall, a member as the member. An ask kept before goes as the
+    /// machine's owner.
+    fn by(&self, moved: &Carried) -> Caller {
+        match moved.by.unwrap_or(Participant::Person(self.owner)) {
+            Participant::Agent(agent) => Caller::agent(agent, moved.from),
+            asker => Caller::from(asker),
+        }
     }
 }
 
@@ -204,12 +240,12 @@ impl Roads {
             }
         }
         if !named && to.doors.is_empty() {
-            return Err(Unreached::Refused(Refusal::conflict(format!(
+            return Err(Unreached::NoRoad(format!(
                 "{here} has no road to {there}: serve {there}'s door on your tailnet, or add \
                  {there} to hosts.toml on {here} with its ssh.",
                 here = self.named(),
                 there = to.machine
-            ))));
+            )));
         }
         Err(Unreached::Now(format!(
             "{} could not be reached from {}: {}.",
@@ -217,6 +253,21 @@ impl Roads {
             self.named(),
             tried.join(", and ")
         )))
+    }
+
+    /// Says one last word of a move at the door of `to`, under `command`.
+    async fn say(
+        &self,
+        to: &There,
+        command: CommandId,
+        method: &str,
+        words: Value,
+    ) -> Result<(), Refusal> {
+        let told = match self.there(to).await {
+            Ok(mut door) => door.call_as(command, method, words).await.map(drop),
+            Err(unreached) => Err(unreached.into()),
+        };
+        told.or_else(heard)
     }
 
     fn named(&self) -> String {
@@ -228,6 +279,30 @@ impl Roads {
 impl Carrier for Reach {
     async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
         carry(self, moved, watch).await
+    }
+
+    async fn rest(
+        &self,
+        moved: &Carried,
+        packed: Option<&str>,
+        command: CommandId,
+    ) -> Result<(), Refusal> {
+        let Some(to) = &moved.there else {
+            return said_here(self, moved, command).await;
+        };
+        // The messages that waited in it get their turns there now, and
+        // after them the Person's words for the move. Where this word never
+        // arrives, its queue waits there for its Person.
+        let words = json!({ "move": packed, "text": moved.message });
+        (self.roads)
+            .say(to, command, "agents.moved_on", words)
+            .await
+    }
+
+    async fn leave(&self, there: &There) -> Result<(), Refusal> {
+        (self.roads)
+            .say(there, CommandId::new(), "network.leave", json!({}))
+            .await
     }
 }
 
@@ -323,7 +398,9 @@ async fn reach(roads: &Roads, watch: &dyn Watch, to: &There) -> Result<Guest, St
     loop {
         match roads.there(to).await {
             Ok(door) => return Ok(door),
-            Err(Unreached::Refused(refusal)) => return Err(refusal.into()),
+            Err(gone @ (Unreached::Refused(_) | Unreached::NoRoad(_))) => {
+                return Err(Refusal::from(gone).into());
+            }
             Err(Unreached::Now(why)) if tokio::time::Instant::now() >= until => {
                 return Err(Stayed::Cannot(why));
             }
@@ -393,7 +470,9 @@ impl Watch for Steady {
     }
     fn carrying(&self, _: u64) {}
     fn carried(&self, _: u64) {}
-    fn arriving(&self) {}
+    async fn arriving(&self) -> Result<(), Stayed> {
+        Ok(())
+    }
 }
 
 /// How a refused carry is said to the kernel.
@@ -438,10 +517,7 @@ impl banda_kernel::Mover for Roads {
     /// silence as silence.
     async fn ask(&self, door: &Value, method: &str, params: Value) -> Result<Value, Refusal> {
         let to: There = said(door.clone())?;
-        let mut door = self.there(&to).await.map_err(|unreached| match unreached {
-            Unreached::Refused(refusal) => refusal,
-            Unreached::Now(why) => Refusal::app_unavailable(why),
-        })?;
+        let mut door = self.there(&to).await?;
         door.call(method, params).await
     }
 }
@@ -449,26 +525,21 @@ impl banda_kernel::Mover for Roads {
 /// Carries the Task of `moved`, as ADR 0116's decision 4 orders it.
 async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
     let (thread, from) = (moved.thread, moved.from);
-    // Each step on this machine is the one who asked, by their rights now
-    // (#2937): an Agent behind its own Project's wall, a member as the
-    // member. An ask kept before goes as the machine's owner.
-    let by = match moved.by.unwrap_or(Participant::Person(roads.owner)) {
-        Participant::Agent(agent) => Caller::agent(agent, from),
-        asker => Caller::from(asker),
+    let by = roads.by(moved);
+    let here = |project, copy, method, params| {
+        roads.here(
+            by.clone(),
+            (project, copy),
+            CommandId::new(),
+            method,
+            params,
+        )
     };
-    let here =
-        |project, copy, method, params| roads.here(by.clone(), project, copy, method, params);
     let Some(to) = &moved.there else {
-        // Within this machine: the one step, then the message, there.
+        // Within this machine: the one step.
+        watch.arriving().await?;
         let ask = json!({ "thread": thread, "project": moved.project });
         here(from, None, "agents.move_task", ask).await?;
-        if let Some(text) = &moved.message {
-            let send = json!({ "thread": thread, "text": text });
-            let sent = here(moved.project, None, "agents.send", send).await;
-            if let Err(refusal) = sent {
-                tracing::warn!(%refusal, "a moved Task did not take its Person's message");
-            }
-        }
         return Ok(());
     };
     let mut door = reach(&roads.roads, watch, to).await?;
@@ -545,9 +616,8 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         let take = json!({ "move": id, "part": part });
         send_pieces(&mut door, watch, "agents.take_piece", take, next).await?;
     }
-    watch.goes_on().await?;
     // From here the other machine changes: it goes through.
-    watch.arriving();
+    watch.arriving().await?;
     let mut landed = None;
     if let (Some(folder), Some((_, copy))) = (&folder, &goes) {
         let unpack = json!({
@@ -592,8 +662,6 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         }
         return Err(refusal.into());
     }
-    // It moved. What is left is said to the other machine, where the
-    // Task is now: a failure here undoes nothing.
     // The tabs its Agent opened here close: this machine's browser is
     // not where it works any more (ADR 0150, decision 6).
     if let Some(agent) = &packed.agent {
@@ -602,15 +670,31 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
             tracing::warn!(%refusal, "a moved Task's tabs stay open here");
         }
     }
-    // The messages that waited in it get their turns there now, and
-    // after them the Person's words for the move. Where this word does
-    // not arrive, its queue waits there for its Person.
-    let words = json!({ "move": id, "text": moved.message });
-    if let Err(refusal) = door.call("agents.moved_on", words).await {
-        tracing::warn!(%refusal, "a moved Task did not go on with its Person's messages");
-    }
-    let _ = door.call("network.leave", json!({})).await;
     Ok(())
+}
+
+/// Sends the Person's words for a move within this machine to the Task,
+/// where it is now, under `command`.
+async fn said_here(roads: &Reach, moved: &Carried, command: CommandId) -> Result<(), Refusal> {
+    let Some(text) = &moved.message else {
+        return Ok(());
+    };
+    let send = json!({ "thread": moved.thread, "text": text });
+    let there = (moved.project, None);
+    let sent = roads.here(roads.by(moved), there, command, "agents.send", send);
+    sent.await.map(drop).or_else(heard)
+}
+
+/// What becomes of a last word that was refused: where it may pass, it is
+/// answered, to be said again; one that stands, as of a Task deleted
+/// since, is the end of it. So is one that may have run: the words said
+/// twice would open two turns.
+fn heard(refusal: Refusal) -> Result<(), Refusal> {
+    if refusal.code.is_final() || refusal.code == Code::Revoked {
+        tracing::warn!(%refusal, "the last word of a move was not heard");
+        return Ok(());
+    }
+    Err(refusal)
 }
 
 #[cfg(test)]
