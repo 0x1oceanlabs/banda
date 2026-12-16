@@ -155,7 +155,7 @@ const LONGEST = 44
 
 const letters = new Intl.Segmenter()
 
-/** A title cut to `LONGEST`, so the menu stays narrow. */
+/** A title, or a name, cut to `LONGEST`, so the menu stays narrow. */
 function cut(title: string): string {
   const read = Array.from(letters.segment(title), ({ segment }) => segment)
   return read.length > LONGEST
@@ -219,7 +219,7 @@ export function menuOf(
         ...(mac
           ? {
               label: cut(one.title),
-              sublabel: `${one.project_name} · ${state}`,
+              sublabel: `${cut(one.project_name)} · ${state}`,
             }
           : { label: `${cut(one.title)} · ${state}` }),
         stands: one.stands,
