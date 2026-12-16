@@ -11,12 +11,12 @@
 #                           (`cargo build -p banda -p banda-fake-agent`)
 #
 # The container is ci/Dockerfile's Ubuntu, as it is, run with docker or
-# podman. It comes by its digest from Amazon's copy of Docker's official
-# images, which asks for no login: Docker Hub refused the one GitHub's
-# runners share, and the merge queue stood. BANDA_SERVER_IMAGE names
-# another, for programs built where that Ubuntu's glibc is too old. Inside
-# it the script runs again as `ci/server.sh --inside`, as a user with no
-# login, from a home of its own.
+# podman. It comes by its digest from the first that gives it of three
+# registries that hold Docker's official images: Docker Hub is the last, as
+# it refused the login GitHub's runners share, and the merge queue stood.
+# BANDA_SERVER_IMAGE names another image, for programs built where that
+# Ubuntu's glibc is too old. Inside it the script runs again as
+# `ci/server.sh --inside`, as a user with no login, from a home of its own.
 set -euo pipefail
 
 if [[ ${1:-} != --inside ]]; then
@@ -26,7 +26,6 @@ if [[ ${1:-} != --inside ]]; then
   }
   programs=$(cd "$1" && pwd)
   here=$(cd "$(dirname "$0")" && pwd)
-  image=${BANDA_SERVER_IMAGE:-public.ecr.aws/docker/library/$(sed -n 's/^FROM //p' "$here/Dockerfile" | head -1)}
   if docker info >/dev/null 2>&1; then
     runtime=docker
   elif command -v podman >/dev/null; then
@@ -34,6 +33,14 @@ if [[ ${1:-} != --inside ]]; then
   else
     echo "ci/server.sh: no docker answers here, and no podman" >&2
     exit 2
+  fi
+  image=${BANDA_SERVER_IMAGE:-}
+  if [[ -z $image ]]; then
+    ubuntu=$(sed -n 's/^FROM //p' "$here/Dockerfile" | head -1)
+    for from in public.ecr.aws/docker mirror.gcr.io docker.io; do
+      image=$from/library/$ubuntu
+      "$runtime" pull --quiet "$image" && break
+    done
   fi
   # What it says for the job's summary, which the container cannot reach.
   said=$(mktemp -d)

@@ -158,7 +158,9 @@ lacks is seen on every run; the parts of a server that come later
 themselves here. It is the ground of
 [`docs/team-server.md`](../docs/team-server.md), how a team puts Banda
 on its own server. It runs when a PR changes Rust or what builds it, and
-on every push to main; `ci` waits for it. Where docker has no daemon it
+on every push to main; `ci` waits for it. The Ubuntu comes by its digest
+from Amazon's or Google's copy of Docker's official images, and from
+Docker Hub only where neither gives it. Where docker has no daemon it
 runs with podman; `BANDA_SERVER_IMAGE` names another image, for
 programs built against a newer glibc than that Ubuntu's, as
 `docker.io/library/archlinux` on an Arch machine.
