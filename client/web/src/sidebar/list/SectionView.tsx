@@ -5,7 +5,7 @@ import { CutTips } from "@banda/ui/components/fade-text"
 import { Separator } from "@banda/ui/components/separator"
 import { sameData, useThisNamed } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
-import { focusedTile, type PaneState } from "@banda/ui/pane"
+import type { PaneState } from "@banda/ui/pane"
 import { CheckIcon } from "lucide-react"
 import { actsOf } from "../model/acts"
 import { callWordOf } from "@banda/ui/lib/stand-words"
@@ -22,6 +22,7 @@ import { EDGE } from "./MachineCard"
 import { HerePart } from "./HostPart"
 import { GroupHeader } from "./GroupHeader"
 import { PaneRow } from "./PaneRow"
+import { toPane } from "./PickList"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
 import { ArcRow } from "./ArcRow"
@@ -110,7 +111,7 @@ const CardRow = memo(function CardRow({
           if (document.querySelector(SHEET)) return false
           if (clicks > 1) return true
           sidebar?.toggle(key)
-          focusedTile()?.focus({ preventScroll: true })
+          toPane()
           return true
         }
       : undefined
