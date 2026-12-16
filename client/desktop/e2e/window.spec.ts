@@ -7613,6 +7613,71 @@ test("Edit from here takes the Thread back to before a message, as in T3 Code, a
   await expect(thread.getByText("I remember: apples.")).toBeVisible()
 })
 
+test("an Edit whose answer is lost puts the message back in the composer once the Task went back, and not where it stayed", async () => {
+  window = await startWindow()
+  const { page } = window
+  // Each rewind is answered as one cut off on its way; with `reaches`
+  // the engine runs it all the same.
+  let reaches = false
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    const cut = new Set<number>()
+    socket.onMessage((message) => {
+      const { method, id } = JSON.parse(String(message)) as {
+        method?: string
+        id: number
+      }
+      const lost = () =>
+        socket.send(
+          JSON.stringify({
+            type: "result",
+            id,
+            error: { code: "may_have_run", message: "Its answer was lost." },
+          })
+        )
+      if (method !== "agents.rewind") return engine.send(message)
+      if (!reaches) return lost()
+      cut.add(id)
+      engine.send(message)
+      lost()
+    })
+    engine.onMessage((message) => {
+      const { type, id } = JSON.parse(String(message)) as {
+        type: string
+        id?: number
+      }
+      if (type !== "result" || !cut.has(id!)) socket.send(message)
+    })
+  })
+  await page.reload()
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("remember pears")
+  await composer.press("Enter")
+  const pears = thread.getByText("I will remember pears.")
+  await expect(pears).toBeVisible()
+  const edit = async () => {
+    const pencil = thread.getByRole("button", { name: "Edit from here" }).last()
+    await pencil.focus()
+    await expect(pencil).toBeEnabled()
+    await pencil.click()
+    await page
+      .getByRole("dialog", { name: "Edit from here?" })
+      .getByRole("button", { name: "Edit from here" })
+      .click()
+    await expect(thread.getByText("Its answer was lost.")).toBeVisible()
+  }
+
+  // It never reached the engine: the message stays in the Task alone.
+  await edit()
+  await expect(pears).toBeVisible()
+  await expect(composer).toHaveText("")
+
+  reaches = true
+  await edit()
+  await expect(pears).toBeHidden()
+  await expect(composer).toHaveText("remember pears")
+})
+
 test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", async () => {
   window = await startWindow()
   const { app, page } = window
