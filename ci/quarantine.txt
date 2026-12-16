@@ -11,4 +11,3 @@ window 2641 sidebar-machines.spec.ts with arc away, its cards stay where they ar
 rust 2642 the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its_own
 window 2643 window.spec.ts No Project creates a folder only on the first message
 window 2689 window.spec.ts back from another workspace, a Thread opens at the start of what came
-window 2918 files-ops.spec.ts a row goes to the Trash and Undo puts it back

@@ -65,10 +65,13 @@ ignoredOptionalDependencies:
 # they came, so it threw "rendered a different file than its prepared
 # layout" and drew no line (#2666). It prepares again when the file it
 # would draw is no longer the one its layout was for. Checked on 1.6.2;
-# 1.7.3 has the same code. An upgrade of @pierre/diffs fails the install
-# (ERR_PNPM_UNUSED_PATCH) until this is moved to it: the patch goes only
-# once @pierre/diffs does this itself (client/ui's code-file.test.ts says
-# whether it does).
+# 1.7.3 has the same code. And its editor goes to the caret once a frame
+# has drawn, when that frame drew no line of the caret's, as after a long
+# paste: it stayed at the top and showed no letter typed next (#2918);
+# 1.7.3's editor is another, not tried. An upgrade of @pierre/diffs fails
+# the install (ERR_PNPM_UNUSED_PATCH) until this is moved to it: the patch
+# goes only once @pierre/diffs does this itself (client/ui's
+# code-file.test.ts and the window's files-ops.spec.ts say whether it does).
 patchedDependencies:
   "@agentclientprotocol/codex-acp@2.5.0": platform/harnesses/adapters/patches/@agentclientprotocol__codex-acp@2.5.0.patch
   "@pierre/diffs@1.6.2": client/ui/patches/@pierre__diffs@1.6.2.patch
