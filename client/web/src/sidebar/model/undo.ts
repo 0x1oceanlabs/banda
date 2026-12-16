@@ -5,8 +5,8 @@
  * again; its Undo takes all of them back. That button is the one Undo: no
  * key takes an act back. "Archive N done" is one act (decision 15), and
  * its toast says what it left.
- * What is put back is the Thread's mark, its Later and its pin, never its Panes:
- * one brought back from the Archive opens none (#1069).
+ * What is put back is the Thread's mark, its Later and its pin, never its
+ * Panes: one brought back from the Archive opens none (#1069).
  */
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
