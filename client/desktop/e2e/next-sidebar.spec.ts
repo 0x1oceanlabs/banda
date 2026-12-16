@@ -179,7 +179,7 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
     const box = (await at.boundingBox())!
     return box.y + box.height
   }
-  const add = sidebar.getByRole("button", { name: "New", exact: true })
+  const add = sidebar.getByRole("button", { name: /^New/ })
   expect(await bottom(card)).toBeLessThanOrEqual((await add.boundingBox())!.y)
   await leaveSidebar(page)
   await shoot("arcs")
