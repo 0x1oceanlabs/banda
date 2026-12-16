@@ -658,7 +658,8 @@ PR.
   (`waits::read`), as its Agent does after a summary of its
   conversation. A wait the Task has already, as a linked pull request's,
   takes its words by its name: `on: "#42"` with `to` (`waits::worded`),
-  or its address where two are called so. They never pass through
+  or its address where two are called so; `on` alone is refused, so it
+  takes no words off. They never pass through
   `pulls`, whose facts others read, and come back with each news of it
   until its watch ends.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The

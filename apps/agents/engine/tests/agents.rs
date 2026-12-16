@@ -2184,9 +2184,9 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
 
 /// A wait an App set, as on a pull request, takes its Agent's words by
 /// its name, `on` (#3446): they come back with each news of it while it
-/// goes on, in that Task alone, and go as `on` gives none. A name that is
-/// no wait of the Task's is refused with those it has, and one two waits
-/// share asks for the address.
+/// goes on, in that Task alone; `on` with no words is refused and takes
+/// none off. A name that is no wait of the Task's is refused with those it
+/// has, and one two waits share with the address of each.
 #[tokio::test]
 async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_news() {
     let root = tempfile::tempdir().unwrap();
@@ -2202,7 +2202,9 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     let refused = wait(&va, json!({ "on": "#7", "to": to })).await;
     let refused = refused.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
-    assert_eq!(refused.message, "Your Task waits on nothing.");
+    let said = &refused.message;
+    assert!(said.starts_with("Your Task waits on nothing."), "{said}");
+    assert!(said.contains("linked just now"), "{said}");
 
     for thread in [&a, &b] {
         let asked = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
@@ -2211,7 +2213,8 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     }
     let refused = wait(&va, json!({ "on": "#8", "to": to })).await;
     let refused = refused.unwrap_err();
-    assert!(refused.message.ends_with(": #7."), "{}", refused.message);
+    let there = format!("It waits on #7 ({pull}).");
+    assert!(refused.message.contains(&there), "{}", refused.message);
     for wrong in [
         json!({ "on": "#7", "after": "1h" }),
         json!({ "on": "#7", "task": b }),
@@ -2248,9 +2251,17 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
         }
     }
 
-    // `on` with no words takes them off.
-    let waits = wait(&va, json!({ "on": "#7" })).await.unwrap();
-    assert_eq!(waits["waits"][0].get("to"), None, "{waits}");
+    // `on` with no words is refused, and leaves those there are.
+    for none in [json!({ "on": "#7" }), json!({ "on": "#7", "to": " " })] {
+        let refused = wait(&va, none).await.unwrap_err();
+        assert!(
+            refused.message.contains("`to` to set"),
+            "{}",
+            refused.message
+        );
+    }
+    let waits = wait(&va, json!({})).await.unwrap();
+    assert_eq!(waits["waits"][0]["to"], to);
 
     // One more #7, of another repository.
     let other = "https://github.com/acme/site/pull/7";
@@ -2259,10 +2270,13 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     world.until_waits(&a, 2).await;
     let refused = wait(&va, json!({ "on": "#7", "to": to })).await;
     let refused = refused.unwrap_err();
-    assert!(refused.message.contains("address"), "{}", refused.message);
-    let waits = wait(&va, json!({ "on": other, "to": to })).await.unwrap();
-    assert_eq!(waits["waits"][0].get("to"), None, "{waits}");
-    assert_eq!(waits["waits"][1]["to"], to);
+    for address in [pull, other] {
+        assert!(refused.message.contains(address), "{}", refused.message);
+    }
+    let waits = wait(&va, json!({ "on": other, "to": "ask Ann" }));
+    let waits = waits.await.unwrap();
+    assert_eq!(waits["waits"][0]["to"], to, "{waits}");
+    assert_eq!(waits["waits"][1]["to"], "ask Ann");
 }
 
 /// A wait on a time that comes again says its period where it shows,

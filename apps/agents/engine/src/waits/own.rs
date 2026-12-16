@@ -4,7 +4,7 @@
 //! here ([`WaitAsk::asked`]); the waits are its parent's to keep.
 
 use super::on_time;
-use crate::model::ThreadId;
+use crate::model::{ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
 use crate::{store, times};
@@ -60,8 +60,8 @@ pub enum Asked {
     /// A time, and what its Agent means to do then, or with none, `off`:
     /// no time more.
     Time(Option<(times::Time, Option<String>)>),
-    /// A wait its Task has, by its name, and the words it takes, or none.
-    On(String, Option<String>),
+    /// A wait its Task has, by its name, and the words it takes.
+    On(String, String),
     /// Nothing: what its Task waits on (#3446).
     Read,
 }
@@ -70,7 +70,7 @@ pub enum Asked {
 const TO: usize = 200;
 
 impl WaitAsk {
-    /// What it asks at `now`: a Task, a time, or `off` alone; anything
+    /// What it asks at `now`, one of the five [`Asked`] names; anything
     /// else is refused.
     pub fn asked(self, now: i64) -> Result<Asked, Refusal> {
         let Self {
@@ -90,8 +90,8 @@ impl WaitAsk {
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
         if let Some(on) = on {
-            return match (thread, project, timed, off) {
-                (None, None, false, false) => Ok(Asked::On(on.trim().to_owned(), to)),
+            return match (thread, project, timed, off, to) {
+                (None, None, false, false, Some(to)) => Ok(Asked::On(on.trim().to_owned(), to)),
                 _ => Err(misasked()),
             };
         }
@@ -114,8 +114,8 @@ impl WaitAsk {
 /// What [`WaitAsk::asked`] says of what asks for none of the five.
 fn misasked() -> Refusal {
     Refusal::invalid(
-        "Give `task`, a time (`at`, `after`, `every`) or `on`, a wait you have, each with `to` \
-         or not; `off` alone; or nothing, to read your waits.",
+        "Give `task` or a time (`at`, `after`, `every`), each with `to` or not; `on`, a wait you \
+         have, with the `to` to set; `off` alone; or nothing, to read your waits.",
     )
 }
 
@@ -123,7 +123,7 @@ fn misasked() -> Refusal {
 #[derive(Deserialize, Serialize, TS)]
 #[ts(export_to = "agents/")]
 pub struct Waiting {
-    /// A turn of that Task runs or is queued now.
+    /// Asked of a `task`: a turn of it runs or is queued now.
     pub goes_on: bool,
     /// When Banda tells you of a time, this machine's local one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,44 +182,23 @@ fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<OwnWait>, Error> {
 
 /// Sets what `agent` means to do, `to`, on the wait its own Task has that
 /// is called `on`, as [`read`] names it, or whose subject that is, as a
-/// pull request's address; with none, its words go. Answers the Task's
-/// waits as they are then. It sets and ends no wait.
+/// pull request's address. Answers the Task's waits as they are then. It
+/// sets and ends no wait.
 pub async fn worded(
     call: &Call,
     agent: AgentId,
     on: String,
-    to: Option<String>,
+    to: String,
 ) -> Result<Waiting, Refusal> {
     let waits = call.command(move |tx| {
         let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
         let all = store::waits(tx.sql(), thread)?;
-        let mut named = all.iter().filter(|w| w.label == on || w.subject == on);
-        let wait = match (named.next(), named.next()) {
-            (Some(wait), None) => wait,
-            (Some(_), Some(_)) => {
-                return Err(Refusal::invalid(
-                    "More than one of your Task's waits is called so: give its address in `on`.",
-                )
-                .into());
-            }
-            (None, _) => {
-                let labels: Vec<&str> = all.iter().map(|w| w.label.as_str()).collect();
-                return Err(Refusal::not_found(match labels.is_empty() {
-                    true => "Your Task waits on nothing.".to_owned(),
-                    false => format!(
-                        "No wait of your Task is called so. It waits on: {}.",
-                        labels.join(", ")
-                    ),
-                })
-                .into());
-            }
+        let named = all.iter().filter(|w| w.label == on || w.subject == on);
+        let named: Vec<&WaitsOn> = named.collect();
+        let [wait] = named[..] else {
+            return Err(unnamed(&all, &named).into());
         };
-        store::keep_words(
-            tx.sql(),
-            thread,
-            (&wait.source, &wait.subject),
-            to.as_deref(),
-        )?;
+        store::keep_words(tx.sql(), thread, (&wait.source, &wait.subject), Some(&to))?;
         own(tx.sql(), thread)
     });
     Ok(Waiting {
@@ -227,6 +206,34 @@ pub async fn worded(
         at: None,
         waits: Some(waits.await?),
     })
+}
+
+/// Why a name says no one wait of `all` a Task has: `named` are those it
+/// fits, none or more than one. Each is said by its subject too, which
+/// names one alone. A pull request's wait is kept a moment after it is
+/// linked, as its App's fact is heard.
+fn unnamed(all: &[WaitsOn], named: &[&WaitsOn]) -> Refusal {
+    let said = |on: &WaitsOn| format!("{} ({})", on.label, on.subject);
+    if !named.is_empty() {
+        let named: Vec<String> = named.iter().map(|on| said(on)).collect();
+        return Refusal::invalid(format!(
+            "More than one wait of your Task is called so: give in `on` what is in brackets. {}.",
+            named.join(", ")
+        ));
+    }
+    let there = match all.is_empty() {
+        true => "Your Task waits on nothing.".to_owned(),
+        false => {
+            let all: Vec<String> = all.iter().map(said).collect();
+            format!(
+                "No wait of your Task is called so. It waits on {}.",
+                all.join(", ")
+            )
+        }
+    };
+    Refusal::not_found(format!(
+        "{there} A pull request linked just now is there in a moment: ask again."
+    ))
 }
 
 /// `agent` waits on `time` for its own Task, or with none on no time
