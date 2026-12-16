@@ -88,8 +88,8 @@ pub(super) async fn follow(
     // It holds the Project only while it reads the log.
     drop(project);
     // A place past the head is of the log that was here before: a backup
-    // landed over it while the client was away. One that was not read says
-    // so as it is followed.
+    // landed over it while the client was away. Where the head cannot be
+    // read, the log cannot either, and the loop says so.
     if head.is_ok_and(|head| head < after) {
         let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
         return;
