@@ -2,12 +2,12 @@
 //! tell them.
 
 use crate::Pushes;
-use banda_kernel::PersonId;
+use banda_kernel::{PersonId, ProjectId};
 use banda_network::{Paired, Pushed};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
@@ -21,6 +21,10 @@ pub struct Standing {
     /// What it calls them for; none while it calls them for nothing.
     pub call: Option<Called>,
 }
+
+/// The Projects of a Person's that were read now, each with its Tasks as
+/// they stand.
+pub type Read = HashMap<ProjectId, Vec<Standing>>;
 
 /// A Task's call, in its App's words.
 pub struct Called {
@@ -104,11 +108,13 @@ impl Teller {
         }
     }
 
-    /// Takes `tasks`, all the Person's as they stand now on the machine
+    /// Takes `read`, the Person's Tasks as they stand now on the machine
     /// called `machine`, and pushes what is news to each of their devices
-    /// that takes pushes. What is held then is told of no more.
-    pub fn take(&mut self, tasks: Vec<Standing>, machine: Option<&str>) {
-        let began = self.news.began(tasks, machine);
+    /// that takes pushes. What is held then is told of no more. `away` are
+    /// their Projects in the archive, or whose folder is missing; one that
+    /// could not be read this time is in neither.
+    pub fn take(&mut self, read: Read, away: &[ProjectId], machine: Option<&str>) {
+        let began = self.news.began(read, away, machine);
         if began.is_empty() {
             return;
         }
@@ -129,22 +135,39 @@ impl Teller {
     }
 }
 
-/// Where each Task stood before, by its tag; none before the first time,
-/// which tells of nothing: those called already.
-struct News(Option<HashMap<String, Value>>);
+/// What was known the last time; none before the first, which tells of
+/// nothing: those called already.
+struct News(Option<Known>);
+
+#[derive(Default)]
+struct Known {
+    /// Where each Task stood, by its tag, and the Project it was in.
+    stood: HashMap<String, (ProjectId, Value)>,
+    /// The Projects that were away.
+    away: HashSet<ProjectId>,
+}
 
 impl News {
-    /// What a push says of each of `tasks` that calls and stands elsewhere
-    /// than before, on the machine called `machine`.
-    fn began(&mut self, tasks: Vec<Standing>, machine: Option<&str>) -> Vec<Pushed> {
-        let began = match &self.0 {
-            Some(known) => (tasks.iter())
-                .filter(|task| known.get(&task.task) != Some(&task.stands))
-                .filter_map(|task| Some(said(&task.task, task.call.as_ref()?, machine)))
-                .collect(),
-            None => Vec::new(),
-        };
-        self.0 = Some((tasks.into_iter().map(|task| (task.task, task.stands))).collect());
+    /// What a push says of each Task in `read` that calls and stands
+    /// elsewhere than before, on the machine called `machine`. One in a
+    /// Project that was `away` called already, as those did before the
+    /// first time (#3705).
+    fn began(&mut self, read: Read, away: &[ProjectId], machine: Option<&str>) -> Vec<Pushed> {
+        let first = self.0.is_none();
+        let Known { stood, away: were } = self.0.get_or_insert_default();
+        let began = (read.iter())
+            .filter(|(project, _)| !first && !were.contains(project))
+            .flat_map(|(_, tasks)| tasks)
+            .filter(|task| stood.get(&task.task).map(|(_, stands)| stands) != Some(&task.stands))
+            .filter_map(|task| Some(said(&task.task, task.call.as_ref()?, machine)))
+            .collect();
+        // What is not read now stays as it was known: a Task may move out.
+        stood.retain(|_, (project, _)| !read.contains_key(project));
+        were.retain(|project| !read.contains_key(project));
+        were.extend(away);
+        for (project, tasks) in read {
+            stood.extend((tasks.into_iter()).map(|task| (task.task, (project, task.stands))));
+        }
         began
     }
 }
@@ -222,10 +245,11 @@ mod tests {
 
     #[test]
     fn a_task_is_told_of_as_it_begins_to_call_and_not_while_it_goes_on() {
-        let mut news = News(None);
+        let (mut news, docs) = (News(None), ProjectId::new());
         let asks = || task("asks", 2, Some(("Asks", Some("Yes?"))));
         let mut told = |tasks: Vec<Standing>| -> Vec<String> {
-            (news.began(tasks, None).into_iter())
+            let read = HashMap::from([(docs, tasks)]);
+            (news.began(read, &[], None).into_iter())
                 .map(|pushed| format!("{}: {}", pushed.tag, pushed.body))
                 .collect()
         };
@@ -248,6 +272,39 @@ mod tests {
             told(now()),
             ["works: Done", "asks: Asks: Yes?", "new: Failed"]
         );
+    }
+
+    /// What calls in a Project as it comes back called already, though it
+    /// was away from the start; a new Project's first call is news, and so
+    /// is what begins to call once it is back.
+    #[test]
+    fn a_project_that_comes_back_tells_its_old_calls_no_more() {
+        let (docs, site) = (ProjectId::new(), ProjectId::new());
+        let mut news = News(None);
+        let mut told = |read: &[(ProjectId, &[&str])], away: &[ProjectId]| -> Vec<String> {
+            let done = |tag: &&str| task(tag, 3, Some(("Done", None)));
+            let read = (read.iter())
+                .map(|(project, tags)| (*project, tags.iter().map(done).collect()))
+                .collect();
+            (news.began(read, away, None).into_iter())
+                .map(|pushed| pushed.tag)
+                .collect()
+        };
+        let none: [String; 0] = [];
+        assert_eq!(told(&[(docs, &["old"])], &[site]), none);
+        assert_eq!(told(&[], &[docs, site]), none);
+        assert_eq!(told(&[(docs, &["old"]), (site, &["was"])], &[]), none);
+        // `site` could not be read this time: nothing of it is news after.
+        assert_eq!(told(&[(docs, &["old", "new"])], &[]), ["new"]);
+        assert_eq!(told(&[(site, &["was"])], &[]), none);
+        // A Task that moves to another Project does not call anew there,
+        // nor does one that moves out of a Project that is away.
+        assert_eq!(
+            told(&[(docs, &["new"]), (site, &["was", "old"])], &[]),
+            none
+        );
+        assert_eq!(told(&[(site, &["was", "old", "new"])], &[docs]), none);
+        assert_eq!(told(&[(ProjectId::new(), &["first"])], &[docs]), ["first"]);
     }
 
     /// One whose reading broke is read again, and one who takes no more

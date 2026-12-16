@@ -320,6 +320,8 @@ struct Counted {
 #[derive(Default)]
 pub(crate) struct Lists {
     projects: BTreeMap<ProjectId, Counted>,
+    /// Those the engine lists and the bar does not count.
+    away: Vec<ProjectId>,
     /// The engine listed its Projects in words this program does not read.
     unread: bool,
 }
@@ -345,7 +347,8 @@ impl Lists {
             }
         };
         self.unread = false;
-        let counted: Vec<_> = listed.into_iter().filter(counts_its_threads).collect();
+        let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(counts_its_threads);
+        self.away = away.iter().map(|project| project.id).collect();
         (self.projects).retain(|id, _| counted.iter().any(|project| project.id == *id));
         for project in counted {
             match self.projects.get_mut(&project.id) {
@@ -407,6 +410,12 @@ impl Lists {
     pub(crate) fn at(&self) -> impl Iterator<Item = (ProjectId, i64)> {
         (self.projects.iter())
             .filter_map(|(project, counted)| Some((*project, counted.list.as_ref()?.at)))
+    }
+
+    /// The Projects whose Threads it does not count: archived, or with no
+    /// folder there.
+    pub(crate) fn away(&self) -> &[ProjectId] {
+        &self.away
     }
 
     /// Leaves `project` out until the Projects are read again.
@@ -893,23 +902,55 @@ mod tests {
         assert_eq!(back, line);
     }
 
+    /// A Project as the engine lists it.
+    fn listed(archived: bool, missing: bool, scratch: bool) -> ProjectSummary {
+        serde_json::from_value(json!({
+            "id": ProjectId::new(),
+            "name": if scratch { "" } else { "banda" },
+            "folder": "/home/r/code/banda",
+            "pinned": false,
+            "archived": archived,
+            "sees_others": false,
+            "scratch": scratch,
+            "missing": missing,
+            "sign": { "kind": "letters", "text": "B", "picked": false },
+            "trusted": true,
+        }))
+        .unwrap()
+    }
+
+    /// The Projects the bar does not count are said apart from one whose
+    /// Threads are refused, which is said nowhere.
+    #[tokio::test]
+    async fn the_projects_out_of_sight_are_away_and_one_refused_is_not() {
+        struct Said(Vec<ProjectSummary>, ProjectId);
+        impl Reads for Said {
+            async fn read(&mut self, what: Listed) -> Result<Value, Failure> {
+                match what {
+                    Listed::Projects => Ok(json!(self.0)),
+                    Listed::Threads(project) if project == self.1 => {
+                        Err(Failure::Refused(Refusal::not_found("Not here.")))
+                    }
+                    Listed::Threads(_) => Ok(json!({ "threads": [], "at": 7 })),
+                }
+            }
+        }
+        let projects = [
+            listed(false, false, false),
+            listed(true, false, false),
+            listed(false, true, false),
+            listed(false, false, false),
+        ];
+        let [read, archived, missing, refused] = projects.each_ref().map(|one| one.id);
+        let mut lists = Lists::default();
+        let said = lists.read(&mut Said(projects.into(), refused)).await;
+        assert!(said.is_ok());
+        assert_eq!(lists.at().collect::<Vec<_>>(), [(read, 7)]);
+        assert_eq!(lists.away(), [archived, missing]);
+    }
+
     #[test]
     fn the_bar_counts_the_projects_the_window_shows_and_names_no_project() {
-        let listed = |archived, missing, scratch| -> ProjectSummary {
-            serde_json::from_value(json!({
-                "id": ProjectId::new(),
-                "name": if scratch { "" } else { "banda" },
-                "folder": "/home/r/code/banda",
-                "pinned": false,
-                "archived": archived,
-                "sees_others": false,
-                "scratch": scratch,
-                "missing": missing,
-                "sign": { "kind": "letters", "text": "B", "picked": false },
-                "trusted": true,
-            }))
-            .unwrap()
-        };
         assert!(counts_its_threads(&listed(false, false, false)));
         assert!(
             counts_its_threads(&listed(false, false, true)),
