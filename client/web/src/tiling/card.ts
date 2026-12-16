@@ -331,9 +331,8 @@ export function tabMoved(
   const column = beside && columnOf(beside.id)
   if (!column) return undefined
   const index =
-    column.entries
-      .filter((one) => one.id !== entry)
-      .findIndex((one) => one === beside) + (before ? 1 : 0)
+    column.entries.filter((one) => one.id !== entry).indexOf(beside) +
+    (before ? 1 : 0)
   return to({ to: "stack", column: column.id, index })
 }
 
