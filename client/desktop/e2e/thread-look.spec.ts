@@ -167,9 +167,10 @@ test("in the new window, a block kept from Quick Look, by its button or ↵, is 
   // The Agent stays at the left: its reply and its composer.
   await expect(looks.nth(1)).toBeVisible()
 
-  // Stepped to in Quick Look, the next one joins the same Task.
-  await looks.nth(0).focus()
-  await page.keyboard.press("Space")
+  // Stepped to in Quick Look, the next one joins the same Task. By the
+  // mouse: the focus come to the Agent's tile by a key is its composer's.
+  await looks.nth(0).click()
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
   await peek.getByRole("button", { name: "Open as Pane" }).click()
@@ -179,8 +180,8 @@ test("in the new window, a block kept from Quick Look, by its button or ↵, is 
   await page.screenshot({ path: "test-results/thread-look-kept-next.png" })
 
   // Kept already, it comes to the front and is no second tab.
-  await looks.nth(0).focus()
-  await page.keyboard.press("Space")
+  await looks.nth(0).click()
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await page.keyboard.press("Enter")
   await expect(tab("Table")).toHaveAttribute("aria-selected", "true")
   await expect(tab("Table")).toHaveCount(1)
