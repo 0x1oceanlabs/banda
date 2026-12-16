@@ -89,17 +89,31 @@ function GitRows({
       </DetailsSection>
     )
   const changed = status.files.length > 0
-  const counts = <DiffCounts added={status.added} removed={status.removed} />
+  const files = filesOf(status.files.length)
+  const branch = status.branch ?? "Detached HEAD"
+  // None for a new picture or a rename, which change no line.
+  const counts = (status.added > 0 || status.removed > 0) && (
+    <DiffCounts added={status.added} removed={status.removed} />
+  )
   return (
     <DetailsSection
       name="Changes"
       asked={asked}
       sum={
         <Sum project={project} open={open}>
-          {changed
-            ? counts
-            : // Open, its first row names the branch.
-              `${open ? "" : `${status.branch ?? "Detached HEAD"} · `}no changes`}
+          {changed ? (
+            counts || files
+          ) : (
+            <>
+              {/* Open, its first row names the branch. */}
+              {!open && (
+                <span className="truncate" title={branch}>
+                  {branch}
+                </span>
+              )}
+              <span className="shrink-0">{!open && " · "}no changes</span>
+            </>
+          )}
         </Sum>
       }
     >
@@ -127,13 +141,13 @@ function GitRows({
           onClick={() => openPane(diffOn({ kind: "uncommitted" }, copy))}
         >
           {fold ? (
-            filesOf(status.files.length)
+            files
           ) : (
             <>
               Changes
               <span className="text-muted-foreground">
                 {" · "}
-                {filesOf(status.files.length)}
+                {files}
               </span>
             </>
           )}
@@ -169,11 +183,17 @@ function Sum({
     return (
       <>
         <Spinner className="size-3" />
-        <span className="truncate">{now.label}</span>
+        <span className="truncate" title={now.label}>
+          {now.label}
+        </span>
       </>
     )
   if (!open && now.is === "failed")
-    return <span className="truncate text-destructive">{now.message}</span>
+    return (
+      <span className="truncate text-destructive" title={now.message}>
+        {now.message}
+      </span>
+    )
   return children
 }
 

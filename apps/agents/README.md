@@ -471,8 +471,8 @@ PR.
   when, and how many characters of each set of words (`SessionTold`,
   in `agents.task` and the fact `thread.told`), and the whole text, with
   Banda's facts first (`agents.told`), in `agents_told`, apart from the
-  Thread's busy row. The Task's details show them as "Read as it
-  started".
+  Thread's busy row. The old window's Task details show them as "Read
+  as it started"; the new window's do not (#3822).
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one

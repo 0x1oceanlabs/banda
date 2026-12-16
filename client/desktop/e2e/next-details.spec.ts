@@ -5,7 +5,7 @@
  * `next-details-*.png`, in the dark and the light.
  */
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
@@ -85,6 +85,20 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   await changes.click()
   await expect(changes).toHaveText("Changesmain · no changes")
   await expect(branch).toHaveCount(0)
+  // A long branch is cut short, and "no changes" stays in the head.
+  git(folder, "switch", "-qc", `banda/${"a-long-name-".repeat(6)}end`)
+  await expect(changes).toContainText("end · no changes")
+  const none = changes.getByText("no changes")
+  expect((await none.boundingBox())!.height).toBeLessThan(28)
+  const head = (await changes.boundingBox())!
+  const said = (await none.boundingBox())!
+  expect(said.x + said.width).toBeLessThanOrEqual(head.x + head.width)
+  // A new file with no lines in it is a change still.
+  writeFileSync(join(folder, "empty"), "")
+  await expect(changes).toHaveText("Changes1 file")
+  rmSync(join(folder, "empty"))
+  git(folder, "switch", "-q", "main")
+  await expect(changes).toHaveText("Changesmain · no changes")
   await changes.click()
 
   // What the session read is not in it, and with no Plan no section is.

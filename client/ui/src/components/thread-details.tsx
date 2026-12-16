@@ -87,7 +87,7 @@ export function DetailsSection({
   const open = fold.open || asked
   const head = (
     <>
-      <span>{name}</span>
+      <span className="shrink-0">{name}</span>
       <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
         {sum}
       </span>
