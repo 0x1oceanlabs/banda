@@ -147,7 +147,8 @@ export type Block =
   /** A Project that waits for the Person, first in Your turn (decision
    * 16). */
   | ({ kind: "project"; key: string } & ProjectCall)
-  /** Cards of one place, in their order. */
+  /** Cards of one place, in their order; Pinned's, a block a card, have
+   * one key, as they are one part. */
   | { kind: "rows"; key: string; stand: Stand; rows: Entry[] }
   /** What a cut list leaves out: the shelf's "+ N more", the Archive's
    * "Show older"; under the Archive's section, "All in the archive", with
@@ -391,10 +392,10 @@ export function inboxOf(
     if (view.sections) {
       const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
       const pinned = rows.filter((row) => !inFolder(row) && isPinned(row))
-      const calls = pinned.filter((row) => row.stand === "turn").length
       const rest = (held: readonly Entry[]) =>
         held.filter(({ row }) => !isPinned(row))
       const [turns, opens, busy] = [turn, open, working].map(rest)
+      const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
         ...folderOf(rows.filter(inFolder), folded, arcs),
@@ -529,16 +530,12 @@ const isPinned = ({ listed, stand }: Row): boolean =>
 
 /** Pinned's cards, the first pinned first, each with the look of the
  * place its Task stands in: one part, so the gaps between them are a
- * part's. What waits on a fact has Working's, as on its shelf. */
+ * part's. */
 function pinnedOf(pinned: readonly Entry[]): Block[] {
   const since = ({ row }: Entry) => row.listed.pinned ?? 0
-  return [...pinned]
-    .sort((a, b) => since(a) - since(b))
-    .map((entry) => {
-      const { stand } = entry.row
-      const place = stand === "waits_on" ? "working" : stand
-      return cards("pinned", place, [entry])
-    })
+  return pinned
+    .toSorted((a, b) => since(a) - since(b))
+    .map((entry) => cards("pinned", entry.row.stand, [entry]))
 }
 
 /** Inbox zero's words: how many work, the first wake by its time, and,

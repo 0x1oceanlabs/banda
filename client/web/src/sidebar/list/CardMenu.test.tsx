@@ -114,7 +114,7 @@ test("Pin, or Unpin on one pinned, on its own after its acts, where the list has
 })
 
 test("another machine's card: what its host does, and nothing of this machine's folders nor the title's field (#3773)", () => {
-  const far = { moves: false, pins: true, far: true }
+  const far = { moves: true, scratch: true, pins: true, far: true }
   expect(entriesOf("open", { mark: "done", seen: true }, far)).toEqual([
     ["open", "beside"],
     ["archive", "later", "unread"],
