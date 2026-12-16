@@ -112,16 +112,27 @@ export function useOrdered(
   // the pointer is elsewhere.
   const [under, setUnder] = useState<readonly Item[]>()
   // Another view, by the Person's hand, draws its order straight away;
-  // so does a Project's trust they put off, which only their hand does.
-  const [scene, setScene] = useState({ tab, more, folded, settings, putOff })
+  // so does a Project's trust they put off, which only their hand does,
+  // and, in sections, the Task they open, whose Panes are one block with
+  // it.
+  const task = view.sections ? opened?.task : undefined
+  const [scene, setScene] = useState({
+    tab,
+    more,
+    folded,
+    settings,
+    putOff,
+    task,
+  })
   if (
     scene.tab !== tab ||
     scene.more !== more ||
     scene.folded !== folded ||
     scene.settings !== settings ||
-    scene.putOff !== putOff
+    scene.putOff !== putOff ||
+    scene.task !== task
   ) {
-    setScene({ tab, more, folded, settings, putOff })
+    setScene({ tab, more, folded, settings, putOff, task })
     if (under) setUnder(fresh.items)
   }
   // The window blurred or hidden lets go, so the order never sticks; the

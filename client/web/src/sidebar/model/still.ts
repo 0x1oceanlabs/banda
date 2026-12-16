@@ -62,6 +62,7 @@ export function stillOf(
           stand: item.stand,
           entry: latest.entry,
           ...(panes ? { panes } : {}),
+          ...(latest.open ? { open: latest.open } : {}),
         },
       ]
     }
