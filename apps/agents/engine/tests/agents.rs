@@ -10924,12 +10924,13 @@ async fn a_removed_project_stops_its_turns_before_its_data_goes() {
         params,
     );
     removed.await.unwrap();
-    // A turn that kept running would hold the data until it ended.
+    // A turn that kept running would hold the data for ever, so the limit
+    // is only for a machine that stands still, as `until`'s (#3543).
     let projects = root.path().join(".data/projects");
     let since = std::time::Instant::now();
     while projects.read_dir().unwrap().next().is_some() {
         assert!(
-            since.elapsed() < Duration::from_secs(5),
+            since.elapsed() < Duration::from_secs(60),
             "the turn never stopped"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
