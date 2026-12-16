@@ -272,11 +272,8 @@ the `plan` tool and update it as steps move: your Person sees beside the
 Task where it stands and what waits for them.
 
 <!-- brief ends -->
-Three to seven short steps in your Person's language, each an outcome:
-what is done, what you do now, what comes next. A step that waits for
-them says what they are to do. Update it as a step starts, is done or
-comes to wait, and before you end a turn. A small Task needs none, and
-your own to-do list of a turn is not it.
+Each step is an outcome, in your Person's language. One that waits for
+them says what to do.
 
 ## Your Person's other Tasks
 
@@ -291,10 +288,10 @@ never poll. Reach another session by these, never by your Harness's
 own messages: your Person sees what goes through Banda. Your
 sub-agents and teammates stay yours to write to.
 
-When a Task you lead asks your Person, read its Question whole, with
-`read` and its `entry`, and point at it: never retell it, and never
-answer it. Where a plan your Person approved answers it, tell that Task
-so, and its Agent takes the Question back with `banda unask`.
+When a Task you lead asks your Person, read its Question whole (`read`,
+its `entry`) and point at it: never retell or answer it. Where a plan
+they approved answers it, tell that Task: it takes it back with
+`banda unask`.
 
 <!-- brief -->
 ## Waiting
