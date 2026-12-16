@@ -131,7 +131,7 @@ test("a command that broke off goes again with the same command ID", async () =>
   engine.close()
 })
 
-test("a command gives up after three tries, and says the engine is away", async () => {
+test("a command gives up after three tries, and says the engine is away and that it may have run, unless it never went", async () => {
   const engine = new Engine(address)
   const answer = engine.command("agents.send", { text: "hi" }, "project")
   answer.catch(() => {})
@@ -142,8 +142,16 @@ test("a command gives up after three tries, and says the engine is away", async 
     await flush()
     socket.close()
   }
-  await expect(answer).rejects.toBeInstanceOf(Lost)
+  await expect(answer).rejects.toMatchObject({
+    name: "Lost",
+    may_have_run: true,
+  })
   engine.close()
+  const unsent = engine.command("agents.send", { text: "ho" }, "project")
+  await expect(unsent).rejects.toMatchObject({
+    name: "Lost",
+    may_have_run: false,
+  })
 })
 
 test("a command sent once fails as the connection breaks and is not sent again, while a plain one is", async () => {
