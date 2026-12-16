@@ -28,7 +28,11 @@
 import { type ReactNode, type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
 import { useHere } from "@banda/core/react"
-import type { SessionTold, TaskStep } from "@banda/contract/agents"
+import {
+  AGENTS_FILE,
+  type SessionTold,
+  type TaskStep,
+} from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   type AsidePlace,
@@ -50,12 +54,16 @@ import {
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
+import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
 import { DetailsSections } from "./sections"
 import { TaskPlan } from "./TaskPlan"
 import { Told } from "./Told"
 import { progress } from "./plan"
+
+/** The Plan's section, by its id. */
+const PLAN = "agents.plan"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
@@ -170,6 +178,7 @@ export function ThreadDetails({
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
   const next = useHere((here) => here.next === true)
+  const layout = useFile(AGENTS_FILE).details
   if (!drawn) return null
   const far = progress(plan)
 
@@ -186,7 +195,7 @@ export function ThreadDetails({
   const card = next ? (
     <DetailsSections
       sections={[
-        { id: "agents.plan", label: "Plan", holds: steps },
+        { id: PLAN, label: "Plan", holds: steps },
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({ id, holds: <Fill {...props} /> })),
       ]}
@@ -195,7 +204,7 @@ export function ThreadDetails({
     />
   ) : (
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
-      {steps && section("agents.plan", "Plan", steps)}
+      {steps && section(PLAN, "Plan", steps)}
       {details.map(({ id, Fill }) => section(id, id, <Fill {...props} />))}
       {told &&
         props.thread &&
@@ -212,8 +221,9 @@ export function ThreadDetails({
         )}
     </div>
   )
-  // The count, where the card does not show to say it.
-  const count = far && !(where !== "popover" && shown) ? far : null
+  // The count, where the card does not show to say it, or not the Plan.
+  const planOff = next && layout?.hidden.includes(PLAN) === true
+  const count = far && (planOff || where === "popover" || !shown) ? far : null
   const button = (
     <Button
       variant="ghost"

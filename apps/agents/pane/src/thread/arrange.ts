@@ -4,6 +4,7 @@
  * and an Agent all run it.
  */
 import { tomlOf } from "@banda/contract/settings"
+import { toast } from "@banda/ui/components/sonner"
 import { type Action, takes } from "@banda/ui/module"
 
 export const ARRANGE = "agents.details.arrange"
@@ -34,7 +35,9 @@ export const arrangeDetails: Action = {
         `details.${key}`,
         tomlOf(idsOf(said))
       )
-      if (wrong.length > 0) console.warn(...wrong)
+      if (wrong.length === 0) continue
+      toast("The details stay as they were", { description: wrong.join(" ") })
+      return
     }
   },
 }
