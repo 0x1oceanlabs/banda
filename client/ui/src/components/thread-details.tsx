@@ -144,8 +144,8 @@ export function DetailsRow({
   icon?: ReactNode
   /** After the words, at the row's end. */
   end?: ReactNode
-  /** What it leads to, in a word, said under the pointer or the focus:
-   * "Diff", "Open". */
+  /** What it leads to, in a word, shown under the pointer or the focus:
+   * "Diff", "Open". Its `title` says it to a screen reader. */
   leads?: string
   /** Its words go on to a second line rather than be cut short. */
   wrap?: boolean
@@ -166,7 +166,10 @@ export function DetailsRow({
         {children}
       </span>
       {leads && (
-        <span className="shrink-0 text-meta text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none">
+        <span
+          aria-hidden
+          className="shrink-0 text-meta text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none"
+        >
           {leads}
         </span>
       )}
