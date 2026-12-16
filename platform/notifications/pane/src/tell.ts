@@ -28,6 +28,18 @@ export function eachOf(calling: readonly Call[]): Call[] {
   )
 }
 
+/** What a newer notice of `call` takes the place of, by key: its thing's
+ * older ones, but for a Question `calling` still. */
+export function overWith(
+  call: Call,
+  calling: readonly Call[]
+): (key: string) => boolean {
+  const thing = thingOf(call)
+  const waits = new Set(calling.map(({ key }) => key))
+  return (key) =>
+    (key === thing || key.startsWith(`${thing}:`)) && !waits.has(key)
+}
+
 /**
  * The calls that are news in `now`, after `before`: a thing that starts
  * calling, or calls another way; and the things that stopped calling.
