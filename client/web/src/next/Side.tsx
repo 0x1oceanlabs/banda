@@ -32,6 +32,7 @@ import {
   useOpen,
 } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
+import { FLOATING } from "../window/Peek"
 import type { Sides } from "./sides"
 import { pointerSlide } from "./slide"
 
@@ -112,7 +113,10 @@ function Slides(list: {
       {now !== "in" && (
         <div
           data-slid={now}
-          className="absolute top-0 bottom-2 left-2 z-sidebar flex rounded-card bg-popover/95 pt-1 text-popover-foreground shadow-lift ring-1 ring-foreground/10 backdrop-blur-xl backdrop-saturate-150 transition-transform duration-(--dur) ease-(--ease) in-data-still:transition-none data-[slid=going]:-translate-x-[calc(100%+--spacing(4))] motion-reduce:transition-none starting:-translate-x-[calc(100%+--spacing(4))]"
+          className={cn(
+            "absolute top-0 bottom-2 left-2 z-sidebar flex pt-1 transition-transform duration-(--dur) ease-(--ease) in-data-still:transition-none data-[slid=going]:-translate-x-[calc(100%+--spacing(4))] motion-reduce:transition-none starting:-translate-x-[calc(100%+--spacing(4))]",
+            FLOATING
+          )}
         >
           <List {...list} hiding={false} place="out" />
         </div>
