@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import type { Dialog } from "@banda/contract/browser"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
+import { toast } from "@banda/ui/components/sonner"
 import { DrawnIn } from "@banda/ui/components/top-layer"
 import { GlobeIcon } from "lucide-react"
 import { siteOf } from "./desktop"
@@ -44,18 +45,27 @@ export function PageDialogOver({
 }
 
 /** What a card over a page does as it answers: one answer at a time,
- * `onDone` once it went, and a refusal in its words. */
+ * `onDone` once it went, and a refusal in its words, in a toast where the
+ * card went meanwhile. */
 export function useAnswering(onDone: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => void (gone.current = true)
+  }, [])
   const run = async (answer: () => Promise<void>) => {
     if (busy) return
     setBusy(true)
+    setError("")
     try {
       await answer()
       onDone()
     } catch (error) {
-      setError(error instanceof Error ? error.message : String(error))
+      const words = error instanceof Error ? error.message : String(error)
+      if (gone.current) return void toast.warning(words)
+      setError(words)
       setBusy(false)
     }
   }

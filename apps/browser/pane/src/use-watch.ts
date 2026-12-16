@@ -66,9 +66,17 @@ export type Watch = {
    * heard. */
   answer: (answer: Input) => Promise<void>
   /** Gives files of the Person's device to the tab's pages (#3618):
-   * answers their jobs, by which a drop or a paste gives the page them. */
-  give: (files: readonly File[]) => Promise<string[]>
+   * answers their jobs, by which an input gives the page them. */
+  give: (files: readonly File[], signal?: AbortSignal) => Promise<string[]>
+  /** The device's file picker is open over the tab, or no more (#3678).
+   * A phone's covers the window, which then reads hidden: the watch goes
+   * on meanwhile, as the page's chooser is cancelled with its last one. */
+  picking: (picker: Picker) => void
 }
+
+/** The device's file picker: one `closed` counts until the tab shows
+ * again, and none does once the page's chooser is gone. */
+export type Picker = "open" | "closed" | null
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
  * while this is drawn and its Tile shows; none of it for no tab. */
@@ -96,6 +104,7 @@ export function useWatch(
   const page = useRef<Size | null>(null)
   const watching = useRef<Watching | null>(null)
   const acts = useRef<Acts | null>(null)
+  const picker = useRef<Picker>(null)
 
   const refit = useCallback(() => {
     const at = box.current
@@ -113,6 +122,8 @@ export function useWatch(
     const { state, scale } = tileOf(at).now()
     // Moving, it measures nothing (ADR 0088, decision 4).
     if (state === "moving") return
+    if (state === "hidden" && picker.current) return
+    if (picker.current === "closed") picker.current = null
     const width = Math.round(at.clientWidth)
     const height = Math.round(at.clientHeight)
     if (state === "hidden" || !width || !height)
@@ -219,12 +230,19 @@ export function useWatch(
       [engine, project, tab]
     ),
     give: useCallback(
-      async (files: readonly File[]) => {
+      async (files: readonly File[], signal?: AbortSignal) => {
         if (tab === undefined)
           throw new Error("This tab is not shown here any more.")
-        return give(engine, project, tab, files)
+        return give(engine, project, tab, files, signal)
       },
       [engine, project, tab]
+    ),
+    picking: useCallback(
+      (now: Picker) => {
+        picker.current = now
+        look()
+      },
+      [look]
     ),
     did: useCallback((...inputs: Input[]) => {
       const phase = watching.current?.told.phase

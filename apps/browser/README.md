@@ -232,13 +232,15 @@ PR.
     closes a machine's tab for everyone. A file chooser a page opens
     there waits in the driver, as its dialog does, and a watch's
     `state` says it (`chooser`): the Pane asks over the picture for
-    rows of Files of the tab's Project on its machine, and
-    `Input::Files` gives the page those, read as Files reads them for
-    the Person, or none, which cancels it (#3559). Rows of those
+    rows of Files of the tab's Project on its machine, or files of the
+    Person's own device, dropped or from its picker (#3678; a phone has
+    the picker alone), and `Input::Files` gives the page those, the rows
+    read as Files reads them for the Person, or none, which cancels it
+    (#3559). Rows of those
     Files dropped on the picture are `Input::Drop`, read the same way:
     the driver drops them on the page at that place, by CDP's
     `Input.dispatchDragEvent`, as a drag from its own system (#3610).
-    A file of the Person's own device, dropped there or pasted, is
+    A file of the Person's own device, chosen, dropped or pasted, is
     given the tab first (#3618): the window reads it a piece at a time
     into `browser.put_file`, a command of the Person's alone, and the
     engine keeps it in a folder of the tab's own, out of every Project,
@@ -249,7 +251,7 @@ PR.
     after a reload, and an input may give it (#3678). The
     engine makes its name safe on any system, holds 50 MB a file and
     200 MB a tab, and removes the folder as the tab goes, with its
-    driver, and at its own start. `Input::Drop` and `Input::Paste`
+    driver, and at its own start. `Input::Files`, `Drop` and `Paste`
     name the file by its job (`given`), of that tab alone. A paste
     goes where the page's focus is, as a page script's event no CDP
     call makes trusted; a page that neither reads it nor calls it off
