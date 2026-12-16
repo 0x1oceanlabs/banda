@@ -12,16 +12,18 @@
 //! it with `banda secret get <account>` ([`super::Accounts::secret`]).
 
 use banda_kernel::Refusal;
+use futures::FutureExt;
 use keyring_core::{CredentialStore, Entry, Error};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::{OwnedMutexGuard, oneshot};
 use ts_rs::TS;
 
-/// How long a reference's program may take to answer, a prompt to unlock
-/// it included.
+/// How long the keyring or a reference's program may take to answer, a
+/// prompt to unlock it included.
 const READING: Duration = Duration::from_secs(60);
 
 /// Where a secret went.
@@ -49,9 +51,17 @@ pub struct Secrets {
     /// Whether each account has a secret, as last kept, forgotten or read:
     /// a look at the account asks the keyring no more.
     known: Arc<Mutex<HashMap<String, bool>>>,
+    /// Whose turn it is at an account's secret. A call to a keyring that
+    /// waits for its prompt cannot be stopped, so an account's are made one
+    /// at a time, in the order they were asked: an old one that ends late
+    /// never goes over a newer one. Another account's need not wait, but on
+    /// Linux, whose library makes one call at a time.
+    turns: Arc<Mutex<HashMap<String, Arc<Turn>>>>,
     /// Where a host with no keyring keeps them, a file each.
     folder: PathBuf,
 }
+
+type Turn = tokio::sync::Mutex<()>;
 
 impl Secrets {
     /// The secrets of the Banda whose items `service` names, in this
@@ -80,38 +90,37 @@ impl Secrets {
             keyring: Arc::new(Mutex::new(keyring)),
             looks,
             known: Arc::default(),
+            turns: Arc::default(),
             folder,
         }
     }
 
     /// Keeps `value` as `account`'s secret: in the keyring, else, where it
-    /// has none or refuses, in its file.
+    /// has none or refuses, in its file. One refused as the keyring did
+    /// not answer is kept once it does, unless another one is after it.
     pub async fn put(&self, account: &str, value: &str) -> Result<Kept, Refusal> {
-        let value = value.trim().to_owned();
-        if value.is_empty() {
-            return Err(Refusal::invalid("The key is empty."));
-        }
-        let kept = self
-            .blocking(account, move |this, account| {
-                if let Some(entry) = this.entry(account) {
-                    match entry.set_password(&value) {
-                        Ok(()) => {
-                            // An older copy in a file would outlive this one.
-                            let _ = std::fs::remove_file(this.file(account));
-                            return Ok(Kept::Keyring);
-                        }
-                        Err(error) => {
-                            tracing::warn!(%error, "the keyring keeps no secret: a file does")
-                        }
-                    }
+        let value = typed(value)?.to_owned();
+        let kept = self.queued(account, move |this, account| {
+            let kept = match this.entry(account).map(|entry| entry.set_password(&value)) {
+                Some(Ok(())) => {
+                    // An older copy in a file would outlive this one.
+                    let _ = std::fs::remove_file(this.file(account));
+                    Kept::Keyring
                 }
-                write_private(&this.folder, &this.file(account), &value)
-                    .map_err(|e| Refusal::conflict(format!("The key could not be kept: {e}.")))?;
-                Ok(Kept::File)
-            })
-            .await?;
-        self.knows(account, true);
-        Ok(kept)
+                refused => {
+                    if let Some(Err(error)) = refused {
+                        tracing::warn!(%error, "the keyring keeps no secret: a file does");
+                    }
+                    write_private(&this.folder, &this.file(account), &value).map_err(|e| {
+                        Refusal::conflict(format!("The key could not be kept: {e}."))
+                    })?;
+                    Kept::File
+                }
+            };
+            this.knows(account, true);
+            Ok(kept)
+        });
+        answered(kept).await
     }
 
     /// Whether `account` has a secret kept.
@@ -135,71 +144,115 @@ impl Secrets {
         }
     }
 
-    /// Forgets `account`'s secret, wherever it is.
-    pub async fn forget(&self, account: &str) -> Result<(), Refusal> {
-        self.blocking(account, |this, account| {
-            if let Some(entry) = this.entry(account) {
-                match entry.delete_credential() {
-                    Ok(()) | Err(Error::NoEntry) => {}
-                    Err(error) => {
-                        return Err(Refusal::conflict(format!(
-                            "The keyring kept the key: {error}."
-                        )));
-                    }
-                }
-            }
-            match std::fs::remove_file(this.file(account)) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(
-                    Refusal::conflict(format!("The key's file could not go: {error}.")),
-                ),
-                _ => Ok(()),
-            }
-        })
-        .await?;
-        self.knows(account, false);
-        Ok(())
+    /// Forgets `account`'s secret, wherever it is, after all that was asked
+    /// of it before, however long that takes. It is not waited for: the log
+    /// says where it fails.
+    pub fn forget(&self, account: &str) {
+        drop(self.queued(account, Secrets::forgotten));
+    }
+
+    fn forgotten(&self, account: &str) {
+        let file = match std::fs::remove_file(self.file(account)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+            _ => Ok(()),
+        };
+        let keyring = match self.entry(account).map(|entry| entry.delete_credential()) {
+            None | Some(Ok(()) | Err(Error::NoEntry)) => Ok(()),
+            Some(Err(error)) => Err(error.to_string()),
+        };
+        match file.and(keyring) {
+            Ok(()) => self.knows(account, false),
+            Err(error) => tracing::warn!(%error, account, "an Account's key is not forgotten"),
+        }
     }
 
     /// What is kept for `account`, as it was typed: from the keyring,
     /// else from its file.
     async fn kept(&self, account: &str) -> Result<Option<String>, Refusal> {
-        let kept = self
-            .blocking(account, |this, account| {
-                if let Some(entry) = this.entry(account) {
-                    match entry.get_password() {
-                        Ok(value) => return Ok(Some(value)),
-                        Err(Error::NoEntry) => {}
-                        Err(error) => tracing::warn!(%error, "the keyring could not be read"),
+        let read = |this: &Secrets, account: &str| {
+            let kept = match this.entry(account).map(|entry| entry.get_password()) {
+                Some(Ok(value)) => Some(value),
+                missed => {
+                    if let Some(Err(error)) = missed
+                        && !matches!(error, Error::NoEntry)
+                    {
+                        tracing::warn!(%error, "the keyring could not be read");
+                    }
+                    match std::fs::read_to_string(this.file(account)) {
+                        Ok(value) => Some(value.trim().to_owned()),
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                        Err(error) => {
+                            return Err(Refusal::conflict(format!(
+                                "The key's file could not be read: {error}."
+                            )));
+                        }
                     }
                 }
-                match std::fs::read_to_string(this.file(account)) {
-                    Ok(value) => Ok(Some(value.trim().to_owned())),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                    Err(error) => Err(Refusal::conflict(format!(
-                        "The key's file could not be read: {error}."
-                    ))),
-                }
-            })
-            .await?;
-        self.knows(account, kept.is_some());
-        Ok(kept)
+            };
+            this.knows(account, kept.is_some());
+            Ok(kept)
+        };
+        let (tell, told) = oneshot::channel();
+        // One whose turn does not come in time is not read: it may prompt
+        // once more.
+        answered(async {
+            self.run(self.turn(account).await, account, tell, read);
+            told.await
+        })
+        .await
     }
 
     fn knows(&self, account: &str, has: bool) {
         self.known.lock().unwrap().insert(account.to_owned(), has);
     }
 
-    /// Runs `work` for `account` on a thread that may block, as the
-    /// keyring does.
-    async fn blocking<T: Send + 'static>(
+    /// Does `work` for `account` after all that was asked of it before this
+    /// call, also where no one waits for what it answers any more.
+    fn queued<T: Send + 'static>(
         &self,
         account: &str,
-        work: impl FnOnce(&Secrets, &str) -> Result<T, Refusal> + Send + 'static,
-    ) -> Result<T, Refusal> {
+        work: impl FnOnce(&Secrets, &str) -> T + Send + 'static,
+    ) -> oneshot::Receiver<T> {
+        let (tell, told) = oneshot::channel();
         let (this, account) = (self.clone(), account.to_owned());
-        tokio::task::spawn_blocking(move || work(&this, &account))
-            .await
-            .map_err(|e| Refusal::conflict(format!("The secrets could not be reached: {e}.")))?
+        let mut turn = Box::pin(tokio::task::unconstrained(this.turn(&account)));
+        // Looked at once here, it stands in line from this call on: a task
+        // whose budget is spent would be answered before it stood there.
+        let first = turn.as_mut().now_or_never();
+        tokio::spawn(async move {
+            let turn = match first {
+                Some(turn) => turn,
+                None => turn.await,
+            };
+            this.run(turn, &account, tell, work);
+        });
+        told
+    }
+
+    /// The turn at `account`'s secret, after those who asked before.
+    fn turn(&self, account: &str) -> impl Future<Output = OwnedMutexGuard<()>> + use<> {
+        let mut turns = self.turns.lock().unwrap();
+        turns
+            .entry(account.to_owned())
+            .or_default()
+            .clone()
+            .lock_owned()
+    }
+
+    /// Does `work` in its `turn` on a thread of its own, as the keyring may
+    /// hold it for long: the runtime, as it ends, does not wait for it.
+    fn run<T: Send + 'static>(
+        &self,
+        turn: OwnedMutexGuard<()>,
+        account: &str,
+        tell: oneshot::Sender<T>,
+        work: impl FnOnce(&Secrets, &str) -> T + Send + 'static,
+    ) {
+        let (this, account) = (self.clone(), account.to_owned());
+        std::thread::spawn(move || {
+            let _turn = turn;
+            let _ = tell.send(work(&this, &account));
+        });
     }
 
     fn entry(&self, account: &str) -> Option<Entry> {
@@ -218,6 +271,25 @@ impl Secrets {
 
     fn file(&self, account: &str) -> PathBuf {
         self.folder.join(account)
+    }
+}
+
+/// What `told` says of a secret, waited for [`READING`].
+async fn answered<T>(
+    told: impl Future<Output = Result<Result<T, Refusal>, oneshot::error::RecvError>>,
+) -> Result<T, Refusal> {
+    let silent = "The system's keyring did not answer in a minute. Unlock it, then try again.";
+    tokio::time::timeout(READING, told)
+        .await
+        .map_err(|_| Refusal::conflict(silent))?
+        .map_err(|_| Refusal::conflict("The secrets could not be reached."))?
+}
+
+/// The key as it is kept, of what the Person typed.
+pub fn typed(key: &str) -> Result<&str, Refusal> {
+    match key.trim() {
+        "" => Err(Refusal::invalid("The key is empty.")),
+        key => Ok(key),
     }
 }
 
@@ -312,8 +384,57 @@ fn write_private(folder: &Path, file: &Path, value: &str) -> std::io::Result<()>
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use keyring_core::api::CredentialStoreApi;
+    use keyring_core::mock;
+
+    /// A keyring that prompts, as a locked one does.
+    pub struct Prompts {
+        store: Arc<mock::Store>,
+        locked: Mutex<HashMap<String, oneshot::Receiver<()>>>,
+    }
+
+    impl Prompts {
+        pub fn new() -> Arc<Prompts> {
+            Arc::new(Prompts {
+                store: mock::Store::new().unwrap(),
+                locked: Mutex::default(),
+            })
+        }
+
+        /// The next call for `account` waits until this is dropped.
+        pub fn lock(&self, account: &str) -> oneshot::Sender<()> {
+            let (unlock, locked) = oneshot::channel();
+            (self.locked.lock().unwrap()).insert(account.to_owned(), locked);
+            unlock
+        }
+    }
+
+    impl CredentialStoreApi for Prompts {
+        fn vendor(&self) -> String {
+            self.store.vendor()
+        }
+
+        fn id(&self) -> String {
+            self.store.id()
+        }
+
+        fn build(
+            &self,
+            service: &str,
+            account: &str,
+            modifiers: Option<&HashMap<&str, &str>>,
+        ) -> keyring_core::Result<Entry> {
+            let locked = self.locked.lock().unwrap().remove(account);
+            locked.map(oneshot::Receiver::blocking_recv);
+            self.store.build(service, account, modifiers)
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
 
     fn secrets(root: &Path, keyring: bool) -> Secrets {
         let keyring = keyring.then(|| keyring_core::mock::Store::new().unwrap() as Arc<_>);
@@ -331,9 +452,9 @@ mod tests {
         );
         assert_eq!(secrets.get("gw").await.unwrap(), "sk-or-1");
         assert!(!root.path().join("secrets/gw").exists());
-        secrets.forget("gw").await.unwrap();
-        assert!(!secrets.has("gw").await);
+        secrets.forget("gw");
         assert!(secrets.get("gw").await.is_err());
+        assert!(!secrets.has("gw").await);
     }
 
     #[tokio::test]
@@ -349,9 +470,48 @@ mod tests {
             assert_eq!(mode(&root.path().join("secrets")), 0o700);
             assert_eq!(mode(&root.path().join("secrets/gw")), 0o600);
         }
-        secrets.forget("gw").await.unwrap();
+        secrets.forget("gw");
+        assert!(secrets.get("gw").await.is_err());
         assert!(!root.path().join("secrets/gw").exists());
         assert!(secrets.put("gw", "  ").await.is_err(), "an empty key");
+    }
+
+    /// A locked keyring whose prompt no one answers refuses each ask after
+    /// a minute, and what it does once unlocked undoes nothing newer (#3789).
+    #[tokio::test]
+    async fn a_keyring_that_does_not_answer_is_waited_for_a_minute() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = Prompts::new();
+        let folder = root.path().join("secrets");
+        let secrets = Secrets::with_keyring("banda-test", folder, Some(keyring.clone()));
+        // A paused clock goes on by itself where all wait.
+        async fn refused<T>(asked: impl Future<Output = Result<T, Refusal>>) {
+            tokio::time::pause();
+            let message = asked.await.err().unwrap().message;
+            tokio::time::resume();
+            assert!(message.contains("did not answer"), "{message}");
+        }
+        let unlock = keyring.lock("gw");
+        refused(secrets.put("gw", "mistyped")).await;
+        refused(secrets.put("gw", "typed again")).await;
+        refused(secrets.get("gw")).await;
+        // Another account's is not held by it.
+        secrets.put("other", "kept").await.unwrap();
+        assert_eq!(secrets.get("other").await.unwrap(), "kept");
+        drop(unlock);
+        assert_eq!(secrets.get("gw").await.unwrap(), "typed again");
+
+        // A removal takes out the key that was at the prompt, and none
+        // kept after it.
+        let unlock = keyring.lock("gw");
+        refused(secrets.put("gw", "late")).await;
+        secrets.forget("gw");
+        drop(unlock);
+        assert!(secrets.get("gw").await.is_err());
+        assert!(!secrets.has("gw").await);
+        secrets.forget("gw");
+        secrets.put("gw", "newer").await.unwrap();
+        assert_eq!(secrets.get("gw").await.unwrap(), "newer");
     }
 
     #[test]

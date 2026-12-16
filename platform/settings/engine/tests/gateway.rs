@@ -197,7 +197,7 @@ async fn a_gateway_s_key_is_in_the_keyring_and_only_its_own_harness_reads_it() {
         .await
         .unwrap();
     assert!(world.list.views().iter().all(|h| h.id != "or"));
-    assert!(!world.secrets.has("or").await);
+    assert!(world.secrets.get("or").await.is_err());
 }
 
 #[tokio::test]

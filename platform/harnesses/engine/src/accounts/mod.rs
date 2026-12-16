@@ -161,7 +161,8 @@ impl Accounts {
         // no keyring, and a taken one's key would be written over.
         profiles::check_id(&id)?;
         self.harnesses.check_free(owned, &id)?;
-        let kept = self.secrets()?.put(&id, &args.key).await?;
+        secrets::typed(&args.key)?;
+        let secrets = self.secrets()?;
         let account = ConnectAccount {
             harness: args.harness,
             id: id.clone(),
@@ -172,10 +173,11 @@ impl Accounts {
             folder: None,
             login: None,
         };
-        if let Err(refused) = profiles.enter(account, Some(url)) {
-            let _ = self.secrets()?.forget(&id).await;
-            return Err(refused);
-        }
+        // A keyring that did not answer keeps the key once it does: this then
+        // takes it out, as it does where the entry is refused.
+        let kept = (secrets.put(&id, &args.key).await)
+            .and_then(|kept| profiles.enter(account, Some(url)).map(|_| kept))
+            .inspect_err(|_| secrets.forget(&id))?;
         // From here its key stays, though it may not be read back.
         let account = profiles.saved(&id)?;
         Ok(GatewayAdded { account, kept })
@@ -490,10 +492,7 @@ impl Accounts {
                 "Only Codex takes an API key here: Claude Code signs in to Anthropic Console itself.",
             ));
         }
-        let key = args.key.trim();
-        if key.is_empty() {
-            return Err(Refusal::invalid("The key is empty."));
-        }
+        let key = secrets::typed(&args.key)?;
         let environment = call.project().environment();
         let (harness, cli) = crate::cli::find(&*environment, &harness).await?;
         let cli = cli.ok_or_else(|| Refusal::conflict("This Account names no Codex CLI."))?;
@@ -577,11 +576,8 @@ impl Accounts {
             .remove(&args.harness, args.to.as_deref(), call.participant())?;
         self.hosts.let_go(call.project().id(), Some(&args.harness));
         // A removed gateway's key does not outlive it in the keyring.
-        if gateway
-            && let Some(secrets) = &self.secrets
-            && let Err(refused) = secrets.forget(&args.harness).await
-        {
-            tracing::warn!(error = %refused.message, "a removed gateway's key stays");
+        if gateway && let Some(secrets) = &self.secrets {
+            secrets.forget(&args.harness);
         }
         let author = call.participant();
         let to = call
@@ -1260,6 +1256,7 @@ impl Host for Asker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use keyring_core::CredentialStore;
 
     #[test]
     fn an_api_key_account_signs_in_to_console_or_with_its_key_alone() {
@@ -1380,7 +1377,29 @@ mod tests {
         let refused = accounts.add_gateway(gateway(Some("or"), "sk-test")).await;
         assert!(refused.is_err());
         assert!(!owned.join("or").exists(), "no folder is left behind");
-        assert!(!secrets.has("or").await, "no key is left behind");
+        assert!(secrets.get("or").await.is_err(), "no key is left behind");
+    }
+
+    /// One refused as the keyring does not answer leaves no key either,
+    /// once it does (#3789).
+    #[tokio::test]
+    async fn a_gateway_whose_keyring_does_not_answer_leaves_no_key() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = secrets::tests::Prompts::new();
+        let (accounts, secrets) = saving_in(root.path(), Some(keyring.clone()));
+        let unlock = keyring.lock("or");
+        // A paused clock goes on by itself where all wait.
+        tokio::time::pause();
+        let refused = accounts.add_gateway(gateway(Some("or"), "sk-test")).await;
+        tokio::time::resume();
+        assert!(refused.err().unwrap().message.contains("did not answer"));
+        drop(unlock);
+        assert!(secrets.get("or").await.is_err(), "no key is left behind");
+        accounts
+            .add_gateway(gateway(Some("or"), "sk-new"))
+            .await
+            .unwrap();
+        assert_eq!(secrets.get("or").await.unwrap(), "sk-new");
     }
 
     /// A gateway to add, named `Z.ai`.
@@ -1398,7 +1417,12 @@ mod tests {
 
     /// Accounts kept in `root`, and their keys, in files there.
     fn saving(root: &Path) -> (Accounts, Secrets) {
-        let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
+        saving_in(root, None)
+    }
+
+    /// As [`saving`], the keys in `keyring` where there is one.
+    fn saving_in(root: &Path, keyring: Option<Arc<CredentialStore>>) -> (Accounts, Secrets) {
+        let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), keyring);
         let list = Harnesses::load(&root.join("harnesses.toml")).unwrap();
         let store = Arc::new(profiles::tests::Store(root.into()));
         let accounts =
