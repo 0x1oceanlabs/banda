@@ -11,9 +11,9 @@
 //! a reader that pays for every character.
 
 use crate::model::{
-    Body, Crew, CrewId, CrewState, FromTask, IssueState, Item, ItemId, PlanStep, QuestionState,
-    SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary, ToolContent, ToolKind,
-    ToolStatus, TurnId, TurnState, TurnView,
+    Body, Crew, CrewId, CrewState, FromTask, Input, IssueState, Item, ItemId, PlanStep,
+    QuestionState, SentBody, Subagent, SubagentId, SubagentState, ThreadId, ThreadSummary,
+    ToolContent, ToolKind, ToolStatus, TurnId, TurnState, TurnView,
 };
 use crate::own_asks;
 use crate::rules::title::one_line;
@@ -543,7 +543,18 @@ fn shorten(body: &mut Body) {
             }
         }
         Body::Plan { steps } => steps.iter_mut().for_each(|step| cut(&mut step.text)),
-        Body::Question { plan, .. } => plan.iter_mut().for_each(cut),
+        Body::Question {
+            plan, about, form, ..
+        } => {
+            plan.iter_mut().for_each(&mut cut);
+            about.iter_mut().for_each(&mut cut);
+            for field in form.iter_mut().flatten() {
+                if let Input::Choice { choices, .. } = &mut field.input {
+                    let looks = choices.iter_mut().filter_map(|row| row.preview.as_mut());
+                    looks.for_each(&mut cut);
+                }
+            }
+        }
         Body::Issue { body, .. } => cut(body),
         Body::Messaged { text, .. } => text.iter_mut().for_each(cut),
         Body::Sent { sent } => cut(&mut sent.text),

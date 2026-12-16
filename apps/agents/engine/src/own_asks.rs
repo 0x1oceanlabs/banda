@@ -57,7 +57,8 @@ const WORDS: u32 = 4_000;
 /// What the Agent is told as it asked.
 pub const ASKED: &str = "Your Person sees the Question in your Task, wherever they look. \
      End your turn now: it stays open past it, and their answer comes to you as a message \
-     that starts your next turn. Say nothing of it again in your reply.";
+     that starts your next turn. Say nothing of it again in your reply. If it needs no answer \
+     any more, take it back with `banda unask`.";
 
 /// A decision an Agent asks its Person for.
 #[derive(Deserialize, TS, JsonSchema)]
@@ -231,7 +232,11 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
     let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
     let mut open = Vec::new();
     for (asking, _) in store::asking_rows(tx.sql(), thread)? {
-        if is_own(tx.sql(), asking.item)? {
+        // One a Person asked for the Task is theirs.
+        if matches!(
+            asked_by(tx.sql(), asking.item)?,
+            Some(Participant::Agent(_))
+        ) {
             open.push(asking);
         }
     }
@@ -263,10 +268,12 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
     ))
 }
 
-/// Whether the entry `item` is a Question an Agent asked with `ask`.
-fn is_own(sql: &rusqlite::Connection, item: ItemId) -> Result<bool, Error> {
-    let body = store::item(sql, item)?.map(|(_, item)| item.body);
-    Ok(matches!(body, Some(Body::Question { app: Some(app), .. }) if app == APP))
+/// Who asked the Question `item` with `ask`; none for any other entry.
+fn asked_by(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Participant>, Error> {
+    Ok(store::item(sql, item)?.and_then(|(_, item)| {
+        let ours = matches!(&item.body, Body::Question { app: Some(app), .. } if app == APP);
+        ours.then_some(item.author)
+    }))
 }
 
 /// Whether `thread`'s Agent asks its Person other than with `ask`: a
@@ -278,7 +285,7 @@ pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bo
         if asking.held.is_some() {
             continue;
         }
-        if !is_own(sql, asking.item)? {
+        if asked_by(sql, asking.item)?.is_none() {
             return Ok(true);
         }
     }
@@ -349,7 +356,8 @@ pub(crate) fn chosen<'a>(
 pub(crate) fn said(form: &[Field], answer: &str, values: Option<&Values>) -> String {
     match chosen(form, answer, values) {
         (Some(chosen), Some(own)) => format!("{chosen}. They added: {own}"),
-        (Some(one), None) | (None, Some(one)) => one.to_owned(),
+        (Some(chosen), None) => chosen.to_owned(),
+        (None, Some(own)) => format!("in their own words: {own}"),
         (None, None) => "skipped".to_owned(),
     }
 }
