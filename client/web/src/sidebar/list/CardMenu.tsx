@@ -119,8 +119,10 @@ export type Entry =
  * fork, which its host refuses then; it moves, once its turn ends (ADR
  * 0125). Move to Project only where `moves`, another Project to go to,
  * on this machine or another (ADR 0116, decision 1); one in No Project (`scratch`)
- * has Make a Project from it… (ADR 0046), whatever it does. Pure, so
- * plain tests cover it.
+ * has Make a Project from it… (ADR 0046), whatever it does. One on
+ * another machine (`far`) has what its host does, and nothing of this
+ * machine's folders nor the title's field, which its card has not. Pure,
+ * so plain tests cover it.
  */
 export function entriesOf(
   stand: Stand,
@@ -129,7 +131,8 @@ export function entriesOf(
     moves,
     scratch,
     pins,
-  }: { moves: boolean; scratch?: boolean; pins?: boolean }
+    far,
+  }: { moves: boolean; scratch?: boolean; pins?: boolean; far?: boolean }
 ): Entry[][] {
   const unread: Entry[] =
     listed.mark === "asking" || listed.seen === undefined
@@ -146,7 +149,7 @@ export function entriesOf(
           ? ["later", "done", ...waits, "stop"]
           : ["archive", "later", ...waits, ...unread]
   const naming: Entry[] = [
-    "rename",
+    ...(far ? [] : ["rename" as const]),
     ...(mayArchive(listed) ? ["fork" as const] : []),
     ...(moves ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
@@ -158,9 +161,10 @@ export function entriesOf(
       ? [[listed.pinned === undefined ? ("pin" as const) : ("unpin" as const)]]
       : []),
     naming,
-    ["copy", "folder"],
+    ["copy", ...(far ? [] : ["folder" as const])],
+    ...(stand === "archived" ? [["delete" as const]] : []),
   ]
-  return stand === "archived" ? [...groups, ["delete"]] : groups
+  return groups.filter((group) => group.length > 0)
 }
 
 /** Each row's words, icon and the sidebar's key that does it on the pick,
@@ -269,6 +273,7 @@ function Entries({
   const there = machinesTo(useMachines())
   const { listed } = row
   const project = row.project.id
+  const far = row.host !== undefined
   // As the Person's last input in the list was: a right click, or a key.
   const on = () => ({ card: card.current ?? document.documentElement })
   // What each row does: a Pane opens, the card goes where the Person put
@@ -302,8 +307,9 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const groups = entriesOf(row.stand, listed, {
-    moves: projects.length > 0 || there.length > 0,
-    scratch: row.project.scratch,
+    moves: !far && (projects.length > 0 || there.length > 0),
+    scratch: !far && row.project.scratch,
+    far,
     // Pinned is a section of the list in sections alone.
     pins: sections,
   })
@@ -381,8 +387,8 @@ function Entries({
  * Opens the menu of `card`, as Shift+F10 and the Menu key do on the card
  * picked: at the card, under its first line's start, as a right click
  * there would, so a menu opened from the keys stands by the card it is
- * of. A card with no menu, another machine's or one being named, opens
- * none.
+ * of. A card with no menu, one being named or, in the list of tabs,
+ * another machine's, opens none.
  */
 export function openCardMenu(card: Element): void {
   const box = card.getBoundingClientRect()

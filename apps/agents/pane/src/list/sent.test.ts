@@ -173,6 +173,17 @@ test("an archive shows from when the Thread last changed, and moves nothing", ()
   expect(shownOf(engine, list(1, held)).archived).toBeUndefined()
 })
 
+test("a pin on its way is later than any the host said, and keeps the host's own once it is there", () => {
+  const { engine } = engineIn()
+  void mark(engine, PROJECT, "t1", { pinned: true })
+  expect(shownOf(engine, list(1, thread())).pinned).toBeGreaterThan(Date.now())
+  expect(shownOf(engine, list(1, thread({ pinned: 7 }))).pinned).toBe(7)
+  void mark(engine, PROJECT, "t1", { pinned: false })
+  expect(shownOf(engine, list(1, thread({ pinned: 7 })))).not.toHaveProperty(
+    "pinned"
+  )
+})
+
 test("where nothing is on its way, the list is the host's, the same one", () => {
   const { engine } = engineIn()
   const threads = [thread()]

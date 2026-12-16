@@ -56,12 +56,15 @@ as data. The new window's folder only places it.
 
 What the Person pinned stands in Pinned, above Your turn and under the
 Arcs' folder (#3773): drawn while something is pinned, the first pinned
-first, with no number at its head. A pinned Task is drawn there alone,
+first, with no number at its head but, folded, how many in it call. A
+pinned Task is drawn there alone,
 even while it calls, with the look of the place it stands in, and the
 other sections hold and count the rest. A pin moves a card and changes
 nothing it says: the tabs' and the bar's counts, inbox zero and Alt+U
 are as with no pin. The host keeps it (`Listed.pinned`) until the Task
-is archived; Pin and Unpin are in a card's menu in this list alone.
+is archived, and Undo pins it again; Pin and Unpin are in a card's menu
+in this list alone. There another machine's card has the menu too, with
+what its host does.
 
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main

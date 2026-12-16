@@ -362,19 +362,20 @@ export function inboxOf(
     return root
   }
   // A section of the list with every place in it: none when it holds
-  // nothing; else its head, and, unless it is folded, what it holds.
+  // nothing; else its head with the number it says, if one, and, unless
+  // it is folded, what it holds.
   const section = (
     name: Section,
     label: string,
     count: number,
     held: () => Block[],
-    counted = true
+    said: number | null = count
   ): Block[] => {
     if (count === 0) return []
     const shut = sectionFolded(name, folded)
     const head = { kind: "section" as const, key: sectionKey(name), label }
     return [
-      { ...head, ...(counted ? { count } : {}), folded: shut },
+      { ...head, ...(said === null ? {} : { count: said }), folded: shut },
       ...(shut ? [] : held()),
     ]
   }
@@ -385,10 +386,12 @@ export function inboxOf(
     // shows as many as its tab does. The Archive's head says no number:
     // it has no bound.
     // What the Person pinned is drawn in Pinned alone, so each section
-    // holds, and its head counts, the rest. Pinned's says no number.
+    // holds, and its head counts, the rest. Pinned's says no number but
+    // folded, how many in it call: they show nowhere else.
     if (view.sections) {
       const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
       const pinned = rows.filter((row) => !inFolder(row) && isPinned(row))
+      const calls = pinned.filter((row) => row.stand === "turn").length
       const rest = (held: readonly Entry[]) =>
         held.filter(({ row }) => !isPinned(row))
       const [turns, opens, busy] = [turn, open, working].map(rest)
@@ -401,7 +404,7 @@ export function inboxOf(
           PINNED,
           pinned.length,
           () => pinnedOf(pinned.map(entryOf)),
-          false
+          (sectionFolded("pinned", folded) && calls) || null
         ),
         ...section("turn", STAND_WORDS.turn, turns.length + asks.length, () =>
           partsOf({ turn: turns }, "", folded, asks)
@@ -432,7 +435,7 @@ export function inboxOf(
               view.more || archived.length <= some ? 0 : archived.length
             ),
           ],
-          false
+          null
         ),
       ]
     }

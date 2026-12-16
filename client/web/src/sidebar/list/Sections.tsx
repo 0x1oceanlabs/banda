@@ -16,8 +16,8 @@ const NONE: ReadonlySet<string> = new Set()
 
 /**
  * The list in sections, the new window's (ADR 0188; #2742, row 2): every
- * place under one another, Your turn, Open, Working, the open Panes, then
- * Later and the Archive, each under a head that folds it, and none drawn
+ * place under one another, Pinned, Your turn, Open, Working, the open
+ * Panes, then Later and the Archive, each under a head that folds it, and none drawn
  * with nothing in it. It is the sidebar's list as its tabs show it, the
  * same cards, pick, keys and acts, from the one answer (`sidebarOf`), with
  * no tabs, no groups and no other machine's part: each card ends with its

@@ -75,7 +75,7 @@ export type SidebarInput = {
      * unfolded past three. */
     folded?: ReadonlySet<string>
     /** Every place in one list, each a section under a head that folds
-     * (ADR 0188): Your turn, Open, Working, the open Panes, then Later
+     * (ADR 0188): Pinned, Your turn, Open, Working, the open Panes, then Later
      * and the Archive, folded as they first show. `tab` is the Inbox. */
     sections?: boolean
     /** When inbox zero last told how many sleep until Someday, as this
@@ -93,7 +93,8 @@ export type Drawn = {
   /** Each tab's count, and whether it is the Person's turn there. */
   tabs: Record<Tab, TabCount>
   /** How many call the Person: the Threads and the Projects of Your
-   * turn, the number its head says, whatever tab is in view. */
+   * turn, whatever tab is in view. Its head says it, but in sections,
+   * where it counts those not in Pinned (`model/inbox.ts`). */
   yours: number
   /** The tab in view as the list draws it, top down: inbox zero or a
    * tab's empty words, the parts' heads, the groups' headers, the cards,
