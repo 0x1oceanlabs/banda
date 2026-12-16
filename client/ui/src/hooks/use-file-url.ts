@@ -25,6 +25,8 @@ export type Route = BytesUse
 
 /** How long after one URL the next is asked for: within its hour. */
 const RENEW = 50 * 60 * 1000
+/** How often the clock is looked at for that. */
+const LOOK = 30 * 1000
 
 /** The sessions whose tokens this device reads, each with its machine's
  * name, or null for this machine (`relayBytesFrom`). */
@@ -151,6 +153,23 @@ export function useFileMint(
 }
 
 /**
+ * Runs `ask` now, and again each time `RENEW` has gone by the clock: a
+ * timer stands still while the computer sleeps, and a token's hour does
+ * not (#3856). Returns how to stop.
+ */
+export function renewing(ask: () => void): () => void {
+  let asked = 0
+  const look = () => {
+    if (Date.now() - asked < RENEW) return
+    asked = Date.now()
+    ask()
+  }
+  look()
+  const timer = setInterval(look, LOOK)
+  return () => clearInterval(timer)
+}
+
+/**
  * The URL `mint` gives `path`, asked for again before it expires, so a
  * Pane that stays open never holds a dead one, and as `version` changes,
  * as when the file changed on disk: the URL it had stays till then.
@@ -170,16 +189,15 @@ export function useMinted<T = string>(
   useEffect(() => {
     if (!mint || path === null) return
     let current = true
-    const ask = () =>
-      mint(path).then(
+    const stop = renewing(() => {
+      void mint(path).then(
         (url) => current && setGiven({ mint, path, url }),
         () => current && setGiven({ mint, path, url: null })
       )
-    void ask()
-    const timer = setInterval(ask, RENEW)
+    })
     return () => {
       current = false
-      clearInterval(timer)
+      stop()
     }
   }, [mint, path, version])
   if (!mint || path === null) return null

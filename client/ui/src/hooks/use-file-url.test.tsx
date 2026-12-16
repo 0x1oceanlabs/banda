@@ -1,13 +1,16 @@
 import type { Engine, Status } from "@banda/contract"
 import { renderToStaticMarkup } from "react-dom/server"
-import { expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import {
   bytesBy,
   fileMint,
   onRestart,
   relayBytesFrom,
+  renewing,
   useFileUrl,
 } from "./use-file-url"
+
+afterEach(() => void vi.useRealTimers())
 
 // This device names a URL as the desktop does, on its own hosts.
 bytesBy(
@@ -121,4 +124,24 @@ test("a restart of the engine is heard once its boot changes, not as it first op
   stop()
   said(open("three"))
   expect(heard).toHaveBeenCalledTimes(1)
+})
+
+test("an address is asked for again before its hour ends, and soon after a sleep that outlived it, in which no timer ran (#3856)", () => {
+  const MINUTE = 60_000
+  vi.useFakeTimers()
+  const ask = vi.fn()
+  const stop = renewing(ask)
+  expect(ask).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(49 * MINUTE)
+  expect(ask).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(MINUTE)
+  expect(ask).toHaveBeenCalledTimes(2)
+  // Asleep for the night: the clock goes on, the timers do not.
+  vi.setSystemTime(Date.now() + 8 * 60 * MINUTE)
+  expect(ask).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(MINUTE / 2)
+  expect(ask).toHaveBeenCalledTimes(3)
+  stop()
+  vi.advanceTimersByTime(120 * MINUTE)
+  expect(ask).toHaveBeenCalledTimes(3)
 })
