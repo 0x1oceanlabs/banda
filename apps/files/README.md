@@ -28,7 +28,7 @@ the same PR.
 - **A file from another machine comes in pieces** (ADR 0120, decision
   4). No engine talks to another, so the Person's window carries it:
   `files.take_piece` keeps each piece, 512 KiB at most, in the Project's
-  data (`copies/<job>/`), the next one only, and a first piece begins
+  data (`copies/<job>/`), the next one, or one kept already, and a first piece begins
   the copy anew. `files.place` puts the file in its folder once all its
   bytes came: a stream as `files.copy` is, with its rule for a name
   taken, its progress, its stop and a copy's undo. One that did not
