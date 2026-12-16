@@ -1151,7 +1151,9 @@ mod tests {
         // One named, from the folder.
         let named = index_lock(&inner, Some(Path::new("next.index")));
         assert_eq!(named, Some(inner.join("next.index.lock")));
-        assert_eq!(index_lock(folder.path(), None), None, "in no repository");
+        // Not in the temp folder: another program may have left a `.git` there.
+        let none = index_lock(Path::new("/banda-none/deep"), None);
+        assert_eq!(none, None, "in no repository");
     }
 
     #[test]

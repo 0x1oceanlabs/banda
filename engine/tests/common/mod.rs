@@ -6,6 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
+/// Makes `root` its repository's top, so whether a Project in it looks
+/// foreign never depends on what is in the shared temp folder (#3699).
+pub fn own_top(root: &Path) {
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+}
+
 /// Runs `banda` on `config` alone: no Omarchy, no system fonts, no
 /// Hyprland, so a test never reads the Person's own settings.
 pub fn banda(config: &Path, args: &[&str]) -> Output {

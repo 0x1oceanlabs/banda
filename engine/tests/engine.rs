@@ -30,6 +30,7 @@ struct Places {
 impl Places {
     fn new() -> Places {
         let dir = tempfile::tempdir().unwrap();
+        common::own_top(dir.path());
         let (root, state, config) = (
             dir.path().join("root"),
             dir.path().join("state"),

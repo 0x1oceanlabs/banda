@@ -527,7 +527,14 @@ impl Module for Hears {
     }
 }
 
+/// Makes `root` its repository's top, so whether a Project in it looks
+/// foreign never depends on what is in the shared temp folder (#3699).
+fn own_top(root: &Path) {
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+}
+
 async fn open(root: &Path, owner: PersonId, notes: &Notes) -> Arc<Kernel> {
+    own_top(root);
     Kernel::builder(root, root.join(".data"), owner)
         .module(notes.clone())
         .sealer(Phrased(host_of(root)))
@@ -4488,6 +4495,7 @@ async fn a_module_asks_the_window_and_only_the_owners_window_answers() {
 #[tokio::test]
 async fn a_module_of_the_machine_names_no_project_and_keeps_its_own_log() {
     let dir = tempfile::tempdir().unwrap();
+    own_top(dir.path());
     let owner = PersonId::new();
     let person = Participant::Person(owner);
     let open = || {
@@ -4891,6 +4899,7 @@ async fn a_project_is_renamed_pinned_and_archived_and_added_back() {
 async fn a_project_is_trusted_unless_its_folder_looks_foreign_and_only_the_person_changes_it() {
     let root = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
+    own_top(elsewhere.path());
     let (owner, notes) = (PersonId::new(), Notes::default());
     let kernel = open(root.path(), owner, &notes).await;
     let folder = |name: &str, holds: &[&str]| {
@@ -6971,6 +6980,7 @@ async fn listed_at(kernel: &Kernel, owner: PersonId) -> i64 {
 #[tokio::test]
 async fn each_change_of_a_project_is_said_once_in_the_machines_log() {
     let root = tempfile::tempdir().unwrap();
+    own_top(root.path());
     let owner = PersonId::new();
     let person = Participant::Person(owner);
     let data = root.path().join(".data");
@@ -7423,6 +7433,7 @@ async fn a_record_says_where_it_came_from() {
 #[tokio::test]
 async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_as_a_member() {
     let root = tempfile::tempdir().unwrap();
+    own_top(root.path());
     let owner = PersonId::new();
     let person = Participant::Person(owner);
     let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
