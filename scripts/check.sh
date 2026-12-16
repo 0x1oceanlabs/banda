@@ -269,11 +269,15 @@ window() {
   local flaky
   flaky=$(quarantined window)
   if [[ -n ${BANDA_E2E_SHARD:-} ]]; then
-    mapfile -t specs < <(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${WINDOW[@]}" "${specs[@]}")
-    if ((!${#specs[@]})); then
-      echo "No window test falls to shard $BANDA_E2E_SHARD."
-      return 0
+    # Read whole first: a list that did not load fails here, and is no
+    # shard with nothing to do (#3855).
+    local mine
+    mine=$(shard_by_time "$BANDA_E2E_SHARD" "$flaky" "${WINDOW[@]}" "${specs[@]}")
+    if [[ -z $mine ]]; then
+      echo "check.sh: no window test falls to shard $BANDA_E2E_SHARD" >&2
+      return 1
     fi
+    mapfile -t specs <<<"$mine"
   fi
   window_tests ${flaky:+--grep-invert="$flaky"} "${WINDOW[@]}" "${specs[@]}"
 }
