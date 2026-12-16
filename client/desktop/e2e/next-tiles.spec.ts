@@ -54,8 +54,13 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   const names = (row: Locator) => row.locator("[data-carries]").allInnerTexts()
   const plus = card.getByRole("button", { name: "Open beside the Agent" })
   const opens = async (button: Locator, name: string) => {
-    await button.click()
-    await page.getByRole("menuitem", { name, exact: true }).click()
+    const item = page.getByRole("menuitem", { name, exact: true })
+    // A terminal just opened takes the focus as it starts, which shuts a
+    // menu opened before: then it is opened again.
+    await expect(async () => {
+      if (!(await item.isVisible())) await button.click({ timeout: 2000 })
+      await item.click({ timeout: 2000 })
+    }).toPass()
   }
   await opens(plus, "Files")
   await expect.poll(() => names(upper)).toEqual(["Work"])
