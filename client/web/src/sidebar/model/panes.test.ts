@@ -276,7 +276,9 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
     lines(drawn("p:t2"))
   )
   // So it is as its Task goes to another section, and its card waits.
-  const ended = drawn("p:t1").map((item) => ({ ...item, region: "elsewhere" }))
+  const ended = drawn("p:t1").map((item) =>
+    inBlock(item) ? { ...item, region: "elsewhere" } : item
+  )
   const waits = stillOf(drawn("p:t1"), ended)
   expect(lines(waits)).toEqual(lines(drawn("p:t1")))
   expect(new Set(waits.filter(inBlock).map((item) => item.region)).size).toBe(1)
