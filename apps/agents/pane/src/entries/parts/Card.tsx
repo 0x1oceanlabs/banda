@@ -66,6 +66,7 @@ export function CardBody({ className, ...props }: React.ComponentProps<"div">) {
 /**
  * What docks on the composer, the same shape as it (ADR 0058, decisions 6
  * and 8): a Question that waits for the Person, a plan ready to carry out.
+ * In the new window's dock its corner is the Task's card's (#2742, row 54).
  */
 export function Docked({
   label,
@@ -76,7 +77,10 @@ export function Docked({
     <div
       role="group"
       aria-label={label}
-      className={cn("rounded-card border bg-block text-ui", className)}
+      className={cn(
+        "rounded-card border bg-block text-ui in-data-[dock=tile]:rounded-tile",
+        className
+      )}
       {...props}
     />
   )

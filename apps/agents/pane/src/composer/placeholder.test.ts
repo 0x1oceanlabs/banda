@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { placeholder } from "./placeholder"
+import { placeholder, whileWaiting } from "./placeholder"
 
 test("while a turn runs the composer steers the Thread", () => {
   expect(placeholder("Claude Code", true, true)).toBe("Steer this thread…")
@@ -15,6 +15,34 @@ test("else it says whom it writes to, and $ only once there are skills", () => {
   )
   expect(placeholder("Fake AI", false, false)).toBe(
     "Write to Fake AI. @ files, / commands"
+  )
+})
+
+test("where Enter queues, the new window does not call it steering", () => {
+  expect(placeholder("Fake AI", true, true, undefined, true)).toBe(
+    "Write what comes next…"
+  )
+})
+
+test("what waits says its own: the machine in the new window, a Question, a plan", () => {
+  const waits = { planned: false, next: true }
+  expect(whileWaiting("Fake AI", waits)).toBeUndefined()
+  expect(
+    whileWaiting("Fake AI", { ...waits, away: "devbox is away", asking: "own" })
+  ).toBe("devbox is away. Yours goes when it is back.")
+  expect(whileWaiting("Fake AI", { ...waits, asking: "own" })).toBe(
+    "Answer above, or write to say no"
+  )
+  expect(whileWaiting("Fake AI", { ...waits, asking: "other" })).toBe(
+    "Answer above, or write to Fake AI"
+  )
+  expect(whileWaiting("Fake AI", { ...waits, planned: true })).toBe(
+    "Write to refine the plan, or implement it"
+  )
+  const old = { planned: false, next: false, away: "devbox is away" }
+  expect(whileWaiting("Fake AI", old)).toBeUndefined()
+  expect(whileWaiting("Fake AI", { ...old, asking: "own" })).toBe(
+    "Answer above, or write to say no and tell Fake AI what to do instead"
   )
 })
 

@@ -1610,3 +1610,26 @@ export async function toSection(settings: Locator, name: string) {
   if (UNDER[name])
     await settings.getByRole("tab", { name, exact: true }).click()
 }
+
+/** Pictures of the window, `test-results/<name>-<width>-<mode>.png`, wide
+ * and narrow, in the light and the dark, on glass and with no motion. */
+export async function pictures({ page, dir }: Window, name: string) {
+  wallpaper(dir)
+  for (const width of [1440, 728]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const mode of ["light", "dark"] as const) {
+      writeFileSync(
+        join(dir, "config/look.toml"),
+        `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
+      )
+      const html = expect(page.locator("html"))
+      await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
+      // The desk's picture paints a frame after the look comes.
+      await page.waitForTimeout(250)
+      await page.screenshot({
+        path: `test-results/${name}-${width}-${mode}.png`,
+      })
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+}

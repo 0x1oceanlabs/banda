@@ -15,6 +15,7 @@ import {
   PromptEditor,
   type PromptEditorHandle,
 } from "@banda/ui/components/prompt-editor"
+import { useHere } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
@@ -220,8 +221,10 @@ export function Composer({
   const runs = working?.state === "running" && !asked ? working : undefined
   // The turn Esc stopped, so a held or second Esc asks no more.
   const stopped = useRef<string>(undefined)
-  // Esc's Stop, said while a message hides the button's.
-  const stopKey = runs && written ? keyFor("agents.composer.stop") : undefined
+  // The new window has one button and no sign beside it: the chat's last
+  // line says what Esc does (#2742, row 60).
+  const next = useHere((here) => here.next === true)
+  const stopKey = keyFor("agents.composer.stop")
   const send = async (steer: boolean) => {
     if (!ready) return
     // A message that is only `/plan` or `/default` switches plan mode.
@@ -334,7 +337,7 @@ export function Composer({
           inset. */}
       <div
         data-dropping={dropping || undefined}
-        className="flex flex-col rounded-card border bg-block transition-colors focus-within:border-foreground/15 data-dropping:border-primary data-dropping:bg-accent/45"
+        className="flex flex-col rounded-card border bg-block transition-colors focus-within:border-foreground/15 in-data-[dock=tile]:rounded-tile data-dropping:border-primary data-dropping:bg-accent/45"
       >
         {images.adding.length > 0 && (
           <div className="px-3.5 pt-3">
@@ -357,7 +360,13 @@ export function Composer({
                 value={text}
                 placeholder={
                   placeholder ??
-                  says(name, steering && !takesOver, skills.length > 0, machine)
+                  says(
+                    name,
+                    steering && !takesOver,
+                    skills.length > 0,
+                    machine,
+                    next && enter === "queue"
+                  )
                 }
                 known={known}
                 attributes={{
@@ -392,7 +401,7 @@ export function Composer({
         {/* One row: + on the left, what is on beside it; what the Thread
             runs with and the button on the right (ADR 0031), every one
             28px (ADR 0058, decision 8). */}
-        <div className="flex items-center gap-0.5 px-2 pt-1 pb-2">
+        <div className="flex items-center gap-0.5 px-2 pt-1 pb-2 in-data-[dock=tile]:px-1.5 in-data-[dock=tile]:pb-1.5">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -416,7 +425,7 @@ export function Composer({
             </Button>
           )}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-            {stopKey && (
+            {!next && runs && written && stopKey && (
               <span className="px-1.5 text-meta whitespace-nowrap text-muted-foreground">
                 {stopKey} stops
               </span>
@@ -436,7 +445,19 @@ export function Composer({
             held={held}
             whenBack={whenBack}
             onStop={onStop}
-            stopTitle={keyFor("agents.composer.stop", "Stop")}
+            stopTitle={
+              next && stopKey
+                ? `Stop · ${stopKey}`
+                : keyFor("agents.composer.stop", "Stop")
+            }
+            plain={
+              next
+                ? {
+                    send: keyFor("agents.composer.send"),
+                    other: keyFor("agents.composer.send-other"),
+                  }
+                : undefined
+            }
             onSend={(steer) => void send(steer)}
           />
         </div>

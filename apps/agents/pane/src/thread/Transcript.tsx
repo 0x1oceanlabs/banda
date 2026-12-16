@@ -86,6 +86,7 @@ export function Transcript({
   queue = NO_QUEUE,
   writers = NO_WRITERS,
   answering = false,
+  escStops = false,
   moves,
   whenBack,
   lane,
@@ -95,6 +96,8 @@ export function Transcript({
   writers?: Listing
   /** Whether a command is on its way; what acts waits for it. */
   answering?: boolean
+  /** The composer's Esc stops its turn, for the turn's line to say. */
+  escStops?: boolean
   /** The Thread waits for its Person: a Question, or a plan. */
   forYou?: boolean
   /** What the Person looks for in it, if anything. */
@@ -134,6 +137,7 @@ export function Transcript({
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
   const turn = working(state)
+  const overlay = useHere((here) => here.next === true)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
@@ -199,6 +203,8 @@ export function Transcript({
     name,
     harness: state.harness,
     answering,
+    // The old window's composer says it.
+    escStops: overlay && escStops && turn?.state === "running",
     later,
     moves,
     folder,
@@ -207,7 +213,6 @@ export function Transcript({
     () => state.forkedFrom && threadOf(writers, state.forkedFrom),
     [writers, state.forkedFrom]
   )
-  const overlay = useHere((here) => here.next === true)
   const viewport = useRef<HTMLDivElement>(null)
   const messages = lines.flatMap((line) =>
     line.kind === "item" &&
