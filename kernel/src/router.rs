@@ -680,6 +680,7 @@ impl Kernel {
             }
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
+            self.members.allows(&participant, right, trusted)?;
             let ask = Own {
                 participant,
                 method,
@@ -688,7 +689,6 @@ impl Kernel {
                 strict,
                 guest,
             };
-            self.own_allows(&ask, own, right, trusted)?;
             // Boxed: inline, the kernel's own methods grew every call's
             // future past the stack of Windows' threads (#3302).
             return Box::pin(self.own_call(ask, own, params)).await.map(plain);

@@ -323,6 +323,8 @@ pub struct Project {
     copies: crate::copies::Copies,
     /// Held while a Copy is made or removed: one at a time.
     copying: tokio::sync::Mutex<()>,
+    /// Held while it moves from here: its fence is that move's own.
+    pub(crate) handing: tokio::sync::Mutex<()>,
     /// How far each module's listener of this log has reacted, by its
     /// key: see [`ModuleProject::listen`].
     reactions: std::sync::Mutex<HashMap<String, Reaction>>,
@@ -456,6 +458,7 @@ impl Project {
             environment,
             copies,
             copying: tokio::sync::Mutex::new(()),
+            handing: Default::default(),
             reactions: Default::default(),
             machine,
             projects,

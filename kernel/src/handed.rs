@@ -8,7 +8,8 @@
 //! - `project.taken_back {epoch}`: the Project is here again at the next
 //!   epoch ([`back`]): its move did not happen, as the target itself
 //!   said, or the Person restored a backup of it made while it was fenced,
-//!   or keeps it here ([`Kernel::keep_here`]).
+//!   or keeps it here, as where the target never answers
+//!   ([`Kernel::keep_here`], #3578).
 //!   A copy of that move is the older wherever the two meet.
 //! - `project.arrived {epoch}`: written into the landed log before the
 //!   Project opens, on the target of a move's file or wherever a Person
@@ -17,10 +18,6 @@
 //!   `to` met the Project here, the two changed apart since a move
 //!   ([`meets`]): fenced here till the Person keeps this copy by
 //!   `projects.keep_here`, or removes it to keep the other.
-//!
-//! The Person lifts either fence themselves by `projects.keep_here`
-//! (#3578), as where the machine it went to never answers: the copy that
-//! may have arrived there goes on apart.
 //!
 //! The last of the four says whether the store is fenced, as it opens and
 //! as each is written; the epoch is the highest any of them says, one more
@@ -103,14 +100,7 @@ pub(crate) fn fenced(handed: &Handed) -> Refusal {
 /// Where the Project of `sql`'s log was handed, if the last of its handing
 /// events says it went; none where it is here.
 pub(crate) fn fence_of(sql: &Connection) -> Result<Option<Handed>, Error> {
-    match last(sql)? {
-        Some((_, kind, said)) if kind != TAKEN_BACK && kind != ARRIVED => {
-            let mut handed: Handed = serde_json::from_str(&said)?;
-            handed.doubled = kind == DOUBLED;
-            Ok(Some(handed))
-        }
-        _ => Ok(None),
-    }
+    Ok(last_fence(sql)?.and_then(|(handed, _, up)| up.then_some(handed)))
 }
 
 /// The fence put up last in `sql`'s log, when, and whether it is up still;
@@ -120,16 +110,10 @@ fn last_fence(sql: &Connection) -> Result<Option<(Handed, i64, bool)>, Error> {
         Some((_, kind, _)) if kind != ARRIVED => kind != TAKEN_BACK,
         _ => return Ok(None),
     };
-    let row = |row: &rusqlite::Row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get(2)?,
-        ))
-    };
-    let fence = "SELECT kind, payload, at FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3) ORDER BY seq DESC LIMIT 1";
-    let found = sql.query_row(fence, [KERNEL, HANDED_OFF, DOUBLED], row);
-    let Some((kind, said, at)) = found.optional()? else {
+    let put_up = "SELECT kind, payload, at FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3) ORDER BY seq DESC LIMIT 1";
+    let row = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    let fence = sql.query_row(put_up, [KERNEL, HANDED_OFF, DOUBLED], row);
+    let Some((kind, said, at)): Option<(String, String, i64)> = fence.optional()? else {
         return Ok(None);
     };
     let mut handed: Handed = serde_json::from_str(&said)?;
@@ -224,6 +208,10 @@ impl Kernel {
         keep: KeepHere,
     ) -> Result<KeptHere, Refusal> {
         crate::access::within(ask.only, Some(keep.project))?;
+        self.persons(
+            &ask,
+            "who is an admin of this machine keeps a Project here that moved",
+        )?;
         let project = self.project(keep.project).await?;
         let fence = project.store().read(last_fence).await?;
         let (handed, at, up) = fence
@@ -235,13 +223,13 @@ impl Kernel {
                     "Say the epoch of the move, as projects.keep_here's check answers it.",
                 )
             })?;
-            // Read after the fence, which the move it is of put up under it.
-            if *self.under_way.lock().unwrap() == Some(keep.project) {
+            // A move under way lifts its own fence, or leaves it up.
+            let Ok(_handing) = project.handing.try_lock() else {
                 return Err(Refusal::new(
                     crate::Code::Busy,
                     "This Project is moving from this machine now: ask again once that ended.",
                 ));
-            }
+            };
             self.take_back(keep.project, epoch, ask.participant).await?;
         }
         let there = there(&handed);
