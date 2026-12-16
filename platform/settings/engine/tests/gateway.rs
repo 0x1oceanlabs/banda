@@ -222,7 +222,7 @@ async fn a_codex_gateway_is_a_provider_of_its_own_and_an_address_is_checked() {
         "https://openrouter.ai/api/v1"
     );
     assert_eq!(config[format!("{provider}.wire_api")], "responses");
-    assert_eq!(config[format!("{provider}.auth.timeout_ms")], 60_000);
+    assert_eq!(config[format!("{provider}.auth.timeout_ms")], 125_000);
     assert_eq!(config[format!("{provider}.auth.command")], "banda");
     assert_eq!(
         config[format!("{provider}.auth.args")],
@@ -283,5 +283,5 @@ async fn a_gateway_with_no_id_takes_its_name_s_first_free_one() {
         .unwrap();
     let third = add().await.unwrap();
     assert_eq!(third["account"]["id"], "z-ai-3");
-    assert!(world.secrets.has("z-ai-3").await);
+    assert!(world.secrets.has("z-ai-3").await.unwrap());
 }

@@ -520,18 +520,19 @@ impl Accounts {
     }
 
     /// Who a gateway account is signed in as: its address, with its key
-    /// kept or not. No Harness is asked: Banda holds what it would say.
-    async fn gateway_signed_in(&self, harness: &Harness) -> SignedInAs {
+    /// kept or not, or why that is not known. No Harness is asked: Banda
+    /// holds what it would say.
+    async fn gateway_signed_in(&self, harness: &Harness) -> Result<SignedInAs, Refusal> {
         let url = harness.url.clone().unwrap_or_default();
         let host = reqwest::Url::parse(&url)
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_else(|| url.clone());
         let kept = match &self.secrets {
-            Some(secrets) => secrets.has(&harness.id).await,
+            Some(secrets) => secrets.has(&harness.id).await?,
             None => false,
         };
-        SignedInAs {
+        Ok(SignedInAs {
             signed_in: kept,
             label: if kept {
                 format!("Gateway · {host}")
@@ -541,7 +542,7 @@ impl Accounts {
             detail: Some(url),
             email: None,
             organization: None,
-        }
+        })
     }
 
     pub fn with_store(
@@ -638,7 +639,7 @@ impl Accounts {
                 ways: Vec::new(),
                 adapter: None,
                 cli: None,
-                signed_in_as: Some(self.gateway_signed_in(&gateway).await),
+                signed_in_as: Some(self.gateway_signed_in(&gateway).await?),
                 signs_out: false,
             };
             return Ok(Accounted { at, account });
@@ -1388,11 +1389,7 @@ mod tests {
         let keyring = secrets::tests::Prompts::new();
         let (accounts, secrets) = saving_in(root.path(), Some(keyring.clone()));
         let unlock = keyring.lock("or");
-        // A paused clock goes on by itself where all wait.
-        tokio::time::pause();
-        let refused = accounts.add_gateway(gateway(Some("or"), "sk-test")).await;
-        tokio::time::resume();
-        assert!(refused.err().unwrap().message.contains("did not answer"));
+        secrets::tests::refused(accounts.add_gateway(gateway(Some("or"), "sk-test"))).await;
         drop(unlock);
         assert!(secrets.get("or").await.is_err(), "no key is left behind");
         accounts
@@ -1400,6 +1397,22 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(secrets.get("or").await.unwrap(), "sk-new");
+    }
+
+    /// A gateway whose keyring is not read is not said to be signed out
+    /// (#3817).
+    #[tokio::test]
+    async fn a_gateway_whose_key_is_not_read_says_why() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = secrets::tests::Prompts::new();
+        let add = saving_in(root.path(), Some(keyring.clone())).0;
+        (add.add_gateway(gateway(Some("or"), "sk-test")).await).unwrap();
+        // As the engine starts again.
+        let accounts = saving_in(root.path(), Some(keyring.clone())).0;
+        let harness = accounts.gateway("or").unwrap();
+        keyring.dismiss("or");
+        let refused = accounts.gateway_signed_in(&harness).await.unwrap_err();
+        assert!(refused.message.contains("could not be read"));
     }
 
     /// A gateway to add, named `Z.ai`.
@@ -1465,7 +1478,7 @@ mod tests {
         let (accounts, secrets) = saving(root.path());
         let refused = accounts.add_gateway(gateway(Some("codex"), "key")).await;
         assert!(refused.err().unwrap().message.contains("a Harness's own"));
-        assert!(!secrets.has("codex").await);
+        assert!(!secrets.has("codex").await.unwrap());
         let mut named = gateway(None, "key");
         named.name = Some("Codex".into());
         let added = accounts.add_gateway(named).await.unwrap();
@@ -1487,7 +1500,7 @@ mod tests {
             let refused = refused.unwrap().message;
             assert!(refused.starts_with("Correct harnesses.toml"), "{refused}");
         }
-        assert!(!secrets.has("z-ai").await);
+        assert!(!secrets.has("z-ai").await.unwrap());
         assert!(!root.path().join("accounts").exists());
     }
 
