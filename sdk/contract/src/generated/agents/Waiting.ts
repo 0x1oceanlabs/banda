@@ -6,7 +6,7 @@ import type { OwnWait } from "./OwnWait";
  */
 export type Waiting = { 
 /**
- * A turn of that Task runs or is queued now.
+ * Asked of a `task`: a turn of it runs or is queued now.
  */
 goes_on: boolean, 
 /**
