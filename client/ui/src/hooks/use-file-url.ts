@@ -8,12 +8,13 @@
  * hour ends, and once its engine restarted.
  */
 import { useEffect, useMemo, useState } from "react"
-import type { Engine, Params, ProjectId } from "@banda/contract"
+import { type Engine, Lost, type Params, type ProjectId } from "@banda/contract"
 import type { BytesUse } from "@banda/core"
 
 /** How a URL is asked for: the engine gives a token for a path, or
- * refuses it. A Mint may answer more than a URL, as a Visual's says when
- * its engine is older than the dress. */
+ * refuses it, and it fails with `Lost` where no answer came. A Mint may
+ * answer more than a URL, as a Visual's says when its engine is older than
+ * the dress. */
 export type Mint<T = string> = (path: string) => Promise<T | null>
 
 /** What a token is for: any file's bytes, a picture's, a video's or a
@@ -109,7 +110,10 @@ export function fileMint(
   return (path) =>
     engine.call("bytes.issue", { path, use }, { project }).then(
       ({ token }) => bytesUrl(token, use, machine),
-      () => null
+      (error: unknown) => {
+        if (error instanceof Lost) throw error
+        return null
+      }
     )
 }
 
@@ -155,14 +159,16 @@ export function useFileMint(
 /**
  * Runs `ask` now, and again each time `RENEW` has gone by the clock: a
  * timer stands still while the computer sleeps, and a token's hour does
- * not (#3856). Returns how to stop.
+ * not (#3856). An `ask` that fails is run again at the next look, and so
+ * is any once the clock was set back. Returns how to stop.
  */
-export function renewing(ask: () => void): () => void {
-  let asked = 0
+export function renewing(ask: () => Promise<unknown>): () => void {
+  let asked: number | undefined
   const look = () => {
-    if (Date.now() - asked < RENEW) return
-    asked = Date.now()
-    ask()
+    const now = Date.now()
+    if (asked !== undefined && now >= asked && now - asked < RENEW) return
+    asked = now
+    ask().catch(() => (asked = undefined))
   }
   look()
   const timer = setInterval(look, LOOK)
@@ -189,12 +195,16 @@ export function useMinted<T = string>(
   useEffect(() => {
     if (!mint || path === null) return
     let current = true
-    const stop = renewing(() => {
-      void mint(path).then(
-        (url) => current && setGiven({ mint, path, url }),
-        () => current && setGiven({ mint, path, url: null })
-      )
-    })
+    const take = (url: T | null) => {
+      if (current) setGiven({ mint, path, url })
+    }
+    const stop = renewing(() =>
+      mint(path).then(take, (error: unknown) => {
+        // No answer, as just after a sleep: the URL it had stays.
+        if (error instanceof Lost) throw error
+        take(null)
+      })
+    )
     return () => {
       current = false
       stop()
