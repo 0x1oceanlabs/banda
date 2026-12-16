@@ -10,10 +10,12 @@ import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
 import { fakeGh } from "./gh"
 import {
+  call,
   firstThread,
   git,
   GLASS,
   startWindow,
+  tasksOf,
   wallpaper,
   type Window,
 } from "./window"
@@ -196,22 +198,12 @@ test("the pull requests a Task links are a section of its details, and a row ope
   ).toBeVisible()
   await expect(head).toHaveCount(0)
 
-  const project = JSON.parse(window.banda("project", "list")).ok[0].id
-  const [task] = JSON.parse(
-    window.banda("call", "agents.tasks", "--project", project)
-  ).ok.tasks
+  const thread = tasksOf(window)[0]!.id
   const link = (number: number) =>
-    window.banda(
-      "call",
-      "pulls.link",
-      "--project",
-      project,
-      "--params",
-      JSON.stringify({
-        pull: `https://github.com/o/r/pull/${number}`,
-        thread: task.id,
-      })
-    )
+    call(window, "pulls.link", {
+      pull: `https://github.com/o/r/pull/${number}`,
+      thread,
+    })
   link(41)
   await expect(head).toHaveText("Pull request#41 running")
   await shoot("pull")
