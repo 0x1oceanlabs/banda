@@ -96,6 +96,21 @@ pub struct AgentsSettings {
     pub co_author: Option<bool>,
     /// What Banda does for the Arcs on this machine (ADR 0185).
     pub arc: Option<ArcSettings>,
+    /// How the sections of a Task's details stand, the same for every
+    /// Task: their order, and which are hidden. Edit details sets it.
+    pub details: Option<DetailsLayout>,
+}
+
+/// `agents.toml`'s `[details]`: the sections of a Task's details by their
+/// ids, as `agents.plan`, `git.branch` or `pulls.linked`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+#[ts(export, export_to = "agents/")]
+pub struct DetailsLayout {
+    /// Their order, the first at the top. One it leaves out goes last.
+    pub order: Vec<String>,
+    /// The ones not shown.
+    pub hidden: Vec<String>,
 }
 
 /// `agents.toml`'s `[arc]`: how far Banda goes for an Arc of this machine.
@@ -164,6 +179,8 @@ pub struct Agents {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// How the sections of a Task's details stand.
+    pub details: DetailsLayout,
 }
 
 /// `agents.toml`'s `[start]`: the accounts a new Task starts on, and
@@ -201,6 +218,7 @@ impl OneFile for AgentsSettings {
             co_author: Some(CO_AUTHOR),
             // No bound.
             arc: None,
+            details: Some(DetailsLayout::default()),
         }
     }
 
@@ -216,6 +234,7 @@ impl OneFile for AgentsSettings {
             signature: self.signature.or(under.signature),
             co_author: self.co_author.or(under.co_author),
             arc: self.arc.or(under.arc),
+            details: self.details.or(under.details),
         }
     }
 
@@ -244,6 +263,7 @@ impl OneFile for AgentsSettings {
             waits_in_inbox: self.waits_in_inbox.unwrap_or(true),
             account: start.account,
             fallback: start.fallback,
+            details: self.details.unwrap_or_default(),
         }
     }
 }

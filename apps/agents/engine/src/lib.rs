@@ -179,6 +179,8 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             ("waits-in-inbox", banda_look::Class::Shared),
             // Whom a Task calls too, on every machine (#3425).
             ("rings", banda_look::Class::Shared),
+            // How the Person arranged a Task's details (#3835).
+            ("details", banda_look::Class::Shared),
         ],
     )
     .only_the_person(chosen_modes::only_the_person);
