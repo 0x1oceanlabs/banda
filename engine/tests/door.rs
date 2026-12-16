@@ -2235,6 +2235,67 @@ fn pushes_nowhere() -> Value {
     } })
 }
 
+/// A call in a Project made a moment ago is told at once, as in any other:
+/// the engine hears that the Project came, and reads them by no clock
+/// (#3733). By one of 2 s, five of them came 9 s late in all.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_in_a_project_made_just_now_is_told_at_once() {
+    let engine = start_with_an_agent();
+    let key = key();
+    let made = engine.banda(&["call", "network.invite", "--params", "{}"]);
+    let phone = invited_in(&engine, &secret_of(&engine, &made), &key, "The phone").await;
+    let (mut owner, _) = come_in_from(engine.door(), &phone, &key, Some(BROWSER)).await;
+    let said = commanded(&mut owner, "network.push_to", None, pushes_nowhere()).await;
+    assert!(said["error"].is_null(), "{said}");
+
+    let log = || std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log"));
+    let tried = || (log().unwrap_or_default().matches("a call was not pushed")).count();
+    let mut made_already = 0;
+    // Makes a Project, whose one Task is done: how long after that it is
+    // told of, if it is.
+    let mut told = async || {
+        let before = tried();
+        made_already += 1;
+        let name = json!({ "name": format!("New {made_already}") });
+        let made = commanded(&mut owner, "projects.create", None, name).await;
+        assert!(made["error"].is_null(), "{made}");
+        let project = made["ok"]["id"].as_str().unwrap().to_owned();
+        let hello = json!({ "harness": "fake", "text": "hello" });
+        let sent = commanded(&mut owner, "agents.send", Some(&project), hello).await;
+        assert!(sent["error"].is_null(), "{sent}");
+        let list = json!({
+            "type": "call", "id": 1, "method": "agents.tasks", "project": project, "params": {},
+        });
+        for _ in 0..1000 {
+            let listed = called(&mut owner, list.clone()).await;
+            if listed["ok"]["tasks"][0]["stands"]["calls"] == "done" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let done = std::time::Instant::now();
+        common::wait_for(Duration::from_secs(10), || (tried() > before).then_some(()))
+            .map(|()| done.elapsed())
+    };
+    // The Tasks are read once before one is news: on a slow machine the
+    // first Project may come before that.
+    let mut first = None;
+    for _ in 0..4 {
+        first = told().await;
+        if first.is_some() {
+            break;
+        }
+    }
+    first.unwrap_or_else(|| panic!("the phone was not pushed to: {:?}", log()));
+    let mut late = Vec::new();
+    for _ in 0..5 {
+        late.push(told().await.expect("a call in a new Project is told"));
+    }
+    let all: Duration = late.iter().sum();
+    assert!(all < Duration::from_millis(2500), "told late: {late:?}");
+}
+
 /// ADR 0196, decision 7, on a machine of two Persons: each one's devices
 /// are pushed what calls that one, and held by where that one looks and by
 /// their Quiet, and by nobody else's.

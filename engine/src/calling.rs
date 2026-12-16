@@ -11,16 +11,15 @@
 
 use crate::Failure;
 use crate::places::Places;
-use crate::status::{self, GATHER, Listed, Lists, PROJECTS_EVERY, Reads};
-use banda_agents::counts::{self, CountedThread};
-use banda_kernel::{Event, Kernel, Participant, PersonId, ProjectId, now_ms};
+use crate::status::{self, GATHER, Listed, Lists, Reads};
+use banda_agents::counts::CountedThread;
+use banda_kernel::{Event, EventFilter, Kernel, Participant, PersonId, ProjectId, now_ms};
 use banda_notifications::{Called, Read, Standing, Teller};
 use serde_json::{Value, json};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::{AbortHandle, JoinSet};
-use tokio::time::Instant;
 
 /// Hands `teller` `person`'s Tasks, now and after each fact that may
 /// change one, as `status.rs` follows them, until it is dropped.
@@ -35,44 +34,36 @@ pub(crate) async fn follow(
         kernel: kernel.clone(),
         person,
     };
-    let mut lists = Lists::default();
+    let mut lists = Lists::new(kernel.machine());
     let (says, mut moved) = mpsc::channel(16);
-    // Who hears each Project's facts: all end as this does.
+    // Who hears each log's facts: all end as this does.
     let mut hears = JoinSet::new();
     let mut heard: HashMap<ProjectId, AbortHandle> = HashMap::new();
-    let mut dirty = BTreeSet::new();
-    let mut projects_at = Instant::now();
     loop {
-        let now = Instant::now();
-        if now >= projects_at {
-            projects_at = now + PROJECTS_EVERY;
-            let _ = lists.read(&mut as_them).await;
-            while hears.try_join_next().is_some() {}
-            let listed: HashMap<ProjectId, i64> = lists.at().collect();
-            heard.retain(|project, hears| {
-                let stays = listed.contains_key(project);
-                if !stays {
-                    hears.abort();
-                }
-                stays && !hears.is_finished()
-            });
-            for (project, at) in listed {
-                if heard.contains_key(&project) {
-                    continue;
-                }
-                if let Ok(log) = kernel.follow(person, project).await {
-                    let facts = log.subscribe();
-                    heard.insert(project, hears.spawn(hear(facts, project, says.clone())));
-                    // What came since its list was read was not heard.
-                    let missed = log.events_after(at, counts::heard(), 1).await;
-                    if missed.is_ok_and(|missed| !missed.is_empty()) {
-                        dirty.insert(project);
-                    }
-                }
+        let _ = lists.catch_up(&mut as_them).await;
+        let logs: HashMap<ProjectId, i64> = lists.logs().collect();
+        heard.retain(|log, hears| {
+            let stays = logs.contains_key(log);
+            if !stays {
+                hears.abort();
             }
-        }
-        for project in std::mem::take(&mut dirty) {
-            let _ = lists.read_again(&mut as_them, project).await;
+            stays && !hears.is_finished()
+        });
+        for (log, at) in logs {
+            if heard.contains_key(&log) {
+                continue;
+            }
+            let Ok(follows) = kernel.follow(person, log).await else {
+                lists.unheard();
+                continue;
+            };
+            let facts = hear(follows.subscribe(), lists.moves(log), log, says.clone());
+            heard.insert(log, hears.spawn(facts));
+            // What came since its list was read was not heard.
+            let missed = follows.events_after(at, lists.moves(log), 1).await;
+            if missed.is_ok_and(|missed| !missed.is_empty()) {
+                lists.moved(log);
+            }
         }
         let ms = now_ms();
         if let Some(counted) = lists.counts(ms, status::holds(&places)) {
@@ -87,17 +78,27 @@ pub(crate) async fn follow(
             }
             teller.take(read, lists.away(), machine.as_deref());
         }
-        let next = lists.looks_next(now, ms).min(projects_at);
         tokio::select! {
-            Some(project) = moved.recv() => {
-                dirty.insert(project);
+            Some(log) = moved.recv() => {
+                lists.moved(log);
                 // Let the facts that come with it come too.
                 tokio::time::sleep(GATHER).await;
-                while let Ok(project) = moved.try_recv() {
-                    dirty.insert(project);
+                while let Ok(log) = moved.try_recv() {
+                    lists.moved(log);
                 }
             }
-            () = tokio::time::sleep_until(next) => {}
+            Some(ended) = hears.join_next() => {
+                // A log closed, as a Project opens anew in another folder:
+                // what stopped hearing as its Project went did not.
+                let mut closed = ended.is_ok();
+                while let Some(ended) = hears.try_join_next() {
+                    closed |= ended.is_ok();
+                }
+                if closed {
+                    lists.unheard();
+                }
+            }
+            () = lists.looks_next(ms) => {}
         }
     }
 }
@@ -118,22 +119,22 @@ fn standing(thread: &CountedThread) -> Standing {
     }
 }
 
-/// Says `project` each time its log takes a fact that may change where one
-/// of its Tasks stands, until it closes.
+/// Says `log`, whose `facts` these are, each time it takes one of `which`,
+/// until it closes.
 async fn hear(
     mut facts: broadcast::Receiver<Arc<Event>>,
-    project: ProjectId,
+    which: EventFilter,
+    log: ProjectId,
     says: mpsc::Sender<ProjectId>,
 ) {
-    let moves_one = counts::heard();
     loop {
         let moves = match facts.recv().await {
-            Ok(fact) => moves_one.matches(&fact),
+            Ok(fact) => which.matches(&fact),
             // What it missed may have.
             Err(broadcast::error::RecvError::Lagged(_)) => true,
             Err(broadcast::error::RecvError::Closed) => return,
         };
-        if moves && says.send(project).await.is_err() {
+        if moves && says.send(log).await.is_err() {
             return;
         }
     }

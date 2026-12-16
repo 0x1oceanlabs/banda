@@ -350,7 +350,7 @@ struct TrustProject {
 /// This machine's Projects as of its log's position `at`: a client
 /// follows that log after it, and reads this again on each fact
 /// `changed` of `projects`.
-#[derive(Serialize, TS)]
+#[derive(Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ProjectList {
     /// 0 from a kernel with no log of the machine's, which says no fact.

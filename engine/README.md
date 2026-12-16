@@ -153,10 +153,12 @@ same PR.
   it leaves `agents` out rather than say nobody works. It starts no
   engine: with none, `{"running":false}` and what the machine is, exit 0.
   `--follow` prints the line again on each change, the current one first:
-  it reads a Project's list again on each fact that may change it, and
-  the Projects every 2 s, and counts again as a Later's time comes. It
-  runs until its reader goes, or with `--with-parent` until its stdin
-  closes, as the window's children do:
+  it reads a Project's list again on each fact that may change it, the
+  Projects on the kernel's `changed` in this machine's log (ADR 0127),
+  and counts again as a Later's time comes. At rest it asks the engine
+  nothing; what the engine refused it tries again 2 s later. It runs
+  until its reader goes, or with `--with-parent` until its stdin closes,
+  as the window's children do:
   a bar that starts it so keeps stdin open (Quickshell's `Process`:
   `stdinEnabled`). With no engine, and once one goes, it says so and
   looks for one each second, so a widget keeps one process, shows no
