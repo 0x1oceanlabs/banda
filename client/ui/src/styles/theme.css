@@ -234,7 +234,7 @@
   --sidebar-inset: 0px;
   /* The Agent's column in the new window's card, beside its Panes
      (#2742, row 35): 42% of the card, never under 340 px nor over 600.
-     Its least is `AGENT_LEAST` of the card's (`next/Card.tsx`). */
+     Its least is `AGENT_LEAST` of the card's (`tiling/card.ts`). */
   --agent-width: clamp(21.25rem, 42%, 37.5rem);
   /* Scrollbars as T3 Code draws them: a thin thumb in the border's
      colour on no track, as the ScrollArea's. The terminal's too. */

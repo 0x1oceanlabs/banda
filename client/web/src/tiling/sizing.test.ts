@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { free } from "./model"
-import { type Box, grabAt, heightsFor, widthFor } from "./sizing"
+import { type Box, fitting, grabAt, heightsFor, widthFor } from "./sizing"
 
 /** Two columns 12 px apart; the second stacks two Panes, 12 px apart. */
 const BOXES: Box[] = [
@@ -61,6 +61,9 @@ describe("widthFor", () => {
     expect(widthFor(0.4204, STEPS)).toBe("0.42")
     expect(widthFor(0.42, { ...STEPS, snap: 0 })).toBe("0.42")
     expect(widthFor(0.5, { ...STEPS, snap: 0 })).toBe("1/2")
+    // Nor past the most, where what is beside it keeps its least.
+    expect(widthFor(0.9, STEPS, 0.35, 0.7)).toBe("0.7")
+    expect(fitting(STEPS.steps, 0.35, 0.7)).toEqual(["1/2", "2/3"])
   })
 
   test("never under the floor, nor over the whole", () => {

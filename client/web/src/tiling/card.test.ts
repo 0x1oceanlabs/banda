@@ -2,7 +2,7 @@ import type { ProjectId } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { dropBeside, inSight, putBeside } from "./beside"
-import { besideIn, cardOf, groupsOf, shownFrom, sized } from "./card"
+import { agentStep, besideIn, cardOf, groupsOf, shownFrom, sized } from "./card"
 import {
   type Column,
   type Entry,
@@ -255,7 +255,7 @@ test("the Agent's column is as wide as the Person sized the Thread's column, a s
 })
 
 test("the border asks for the Agent's column a share of the card wide, in the engine's words, and with none for the look's own", () => {
-  expect(sized("c1", 0.552).command).toEqual({
+  expect(sized("c1", "0.552").command).toEqual({
     method: "workspaces.size",
     params: { column: "c1", width: "0.552" },
   })
@@ -263,6 +263,75 @@ test("the border asks for the Agent's column a share of the card wide, in the en
     method: "workspaces.size",
     params: { column: "c1" },
   })
+})
+
+test("the key steps the Agent's column round the set widths the card has room for, whatever has the focus (#2742, row 53)", () => {
+  const STEPS = ["1/3", "1/2", "2/3", "1"]
+  // A card of 1400 px: the Agent 340 at least, the panel 320.
+  const wide = { share: 0.45, least: 340 / 1400, most: 1080 / 1400 }
+  const step = (
+    width?: string,
+    {
+      by = 1,
+      room = wide,
+      ...more
+    }: Partial<Parameters<typeof state>[0]> & {
+      by?: 1 | -1
+      room?: typeof wide
+    } = {}
+  ) =>
+    agentStep(
+      state({ width, ...more }),
+      isThread,
+      room && { ...room, scale: 1400 },
+      STEPS,
+      by,
+      true
+    )?.command
+  function state({
+    width,
+    focus = 0,
+    whole,
+  }: {
+    width?: string
+    focus?: number
+    whole?: boolean
+  }): Workspaces {
+    const on = (c: number) => (c === focus && whole ? { whole } : {})
+    const columns = [
+      column("c1", [entry("t", "agents.thread")], {
+        group: "g",
+        ...(width !== undefined && { width }),
+        ...on(0),
+      }),
+      column("c2", [entry("a")], { group: "g", ...on(1) }),
+    ]
+    return { list: [workspace(columns, focus)], current: 0 }
+  }
+  const to = (width: string) => ({
+    method: "workspaces.size",
+    params: { column: "c1", width },
+  })
+  expect(step("1/3")).toEqual(to("1/2"))
+  expect(step("1/2")).toEqual(to("2/3"))
+  // Past the last, the first; never "1", which leaves the panel no room.
+  expect(step("2/3")).toEqual(to("1/3"))
+  expect(step("1/3", { by: -1 })).toEqual(to("2/3"))
+  // The look's own width, or one dragged between two: the next past it.
+  expect(step()).toEqual(to("1/2"))
+  expect(step(undefined, { by: -1 })).toEqual(to("1/3"))
+  expect(step("0.58")).toEqual(to("2/3"))
+  // A share kept to three places is at its set width, not short of it.
+  expect(step("0.333")).toEqual(to("1/2"))
+  // The focus in the panel: the Agent's column all the same.
+  expect(step("1/3", { focus: 1 })).toEqual(to("1/2"))
+  // A narrow card has no room for 1/3, and one with room for a single
+  // set width goes nowhere from it.
+  const narrow = { share: 0.5, least: 340 / 900, most: 580 / 900 }
+  expect(step("1/2", { room: narrow })).toBeUndefined()
+  expect(step("0.6", { room: narrow })).toEqual(to("1/2"))
+  // One side whole: no border shows, so nothing moves unseen.
+  expect(step("1/3", { whole: true })).toBeUndefined()
 })
 
 /** Two Tasks on one workspace, each a Group: A with its Files, B alone;

@@ -19,11 +19,19 @@ import {
   focusEntry,
   focused,
   focusedColumn,
-  free,
+  nextStep,
   runOf,
   samePane,
   share,
+  type Width,
 } from "./model"
+import { fitting } from "./sizing"
+
+/** The Agent's column at its least, in rem, as `--agent-width` has it
+ * (`next/Card.test.ts` holds the two together). */
+export const AGENT_LEAST = 21.25
+/** The side panel at its least beside the Agent, in rem (row 52). */
+export const PANEL_LEAST = 20
 
 type InCard = {
   /** The Group's Thread, its Agent's column: the Pane that leads it.
@@ -240,13 +248,53 @@ export function paneOf({ kind, args }: Closed): PaneState {
   return { kind, args: args as Args }
 }
 
-/** What keeps the Agent's `column` a `share` of the card wide, as the
- * Person dragged it (`workspaces.size`); with none, the look's own. */
-export function sized(column: string, share?: number): Plan {
+/** What keeps the Agent's `column` a `width` of the card, as the Person
+ * sized it (`workspaces.size`); with none, the look's own. */
+export function sized(column: string, width?: Width): Plan {
   return {
     command: {
       method: "workspaces.size",
-      params: { column, ...(share !== undefined && { width: free(share) }) },
+      params: { column, ...(width !== undefined && { width }) },
     },
   }
+}
+
+/** The card's two sides as they are drawn (`tiles.ts`'s `cardRoom`): the
+ * share the Agent's column has, the least and the most it can have, and
+ * how many pixels the whole is. */
+export type CardRoom = {
+  share: number
+  least: number
+  most: number
+  scale: number
+}
+
+/**
+ * The Agent's column one set width on, or back, round (#2742, row 53):
+ * of `steps`, the look's, only those the card has room for. From a width
+ * between two, the next past it. None where the card shows no Thread
+ * beside a panel, as with one side whole: the Person would not see it.
+ */
+export function agentStep(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean,
+  room: CardRoom | undefined,
+  steps: readonly Width[],
+  by: 1 | -1,
+  wrap: boolean
+): Plan | undefined {
+  const { workspace, ...beside } = besideIn(state, leads)
+  const shown = cardOf(workspace, leads, false, beside)
+  if (!room || !shown?.columns || shown.whole) return undefined
+  const { least, most, scale } = room
+  // What the column keeps goes before what is drawn: a second press may
+  // come before the first one's drawing.
+  const now = Math.min(most, Math.max(least, shown.width ?? room.share))
+  const fit = fitting(steps, least, most)
+  // Within a pixel of a set width it is at it, however it got there.
+  const at = fit
+    .map((step) => share(step) ?? 0)
+    .find((step) => Math.abs(step - now) * scale < 1)
+  const next = nextStep(fit, at ?? now, by, wrap)
+  return next === undefined ? undefined : sized(shown.columns.thread, next)
 }

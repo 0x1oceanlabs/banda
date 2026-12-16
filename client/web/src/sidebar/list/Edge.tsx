@@ -5,7 +5,9 @@ import {
 } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { remInPx } from "../../tiling/layout"
-import { dragged, HIDES, MIN, WIDTH, widest } from "../model/width"
+import { MAGNET } from "../../tiling/sizing"
+import { type Marks, WidthMarks } from "../../tiling/WidthMarks"
+import { dragged, HIDES, MIN, SET, WIDTH, widest } from "../model/width"
 
 /**
  * The sidebar's right edge, which the mouse drags to size it. A line
@@ -14,6 +16,10 @@ import { dragged, HIDES, MIN, WIDTH, widest } from "../model/width"
  * Dragged past the narrowest, letting go hides the sidebar, which comes
  * back as wide as it was; Esc puts it back as it was. The keys size it
  * too: ← and → a rem (with Shift, four), Home, End, and Enter for 16rem.
+ *
+ * The new window's (`flush`) is as its card's border (#2742, row 53): a
+ * thin line, and while it is dragged the set widths on the top edge,
+ * which it holds at when near one, with the width under them.
  */
 export function Edge({
   width,
@@ -31,8 +37,9 @@ export function Edge({
   onHide: () => void
   /** Whether letting go now would hide the sidebar. */
   onHiding: (hiding: boolean) => void
-  /** The sidebar is flush with the Window's left whatever the look's
-   * docked one is, with no gap around it. */
+  /** The new window's: the sidebar is flush with the Window's left
+   * whatever the look's docked one is, with no gap around it, and is
+   * dragged by its set widths. */
   flush?: boolean
 }) {
   const [drag, setDrag] = useState<{
@@ -65,7 +72,11 @@ export function Edge({
       const rem = width + (moved.clientX - x0) / px
       const hides = rem < HIDES
       if (hides !== now.hides) onHiding(hides)
-      now = { rem: dragged(rem, most), top: moved.clientY - top, hides }
+      now = {
+        rem: flush ? dragged(rem, most, SET, MAGNET / px) : dragged(rem, most),
+        top: moved.clientY - top,
+        hides,
+      }
       frame ||= requestAnimationFrame(() => {
         frame = 0
         draw(now.rem)
@@ -124,38 +135,64 @@ export function Edge({
   }
 
   return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Sidebar width"
-      aria-valuemin={MIN}
-      aria-valuemax={widestNow()}
-      aria-valuenow={width}
-      tabIndex={0}
-      data-dragging={drag ? "" : undefined}
-      className={cn(
-        "group/edge absolute z-30 w-2 cursor-col-resize touch-none outline-none",
-        flush
-          ? "inset-y-0 left-[calc(var(--sidebar-width)-2px)]"
-          : "inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]"
-      )}
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => onWidth(WIDTH)}
-      onKeyDown={onKeyDown}
-    >
-      <span className="pointer-events-none absolute inset-y-3 left-px w-0.5 rounded-full bg-(--focus) opacity-0 transition-opacity duration-150 group-hover/edge:opacity-60 group-hover/edge:delay-150 group-focus-visible/edge:opacity-100 group-data-dragging/edge:opacity-100 group-data-dragging/edge:delay-0" />
-      {drag && (
+    <>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Sidebar width"
+        aria-valuemin={MIN}
+        aria-valuemax={widestNow()}
+        aria-valuenow={width}
+        tabIndex={0}
+        data-dragging={drag ? "" : undefined}
+        className={cn(
+          "group/edge absolute z-30 w-2 cursor-col-resize touch-none outline-none",
+          flush
+            ? "inset-y-0 left-[calc(var(--sidebar-width)-2px)]"
+            : "inset-y-(--gap-outer) left-[calc(var(--gap-outer)+var(--sidebar-width)-2px)] sidebar-desk:inset-y-0 sidebar-desk:left-[calc(var(--sidebar-width)-2px)]"
+        )}
+        onPointerDown={onPointerDown}
+        onDoubleClick={() => onWidth(WIDTH)}
+        onKeyDown={onKeyDown}
+      >
         <span
-          className="pointer-events-none absolute left-full ml-2 rounded-small bg-foreground px-2 py-0.5 text-meta whitespace-nowrap text-background tabular-nums shadow-float"
-          style={{ top: Math.max(0, drag.top - 12) }}
-        >
-          {drag.hides
-            ? "Let go to hide"
-            : drag.rem === WIDTH
-              ? "Default width"
-              : `${Math.round(drag.rem * remInPx())} px`}
-        </span>
-      )}
-    </div>
+          className={cn(
+            "pointer-events-none absolute opacity-0 transition-opacity group-focus-visible/edge:opacity-100 group-data-dragging/edge:opacity-100",
+            flush
+              ? "inset-y-0 left-0.5 w-px bg-foreground/30 duration-(--dur-fast) ease-(--ease) group-hover/edge:opacity-100"
+              : "inset-y-3 left-px w-0.5 rounded-full bg-(--focus) duration-150 group-hover/edge:opacity-60 group-hover/edge:delay-150 group-data-dragging/edge:delay-0"
+          )}
+        />
+        {drag && !flush && (
+          <span
+            className="pointer-events-none absolute left-full ml-2 rounded-small bg-foreground px-2 py-0.5 text-meta whitespace-nowrap text-background tabular-nums shadow-float"
+            style={{ top: Math.max(0, drag.top - 12) }}
+          >
+            {drag.hides
+              ? "Let go to hide"
+              : drag.rem === WIDTH
+                ? "Default width"
+                : `${Math.round(drag.rem * remInPx())} px`}
+          </span>
+        )}
+      </div>
+      {flush && <WidthMarks now={drag && marksOf(drag, widestNow())} />}
+    </>
   )
+}
+
+/** The new window's sidebar dragged to `rem`, as its marks say it: the
+ * set widths there is room for, and how wide it is. */
+function marksOf(
+  { rem, hides }: { rem: number; hides: boolean },
+  most: number
+): Marks {
+  return {
+    dots: SET.filter((width) => width <= most).map((width) => ({
+      at: `${width}rem`,
+      held: !hides && width === rem,
+    })),
+    at: `${rem}rem`,
+    says: hides ? "Let go to hide" : `${Math.round(rem * remInPx())} px`,
+  }
 }

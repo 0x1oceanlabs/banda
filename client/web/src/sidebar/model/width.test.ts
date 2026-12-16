@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { dragged, kept, MAX, MIN, WIDTH, widest } from "./width"
+import { dragged, kept, MAX, MIN, SET, WIDTH, widest } from "./width"
 
 describe("the sidebar's width", () => {
   it("goes a quarter rem at a time, and sticks near 16", () => {
@@ -14,6 +14,19 @@ describe("the sidebar's width", () => {
     expect(dragged(4, MAX)).toBe(MIN)
     expect(dragged(40, MAX)).toBe(MAX)
     expect(dragged(30, 24)).toBe(24)
+  })
+
+  it("in the new window holds at 220, 284 and 340 px from as near as it is told, and at 16 no more (#2742, row 53)", () => {
+    const near = 14 / 16
+    const at = (rem: number, max = MAX) => dragged(rem, max, SET, near)
+    expect([13.1, 14.5, 17, 18.5, 20.5, 22].map((rem) => at(rem))).toEqual([
+      13.75, 13.75, 17.75, 17.75, 21.25, 21.25,
+    ])
+    // Between two, a quarter rem at a time.
+    expect(at(16.1)).toBe(16)
+    expect(at(19.6)).toBe(19.5)
+    // None the window has no room for.
+    expect(at(21, 20)).toBe(20)
   })
 
   it("leaves a column and its gaps beside it", () => {

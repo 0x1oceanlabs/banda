@@ -894,7 +894,7 @@ export function widen(
  * to the first. Of the steps that show alike, the last stands for them
  * all. None when no step shows another share.
  */
-function nextStep(
+export function nextStep(
   steps: readonly Width[],
   now: number,
   by: 1 | -1,

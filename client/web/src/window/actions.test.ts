@@ -151,11 +151,13 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the zoom and the overview, which its card draws, and every other keeps its own (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent's set widths, the zoom and the overview, which its card draws, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual([
+    "column.next-width",
+    "column.previous-width",
     "pane.zoom",
     "column.maximize",
     "overview.toggle",
@@ -163,7 +165,7 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 6)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 8)
   // What brings back the Pane closed last is the new window's alone: the
   // one the Person knows, frozen, has no key for it (decision 7).
   expect(ACTIONS.filter((action) => !IN_OLD.includes(action))).toEqual([
@@ -176,7 +178,18 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
     IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.close"])
+  ).toEqual(["column.previous-width", "pane.close"])
+  // Alt+Shift+R steps back there, where no Pane has a height; in the
+  // window the Person knows it is a height's still (row 53).
+  const back = { code: "KeyR", mod: true, shift: true }
+  const withBack = (list: typeof ACTIONS) =>
+    list
+      .filter(({ keys = [] }) =>
+        keys.some((key) => JSON.stringify(key) === JSON.stringify(back))
+      )
+      .map(({ id }) => id)
+  expect(withBack(IN_NEXT)).toEqual(["column.previous-width"])
+  expect(withBack(ACTIONS)).toEqual(["pane.next-height"])
   // The key of a column the whole screen wide gives the card's side in
   // focus the card: a change of what this device looks at, where the
   // window the Person knows asks the engine (#3254). The action itself

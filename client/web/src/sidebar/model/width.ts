@@ -12,6 +12,9 @@ export const MAX = 32
 export const HIDES = 9
 /** How near 16rem a drag sticks to it. */
 const STICKS = 0.375
+/** The new window's set widths, which a drag there holds at: 220, 284 and
+ * 340 px at the usual size (#2742, row 53). */
+export const SET: readonly number[] = [13.75, 17.75, 21.25]
 
 /**
  * The widest the sidebar goes in a window `window` rem wide, whose
@@ -22,11 +25,20 @@ export function widest(window: number, column: number): number {
 }
 
 /**
- * The width a drag to `rem` comes to: a quarter rem at a time, 16 when
- * near it, from 13 to `max`.
+ * The width a drag to `rem` comes to: a quarter rem at a time, the
+ * nearest of `set` when within `near` of it, from 13 to `max`.
  */
-export function dragged(rem: number, max: number): number {
-  const at = Math.abs(rem - WIDTH) < STICKS ? WIDTH : Math.round(rem * 4) / 4
+export function dragged(
+  rem: number,
+  max: number,
+  set: readonly number[] = [WIDTH],
+  near = STICKS
+): number {
+  const off = (width: number) => Math.abs(rem - width)
+  const held = set
+    .filter((width) => width <= max && off(width) < near)
+    .sort((a, b) => off(a) - off(b))[0]
+  const at = held ?? Math.round(rem * 4) / 4
   return Math.min(max, Math.max(MIN, at))
 }
 

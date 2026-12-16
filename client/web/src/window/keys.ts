@@ -69,7 +69,8 @@ export function useKeys(next = false) {
  * whole, or takes it back, as the action itself runs there
  * (`column.maximize`): what the side panel's buttons do. The zoom's key
  * gives the Pane in focus the whole window, the sidebar's room too, and
- * takes it back (row 97). The overview's draws every open Task as a
+ * takes it back (row 97). The two that step a column's width round step
+ * the Agent's there (row 53). The overview's draws every open Task as a
  * small card (row 99).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
@@ -77,6 +78,8 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.close",
   "pane.reopen",
   "column.maximize",
+  "column.next-width",
+  "column.previous-width",
   "pane.zoom",
   "overview.toggle",
 ])
@@ -94,7 +97,14 @@ export const IN_NEXT = ACTIONS.filter(
   ({ id }) => !TILING.has(id) || IN_CARD.has(id)
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-).map((action) => (action.id === "pane.close" ? asking(action) : action))
+).map((action) => {
+  if (action.id === "pane.close") return asking(action)
+  // Alt+Shift+R is a Pane's height in the old window, which the card has
+  // none of: here it goes back where Alt+R goes on.
+  if (action.id === "column.previous-width")
+    return { ...action, keys: [{ code: "KeyR", mod: true, shift: true }] }
+  return action
+})
 
 /** The action `id` as the hand runs it from what the window draws, a
  * row's × or a menu's line: the new window's own where it has one, as

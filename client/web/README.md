@@ -140,7 +140,12 @@ PR.
   sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
   the card (`workspaces.size`), drawn between the two sides' leasts; a
-  double-click gives the look's back. Every Pane of every workspace stays
+  double-click gives the look's back. Within 14 px of a set width, one
+  of `tiling.toml`'s `presets` the card has room for, it holds there, and
+  Alt+R and Alt+Shift+R step it round them (row 53; `agentStep` of
+  `tiling/card.ts`, which the old window's width keys run there); dots and
+  a tag show them meanwhile (`tiling/WidthMarks.tsx`), as they do for the
+  sidebar's own three on its edge. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. "Open beside" a Task
