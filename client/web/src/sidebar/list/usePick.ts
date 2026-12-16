@@ -254,7 +254,13 @@ export function usePick({
   // Coming in from outside, a pick no longer drawn gives way; by Tab, the
   // ring shows at once.
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return
+    // What scrolls in the list takes the focus of a click on what it
+    // holds: it is the list's, whose keys they are.
+    if (event.target !== event.currentTarget) {
+      if (event.target.querySelector(`[${PICK}]`))
+        event.currentTarget.focus({ preventScroll: true })
+      return
+    }
     setKeyed(event.currentTarget.matches(":focus-visible"))
     if (stopOf(picked)) return
     const keys = stops().map(keyOf)

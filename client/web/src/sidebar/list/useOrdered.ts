@@ -92,9 +92,10 @@ export function useDrawn(
  * (ADR 0098, decision 6; `still.ts`): while the pointer is over the list,
  * its order stays as it was drawn, so no card runs out from under a
  * click. Another view by the Person's hand is drawn at once, under the
- * pointer too. `list` goes on the list's scroller, which is calm for a
- * moment after a wheel, a scroll or a key that moves in it; `now` is the
- * Later clock its words read.
+ * pointer too. `list` goes on the list's scroller, or on what holds it and
+ * what stands over it (`Sections.tsx`), which is calm for a moment after a
+ * wheel, a scroll or a key that moves in it; `now` is the Later clock its
+ * words read.
  */
 export function useOrdered(
   projects: readonly ProjectSummary[],
@@ -156,7 +157,7 @@ export function useOrdered(
   return {
     ordered: { ...fresh, items },
     now,
-    /** What the list's scroller listens to. */
+    /** What the list's scroller, or what holds it, listens to. */
     list: {
       "data-sidebar-list": "",
       onPointerEnter: over,
