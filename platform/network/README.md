@@ -345,6 +345,8 @@ carries it), which a receipt would replay stale.
   `connecting`, `live { road }`, `away { why }` or
   `refused { code, why }`. `network.machines` gives each machine with
   the calling device's own `reach`, and none before its own go.
+  Both `network.machines` and a hold follow the device by its key: a
+  join that gives it another id here moves neither.
 - **Refused.** Only the door's own goodbye `revoked`, signed by its host
   key over the hello it answers, is `refused`; another refusal of its
   waits as an away does. A refused device is

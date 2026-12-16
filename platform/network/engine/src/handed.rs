@@ -17,8 +17,11 @@
 
 use crate::PairedDevice;
 use crate::files::{keep_json, read_or_none};
+use crate::going::PublicKey;
 use crate::invited::Owner;
 use banda_kernel::{DeviceId, Refusal};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -314,9 +317,20 @@ impl crate::Paired {
     /// it was handed by, which the device knows it by. None for one this
     /// machine lets in no more, and for a caller that is no device.
     pub(crate) fn reached(&self, device: Option<DeviceId>) -> Vec<Machine> {
+        self.reached_of(|one| Some(one.id) == device)
+    }
+
+    /// The machines the device of `key` reaches ([`Paired::reached`]),
+    /// whichever id a join gave it: found and read at once, so one that
+    /// comes meanwhile is never seen halfway.
+    pub(crate) fn reached_by(&self, key: &PublicKey) -> Vec<Machine> {
+        let key = URL_SAFE_NO_PAD.encode(key.as_bytes());
+        self.reached_of(|one| one.key == key)
+    }
+
+    fn reached_of(&self, it: impl Fn(&PairedDevice) -> bool) -> Vec<Machine> {
         let known = self.0.known.lock().unwrap();
-        let it = |one: &&PairedDevice| Some(one.id) == device && one.removed_at.is_none();
-        let Some(device) = known.iter().find(it) else {
+        let Some(device) = (known.iter()).find(|one| one.removed_at.is_none() && it(one)) else {
             return Vec::new();
         };
         let handed = |key: &str| device.machines.iter().find(|one| one.host_key == key);

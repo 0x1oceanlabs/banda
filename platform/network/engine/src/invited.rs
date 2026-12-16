@@ -329,6 +329,15 @@ impl Paired {
         self.find(it).map(|one| one.id)
     }
 
+    /// The key of the network's device `id`, paired here now: what it stays
+    /// known by as a join gives it another id. None for a member's, which
+    /// is handed no machine.
+    pub(crate) fn key_of(&self, id: DeviceId) -> Option<crate::going::PublicKey> {
+        let known = self.0.known.lock().unwrap();
+        let one = (known.iter()).find(|one| one.id == id && one.removed_at.is_none())?;
+        crate::dialled::host_of(&one.key).ok()
+    }
+
     /// The first device `it` picks, the network's or else a member's:
     /// each store is read under its own lock in turn, and only the one
     /// found is copied.
