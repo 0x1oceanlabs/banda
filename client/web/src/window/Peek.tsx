@@ -41,6 +41,7 @@ import { labelOf } from "../registry"
 import { gateOf, type Handle, PaneMount, usePaneHandles } from "../tiling/mount"
 import { Elsewhere } from "../tiling/PaneFrame"
 import { PaneSlot } from "../tiling/PaneSlot"
+import { find } from "../tiling/model"
 import { opening } from "../tiling/opening"
 import type { Shell } from "./actions"
 import { useTop } from "./top"
@@ -111,21 +112,34 @@ export function Peek({
   peek: Peeked
   /** What opens a Pane the peeking Pane asks for, in the workspace, opens
    * it there itself, and runs actions. */
-  shell: Pick<Shell, "change" | "open" | "run">
+  shell: Pick<Shell, "change" | "drawn" | "open" | "run">
   onUpdate: (pane: PaneState) => void
   onFill: () => void
   onClose: () => void
 }) {
-  const { run } = shell
+  // The tile it was asked in, while a workspace has it: not one closed
+  // since, nor the drawer's. What opens from here opens as a click there.
+  const asked = peek.tile
+  const tile = useCallback(
+    () =>
+      asked !== undefined && find(shell.drawn(), asked) ? asked : undefined,
+    [asked, shell]
+  )
+  const run = useCallback(
+    (action: string, args?: Args) => shell.run(action, args, tile()),
+    [shell, tile]
+  )
   const open = (project: ProjectId, pane: PaneState, place?: Place) =>
-    shell.change((w) => opening(w, project, pane, { place }))
-  const onOpen = () =>
+    shell.change((w) => opening(w, project, pane, { place, from: tile() }))
+  const onOpen = () => {
+    const from = tile()
     shell.open(peek.pane, peek.project, {
       again: false,
       update: true,
-      // As its block's own button opens it: a click in that tile.
-      ...(peek.tile !== undefined && { from: peek.tile, via: "click" }),
+      // As its block's own button opens it.
+      ...(from !== undefined && { from, via: "click" }),
     })
+  }
   const keyFor = useKeyLabel()
   const { project, pane, fill, whole, from } = peek
   // A press that began on the backdrop: its click closes Quick Look, and a
