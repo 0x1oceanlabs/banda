@@ -6,6 +6,10 @@ import type { Dialog } from "./Dialog";
  */
 export type ReadTab = { url: string, title: string, 
 /**
+ * Why the page shows nothing, as `Shown.failed` says it.
+ */
+failed?: string, 
+/**
  * The page's tree, as Playwright's `ariaSnapshot({ mode: "ai" })`
  * makes it: refs like `[ref=e2]` name its elements.
  */

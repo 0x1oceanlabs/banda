@@ -2116,6 +2116,7 @@ fn page(url: &str) -> Watched {
         title: "Page".to_owned(),
         back: None,
         forward: None,
+        failed: None,
     }
 }
 

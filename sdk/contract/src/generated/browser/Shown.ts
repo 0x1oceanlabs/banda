@@ -16,6 +16,12 @@ loading: boolean,
  */
 moved: boolean, 
 /**
+ * Why its page shows nothing, when the page's load failed (#2023):
+ * Chromium's name of the error. `url` is then the address that did
+ * not open.
+ */
+failed?: string, 
+/**
  * The tabs it opened meanwhile.
  */
 opened: Array<SeenTab>, 

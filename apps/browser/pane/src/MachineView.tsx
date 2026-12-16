@@ -38,6 +38,7 @@ import {
 import { type ForPage, forPage, PageChooser, useDropping } from "./PageChooser"
 import { PageDialog } from "./PageDialog"
 import { useTitleOf } from "./threads"
+import { Unopened } from "./Unopened"
 import { type Watch } from "./use-watch"
 import { gettingWords, overWords, placed } from "./watching"
 
@@ -72,6 +73,7 @@ export function Watched({
   keys,
   phone,
   onThread,
+  onReload,
   onGone,
   onStop,
   onLet,
@@ -94,6 +96,7 @@ export function Watched({
   keys: (element: HTMLTextAreaElement | null) => void
   phone: boolean
   onThread: (agent: string) => void
+  onReload: () => void
   /** Takes the tab, gone from its machine, out of the Pane. */
   onGone: () => void
   /** Stops the Agent that drives the tab there, and lets it again. */
@@ -113,7 +116,7 @@ export function Watched({
   const down = useRef(new Map<string, string>())
   /** What the field held as it was read last. */
   const held = useRef(HELD)
-  const acts = told.phase === "live" && !away && fit !== null
+  const acts = told.phase === "live" && !told.failed && !away && fit !== null
   // Files are dropped on the page, but not while it waits for a
   // dialog's answer or a file: what waits takes them.
   const drops = acts && !told.dialog && !told.chooser
@@ -370,6 +373,17 @@ export function Watched({
           onCompositionEnd={() => acts && wrote(false)}
         />
       </div>
+      {told.failed && (
+        // Over the blank page Chromium has there, whose picture stays.
+        <div className="absolute inset-0 bg-tile">
+          <Unopened
+            why={told.failed}
+            url={told.url}
+            on={machine}
+            onReload={onReload}
+          />
+        </div>
+      )}
       {told.dialog && !away && (
         // Over the picture and apart from it: its clicks and keys are
         // the dialog's, not the page's. Once answered, the page's keys

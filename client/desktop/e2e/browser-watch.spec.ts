@@ -26,8 +26,10 @@ import {
   agentSays,
   lendChromium,
   CHROMIUM,
+  deadPort,
   firstThread,
   startWindow,
+  toastsOf,
   type Window,
 } from "./window"
 
@@ -76,6 +78,9 @@ const TITLES: Record<string, string> = {
  */
 async function watching() {
   site = createServer((request, answer) => {
+    // An address that leads to itself never opens.
+    if (request.url === "/report")
+      return void answer.writeHead(302, { location: "/report" }).end()
     answer.setHeader("content-type", "text/html")
     answer.end(
       request.url === "/upload"
@@ -361,6 +366,70 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
   await settled(toast)
   await expect(toast).toBeInViewport({ ratio: 1 })
   await shown.screenshot({ path: "test-results/browser-watch-unpasted.png" })
+})
+
+test("an address arc cannot open says why in plain words in place of the page, and stays in the row; Reload opens it once it is there (#2023)", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(180_000)
+  const { shown, browser, watched, at } = await watching()
+  // Its pictures are the PR's: light, with the glass off, and still.
+  writeFileSync(
+    join(window!.dir, "config/look.toml"),
+    'mode = "light"\n[desk]\nglass = false\n[motion]\noff = true\n'
+  )
+  await shown.setViewportSize({ width: 1440, height: 900 })
+  await expect(shown.locator("html:not(.dark):not([data-glass])")).toHaveCount(
+    1
+  )
+  const address = browser.getByRole("textbox", { name: "Address" })
+  const go = async (to: string) => {
+    await address.fill(to)
+    await address.press("Enter")
+  }
+  // The page says it, and no toast does. Its pictures leave out what the
+  // window says of arc, in no network here (#3765).
+  const picture = async (name: string) => {
+    await expect(toastsOf(shown).getByText(/did not open|ERR_/)).toHaveCount(0)
+    await shown.screenshot({
+      path: `test-results/${name}.png`,
+      style: "[data-sonner-toast] { display: none !important }",
+    })
+  }
+
+  // Any other reason than those with words of their own has Chromium's
+  // name under it.
+  await go(`${at}/report`)
+  const site = new URL(at).host
+  await expect(watched.getByText(`${site} did not open on arc.`)).toBeVisible()
+  await expect(watched.getByText("ERR_TOO_MANY_REDIRECTS")).toBeVisible()
+  await picture("unopened-other-1440")
+
+  // A server that is not started yet.
+  const port = await deadPort()
+  await go(`localhost:${port}`)
+  const words = watched.getByText(
+    `Nothing answers at localhost:${port} on arc.`
+  )
+  await expect(words).toBeVisible()
+  await expect(address).toHaveValue(new RegExp(`localhost:${port}`))
+  await picture("unopened-1440")
+  await shown.setViewportSize({ width: 728, height: 900 })
+  await settled(words)
+  await picture("unopened-728")
+  await shown.setViewportSize({ width: 1440, height: 900 })
+
+  const late = createServer((_, answer) =>
+    answer.setHeader("content-type", "text/html").end(page("Started"))
+  )
+  await new Promise<void>((done) => late.listen(port, "127.0.0.1", done))
+  try {
+    await watched.getByRole("button", { name: "Reload" }).click()
+    await expect(words).toHaveCount(0)
+    await expect(watched.getByRole("img", { name: "Started" })).toBeVisible()
+  } finally {
+    late.closeAllConnections()
+    late.close()
+  }
 })
 
 test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its Task: its frames, arc's mark, the Agent's pill, and its card on the Task's composer; closing the Pane stops watching, and Watch on the card brings it back", async () => {

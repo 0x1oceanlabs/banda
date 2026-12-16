@@ -203,6 +203,19 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/layout") return html(LAYOUT)
       if (pathname === "/act") return html(ACT)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
+      if (pathname === "/link") {
+        const to = new URL(request.url!, origin).searchParams.get("to")
+        return html(
+          `<title>Link</title><a href="${to}">Same</a> <a href="${to}" target="_blank">New</a>
+          <button onclick="const one = window.open('${to}gone'); setTimeout(() => one.close(), 5)">Brief</button>
+          <button onclick="if (confirm('Go?')) location = '${to}asked'">Ask</button>`
+        )
+      }
+      if (pathname === "/loop")
+        return response.writeHead(302, { location: "/loop" }).end()
+      if (pathname === "/nothing") return response.writeHead(204).end()
+      if (pathname === "/slow")
+        return void setTimeout(() => html("<title>Slow</title>"), 600)
       if (pathname === "/pixels") return html(PIXELS)
       if (pathname === "/shot.jpg")
         return response.setHeader("content-type", "image/jpeg").end(shot)
@@ -771,6 +784,148 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       back: false,
       forward: false,
     })
+  })
+
+  /** A port of this machine nobody listens on, and what listens there. */
+  const deadPort = async () => {
+    const late = createServer((_, response) =>
+      response
+        .setHeader("content-type", "text/html")
+        .end("<title>Up</title>Here now")
+    )
+    const listen = (port: number) =>
+      new Promise<void>((done) => late.listen(port, "127.0.0.1", done))
+    await listen(0)
+    const { port } = late.address() as AddressInfo
+    await new Promise((done) => late.close(done))
+    return { port, late, up: () => listen(port) }
+  }
+
+  test("an address that does not open: the watch, the list, a call's answer and a snapshot say why, and keep the address; Reload opens it once it is there (#2023)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { port, late, up } = await deadPort()
+    const dead = `http://127.0.0.1:${port}/app#/settings`
+    const { tab } = await open(calls, "/next")
+    await seen.watch(tab, 1)
+    const place = () =>
+      seen.of(1).findLast((event) => event.kind === "page") as
+        Extract<Watching, { kind: "page" }> | undefined
+    const go = (to: string) =>
+      calls.call("navigate", { tab, to, by }) as Promise<Shown>
+
+    expect(await go(dead)).toMatchObject({
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+    await until(() => place()?.failed === "ERR_CONNECTION_REFUSED")
+    await until(() => place()?.back === true)
+    expect(place()).toMatchObject({ url: dead, forward: false })
+    // The list of the tabs keeps the address too.
+    expect(await calls.call("tabs", { profile: profile().profile })).toEqual([
+      expect.objectContaining({ id: tab, url: dead }),
+    ])
+    // One who comes to watch later hears it as well.
+    await seen.watch(tab, 2)
+    await until(() => seen.of(2).length > 0)
+    expect(seen.of(2)[0]).toMatchObject({
+      kind: "page",
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+
+    expect(await go("reload")).toMatchObject({
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+    // A tab opened there is none, and its opener hears why.
+    await expect(
+      calls.call("open", { ...profile(), url: dead, by })
+    ).rejects.toThrow("The address did not open: ERR_CONNECTION_REFUSED.")
+    // What leaves the page as it was is refused: the page says nothing of
+    // it.
+    await expect(go(`${origin}/nothing`)).rejects.toThrow(
+      "The address did not open: ERR_ABORTED."
+    )
+
+    // An Agent that reads it hears why it is empty.
+    expect(await snapshot(calls, tab)).toMatchObject({
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+
+    await up()
+    expect((await go("reload")).failed).toBeUndefined()
+    await until(() => !place()?.failed)
+    expect(place()).toMatchObject({ url: dead })
+    late.closeAllConnections()
+    late.close()
+
+    // Its other names come as Chromium has them.
+    expect(await go("http://gihtub.invalid/")).toMatchObject({
+      url: "http://gihtub.invalid/",
+      failed: "ERR_NAME_NOT_RESOLVED",
+    })
+    expect(await go(`${origin}/loop`)).toMatchObject({
+      failed: "ERR_TOO_MANY_REDIRECTS",
+    })
+    // While the next address still loads, nothing is said of it.
+    const from = seen.of(1).length
+    expect((await go(`${origin}/slow`)).failed).toBeUndefined()
+    await until(() => place()?.url === `${origin}/slow`)
+    for (const event of seen.of(1).slice(from))
+      if (event.kind === "page" && event.url.endsWith("/slow"))
+        expect(event.failed).toBeUndefined()
+    // Back to a page that opens, nothing of it is left.
+    expect((await go(`${origin}/next`)).failed).toBeUndefined()
+    await until(() => place()?.url === `${origin}/next`)
+    expect(place()?.failed).toBeUndefined()
+  })
+
+  test("a link whose page does not open says why, in its tab and in a new one (#2023)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { port } = await deadPort()
+    const dead = `http://127.0.0.1:${port}/`
+    const { tab } = await open(calls, `/link?to=${encodeURIComponent(dead)}`)
+    await seen.watch(tab, 1)
+    const { tree } = await snapshot(calls, tab)
+    const click = (named: string) =>
+      act(calls, tab, { action: "click", ref: refOf(tree, named) })
+    // One closed before it showed leaves nothing to the next.
+    await click('button "Brief"')
+    const { opened } = await click('link "New"')
+    expect(opened).toEqual([expect.objectContaining({ url: dead })])
+    await seen.watch(opened[0]!.id, 2)
+    await until(() => seen.of(2).length > 0)
+    expect(seen.of(2)[0]).toMatchObject({
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+    const asking = await click('button "Ask"')
+    expect(
+      await act(calls, tab, {
+        action: "dialog_accept",
+        dialog: asking.dialog!.id,
+      })
+    ).toMatchObject({ url: `${dead}asked`, failed: "ERR_CONNECTION_REFUSED" })
+    await calls.call("navigate", { tab, to: "back", by })
+    const again = await snapshot(calls, tab)
+    expect(
+      await act(calls, tab, {
+        action: "click",
+        ref: refOf(again.tree, 'link "Same"'),
+      })
+    ).toMatchObject({
+      moved: true,
+      url: dead,
+      failed: "ERR_CONNECTION_REFUSED",
+    })
+    await until(() =>
+      seen.of(1).some((event) => event.kind === "page" && !!event.failed)
+    )
   })
 
   test("two watch one tab: each gets the picture, and the slow one holds up no other", async () => {

@@ -57,6 +57,7 @@ import {
 } from "./input"
 import { keyboard } from "./keys"
 import { checkVisual, measureVisual } from "./laying"
+import { ERROR_PAGE, loads, type Why } from "./loads"
 import {
   ANSWERING,
   during,
@@ -66,6 +67,7 @@ import {
   read,
   SETTLING,
   shown,
+  Unopened,
 } from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
 import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
@@ -83,6 +85,10 @@ const IDLE = 60_000
 /** How long after a tab went to its first address its history is asked
  * for again, when the browser had no page to ask the first time. */
 const RESETTING = 100
+
+/** How long a page whose load failed has to show so, once Playwright said
+ * it: a few frames, and more on a machine at work. */
+const LANDING = 3_000
 
 /** The least time between two times the driver says its tabs changed:
  * what changes sooner is said with the next. */
@@ -147,6 +153,8 @@ type Profile = {
   readonly folder: string
   readonly context: BrowserContext
   readonly tabs: Map<number, Tab>
+  /** Why one of its pages did not open. */
+  readonly why: Why
   /** Where its pages' downloads go, as the last `open` said. */
   downloads: string
   /** The tabs being opened in it now: it does not quit under them. */
@@ -318,7 +326,9 @@ export function browsers(options: Options, log = console.error): Calls {
     changed()
     // Where its page is, and its title, which the list reads.
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) changed()
+      if (frame !== page.mainFrame()) return
+      changed()
+      tab.watch?.landed()
     })
     page.on("load", changed)
     page.on("download", (download) => save(tab, download))
@@ -399,6 +409,7 @@ export function browsers(options: Options, log = console.error): Calls {
       folder,
       context,
       tabs: new Map(),
+      why: loads(context),
       downloads,
       opening: 0,
       quitting: undefined,
@@ -490,9 +501,22 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The tab's title as the browser has it, which asks its page
    * nothing: a blank page has none. */
   const titleOf = async (tab: Tab) => {
+    const { title } = await infoOf(tab)
+    return title === "about:blank" ? "" : title
+  }
+  const infoOf = async (tab: Tab) => {
     const session = await tab.session()
-    const { targetInfo } = await session.send("Target.getTargetInfo")
-    return targetInfo.title === "about:blank" ? "" : targetInfo.title
+    return (await session.send("Target.getTargetInfo")).targetInfo
+  }
+
+  /** Where `tab`'s page is: one that did not open, at the address asked
+   * for, and why. */
+  const placeOf = async (tab: Tab): Promise<Pick<Shown, "url" | "failed">> => {
+    const { page, profile } = tab
+    const url = page.url()
+    const asked =
+      url === ERROR_PAGE && (await infoOf(tab).catch(() => undefined))?.url
+    return asked ? { url: asked, failed: profile.why(page, asked) } : { url }
   }
 
   const history = (tab: Tab) => {
@@ -508,7 +532,7 @@ export function browsers(options: Options, log = console.error): Calls {
 
   const seen = async (tab: Tab) => ({
     id: tab.id,
-    url: tab.page.url(),
+    url: (await placeOf(tab)).url,
     title: await titleOf(tab).catch(() => ""),
   })
 
@@ -521,8 +545,11 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** The tab as it is left. Whether the Person touched it is the
    * engine's to say, which hears each of their acts. */
-  const left = (tab: Tab, changed: Partial<Shown> = {}) =>
-    shown(tab.id, tab.page, tab.dialogs, () => titleOf(tab), changed)
+  const left = async (tab: Tab, changed: Partial<Shown> = {}) => {
+    const { id, page, dialogs } = tab
+    const now = await shown(id, page, dialogs, () => titleOf(tab), changed)
+    return { ...now, ...(await placeOf(tab)) }
+  }
 
   /** `work`, unless the tab's page opens a dialog first: a dialog stops
    * its page, and what waits on the page with it, so the dialog is then
@@ -566,7 +593,7 @@ export function browsers(options: Options, log = console.error): Calls {
         if (timedOut(error)) return { ...(await left(tab)), loading: true }
         // A tab that went nowhere is no tab: the Agent hears why.
         await tab.page.close().catch(() => {})
-        throw error
+        throw new Unopened(error)
       }
       // A tab opened at an address has been nowhere before it: not at
       // the blank page Chromium made it with.
@@ -589,21 +616,36 @@ export function browsers(options: Options, log = console.error): Calls {
   const navigate = async (tab: Tab, to: string): Promise<Shown> => {
     const pending = tab.dialogs.current()
     if (pending) throw waitsFor(pending)
-    await unlessDialog(tab, () =>
-      go(tab.page, { tab: tab.id, to }, history(tab))
-    )
+    const { page } = tab
+    // Playwright says that a load failed before the page shows so.
+    let shows = () => {}
+    const showed = new Promise<void>((done) => (shows = done))
+    const lands = (frame: Frame) => {
+      if (frame === page.mainFrame() && frame.url() === ERROR_PAGE) shows()
+    }
+    page.on("framenavigated", lands)
+    try {
+      await unlessDialog(tab, () => go(page, { tab: tab.id, to }, history(tab)))
+    } catch (error) {
+      // What left the page as it was is refused: the page says the rest.
+      if (!(error instanceof Unopened && error.shows)) throw error
+      await Promise.race([showed, sleep(LANDING)])
+    } finally {
+      page.off("framenavigated", lands)
+    }
     return left(tab)
   }
 
   const snapshot = async (tab: Tab): Promise<ReadTab> => {
     const { page } = tab
     const reading = await unlessDialog(tab, () => read(page))
+    const place = await placeOf(tab)
     if ("done" in reading) {
       tab.tree = reading.done.tree
-      return { ...reading.done, dialog: null }
+      return { ...reading.done, ...place, dialog: null }
     }
     return {
-      url: page.url(),
+      ...place,
       title: await titleOf(tab),
       tree: "",
       errors: [],
@@ -638,7 +680,7 @@ export function browsers(options: Options, log = console.error): Calls {
       )
       return {
         tab: tab.id,
-        url: page.url(),
+        ...(await placeOf(tab)),
         title: await titleOf(tab),
         loading: "done" in state && state.done !== "complete",
         moved: true,
@@ -728,7 +770,8 @@ export function browsers(options: Options, log = console.error): Calls {
       tab.dialogs,
       () => tab.driver,
       (watch, event) => say(watch, event),
-      () => tab.typing
+      () => tab.typing,
+      (url) => tab.profile.why(tab.page, url)
     )
     if (tab.page.isClosed()) {
       gone(tab)

@@ -33,7 +33,13 @@ back?: boolean,
 /**
  * Whether Forward goes anywhere, as `back`.
  */
-forward?: boolean, } | { "kind": "state", 
+forward?: boolean, 
+/**
+ * Why the page shows nothing, when its load failed (#2023):
+ * Chromium's name of the error, as `ERR_CONNECTION_REFUSED`.
+ * `url` is then the address that did not open.
+ */
+failed?: string, } | { "kind": "state", 
 /**
  * The Agent whose call came to the tab last, and its step. It
  * stays after that Agent's turn ended: the watcher knows which

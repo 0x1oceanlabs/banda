@@ -109,6 +109,7 @@ import {
   withoutTab,
   withTab,
 } from "./tabs"
+import { Reloads, THIS_DEVICE, Unopened } from "./Unopened"
 import { useWatch } from "./use-watch"
 import { YourFiles } from "./YourFiles"
 import { drives, openedTab, waits } from "./watching"
@@ -859,6 +860,7 @@ function Browser({
               keys={keys}
               phone={phone}
               onThread={onThread}
+              onReload={() => go("reload")}
               onGone={() => tabs.onGone(tabs.args.shown)}
               onStop={() => there("browser.stop", { tab: machine })}
               onLet={() => there("browser.let_drive", { tab: machine })}
@@ -1327,18 +1329,16 @@ function Notice({
     )
   }
   if (!url) return <Words>Search or type an address above.</Words>
-  if (!state.crashed && !state.failed) return null
+  const reload = () => page?.reload()
+  if (state.crashed)
+    return <Reloads onReload={reload}>This page crashed.</Reloads>
+  if (!state.failed) return null
   return (
-    <Words
-      action={
-        <Button variant="outline" size="sm" onClick={() => page?.reload()}>
-          Reload
-        </Button>
-      }
-    >
-      {state.crashed
-        ? "This page crashed."
-        : `Could not open ${siteOf(state.url)}: ${state.failed}`}
-    </Words>
+    <Unopened
+      why={state.failed}
+      url={state.url}
+      on={THIS_DEVICE}
+      onReload={reload}
+    />
   )
 }

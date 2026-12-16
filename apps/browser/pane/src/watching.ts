@@ -75,6 +75,9 @@ export type Told = {
    * before #3479, and then the buttons stay lit. */
   back?: boolean | undefined
   forward?: boolean | undefined
+  /** Why the page did not open, by Chromium's name of the error (#2023);
+   * `url` is then the address asked for. */
+  failed?: string | undefined
   /** The Agent whose call came to the tab last, and the turn its Task
    * ran then (`turn`), by when it began: the Pane shows it only while
    * that turn still runs (`drives`). */
@@ -263,8 +266,8 @@ export class Watching {
     const mine = () => this.#open === opened
     switch (said.kind) {
       case "page": {
-        const { url, title, back, forward } = said
-        return this.#say({ url, title, back, forward })
+        const { url, title, back, forward, failed } = said
+        return this.#say({ url, title, back, forward, failed })
       }
       case "state": {
         const driver = said.driver && {
