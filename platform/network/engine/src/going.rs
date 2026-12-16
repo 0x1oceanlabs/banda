@@ -1,5 +1,6 @@
 //! The engine's one go to another machine (#3045): its doors on the
-//! tailnet first, then its relay, over the hello the engine lends
+//! tailnet first, then its relay, then, for a move, this machine's own
+//! ssh (`ssh.rs`, #3380), over the hello the engine lends
 //! ([`Hello`]), as this crate speaks no client.
 //!
 //! A device goes by its key, as the window's page would, with the app's
@@ -24,6 +25,7 @@
 use crate::dialled::{Dial, Dialled, Seed, Signer};
 pub(crate) use crate::reaches::{At, Reaches};
 pub use crate::reaches::{HELD_LONG, WAITS_FIRST, WAITS_MOST};
+use crate::ssh::BySsh;
 use crate::{Machine, Paired};
 use async_trait::async_trait;
 use banda_kernel::devices::{Devices, Pipe};
@@ -38,7 +40,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
 use ts_rs::TS;
 
 /// Where this device stands at another machine, as the engine's last go
@@ -67,6 +69,12 @@ pub enum Road {
     Door,
     /// Its relay, by its host key.
     Relay,
+    /// This machine's own ssh, to its door there: a move's alone, which
+    /// says its road to no window, so no window is told of it until one
+    /// is held by it (#3380).
+    #[serde(skip)]
+    #[ts(skip)]
+    Ssh,
 }
 
 /// One step of a go, said as it happens, as a ping hears it: a road tried,
@@ -115,7 +123,8 @@ pub trait Hello: Send + Sync {
     /// The door of the machine of `host_key`, over `pipe`, after it said
     /// welcome to `coming`'s hello: or the door's own refusal, said after
     /// it proved `host_key` and signed by it; or none where no such answer
-    /// came, as from a door that did not prove that key.
+    /// came, as from a door that did not prove that key. It takes as long
+    /// as that door does: the go bounds it, by its road.
     async fn hello(
         &self,
         pipe: Box<dyn Pipe>,
@@ -253,7 +262,8 @@ impl crate::NetworkModule {
             let device = DeviceId::of_machine(&paired.host_key_text());
             let pinged = Some(told.clone());
             heard(told, async move {
-                let went = paired.as_machine_told(&other.host_key, device, &other.doors, pinged);
+                let went =
+                    paired.as_machine_told(&other.host_key, device, &other.doors, None, pinged);
                 went.await.map(|(road, _)| road)
             });
             return Ok(steps);
@@ -482,16 +492,18 @@ impl Paired {
     /// This machine goes to the machine of `host_key` as `device`, the
     /// one its host key makes it or the one a move's `network.expect`
     /// named, signed by its host key: by `doors` on the tailnet, then its
-    /// key at this machine's relay. It keeps no state: the session the
-    /// engine lent, or why none, where an away's `last` is the last
-    /// refusal any road said, as no road after it answered.
+    /// key at this machine's relay, then by `ssh`, where a move has one. It
+    /// keeps no state: the session the engine lent, or why none, where an
+    /// away's `last` is the last refusal any road said, as no road after
+    /// it answered.
     pub async fn as_machine(
         &self,
         host_key: &str,
         device: DeviceId,
         doors: &[String],
+        ssh: Option<&BySsh>,
     ) -> Result<Box<dyn Welcomed>, Gone> {
-        let welcomed = self.as_machine_told(host_key, device, doors, None).await;
+        let welcomed = (self.as_machine_told(host_key, device, doors, ssh, None)).await;
         welcomed.map(|(_, welcomed)| welcomed)
     }
 
@@ -501,6 +513,7 @@ impl Paired {
         host_key: &str,
         device: DeviceId,
         doors: &[String],
+        ssh: Option<&BySsh>,
         told: Option<Told>,
     ) -> Result<(Road, Box<dyn Welcomed>), Gone> {
         let Some(lent) = self.0.hello.get() else {
@@ -515,12 +528,14 @@ impl Paired {
         let roads: Vec<(Road, &str)> = (doors.iter())
             .map(|door| (Road::Door, door.as_str()))
             .chain([(Road::Relay, relay)])
+            .chain((ssh.into_iter().flat_map(BySsh::names)).map(|name| (Road::Ssh, name)))
             .collect();
         let mut by = AsMachine {
             paired: self,
             hello: lent.as_ref(),
             host_key,
             device,
+            ssh,
             said: None,
             told,
         };
@@ -686,6 +701,8 @@ impl Ways for AsDevice<'_> {
                 (self.dialler.ping_pipe(self.seed, self.host_key, by)).await
             }
             Road::Relay => (self.dialler.relay_pipe(self.seed, self.host_key, by)).await,
+            // Its record names no ssh (`Where::roads`).
+            Road::Ssh => Err(NO_SSH.to_owned()),
         }
     }
 
@@ -704,12 +721,13 @@ impl Ways for AsDevice<'_> {
 }
 
 /// This machine's go, by its host key, as `device`: the door on the
-/// tailnet and the hello by `doors`, its relay by its key.
+/// tailnet and the hello by `doors`, its relay by its key, and `ssh`.
 struct AsMachine<'a> {
     paired: &'a Paired,
     hello: &'a dyn Hello,
     host_key: &'a str,
     device: DeviceId,
+    ssh: Option<&'a BySsh>,
     /// The last refusal a road said.
     said: Option<Refusal>,
     told: Option<Told>,
@@ -730,6 +748,10 @@ impl Ways for AsMachine<'_> {
                 };
                 pipe.ok_or_else(|| "it does not answer through this machine's relay".to_owned())
             }
+            Road::Ssh => match self.ssh {
+                Some(ssh) => ssh.door(by).await,
+                None => Err(NO_SSH.to_owned()),
+            },
         }
     }
 
@@ -758,15 +780,24 @@ pub(crate) async fn door_pipe(doors: &dyn Hello, by: &str) -> Result<Box<dyn Pip
         .ok_or_else(|| format!("its door on the tailnet, {by}, does not answer"))
 }
 
+/// Why a go with no ssh goes by none.
+pub(crate) const NO_SSH: &str = "no ssh to it is known here";
+
 /// How long a door on the tailnet has, from the connection to its
-/// answer, before the go takes the relay. The relay bounds its own dial.
+/// answer, before the go takes the relay; and a door through the relay to
+/// answer the hello, as the relay bounds its own dial. What a caller's
+/// hello asks there with it, as the Quiet's call, is in that time too.
 pub(crate) const DOOR_WITHIN: Duration = Duration::from_secs(10);
+
+/// How long ssh has, from its start to the door's answer: the Person may
+/// have to answer the agent that holds their key.
+const SSH_WITHIN: Duration = Duration::from_secs(120);
 
 /// The one go to another machine (#3045; the architecture review of
 /// 2026-12-12, card 2): each of `roads` in order, its doors on the
-/// tailnet first, then its key at its relay, by a pipe `pipe` makes and
-/// a hello `hello` says over it. The first welcome is the go's, with what
-/// the hello answered.
+/// tailnet first, then its key at its relay, then ssh, by a pipe `pipe`
+/// makes and a hello `hello` says over it, each in its road's time. The
+/// first welcome is the go's, with what the hello answered.
 ///
 /// Only a goodbye `revoked` ends it as refused: that machine's own word,
 /// which a hello takes only signed by its host key. Any other answer goes
@@ -786,16 +817,21 @@ pub(crate) async fn first_road<W: Ways>(
         let began = Instant::now();
         // Its pipe's failure, or the hello's.
         let tried = async {
-            match ways.pipe(road, by).await {
-                Ok(pipe) => ways.hello(pipe).await.map_err(Ok),
-                Err(not) => Err(Err(not)),
-            }
+            let pipe = ways.pipe(road, by).await.map_err(Err)?;
+            let hello = ways.hello(pipe);
+            let said = match road {
+                Road::Relay => (timeout(DOOR_WITHIN, hello).await).unwrap_or(Err(None)),
+                Road::Door | Road::Ssh => hello.await,
+            };
+            said.map_err(Ok)
         };
         let tried = match road {
-            Road::Door => (tokio::time::timeout(DOOR_WITHIN, tried).await).unwrap_or(Err(Err(
-                format!("its door on the tailnet, {by}, took too long"),
-            ))),
+            Road::Door => (timeout(DOOR_WITHIN, tried).await).unwrap_or(Err(Err(format!(
+                "its door on the tailnet, {by}, took too long"
+            )))),
             Road::Relay => tried.await,
+            Road::Ssh => (timeout(SSH_WITHIN, tried).await)
+                .unwrap_or(Err(Err(format!("ssh to {by} took too long")))),
         };
         let ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
         let unanswered = match tried {
@@ -821,6 +857,7 @@ pub(crate) async fn first_road<W: Ways>(
             Err(Ok(None)) => match road {
                 Road::Door => format!("its door on the tailnet, {by}, said nothing"),
                 Road::Relay => "it said nothing through its relay".to_owned(),
+                Road::Ssh => format!("its door does not answer through ssh to {by}"),
             },
             Err(Err(not)) => not,
         };
@@ -890,6 +927,7 @@ mod tests {
                     true => Ok(pipe()),
                     false => Err("the relay refuses this device: not on its list".to_owned()),
                 },
+                Road::Ssh => unreachable!("a record names no ssh"),
             }
         }
 
@@ -898,6 +936,7 @@ mod tests {
             let answer = match last {
                 Road::Door => self.door.lock().unwrap().clone(),
                 Road::Relay => self.relay.lock().unwrap().clone(),
+                Road::Ssh => unreachable!("a record names no ssh"),
             };
             answer.unwrap()
         }
@@ -907,7 +946,7 @@ mod tests {
     struct Said {
         door: Result<(), Option<Refusal>>,
         relay: Result<(), Option<Refusal>>,
-        /// The door on the tailnet takes its time, for ever.
+        /// The door on the tailnet, and ssh, take their time, for ever.
         slow: bool,
         tried: Vec<Road>,
         /// The steps the go said, in order.
@@ -934,7 +973,7 @@ mod tests {
 
         async fn pipe(&mut self, road: Road, _: &str) -> Result<Box<dyn Pipe>, String> {
             self.tried.push(road);
-            if road == Road::Door && self.slow {
+            if road != Road::Relay && self.slow {
                 std::future::pending::<()>().await;
             }
             Ok(pipe())
@@ -1010,6 +1049,20 @@ mod tests {
             ms: 0,
         };
         assert_eq!(by.steps, [trying(Road::Door, door), refused]);
+    }
+
+    /// An ssh that waits for ever, as for an agent nobody answers, ends
+    /// with its go: a move goes on, and says why (#3380).
+    #[tokio::test(start_paused = true)]
+    async fn an_ssh_that_never_comes_to_the_door_is_given_up() {
+        let mut by = Said::new(Err(None), true);
+        let began = Instant::now();
+        let gone = first_road(&[(Road::Ssh, "devbox")], &mut by).await;
+        assert_eq!(began.elapsed(), SSH_WITHIN);
+        let Err(Gone::Away { why, last: None }) = gone else {
+            panic!("{gone:?}");
+        };
+        assert_eq!(why, "ssh to devbox took too long");
     }
 
     /// The one rule of a go (#3045, card 2 of the review of 2026-12-12):
@@ -1417,7 +1470,7 @@ mod tests {
         };
         let go = |doors: Vec<String>| {
             let paired = paired.clone();
-            async move { paired.as_machine(&host(), device, &doors).await }
+            async move { paired.as_machine(&host(), device, &doors, None).await }
         };
         // No hello lent yet: away, and nothing dialled.
         let Err(Gone::Away { why, .. }) = go(doors(&["https://arc"])).await else {

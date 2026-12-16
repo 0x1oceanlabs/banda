@@ -32,7 +32,8 @@
 
 use crate::going::{Reach, Reaches};
 use crate::key_bytes;
-use crate::relayed::{ALPN, GONE, Owned, endpoint, piped};
+use crate::pipe::Owned;
+use crate::relayed::{ALPN, Closes, GONE, endpoint, piped};
 use banda_kernel::devices::Pipe;
 use banda_kernel::{DeviceId, Refusal};
 use base64::Engine as _;
@@ -501,7 +502,10 @@ impl Dialler {
             .await
         };
         match went.await {
-            Ok((connection, send, recv)) => Ok(Box::new(Owned::new(connection, send, recv, made))),
+            Ok((connection, send, recv)) => Ok(Box::new(Owned {
+                _by: Closes(connection, made),
+                stream: piped(send, recv),
+            })),
             Err(why) => {
                 if let Some(made) = made {
                     made.close().await;

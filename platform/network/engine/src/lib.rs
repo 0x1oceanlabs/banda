@@ -66,6 +66,7 @@ mod invited;
 mod log;
 pub mod meeting;
 mod nearby;
+mod pipe;
 mod push;
 mod quiet;
 mod reaches;

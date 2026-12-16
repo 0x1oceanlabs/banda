@@ -177,6 +177,7 @@ impl Ways for Quieting<'_> {
             Road::Door => door_pipe(self.doors, by).await,
             Road::Relay => (self.paired.0.dialler.to_team(&self.door.host_key).await)
                 .ok_or_else(|| "the window reached it through no relay".to_owned()),
+            Road::Ssh => Err(crate::going::NO_SSH.to_owned()),
         }
     }
 

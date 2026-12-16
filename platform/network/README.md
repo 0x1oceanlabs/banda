@@ -268,15 +268,16 @@ a `call`, so no receipt keeps a hash of it.
 The one go to another machine is `going::first_road` (#3045; card 2 of
 the architecture review of 2026-12-12). It takes each road in order: the
 doors on the tailnet first, each bounded by `DOOR_WITHIN`, then the
-machine's key at its relay. Its caller makes the pipe and says the hello
-(`Ways`). Only a goodbye `revoked`, which the hello takes only signed by
+machine's key at its relay, whose door has as long to answer the hello,
+then ssh, bounded by two minutes, in which the Person may answer their
+agent. Its caller makes the pipe and says the hello (`Ways`). Only a goodbye `revoked`, which the hello takes only signed by
 the machine's host key, ends the go as refused. Any other answer goes on
 to the next road: no answer, `forbidden`, an unsigned goodbye, or another
 machine's word at a stale name. Every go goes by it: a device's, the
 Quiet's carry, and this machine's own (`Paired::as_machine`, 3b-2), by its
 host key, to the machines of its network (`engine/src/meet.rs`,
-`peers.rs`) and to a Task's move (`reach.rs`, before its ssh). This
-machine's go keeps no state; where no road after a door's refusal
+`peers.rs`) and to a Task's move (`reach.rs`), the one go that takes ssh
+(`ssh::BySsh`) until the window's does (#3380). This machine's go keeps no state; where no road after a door's refusal
 answered, that door's word stands, as a move and the meeting read it. A
 machine's hello takes an unsigned goodbye as the door's word, as engines
 to Stable 0.2697 sign none; a device's takes only a signed one. The
@@ -358,15 +359,16 @@ carries it), which a receipt would replay stale.
   for is not held by that wait. Two goes to one machine at once are one:
   the second hears `connecting`.
 
-The engine's program starts `ssh` in one place, `engine/src/ssh.rs`
+The engine's program starts `ssh` in one place, `platform/network/engine/src/ssh.rs`
 (#3380): for a row of `hosts.toml`, by its name, what a `banda` there
 says, and a pipe to its door. `banda pair` and `banda --host` go by it
 with the Person at a terminal, who may be asked; a Task's move by one that
-asks nothing, lent the session's ssh agent where the engine has none.
-Where ssh goes is read from that file alone, never from a call.
+asks nothing, lent the session's ssh agent where the engine has none, as
+a road of the one go (`Road::Ssh`), and that ends with it. Where ssh goes
+is a `Row`, which only that file makes: a call's name finds one or none.
 `kernel/tests/architecture.rs` holds that no other file starts one. The
 window's main starts its own yet, with the same options and command, held
-by `engine/fixtures/ssh.json`.
+by `platform/network/engine/fixtures/ssh.json`.
 
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the

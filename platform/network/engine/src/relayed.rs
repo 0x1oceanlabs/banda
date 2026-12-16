@@ -23,6 +23,7 @@
 //! takes, unless it pairs on it. Handshakes not finished are held apart,
 //! and a key the machine removes loses its connections at once.
 
+use crate::pipe::Owned;
 use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
@@ -34,11 +35,8 @@ use iroh::endpoint::{
 use iroh::{Endpoint, PublicKey, RelayMap, RelayMode, RelayUrl, SecretKey};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{mpsc, watch};
 
 /// The one protocol the door speaks to a device that dials its key.
@@ -245,7 +243,10 @@ async fn dial(
                 let dialled = endpoint.connect(at, ALPN).await.ok()?;
                 let Some(held) = held else {
                     let (send, recv) = dialled.open_bi().await.ok()?;
-                    return Some(Box::new(Owned::new(dialled, send, recv, None)) as Box<dyn Pipe>);
+                    return Some(Box::new(Owned {
+                        _by: Closes(dialled, None),
+                        stream: piped(send, recv),
+                    }) as Box<dyn Pipe>);
                 };
                 // Dialled beside another call: the one kept first stays.
                 let mut held = held.lock().unwrap();
@@ -356,65 +357,17 @@ impl Paired {
     }
 }
 
-/// One stream, both ways, as one pipe, that owns the connection it is
-/// on and the endpoint that made it where that is its own: both close as
-/// it drops, so nothing is kept of it (a ping's, `network.ping`).
-pub(crate) struct Owned {
-    stream: tokio::io::Join<RecvStream, SendStream>,
-    connection: Connection,
-    endpoint: Option<Endpoint>,
-}
+/// The connection a stream is on, and the endpoint that made it where
+/// that is its own: both close as it drops, so nothing is kept of them (a
+/// ping's, `network.ping`).
+pub(crate) struct Closes(pub(crate) Connection, pub(crate) Option<Endpoint>);
 
-impl Owned {
-    pub(crate) fn new(
-        connection: Connection,
-        send: SendStream,
-        recv: RecvStream,
-        endpoint: Option<Endpoint>,
-    ) -> Self {
-        let stream = tokio::io::join(recv, send);
-        Self {
-            stream,
-            connection,
-            endpoint,
-        }
-    }
-}
-
-impl Drop for Owned {
+impl Drop for Closes {
     fn drop(&mut self) {
-        self.connection.close(VarInt::from_u32(0), b"a ping ended");
-        if let Some(endpoint) = self.endpoint.take() {
+        self.0.close(VarInt::from_u32(0), b"a ping ended");
+        if let Some(endpoint) = self.1.take() {
             tokio::spawn(async move { endpoint.close().await });
         }
-    }
-}
-
-impl AsyncRead for Owned {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_read(cx, buf)
-    }
-}
-
-impl AsyncWrite for Owned {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write(cx, buf)
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_flush(cx)
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_shutdown(cx)
     }
 }
 

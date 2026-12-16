@@ -386,6 +386,8 @@ impl Holding {
                 let port = port.await.map_err(|_| none())?;
                 Ok(format!("ws://127.0.0.1:{port}/ws"))
             }
+            // Main's still (#3380, D): a hold goes by no ssh.
+            Road::Ssh => Err(crate::going::NO_SSH.to_owned()),
         }
     }
 
@@ -592,6 +594,7 @@ impl Holding {
                 format!("its door on the tailnet stopped answering: {why}")
             }
             Road::Relay => format!("it stopped answering through its relay: {why}"),
+            Road::Ssh => format!("it stopped answering through ssh: {why}"),
         };
         Reach::Away { why }
     }
