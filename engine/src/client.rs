@@ -822,8 +822,8 @@ impl Client {
                 }
                 EngineFrame::Resync { .. } => {
                     return Err(Failure::broken(format!(
-                        "The engine could not go on. Follow again with --after {last}, or with \
-                         --after 0 if the Project was restored from a backup: its log is another."
+                        "The engine could not go on. Follow again with --after {last}; if that \
+                         ends so too, the Project has another log, as from a backup: --after 0."
                     )));
                 }
                 EngineFrame::Result {
