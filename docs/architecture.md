@@ -137,7 +137,7 @@ leaves the others working
 | keys | Every action with its keys, and the lines of keys.toml that bind them | [`platform/keys`](../platform/keys/README.md) |
 | look | How Banda looks on a machine, resolved from its files: `banda look` prints it, and its engine serves it (ADR 0146) | [`platform/look`](../platform/look/README.md) |
 | machines | A machine's name and icon, its battery, and no idle sleep while Agents work | [`platform/machines`](../platform/machines/README.md) |
-| notifications | Toasts, the desktop's notifications, and the bell on the bar | [`platform/notifications`](../platform/notifications/README.md) |
+| notifications | Whom a machine tells that a Task calls them, and on which of their devices (ADR 0196); toasts, the desktop's notifications, and the bell on the bar | [`platform/notifications`](../platform/notifications/README.md) |
 | problems | What broke in Banda itself, kept on this computer | [`platform/problems`](../platform/problems/README.md) |
 | screen | The screen of this machine in one picture, taken by the engine for an Agent | [`platform/screen`](../platform/screen/README.md) |
 | settings | Banda's settings files through the engine, for the window, `banda settings` and an Agent, and the one writer that changes them (ADR 0016) | [`platform/settings`](../platform/settings/README.md) |

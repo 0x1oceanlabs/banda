@@ -348,12 +348,6 @@ impl Paired {
         live(&self.0.members_devices.lock().unwrap())
     }
 
-    /// Whether `device` is a member's device, not the owner's.
-    pub(super) fn is_apart(&self, device: DeviceId) -> bool {
-        let apart = self.0.members_devices.lock().unwrap();
-        apart.iter().any(|one| one.id == device)
-    }
-
     /// Pairs the device `add` describes, by `by`'s session, as `person`
     /// pairs it ([`Paired::pair_for`]).
     pub(super) fn add_as(
@@ -555,6 +549,7 @@ impl Paired {
         (self.0.invitations.lock().unwrap())
             .retain(|one| one.holds.by != Some(device) && one.device != Some(device));
         let _ = self.0.pushes.keep(device, None);
+        self.0.kept.send_modify(|kept| *kept += 1);
     }
 
     /// The owner's proof where `person` is this machine's owner, whose own

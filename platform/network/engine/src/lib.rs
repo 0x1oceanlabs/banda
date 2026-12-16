@@ -55,6 +55,7 @@
 pub mod carry;
 mod dialled;
 mod files;
+mod front;
 mod going;
 mod handed;
 mod holding;
@@ -97,7 +98,7 @@ use banda_kernel::devices::{self, Asked, Asking, Came, Device, Devices, NewMembe
 use banda_kernel::methods::Nothing;
 use banda_kernel::{
     Call, DeviceId, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope, Stream, now_ms,
-    watching, watching_as,
+    watching,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -401,9 +402,9 @@ struct Kept {
     kept: watch::Sender<u64>,
     /// Where a push reaches each device, and the key that signs it.
     pushes: push::Pushes,
-    /// The devices that say their Person looks at Banda there now, one
-    /// for each window that says so.
-    front: watch::Sender<Vec<DeviceId>>,
+    /// The devices that say their Person looks at Banda there now, each
+    /// with that Person, one for each window that says so.
+    front: watch::Sender<Vec<(PersonId, DeviceId)>>,
     /// How the door on the tailnet stands ([`served::keep`]).
     serving: watch::Sender<served::Serving>,
     /// What this Banda served on the tailnet, as `served::keep` keeps it.
@@ -711,7 +712,7 @@ impl Paired {
     }
 
     /// The network's devices paired now, the oldest first: the owner's.
-    /// A member's device is none of them, and takes no push of theirs.
+    /// A member's device is none of them ([`Paired::listed_apart`]).
     fn listed(&self) -> Vec<PairedDevice> {
         live(&self.0.known.lock().unwrap())
     }
@@ -972,53 +973,10 @@ impl Paired {
         self.record(owner, by, log::Does::Remove { key })
     }
 
-    /// The devices that take pushes from this machine.
-    pub fn pushed(&self) -> Vec<DeviceId> {
-        let paired = self.listed();
-        let takes = |(id, _): (DeviceId, _)| paired.iter().any(|one| one.id == id).then_some(id);
-        self.0.pushes.all().into_iter().filter_map(takes).collect()
-    }
-
     /// Counts up as a device is paired, handed machines or removed, and
     /// as one says where its pushes go.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.0.kept.subscribe()
-    }
-
-    /// Whether the Person looks at Banda on some device that reaches this
-    /// machine, as the devices say (`network.front`): they see there what
-    /// calls them, and a push would say it twice.
-    pub fn looking(&self) -> bool {
-        !self.0.front.borrow().is_empty()
-    }
-
-    /// Whether they look at it on a device other than `device`, now and
-    /// as it changes.
-    fn elsewhere(&self, device: DeviceId) -> Stream {
-        watching_as(self.0.front.subscribe(), move |front| {
-            Some(Value::Bool(front.iter().any(|one| *one != device)))
-        })
-    }
-
-    /// A window of `device` says its Person looks at Banda there, or,
-    /// with `looks` false, no more.
-    fn looks(&self, device: DeviceId, looks: bool) {
-        self.0.front.send_modify(|front| {
-            if looks {
-                front.push(device);
-            } else if let Some(at) = front.iter().position(|one| *one == device) {
-                front.swap_remove(at);
-            }
-        });
-    }
-
-    /// Pushes `pushed` to `device`, where it said a push reaches it; or
-    /// says why none went.
-    pub async fn push(&self, device: DeviceId, pushed: &Pushed) -> Result<(), Refusal> {
-        if !self.listed().iter().any(|one| one.id == device) {
-            return Err(Refusal::not_found("This machine has no such device."));
-        }
-        self.0.pushes.push(device, pushed).await
     }
 
     /// Lets go of each asking whose time is out, or whose device went
@@ -1950,11 +1908,12 @@ banda_kernel::methods! {
         /// sees that pushes from this machine reach it.
         command push_try(Nothing) -> (), Read;
         /// Held by the device that asks while its Person looks at Banda
-        /// there: this machine pushes to no device while one holds it. It
-        /// says `true` once, and ends as the device lets go of it.
+        /// there: this machine pushes to no device of theirs while one
+        /// holds it, and to another Person's as ever. It says `true` once,
+        /// and ends as the device lets go of it.
         stream front(Nothing) -> bool, Read;
-        /// Whether the Person looks at Banda on a device other than the
-        /// one that asks, now and as it changes: a window they do not
+        /// Whether the Person of the device that asks looks at Banda on
+        /// another of theirs, now and as it changes: a window they do not
         /// look at tells of nothing while they see it there.
         stream elsewhere(Nothing) -> bool, Read;
     }
@@ -2205,7 +2164,7 @@ impl NetworkModule {
             invited: self.paired.used(),
             doors: self.doors().await,
             relay: self.paired.relay(),
-            pushed: self.paired.pushed(),
+            pushed: self.paired.pushed().into_values().flatten().collect(),
             recovery: self.paired.recovery_made(),
         })
     }
@@ -2384,61 +2343,6 @@ impl NetworkModule {
     }
 }
 
-impl NetworkModule {
-    async fn push_to(&self, call: Call, to: PushTo) -> Result<(), Refusal> {
-        let (paired, device) = (self.paired.clone(), asks(&call)?);
-        written(move || {
-            paired.0.pushes.keep(device, to.subscription)?;
-            paired.0.kept.send_modify(|kept| *kept += 1);
-            Ok(())
-        })
-        .await
-    }
-
-    async fn front(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        let device = asks(&call)?;
-        let (says, stream) = tokio::sync::mpsc::channel(1);
-        let paired = self.paired.clone();
-        // A member's window is not where the owner looks: it holds back
-        // none of their pushes.
-        let owners = !paired.is_apart(device);
-        if owners {
-            paired.looks(device, true);
-        }
-        tokio::spawn(async move {
-            let _ = says.send(Value::Bool(true)).await;
-            // Its device stopped hearing it, or its session ended.
-            says.closed().await;
-            if owners {
-                paired.looks(device, false);
-            }
-        });
-        Ok(stream)
-    }
-
-    async fn elsewhere(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(self.paired.elsewhere(asks(&call)?))
-    }
-
-    async fn push_try(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
-        let pushed = Pushed {
-            title: "Banda".to_owned(),
-            body: "Pushes from this machine reach this device.".to_owned(),
-            tag: "banda.try".to_owned(),
-            to: None,
-        };
-        self.paired.push(asks(&call)?, &pushed).await
-    }
-}
-
-/// The device a call came from, which alone says where its pushes go and
-/// whether its Person looks.
-fn asks(call: &Call) -> Result<DeviceId, Refusal> {
-    call.device().ok_or_else(|| {
-        Refusal::invalid("Only a device says this of itself: a program on the machine is none.")
-    })
-}
-
 /// Runs a change that writes the devices' file where a wait for the disk
 /// holds up no other call.
 async fn written<T: Send + 'static>(
@@ -2496,6 +2400,14 @@ impl Module for NetworkModule {
     }
 }
 
+/// The device a call came from, which alone says where its pushes go and
+/// whether its Person looks.
+fn asks(call: &Call) -> Result<DeviceId, Refusal> {
+    call.device().ok_or_else(|| {
+        Refusal::invalid("Only a device says this of itself: a program on the machine is none.")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2521,30 +2433,6 @@ mod tests {
             nonce: "nonce".to_owned(),
             invited: None,
         }
-    }
-
-    #[tokio::test]
-    async fn a_device_hears_that_its_person_looks_at_another_and_not_at_itself() {
-        let state = tempfile::tempdir().unwrap();
-        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        let (mac, phone) = (DeviceId::new(), DeviceId::new());
-        let mut heard = paired.elsewhere(mac);
-        assert_eq!(heard.recv().await, Some(Value::Bool(false)));
-        // Its own window in front is not another device's.
-        paired.looks(mac, true);
-        assert_eq!(heard.recv().await, Some(Value::Bool(false)));
-        assert!(paired.looking());
-        // Two of the phone's windows: it looks there until both let go.
-        paired.looks(phone, true);
-        assert_eq!(heard.recv().await, Some(Value::Bool(true)));
-        paired.looks(phone, true);
-        assert_eq!(heard.recv().await, Some(Value::Bool(true)));
-        paired.looks(phone, false);
-        assert_eq!(heard.recv().await, Some(Value::Bool(true)));
-        paired.looks(phone, false);
-        assert_eq!(heard.recv().await, Some(Value::Bool(false)));
-        paired.looks(mac, false);
-        assert!(!paired.looking());
     }
 
     #[tokio::test]
@@ -3850,8 +3738,7 @@ mod tests {
         let ids = |devices: Vec<PairedDevice>| devices.iter().map(|one| one.id).collect::<Vec<_>>();
         assert_eq!(ids(paired.listed()), [tablet.device]);
         assert_eq!(ids(paired.listed_apart()), [phone.device, laptop.device]);
-        // Her phone takes none of the owner's pushes, and her window is
-        // not where the owner looks.
+        // Her phone takes her pushes, and none of the owner's.
         let push = |endpoint| Some(crate::push::tests::subscription(endpoint));
         (paired
             .0
@@ -3863,8 +3750,9 @@ mod tests {
             .pushes
             .keep(tablet.device, push("https://push.example/roma")))
         .unwrap();
-        assert_eq!(paired.pushed(), [tablet.device]);
-        assert!(paired.is_apart(phone.device) && !paired.is_apart(tablet.device));
+        let pushed = paired.pushed();
+        assert_eq!(pushed[&owner], [tablet.device]);
+        assert_eq!(pushed[&ann.person], [phone.device]);
         // A key a member's device has is paired as no other.
         let taken = paired.add_as(
             add(&URL_SAFE_NO_PAD.encode([1u8; 32]), "Not hers"),

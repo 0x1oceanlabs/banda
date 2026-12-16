@@ -15,6 +15,7 @@ import type { KeysMethods } from "./keys/KeysMethods"
 import type { LookMethods } from "./look/LookMethods"
 import type { MachinesMethods } from "./machines/MachinesMethods"
 import type { NetworkMethods } from "./network/NetworkMethods"
+import type { NotificationsMethods } from "./notifications/NotificationsMethods"
 import type { ProblemsMethods } from "./problems/ProblemsMethods"
 import type { ScreenMethods } from "./screen/ScreenMethods"
 import type { SettingsMethods } from "./settings/SettingsMethods"
@@ -52,6 +53,7 @@ export type Methods = Prefixed<"projects", ProjectsMethods> &
   Prefixed<"machines", MachinesMethods> &
   Prefixed<"network", NetworkMethods> &
   Prefixed<"devices", NetworkMethods> &
+  Prefixed<"notifications", NotificationsMethods> &
   Prefixed<"problems", ProblemsMethods> &
   Prefixed<"screen", ScreenMethods> &
   Prefixed<"settings", SettingsMethods> &

@@ -382,7 +382,7 @@ PR.
   - Banda's Quiet is the Person's, the same on every machine of their
     network (ADR 0098, decision 21; ADR 0181): `calls/quiet.ts` follows
     `network.quieted` and sets `network.quiet`, and while it holds nothing
-    is told here and no machine pushes (`engine/src/tell.rs`). The
+    is told here and no machine pushes (`platform/notifications/engine`). The
     desktop's Do Not Disturb stays apart, the device's own: it hides what
     this device shows, and the call still counts as told.
   - A Thread Pane marks its turn seen only with the focus in the window in

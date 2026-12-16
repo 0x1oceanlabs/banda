@@ -31,7 +31,7 @@ use banda_kernel::{
 };
 use banda_machines::Machine;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::time::Duration;
@@ -291,7 +291,7 @@ fn welcomed(line: Status, client: &Client) -> Status {
 
 /// Whether a Task whose Plan waits for its Person stays in Your turn, as
 /// `agents.toml` says (ADR 0163, decision 6).
-fn holds(places: &Places) -> bool {
+pub(crate) fn holds(places: &Places) -> bool {
     banda_agents::sending::waits_in_inbox(&places.config)
 }
 
@@ -319,7 +319,7 @@ struct Counted {
 
 /// The Projects the bar counts, by their IDs.
 #[derive(Default)]
-struct Lists {
+pub(crate) struct Lists {
     projects: BTreeMap<ProjectId, Counted>,
     /// The engine listed its Projects in words this program does not read.
     unread: bool,
@@ -329,11 +329,8 @@ impl Lists {
     /// Reads the Projects the bar counts, and the Threads of each it has
     /// not read yet; those gone or archived go. A Project whose Threads
     /// the engine does not list is left out.
-    async fn read(&mut self, client: &mut Client) -> Result<(), Failure> {
-        let said = match client
-            .ask("projects.list", None, CommandId::new(), json!({}))
-            .await
-        {
+    pub(crate) async fn read(&mut self, reader: &mut impl Reads) -> Result<(), Failure> {
+        let said = match reader.read(Listed::Projects).await {
             Ok(said) => said,
             Err(Failure::Refused(_)) => return Ok(()),
             Err(broken) => return Err(broken),
@@ -355,7 +352,7 @@ impl Lists {
             match self.projects.get_mut(&project.id) {
                 Some(known) if known.list.is_some() => known.name = shown(&project),
                 _ => {
-                    let listing = threads(client, project.id).await?;
+                    let listing = threads(reader, project.id).await?;
                     self.take(project.id, Some(shown(&project)), listing);
                 }
             }
@@ -365,8 +362,12 @@ impl Lists {
 
     /// Reads `project`'s Threads again; one the engine no longer lists
     /// goes.
-    async fn read_again(&mut self, client: &mut Client, project: ProjectId) -> Result<(), Failure> {
-        let listing = threads(client, project).await?;
+    pub(crate) async fn read_again(
+        &mut self,
+        reader: &mut impl Reads,
+        project: ProjectId,
+    ) -> Result<(), Failure> {
+        let listing = threads(reader, project).await?;
         self.take(project, None, listing);
         Ok(())
     }
@@ -404,7 +405,7 @@ impl Lists {
     }
 
     /// Where each Project's list stands in its log.
-    fn at(&self) -> impl Iterator<Item = (ProjectId, i64)> {
+    pub(crate) fn at(&self) -> impl Iterator<Item = (ProjectId, i64)> {
         (self.projects.iter())
             .filter_map(|(project, counted)| Some((*project, counted.list.as_ref()?.at)))
     }
@@ -414,7 +415,7 @@ impl Lists {
         self.projects.remove(&project);
     }
 
-    fn threads(&self) -> impl Iterator<Item = &ListedThread> {
+    pub(crate) fn threads(&self) -> impl Iterator<Item = &ListedThread> {
         (self.projects.values())
             .filter_map(|counted| counted.list.as_ref())
             .flat_map(|list| &list.threads)
@@ -422,7 +423,7 @@ impl Lists {
 
     /// Who works and who waits at `now`, a Task whose Plan waits for its
     /// Person kept theirs where `holds`; nothing while a list is not read.
-    fn counts(&self, now: i64, holds: bool) -> Option<AgentCounts> {
+    pub(crate) fn counts(&self, now: i64, holds: bool) -> Option<AgentCounts> {
         if self.unread {
             return None;
         }
@@ -452,10 +453,40 @@ enum Listing {
     Refused,
 }
 
+/// What the lists are read from: two reads, and nothing that acts.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Listed {
+    Projects,
+    /// A Project's Threads.
+    Threads(ProjectId),
+}
+
+impl Listed {
+    /// The method that lists it, and in which Project.
+    pub(crate) fn method(self) -> (&'static str, Option<ProjectId>) {
+        match self {
+            Listed::Projects => ("projects.list", None),
+            Listed::Threads(project) => ("agents.tasks", Some(project)),
+        }
+    }
+}
+
+/// Who reads the lists: by a connection as its caller, or in the engine's
+/// own process as each Person (`calling.rs`).
+pub(crate) trait Reads {
+    fn read(&mut self, what: Listed) -> impl Future<Output = Result<Value, Failure>> + Send;
+}
+
+impl Reads for Client {
+    async fn read(&mut self, what: Listed) -> Result<Value, Failure> {
+        let (method, project) = what.method();
+        (self.ask(method, project, CommandId::new(), json!({}))).await
+    }
+}
+
 /// `project`'s Threads as the engine lists them.
-async fn threads(client: &mut Client, project: ProjectId) -> Result<Listing, Failure> {
-    let asked = client.ask("agents.tasks", Some(project), CommandId::new(), json!({}));
-    match asked.await {
+async fn threads(reader: &mut impl Reads, project: ProjectId) -> Result<Listing, Failure> {
+    match reader.read(Listed::Threads(project)).await {
         Ok(list) => Ok(serde_json::from_value(list).map_or_else(Listing::Unread, Listing::Read)),
         Err(Failure::Refused(_)) => Ok(Listing::Refused),
         Err(broken) => Err(broken),
@@ -471,27 +502,14 @@ const OTHER_BUILD_EVERY: Duration = Duration::from_secs(5);
 
 /// How often it reads the Projects again, as a Thread in No Project comes
 /// with a Project of its own.
-const PROJECTS_EVERY: Duration = Duration::from_secs(2);
+pub(crate) const PROJECTS_EVERY: Duration = Duration::from_secs(2);
 
 /// How long it lets facts gather before it reads their Projects again:
 /// a turn that ends comes with a few.
-const GATHER: Duration = Duration::from_millis(50);
+pub(crate) const GATHER: Duration = Duration::from_millis(50);
 
 /// The reader of `--follow` went: nothing more to print.
-pub(crate) struct ReaderGone;
-
-/// Who takes this machine's line, each time it is worked out: `banda
-/// status --follow` prints it, and the engine reads in it who began to
-/// call (`tell.rs`).
-pub(crate) trait Reader {
-    fn take(&mut self, line: &Status) -> Result<(), ReaderGone>;
-}
-
-impl Reader for Lines {
-    fn take(&mut self, line: &Status) -> Result<(), ReaderGone> {
-        self.print(line)
-    }
-}
+struct ReaderGone;
 
 /// Prints a line to `out`, stdout, when it differs from the one printed
 /// before.
@@ -543,11 +561,7 @@ async fn follow_status(places: &Places, with_parent: bool) -> Result<(), Failure
 }
 
 /// Follows the engine while one runs, and looks for one while none does.
-pub(crate) async fn watch(
-    places: &Places,
-    lines: &mut impl Reader,
-    system: Option<String>,
-) -> ReaderGone {
+async fn watch(places: &Places, lines: &mut Lines, system: Option<String>) -> ReaderGone {
     // What this machine is with no engine: read once each time none runs.
     let mut idle = None;
     loop {
@@ -563,7 +577,7 @@ pub(crate) async fn watch(
             Err(Failure::Refused(refusal)) if refusal.code == Code::Protocol => {
                 if let Ok(running) = places.running() {
                     let line = this_machine(said(&running), system.clone(), None);
-                    if let Err(gone) = lines.take(&line) {
+                    if let Err(gone) = lines.print(&line) {
                         return gone;
                     }
                 }
@@ -577,7 +591,7 @@ pub(crate) async fn watch(
                         this_machine(no_engine(), system.clone(), Some(named))
                     }
                 };
-                let printed = lines.take(&line);
+                let printed = lines.print(&line);
                 idle = Some(line);
                 if let Err(gone) = printed {
                     return gone;
@@ -603,7 +617,7 @@ async fn follow_engine(
     places: &Places,
     running: &Running,
     mut reader: Client,
-    lines: &mut impl Reader,
+    lines: &mut Lines,
     system: &Option<String>,
 ) -> Result<(), ReaderGone> {
     let Ok(mut events) = Client::hello(&running.url(), running.secret.clone(), NOWHERE).await
@@ -641,7 +655,7 @@ async fn follow_engine(
             agents: lists.counts(ms, holds(places)),
             ..this_machine(line.clone(), system.clone(), named.clone())
         };
-        lines.take(&status)?;
+        lines.print(&status)?;
         // A Later's time comes with no fact to say so.
         let wakes = counts::wakes_next(lists.threads(), ms)
             .map(|at| now + Duration::from_millis((at - ms).unsigned_abs()) + GATHER);
@@ -748,7 +762,6 @@ fn heard_one(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
     #[test]
     fn status_says_what_the_engine_says_of_itself() {

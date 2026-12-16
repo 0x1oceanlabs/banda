@@ -351,6 +351,7 @@ export const DOES = {
   "devices.front": "read",
   "network.elsewhere": "read",
   "devices.elsewhere": "read",
+  "notifications.pushes": "read",
   "problems.list": "read",
   "problems.problem": "read",
   "problems.record": "act",

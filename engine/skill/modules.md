@@ -308,6 +308,8 @@ Its widgets on the bar, which `[bar]` in look.toml places by id:
 
 - `notifications.recent`: A click shows the last toasts again.
 
+Its methods, `banda call notifications.<method>`: `pushes`.
+
 ## Problems (`problems`)
 
 What broke in Banda itself, kept on this computer with a fingerprint, so it can be looked into (ADR 0039); and Banda's issues on GitHub, which an Agent looks through and drafts (ADR 0160). It sends only an issue the Person sends, and the words of a search.

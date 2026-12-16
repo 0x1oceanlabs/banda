@@ -148,8 +148,9 @@ kept apart in `members-devices.json` in the state, with the member each
 acts as (`person` in `network.list`, which names the owner on the
 owner's devices too, #2869), and removed as any device is.
 `network.list` (Settings), removing one and asking again by its key see
-them; nothing else of the owner's network does: `network.shown`, the
-pushes and where the Person looks are the owner's devices alone. Only
+them, and each takes its own Person's pushes and says where they look
+(ADR 0196, decision 7); nothing else of the owner's network does:
+`network.shown` says the owner's devices alone. Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,
@@ -390,8 +391,12 @@ the bell (ADR 0162): it reads theirs anywhere, and sets it where they
 trust its Project; the module takes only the road that Person's Quiet
 goes. A member taken out loses theirs as their devices go
 (`Devices::members`), and what they read of it ends.
-The engine's pushes and the desktop's calls stay the owner's: a member's
-devices are pushed nothing.
+Whether a call is pushed to a Person's devices is the `notifications`
+module's to decide ([ADR 0196](../../docs/adr/0196-who-is-told-of-a-call-and-on-which-device-is-decided-on-the-machine.md)):
+this module (`engine/src/front.rs`) gives it the facts by Person, whose each device that takes
+pushes is (`Paired::pushed`), whether they look at Banda on one of theirs
+(`Paired::looking`) and whether their Quiet holds (`Paired::quiet_holds`),
+and sends the push (`Paired::push`).
 
 One bell sets Quiet on the team machines too (#2867). The hold
 (`network.hold`) registers a team's machine as the device it is there,
