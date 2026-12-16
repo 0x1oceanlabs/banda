@@ -85,7 +85,7 @@ import {
   WIDE,
 } from "./crew-pane"
 import { useThread } from "./live-thread"
-import { Centered } from "./Thread"
+import { Centered } from "./Centered"
 import type { Count } from "./subagents"
 
 /** What a Crew Pane shows: Crew `crew` of Thread `thread`, and the agent

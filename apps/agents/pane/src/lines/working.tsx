@@ -1,3 +1,4 @@
+import { useRef, useSyncExternalStore } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
 import {
   Trace,
@@ -15,12 +16,11 @@ import type { LineProps } from "./types"
  * has worked, "Working for 45s", and what it does now: "· Running pnpm
  * test · 11s", "· 3 sub-agents at work" (ADR 0103, decision 19), or
  * "· Waiting for you". In the new window it ends with the key that stops
- * it, "· esc to stop" (#2742, row 60).
+ * it, "· esc to stop" ({@link EscStops}).
  */
 export function WorkingLine({ line, facts }: LineProps<"working">) {
   const { turn, doing } = line
   const { name, escStops } = facts
-  const stopKey = useKeyLabel()("agents.composer.stop")
   const since = doing?.kind === "calling" ? doing.since : undefined
   const now = useNow(1000, turn.started !== undefined || since !== undefined)
   const title =
@@ -53,12 +53,43 @@ export function WorkingLine({ line, facts }: LineProps<"working">) {
             )}
           </span>
         )}
-        {escStops && stopKey && (
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground/70">
-            · {stopKey.toLowerCase()} to stop
-          </span>
-        )}
+        {escStops && <EscStops />}
       </TraceLine>
     </Trace>
   )
+}
+
+/** "· esc to stop", while the focus is in the Thread's message box, whose
+ * key it is: from anywhere else Esc stops nothing, and it says nothing
+ * (#2742, row 60). */
+function EscStops() {
+  const key = useKeyLabel()("agents.composer.stop")
+  const at = useRef<HTMLSpanElement>(null)
+  const writing = useSyncExternalStore(onFocus, () => {
+    const focused = document.activeElement
+    return (
+      focused instanceof HTMLElement &&
+      focused.isContentEditable &&
+      focused.closest("[data-chat]") !== null &&
+      at.current?.closest("[data-focused]")?.contains(focused) === true
+    )
+  })
+  return (
+    <span
+      ref={at}
+      hidden={!writing || !key}
+      className="shrink-0 whitespace-nowrap text-muted-foreground/70"
+    >
+      · {key?.toLowerCase()} to stop
+    </span>
+  )
+}
+
+function onFocus(changed: () => void) {
+  document.addEventListener("focusin", changed)
+  document.addEventListener("focusout", changed)
+  return () => {
+    document.removeEventListener("focusin", changed)
+    document.removeEventListener("focusout", changed)
+  }
 }

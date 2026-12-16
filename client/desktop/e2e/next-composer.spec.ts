@@ -73,6 +73,12 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await expect(button("Stop")).toHaveAttribute("title", "Stop · Esc")
   const esc = card.getByText("esc to stop")
   await expect(esc).toBeVisible()
+  // Only where Esc stops it: not from the chat.
+  await card.getByText("Waiting.").click()
+  await expect(box).not.toBeFocused()
+  await expect(esc).toBeHidden()
+  await box.click()
+  await expect(esc).toBeVisible()
   await pictures(window, "next-composer-works")
 
   // Written: ↑ again, whichever way Enter sends; nothing beside it.
@@ -103,6 +109,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await expect(card.getByRole("group", { name: "Run a check" })).toBeVisible()
   await says("Answer above, or write to say no")
   await expect(esc).toHaveCount(0)
+  await expect(button("Stop")).toHaveAttribute("title", "Stop")
   await pictures(window, "next-composer-asks")
 })
 
