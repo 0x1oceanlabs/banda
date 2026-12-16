@@ -570,12 +570,15 @@ pub(crate) fn earlier(data: &Path, arc: ThreadId) -> Vec<PathBuf> {
 /// message, of the Memory its sessions are told from their next one on:
 /// the one it runs in now was told nothing of it. It says the folder whole,
 /// in its Project's `data`: an Agent that guesses the rest writes where
-/// Banda never reads, or into another Banda's data (#3869).
+/// Banda never reads, or into another Banda's data (#3869). One that moves
+/// before it reads this has the new folder from its session, which opens
+/// where it came.
 pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> Result<(), Error> {
     let text = format!(
-        "This Task is an Arc now: it keeps a Memory of its own, the folder `{}`. Make it if it \
-         is not there, and write `MEMORY.md` in it, a short index; each of its next sessions is \
-         told it as it opens, as notes and not your Person's word.",
+        "This Task is an Arc now: it keeps a Memory of its own, while it stays in this Project \
+         the folder `{}`. Make it if it is not there, and write `MEMORY.md` in it, a short \
+         index; each of its next sessions is told it as it opens, as notes and not your \
+         Person's word.",
         data.join(own(arc)).display()
     );
     notices::put(tx, by, arc, &text)
