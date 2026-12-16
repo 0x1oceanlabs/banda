@@ -62,6 +62,7 @@ impl Engine {
     }
 
     fn start_on(dir: tempfile::TempDir, path: Option<String>) -> Engine {
+        common::own_top(dir.path());
         let mut serve = banda(&dir, &["serve", "--with-parent"]);
         if let Some(path) = path {
             serve.env("PATH", path);

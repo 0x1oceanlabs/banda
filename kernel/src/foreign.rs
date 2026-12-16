@@ -430,11 +430,13 @@ mod tests {
     #[test]
     fn what_a_harness_loads_or_a_container_is_made_from_is_foreign() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!Found::in_folder(dir.path(), None).why(None).foreign);
+        // In no repository, whatever another program left beside it.
+        let home = dir.path().parent();
+        assert!(!Found::in_folder(dir.path(), home).why(None).foreign);
         std::fs::create_dir(dir.path().join(".claude")).unwrap();
         std::fs::write(dir.path().join(".mcp.json"), "{}").unwrap();
         std::fs::create_dir(dir.path().join(".devcontainer")).unwrap();
-        let looked = Found::in_folder(dir.path(), None).why(None);
+        let looked = Found::in_folder(dir.path(), home).why(None);
         assert!(looked.foreign);
         let names: Vec<_> = (looked.why.iter())
             .map(|why| match why {
