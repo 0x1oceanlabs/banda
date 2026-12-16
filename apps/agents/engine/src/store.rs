@@ -3021,16 +3021,13 @@ pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(),
             params![thread],
         )?;
     }
-    // And what does not go with it: its own move's ask, and the waits
-    // left here.
-    sql.execute(
+    // And what does not go with it: its move's ask, and the waits left here.
+    for each in [
         "DELETE FROM agents_moves WHERE thread = ?1",
-        params![thread],
-    )?;
-    sql.execute(
         "DELETE FROM agents_waits WHERE thread = ?1",
-        params![thread],
-    )?;
+    ] {
+        sql.execute(each, params![thread])?;
+    }
     Ok(())
 }
 

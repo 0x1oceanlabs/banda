@@ -26,6 +26,7 @@
 
 pub(crate) mod rows;
 
+use crate::images::blocking;
 use crate::model::ThreadId;
 use crate::store;
 use crate::transcript::notice;
@@ -35,7 +36,6 @@ use banda_kernel::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -164,9 +164,8 @@ struct Asked {
 struct Job {
     ask: Uuid,
     thread: ThreadId,
-    /// It moves nothing: behind every other job of its Task, it lets go
-    /// of an ask taken from an old file that none of them ended, as the
-    /// file kept one the outbox had given up on.
+    /// It moves nothing: it lets go of an ask no job before it ended
+    /// ([`from_file`]).
     #[serde(default)]
     left: bool,
 }
@@ -295,26 +294,47 @@ fn keep(sql: &Connection, asked: &Asked) -> Result<bool, Error> {
     Ok(kept == 1)
 }
 
-/// The ask of `thread`'s move that has not ended.
-fn kept(sql: &Connection, thread: ThreadId) -> Result<Option<Asked>, Error> {
+/// The ask `id`, while its move has not ended.
+fn kept(sql: &Connection, id: Uuid) -> Result<Option<Asked>, Error> {
     let found = sql.query_row(
-        "SELECT asked FROM agents_moves WHERE thread = ?1",
-        params![thread],
+        "SELECT asked FROM agents_moves WHERE id = ?1",
+        params![id.to_string()],
         |row| store::column(row, 0),
     );
     Ok(found.optional()?)
 }
 
-/// Lets go of the ask `id`, and of no later one of its Task.
-fn let_go(sql: &Connection, id: Uuid) -> Result<(), Error> {
-    let id = id.to_string();
-    sql.execute("DELETE FROM agents_moves WHERE id = ?1", params![id])?;
+/// Takes the asks an engine before #3700 kept in a file, `asked.json`, as
+/// rows, once, and removes it. Each gets a job that lets go of it, behind
+/// the one that carries it: the file kept asks whose job had ended too.
+async fn from_file(project: &ModuleProject) -> Result<(), Error> {
+    let file = project.data().join("moves").join("asked.json");
+    let Ok(bytes) = std::fs::read(&file) else {
+        return Ok(());
+    };
+    let was: Vec<Asked> = match serde_json::from_slice(&bytes) {
+        Ok(was) => was,
+        Err(error) => {
+            tracing::warn!(%error, "the moves an engine before kept could not be read");
+            return Ok(());
+        }
+    };
+    let taken = project.write(move |tx| {
+        for asked in was {
+            let (ask, thread) = (asked.id, asked.thread);
+            // One whose Task left since is of no job.
+            if store::agent_of(tx.sql(), thread)?.is_some() && keep(tx.sql(), &asked)? {
+                let left = true;
+                tx.enqueue(MOVE, &thread.to_string(), &Job { ask, thread, left })?;
+            }
+        }
+        Ok(())
+    });
+    taken.await?;
+    if let Err(error) = blocking(move || banda_system::host::remove_left(&file)).await {
+        tracing::warn!(%error, "the moves an engine before kept could not be removed");
+    }
     Ok(())
-}
-
-/// Where an engine before #3700 kept a Project's asks.
-fn before(data: &Path) -> PathBuf {
-    data.join("moves").join("asked.json")
 }
 
 impl Asked {
@@ -350,50 +370,42 @@ impl Moves {
 
     /// Says the ask `id` no more.
     fn forget(&self, id: Uuid) {
-        (self.said).send_modify(|said| said.retain(|(_, ask, _)| *ask != id));
+        self.said.send_if_modified(|said| {
+            let before = said.len();
+            said.retain(|(_, ask, _)| *ask != id);
+            said.len() < before
+        });
+    }
+
+    /// Ends the ask `id`, and no later one of its Task: said no more in
+    /// the write that lets go of it, so the Task can be asked for again
+    /// from then, and not before.
+    fn end(&self, tx: &Tx<'_>, id: Uuid) -> Result<(), Error> {
+        let row = id.to_string();
+        (tx.sql()).execute("DELETE FROM agents_moves WHERE id = ?1", params![row])?;
+        self.forget(id);
+        Ok(())
     }
 
     fn step(&self, id: Uuid, change: impl FnOnce(&mut Moving)) {
-        self.said.send_modify(|said| {
-            if let Some((_, _, one)) = said.iter_mut().find(|(_, ask, _)| *ask == id) {
-                change(one);
-            }
+        self.said.send_if_modified(|said| {
+            let found = said.iter_mut().find(|(_, ask, _)| *ask == id);
+            found.map(|(_, _, one)| change(one)).is_some()
         });
     }
 
     /// The asks a Project kept, said again as it opens: each waits, or is
-    /// carried again from the start, as the outbox replays its job. Those
-    /// an engine before kept in a file become rows first, once.
+    /// carried again from the start, as the outbox replays its job.
     pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
-        let file = before(project.data());
-        let was: Option<Vec<Asked>> = std::fs::read(&file).ok().and_then(|bytes| {
-            (serde_json::from_slice(&bytes))
-                .inspect_err(|error| {
-                    tracing::warn!(%error, "the moves an engine before kept could not be read");
-                })
-                .ok()
+        from_file(project).await?;
+        let asked = project.read(|sql| {
+            let mut all = sql.prepare("SELECT asked FROM agents_moves")?;
+            let all = all.query_map([], |row| store::column(row, 0))?;
+            // One this engine cannot read keeps no Project shut: its job
+            // says why it did not go.
+            Ok(all.filter_map(Result::ok).collect::<Vec<Asked>>())
         });
-        let moved_in = was.is_some();
-        let asked: Vec<Asked> = project
-            .write(move |tx| {
-                for asked in was.into_iter().flatten() {
-                    // One whose Task left since is of no job.
-                    let (ask, thread) = (asked.id, asked.thread);
-                    if store::agent_of(tx.sql(), thread)?.is_some() && keep(tx.sql(), &asked)? {
-                        let left = true;
-                        tx.enqueue(MOVE, &thread.to_string(), &Job { ask, thread, left })?;
-                    }
-                }
-                let mut all = tx.sql().prepare("SELECT asked FROM agents_moves")?;
-                let all = all.query_map([], |row| store::column(row, 0))?;
-                // One this engine cannot read keeps no Project shut: its
-                // job says why it did not go.
-                Ok(all.filter_map(Result::ok).collect())
-            })
-            .await?;
-        if moved_in && let Err(error) = banda_system::host::remove_left(&file) {
-            tracing::warn!(%error, "the moves an engine before kept could not be removed");
-        }
+        let asked = asked.await?;
         let of = project.id();
         self.said.send_modify(|said| {
             said.retain(|(project, _, _)| *project != of);
@@ -518,18 +530,23 @@ pub async fn cancel(moves: &Arc<Moves>, call: &Call, thread: ThreadId) -> Result
             "The other machine unpacks this Task now: its move goes through.",
         ));
     }
+    let moves = moves.clone();
     let found = call.command(move |tx| {
-        let found = kept(tx.sql(), thread)?;
-        if let Some(asked) = &found {
-            let_go(tx.sql(), asked.id)?;
+        let id = tx.sql().query_row(
+            "SELECT id FROM agents_moves WHERE thread = ?1",
+            params![thread],
+            |row| row.get::<_, String>(0),
+        );
+        // By its ID alone: one this engine cannot read is cancelled too.
+        match id.optional()?.and_then(|id| id.parse().ok()) {
+            Some(id) => moves.end(tx, id).map(|()| true),
+            None => Ok(false),
         }
-        Ok(found.map(|asked| asked.id))
     });
-    let Some(id) = found.await? else {
-        return Err(Refusal::not_found("This Task waits for no move."));
-    };
-    moves.forget(id);
-    Ok(())
+    match found.await? {
+        true => Ok(()),
+        false => Err(Refusal::not_found("This Task waits for no move.")),
+    }
 }
 
 /// What a carrier asks and tells of one ask's move.
@@ -537,7 +554,6 @@ struct Watching<'a> {
     moves: &'a Arc<Moves>,
     project: &'a ModuleProject,
     ask: Uuid,
-    thread: ThreadId,
 }
 
 impl Watching<'_> {
@@ -549,11 +565,11 @@ impl Watching<'_> {
 #[async_trait::async_trait]
 impl Watch for Watching<'_> {
     async fn goes_on(&self) -> Result<(), Stayed> {
-        let thread = self.thread;
-        let found = self.project.read(move |sql| kept(sql, thread)).await;
+        let ask = self.ask;
+        let found = self.project.read(move |sql| kept(sql, ask)).await;
         match found.map_err(Refusal::from)? {
-            Some(asked) if asked.id == self.ask => Ok(()),
-            _ => Err(Stayed::Cancelled),
+            Some(_) => Ok(()),
+            None => Err(Stayed::Cancelled),
         }
     }
 
@@ -581,27 +597,12 @@ pub async fn run(
     let Ok(Job { ask, thread, left }) = serde_json::from_value(effect.payload.clone()) else {
         return Outcome::Fail("The move could not be read.".to_owned());
     };
-    // Said no more in the write that ends the ask: the Task can be asked
-    // for again from then, and not before.
-    let ended = {
-        let moves = moves.clone();
-        move |tx: &mut Tx<'_>| {
-            let_go(tx.sql(), ask)?;
-            moves.forget(ask);
-            Ok::<_, Error>(())
-        }
-    };
-    if left {
-        return Outcome::done_writing(ended);
-    }
-    let asked = match project.read(move |sql| kept(sql, thread)).await {
-        Ok(Some(asked)) if asked.id == ask => asked,
-        // Cancelled while it waited, maybe asked again since, which has a
-        // job of its own; or its Task is gone, and what was said of it goes.
-        Ok(_) => {
-            moves.forget(ask);
-            return Outcome::Done;
-        }
+    let ended = moves.clone();
+    let asked = match project.read(move |sql| kept(sql, ask)).await {
+        Ok(Some(asked)) if !left => asked,
+        // Cancelled while it waited, or its Task is gone; or a job that
+        // only lets go of it.
+        Ok(_) => return Outcome::done_writing(move |tx| ended.end(tx, ask)),
         Err(error) => return Outcome::Retry(error.to_string()),
     };
     let moved = Carried {
@@ -617,49 +618,44 @@ pub async fn run(
         moves,
         project: &project,
         ask,
-        thread,
     };
     let carried = match carries.carrier(GIVEN_WITHIN).await {
         Ok(carrier) => carrier.carry(&moved, &watch).await,
         Err(refusal) => Err(refusal.into()),
     };
     let line = match carried {
-        // Its ask is gone, or its Task with it.
-        Err(Stayed::Cancelled) => None,
-        Ok(()) => None,
+        Ok(()) | Err(Stayed::Cancelled) => None,
         Err(Stayed::Cannot(why)) => {
             Some(format!("This Task did not move to {}. {why}", asked.to()))
         }
     };
     Outcome::done_writing(move |tx| {
-        ended(tx)?;
-        // Gone meanwhile, as one deleted, it takes no line.
-        if let Some(line) = &line
-            && let Some(agent) = store::agent_of(tx.sql(), thread)?
-        {
-            notice(tx, Participant::Agent(agent), thread, None, line.clone())?;
+        ended.end(tx, ask)?;
+        match &line {
+            Some(line) => says(tx, thread, line.clone()),
+            None => Ok(()),
         }
-        Ok(())
     })
+}
+
+/// Writes `line` in `thread`, as Banda's; gone meanwhile, as one deleted,
+/// it takes none.
+fn says(tx: &mut Tx<'_>, thread: ThreadId, line: String) -> Result<(), Error> {
+    if let Some(agent) = store::agent_of(tx.sql(), thread)? {
+        notice(tx, Participant::Agent(agent), thread, None, line)?;
+    }
+    Ok(())
 }
 
 /// Ends a job the outbox gave up on, as one a restart cut short too often:
 /// its ask goes, so the Task can be asked for again, as its line says.
 pub fn settle(moves: &Moves, tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
-    let Ok(Job { ask, thread, left }) = serde_json::from_value(effect.payload.clone()) else {
+    let Ok(Job { ask, thread, .. }) = serde_json::from_value(effect.payload.clone()) else {
         return Ok(());
     };
-    let_go(tx.sql(), ask)?;
-    moves.forget(ask);
-    if left {
-        return Ok(());
-    }
-    if let Some(agent) = store::agent_of(tx.sql(), thread)? {
-        let banda = Participant::Agent(agent);
-        let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
-        notice(tx, banda, thread, None, line.to_owned())?;
-    }
-    Ok(())
+    moves.end(tx, ask)?;
+    let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
+    says(tx, thread, line.to_owned())
 }
 
 #[cfg(test)]
