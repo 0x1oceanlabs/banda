@@ -118,10 +118,13 @@ test("while the Task's machine is away the field says so and the message waits f
     .toEqual([["Bench window tests", "done"]])
   window = await withArc(arc)
   const { page } = window
+  const task = sidebarOf(page).getByRole("option", {
+    name: /^Bench window tests,/,
+  })
+  // The page answers the key once it has arc's list.
+  await expect(task).toBeVisible()
   window.banda("act", "window.next")
-  await sidebarOf(page)
-    .getByRole("option", { name: /^Bench window tests,/ })
-    .click()
+  await task.click()
   const card = page.locator("[data-next-card]")
   const { box, button, says } = composerOf(card)
   await says("Write to Fake AI on arc. @ files, / commands, $ skills")
