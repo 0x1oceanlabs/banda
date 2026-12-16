@@ -1,4 +1,4 @@
-import { useContext, useMemo } from "react"
+import { type ReactNode, useContext, useMemo } from "react"
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { DeleteDialog } from "./CardMenu"
@@ -6,6 +6,7 @@ import { Dismiss } from "./open"
 import { PickList, useSidebarKeys } from "./PickList"
 import { ProjectRows } from "./ProjectMenu"
 import { SectionView } from "./SectionView"
+import { inArcs, type Item } from "../model/flat"
 import type { Settings } from "../model/settings"
 import { useCurrent, useOpenPanes } from "../sources"
 import { useOrdered } from "./useOrdered"
@@ -18,10 +19,12 @@ const NONE: ReadonlySet<string> = new Set()
  * The list in sections, the new window's (ADR 0188; #2742, row 2): every
  * place under one another, Pinned, Your turn, Open, Working, the open
  * Panes, then Later and the Archive, each under a head that folds it, and
- * none drawn with nothing in it. It is the sidebar's list as its tabs show it, the
- * same cards, pick, keys and acts, from the one answer (`sidebarOf`), with
- * no tabs, no groups and no other machine's part: each card ends with its
- * Project's sign. `look` is `sidebar.toml` as the Window resolves it.
+ * none drawn with nothing in it. The Arcs' folder stands over them as one
+ * card of glass, which does not scroll with them (#2742, rows 31 and 77),
+ * and the keys walk both as one list. It is the sidebar's list as its tabs
+ * show it, the same cards, pick, keys and acts, from the one answer
+ * (`sidebarOf`), with no tabs, no groups and no other machine's part: each
+ * card ends with its Project's sign. `look` is `sidebar.toml` as the Window resolves it.
  * Which card is the open one it reads from Here (`useCurrent`); it is
  * handed no verb. Over the card, in a window too narrow for both, it
  * lets itself go as the list over the Strip does, by the `Dismiss` its
@@ -31,10 +34,13 @@ export function Sections({
   engine,
   projects,
   look,
+  children,
 }: {
   engine: Engine
   projects: ProjectSummary[]
   look: Settings
+  /** What its place stands between the Arcs' folder and the list. */
+  children?: ReactNode
 }) {
   // No groups: each card names its Project.
   const settings: Settings = useMemo(() => ({ ...look, group: "none" }), [look])
@@ -47,6 +53,22 @@ export function Sections({
     isCurrent,
     useContext(Dismiss)
   )
+  const { items } = ordering.ordered
+  const [arcs, rest] = useMemo(
+    () => [items.filter(inArcs), items.filter((item) => !inArcs(item))],
+    [items]
+  )
+  const part = (items: readonly Item[]) => (
+    <SectionView
+      items={items}
+      settings={settings}
+      named={false}
+      isCurrent={isCurrent}
+      strayed={NONE}
+      engine={engine}
+      now={ordering.now}
+    />
+  )
   return (
     <ViewContext value={view}>
       <section
@@ -56,26 +78,25 @@ export function Sections({
       >
         {/* A Project's menu archives its Threads by their rows. */}
         <ProjectRows value={ordering.ordered.rows}>
-          <ScrollArea
-            ref={scrollsIn}
-            stop={false}
-            {...ordering.list}
-            className="min-h-0 flex-1"
-          >
-            <div className="flex flex-col gap-1 px-1.5 pb-2">
-              <PickList picking={keys.picking}>
-                <SectionView
-                  items={ordering.ordered.items}
-                  settings={settings}
-                  named={false}
-                  isCurrent={isCurrent}
-                  strayed={NONE}
-                  engine={engine}
-                  now={ordering.now}
-                />
-              </PickList>
-            </div>
-          </ScrollArea>
+          <PickList picking={keys.picking}>
+            {arcs.length > 0 && (
+              <div
+                data-arcs=""
+                className="inset-shadow-2xs mx-1.5 rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-shadow-background/25 inset-ring-foreground/12 dark:inset-shadow-foreground/25"
+              >
+                {part(arcs)}
+              </div>
+            )}
+            {children}
+            <ScrollArea
+              ref={scrollsIn}
+              stop={false}
+              {...ordering.list}
+              className="min-h-0 flex-1"
+            >
+              <div className="px-1.5 pb-2">{part(rest)}</div>
+            </ScrollArea>
+          </PickList>
           <DeleteDialog />
         </ProjectRows>
       </section>

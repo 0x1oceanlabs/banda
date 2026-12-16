@@ -1,10 +1,11 @@
 /**
  * The new window's sidebar: the main navigation, on the glass at the
- * Window's left (#2742). Top down: "+ New" across its row and Search at
- * its right, each an action there is (row 31); the list in its sections,
- * which is the sidebar's own (`Sections`) and only placed here; and the
- * gear, Banda's settings. The Window's root draws it while the sidebar is
- * kept shown, beside the card; in a window too narrow for both, across
+ * Window's left (#2742). Top down: the Arcs' card, the list's own; "+
+ * New" across its row and Search at its right, each an action there is
+ * (row 31); the list in its sections, which is the sidebar's own
+ * (`Sections`) and only placed here, with that row in it; and the gear,
+ * Banda's settings. The Window's root draws it while the sidebar is kept
+ * shown, beside the card; in a window too narrow for both, across
  * over it, one at a time (row 95): what opens a Pane or the menu gives
  * the card back. It is the sidebar to what reads the page by
  * `data-sidebar`: with no motion it jumps, its fields keep their keys,
@@ -102,32 +103,33 @@ const List = memo(function List({
         hiding && "*:opacity-40"
       )}
     >
-      <div className="flex items-center gap-0.5 px-1.5 pb-1">
-        <button
-          type="button"
-          onClick={() => run("pane.new")}
-          className="group/new flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <PlusIcon className="size-3.5 shrink-0" />
-          New
-          {key && (
-            <span className="ml-auto shrink-0 text-small opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/new:opacity-60">
-              {key}
-            </span>
-          )}
-        </button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label="Search"
-          title={keyFor("menu.open", "Search")}
-          onClick={() => run("menu.open")}
-        >
-          <SearchIcon />
-        </Button>
-      </div>
-      <Sections engine={engine} projects={projects} look={look} />
+      <Sections engine={engine} projects={projects} look={look}>
+        <div className="flex items-center gap-0.5 px-1.5">
+          <button
+            type="button"
+            onClick={() => run("pane.new")}
+            className="group/new flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <PlusIcon className="size-3.5 shrink-0" />
+            New
+            {key && (
+              <span className="ml-auto shrink-0 text-small opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/new:opacity-60">
+                {key}
+              </span>
+            )}
+          </button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label="Search"
+            title={keyFor("menu.open", "Search")}
+            onClick={() => run("menu.open")}
+          >
+            <SearchIcon />
+          </Button>
+        </div>
+      </Sections>
       <div className="flex justify-end px-1.5 pt-0.5">
         <Button
           variant="ghost"
