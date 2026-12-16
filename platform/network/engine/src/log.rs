@@ -259,6 +259,10 @@ pub(crate) struct Member {
     /// others read as removed still (ADR 0164, decision 5, as amended
     /// 2026-12-12). None for one the network has.
     pub only_at: Option<String>,
+    /// The ids other adds of its key gave it, which this one stands for: a
+    /// machine that paired it while apart, or at which alone it counted.
+    /// None a removal ended: what was let go of then is not its own.
+    pub also: Vec<DeviceId>,
 }
 
 /// A machine of the network, as the log reads.
@@ -375,6 +379,11 @@ impl Member {
     pub fn removed_for(&self, host_key: &str) -> Option<i64> {
         let elsewhere = (self.only_at.as_deref()).is_some_and(|only| only != host_key);
         self.removed_at.or(elsewhere.then_some(self.added_at))
+    }
+
+    /// The ids a machine may have kept things of it by: its own first.
+    pub fn ids(&self) -> impl Iterator<Item = DeviceId> {
+        std::iter::once(self.device.id).chain(self.also.iter().copied())
     }
 }
 
@@ -694,19 +703,27 @@ fn read_but<'a>(
                 let only_at = (again && device.window_of.as_ref() == Some(&body.signer))
                     .then(|| body.signer.clone());
                 let live = |one: &Member| one.removed_at.is_none() && one.device.key == device.key;
-                let taken = (read.devices.iter()).any(|one| {
-                    one.device.id == device.id
-                        || live(one) && (one.only_at.is_none() || one.only_at == only_at)
-                });
                 // A removal wins over an add it does not come before.
                 let removed = (removals.into_iter().flatten())
                     .any(|removal| !follows(parents, &body.after, removal));
-                if taken || removed {
+                if removed {
                     continue;
                 }
+                let taken = (read.devices.iter_mut()).find(|one| {
+                    one.device.id == device.id
+                        || live(one) && (one.only_at.is_none() || one.only_at == only_at)
+                });
+                if let Some(one) = taken {
+                    if one.device.id != device.id {
+                        one.also.push(device.id);
+                    }
+                    continue;
+                }
+                let mut also = Vec::new();
                 if only_at.is_none() {
                     for one in read.devices.iter_mut().filter(|one| live(one)) {
                         one.removed_at = Some(body.at);
+                        also.extend(one.ids());
                     }
                 }
                 read.devices.push(Member {
@@ -716,6 +733,7 @@ fn read_but<'a>(
                     removed_at: None,
                     seal: None,
                     only_at,
+                    also,
                 });
             }
             Does::Admit { machine } => {
