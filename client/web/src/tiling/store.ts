@@ -33,7 +33,10 @@ const WINDOW = "banda.window"
  * one it kept, or, at the very first start, the Pane a Person starts
  * with, a Group from its opening when `grouped`. The view it had comes
  * back with it, and where in the engine's events the arrangement it took
- * is; none when the engine has taken one already.
+ * is. When the engine has taken one already, none; but a window that never
+ * had a Pane in focus, as a page reloaded at the very first start before
+ * the answer, goes to the first one there, not to the empty workspace it
+ * may have heard of before (#3711).
  */
 export async function moveOver(
   engine: Engine,
@@ -51,7 +54,14 @@ export async function moveOver(
       throw error
     })
   forget(WORKSPACES)
-  if (!taken) return undefined
+  if (!taken) {
+    if (loadView().trail) return undefined
+    const { at, workspaces } = await engine.call("workspaces.list", {})
+    const pane = workspaces[0]?.columns[0]?.panes[0]?.id
+    // One the Person opened meanwhile has the focus.
+    if (!pane || loadView().trail) return undefined
+    return { view: { ...NO_VIEW, want: { pane, after: at } }, at }
+  }
   // Its focus, once the arrangement it took is drawn.
   const at = taken.at ?? 0
   const pane = focused(kept)?.id
