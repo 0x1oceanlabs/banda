@@ -2404,9 +2404,10 @@ impl Agents {
         if let Participant::Person(_) = author {
             call.allowed(Right::Trust).await?;
         }
+        let data = call.project().data().to_owned();
         // An Arc made now is not told of what stood before it.
         let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
-            true => wakes::made(tx, task).and_then(|()| memory::became(tx, author, task)),
+            true => wakes::made(tx, task).and_then(|()| memory::became(tx, author, task, &data)),
             false => Ok(()),
         };
         call.command(make).await?;
