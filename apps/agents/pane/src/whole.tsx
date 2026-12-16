@@ -8,7 +8,7 @@
 import { Suspense } from "react"
 import { DownloadIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
-import { Button } from "@banda/ui/components/button"
+import { LookAct } from "@banda/ui/components/look-buttons"
 import { InHeader } from "@banda/ui/components/pane-header"
 import { Spinner } from "@banda/ui/components/spinner"
 import { toast } from "@banda/ui/components/sonner"
@@ -66,15 +66,12 @@ export function Whole({
     <div className="flex h-full min-h-0 flex-col">
       {save && (
         <InHeader>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Save"
+          <LookAct
+            name="Save"
             title={`Save to ${THIS_COMPUTER}`}
+            icon={<DownloadIcon />}
             onClick={save}
-          >
-            <DownloadIcon />
-          </Button>
+          />
         </InHeader>
       )}
       <Suspense fallback={<Busy />}>
