@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { Engine as Client, Refusal, Status } from "@banda/contract"
 import type { Look } from "@banda/contract/look"
 import { Engine } from "@banda/desktop-kit"
+import { vi } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
 /** A shell script in a folder of its own; returns its path. */
@@ -142,3 +143,8 @@ export function fakeLookEngine(read: () => Promise<Look>) {
   }
   return fake
 }
+
+/** Waits until `check` passes, so a busy machine only takes longer: for
+ * what is to come, and never for what is not. */
+export const soon = (check: () => void) =>
+  Effect.promise(() => vi.waitFor(check, { timeout: 4000, interval: 5 }))

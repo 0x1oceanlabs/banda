@@ -3,7 +3,7 @@ import { Look } from "@banda/desktop-kit"
 import { expect, it, vi } from "@effect/vitest"
 import { Effect, Layer, Stream } from "effect"
 import { firstLook, lookLayer } from "./look"
-import { fakeLookEngine } from "./testing"
+import { fakeLookEngine, soon } from "./testing"
 
 /** A look told from another by its mode alone. */
 const look = (mode: string) => ({ mode }) as unknown as LookValue
@@ -34,7 +34,7 @@ const modes = (count: number) =>
     )
   )
 
-/** Lets what the engine said be heard. */
+/** Lets what the engine said be heard, where nothing is to come of it. */
 const settle = Effect.sleep("20 millis")
 
 /** What main says on stderr, until it is restored. */
@@ -96,14 +96,17 @@ it.live(
       fake.say("r1")
       expect(yield* modes(1)).toEqual(["dark"])
       fake.say("r2")
-      yield* settle
+      yield* soon(() => expect(said).toHaveLength(1))
       expect(fake.reads()).toBe(2)
       expect(yield* Look.use((kept) => kept.current)).toEqual(look("dark"))
-      expect(said).toHaveLength(1)
       fake.say("r2")
-      yield* settle
+      yield* Look.use((kept) =>
+        kept.changes.pipe(
+          Stream.takeUntil((each) => each.mode === "light"),
+          Stream.runDrain
+        )
+      )
       expect(fake.reads()).toBe(3)
-      expect(yield* Look.use((kept) => kept.current)).toEqual(look("light"))
     }).pipe(
       Effect.provide(provided(fake)),
       Effect.ensuring(Effect.sync(restore))
@@ -133,8 +136,8 @@ it.live(
       // The engine is back: the stream is heard again, and a look that
       // is the same one reads nothing.
       fake.open("boot-2")
+      yield* soon(() => expect(fake.hearing()).toBe(1))
       yield* settle
-      expect(fake.hearing()).toBe(1)
       expect(fake.reads()).toBe(1)
       fake.say("r2")
       expect(yield* modes(2)).toEqual(["dark", "light"])
@@ -154,6 +157,7 @@ it.live(
     const { said, restore } = saidOf()
     return Effect.gen(function* () {
       fake.open("boot-1")
+      yield* soon(() => expect(said).toHaveLength(1))
       yield* settle
       expect(said).toHaveLength(1)
       expect(said[0]).toContain("No look.changed.")
