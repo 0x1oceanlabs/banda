@@ -287,6 +287,8 @@ async fn an_account_past_warn_is_said_once_and_the_next_one_by_its_own_read() {
         };
         let said = log.events_after(0, warned, 100).await.unwrap();
         let said: Vec<Value> = said.into_iter().map(|event| event.payload).collect();
+        drop((kernel, log));
+        common::let_go(root.path()).await;
         (read["limits"][0].clone(), said)
     };
 
