@@ -39,7 +39,8 @@ claim's `names`; ADR 0154, decision 1).
 In the new window a Task that links pull requests has them in its details
 too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'
 Slot `thread.details`): how the one stands or how many are open, and a
-row for each that opens its Pane. It reads what the sidebar's card reads,
+row for each that opens its Pane; one merged or closed leaves it after a
+day, as it leaves the list. It reads what the sidebar's card reads,
 off the Task's item, so GitHub is asked nothing more.
 
 As it keeps a read it says what changed since the last, once, as its

@@ -24,6 +24,10 @@ import { isOpen, sumOf } from "./items"
 import { pullPane } from "./PullPane"
 import { items } from "./threads"
 
+/** How many dots the sum has at most, the first those that most need the
+ * Person: its words count them all, and the head has room for no more. */
+const DOTS = 5
+
 function PullsDetails({ project, thread, open }: DetailsProps) {
   const pulls = useStore(
     items,
@@ -39,7 +43,7 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
       sum={
         <>
           <span aria-hidden className="flex gap-1">
-            {dotted.map((pull) => (
+            {dotted.slice(0, DOTS).map((pull) => (
               <Dot key={pull.url} pull={pull} />
             ))}
           </span>
@@ -57,11 +61,17 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
     >
       {pulls.map((pull) => {
         const state = pullStateOf(pull)
+        const title = pull.snapshot?.title
+        const says = [
+          title,
+          `Open #${pull.number} beside the Task`,
+          state && PULL_SAID[state],
+        ]
         return (
           <DetailsRow
             key={pull.url}
             icon={<GitPullRequestIcon />}
-            title={`Open #${pull.number} beside the Task${state ? ` · ${PULL_SAID[state]}` : ""}`}
+            title={says.filter(Boolean).join(" · ")}
             leads="Open"
             end={
               pulls.length > 1 &&
@@ -73,8 +83,13 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
             }
             onClick={() => open(paneOf(pullPane, { pull: pull.url }))}
           >
-            {pull.snapshot?.title}{" "}
-            <span className="text-muted-foreground">#{pull.number}</span>
+            {/* A long title is cut short, its number never. */}
+            <span className="flex gap-1">
+              {title && <span className="truncate">{title}</span>}{" "}
+              <span className="shrink-0 text-muted-foreground">
+                #{pull.number}
+              </span>
+            </span>
           </DetailsRow>
         )
       })}
