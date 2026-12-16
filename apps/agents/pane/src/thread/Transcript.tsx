@@ -22,9 +22,9 @@ import {
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
+import { isOpenAsk } from "./asks"
 import {
   isCut,
-  isOpenAsk,
   isReply,
   type Listing,
   threadOf,
@@ -78,7 +78,6 @@ const NO_QUEUE: QueueActions = {
  * finds nothing, gives none of what it may leave out. */
 export function Transcript({
   forYou = false,
-  asksInChat = false,
   finding = "",
   state,
   waits = NO_WAITS,
@@ -98,9 +97,6 @@ export function Transcript({
   answering?: boolean
   /** The Thread waits for its Person: a Question, or a plan. */
   forYou?: boolean
-  /** Each Question that waits stands where it was asked and is answered
-   * there (ADR 0199). */
-  asksInChat?: boolean
   /** What the Person looks for in it, if anything. */
   finding?: string
   state: Followed
@@ -139,9 +135,10 @@ export function Transcript({
   const later = writers.own?.later
   const turn = working(state)
   const ofLane = lane !== undefined
+  // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short, asksInChat)),
-    [state, short, ofLane, asksInChat]
+    () => (ofLane ? laneTimeline(state) : timeline(state, short, card)),
+    [state, short, ofLane, card]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -295,7 +292,7 @@ export function Transcript({
                   // (`place.ts`).
                   MARKED,
                   // A Question's card lights itself.
-                  asksInChat &&
+                  card &&
                     line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",

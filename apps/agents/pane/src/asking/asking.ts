@@ -14,7 +14,7 @@ import type {
 import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
 import { type Said, summary } from "./form"
 import { rowsOf, tasksField } from "./switch-ask"
-import { type Asked, byApp, byOther, type QuestionBody } from "../thread/state"
+import { type Asked, byApp, byOther, type QuestionBody } from "../thread/asks"
 
 /** A title without markdown's code marks: a Harness writes a command as
  * `` `pnpm test` ``. */

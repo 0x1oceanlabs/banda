@@ -4,11 +4,11 @@
  * and a row goes to its Question. It answers none.
  */
 import { useState } from "react"
-import { Satellite } from "@banda/ui/components/satellite"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import { ChevronDownIcon } from "lucide-react"
+import { AskMark } from "./AskMark"
 
 /** A Question that waits, as the line says it. */
 export type Waits = {
@@ -48,7 +48,7 @@ export function AskBar({
         className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-card pr-2.5 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         <span className="flex shrink-0 items-center gap-1.5 font-semibold text-attention">
-          <Dot />
+          <AskMark />
           {waits.length === 1
             ? "1 question waits"
             : `${waits.length} questions wait`}
@@ -73,7 +73,7 @@ export function AskBar({
                 onClick={() => onGo(id)}
                 className="flex h-7.5 w-full items-center gap-2 rounded-control px-2.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
               >
-                {other ? <Satellite state="asks" size={10} /> : <Dot />}
+                <AskMark other={other} />
                 {who && (
                   <span className="max-w-32 shrink-0 truncate text-muted-foreground">
                     {who}
@@ -89,12 +89,5 @@ export function AskBar({
         </ul>
       )}
     </div>
-  )
-}
-
-/** What waits for the Person, as a dot. */
-function Dot() {
-  return (
-    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-attention" />
   )
 }

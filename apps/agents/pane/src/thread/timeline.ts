@@ -40,10 +40,8 @@ import {
   labelOf,
   siblingsOf,
 } from "./subagents"
+import { byApp, byOther, isOpenAsk } from "./asks"
 import {
-  byApp,
-  byOther,
-  isOpenAsk,
   isReply,
   planOf,
   type Row,

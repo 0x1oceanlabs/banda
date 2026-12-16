@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { drawerOf, withClaim, withoutClaim } from "./claims"
-import type { Asked } from "./state"
+import type { Asked } from "./asks"
 
 const question = (id: string, app?: string) =>
   ({

@@ -4,7 +4,7 @@
  * Thread draws no drawer for it until the claim is let go. Pure, so
  * plain tests cover it; `Docked.tsx` keeps them.
  */
-import { type Asked, byApp } from "./state"
+import { type Asked, byApp } from "./asks"
 
 /** `claimed`, the Questions claimed by their items' ids, with `ask`
  * claimed once more: two fillers may claim one. */

@@ -8,10 +8,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
-import type { Asked } from "../thread/state"
+import type { Asking } from "@banda/contract/agents"
+import { drawnByApp } from "../thread/claims"
+import type { Followed } from "../thread/live-thread"
+import { type Asked, openAsks } from "../thread/asks"
 import { inSight, keyedOf } from "./in-view"
 
 /** How its Thread draws the card of Question `id`; none for one it draws
@@ -37,11 +41,32 @@ export type Stands = {
   onFocus: (id: string, has: boolean) => void
 }
 
-/** Which of `open` the keys answer, as their cards say what they do. */
-export function useKeyed(open: readonly Asked[]): {
-  keyed: Asked | undefined
-  stands: Stands
-} {
+/** The Questions of a Thread in the new window, `state` what it holds:
+ * those that wait, but the ones `claimed` by their own App, and which of
+ * them the keys answer, as their cards say what they do. `listed` are all
+ * that wait, as the Task's list names them: one asked before the entries
+ * held is read for, a page at a time. With `on` false there are none. */
+export function useAsksInChat(
+  on: boolean,
+  state: Followed | undefined,
+  claimed: readonly string[],
+  listed: readonly Asking[] | undefined,
+  readEarlier: () => Promise<boolean>
+): { open: readonly Asked[]; keyed: Asked | undefined; stands: Stands } {
+  const open = useMemo(
+    () =>
+      on && state
+        ? openAsks(state).filter((ask) => !drawnByApp(ask, claimed))
+        : [],
+    [on, state, claimed]
+  )
+  const before = on ? state?.earlier : undefined
+  const unread =
+    before !== undefined &&
+    !!listed?.some(({ item }) => !state?.items.some(({ id }) => id === item))
+  useEffect(() => {
+    if (unread) void readEarlier()
+  }, [unread, before, readEarlier])
   const [sight, setSight] = useState<ReadonlySet<string>>(new Set())
   const [focused, setFocused] = useState<string>()
   const onSight = useCallback(
@@ -61,7 +86,7 @@ export function useKeyed(open: readonly Asked[]): {
     []
   )
   const [stands] = useState<Stands>({ onSight, onFocus })
-  return { keyed: keyedOf(open, sight, focused), stands }
+  return { open, keyed: keyedOf(open, sight, focused), stands }
 }
 
 /** How often a card that scrolls says where it is: each twentieth. */
