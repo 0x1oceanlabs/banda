@@ -595,13 +595,13 @@ pub(crate) struct RestoreProject {
 
 impl Kernel {
     /// The Person who asks, as this machine names them, or a refusal for
-    /// an Agent: a Project's file holds the whole of its conversation, and
-    /// goes past its wall.
-    fn persons(&self, ask: &Own<'_>, what: &str) -> Result<PersonId, Refusal> {
+    /// an Agent, which says that only a Person does `what`: a Project's
+    /// file holds the whole of its conversation, and goes past its wall.
+    pub(crate) fn persons(&self, ask: &Own<'_>, what: &str) -> Result<PersonId, Refusal> {
         match ask.participant {
             Participant::Person(person) => Ok(self.members.named(person)),
             _ => Err(Refusal::forbidden(format!(
-                "Only a Person {what} a Project's file: ask your Person to."
+                "Only a Person {what}: ask your Person to."
             ))),
         }
     }
@@ -616,7 +616,7 @@ impl Kernel {
         backup: BackupProject,
     ) -> Result<Backed, Refusal> {
         crate::access::within(ask.only, Some(backup.project))?;
-        let whose = self.persons(&ask, "makes")?;
+        let whose = self.persons(&ask, "makes a Project's file")?;
         let to = from_home(&backup.to)?;
         let there = || {
             Refusal::conflict(format!(
@@ -660,7 +660,7 @@ impl Kernel {
         ask: Own<'_>,
         restore: RestoreProject,
     ) -> Result<ProjectSummary, Refusal> {
-        self.persons(&ask, "restores")?;
+        self.persons(&ask, "restores a Project's file")?;
         let by_whom = ask.participant;
         let by = match (restore.phrase, restore.key) {
             (Some(words), None) => Opening::Phrase(words),
@@ -688,7 +688,7 @@ impl Kernel {
         ask: Own<'_>,
         asked: SealedToAsk,
     ) -> Result<SealedTo, Refusal> {
-        self.persons(&ask, "opens")?;
+        self.persons(&ask, "opens a Project's file")?;
         let sealer = self.sealer()?;
         let file = opened(&asked.from)?;
         let keys = tokio::task::spawn_blocking(move || sealer.wrapped(Box::new(file)));

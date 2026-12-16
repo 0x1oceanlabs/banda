@@ -15,7 +15,11 @@
 //! - `project.doubled {to, name, epoch}`: a file of it from the machine
 //!   `to` met the Project here, the two changed apart since a move
 //!   ([`meets`]): fenced here till the Person keeps this copy by
-//!   [`Kernel::take_back`], or removes it to keep the other.
+//!   `projects.keep_here`, or removes it to keep the other.
+//!
+//! The Person lifts either fence themselves by `projects.keep_here`
+//! (#3578), as where the machine it went to never answers: the copy that
+//! may have arrived there goes on apart.
 //!
 //! The last of the four says whether the store is fenced, as it opens and
 //! as each is written; the epoch is the highest any of them says, one more
@@ -74,13 +78,18 @@ struct Epoch {
 pub(crate) const NOT_HANDED: &str =
     "This Project was not handed on: a move's file holds one that was.";
 
+/// The machine `handed` names, as its Person reads it.
+fn there(handed: &Handed) -> &str {
+    Some(&*handed.name)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("another machine")
+}
+
 /// The refusal of a write to a Project handed to `handed`'s machine, or
 /// doubled here with a copy there.
 pub(crate) fn fenced(handed: &Handed) -> Refusal {
     if handed.doubled {
-        let there = Some(&*handed.name)
-            .filter(|name| !name.is_empty())
-            .unwrap_or("another machine");
+        let there = there(handed);
         let said = format!("This Project changed here and on {there} since a move: keep one copy.");
         return Refusal::conflict(said);
     }
@@ -147,7 +156,90 @@ pub(crate) struct LandedAsk {
     epoch: u64,
 }
 
+/// `projects.keep_here`'s ask.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct KeepHere {
+    project: ProjectId,
+    /// The epoch a check answered: no other move's fence is lifted. The
+    /// one there is now, where none is said.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    epoch: Option<u64>,
+    /// Only says what it would do now, and lifts nothing.
+    #[serde(default)]
+    #[ts(optional)]
+    check: Option<bool>,
+}
+
+/// What `projects.keep_here` says of the fence it lifts.
+#[derive(Serialize, TS, schemars::JsonSchema)]
+pub(crate) struct KeptHere {
+    /// The public host key of the machine the Project was moved to, or
+    /// whose own of it met this one, the two changed apart.
+    to: String,
+    /// That machine's name, as this one knows it; empty where it does not.
+    name: String,
+    /// The epoch of that move.
+    #[ts(type = "number")]
+    epoch: u64,
+    /// When it was fenced here, in ms since the epoch.
+    #[ts(type = "number")]
+    at: i64,
+    /// What follows of keeping it here, for the Person to read first.
+    follows: String,
+}
+
 impl Kernel {
+    /// `projects.keep_here`: a Person lifts the fence of a Project here,
+    /// and asks the other machine nothing: `projects.move_to` does that.
+    pub(crate) async fn keep_here(
+        &self,
+        ask: Own<'_>,
+        keep: KeepHere,
+    ) -> Result<KeptHere, Refusal> {
+        crate::access::within(ask.only, Some(keep.project))?;
+        // A move under way lifts its own fence, or leaves it up.
+        let Ok(_still) = self.moving.try_lock() else {
+            return Err(Refusal::new(
+                crate::Code::Busy,
+                "A Project is moving from this machine now: ask again once it ended.",
+            ));
+        };
+        let project = self.project(keep.project).await?;
+        let fence = |sql: &Connection| -> Result<_, Error> {
+            let Some(handed) = fence_of(sql)? else {
+                return Ok(None);
+            };
+            let at = "SELECT at FROM kernel_events WHERE id = ?1";
+            let id = last(sql)?.map(|(id, ..)| id);
+            let at: i64 = sql.query_row(at, [id], |row| row.get(0))?;
+            Ok(Some((handed, at)))
+        };
+        let Some((handed, at)) = project.store().read(fence).await? else {
+            return Err(Refusal::conflict(
+                "This Project is on this machine already.",
+            ));
+        };
+        if keep.check != Some(true) {
+            let epoch = keep.epoch.unwrap_or(handed.epoch);
+            (self.take_back(keep.project, epoch, ask.participant)).await?;
+        }
+        let there = there(&handed);
+        let apart = match handed.doubled {
+            true => format!("The one on {there} goes on there apart"),
+            false => format!("If it arrived on {there}, it goes on there apart"),
+        };
+        Ok(KeptHere {
+            follows: format!(
+                "{apart}: the two are never joined, and the next time they meet you keep one."
+            ),
+            to: handed.to,
+            name: handed.name,
+            epoch: handed.epoch,
+            at,
+        })
+    }
+
     /// `projects.landed`: whether the Project's log here holds its move
     /// of `epoch` to this machine, as the move's file brought it. A
     /// landing under way is waited for; a Project here that did not open
@@ -217,7 +309,8 @@ impl Kernel {
     }
 
     /// Takes the Project `id` back from the move of `epoch`, as its target
-    /// said it dropped what it was sent: its store takes writes again.
+    /// said it dropped what it was sent, or its Person keeps it here
+    /// ([`Kernel::keep_here`]): its store takes writes again.
     /// Refused where the Project is not fenced by that move.
     pub async fn take_back(
         &self,

@@ -118,7 +118,11 @@ The kernel holds only what every module needs, and it names no module.
   and the copy here is fenced by `project.doubled {to, name, epoch}`,
   naming the machine of the file as the network does ("…changed here
   and on devbox since a move: keep one copy"), a fence up already
-  staying: `take_back` keeps it, removing it keeps the other. A move's
+  staying: `projects.keep_here` keeps it, removing it keeps the other.
+  The same method lifts the fence of a Project handed to a machine that
+  never answers (#3578): an admin's and a Person's alone, it asks the
+  other machine nothing, says first what follows (`check`), and takes the
+  Project back as `take_back` does, refused while a move runs. A move's
   source asks its target `projects.landed {project, epoch}` (`Administer`):
   true where the Project is here at that epoch or past it, no answer
   where it is here and did not open. Not yet: the move that
@@ -805,7 +809,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
-| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed |
+| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/folders.rs` reads the folder a Person writes |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |

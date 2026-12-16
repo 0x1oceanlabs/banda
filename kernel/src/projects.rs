@@ -2,6 +2,10 @@
 //! made, trusted, changed, located and removed, and their signs; and the
 //! fact `changed`, which says each of those in this machine's log.
 
+mod folders;
+
+pub(crate) use folders::{folder_found, folder_to_be, from_home};
+
 use crate::access;
 use crate::cursors;
 use crate::foreign::{self, Foreign};
@@ -9,7 +13,8 @@ use crate::kernel::{Entry, Kernel, ProjectSummary, no_project, present};
 use crate::methods::{Asks, Kind, Nothing, Tool, needs_command_id};
 use crate::project::{self, GONE, Manifest, Project, Said, SaidBy};
 use crate::sign::{self, Kept, Picked, SignPick};
-use crate::{CommandId, Error, Participant, ProjectId, Refusal};
+use crate::{CommandId, Error, Participant, ProjectId, Refusal, Right};
+use folders::subfolders;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -127,6 +132,13 @@ crate::methods! {
         /// nothing and says what stays and what holds it now. It lands
         /// trusted only where a Person moves it.
         command move_to(crate::moves::MoveTo) -> crate::moves::Moved, Administer;
+        /// Keeps a Project here that moved to a machine which does not
+        /// answer, or that changed here and on another since a move: it is
+        /// written to here again. The other machine is not asked, as
+        /// `move_to` there does: if the Project arrived there, it goes on
+        /// there apart. With `check`, it changes nothing, and says where
+        /// the Project went and what follows. Only a Person keeps one.
+        command keep_here(crate::handed::KeepHere) -> crate::handed::KeptHere, Administer;
         /// Keeps a piece of a Project's file a machine moves here, at byte
         /// `at`: only that machine, expected for that Project, reaches it.
         command take_piece(crate::moves::TakePiece) -> (), Write, guest;
@@ -415,9 +427,6 @@ fn changes(was: &[ProjectSummary], now: &[ProjectSummary]) -> Vec<ProjectChanged
     removed.chain(rest).collect()
 }
 
-/// The most folders `projects.browse` answers.
-const BROWSED: usize = 200;
-
 /// Why the scratch Project of a Thread in No Project is never untrusted.
 pub(crate) const SCRATCH_TRUSTED: &str =
     "A Task in No Project is trusted: its folder is Banda's own.";
@@ -491,6 +500,25 @@ impl Kernel {
             name,
             "copy" | "uncopy" | "restore" | "move_to" | "take_piece" | "arrive"
         )
+    }
+
+    /// Whether `ask` may call `projects.<name>`, which needs `right`. An
+    /// Agent is told first that a Person's is a Person's, not to ask for
+    /// its Project's trust.
+    pub(crate) fn own_allows(
+        &self,
+        ask: &Own<'_>,
+        name: &str,
+        right: Right,
+        trusted: bool,
+    ) -> Result<(), Refusal> {
+        if name == "keep_here" {
+            self.persons(
+                ask,
+                "who is an admin of this machine keeps a Project here that moved",
+            )?;
+        }
+        self.members.allows(&ask.participant, right, trusted)
     }
 
     pub(crate) async fn own_call(
@@ -1409,91 +1437,6 @@ pub(crate) fn say_trust(manifest: &mut Manifest, trusted: bool) {
     manifest.said = trusted.then(|| Said::now(SaidBy::Person));
 }
 
-/// The folder at `folder`, resolved: refused when there is none.
-pub(crate) fn folder_found(folder: &Path) -> Result<PathBuf, Refusal> {
-    let canonical = match dunce::canonicalize(folder) {
-        Ok(canonical) => canonical,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let there = format!("There is no folder {}.", folder.display());
-            return Err(Refusal::not_found(there));
-        }
-        Err(error) => return Err(Error::from(error).into()),
-    };
-    if !canonical.is_dir() {
-        let what = format!("{} is not a folder.", folder.display());
-        return Err(Refusal::invalid(what));
-    }
-    Ok(canonical)
-}
-
-/// The folder at `folder`, resolved; or, when it is not made yet, where it
-/// will be: the nearest folder above it, resolved, with the rest as given.
-pub(crate) fn folder_to_be(folder: &Path) -> Result<PathBuf, Refusal> {
-    let Some(there) = (folder.ancestors()).find(|dir| dir.exists()) else {
-        return folder_found(folder);
-    };
-    match folder.strip_prefix(there) {
-        Ok(rest) if !rest.as_os_str().is_empty() => Ok(folder_found(there)?.join(rest)),
-        _ => folder_found(folder),
-    }
-}
-
-/// `~` or `~/…` from the home folder; any other path must be absolute.
-pub(crate) fn from_home(path: &str) -> Result<PathBuf, Refusal> {
-    let home = || dirs::home_dir().ok_or_else(|| Refusal::not_found("There is no home folder."));
-    let path = match path.trim() {
-        "~" => home()?,
-        path => match path.strip_prefix("~/") {
-            // `~/~/x` is a path typed again over the field's `~/`: no
-            // folder named `~` is made of it.
-            Some(rest) if rest == "~" || rest.starts_with("~/") => {
-                return Err(Refusal::invalid(format!("{path} starts at ~ twice.")));
-            }
-            Some(rest) => home()?.join(rest),
-            None => PathBuf::from(path),
-        },
-    };
-    if !path.is_absolute() {
-        return Err(Refusal::invalid(format!(
-            "{} is not a whole path: start it at / or ~.",
-            path.display()
-        )));
-    }
-    Ok(path)
-}
-
-/// The subfolders of `parent` whose names start with `prefix`, any case,
-/// by name; hidden ones only when `prefix` starts with a dot. A folder
-/// that cannot be read has none.
-fn subfolders(parent: &Path, prefix: &str) -> Vec<BrowsedFolder> {
-    let Ok(read) = std::fs::read_dir(parent) else {
-        return Vec::new();
-    };
-    let prefix = prefix.to_lowercase();
-    let mut entries: Vec<BrowsedFolder> = read
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let shown = name.to_lowercase().starts_with(&prefix)
-                && (prefix.starts_with('.') || !name.starts_with('.'));
-            if !shown {
-                return None;
-            }
-            // The listing says what each is; only a link is looked through.
-            let path = entry.path();
-            let kind = entry.file_type().ok()?;
-            let folder = kind.is_dir() || (kind.is_symlink() && path.is_dir());
-            folder.then(|| BrowsedFolder {
-                path: path.display().to_string(),
-                name,
-            })
-        })
-        .collect();
-    entries.sort_by_key(|entry| entry.name.to_lowercase());
-    entries.truncate(BROWSED);
-    entries
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1510,15 +1453,5 @@ mod tests {
             .collect();
         assert_eq!(reached, ["landed", "take_piece", "arrive"]);
         assert!(Kernel::method_guests("arrive") && !Kernel::method_guests("restore"));
-    }
-
-    #[test]
-    fn a_path_from_home_starts_at_it_once() {
-        let home = dirs::home_dir().unwrap();
-        assert_eq!(from_home("~/code").unwrap(), home.join("code"));
-        assert_eq!(from_home("~").unwrap(), home);
-        assert!(from_home("~/~/code").is_err());
-        assert!(from_home("~/~").is_err());
-        assert!(from_home("code").is_err());
     }
 }

@@ -268,6 +268,7 @@ projects.create	manage	act	command	-	-	-	-
 projects.find_sign	manage	act	command	-	-	-	-
 projects.foreign	manage	read	call	-	-	-	-
 projects.instructions	read	read	call	-	-	-	-
+projects.keep_here	administer	act	command	-	-	-	-
 projects.landed	read	read	call	-	-	yes	-
 projects.list	read	read	call	-	-	-	-
 projects.listed	read	read	call	-	-	-	-

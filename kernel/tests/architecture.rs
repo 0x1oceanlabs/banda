@@ -1845,7 +1845,7 @@ const HOME_READERS: &[(&str, usize)] = &[
     // says whose a folder's code is.
     ("kernel/src/foreign.rs", 1),
     ("kernel/system/src/gh.rs", 1),
-    ("kernel/src/projects.rs", 1),
+    ("kernel/src/projects/folders.rs", 1),
     // The Harnesses: each one's home, CLI and journals in the Person's.
     ("platform/harnesses/engine/src/accounts/omarchy.rs", 1),
     ("platform/harnesses/engine/src/accounts/profiles.rs", 2),
