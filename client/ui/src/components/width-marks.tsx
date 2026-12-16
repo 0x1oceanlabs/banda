@@ -2,9 +2,8 @@
  * The set widths a border of the new window holds at (#2742, row 53): a
  * small dot for each on the top edge, where the border would stand, the
  * one it is held at bright, and under the border a tag that says its
- * width. They come while `now` says so and fade as they were. Two draw
- * them: the card's border (`next/Border.tsx`) and the sidebar's edge
- * (`sidebar/list/Edge.tsx`), each from its own left.
+ * width. They come while `now` says so and fade as they were. Both the
+ * card's border and the sidebar's edge draw them, each from its left.
  */
 import { cn } from "@banda/ui/lib/utils"
 import { useState } from "react"

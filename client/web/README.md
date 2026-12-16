@@ -144,7 +144,7 @@ PR.
   of `tiling.toml`'s `presets` the card has room for, it holds there, and
   Alt+R and Alt+Shift+R step it round them (row 53; `agentStep` of
   `tiling/card.ts`, which the old window's width keys run there); dots and
-  a tag show them meanwhile (`tiling/WidthMarks.tsx`), as they do for the
+  a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
   sidebar's own three on its edge. Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two

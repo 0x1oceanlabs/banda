@@ -3,11 +3,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   useState,
 } from "react"
+import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
+import { THRESHOLD } from "@banda/ui/lib/borders"
 import { cn } from "@banda/ui/lib/utils"
-import { columnsOf } from "../../look"
 import { remInPx } from "../../tiling/layout"
-import { magnetOf, THRESHOLD } from "../../tiling/sizing"
-import { type Marks, WidthMarks } from "../../tiling/WidthMarks"
 import { dragged, HIDES, MIN, SET, WIDTH, widest } from "../model/width"
 
 /**
@@ -29,6 +28,7 @@ export function Edge({
   onHide,
   onHiding,
   flush,
+  magnet = 0,
 }: {
   /** As wide as the sidebar is, in rem. */
   width: number
@@ -42,6 +42,8 @@ export function Edge({
    * whatever the look's docked one is, with no gap around it, and is
    * dragged by its set widths. */
   flush?: boolean
+  /** How near one of them a drag holds there, in pixels. */
+  magnet?: number
 }) {
   const [drag, setDrag] = useState<{
     rem: number
@@ -65,7 +67,7 @@ export function Edge({
     const x0 = event.clientX
     const top = element.getBoundingClientRect().top
     const most = widestNow()
-    const near = magnetOf(columnsOf().snap) / px
+    const near = magnet / px
     let pulled = !flush
     let now = { rem: width, top: event.clientY - top, hides: false }
     let frame = 0

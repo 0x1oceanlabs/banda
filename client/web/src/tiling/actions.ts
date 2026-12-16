@@ -162,9 +162,7 @@ const EDGES = [
 function resize(tiling: Tiling, by: 1 | -1, wrap = false) {
   if (tiling.here.get().next) {
     const room = cardRoom()
-    tiling.change((w) =>
-      agentStep(w, leads, room, columnsOf().presets, by, wrap)
-    )
+    tiling.change((w) => agentStep(w, leads, room, columnsOf(), by, wrap))
     return
   }
   tiling.change((w) => {
