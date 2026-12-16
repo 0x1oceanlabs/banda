@@ -90,6 +90,8 @@ pub(super) async fn follow(
         let event = match heard.next().await {
             Ok(Some(event)) => event,
             Ok(None) => {
+                // The closed log's buffer goes before the wait, not after.
+                drop(heard);
                 again.await;
                 break;
             }
