@@ -2891,10 +2891,10 @@ fn ssh_that(dir: &Path, script: &str) -> String {
 
 /// An `ssh` for an engine's own road to another machine: with `-W` it
 /// carries its stdin and stdout to the port named, on this machine, as
-/// ssh does there.
+/// ssh does there. Each start of it is a line of `ssh-starts` in `dir`.
 #[cfg(unix)]
 fn ssh_to_this_machine(dir: &Path) -> String {
-    let script = "#!/bin/bash\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = -W ]; then\n    \
+    let script = "#!/bin/bash\necho started >> \"${0%/*}/../ssh-starts\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = -W ]; then\n    \
                   exec 3<>\"/dev/tcp/127.0.0.1/${2#127.0.0.1:}\" || exit 255\n    \
                   cat <&3 &\n    cat >&3\n    kill $!\n    exit 0\n  fi\n  shift\ndone\nexit 255\n";
     ssh_that(dir, script)
@@ -2993,6 +2993,9 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
         (listed["guests"] == json!([])).then_some(())
     });
     assert!(left.is_some(), "the guest left");
+    // The carry, the Person's words and the leave went by one ssh.
+    let starts = std::fs::read_to_string(arc._dir.path().join("ssh-starts")).unwrap();
+    assert_eq!(starts.lines().count(), 1, "{starts}");
 
     // Its Agent there stands as devbox's own Person, who took it in, and
     // administers as they do (ADR 0179, decision 21; S3a).

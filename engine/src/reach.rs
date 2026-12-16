@@ -19,21 +19,26 @@
 //!   must prove the host key the asking device pinned, or nothing is said
 //!   to it.
 //!
+//! A move comes there once: the session its carry came by is kept for its
+//! last words, the Person's and the guest's leave ([`Kept`]), so ssh, where
+//! that is its road, asks the Person's agent once.
+//!
 //! The device that asked is never a road: it may be gone.
 
 use crate::Failure;
 use crate::client::{Client, Pipe};
 use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
 use banda_kernel::{
-    Caller, Code, CommandId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
+    Caller, Code, CommandId, DeviceId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
 use banda_network::ssh::BySsh;
-use banda_network::{Gone, Paired, door_at};
+use banda_network::{Gone, Paired, Pinged, door_at};
 use banda_system::host::pieces;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio_rustls::rustls;
@@ -51,6 +56,20 @@ const REACHING_STEADY: Duration = Duration::from_secs(60);
 
 /// The wait between two tries to reach it.
 const AGAIN: Duration = Duration::from_secs(15);
+
+/// What a move's guest says last there: it comes no more.
+const LEAVE: &str = "network.leave";
+
+/// How long the session a carry came by waits for the move's next word,
+/// so no ssh stays long once the move is over.
+const KEPT: Duration = Duration::from_secs(60);
+
+/// How long a session kept has to answer before its word goes anew.
+const ANSWERS: Duration = Duration::from_secs(5);
+
+/// How long a word waits for its carry to let go of the session; then it
+/// goes anew.
+const CARRIED: Duration = Duration::from_secs(10);
 
 /// Why a road did not come to the other machine's door.
 enum Unreached {
@@ -70,6 +89,7 @@ pub struct Reach {
     pub kernel: Arc<Kernel>,
     pub owner: PersonId,
     pub roads: Roads,
+    pub kept: Kept,
 }
 
 /// The road to another machine's door, as this machine's guest there: a
@@ -82,6 +102,42 @@ pub struct Roads {
     /// Where `hosts.toml` is.
     pub config: PathBuf,
     pub named: watch::Receiver<Named>,
+}
+
+/// The session each move came by, by its guest: its carry holds the slot
+/// while it goes, so a word queued as the Task left waits for it.
+#[derive(Default)]
+pub struct Kept(Mutex<HashMap<Stay, Weak<Slot>>>);
+
+/// A machine by its host key, and the guest this one is there.
+type Stay = (String, DeviceId);
+
+/// The session kept, for whoever has the lock.
+type Slot = tokio::sync::Mutex<Option<Guest>>;
+
+impl Kept {
+    /// The slot of the guest at `to`, the one there is or a new one.
+    fn slot(&self, to: &There) -> Arc<Slot> {
+        let at = (to.host_key.clone(), to.device);
+        let mut slots = self.0.lock().unwrap();
+        if let Some(slot) = slots.get(&at).and_then(Weak::upgrade) {
+            return slot;
+        }
+        slots.retain(|_, slot| slot.strong_count() > 0);
+        let slot = Arc::<Slot>::default();
+        slots.insert(at, Arc::downgrade(&slot));
+        slot
+    }
+}
+
+/// Keeps `door` in `slot`, open as `kept`, for [`KEPT`].
+fn keep(slot: &Arc<Slot>, kept: &mut Option<Guest>, door: Guest) {
+    *kept = Some(door);
+    let slot = slot.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(KEPT).await;
+        drop(slot);
+    });
 }
 
 /// A guest's session at another machine's door, in the Project it was
@@ -192,6 +248,36 @@ impl Reach {
             asker => Caller::from(asker),
         }
     }
+
+    /// Says one last word of a move at the door of `to`, under `command`:
+    /// on the session kept, where it still answers.
+    async fn say(
+        &self,
+        to: &There,
+        command: CommandId,
+        method: &str,
+        words: Value,
+    ) -> Result<(), Refusal> {
+        let slot = self.kept.slot(to);
+        let mut kept = tokio::time::timeout(CARRIED, slot.lock()).await.ok();
+        let mut held = kept.as_mut().and_then(|kept| kept.take());
+        if let Some(guest) = &mut held
+            && guest.client.ping(ANSWERS).await != Pinged::Answered
+        {
+            held = None;
+        }
+        let mut door = match held {
+            Some(door) => door,
+            None => self.roads.there(to).await?,
+        };
+        let said = door.call_as(command, method, words).await;
+        if let Some(kept) = &mut kept
+            && method != LEAVE
+        {
+            keep(&slot, kept, door);
+        }
+        said.map(drop)
+    }
 }
 
 impl Roads {
@@ -242,20 +328,6 @@ impl Roads {
         })
     }
 
-    /// Says one last word of a move at the door of `to`, under `command`.
-    async fn say(
-        &self,
-        to: &There,
-        command: CommandId,
-        method: &str,
-        words: Value,
-    ) -> Result<(), Refusal> {
-        match self.there(to).await {
-            Ok(mut door) => door.call_as(command, method, words).await.map(drop),
-            Err(unreached) => Err(unreached.into()),
-        }
-    }
-
     fn named(&self) -> String {
         self.named.borrow().name.clone()
     }
@@ -264,14 +336,32 @@ impl Roads {
 #[async_trait::async_trait]
 impl Carrier for Reach {
     async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
-        carry(self, moved, watch).await
+        let Some(to) = &moved.there else {
+            // Within this machine: the one step.
+            watch.arriving().await?;
+            let ask = json!({ "thread": moved.thread, "project": moved.project });
+            let (by, at) = (self.by(moved), (moved.from, None));
+            self.here(by, at, CommandId::new(), "agents.move_task", ask)
+                .await?;
+            return Ok(());
+        };
+        let mut door = reach(&self.roads, watch, to, REACHING).await?;
+        // An engine from before #3717 names one guest for two moves at
+        // once: the second carry keeps none.
+        let slot = self.kept.slot(to);
+        let kept = slot.try_lock();
+        let went = carry_there(self, moved, to, &mut door, watch).await;
+        if let Ok(mut kept) = kept {
+            keep(&slot, &mut kept, door);
+        }
+        went
     }
 
     async fn rest(&self, moved: &Carried, packed: Uuid, command: CommandId) -> Result<(), Refusal> {
         let method = "agents.moved_on";
         let words = json!({ "move": packed, "text": moved.message });
         if let Some(to) = &moved.there {
-            return self.roads.say(to, command, method, words).await;
+            return self.say(to, command, method, words).await;
         }
         // The words are who asked's; with none it is Banda's own work, so
         // the machine's owner's: an Agent that asked reaches no Task there.
@@ -285,9 +375,7 @@ impl Carrier for Reach {
     }
 
     async fn leave(&self, there: &There) -> Result<(), Refusal> {
-        (self.roads)
-            .say(there, CommandId::new(), "network.leave", json!({}))
-            .await
+        self.say(there, CommandId::new(), LEAVE, json!({})).await
     }
 }
 
@@ -501,7 +589,7 @@ impl banda_kernel::Mover for Roads {
         };
         let mut door = sent.await.map_err(|refusal| (refusal, false))?;
         let arrived = door.call("projects.arrive", arrive).await;
-        let _ = door.call("network.leave", json!({})).await;
+        let _ = door.call(LEAVE, json!({})).await;
         arrived.map(drop).map_err(|refusal| (refusal, true))
     }
 
@@ -514,8 +602,15 @@ impl banda_kernel::Mover for Roads {
     }
 }
 
-/// Carries the Task of `moved`, as ADR 0116's decision 4 orders it.
-async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
+/// Carries the Task of `moved` to the machine `to`, through its `door`, as
+/// ADR 0116's decision 4 orders it.
+async fn carry_there(
+    roads: &Reach,
+    moved: &Carried,
+    to: &There,
+    door: &mut Guest,
+    watch: &dyn Watch,
+) -> Result<(), Stayed> {
     let (thread, from) = (moved.thread, moved.from);
     let by = roads.by(moved);
     let here = |project, copy, method, params| {
@@ -527,14 +622,6 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
             params,
         )
     };
-    let Some(to) = &moved.there else {
-        // Within this machine: the one step.
-        watch.arriving().await?;
-        let ask = json!({ "thread": thread, "project": moved.project });
-        here(from, None, "agents.move_task", ask).await?;
-        return Ok(());
-    };
-    let mut door = reach(&roads.roads, watch, to, REACHING).await?;
 
     // The two keep a Task the same way, or nothing is packed.
     let ours = here(from, None, "agents.keeps", json!({})).await?;
@@ -606,7 +693,7 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
             async move { said::<Piece>(packed.await?) }
         };
         let take = json!({ "move": id, "part": part });
-        send_pieces(&mut door, watch, "agents.take_piece", take, next).await?;
+        send_pieces(door, watch, "agents.take_piece", take, next).await?;
     }
     // From here the other machine changes: it goes through.
     watch.arriving().await?;
