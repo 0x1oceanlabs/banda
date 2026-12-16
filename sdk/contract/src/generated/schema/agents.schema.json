@@ -116,7 +116,7 @@
       "type": "object",
       "properties": {
         "mode": {
-          "description": "How freely its Agent acts: \"supervised\", \"accept_edits\", \"auto\" or\n\"full_access\".",
+          "description": "How freely its Agent acts: \"supervised\", \"auto\" or\n\"full_access\".",
           "$ref": "#/$defs/Mode"
         },
         "plan": {
@@ -137,12 +137,7 @@
           "const": "supervised"
         },
         {
-          "description": "It edits files without asking, and asks before anything else.",
-          "type": "string",
-          "const": "accept_edits"
-        },
-        {
-          "description": "It decides itself what to ask about.",
+          "description": "It edits on its own, and asks when it needs its Person's yes.\nUntil ADR 0200 a fourth mode, \"accept_edits\", stood below it: a log\nor a file that has that word means Auto.",
           "type": "string",
           "const": "auto"
         },
