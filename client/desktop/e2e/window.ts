@@ -1274,6 +1274,7 @@ export function tasksOf(window: Window) {
       title: string
       latest?: { turn: string; state: string }
       later?: { someday?: boolean; woke?: { by: string }; woke_seen?: string }
+      asking?: { item: string }[]
     }[]
   }
   return tasks

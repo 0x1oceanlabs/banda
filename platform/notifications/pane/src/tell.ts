@@ -6,27 +6,13 @@ import type { Notify } from "@banda/contract/look"
 import type { Here } from "@banda/core/react"
 import type { Sight } from "@banda/ui/module"
 import type { Call } from "@banda/ui/pane"
+import { thingOf } from "@banda/ui/status"
 import { type Chime, type SoundSettings, voicing } from "@banda/ui/sound"
 
-/** The thing that calls, whichever of its calls `call` is. */
-export const thingOf = ({ project, about }: Pick<Call, "project" | "about">) =>
-  `${project}:${about}`
-
-/**
- * Each of `calling` to tell of: a thing calls once, but for its Questions,
- * which its engine names (`Call.by`): each is told of by itself, under a
- * key of its own that it keeps as the one before it is answered (#3760).
- */
-export function eachOf(calling: readonly Call[]): Call[] {
-  return calling.flatMap(({ asks, ...call }) =>
-    asks && call.by !== undefined
-      ? asks.map((one) => ({
-          ...one,
-          key: `${call.key}:${one.by}`,
-        }))
-      : [call]
-  )
-}
+/** Each of `calling` to tell of: a thing calls once, but for its Questions,
+ * each told of by itself (ADR 0198). */
+export const eachOf = (calling: readonly Call[]): Call[] =>
+  calling.flatMap((call) => call.asks ?? [call])
 
 /** What a newer notice of `call` takes the place of, by key: its thing's
  * older ones, but for a Question `calling` still. */
@@ -35,9 +21,9 @@ export function overWith(
   calling: readonly Call[]
 ): (key: string) => boolean {
   const thing = thingOf(call)
-  const waits = new Set(calling.map(({ key }) => key))
   return (key) =>
-    (key === thing || key.startsWith(`${thing}:`)) && !waits.has(key)
+    (key === thing || key.startsWith(`${thing}:`)) &&
+    !calling.some((one) => one.key === key)
 }
 
 /**

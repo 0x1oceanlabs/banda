@@ -59,6 +59,7 @@ import {
   type Window,
   workspaceNames,
   send,
+  sidebarOf,
   toastsOf,
 } from "./window"
 import { newArc } from "./arc"
@@ -5651,7 +5652,7 @@ test("a second Question of a Task is told of as it is asked, by a toast of its o
       about: "The plan has both.",
       choices: [{ name: "Yes" }, { name: "No" }],
     })
-  const calls = page.getByRole("region", { name: "Notifications" })
+  const calls = toastsOf(page)
   const toast = (title: string) =>
     calls.getByRole("listitem").filter({ hasText: title })
 
@@ -5664,18 +5665,13 @@ test("a second Question of a Task is told of as it is asked, by a toast of its o
   await calls.getByRole("listitem").first().hover()
   await page.screenshot({ path: "test-results/23-toast-two-questions.png" })
   // Its row is one, and says the first.
-  const row = page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("option", { name: /^hello/ })
+  const row = sidebarOf(page).getByRole("option", { name: /^hello/ })
   await expect(row).toHaveCount(1)
   await expect(row).toContainText("Keep the old rows?")
 
   // The first answered elsewhere, its toast goes and the second's stays.
-  const { asking } = threadNamed(window, "hello") as unknown as {
-    asking: { item: string }[]
-  }
   call(window, "agents.answer", {
-    item: asking[0]!.item,
+    item: threadNamed(window, "hello")!.asking![0]!.item,
     choice: "accept",
     values: { answer: "1" },
   })

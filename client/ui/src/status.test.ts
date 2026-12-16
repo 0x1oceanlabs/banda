@@ -414,8 +414,8 @@ test("each Question of a thing is a call to tell of beside its one, and counts n
   expect(more).toEqual([])
   expect(call).toMatchObject({ key: "s:t1", by: "q1", detail: "Which?" })
   expect(call!.asks).toMatchObject([
-    { about: "t1", by: "q1", detail: "Which?" },
-    { about: "t1", by: "q2", detail: "Where?", asker: "Reviewer" },
+    { key: "s:t1:q1", about: "t1", by: "q1", detail: "Which?" },
+    { key: "s:t1:q2", detail: "Where?", asker: "Reviewer" },
   ])
   expect(attentionOf({ s: [asking] }, 0).waiting).toBe(1)
   // Another App's mark on its row says nothing of what its engine asks.

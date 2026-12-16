@@ -10,6 +10,7 @@ import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
 import type { Thing, WindowApi } from "@banda/ui/module"
 import type { Call, PaneState } from "@banda/ui/pane"
+import { thingOf } from "@banda/ui/status"
 import { type Chime, player } from "@banda/ui/sound"
 import { type Desktop, desktopOf } from "./desktop"
 import { News } from "./itself"
@@ -29,14 +30,12 @@ import {
   toldOfCall,
 } from "./system"
 import {
-  eachOf,
   lookedAt,
   overWith,
   placeOf,
   type Quiet,
   silentWith,
   tell,
-  thingOf,
 } from "./tell"
 import { clickToasts, toastTold } from "./toast"
 import { type Button, clicked, type Told } from "./told"
@@ -67,8 +66,6 @@ export function startTelling(
   const traced = (what: string, key: string) =>
     console.debug(`banda: teller: ${what} ${key}`)
   const itsNews = new News(window, traced)
-  // What calls now, each Question of a Task by itself.
-  const calling = () => eachOf(window.calls.get())
   // The toasts up, and the notices the desktop shows: one per thing, and
   // one for many.
   const toasted = new Set<string>()
@@ -159,7 +156,7 @@ export function startTelling(
     const showing = [
       ...(up.has(JOINED) ? joined : []),
       ...[...toasted].flatMap((key) => {
-        const was = calling().find((one) => one.key === key)
+        const was = itsNews.calling.find((one) => one.key === key)
         return was?.chime === "done" && up.has(key) ? [was] : []
       }),
     ].filter((one) => one.key !== call.key)
@@ -172,7 +169,9 @@ export function startTelling(
   }
   const answer = (thing: Thing & { pane: PaneState }) => {
     window.run("pane.pick", { project: thing.project, pane: thing.pane })
-    const its = calling().filter((call) => thingOf(call) === thingOf(thing))
+    const its = itsNews.calling.filter(
+      (call) => thingOf(call) === thingOf(thing)
+    )
     withdraw(its.map((call) => call.key))
   }
 
@@ -193,7 +192,8 @@ export function startTelling(
       else traced(`no toast, ${sight}, quiet ${JSON.stringify(why)}`, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
-      if (telling.toast || telling.system) keep(told, overWith(call, calling()))
+      if (telling.toast || telling.system)
+        keep(told, overWith(call, itsNews.calling))
       if (telling.toast) {
         toasted.add(call.key)
         if (call.chime === "done") toastDone(call, told, notify.detail)
@@ -230,7 +230,9 @@ export function startTelling(
   // gathered is not told, though they look away before the moment ends,
   // as two quick Alt+U go to it and on.
   const seen = () =>
-    withdraw(lookedAt(calling(), window.here.get()).map((call) => call.key))
+    withdraw(
+      lookedAt(itsNews.calling, window.here.get()).map((call) => call.key)
+    )
 
   const gather = (news: readonly Call[]) => {
     gathered.push(...news)
@@ -260,7 +262,7 @@ export function startTelling(
       if (key === SUMMARY) return window.run("sidebar.show")
       const button = toldThere.get(key)
       if (button) return void press(clicked(button)!)
-      const call = calling().find((each) => each.key === key)
+      const call = itsNews.calling.find((each) => each.key === key)
       if (call) answer(call)
     }) ?? (() => undefined),
   ]

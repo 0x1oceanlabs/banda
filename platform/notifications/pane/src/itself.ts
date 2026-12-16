@@ -17,8 +17,8 @@
 import type { Said } from "@banda/contract/notifications"
 import type { WindowApi } from "@banda/ui/module"
 import type { Call, Lists } from "@banda/ui/pane"
-import { hostsAway } from "@banda/ui/status"
-import { eachOf, newsOf, thingOf } from "./tell"
+import { hostsAway, thingOf } from "@banda/ui/status"
+import { eachOf, newsOf } from "./tell"
 import { Words } from "./words"
 
 export class News {
@@ -27,6 +27,10 @@ export class News {
   readonly #traced: (what: string, key: string) => void
   readonly #words = new Words()
   #calling: readonly Call[] = []
+  /** What calls as the lists said last, each Question by itself. */
+  get calling(): readonly Call[] {
+    return this.#calling
+  }
   // What was listed the last time.
   #lists: Lists = {}
   /** The calls, by key, that are news no more while they call so: told
