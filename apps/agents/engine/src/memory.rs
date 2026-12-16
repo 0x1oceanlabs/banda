@@ -188,12 +188,14 @@ pub fn take(
 }
 
 /// Whether the Memory of `arc` in `to` went on as the one in `from`, whose
-/// `mark` it is: it is as it was in one of the states carried. The lines its
-/// log got since are added to the one in `from` first. One that cannot be
-/// read, or whose lines cannot be added, did not go on.
+/// `mark` it is: it is as it was in one of the states carried, or has no
+/// more than Banda's log, as where a line came once the Arc was gone. The
+/// lines its log got since are added to the one in `from` first. One that
+/// cannot be read, or whose lines cannot be added, did not go on.
 fn went_on(from: &Path, to: &Path, arc: ThreadId, mark: &Mark) -> bool {
     let own = own(arc);
-    digest(to, &own).is_ok_and(|now| mark.states.contains(&now))
+    let carried = digest(to, &own).is_ok_and(|now| mark.states.contains(&now));
+    (carried || files(&to.join(&own)).is_ok_and(|files| files.is_empty()))
         && add_days(to, from, &own, &Mark::read(to, arc).days).is_ok()
 }
 
@@ -222,7 +224,8 @@ impl Mark {
         {
             self.states.push(now);
         }
-        self.days = days(to, &own)?;
+        // With none known, a line may come back that the Agent took out.
+        self.days = days(to, &own).unwrap_or_default();
         let said = serde_json::to_vec(&self)?;
         write_beneath(to, &Self::path(arc), &said)?;
         write_beneath(from, &Self::path(arc), &said)
@@ -249,8 +252,9 @@ fn digest(data: &Path, own: &Path) -> io::Result<String> {
 }
 
 /// The files its Agent keeps in the Memory's `folder`, by their paths in it,
-/// in one order on every system: none where no folder is. Not Banda's log,
-/// nor what the system puts there, nor a link, which none carries.
+/// in one order on every system: none where no folder is. Not the days of
+/// Banda's log ([`days`]), nor what the system puts there, nor a link, which
+/// none carries.
 fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     if found(folder)?.is_none() {
         return Ok(Vec::new());
@@ -260,12 +264,9 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
         for entry in std::fs::read_dir(folder.join(&within))? {
             let entry = entry?;
             let (path, kind) = (within.join(entry.file_name()), entry.file_type()?);
-            if entry.file_name() == SYSTEMS || path == Path::new("log") {
-                continue;
-            }
             if kind.is_dir() {
                 left.push(path);
-            } else if kind.is_file() {
+            } else if kind.is_file() && within != Path::new("log") && entry.file_name() != SYSTEMS {
                 files.push(path);
             }
         }
@@ -291,28 +292,37 @@ fn days(data: &Path, own: &Path) -> io::Result<BTreeMap<String, u64>> {
     Ok(days)
 }
 
-/// Adds to the log of the Memory `own` in `to` the lines the one in `from`
-/// has past the bytes `known` of each day, where it lacks them: after its
-/// own, as the time in each says when it was. So a line its Agent took out
-/// of what was carried does not come back.
+/// Adds to the log of the Memory `own` in `to` what the one in `from` has
+/// past the bytes `known` of each day: a day it lacks whole, and else each
+/// line it did not get so before, after its own, as the time in each says
+/// when it was. So a line its Agent took out of what was carried does not
+/// come back. Each day is tried: the last that fails is the answer.
 fn add_days(from: &Path, to: &Path, own: &Path, known: &BTreeMap<String, u64>) -> io::Result<()> {
+    let mut added = Ok(());
     for (name, bytes) in days(from, own)? {
         let known = known.get(&name).copied().unwrap_or(0);
-        if bytes <= known {
-            continue;
-        }
-        let day = own.join("log").join(name);
-        let (more, has) = (read_day(from, &day)?, read_day(to, &day)?);
-        let more = more.get(known as usize..).unwrap_or_default();
-        let there: HashSet<&[u8]> = has.split(|&byte| byte == b'\n').collect();
-        let lacks = (more.split(|&byte| byte == b'\n'))
-            .filter(|line| !line.is_empty() && !there.contains(line));
-        let lacks: Vec<&[u8]> = lacks.collect();
-        if !lacks.is_empty() {
-            write_day(to, &day, &has, &lacks)?;
+        if bytes > known {
+            added = add_day(from, to, &own.join("log").join(name), known as usize).and(added);
         }
     }
-    Ok(())
+    added
+}
+
+/// Adds one `day` of a log as [`add_days`] says.
+fn add_day(from: &Path, to: &Path, day: &Path, known: usize) -> io::Result<()> {
+    if known == 0 && found(&to.join(day)).is_ok_and(|there| there.is_none()) {
+        return copy_beneath(from, to, &[day.to_owned()]);
+    }
+    let (more, has) = (read_day(from, day)?, read_day(to, day)?);
+    let [more, got] = [&more, &has].map(|day| day.get(known..).unwrap_or_default());
+    let got: HashSet<&[u8]> = got.split(|&byte| byte == b'\n').collect();
+    let lacks =
+        (more.split(|&byte| byte == b'\n')).filter(|line| !line.is_empty() && !got.contains(line));
+    let lacks: Vec<&[u8]> = lacks.collect();
+    if lacks.is_empty() {
+        return Ok(());
+    }
+    write_day(to, day, &has, &lacks)
 }
 
 /// The log's `day` in `data`, empty when there is none; one past
@@ -825,12 +835,15 @@ mod tests {
         write(&in_a.join("MEMORY.md"), b"one\n");
         write(&in_a.join(day), b"- 10:00, same\n");
         take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
-        write(&in_a.join(day), b"- 10:00, same\n- 10:01, late\n");
+        write(
+            &in_a.join(day),
+            b"- 10:00, same\n- 10:00, same\n- 10:01, late\n",
+        );
         write(&in_b.join(day), b"- 10:00, same\n- 11:00, there");
         take(&b, &a, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(
             read(&in_a, day).unwrap(),
-            "- 10:00, same\n- 11:00, there\n- 10:01, late\n"
+            "- 10:00, same\n- 11:00, there\n- 10:00, same\n- 10:01, late\n"
         );
         assert!(earlier(&a, arc).is_empty());
         // A day past the bound that got nothing since keeps no one back.
@@ -840,6 +853,32 @@ mod tests {
             take(from, to, arc, || Ok(aside.path().to_owned())).unwrap();
             assert!(earlier(to, arc).is_empty());
         }
+    }
+
+    /// It moved before its first line was written, which then made a folder
+    /// where it was: that is no earlier stay to tell of (#3721).
+    #[test]
+    fn a_first_line_written_once_the_arc_was_gone_joins_its_log() {
+        let root = tempfile::tempdir().unwrap();
+        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
+        for folder in [&a, &b, &aside] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let arc = arc();
+        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        take(&a, &b, arc, || panic!("nothing to take")).unwrap();
+        write(&in_a.join("log/2026-12-15.md"), b"- first\n");
+        write(&in_b.join("MEMORY.md"), b"one\n");
+        // What its Agent put in a folder there is its own, not Banda's log.
+        write(&in_b.join("log/notes/plan.md"), b"a plan\n");
+        take(&b, &a, arc, || Ok(aside)).unwrap();
+        assert!(earlier(&a, arc).is_empty());
+        assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "one\n");
+        assert_eq!(read(&in_a, "log/2026-12-15.md").unwrap(), "- first\n");
+        write(&in_a.join("log/notes/plan.md"), b"another\n");
+        take(&b, &a, arc, || panic!("it is kept")).unwrap();
+        let kept = &earlier(&a, arc)[0];
+        assert_eq!(read(kept, "log/notes/plan.md").unwrap(), "another\n");
     }
 
     /// A day too full for the lines it lacks: the earlier stay is kept,
@@ -995,6 +1034,16 @@ mod tests {
         write(&here.join("log/2026-12-15.md"), b"- a new day\n");
         take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
         assert_eq!(read(&place, "MEMORY.md").unwrap(), "all it knew\n");
+        // One past the bound comes whole where none is, and keeps back none.
+        write(
+            &here.join("log/2026-12-13.md"),
+            &vec![b'x'; LOG_MOST as usize + 1],
+        );
+        write(&here.join("log/2026-12-16.md"), b"- the next\n");
+        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        assert!(place.join("log/2026-12-13.md").is_file());
+        assert_eq!(read(&place, "log/2026-12-16.md").unwrap(), "- the next\n");
         let day = read(&place, "log/2026-12-14.md").unwrap();
         assert_eq!(day, "- there\n- here\n");
         assert_eq!(read(&place, "log/2026-12-15.md").unwrap(), "- a new day\n");
