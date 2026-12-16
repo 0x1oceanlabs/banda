@@ -136,6 +136,7 @@ export function DetailsSections({
     holding.current = next
     setHeld(next)
   }
+  // However it ended, as by Esc or a key, the press has ended with it.
   useEffect(() => {
     if (held) return
     holding.current = null
@@ -255,7 +256,6 @@ export function DetailsSections({
     // Edit details may end with one held.
     if (!arranged) return drawn.forEach((one) => (one.style.transform = ""))
     const top = card.current.getBoundingClientRect().top
-    const slide = slideOf(card.current)
     for (const one of drawn) {
       const id = idOf(one)
       const was = before.get(id)
@@ -274,7 +274,9 @@ export function DetailsSections({
       }
       one.style.transform = ""
       tops.current.set(id, one.offsetTop)
-      if (was === undefined || was === one.offsetTop || !slide) continue
+      if (was === undefined || was === one.offsetTop) continue
+      const slide = slideOf(one)
+      if (!slide) continue
       one.animate(
         [
           { transform: `translateY(${was - one.offsetTop}px)` },
@@ -426,13 +428,13 @@ function useLate() {
 /** How a section slides to its place, by the look's tokens; none where
  * nothing is to move: the Person's `[motion] off`, or less motion asked of
  * the system. */
-function slideOf(card: HTMLElement): KeyframeAnimationOptions | null {
+function slideOf(section: HTMLElement): KeyframeAnimationOptions | null {
   if (
     document.documentElement.hasAttribute("data-still") ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     return null
-  const look = getComputedStyle(card)
+  const look = getComputedStyle(section)
   const dur = look.getPropertyValue("--dur")
   return {
     duration: parseFloat(dur) * (dur.trim().endsWith("ms") ? 1 : 1000),
