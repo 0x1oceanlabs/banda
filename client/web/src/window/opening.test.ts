@@ -91,6 +91,19 @@ test("in the card, what a click in a Task opens stands in that Task, though anot
       params: { kind: "agents.table", from: "a", via: "click" },
     },
   })
+  // One that leaves the focus opens here too, in sight, not over there.
+  expect(stepOf(table, { ...how, focus: false }, state, true)).toMatchObject({
+    command: { method: "workspaces.open", params: { from: "a" } },
+    focus: false,
+  })
+  // One here already keeps what it shows, unless it is to take these args.
+  const mine = { ...how, from: "b" }
+  const named = { ...table, args: { ...table.args, title: "T" } } as PaneState
+  expect(stepOf(named, mine, state, true)).toMatchObject({
+    command: { method: "workspaces.update", params: { pane: "x" } },
+  })
+  const kept = stepOf(named, { ...mine, update: undefined }, state, true)
+  expect(focused(kept as Workspaces)?.id).toBe("x")
   // The old window goes to the one there is, and a Task is never twice.
   const focus = (step: unknown) => focused(step as Workspaces)?.id
   expect(focus(stepOf(table, how, state))).toBe("x")

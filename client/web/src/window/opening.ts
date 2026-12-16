@@ -93,11 +93,13 @@ export function openerOf({
       if (entry && samePane(entry, { project: into, pane }, identityOf))
         return closing(entry.id)
       // A click in the card's Task for what may be shown already: the one
-      // in this Task, as the card's + opens it, never another Task's. One
-      // that is to leave the focus where it is goes the road below.
-      const here = !again && !at && how.focus !== false && card()
-      if (here && how.via === "click" && how.from !== undefined)
-        return openingHere(w, into, pane, placing, how.from)
+      // in this Task, as the card's + opens it, never another Task's.
+      const here = !again && !at && how.via === "click" && card()
+      if (here && how.from !== undefined)
+        return openingHere(w, into, pane, placing, how.from, undefined, {
+          ...(update && { update }),
+          focus: how.focus,
+        })
       // Not again: the one shown, as its kind names it, keeps what it
       // shows, or takes these args when asked to update it. Beside its
       // Agent's Thread, where a workspace shows it, in its Group; else

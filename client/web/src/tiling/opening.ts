@@ -249,6 +249,11 @@ export function picking(
     : placed(workspaces, project, pane, placing)
 }
 
+/** What a click's open does with the Pane, by default one that may be
+ * shown: `update`, that one takes these args; `focus` false, the focus
+ * stays where it is. */
+type Shown = { update?: true; focus?: boolean }
+
 /**
  * Opens a Pane as a tile asks (`Frame.open`), by a click in the tile
  * `from`: at the place it names, right of `from`, under it or instead of
@@ -268,13 +273,14 @@ export function openingFrom(
   pane: PaneState,
   placing: Placing,
   from: string,
-  place?: Place
+  place?: Place,
+  shown: Shown = { update: true }
 ): Step {
   if (place === undefined || place === "group")
     return placed(workspaces, project, pane, placing, {
       from,
       via: "click",
-      update: true,
+      ...shown,
     })
   const was = entries(workspaces).find((entry) => entry.id === from)
   const moved =
@@ -305,24 +311,27 @@ export function openingHere(
   pane: PaneState,
   placing: Placing,
   from: string,
-  place?: Place
+  place?: Place,
+  how: Shown = { update: true }
 ): Step {
   const group = groupOf(workspaces, from)
   const away =
     (place !== undefined && place !== "group") ||
     group === undefined ||
     groupedOf(pane)
-  if (away) return openingFrom(workspaces, project, pane, placing, from, place)
+  if (away)
+    return openingFrom(workspaces, project, pane, placing, from, place, how)
   const wanted = { project, pane }
   const shown = entries(workspaces).filter((entry) =>
     samePane(entry, wanted, identityOf)
   )
   const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
-  if (mine) return toShown(workspaces, mine, wanted, true)
+  if (mine) return toShown(workspaces, mine, wanted, how.update, how.focus)
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
     ...(shown.length > 0 && { again: true }),
+    ...(how.focus === false && { focus: false }),
   })
 }
 
