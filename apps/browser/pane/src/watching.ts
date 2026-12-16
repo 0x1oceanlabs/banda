@@ -13,6 +13,7 @@ import type {
   Chooser,
   Dialog,
   Driving,
+  GivenFile,
   Handed,
   Point,
   Question,
@@ -95,6 +96,9 @@ export type Told = {
   /** The page's file chooser, which the Person gives files of the
    * machine over the picture (#3559). */
   chooser?: Chooser | null | undefined
+  /** The files of the Person's device given the tab (#3678); none from a
+   * machine of before it. */
+  given?: readonly GivenFile[] | undefined
   /** Why the machine refused the watch, in its words. */
   refused?: string
 }
@@ -227,6 +231,7 @@ export class Watching {
       question: undefined,
       stopped: undefined,
       handed: undefined,
+      given: undefined,
       typing: false,
       refused,
     })
@@ -278,6 +283,7 @@ export class Watching {
           handed: said.handed,
           dialog: said.dialog ?? null,
           chooser: said.chooser ?? null,
+          given: said.given,
         })
       }
       case "typing":

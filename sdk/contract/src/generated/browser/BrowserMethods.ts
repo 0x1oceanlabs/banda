@@ -141,7 +141,8 @@ setup_cancel: CallMethod<Nothing, null>,
  * no setting for Agents stops them; a window's tab shows itself.
  * It also says the Question that asks for a site, the Agent the
  * Person stopped, the Agent that handed them the tab, whether
- * the page's focus is where one types, and what they copied.
+ * the page's focus is where one types, what they copied, and the
+ * files of their device given the tab, each once it is whole.
  */
 watch: StreamMethod<Watch, Watched>, 
 /**

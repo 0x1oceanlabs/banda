@@ -15,7 +15,7 @@ import { copyText } from "@banda/ui/lib/clipboard"
 import { tileOf } from "@banda/ui/lib/tile"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Acts } from "./acting"
-import { give, type GivenFile } from "./given"
+import { give } from "./given"
 import { readMachineTabs } from "./machine-tabs"
 import { threadOf } from "./threads"
 import {
@@ -45,7 +45,6 @@ const sameFit = (a: Fit | null, b: Fit | null) =>
 type Seen = { told: Told; fit: Fit | null }
 type Kept = Seen & { tab: number | undefined }
 const FRESH: Seen = { told: NOT_YET, fit: null }
-const NONE: readonly GivenFile[] = []
 
 export type Watch = {
   told: Told
@@ -69,8 +68,6 @@ export type Watch = {
   /** Gives files of the Person's device to the tab's pages (#3618):
    * answers their jobs, by which a drop or a paste gives the page them. */
   give: (files: readonly File[]) => Promise<string[]>
-  /** The files given the tab from this Pane, in their order. */
-  given: readonly GivenFile[]
 }
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
@@ -93,10 +90,6 @@ export function useWatch(
       }),
     [tab]
   )
-  const [given, setGiven] = useState<{
-    tab: number | undefined
-    files: readonly GivenFile[]
-  }>({ tab, files: [] })
   const box = useRef<HTMLElement | null>(null)
   const image = useRef<HTMLImageElement | null>(null)
   /** The size of the page in the frame drawn last. */
@@ -229,16 +222,10 @@ export function useWatch(
       async (files: readonly File[]) => {
         if (tab === undefined)
           throw new Error("This tab is not shown here any more.")
-        return give(engine, project, tab, files, (file) =>
-          setGiven((was) => ({
-            tab,
-            files: [...(was.tab === tab ? was.files : []), file],
-          }))
-        )
+        return give(engine, project, tab, files)
       },
       [engine, project, tab]
     ),
-    given: given.tab === tab ? given.files : NONE,
     did: useCallback((...inputs: Input[]) => {
       const phase = watching.current?.told.phase
       if (phase === "live") acts.current?.did(...inputs)

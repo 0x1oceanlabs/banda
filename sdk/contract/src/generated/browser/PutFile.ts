@@ -12,7 +12,7 @@ export type PutFile = { tab: number,
 job: string, 
 /**
  * The file's own name, which the page hears: the engine keeps only
- * its last part, and a name the tab has taken gets a number.
+ * its last part.
  */
 name: string, 
 /**
@@ -23,4 +23,10 @@ at: number,
 /**
  * The piece, base64: 512 KiB at most.
  */
-data: string, };
+data: string, 
+/**
+ * Whether it is the file's last: an input gives a page only a file
+ * whose last piece came, and a watch says only that one. Left out,
+ * as by a window older than #3678, each piece is taken for it.
+ */
+last?: boolean, };

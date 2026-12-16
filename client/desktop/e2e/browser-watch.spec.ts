@@ -282,6 +282,14 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
   await shown.screenshot({ path: "test-results/browser-watch-your-files.png" })
   await shown.keyboard.press("Escape")
 
+  // The engine keeps the list: a window that starts again finds it (#3678).
+  await shown.reload()
+  await expect(watched).toHaveAttribute("data-watched", "live")
+  await browser.getByRole("button", { name: "Your files for this tab" }).click()
+  await expect(menu.getByText("photo.png")).toBeVisible()
+  await shown.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+
   // Pasted into a page that takes no pasted file: the Person hears why.
   await watched.click({ position: { x: 160, y: 200 } })
   await watched

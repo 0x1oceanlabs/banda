@@ -235,6 +235,18 @@ test("it tells the page's file chooser, which the Person gives files, and that i
   expect(watch.told.chooser).toBeNull()
 })
 
+test("it tells the files given the tab, until the tab is gone (#3678)", () => {
+  const { watch, opened } = watching()
+  watch.shown(LOOKS)
+  const [{ say }] = opened as [(typeof opened)[0]]
+  expect(watch.told.given).toBeUndefined()
+  const given = [{ name: "a.png", path: "/given/1/j1/a.png" }]
+  say({ kind: "state", driver: null, asks: null, given })
+  expect(watch.told.given).toEqual(given)
+  say({ kind: "ended", why: "closed", message: "" })
+  expect(watch.told.given).toBeUndefined()
+})
+
 test("it tells what waits for the Person there: a stop, a handoff, the Question to answer", () => {
   const { watch, opened } = watching()
   watch.shown(LOOKS)

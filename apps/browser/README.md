@@ -243,8 +243,10 @@ PR.
     into `browser.put_file`, a command of the Person's alone, and the
     engine keeps it in a folder of the tab's own, out of every Project,
     `<data>/browser-given/<tab>/<job>/<name>` (`given.rs`, its one
-    writer), by `files.take_piece`'s rule, which #3597's shared piece
-    keeper is to take over. The
+    owner), by the rule of every file that comes in pieces
+    (`banda_system::host::pieces`). Once its last piece came, each watch
+    of the tab says the file (`given` in its state), on any device and
+    after a reload, and an input may give it (#3678). The
     engine makes its name safe on any system, holds 50 MB a file and
     200 MB a tab, and removes the folder as the tab goes, with its
     driver, and at its own start. `Input::Drop` and `Input::Paste`

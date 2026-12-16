@@ -1213,6 +1213,17 @@ fn piece(tab: u64, job: &str, name: &str, at: usize, bytes: &[u8]) -> Value {
     json!({ "tab": tab, "job": job, "name": name, "at": at, "data": data })
 }
 
+/// `folder` goes, in a thread of the engine's.
+async fn gone(folder: &std::path::Path) {
+    let gone = async {
+        while folder.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    let within = std::time::Duration::from_secs(10);
+    (tokio::time::timeout(within, gone).await).expect("the folder stayed for 10 s");
+}
+
 /// A file of the Person's device reaches a machine's page through a
 /// folder of the tab's own, out of the Project (#3618): only the Person
 /// gives one; its name is made safe; a page gets it by its job, of that
@@ -1252,7 +1263,7 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
         refused.message,
         "That piece is not the next one: give the file again."
     );
-    assert!(!folder.join("late").exists());
+    gone(&folder.join("late")).await;
     let agents = machine.put_file(
         Caller::agent(by, machine.project),
         piece(tab, "j3", "a", 0, b"a"),
@@ -1269,7 +1280,7 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
         refused.message,
         "big.bin is over 50 MB: it goes to no page yet."
     );
-    assert!(!folder.join("big").exists());
+    gone(&folder.join("big")).await;
 
     // Dropped or pasted, the page gets the whole path; another tab gets
     // no file given this one.
@@ -1317,11 +1328,64 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
         .by(by, "browser.close", json!({ "tab": tab }))
         .await
         .unwrap();
-    assert!(!folder.exists());
+    gone(&folder).await;
     let left = machine.root.path().join("given/77");
     std::fs::create_dir_all(&left).unwrap();
     let _ = Browser::new().gives_in(machine.root.path().join("given"));
     assert!(!left.exists());
+}
+
+/// Each watch of a tab says the files given it once their last piece
+/// came, a new one too, and no other tab's does; one not whole is given
+/// to no page, and one refused goes from what is said (#3678).
+#[tokio::test]
+async fn a_watch_says_the_whole_files_given_its_tab_and_no_other_tab_s() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let (tab, other) = (machine.opened_by(by).await, machine.opened_by(by).await);
+    let person = || Caller::from(Participant::Person(machine.owner));
+    let put = async |job: &str, at: usize, bytes: &[u8], last: bool| {
+        let mut put = piece(tab, job, "notes.txt", at, bytes);
+        put["last"] = json!(last);
+        machine.put_file(person(), put).await
+    };
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let id = machine.watch_id();
+    put("j1", 0, b"half", false).await.unwrap();
+    let paste = json!([{ "kind": "paste", "given": ["j1"] }]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": paste });
+    let refused = machine.person("browser.input", acts).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "That file was not given this tab: give it again."
+    );
+
+    // The next thing said is the file whole: the half was not said.
+    let path = put("j1", 4, b" more", true).await.unwrap();
+    let whole = json!([{ "name": "notes.txt", "path": path }]);
+    assert_eq!(files_said(&mut watch).await, whole);
+    // So says a new watch first of all, and another tab's says none.
+    let mut again = machine.watch(tab).await.unwrap();
+    assert_eq!(files_said(&mut again).await, whole);
+    let mut others = machine.watch(other).await.unwrap();
+    assert_eq!(files_said(&mut others).await, json!([]));
+
+    // A piece that is not the next one: the file goes, from the list too.
+    let refused = put("j1", 99, b"late", true).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict);
+    assert_eq!(files_said(&mut watch).await, json!([]));
+}
+
+/// The files given the tab that the next state of `watch` says.
+async fn files_said(watch: &mut Stream) -> Value {
+    loop {
+        if let Watched::State { given, .. } = told(watch).await.unwrap() {
+            return json!(given);
+        }
+    }
 }
 
 /// A click of the left button at a place, as a Pane sends it.
@@ -2039,6 +2103,7 @@ fn waits(driver: Option<Driving>, stopped: Option<AgentId>, handed: Option<Hande
         dialog: None,
         chooser: None,
         watch: None,
+        given: Vec::new(),
     }
 }
 
@@ -2300,15 +2365,18 @@ async fn a_watch_says_the_site_its_agent_asks_for() {
             driver: driver.clone(),
             asks: asks.map(str::to_owned),
             // Its Question in the Task, for a Pane to answer it there.
-            question: asks.map(|_| Question {
-                thread: thread.to_string(),
-                ask: asked_id.borrow().clone(),
+            question: asks.map(|_| {
+                Box::new(Question {
+                    thread: thread.to_string(),
+                    ask: asked_id.borrow().clone(),
+                })
             }),
             stopped: None,
             handed: None,
             dialog: None,
             chooser: None,
             watch: None,
+            given: Vec::new(),
         })
     };
     assert_eq!(told(&mut watch).await, state(None));
