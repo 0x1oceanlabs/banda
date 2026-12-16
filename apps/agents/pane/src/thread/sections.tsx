@@ -225,9 +225,12 @@ export function DetailsSections({
       const id = idOf(one)
       const was = before.get(id)
       if (id === heldId && heldY !== null) {
-        const y = heldY - top - one.offsetTop
+        // Never out of the card, which would have to scroll for it.
+        const most = card.current.offsetHeight - one.offsetHeight
+        const at = Math.max(0, Math.min(heldY - top, most))
+        const y = at - one.offsetTop
         one.style.transform = `translateY(${y}px)`
-        tops.current.set(id, one.offsetTop + y)
+        tops.current.set(id, at)
         Object.assign(place.current!.style, {
           top: `${one.offsetTop}px`,
           height: `${one.offsetHeight}px`,
@@ -299,9 +302,7 @@ export function DetailsSections({
     >
       {arranged && (
         <div className="flex items-center gap-2 px-2 pb-1 text-meta text-muted-foreground">
-          <span className="min-w-0 flex-1">
-            Drag to order, Hide what you do not need
-          </span>
+          <span className="min-w-0 flex-1">Drag to order</span>
           <Button size="xs" onClick={done}>
             Done
           </Button>
