@@ -268,7 +268,6 @@ impl KernelBuilder {
             projects,
             adding: Default::default(),
             moving: Default::default(),
-            under_way: Default::default(),
             arriving: Default::default(),
             told: Default::default(),
             machine,

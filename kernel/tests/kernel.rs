@@ -1547,9 +1547,7 @@ impl banda_kernel::Mover for Carrier {
         arrive: Value,
     ) -> Result<(), (Refusal, bool)> {
         use base64::Engine as _;
-        while *self.cut.lock().unwrap() == Cut::Held {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        eventually(|| async { *self.cut.lock().unwrap() != Cut::Held }).await;
         let cut = *self.cut.lock().unwrap();
         if cut == Cut::Silent {
             return Err((Refusal::conflict("the road is cut"), true));
@@ -1823,17 +1821,17 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
         follows.starts_with("If it arrived on there, it goes on there apart"),
         "{follows}"
     );
-    // An Agent is told whose it is, where its Project is trusted too.
-    for trusted in [true, false] {
+    // No Agent does, where its Project is trusted too.
+    let agent = || Caller::agent(AgentId::new(), project.id);
+    for (trusted, words) in [
+        (false, "Only an admin of this machine"),
+        (true, "Only a Person who is an admin of this machine"),
+    ] {
         let trust = json!({ "project": project.id, "trusted": trusted });
         projects(&here, owner, "trust", trust).await.unwrap();
-        let agent = Caller::agent(AgentId::new(), project.id);
-        let refused = keep(&here, agent, json!({})).await.unwrap_err();
+        let refused = keep(&here, agent(), json!({})).await.unwrap_err();
         assert_eq!(refused.code, Code::Forbidden);
-        assert!(
-            (refused.message).starts_with("Only a Person who is an admin of this machine"),
-            "{refused:?}"
-        );
+        assert!(refused.message.starts_with(words), "{refused:?}");
     }
     let stranger = Participant::Person(PersonId::new());
     let refused = keep(&here, stranger.into(), json!({})).await.unwrap_err();
@@ -1883,12 +1881,9 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     *cut.lock().unwrap() = Cut::Held;
     let carried = move_to(&here, person, other.id, b.path(), false);
     let asked = async {
-        while add(&here, person, &other, "waits").await.is_ok() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        eventually(|| async { add(&here, person, &other, "waits").await.is_err() }).await;
         let ask = json!({ "project": other.id, "epoch": 1 });
-        let command = Some(CommandId::new());
-        let busy = (here.call(person, "projects.keep_here", None, command, ask)).await;
+        let busy = keep(&here, person.into(), ask).await;
         let free = keep(&here, person.into(), json!({ "epoch": away })).await;
         assert_eq!(free.unwrap()["epoch"], json!(away));
         *cut.lock().unwrap() = Cut::Silent;

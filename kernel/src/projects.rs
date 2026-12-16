@@ -13,7 +13,7 @@ use crate::kernel::{Entry, Kernel, ProjectSummary, no_project, present};
 use crate::methods::{Asks, Kind, Nothing, Tool, needs_command_id};
 use crate::project::{self, GONE, Manifest, Project, Said, SaidBy};
 use crate::sign::{self, Kept, Picked, SignPick};
-use crate::{CommandId, Error, Participant, ProjectId, Refusal, Right};
+use crate::{CommandId, Error, Participant, ProjectId, Refusal};
 use folders::subfolders;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -495,31 +495,13 @@ impl Kernel {
     /// Whether a command of `projects.*` runs as it arrives, outside its
     /// session's queue: making and removing a Copy, which a checkout may
     /// take minutes over, and which each Project does one at a time, and
-    /// landing a Project's file.
+    /// landing a Project's file, or keeping one here, which waits for a
+    /// landing under way.
     pub(crate) fn own_runs_on(name: &str) -> bool {
         matches!(
             name,
-            "copy" | "uncopy" | "restore" | "move_to" | "take_piece" | "arrive"
+            "copy" | "uncopy" | "restore" | "move_to" | "keep_here" | "take_piece" | "arrive"
         )
-    }
-
-    /// Whether `ask` may call `projects.<name>`, which needs `right`. An
-    /// Agent is told first that a Person's is a Person's, not to ask for
-    /// its Project's trust.
-    pub(crate) fn own_allows(
-        &self,
-        ask: &Own<'_>,
-        name: &str,
-        right: Right,
-        trusted: bool,
-    ) -> Result<(), Refusal> {
-        if name == "keep_here" {
-            self.persons(
-                ask,
-                "who is an admin of this machine keeps a Project here that moved",
-            )?;
-        }
-        self.members.allows(&ask.participant, right, trusted)
     }
 
     pub(crate) async fn own_call(
