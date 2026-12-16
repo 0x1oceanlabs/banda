@@ -788,7 +788,9 @@ impl Client {
                     error: Some(refusal),
                     ..
                 } if of == id => {
-                    return Err(Failure::Refused(crate::methods::cut_off(method, refusal)));
+                    let installed = self.installed.as_deref();
+                    let cut = crate::methods::cut_off(method, refusal, installed);
+                    return Err(Failure::Refused(cut));
                 }
                 _ => {}
             }
@@ -822,6 +824,11 @@ impl Client {
                         "The engine could not go on. Follow again with --after {last}."
                     )));
                 }
+                EngineFrame::Result {
+                    id: of,
+                    error: Some(refusal),
+                    ..
+                } if of == id => return Err(Failure::Refused(refusal)),
                 _ => {}
             }
         }

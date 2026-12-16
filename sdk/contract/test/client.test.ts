@@ -281,6 +281,31 @@ test("a subscription follows on after a reconnect from the last event it heard",
   engine.close()
 })
 
+test("a stream the engine ends later, as a role no more reaches it, says why; one that acts may have run", async () => {
+  const engine = new Engine(address)
+  await flush()
+  const socket = Socket.made[0]
+  socket.welcome()
+  const ends: unknown[] = []
+  const end = (refusal: unknown) => ends.push(refusal)
+  const error = { code: "forbidden", message: "A viewer reads." }
+  const ended = async (method: "terminal.calls" | "files.move") => {
+    engine.stream("project", method, {} as never, () => {}, end)
+    await flush()
+    const { id } = socket.sent.find((frame) => frame.method === method)!
+    socket.say({ type: "result", id, ok: { stream: id } })
+    expect(ends).toEqual([])
+    socket.say({ type: "result", id, error })
+    return ends.pop()
+  }
+  expect(await ended("terminal.calls")).toEqual(error)
+  expect(await ended("files.move")).toEqual({
+    code: "may_have_run",
+    message: "A viewer reads. What was asked may have been done.",
+  })
+  engine.close()
+})
+
 test("the status says whether the engine's fence holds, as its welcome does", async () => {
   const engine = new Engine(address)
   await flush()

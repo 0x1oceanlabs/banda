@@ -956,12 +956,22 @@ impl Kernel {
         caller: impl Into<Caller>,
         project: ProjectId,
     ) -> Result<Arc<Project>, Refusal> {
+        Ok(self.follow_held(caller.into(), project).await?.0)
+    }
+
+    /// The Project [`Kernel::follow`] answers, and the right its caller
+    /// follows it by, as [`Kernel::stream_in`] answers a stream's.
+    pub(crate) async fn follow_held(
+        &self,
+        caller: Caller,
+        project: ProjectId,
+    ) -> Result<(Arc<Project>, Held), Refusal> {
         let Caller {
             participant,
             only,
             guest,
             ..
-        } = caller.into();
+        } = caller;
         guest_only(guest.is_some(), false, "A Project's log")?;
         let project = match &self.machine {
             Some(machine) if machine.id() == project => {
@@ -977,8 +987,8 @@ impl Kernel {
             }
         };
         // Reading needs no trust.
-        project.members().allows(&participant, Right::Read, false)?;
-        Ok(project)
+        let held = self.members.hold(&participant, Right::Read, false)?;
+        Ok((project, held))
     }
 }
 

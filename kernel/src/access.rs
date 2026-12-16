@@ -216,6 +216,9 @@ pub struct Members {
     /// The members as they are now, and as they change: the door tells
     /// the devices it keeps who was taken out ([`Members::changes`]).
     roles: tokio::sync::watch::Sender<BTreeMap<PersonId, Role>>,
+    /// Says that an Agent's standing fell with no member changed, for what
+    /// it holds ([`Held::lost`]).
+    falls: tokio::sync::watch::Sender<()>,
     /// Whom each Agent's subject is for: the Person who began it (ADR
     /// 0179, decision 21) and whoever else wrote to it (#3374), as the
     /// module that keeps it read it at the Agent's calls. A Person
@@ -245,6 +248,7 @@ impl Members {
         Members {
             owner,
             roles,
+            falls: Default::default(),
             acting: RwLock::default(),
             names: RwLock::default(),
             about: RwLock::default(),
@@ -467,7 +471,7 @@ impl Members {
         let fell = after != before && lower(after, before) == after;
         if fell {
             // What it holds is asked again, as when a role changes.
-            self.roles.send_modify(|_| ());
+            self.falls.send_replace(());
         }
         fell.then_some(after)
     }
@@ -569,8 +573,7 @@ impl Members {
         self.roles.send_replace(roles);
     }
 
-    /// The members now, and each time they change or an Agent's standing
-    /// among them falls.
+    /// The members now, and each time they change.
     pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>> {
         self.roles.subscribe()
     }
@@ -589,18 +592,22 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Waits until its caller may do it no more, as a role was lowered or
-    /// taken away or a lower one wrote to an Agent's subject, and says why. Whether the Project is trusted stays as it
-    /// was found: trust taken back ends its Agents' sessions by itself.
+    /// Waits until its caller may do it no more, and says why. Whether the
+    /// Project is trusted stays as it was found: trust taken back ends its
+    /// Agents' sessions by itself.
     pub(crate) async fn lost(self) -> Refusal {
         let mut changes = self.members.changes();
+        let mut falls = self.members.falls.subscribe();
         loop {
             // Asked once it listens, so no change falls between the two.
             if let Err(why) = (self.members).allows(&self.participant, self.right, self.trusted) {
                 return why;
             }
-            // The members it holds keep who says the changes.
-            let _ = changes.changed().await;
+            // The members it holds keep who says either.
+            tokio::select! {
+                _ = changes.changed() => {}
+                _ = falls.changed() => {}
+            }
         }
     }
 }
