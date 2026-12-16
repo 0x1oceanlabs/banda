@@ -13,6 +13,10 @@ export type Warned = { id: LimitId,
  */
 limit: WindowKind, 
 /**
+ * Whether it is for some of the account's models alone.
+ */
+some_models: boolean, 
+/**
  * The share spent, from 0 to 100.
  */
 used: number, 
