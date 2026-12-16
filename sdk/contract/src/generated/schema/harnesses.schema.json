@@ -353,7 +353,7 @@
           "default": "15m"
         },
         "warn": {
-          "description": "The share spent, out of 100, from which the bar's widget warns.",
+          "description": "The share spent, out of 100, from which the bar's widget warns and\nan Arc is woken.",
           "type": "integer",
           "format": "uint8",
           "minimum": 1,
