@@ -937,6 +937,8 @@ command (with its ID)
   - It keeps a value or a final refusal. A passing refusal, `internal` or
     `protocol`, is not kept, so a resend may go through, unless the
     command's change was written: then a resend gets `may_have_run`.
+    A code of a newer Banda that this one does not know is read as
+    `may_have_run` is, and keeps its word (`Code::Unknown`, #3588).
   - A run cut short, by a crash or by a caller that went away, gets no
     answer. A resend then gets `may_have_run`, and keeps getting it while
     the receipt is kept (below): the command never runs twice. So Files'

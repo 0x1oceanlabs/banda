@@ -130,7 +130,8 @@ Dev. `banda --version` names which answered, as `Banda Dev 0.1763.0`.
 
 A `banda` command's refusal goes to stderr as
 `{"error": {"code", "message"}}`, and the exit code says why: 4
-`not_found`, 5 `forbidden`, 6 `conflict`, 7 `may_have_run`, 1 any other.
+`not_found`, 5 `forbidden`, 6 `conflict`, 7 `may_have_run` or a code this
+`banda` does not know, 1 any other.
 Only `start`, `status`, `stop` and `devices` say it on stdout and exit 1.
 
 ## Adding a folder as a Project

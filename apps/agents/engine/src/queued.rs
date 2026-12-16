@@ -15,8 +15,8 @@ use crate::elsewhere::{self, Asked, MINUTES};
 use crate::model::ThreadId;
 use crate::{Sent, sent, waits};
 use banda_kernel::{
-    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, ProjectId, Refusal,
-    Settled, Tx, Undelivered,
+    AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, ProjectId, Refusal, Settled,
+    Tx, Undelivered,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -175,7 +175,7 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
             )
         }
         Err(Undelivered::Held(older)) => return Outcome::Held(older),
-        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => format!(
+        Err(Undelivered::Refused(refused)) if refused.code.is_unsure() => format!(
             "Your message to the Task {thread} may not have been delivered: {}",
             refused.message
         ),

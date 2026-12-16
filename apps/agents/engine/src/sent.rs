@@ -404,7 +404,7 @@ pub fn went(sent: &Result<Value, Undelivered>) -> Option<SentWent> {
                 ..SentWent::to(state)
             })
         }
-        Err(Undelivered::Refused(refused)) if refused.code == Code::MayHaveRun => None,
+        Err(Undelivered::Refused(refused)) if refused.code.is_unsure() => None,
         Err(Undelivered::Refused(refused)) if *refused == banda_kernel::machine_away() => None,
         Err(Undelivered::Refused(refused)) => {
             let state = match refused.code {
@@ -737,9 +737,20 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Noticed, Reason, line};
+    use super::{Noticed, Reason, line, went};
     use crate::model::ThreadId;
+    use banda_kernel::{Code, Refusal, Undelivered};
     use serde_json::json;
+
+    /// A message another machine refused by a code this build does not
+    /// know may be there: its entry does not say it was not delivered
+    /// (#3588).
+    #[test]
+    fn a_message_refused_by_a_code_not_known_here_is_not_said_undelivered() {
+        let refused = |code| went(&Err(Undelivered::Refused(Refusal::new(code, "No."))));
+        assert!(refused(Code::Unknown("asleep".to_owned())).is_none());
+        assert!(refused(Code::Conflict).is_some());
+    }
 
     #[test]
     fn bandas_line_of_a_message_that_came_to_nothing_names_its_task_by_id() {
