@@ -3,11 +3,13 @@
  * an SVG too and never inlined, fitting the Pane. The wheel or a pinch
  * zooms where the pointer is, a drag pans, a double click fits it again;
  * a small readout says its scale against its own pixels. In Quick Look
- * it fits, and the arrows' next picture fits again. One Chromium cannot
- * draw shows its facts.
+ * it fits, and the arrows' next picture fits again; over the whole window
+ * it fits too, at most twice its own size, and the readout shows once it
+ * is zoomed. One Chromium cannot draw shows its facts.
  */
 import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
+import { cn } from "@banda/ui/lib/utils"
 import type { PreviewProps } from "@banda/ui/module"
 import { Facts } from "../Facts"
 import { FIT, percentOf, wheelFactor, type Zoom, zoomAt } from "../zoom"
@@ -51,6 +53,7 @@ function Picture({
   const [zoom, setZoom] = useState(FIT)
   // The size that fits the Pane, against its own pixels.
   const [fit, setFit] = useState<number | null>(null)
+  const [own, setOwn] = useState<{ w: number; h: number } | null>(null)
   const drag = useRef<{ x: number; y: number; from: Zoom } | null>(null)
 
   const most = fit ? Math.max(1, MOST / fit) : 1
@@ -105,7 +108,7 @@ function Picture({
   return (
     <div
       ref={stage}
-      className="relative flex min-h-0 flex-1 cursor-grab touch-none items-center justify-center overflow-hidden p-6 select-none active:cursor-grabbing"
+      className="in-data-whole:@container-size relative flex min-h-0 flex-1 cursor-grab touch-none items-center justify-center overflow-hidden p-6 select-none active:cursor-grabbing in-data-whole:p-0"
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -117,27 +120,39 @@ function Picture({
       ) : (
         <img
           ref={image}
+          data-own-size=""
           src={url}
           alt={name}
           draggable={false}
-          onLoad={() => setFit(fitOf(image.current))}
+          onLoad={({
+            currentTarget: { naturalWidth: w, naturalHeight: h },
+          }) => {
+            setOwn(w && h ? { w, h } : null)
+            setFit(fitOf(image.current))
+          }}
           onError={onBroken}
           style={{
             transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
-            background: CHECKS,
+            background: `${CHECKS}, var(--background)`,
             // Its own pixels, large, stay sharp squares.
-            imageRendering: real >= 2 ? "pixelated" : undefined,
+            imageRendering: real > 2 ? "pixelated" : undefined,
+            // How wide it is over the whole window.
+            ...(own && {
+              "--fitted": `min(100cqw, ${2 * own.w}px, ${(100 * own.w) / own.h}cqh)`,
+            }),
           }}
-          className="max-h-full max-w-full object-contain"
+          className="max-h-full max-w-full object-contain in-data-whole:w-(--fitted) in-data-whole:rounded-small"
         />
       )}
       {fit !== null && (
-        <ZoomBar
-          scale={percentOf(fit, zoom)}
-          title="Double-click the picture to fit it"
-          onOut={() => step(1 / STEP)}
-          onIn={() => step(STEP)}
-        />
+        <div className={cn("contents", zoom === FIT && "in-data-whole:hidden")}>
+          <ZoomBar
+            scale={percentOf(fit, zoom)}
+            title="Double-click the picture to fit it"
+            onOut={() => step(1 / STEP)}
+            onIn={() => step(STEP)}
+          />
+        </div>
       )}
     </div>
   )

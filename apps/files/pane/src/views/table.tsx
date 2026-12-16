@@ -70,13 +70,16 @@ export default function TableView(props: PreviewProps) {
   return (
     <>
       <InHeader>
-        <HeaderButton
-          label="Source"
-          on={source}
-          onClick={() => keep({ ...kept, source: !source })}
-        >
-          <CodeIcon />
-        </HeaderButton>
+        {/* A chat's table over the whole window has its source in the reply. */}
+        <span className="contents in-data-whole:hidden">
+          <HeaderButton
+            label="Source"
+            on={source}
+            onClick={() => keep({ ...kept, source: !source })}
+          >
+            <CodeIcon />
+          </HeaderButton>
+        </span>
       </InHeader>
       {source ? <CodeView {...props} /> : <Csv {...props} />}
     </>
@@ -488,7 +491,11 @@ export function Table({
 
   if (!first) return <Loading />
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      data-own-size=""
+      // Over the whole window, a sheet as wide and tall as the table.
+      className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background"
+    >
       <VirtualList
         role="table"
         aria-label={label}
