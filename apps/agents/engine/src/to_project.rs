@@ -118,7 +118,7 @@ pub async fn move_task(
         copy_all(&from, &to, &files, arc)?;
         keep_came(&to, id, thread)
     });
-    copied.await.map_err(apart)?;
+    copied.await.map_err(refusal)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let arrived = there
         .write(move |tx| arrive(tx, author, thread, &came, &images, (home, None), &said))
@@ -271,20 +271,29 @@ pub(crate) fn copy_all(
     files: &Files,
     arc: Option<ThreadId>,
 ) -> io::Result<()> {
-    copy_files(from, to, files)?;
+    copy_files(from, to, files).map_err(apart)?;
     let Some(arc) = arc else { return Ok(()) };
     memory::take(from, to, arc, || made(to, Uuid::new_v4()))
 }
 
-/// The refusal of a copy that found a file of the Thread's gone another
-/// way in the other Project, as a session two copies of the Thread went
-/// on with; any other failure as it is.
-pub(crate) fn apart(error: io::Error) -> Error {
+/// `error` of [`copy_files`], in words where a file of the Thread's went
+/// another way in the other Project, as a session two copies of the Thread
+/// went on with.
+fn apart(error: io::Error) -> io::Error {
     if error.kind() != io::ErrorKind::AlreadyExists {
-        return memory::refusal(error);
+        return error;
     }
     let apart = "This Task's session went on another way in that Project, so it stays here.";
-    Refusal::conflict(apart).into()
+    io::Error::other(Refusal::conflict(apart))
+}
+
+/// What a move is refused with where a copy of its failed with `error`: in
+/// the words the copy has for it, or as any other failure.
+pub(crate) fn refusal(error: io::Error) -> Error {
+    match error.downcast::<Refusal>() {
+        Ok(refusal) => refusal.into(),
+        Err(error) => error.into(),
+    }
 }
 
 /// `thread` as the Project it moves to has it already: none, as it should
@@ -446,7 +455,7 @@ mod tests {
         assert_eq!(read(moved.join("s1.jsonl")), "{}\n{\"more\":1}");
         write(moved.join("s1.jsonl"), "[]");
         let refused = copy_files(here.path(), there.path(), &files).unwrap_err();
-        let refused = Refusal::from(apart(refused));
+        let refused = Refusal::from(refusal(apart(refused)));
         assert_eq!(refused.code, banda_kernel::Code::Conflict, "{refused:?}");
     }
 

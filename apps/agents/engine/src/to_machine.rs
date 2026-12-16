@@ -507,7 +507,7 @@ pub async fn pack(
     let (size, sha256) =
         blocking(move || write_artefact(&data, id, &mut carried, journal.as_deref()))
             .await
-            .map_err(memory::refusal)?;
+            .map_err(to_project::refusal)?;
     Ok(Packed {
         id: id.to_string(),
         thread,
@@ -773,7 +773,7 @@ pub async fn unpack(
         io::ErrorKind::InvalidData => {
             Refusal::conflict("The Task did not come whole: carry it again.")
         }
-        _ => memory::refusal(error).into(),
+        _ => to_project::refusal(error).into(),
     })?;
     let Carried {
         version,
@@ -867,7 +867,7 @@ pub async fn unpack(
         Ok(())
     })
     .await
-    .map_err(to_project::apart)?;
+    .map_err(to_project::refusal)?;
     let said = match elsewhere {
         true => notice_across(
             (
@@ -927,7 +927,6 @@ pub async fn unpack(
 fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
     let path = part(data, id);
     pieces::plain(&path)?;
-    let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
     if !sha256(&path)?.eq_ignore_ascii_case(sha) {
         return Err(bad("another hash"));
     }
@@ -943,20 +942,8 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
         // As the other machine wrote it: this one's system may read a name
         // an Arc's Agent gave as another, or not at all.
         let written = entry.path_bytes().into_owned();
-        let mut put = || {
-            let name = entry.path()?.into_owned();
-            let within = name
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)));
-            let ours = name == Path::new("thread.json") || name.starts_with("data");
-            if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
-                return Err(bad("an entry no artefact has"));
-            }
-            put_entry(&staged, &name, &mut entry)
-        };
-        let noted = (written.strip_prefix(b"data/"))
-            .filter(|file| memory::holds(Path::new(&*String::from_utf8_lossy(file))));
-        match noted {
+        let mut put = || put_entry(&staged, &mut entry);
+        match written.strip_prefix(b"data/") {
             Some(file) => landing.put(&staged.join("data"), file, put)?,
             None => put()?,
         }
@@ -965,14 +952,26 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
     serde_json::from_slice(&said).map_err(|_| bad("thread.json of another shape"))
 }
 
-/// Writes the entry `name` of an artefact, which `from` reads, beneath
-/// `staged`.
-fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()> {
+/// What an artefact that is none is refused with.
+fn bad(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, why)
+}
+
+/// Writes `entry` of an artefact beneath `staged`, if an artefact has such.
+fn put_entry(staged: &Path, entry: &mut tar::Entry<'_, impl Read>) -> io::Result<()> {
+    let name = entry.path()?.into_owned();
+    let within = name
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    let ours = name == Path::new("thread.json") || name.starts_with("data");
+    if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
+        return Err(bad("an entry no artefact has"));
+    }
     let to = staged.join(name);
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)?;
     }
-    io::copy(from, &mut File::create_new(&to)?).map(drop)
+    io::copy(entry, &mut File::create_new(&to)?).map(drop)
 }
 
 /// Takes the Thread packed as move `id` out of this Project, for the
@@ -1118,54 +1117,43 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_memorys_name_this_machine_cannot_hold_is_refused_by_that_name() {
+    /// What opening an artefact fails with that has a file by each of
+    /// `names`, and no Task.
+    fn opened(names: &[&[u8]]) -> io::Error {
         let root = tempfile::tempdir().unwrap();
-        // The same name twice: what a Mac makes of two that differ in case.
-        let refused = |name: &str| {
-            let (data, id) = (root.path(), Uuid::new_v4());
-            made(data, id).unwrap();
-            let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
-            for _ in 0..2 {
-                let mut header = tar::Header::new_gnu();
-                header.set_size(1);
-                header.set_mode(0o600);
-                tar.append_data(&mut header, name, &b"x"[..]).unwrap();
-            }
-            tar.finish().unwrap();
-            drop(tar);
-            let sha = sha256(&part(data, id)).unwrap();
-            open_artefact(data, id, &sha).err().unwrap()
-        };
-        let memory = refused("data/memory/arcs/a/Notes.md");
-        let named = "cannot hold the file `memory/arcs/a/Notes.md`";
-        assert!(memory.to_string().contains(named), "{memory}");
-        // Any other file of a Task is as it was.
-        let other = refused("data/files/a/Notes.md");
-        assert_eq!(other.kind(), io::ErrorKind::AlreadyExists);
-    }
-
-    #[test]
-    fn a_memorys_name_is_read_as_the_other_machine_wrote_it() {
-        let root = tempfile::tempdir().unwrap();
-        let opened = |name: &[u8]| {
-            let (data, id) = (root.path(), Uuid::new_v4());
-            made(data, id).unwrap();
-            let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
+        let (data, id) = (root.path(), Uuid::new_v4());
+        made(data, id).unwrap();
+        let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
+        for name in names {
             let mut header = tar::Header::new_gnu();
-            // Set as bytes: `append_data` reads a path as this system does.
+            // As bytes: `append_data` reads a path as this system does.
             header.as_old_mut().name[..name.len()].copy_from_slice(name);
             header.set_size(1);
             header.set_mode(0o600);
             header.set_cksum();
             tar.append(&header, &b"x"[..]).unwrap();
-            tar.finish().unwrap();
-            drop(tar);
-            let sha = sha256(&part(data, id)).unwrap();
-            open_artefact(data, id, &sha).err().unwrap()
-        };
-        let back = opened(br"data/memory/arcs/a/one\two.md");
-        let bytes = opened(b"data/memory/arcs/a/\xff.md");
+        }
+        tar.finish().unwrap();
+        drop(tar);
+        let sha = sha256(&part(data, id)).unwrap();
+        open_artefact(data, id, &sha).err().unwrap()
+    }
+
+    #[test]
+    fn a_memorys_name_this_machine_cannot_hold_is_refused_by_that_name() {
+        // The same name twice: what a Mac makes of two that differ in case.
+        let memory = opened(&[&b"data/memory/arcs/a/Notes.md"[..]; 2]);
+        let named = "cannot hold the file `memory/arcs/a/Notes.md`";
+        assert!(memory.to_string().contains(named), "{memory}");
+        // Any other file of a Task is as it was.
+        let other = opened(&[&b"data/files/a/Notes.md"[..]; 2]);
+        assert_eq!(other.kind(), io::ErrorKind::AlreadyExists);
+    }
+
+    #[test]
+    fn a_memorys_name_is_read_as_the_other_machine_wrote_it() {
+        let back = opened(&[br"data/memory/arcs/a/one\two.md"]);
+        let bytes = opened(&[b"data/memory/arcs/a/\xff.md"]);
         // Where it lands, the artefact goes on to what this one lacks.
         let lacks = |error: &io::Error| error.to_string() == "no thread.json";
         match cfg!(windows) {
