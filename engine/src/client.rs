@@ -942,6 +942,11 @@ mod tests {
     /// A door that proves its host key, then says goodbye `revoked`,
     /// signed by it where `signs`; and what a device's go hears of it.
     async fn goodbye(signs: bool, comes: Comes) -> Failure {
+        goodbye_of(Code::Revoked, signs, comes).await
+    }
+
+    /// [`goodbye`], for the reason `code`.
+    async fn goodbye_of(code: Code, signs: bool, comes: Comes) -> Failure {
         let rng = ring::rand::SystemRandom::new();
         let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
         let host = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
@@ -965,7 +970,7 @@ mod tests {
                 panic!("no hello")
             };
             let hello: DeviceFrame = serde_json::from_str(&hello).unwrap();
-            let reason = Refusal::new(Code::Revoked, "This device was removed from this machine.");
+            let reason = Refusal::new(code, "This device was removed from this machine.");
             let message = goodbye_message(&nonce, "app://banda", &hello, &reason);
             let sig = signs.then(|| URL_SAFE_NO_PAD.encode(host.sign(message.as_bytes()).as_ref()));
             let goodbye = EngineFrame::Goodbye { reason, sig };
@@ -1003,6 +1008,18 @@ mod tests {
             panic!("not refused")
         };
         assert_eq!(said.code, Code::Revoked);
+    }
+
+    /// A newer door's goodbye, with a code this build does not know, is
+    /// still that machine's word: its signature is over the code as the
+    /// door said it (#3588).
+    #[tokio::test]
+    async fn a_signed_goodbye_with_a_code_not_known_here_is_that_machine_s() {
+        let code = Code::Unknown("asleep".to_owned());
+        let Failure::Refused(said) = goodbye_of(code.clone(), true, Comes::Device).await else {
+            panic!("not refused")
+        };
+        assert_eq!(said.code, code);
     }
 
     /// A door full of connections that proved no key says `busy` before

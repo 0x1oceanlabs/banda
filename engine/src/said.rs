@@ -140,7 +140,7 @@ impl Failure {
         let code = match self {
             Failure::Refused(refusal) => {
                 refused(&refusal);
-                exit_code(refusal.code)
+                exit_code(&refusal.code)
             }
             Failure::Broken(words) => {
                 aside(words);
@@ -165,7 +165,7 @@ impl Failure {
 
 /// The exit code of a refusal (ADR 0171, decision 6): a caller reads it,
 /// or the refusal's `code`, never its words.
-fn exit_code(code: Code) -> u8 {
+fn exit_code(code: &Code) -> u8 {
     match code {
         Code::NotFound => 4,
         Code::Forbidden => 5,
@@ -177,7 +177,8 @@ fn exit_code(code: Code) -> u8 {
         | Code::Protocol
         | Code::Revoked
         | Code::Busy
-        | Code::Internal => 1,
+        | Code::Internal
+        | Code::Unknown(_) => 1,
     }
 }
 
@@ -272,11 +273,12 @@ mod tests {
             (Code::Conflict, 6),
             (Code::MayHaveRun, 7),
             (Code::Internal, 1),
+            (Code::Unknown("asleep".to_owned()), 1),
         ];
         for (code, exit) in codes {
-            assert_eq!(exit_code(code), exit, "{code}");
+            assert_eq!(exit_code(&code), exit, "{code}");
             // 2 is clap's and this program's own, 3, 69 and 75 the engine's.
-            assert!(![2, 3, 69, 75].contains(&exit_code(code)));
+            assert!(![2, 3, 69, 75].contains(&exit_code(&code)));
         }
     }
 }

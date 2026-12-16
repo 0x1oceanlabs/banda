@@ -708,11 +708,10 @@ fn said(text: String, error: bool) -> Value {
 
 fn refused(refusal: &Refusal) -> Value {
     // One that may have run, as a window that answered late, says so
-    // itself.
-    let nothing = if refusal.code == Code::MayHaveRun {
-        ""
-    } else {
-        " Nothing was done."
+    // itself; of a newer engine's code, no one here knows.
+    let nothing = match refusal.code {
+        Code::MayHaveRun | Code::Unknown(_) => "",
+        _ => " Nothing was done.",
     };
     let text = format!("Refused ({}): {}{nothing}", refusal.code, refusal.message);
     said(text, true)
@@ -808,6 +807,21 @@ mod tests {
     use banda_kernel::api::ClientFrame;
     use futures::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
+
+    /// Whether a refused call did nothing is said only where it is known:
+    /// a newer engine's code says nothing of it here (#3588).
+    #[test]
+    fn a_refusal_says_nothing_was_done_only_where_it_is_known() {
+        let text = |code| {
+            let said = refused(&Refusal::new(code, "No."));
+            said["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        let known = text(Code::Conflict);
+        assert_eq!(known, "Refused (conflict): No. Nothing was done.");
+        let newer = text(Code::Unknown("asleep".to_owned()));
+        assert_eq!(newer, "Refused (asleep): No.");
+        assert_eq!(text(Code::MayHaveRun), "Refused (may_have_run): No.");
+    }
 
     #[test]
     fn a_tool_answers_to_the_name_it_had_unless_another_has_it_now() {
