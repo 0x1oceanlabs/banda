@@ -276,7 +276,8 @@ pub struct LimitsNow {
     /// Every Harness Banda reads the limits of; none while `[limits]
     /// read` is off.
     pub limits: Vec<Limits>,
-    /// The share spent from which the bar's widget warns: `[limits] warn`.
+    /// The share spent from which the bar's widget warns and an Arc is
+    /// woken: `[limits] warn`.
     pub warn: u8,
     /// How the bar's widget shows the room left: `[limits] look`.
     pub look: LimitsLook,

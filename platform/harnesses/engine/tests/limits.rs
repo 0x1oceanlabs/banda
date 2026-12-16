@@ -45,7 +45,11 @@ fn signed_in(folder: &Path) {
         "subscriptionType": "max", "rateLimitTier": "default_claude_max_20x",
     }});
     std::fs::write(folder.join(".credentials.json"), login.to_string()).unwrap();
-    let account = json!({ "oauthAccount": { "emailAddress": "p@example.com" } });
+    signed_in_as(folder, "p@example.com");
+}
+
+fn signed_in_as(folder: &Path, email: &str) {
+    let account = json!({ "oauthAccount": { "emailAddress": email } });
     std::fs::write(folder.join(".claude.json"), account.to_string()).unwrap();
 }
 
@@ -268,8 +272,7 @@ async fn an_account_past_warn_is_said_once_and_the_next_one_by_its_own_read() {
     // what the log has of it by then.
     let run = async |who: &str, status: u16, answer: Value| {
         let (kernel, _) = open(root.path(), owner, &anthropic).await;
-        let account = json!({ "oauthAccount": { "emailAddress": who } });
-        std::fs::write(root.path().join("claude/.claude.json"), account.to_string()).unwrap();
+        signed_in_as(&root.path().join("claude"), who);
         anthropic.answers(status, answer);
         let started = banda_kernel::now_ms() - 1;
         limits(&kernel, owner, true).await;

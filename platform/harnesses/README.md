@@ -27,12 +27,11 @@ PR.
   `tests/launch.txt` pins what each kind of entry starts as.
 - **An account near its end is said once** (#3449, `limits.rs`): a read
   of the limits (ADR 0043) that finds a window at `[limits] warn` or over
-  it, where the read before did not, says `limits.warned` on the
-  machine's log. Each entry says its own; `LimitId` is the same for one
-  window of one account, on every entry and machine signed in to it, so
-  who hears it tells the Person once. It is said by the reads there are:
-  with no window open, nobody reads. A read that failed as another
-  account had signed in keeps none of the windows of the one before.
+  it says `limits.warned` on the machine's log, and keeps that it did.
+  Each entry says its own; `LimitId` is the same from all that are signed
+  in to one account. It is said by the reads there are: with no window
+  open, only as an account changes or somebody asks. A read that failed as
+  another account had signed in keeps none of the windows before it.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

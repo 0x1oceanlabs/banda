@@ -10,9 +10,8 @@
 //! kept in the machine's store, with when; one that failed keeps the read
 //! before it, and says why. Each kept read says `limits_changed`, whose
 //! subject is the Harness's ID; one that finds an account past `[limits]
-//! warn` says `limits.warned` too ([`Warned`]), so an Arc hears of it in
-//! time (#3449). With no window open, and nobody who
-//! asks, nothing is read, and nothing warns.
+//! warn` says `limits.warned` too ([`Warned`]), by which an Arc hears of it
+//! in time (#3449).
 
 mod antigravity;
 pub(crate) mod claude;
@@ -24,10 +23,13 @@ use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, WindowKind};
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
 use banda_kernel::{Error, ModuleProject, Participant};
 use rusqlite::{Connection, OptionalExtension};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ts_rs::TS;
 
 /// What a kept read says; its subject is the Harness's ID.
 pub(crate) const LIMITS_CHANGED: &str = "limits_changed";
@@ -61,10 +63,10 @@ pub(crate) const TABLE: &str = "CREATE TABLE harnesses_limits (
 use crate::kinds::Kind;
 
 /// What `limits.warned` says of the Harness that is its subject: a window
-/// of its account passed `[limits] warn`. Said as a read finds it past,
-/// where the read before had not. Each entry says its own, also two of one
-/// account, and so does each machine: `id` is the same in all of them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// of its account stands at `[limits] warn` or over it. Said once for each
+/// entry; who hears it tells the Person once by `id` ([`LimitId`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export_to = "harnesses/")]
 pub struct Warned {
     pub id: LimitId,
     /// Which of its limits.
@@ -72,7 +74,20 @@ pub struct Warned {
     /// The share spent, from 0 to 100.
     pub used: f64,
     /// When the window starts again, in milliseconds since 1970.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
     pub resets_at: Option<i64>,
+}
+
+/// A read as the store keeps it: with which of its windows
+/// `limits.warned` said.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    #[serde(flatten)]
+    limits: Limits,
+    /// None in a row from before #3449.
+    #[serde(default)]
+    warned: Vec<LimitId>,
 }
 
 /// What a read found.
@@ -163,10 +178,12 @@ impl Reader {
                 tokio::select! {
                     heard = changed.next() => {
                         let Ok(Some(event)) = heard else { break };
-                        let found = (event.subject.as_deref()).and_then(|id| reader.harnesses.find(id));
+                        let (harnesses, settings) = reader.limited();
+                        let found = (harnesses.into_iter())
+                            .find(|harness| Some(&harness.id) == event.subject.as_ref());
                         if let (Some(harness), Some(project)) = (found, changed.project()) {
                             // A reaction answers at once: the read runs on its own.
-                            reader.read(&project, harness, Duration::ZERO);
+                            reader.read(&project, harness, Duration::ZERO, settings.warn);
                         }
                         // The read runs on after the ack, so the sign-in that
                         // waits for the reactions is not held: one cut short by
@@ -181,7 +198,7 @@ impl Reader {
                         if project.window_open(banda_kernel::Can::Act, None) {
                             let (harnesses, settings) = reader.limited();
                             for harness in harnesses {
-                                reader.read(&project, harness, settings.every);
+                                reader.read(&project, harness, settings.every, settings.warn);
                             }
                         }
                     }
@@ -219,7 +236,7 @@ impl Reader {
         let (harnesses, settings) = self.limited();
         if again {
             for harness in &harnesses {
-                self.read(project, harness.clone(), ASKED);
+                self.read(project, harness.clone(), ASKED, settings.warn);
             }
         }
         let ids: Vec<String> = harnesses.iter().map(|h| h.id.clone()).collect();
@@ -242,8 +259,9 @@ impl Reader {
     }
 
     /// Reads `harness` on its own, unless it was within `since`, it is
-    /// being read, or it asked Banda to wait.
-    fn read(&self, project: &ModuleProject, harness: Harness, since: Duration) {
+    /// being read, or it asked Banda to wait; a window of it at `warn` or
+    /// over it is warned of.
+    fn read(&self, project: &ModuleProject, harness: Harness, since: Duration, warn: u8) {
         let Some(kind) = Kind::of(&harness) else {
             return;
         };
@@ -265,7 +283,6 @@ impl Reader {
                 Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
             let wait = read.as_ref().err().and_then(|failure| failure.wait);
-            let warn = reader.harnesses.followed().1.warn;
             if let Err(error) = keep(&project, (&harness.id, kind), read, warn).await {
                 tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
             }
@@ -278,7 +295,8 @@ impl Reader {
 }
 
 /// Keeps a read of Harness `id`'s limits, over the one before when it
-/// failed, and says so; and each window of it that passed `warn` since.
+/// failed, and says so; and each window of it at `warn` or over it not
+/// said yet.
 async fn keep(
     project: &ModuleProject,
     (id, kind): (&str, Kind),
@@ -291,39 +309,50 @@ async fn keep(
     project
         .write(move |tx| {
             let now = banda_kernel::now_ms();
-            let before = kept(tx.sql(), &id)?.unwrap_or_else(|| unread(&id));
-            let limits = match read {
-                Ok(Found {
-                    plan,
-                    email,
-                    windows,
-                    note,
-                }) => Limits {
-                    plan,
-                    email,
-                    windows,
-                    note,
-                    read_at: Some(now),
-                    failed: None,
-                    ..before.clone()
-                },
+            let Kept { mut limits, warned } = kept(tx.sql(), &id)?.unwrap_or_else(|| Kept {
+                limits: unread(&id),
+                warned: Vec::new(),
+            });
+            let was = limits.email.take();
+            let mut near = Vec::new();
+            match read {
+                Ok(found) => {
+                    // One that did not learn whose the account is found the
+                    // one before it; one with no address is this entry's.
+                    let account = match found.email.as_ref().or(was.as_ref()) {
+                        Some(email) => format!("{} {}", kind.id(), email.to_ascii_lowercase()),
+                        None => format!("{here} {id}"),
+                    };
+                    near = windows_of(&account, &found.windows);
+                    limits = Limits {
+                        plan: found.plan,
+                        email: found.email,
+                        windows: found.windows,
+                        note: found.note,
+                        read_at: Some(now),
+                        failed: None,
+                        ..limits
+                    };
+                }
                 Err(Failure { why, email, .. }) => {
                     // Another account signed in since: the windows are not its.
-                    let other = (before.email.as_ref().zip(email.as_ref()))
-                        .is_some_and(|(was, now)| !was.eq_ignore_ascii_case(now));
-                    Limits {
-                        failed: Some(LimitsFailed { at: now, why }),
-                        email: email.or(before.email.clone()),
-                        windows: if other {
-                            Vec::new()
-                        } else {
-                            before.windows.clone()
-                        },
-                        ..before.clone()
+                    if let (Some(was), Some(email)) = (&was, &email)
+                        && !was.eq_ignore_ascii_case(email)
+                    {
+                        limits.windows.clear();
                     }
+                    limits.failed = Some(LimitsFailed { at: now, why });
+                    limits.email = email.or(was);
                 }
+            }
+            let (kept, new) = match limits.failed {
+                Some(_) => (warned, Vec::new()),
+                None => to_warn(near, &warned, warn),
             };
-            let text = serde_json::to_string(&limits)?;
+            let text = serde_json::to_string(&Kept {
+                limits,
+                warned: kept,
+            })?;
             tx.sql().execute(
                 "INSERT INTO harnesses_limits (harness, kept) VALUES (?1, ?2)
                  ON CONFLICT (harness) DO UPDATE SET kept = excluded.kept",
@@ -336,25 +365,7 @@ async fn keep(
                 owner,
                 &serde_json::Value::Null,
             )?;
-            // A failed read found nothing, and one that did not learn whose
-            // the account is found the one before it.
-            let email = limits.email.as_ref().or(before.email.as_ref());
-            let account = |email: Option<&String>| match email {
-                Some(email) => format!("{} {}", kind.id(), email.to_lowercase()),
-                None => format!("{here} {id}"),
-            };
-            let stood = past(&before, &account(before.email.as_ref()), warn);
-            let stands = past(&limits, &account(email), warn);
-            let passed = (stands.into_iter()).filter(|(id, _)| {
-                limits.failed.is_none() && !stood.iter().any(|(was, _)| was == id)
-            });
-            for (id_of, window) in passed {
-                let warned = Warned {
-                    id: id_of,
-                    limit: window.kind,
-                    used: window.used,
-                    resets_at: window.resets_at,
-                };
+            for warned in new {
                 tx.emit(LIMITS_WARNED, VERSION, Some(&id), owner, &warned)?;
             }
             Ok(())
@@ -362,13 +373,30 @@ async fn keep(
         .await
 }
 
-/// The windows of `limits`, `account`'s, that stand at `warn` or over it,
-/// each with its ID, by which one that started anew is another.
-fn past<'a>(limits: &'a Limits, account: &str, warn: u8) -> Vec<(LimitId, &'a LimitWindow)> {
-    (limits.windows.iter())
-        .filter(|window| window.used >= f64::from(warn))
-        .map(|window| (LimitId::of(account, &window.id, window.resets_at), window))
+/// `account`'s windows, each as it would be warned of.
+fn windows_of(account: &str, windows: &[LimitWindow]) -> Vec<Warned> {
+    (windows.iter())
+        .map(|window| Warned {
+            id: LimitId::of(account, &window.id, window.resets_at),
+            limit: window.kind,
+            used: window.used,
+            resets_at: window.resets_at,
+        })
         .collect()
+}
+
+/// Of the windows `now`, those to warn of: at `warn` or over it, and not
+/// among `said`. With them, what is said from now on of those there are;
+/// a window that names no end is forgotten as it falls under `warn`, the
+/// one sign that it started anew.
+fn to_warn(now: Vec<Warned>, said: &[LimitId], warn: u8) -> (Vec<LimitId>, Vec<Warned>) {
+    let past = |window: &Warned| window.used >= f64::from(warn);
+    let stays = |window: &&Warned| {
+        past(window) || (window.resets_at.is_some() && said.contains(&window.id))
+    };
+    let kept = now.iter().filter(stays).map(|window| window.id).collect();
+    let new = |window: &Warned| past(window) && !said.contains(&window.id);
+    (kept, now.into_iter().filter(new).collect())
 }
 
 /// The limits of `kept`, in their order, each with its entry's Kind: an
@@ -402,7 +430,8 @@ fn unread(id: &str) -> Limits {
     }
 }
 
-fn kept(sql: &Connection, id: &str) -> Result<Option<Limits>, Error> {
+/// The kept read of Harness `id`: as [`Kept`], or as [`Limits`] alone.
+fn kept<T: DeserializeOwned>(sql: &Connection, id: &str) -> Result<Option<T>, Error> {
     let text: Option<String> = sql
         .query_row(
             "SELECT kept FROM harnesses_limits WHERE harness = ?1",
@@ -542,35 +571,47 @@ mod tests {
     }
 
     #[test]
-    fn a_window_past_warn_has_one_id_till_it_starts_anew() {
+    fn a_window_past_warn_is_said_once_till_it_starts_anew() {
         const WEEK: i64 = 7 * 24 * 3_600_000;
-        let ids = |account: &str, used: f64, resets_at| -> Vec<LimitId> {
-            let limits = Limits {
-                windows: vec![LimitWindow {
-                    id: "week".into(),
-                    kind: WindowKind::Weekly,
-                    label: "Weekly".into(),
-                    used,
-                    resets_at: Some(resets_at),
-                    lasts: None,
-                }],
-                ..Limits::default()
-            };
-            (past(&limits, account, 80).into_iter())
-                .map(|(id, _)| id)
-                .collect()
+        let week = |account: &str, used: f64, resets_at| {
+            let kind = (WindowKind::Weekly, "Weekly".to_owned());
+            windows_of(
+                account,
+                &[window("week".into(), kind, used, resets_at, None)],
+            )
+        };
+        // What is said of `now` at `warn`, and what is kept as said.
+        let mut said = Vec::new();
+        let mut tell = |now: Vec<Warned>, warn: u8| {
+            let (kept, new) = to_warn(now, &said, warn);
+            said = kept;
+            new.len()
         };
         let me = "claude p@example.com";
-        assert!(ids(me, 79.9, WEEK).is_empty(), "under it");
-        let one = ids(me, 80.0, WEEK);
-        assert_eq!(one.len(), 1);
-        assert_eq!(ids(me, 99.0, WEEK - 400), one, "read again, a breath apart");
-        assert_ne!(ids(me, 85.0, 2 * WEEK), one, "the window started anew");
-        assert_ne!(
-            ids("claude w@example.com", 85.0, WEEK),
-            one,
+        assert_eq!(tell(week(me, 79.9, Some(WEEK)), 80), 0, "under it");
+        assert_eq!(tell(week(me, 80.0, Some(WEEK)), 80), 1);
+        assert_eq!(tell(week(me, 99.0, Some(WEEK - 400)), 80), 0, "once");
+        assert_eq!(tell(week(me, 79.0, Some(WEEK)), 80), 0, "a step back");
+        assert_eq!(tell(week(me, 81.0, Some(WEEK)), 80), 0, "once for a window");
+        assert_eq!(
+            tell(week(me, 85.0, Some(2 * WEEK)), 90),
+            0,
+            "the next window"
+        );
+        assert_eq!(
+            tell(week(me, 85.0, Some(2 * WEEK)), 80),
+            1,
+            "`warn` came down"
+        );
+        let other = "claude w@example.com";
+        assert_eq!(
+            tell(week(other, 85.0, Some(2 * WEEK)), 80),
+            1,
             "another account"
         );
+        assert_eq!(tell(week(me, 85.0, None), 80), 1, "one that names no end");
+        assert_eq!(tell(week(me, 1.0, None), 80), 0);
+        assert_eq!(tell(week(me, 85.0, None), 80), 1, "started anew");
     }
 
     #[test]
