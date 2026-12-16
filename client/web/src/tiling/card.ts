@@ -292,7 +292,8 @@ export type TabSpot = { tile: number; at: number } | "below"
  * where it stands there already; below, where the panel is split, or the
  * tab leaves no other in its column, or stands stacked with the Thread;
  * and for a Thread beside, whose place is this device's view and always
- * the last.
+ * the last. Never into the Thread's own column: past a tab stacked there
+ * it goes to the panel's nearest.
  */
 export function tabMoved(
   state: Workspaces,
@@ -310,27 +311,29 @@ export function tabMoved(
     command: { method: "workspaces.move_pane", params: { pane: entry, place } },
     want: entry,
   })
+  const columnOf = (id: string) =>
+    workspace.columns.find((one) => one.entries.some((each) => each.id === id))
+  const agent = columnOf(card.thread.id)
   if (spot === "below") {
-    const column = workspace.columns.find((one) =>
-      one.entries.some(({ id }) => id === entry)
-    )
+    const column = columnOf(entry)
     const last = column?.entries.findLast(stays)
-    if (!last || card.tiles.length > 1 || column?.entries.includes(card.thread))
-      return undefined
+    if (!last || card.tiles.length > 1 || column === agent) return undefined
     return to({ to: "beside", pane: last.id, side: "right" })
   }
   const tile = card.tiles[spot.tile]
   const others = tile?.panes.filter(stays) ?? []
   const at = Math.min(spot.at, others.length)
   const was = tile?.panes.findIndex((one) => one.id === entry)
-  if (others.length === 0 || was === at) return undefined
-  const beside = others[Math.max(0, at - 1)]
-  const column = workspace.columns.find((one) => one.entries.includes(beside))
+  if (was === at) return undefined
+  const inPanel = (one: Entry) => columnOf(one.id) !== agent
+  const before = others.slice(0, at).findLast(inPanel)
+  const beside = before ?? others.find(inPanel)
+  const column = beside && columnOf(beside.id)
   if (!column) return undefined
   const index =
     column.entries
       .filter((one) => one.id !== entry)
-      .findIndex((one) => one === beside) + (at > 0 ? 1 : 0)
+      .findIndex((one) => one === beside) + (before ? 1 : 0)
   return to({ to: "stack", column: column.id, index })
 }
 

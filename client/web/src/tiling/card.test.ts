@@ -421,6 +421,12 @@ test("what stands stacked with the Agent's Thread is the upper tile's, and split
   const state = { list: [workspace], current: 0 } as unknown as Workspaces
   expect(tabMoved(state, isThread, "s", "below")).toBeUndefined()
   expect(tabMoved(state, isThread, "a", "below")).toMatchObject({ want: "a" })
+  // Nor does a tab put right after it join the Agent's column.
+  expect(
+    tabMoved(state, isThread, "b", { tile: 0, at: 1 })?.command
+  ).toMatchObject({
+    params: { place: { to: "stack", column: "c0", index: 0 } },
+  })
 })
 
 test("the panel whole is whole with the focus in either tile, and Alt+F there gives it back", () => {
