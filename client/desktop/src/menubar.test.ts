@@ -305,16 +305,17 @@ describe("its menu", () => {
     })
   })
 
-  it("cuts a long title, so the menu stays narrow", () => {
+  it("cuts a long title and a long Project's name, so the menu stays narrow", () => {
     const long = "A".repeat(80)
     const [, row] = menuOf(
-      running(thread(long, "banda", "working")),
+      running(thread(long, long, "working")),
       "Banda",
       "0.4.0",
       "darwin"
     )
     expect(row).toMatchObject({
       kind: "thread",
+      sublabel: `${"A".repeat(43)}… · Working`,
       opens: { pane: { title: long } },
     })
     expect(row?.kind === "thread" && row.label).toBe(`${"A".repeat(43)}…`)
