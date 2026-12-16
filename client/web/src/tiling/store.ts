@@ -33,15 +33,16 @@ const WINDOW = "banda.window"
  * one it kept, or, at the very first start, the Pane a Person starts
  * with, a Group from its opening when `grouped`. The view it had comes
  * back with it, and where in the engine's events the arrangement it took
- * is. When the engine has taken one already, none; but a window that never
- * had a Pane in focus, as a page reloaded at the very first start before
- * the answer, goes to the first one there, not to the empty workspace it
- * may have heard of before (#3711).
+ * is. When the engine has taken one already, none; but a window whose
+ * `view` has no Pane it ever focused, as a page reloaded at the very first
+ * start before the answer, goes to the first one there, not to the empty
+ * workspace it may have heard of before (#3711).
  */
 export async function moveOver(
   engine: Engine,
   project: ProjectId,
-  first: { pane: PaneState; width?: Width; grouped?: boolean } | undefined
+  first: { pane: PaneState; width?: Width; grouped?: boolean } | undefined,
+  view: () => View
 ): Promise<{ view: View; at: number } | undefined> {
   const kept =
     parse(parsed(read(WORKSPACES))) ?? (first && startWith(project, first))
@@ -55,12 +56,13 @@ export async function moveOver(
     })
   forget(WORKSPACES)
   if (!taken) {
-    if (loadView().trail) return undefined
-    const { at, workspaces } = await engine.call("workspaces.list", {})
-    const pane = workspaces[0]?.columns[0]?.panes[0]?.id
+    if (view().trail) return undefined
+    const { workspaces } = await engine.call("workspaces.list", {})
+    const columns = workspaces.flatMap((workspace) => workspace.columns)
+    const pane = columns.flatMap((column) => column.panes)[0]?.id
     // One the Person opened meanwhile has the focus.
-    if (!pane || loadView().trail) return undefined
-    return { view: { ...NO_VIEW, want: { pane, after: at } }, at }
+    if (!pane || view().trail) return undefined
+    return { view: { ...NO_VIEW, want: { pane } }, at: 0 }
   }
   // Its focus, once the arrangement it took is drawn.
   const at = taken.at ?? 0

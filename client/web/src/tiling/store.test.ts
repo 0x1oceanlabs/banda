@@ -22,7 +22,8 @@ const ABOVE: Workspace = {
 
 /** An engine that took an arrangement before, and has `workspaces` now. */
 function took(workspaces: Workspace[]) {
-  const call = vi.fn(() => Promise.resolve({ at: 2, workspaces }))
+  // Its log is past what the workspaces said last, by another's fact.
+  const call = vi.fn(() => Promise.resolve({ at: 9, workspaces }))
   const commandAt = () =>
     Promise.reject(new Refused({ code: "conflict", message: "taken" }))
   return { call, commandAt } as unknown as Engine & { call: typeof call }
@@ -47,10 +48,10 @@ test.each([
     keepView(hear(unseen(NO_VIEW), [EMPTY], 1).view)
     const page = hear(unseen(loadView()), heard, at)
     expect(focused(page.state)).toBeUndefined()
-    keepView(page.view)
-    const moved = await moveOver(took([ABOVE, EMPTY]), HOME, FIRST)
-    expect(moved?.at).toBe(2)
-    const shown = hear(look(page, moved!.view), [ABOVE, EMPTY], 2)
+    const there = took([ABOVE, EMPTY])
+    const moved = await moveOver(there, HOME, FIRST, () => page.view)
+    const aims = look(page, moved!.view)
+    const shown = at === 2 ? aims : hear(aims, [ABOVE, EMPTY], 2)
     expect(focused(shown.state)?.id).toBe("pane")
     expect(shown.view.want).toBeUndefined()
   }
@@ -63,12 +64,16 @@ test("a window that had a Pane in focus stays where it is, on the empty workspac
     current: { id: "empty", at: 1 },
   })
   expect(focused(gone.state)).toBeUndefined()
-  keepView(gone.view)
   const engine = took([ABOVE, EMPTY])
-  expect(await moveOver(engine, HOME, FIRST)).toBeUndefined()
+  expect(await moveOver(engine, HOME, FIRST, () => gone.view)).toBeUndefined()
   expect(engine.call).not.toHaveBeenCalled()
 })
 
-test("a window whose engine shows no Pane has none to go to", async () => {
-  expect(await moveOver(took([EMPTY]), HOME, FIRST)).toBeUndefined()
+test("a window has no Pane to go to where the engine shows none, nor once the Person opened one meanwhile", async () => {
+  const bare = () => NO_VIEW
+  expect(await moveOver(took([EMPTY]), HOME, FIRST, bare)).toBeUndefined()
+  const opened = hear(unseen(NO_VIEW), [ABOVE, EMPTY], 2).view
+  const engine = took([ABOVE, EMPTY])
+  const view = () => (engine.call.mock.calls.length > 0 ? opened : NO_VIEW)
+  expect(await moveOver(engine, HOME, FIRST, view)).toBeUndefined()
 })
