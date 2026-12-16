@@ -281,6 +281,27 @@
       }
     },
     {
+      "id": "agents.details.arrange",
+      "title": "Put the sections of a Task's details in order, or hide some",
+      "section": "Task",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "string",
+            "description": "every section's id, the first at the top, with a space between, as: agents.plan git.branch pulls.linked"
+          },
+          "hidden": {
+            "type": "string",
+            "description": "the ids of the ones not shown, with a space between; empty shows all"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "agents.task.find",
       "title": "Find in the Task",
       "section": "Task",

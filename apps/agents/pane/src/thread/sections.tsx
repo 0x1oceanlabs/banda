@@ -368,7 +368,7 @@ function More({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={`${name}: hide, move, edit`}
+            aria-label={`Hide or move ${name}`}
             title="Hide, move, edit details"
             className="size-5 text-muted-foreground hover:text-foreground"
           />
