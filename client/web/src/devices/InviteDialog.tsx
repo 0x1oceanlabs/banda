@@ -35,7 +35,12 @@ import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { TriangleAlertIcon } from "lucide-react"
 import { failedWords } from "../settings/machines"
-import { roleAbout, ROLE_WORDS, ROLES, trustWords } from "../settings/roles"
+import {
+  INVITED_AS,
+  roleAbout,
+  ROLE_WORDS,
+  trustWords,
+} from "../settings/roles"
 import { named, type Reached, spread } from "./asking"
 import { QrCode } from "./QrCode"
 import { type Reach, reachOf, useBesides, Where } from "./Where"
@@ -283,7 +288,7 @@ export function InviteDialog({
               onValueChange={(value) => setRole(value as Role)}
             >
               <TabsList aria-label="Their role">
-                {ROLES.map((one) => (
+                {INVITED_AS.map((one) => (
                   <TabsTrigger key={one} value={one}>
                     {ROLE_WORDS[one]}
                   </TabsTrigger>

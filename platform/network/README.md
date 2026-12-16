@@ -143,8 +143,8 @@ waits to be used, from memory (#3115).
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
 An invitation with no role is for a device of whoever makes it, which
-any member may (`Read`); one with a role, `admin`, `member` or `viewer`,
-which only an admin offers, brings a Person new to this machine (ADR
+any member may (`Read`); one with a role, `admin` or `member` (`viewer`
+is refused for now, #3418), which only an admin offers, brings a Person new to this machine (ADR
 0179, decision 15), by the name it gives them, needed with a role
 (trimmed, `MEMBER_NAME_MOST` characters at most). Its maker drops one
 no device used with `network.uninvite`, and only an admin one with a

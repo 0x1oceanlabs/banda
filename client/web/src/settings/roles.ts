@@ -17,6 +17,9 @@ import { monthDay } from "@banda/ui/lib/words"
 /** The roles, as a picker offers them (decision 3). */
 export const ROLES: readonly Role[] = ["admin", "member", "viewer"]
 
+/** The roles an invitation offers: those `network.invite` takes (#3418). */
+export const INVITED_AS: readonly Role[] = ["admin", "member"]
+
 /** A role as a row says it. */
 export const ROLE_WORDS: Readonly<Record<Role, string>> = {
   admin: "Admin",
@@ -31,7 +34,7 @@ export function roleAbout(role: Role, name: string): string {
     case "admin":
       return `An admin does all a member does, and administers ${name} itself: its members, devices, accounts and updates.`
     case "member":
-      return `A member works in every Project of ${name}: writes to its Agents, answers their questions, runs terminals. A viewer only reads.`
+      return `A member works in every Project of ${name}: writes to its Agents, answers their questions, runs terminals.`
     case "viewer":
       return `A viewer reads every Project of ${name}: its Tasks, files and diffs. No terminal, and nothing written.`
   }
