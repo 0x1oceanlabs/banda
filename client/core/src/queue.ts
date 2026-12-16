@@ -516,10 +516,10 @@ export class Waiting implements Readable<readonly Wait[]> {
    * saying nothing. Refused, it comes back: `expired` past its time by its
    * host's clock, as one that may have gone through where its run there
    * was cut short (`may_have_run`), or it says why by a code this build
-   * does not know; or in its host's words. Refused unsent
-   * as its machine went again, it waits as it was; on its way as it went,
-   * or as the window was refused after, it waits as one that may have
-   * gone through, to go again as it is. One held for its edit, in this
+   * does not know; or in its host's words. Refused unsent as its machine
+   * went again, it waits as it was; on its way as it went, or as the
+   * window was refused after, it waits as one that may have gone through,
+   * to go again as it is. One held for its edit, in this
    * window or another, waits. Only the main window sends.
    */
   send(host: string, engine: Sender): void {
