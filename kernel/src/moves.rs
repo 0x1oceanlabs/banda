@@ -6,7 +6,8 @@
 //!   now, then the fence ([`Kernel::hand_off`]), the file sealed to the
 //!   target alone, and the engine's [`Mover`] to carry it and land it;
 //!   where the target says it never landed, the fence is lifted
-//!   ([`Kernel::take_back`]), and where it says nothing, it stays;
+//!   ([`Kernel::take_back`]), and where it says nothing, it stays, till
+//!   its Person keeps the Project here ([`Kernel::keep_here`]);
 //! - there, `projects.take_piece`, `projects.arrive` and
 //!   `projects.landed`, the only methods of the kernel's a guest reaches,
 //!   and only one expected for the Project's move (#3596), held to the
@@ -355,7 +356,8 @@ fn unheard(to: &MoveTo, cut: Option<&Refusal>, asked: &Refusal) -> Refusal {
     Refusal::conflict(format!(
         "The Project was handed to {name}, and {name} has not said whether it arrived \
          ({cut}asked, it said: {}). It stays fenced here: move it to {name} again once \
-         {name} answers, and Banda asks it first.",
+         {name} answers, and Banda asks it first. If it never will, an admin of this machine \
+         keeps the Project here by projects.keep_here.",
         asked.message,
         name = to.name
     ))

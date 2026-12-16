@@ -1132,8 +1132,10 @@ mod tests {
         let pinged = "network.ping";
         assert!(methods[pinged].pass, "{pinged} is reached by a pass");
         // A Project's move fences it here and lands it there: an admin's,
-        // and their Agent's where they trust its Project (#3064).
-        let moving = "projects.move_to";
+        // and their Agent's where they trust its Project (#3064). What
+        // lifts that fence with nothing heard there is an admin's too, a
+        // Person's alone (Roma's word on #3578, 2026-12-16).
+        let moving = ["projects.move_to", "projects.keep_here"];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1145,7 +1147,8 @@ mod tests {
             .chain(accounts)
             .chain(members)
             .chain(sealing)
-            .chain([pinged, moving])
+            .chain(moving)
+            .chain([pinged])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1409,6 +1412,11 @@ mod tests {
                 Persons,
                 "a Project's file carries its whole conversation past its wall: a Person's, until Roma's word on #2929",
                 &["projects.backup", "projects.restore"],
+            ),
+            (
+                Persons,
+                "only a Person gives up on the machine a Project moved to (Roma's word on #3578)",
+                &["projects.keep_here"],
             ),
             (
                 Persons,
@@ -1934,7 +1942,7 @@ mod tests {
         ("apps/files/engine/src/lib.rs", 1200),
         ("engine/src/main.rs", 1550),
         ("kernel/src/project.rs", 1950),
-        ("kernel/src/projects.rs", 1500),
+        ("kernel/src/projects.rs", 1460),
         ("kernel/src/store.rs", 1250),
         ("platform/apps/engine/src/folder.rs", 900),
         ("platform/apps/engine/src/tree.rs", 1200),

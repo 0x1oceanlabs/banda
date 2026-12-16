@@ -1522,6 +1522,10 @@ enum Cut {
     AfterArrive,
     /// The target answers nothing at all, once asked to land it.
     Silent,
+    /// It arrived, and the target answers nothing since.
+    Gone,
+    /// The road is slow: it goes on once this is another.
+    Held,
 }
 
 /// Carries a move to the kernel `there` as the engine does on its road:
@@ -1543,6 +1547,9 @@ impl banda_kernel::Mover for Carrier {
         arrive: Value,
     ) -> Result<(), (Refusal, bool)> {
         use base64::Engine as _;
+        while *self.cut.lock().unwrap() == Cut::Held {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let cut = *self.cut.lock().unwrap();
         if cut == Cut::Silent {
             return Err((Refusal::conflict("the road is cut"), true));
@@ -1572,13 +1579,15 @@ impl banda_kernel::Mover for Carrier {
         .await
         .map_err(|refused| (refused, true))?;
         match cut {
-            Cut::AfterArrive => Err((Refusal::conflict("the road was cut as it arrived"), true)),
+            Cut::AfterArrive | Cut::Gone => {
+                Err((Refusal::conflict("the road was cut as it arrived"), true))
+            }
             _ => Ok(()),
         }
     }
 
     async fn ask(&self, _: &Value, method: &str, params: Value) -> Result<Value, Refusal> {
-        if *self.cut.lock().unwrap() == Cut::Silent {
+        if matches!(*self.cut.lock().unwrap(), Cut::Silent | Cut::Gone) {
             return Err(Refusal::conflict("no answer"));
         }
         let project: ProjectId = serde_json::from_value(params["project"].clone()).unwrap();
@@ -1765,6 +1774,119 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         json!(7),
         "it landed there: asked, not carried"
     );
+}
+
+/// A Project moved to a machine that never answers is kept here by its
+/// Person, an admin, and by no Agent, once a check said what follows. What
+/// arrived there goes on apart, and neither is lost as the two meet: there
+/// it is kept by the same method (#3578).
+#[tokio::test]
+async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let (notes, person) = (Notes::default(), Participant::Person(owner));
+    let there = open(b.path(), owner, &notes).await;
+    let cut = Arc::new(Mutex::new(Cut::Gone));
+    let here = open_mover(a.path(), owner, &notes, there.clone(), cut.clone()).await;
+    let project = create(&here, owner, "Atlas").await;
+    add(&here, person, &project, "first").await.unwrap();
+    let keep = async |kernel: &Kernel, by: Caller, with: Value| {
+        let mut ask = json!({ "project": project.id });
+        (ask.as_object_mut().unwrap()).extend(with.as_object().unwrap().clone());
+        let command = Some(CommandId::new());
+        (kernel.call(by, "projects.keep_here", None, command, ask)).await
+    };
+
+    let never = keep(&here, person.into(), json!({})).await.unwrap_err();
+    assert!(
+        never.message.contains("on this machine already"),
+        "{never:?}"
+    );
+    let unheard = move_to(&here, person, project.id, b.path(), false).await;
+    let unheard = unheard.unwrap_err();
+    assert!(
+        unheard.message.contains("by projects.keep_here"),
+        "the way out is named: {unheard:?}"
+    );
+
+    // A check says where it went and what follows, and lifts nothing.
+    let check = json!({ "check": true });
+    let said = keep(&here, person.into(), check.clone()).await.unwrap();
+    assert_eq!(said["to"], json!(host_of(b.path())));
+    assert_eq!(
+        (&said["name"], &said["epoch"]),
+        (&json!("there"), &json!(1))
+    );
+    assert!(said["at"].as_i64().unwrap() > 0);
+    let follows = said["follows"].as_str().unwrap();
+    assert!(
+        follows.starts_with("If it arrived on there, it goes on there apart"),
+        "{follows}"
+    );
+    // An Agent is told whose it is, where its Project is trusted too.
+    for trusted in [true, false] {
+        let trust = json!({ "project": project.id, "trusted": trusted });
+        projects(&here, owner, "trust", trust).await.unwrap();
+        let agent = Caller::agent(AgentId::new(), project.id);
+        let refused = keep(&here, agent, json!({})).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden);
+        assert!(
+            (refused.message).starts_with("Only a Person who is an admin of this machine"),
+            "{refused:?}"
+        );
+    }
+    let stranger = Participant::Person(PersonId::new());
+    let refused = keep(&here, stranger.into(), json!({})).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    let other = keep(&here, person.into(), json!({ "epoch": 7 })).await;
+    assert_eq!(other.unwrap_err().code, Code::Conflict, "not that move");
+    let fenced = add(&here, person, &project, "late").await.unwrap_err();
+    assert!(fenced.message.contains("moved to there"), "{fenced:?}");
+
+    keep(&here, person.into(), json!({ "epoch": 1 }))
+        .await
+        .unwrap();
+    add(&here, person, &project, "here alone").await.unwrap();
+
+    // It had arrived, and the machine is back: moved there again, the two
+    // meet as changed apart. This one stays as it is, and that one is kept
+    // there by its Person.
+    add(&there, person, &project, "there alone").await.unwrap();
+    *cut.lock().unwrap() = Cut::Not;
+    let met = move_to(&here, person, project.id, b.path(), false).await;
+    let met = met.unwrap_err();
+    assert!(met.message.contains("it is here as it was"), "{met:?}");
+    add(&here, person, &project, "on").await.unwrap();
+    let doubled = add(&there, person, &project, "late").await.unwrap_err();
+    assert!(doubled.message.contains("keep one copy"), "{doubled:?}");
+    let said = keep(&there, person.into(), check).await.unwrap();
+    let follows = said["follows"].as_str().unwrap();
+    assert!(follows.starts_with("The one on another machine goes on there apart"));
+    keep(&there, person.into(), json!({})).await.unwrap();
+    add(&there, person, &project, "kept").await.unwrap();
+    let ours = json!(["first", "here alone", "on"]);
+    assert_eq!(notes_of(&here, person, project.id).await, ours);
+    let theirs = json!(["first", "there alone", "kept"]);
+    assert_eq!(notes_of(&there, person, project.id).await, theirs);
+
+    // A move under way is not cut from under itself.
+    let other = create(&here, owner, "Borea").await;
+    *cut.lock().unwrap() = Cut::Held;
+    let carried = move_to(&here, person, other.id, b.path(), false);
+    let asked = async {
+        while add(&here, person, &other, "waits").await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let ask = json!({ "project": other.id });
+        let command = Some(CommandId::new());
+        let busy = (here.call(person, "projects.keep_here", None, command, ask)).await;
+        *cut.lock().unwrap() = Cut::Silent;
+        busy
+    };
+    let (carried, busy) = tokio::join!(carried, asked);
+    assert_eq!(busy.unwrap_err().code, Code::Busy);
+    let carried = carried.unwrap_err();
+    assert!(carried.message.contains("stays fenced here"), "{carried:?}");
 }
 
 /// `projects.take_piece`, `projects.arrive` and `projects.landed` are the
