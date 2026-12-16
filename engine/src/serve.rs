@@ -424,6 +424,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         kernel: kernel.clone(),
         owner,
         roads,
+        kept: crate::reach::Kept::default(),
     }));
 
     // And the network's log goes between its machines themselves (ADR
