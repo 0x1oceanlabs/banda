@@ -50,7 +50,7 @@ pub enum Wants {
 }
 
 /// Why a call was not done. A caller decides what to do by this alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum Code {
@@ -85,6 +85,14 @@ pub enum Code {
     /// Something broke inside the engine, and the details are in its log;
     /// or in the code of an App from a folder, and the message says what.
     Internal,
+    /// A code of a newer Banda that this build does not know, by its word
+    /// (#3588): refused for what the message says, and no more is known,
+    /// so not whether anything ran. No engine says one of its own; one
+    /// that passes a refusal on says the word as it came.
+    #[serde(untagged)]
+    #[ts(skip)]
+    #[schemars(skip)]
+    Unknown(String),
 }
 
 impl Code {
@@ -94,7 +102,7 @@ impl Code {
     /// is kept: a resend must not run again what may have run; so is
     /// `expired`, so a resend past its time gets it too. A new code decides
     /// here.
-    pub fn is_final(self) -> bool {
+    pub fn is_final(&self) -> bool {
         match self {
             Code::Invalid | Code::NotFound | Code::Forbidden | Code::Conflict => true,
             Code::MayHaveRun | Code::Expired => true,
@@ -102,6 +110,8 @@ impl Code {
             Code::AppUnavailable | Code::Protocol | Code::Internal | Code::Busy => false,
             // It ends a session, and answers no command.
             Code::Revoked => false,
+            // Nothing says that a later try is refused too.
+            Code::Unknown(_) => false,
         }
     }
 }
@@ -120,6 +130,7 @@ impl std::fmt::Display for Code {
             Code::Revoked => "revoked",
             Code::Busy => "busy",
             Code::Internal => "internal",
+            Code::Unknown(word) => word,
         })
     }
 }
@@ -258,6 +269,22 @@ mod tests {
             None
         );
         assert_eq!(read(json!({"code": "invalid", "message": "No."})), None);
+    }
+
+    /// A code a newer engine says that this build does not know reads as
+    /// its word and is said on as it came, and the refusal still reads
+    /// (#3588). One it knows is never read so.
+    #[test]
+    fn a_code_this_build_does_not_know_keeps_its_word() {
+        let said = json!({"code": "asleep", "message": "It sleeps."});
+        let read: Refusal = serde_json::from_value(said.clone()).unwrap();
+        assert_eq!(read.code, Code::Unknown("asleep".to_owned()));
+        assert_eq!(read.to_string(), "asleep: It sleeps.");
+        assert!(!read.code.is_final());
+        assert_eq!(serde_json::to_value(&read).unwrap(), said);
+        let known: Code = serde_json::from_value(json!("may_have_run")).unwrap();
+        assert_eq!(known, Code::MayHaveRun);
+        assert!(serde_json::from_value::<Code>(json!(7)).is_err());
     }
 
     #[derive(Debug, Deserialize)]
