@@ -15,6 +15,7 @@ import { PROTOCOL } from "./generated/PROTOCOL"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
 import { AtDoor, type DoorKey } from "./door"
+import { asked, type Hearing } from "./hearing"
 import { newId } from "./ids"
 import { MINE, Needs } from "./needs"
 import type {
@@ -326,25 +327,6 @@ type Following = {
   filter: EventFilter
   onEvent: (event: Event) => void
   onEnd: (refusal?: Refusal) => void
-}
-
-type Hearing = {
-  project: ProjectId | undefined
-  /** A Copy of that Project it is heard in, by its name. */
-  copy?: string
-  method: string
-  /** What it is asked with: as given, or as its caller says each time it
-   * is asked, so one heard again goes on from what it heard. */
-  params: JsonValue | (() => JsonValue)
-  onPiece: (piece: unknown) => void
-  onEnd: (refusal?: Refusal, error?: Error) => void
-  /** Never said again after a reconnect: a stream that acts, or one heard
-   * `once`. */
-  once: boolean
-  /** The engine was asked for it on this connection. */
-  sent: boolean
-  /** The engine opened it. */
-  opened: boolean
 }
 
 /** A command breaks off at most this often before its caller hears why;
@@ -898,8 +880,10 @@ export class Engine {
    * place, as `terminal.watch {after}`, goes on from what its caller
    * heard. `onEnd` hears when the module ends it, or refuses it, and why
    * the engine ends it later, as the Person's role no more reaches it.
-   * Returns how to stop. A stream of this machine's, `window.requests`,
-   * has no Project.
+   * One refused as `forbidden` is heard again, with no more asked, once
+   * the Person's role reaches it: until then it is the caller's to stop,
+   * as one that goes on is. Returns how to stop. A stream of this
+   * machine's, `window.requests`, has no Project.
    *
    * A stream that does something, as a commit, is heard `once`, whether it
    * is asked so or the contract says it acts: asked again it would do it
@@ -931,6 +915,7 @@ export class Engine {
       once: once || acts(method),
       sent: false,
       opened: false,
+      refused: false,
     }
     let stopped = false
     if (!hearing.once) {
@@ -1150,12 +1135,20 @@ export class Engine {
     hearing.onEnd(refusal, error)
   }
 
-  /** Ends `hearing` as the engine refused it. One heard `once` that the
-   * engine had opened may have run by then, as `banda call` says too. */
-  #refused(hearing: Hearing, refusal: Refusal): void {
-    const cut = hearing.once && hearing.opened
+  /** Ends stream `id` as the engine refused it. One heard `once` that the
+   * engine had opened may have run by then, as `banda call` says too. One
+   * its caller may not hear is kept, as the engine keeps it, and says so
+   * once; cut while it was heard, it is asked again from what it heard. */
+  #refused(id: number, hearing: Hearing, refusal: Refusal): void {
+    const { once, opened, refused } = hearing
+    if (once || refusal.code !== "forbidden") this.#hearing.delete(id)
+    else {
+      hearing.refused = true
+      if (opened) this.#hear(id, hearing)
+      if (refused) return
+    }
     const message = `${refusal.message} What was asked may have been done.`
-    hearing.onEnd(cut ? { code: "may_have_run", message } : refusal)
+    hearing.onEnd(once && opened ? { code: "may_have_run", message } : refusal)
   }
 
   /** Whether the engine said nothing for `ping.quiet` ms, or never did. */
@@ -1296,18 +1289,7 @@ export class Engine {
   }
 
   #hear(id: number, hearing: Hearing): void {
-    hearing.sent = true
-    this.#send({
-      type: "stream",
-      id,
-      project: hearing.project,
-      ...(hearing.copy !== undefined && { copy: hearing.copy }),
-      method: hearing.method,
-      params:
-        typeof hearing.params === "function"
-          ? hearing.params()
-          : hearing.params,
-    })
+    this.#send(asked(id, hearing))
   }
 
   /** Takes a session's frame; `door` where it came in at one. */
@@ -1405,10 +1387,12 @@ export class Engine {
           following.onEnd(frame.error)
         }
         const hearing = this.#hearing.get(frame.id)
-        if (hearing && frame.error) {
-          this.#hearing.delete(frame.id)
-          this.#refused(hearing, frame.error)
-        } else if (hearing) hearing.opened = true
+        if (hearing && frame.error)
+          this.#refused(frame.id, hearing, frame.error)
+        else if (hearing) {
+          hearing.opened = true
+          hearing.refused = false
+        }
         break
       }
       case "piece":

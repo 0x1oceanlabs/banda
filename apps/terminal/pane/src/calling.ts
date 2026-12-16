@@ -32,7 +32,8 @@ const NONE: Calls = { terminals: [] }
 
 /** Starts the one stream of `project`'s calls, kept in `projects`. An
  * engine that does not say them says none, and once it ended the next
- * to follow starts it again. */
+ * to follow starts it again; one the Person's role does not reach comes
+ * back by itself. */
 function start(
   engine: Engine,
   project: ProjectId,
@@ -49,8 +50,9 @@ function start(
     )
     for (const hear of one.hears) hear(calls)
   }
-  one.stop = engine.stream(project, "terminal.calls", {}, said, () => {
+  one.stop = engine.stream(project, "terminal.calls", {}, said, (refusal) => {
     said(NONE)
+    if (refusal?.code === "forbidden") return
     if (projects.get(project) === one) projects.delete(project)
   })
   return one

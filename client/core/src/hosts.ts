@@ -591,20 +591,21 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     if (hostKey === undefined || here === undefined)
       return Promise.resolve(undefined)
     return new Promise((said) => {
-      // The first list says it: heard, the stream stops, at once or as
-      // soon as it is asked.
+      // The first list says it, or the refusal that none does: heard, the
+      // stream stops, at once or as soon as it is asked.
       let heard = false
       const hearing: { stop?: () => void } = {}
+      const hear = (is: boolean | undefined) => {
+        heard = true
+        said(is)
+        hearing.stop?.()
+      }
       hearing.stop = here.stream(
         undefined,
         "network.members",
         {},
-        (members) => {
-          heard = true
-          said(members.some((one) => one.host_key === hostKey))
-          hearing.stop?.()
-        },
-        () => said(undefined)
+        (members) => hear(members.some((one) => one.host_key === hostKey)),
+        () => hear(undefined)
       )
       if (heard) hearing.stop()
     })

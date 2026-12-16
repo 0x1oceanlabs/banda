@@ -739,6 +739,7 @@ impl Client {
             copy: project.and_then(|_| self.copy_for(method)),
             method: method.to_owned(),
             params,
+            again: false,
         };
         self.write(&frame).await.map(|()| id)
     }

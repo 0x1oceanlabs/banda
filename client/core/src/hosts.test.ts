@@ -1957,6 +1957,7 @@ test("an engine at a machine's door, as a browser's own, stays refused once its 
 
 test("a host is a member of this machine's network by the host key it proved, as this machine's engine says its members; none where either is not known", async () => {
   let refused = false
+  const stopped = vi.fn()
   const here = ownEngine({
     stream: (
       _: unknown,
@@ -1968,7 +1969,7 @@ test("a host is a member of this machine's network by the host key it proved, as
       expect(method).toBe("network.members")
       if (refused) onEnd()
       else onPiece([{ host_key: "here-key" }, { host_key: "arc-key" }])
-      return () => undefined
+      return stopped
     },
   }).engine
   const { device, tell } = desktop()
@@ -1986,4 +1987,6 @@ test("a host is a member of this machine's network by the host key it proved, as
   expect(await hosts.member("new")).toBeUndefined()
   refused = true
   expect(await hosts.member("arc")).toBeUndefined()
+  // No stream is left, a refused one neither: the engine would keep it.
+  expect(stopped).toHaveBeenCalledTimes(3)
 })
