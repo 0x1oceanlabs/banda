@@ -99,9 +99,9 @@ PR.
   a day later. An engine that dies before the copy ends puts nothing
   back by itself, and need not: the Arc is still where it was, with its
   Memory whole, none reads the part that came, and the next move sets
-  that part aside and comes whole. A machine that cannot hold a file by its name refuses the
-  move and names the file. An engine from before #3627, on either side,
-  leaves the Memory where it was.
+  that part aside and comes whole. A machine that cannot hold one of its
+  files by its name refuses the move and names the file. An engine from
+  before #3627, on either side, leaves the Memory where it was.
   The Harness's process is the Project's, so its fence hole is the whole
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).

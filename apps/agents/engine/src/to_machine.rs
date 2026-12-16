@@ -31,6 +31,7 @@ use crate::handoff;
 use crate::images::blocking;
 use crate::kept;
 use crate::live::{Hold, Live};
+use crate::memory;
 use crate::model::Moved;
 use crate::model::{Fact, ThreadId};
 use crate::moving::rows::{ImageRow, ThreadRows};
@@ -753,7 +754,10 @@ pub async fn unpack(
         io::ErrorKind::InvalidData => {
             Refusal::conflict("The Task did not come whole: carry it again.")
         }
-        io::ErrorKind::InvalidFilename => Refusal::conflict(error.to_string()),
+        // In words only where they are ours ([`unheld`]).
+        io::ErrorKind::InvalidFilename if error.get_ref().is_some() => {
+            Refusal::conflict(error.to_string())
+        }
         _ => Error::from(error).into(),
     })?;
     let Carried {
@@ -932,7 +936,13 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
         if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
             return Err(bad("an entry no artefact has"));
         }
-        put_entry(&staged, &name, &mut entry).map_err(|error| unheld(&name, error))?;
+        match name.strip_prefix("data") {
+            Ok(file) if memory::holds(file) => {
+                let held = held(file).and_then(|()| put_entry(&staged, &name, &mut entry));
+                held.map_err(|error| unheld(file, error))?;
+            }
+            _ => put_entry(&staged, &name, &mut entry)?,
+        }
     }
     let said = fs::read(staged.join("thread.json")).map_err(|_| bad("no thread.json"))?;
     serde_json::from_slice(&said).map_err(|_| bad("thread.json of another shape"))
@@ -941,10 +951,6 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
 /// Writes the entry `name` of an artefact, which `from` reads, beneath
 /// `staged`.
 fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()> {
-    let mut parts = name.iter().filter_map(|part| part.to_str());
-    if parts.any(|part| refused_name(part).is_some()) {
-        return Err(io::ErrorKind::InvalidFilename.into());
-    }
     let to = staged.join(name);
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)?;
@@ -952,11 +958,20 @@ fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()>
     io::copy(from, &mut File::create_new(&to)?).map(drop)
 }
 
-/// `error`, or where it says this machine's disk cannot hold the entry
-/// `name` by that name, the words its Person is told: as a Mac holds no two
-/// whose case alone differs, and Windows none with a `?`. An Agent names
-/// its Memory's files itself.
-fn unheld(name: &Path, error: io::Error) -> io::Error {
+/// Refuses a `file` of an Arc's Memory by a name this machine takes for
+/// another, as Windows does one that ends in a dot.
+fn held(file: &Path) -> io::Result<()> {
+    let mut parts = file.iter().filter_map(|part| part.to_str());
+    match parts.any(|part| refused_name(part).is_some()) {
+        true => Err(io::ErrorKind::InvalidFilename.into()),
+        false => Ok(()),
+    }
+}
+
+/// `error`, or where it says this machine's disk cannot hold the `file` of
+/// an Arc's Memory by its name, the words its Person is told: as a Mac
+/// holds no two whose case alone differs, and Windows none with a `?`.
+fn unheld(file: &Path, error: io::Error) -> io::Error {
     use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
     if !matches!(
         error.kind(),
@@ -964,10 +979,10 @@ fn unheld(name: &Path, error: io::Error) -> io::Error {
     ) {
         return error;
     }
-    let file = name.strip_prefix("data").unwrap_or(name).display();
     let said = format!(
-        "This machine cannot hold the Task's file `{file}` by that name, or beside another \
-         so alike: rename it where the Task is, then move the Task again."
+        "This machine cannot hold the file `{}` of the Arc's Memory by that name, or beside \
+         another so alike: rename it where the Arc is, then move it again.",
+        file.display()
     );
     io::Error::new(InvalidFilename, said)
 }
@@ -1130,26 +1145,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_name_this_machine_cannot_hold_is_refused_by_that_name() {
+    fn a_memorys_name_this_machine_cannot_hold_is_refused_by_that_name() {
         let root = tempfile::tempdir().unwrap();
-        let (data, id) = (root.path(), Uuid::new_v4());
-        made(data, id).unwrap();
         // The same name twice: what a Mac makes of two that differ in case.
-        let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
-        for _ in 0..2 {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(1);
-            header.set_mode(0o600);
-            let name = "data/memory/arcs/a/Notes.md";
-            tar.append_data(&mut header, name, &b"x"[..]).unwrap();
-        }
-        tar.finish().unwrap();
-        drop(tar);
-        let sha = sha256(&part(data, id)).unwrap();
-        let Err(refused) = open_artefact(data, id, &sha) else {
-            panic!("refused");
+        let refused = |name: &str| {
+            let (data, id) = (root.path(), Uuid::new_v4());
+            made(data, id).unwrap();
+            let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
+            for _ in 0..2 {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(1);
+                header.set_mode(0o600);
+                tar.append_data(&mut header, name, &b"x"[..]).unwrap();
+            }
+            tar.finish().unwrap();
+            drop(tar);
+            let sha = sha256(&part(data, id)).unwrap();
+            open_artefact(data, id, &sha).err().unwrap()
         };
-        assert_eq!(refused.kind(), io::ErrorKind::InvalidFilename);
-        assert!(refused.to_string().contains("Notes.md"), "{refused}");
+        let memory = refused("data/memory/arcs/a/Notes.md");
+        assert_eq!(memory.kind(), io::ErrorKind::InvalidFilename);
+        assert!(memory.to_string().contains("Notes.md"), "{memory}");
+        // Any other file of a Task is as it was.
+        let other = refused("data/files/a/Notes.md");
+        assert_eq!(other.kind(), io::ErrorKind::AlreadyExists);
     }
 }
