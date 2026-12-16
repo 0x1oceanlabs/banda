@@ -9,9 +9,7 @@
  * one with an ssh address as `network.bring` has it, which starts Banda
  * there, pairs this device by the ssh login and carries the door when
  * nothing else does (#3380); one joined at its door as `network.hold`
- * has it (#3045). The window starts no ssh for either. What is left here
- * of ssh is what the Person's gestures in Settings ask of a machine: Test,
- * Install and Stop Banda.
+ * has it (#3045). The window starts no ssh.
  *
  * The page gets the door's address, the device it is there and the host
  * key that door must prove; main signs the page's hello to that door with
@@ -20,22 +18,16 @@
  * engine client nor the problems ever reach these engines, so what one of
  * them asks of a window stays on its machine.
  *
- * What the other machine says is not trusted: each line it prints is
- * read only up to 4 KiB, its stderr is logged cut short, a few lines a
- * minute, and the page gets only Banda's own words, and Tailscale's
- * sign-in link once checked. Those words name no machine: the page puts
- * the machine's own name before them (ADR 0095, decision 2). Test's are
- * the one exception: the system the machine runs, and its own name and
- * icon, as its `banda status` says them, cleaned as the page cleans a
- * Welcome's (decision 2). An engine
- * that stops there as asked leaves this Banda running, and is started
+ * What the other machine says is not trusted, and the engine cuts and
+ * checks it: the page gets only Banda's own words. They name no machine:
+ * the page puts the machine's own name before them (ADR 0095, decision
+ * 2). An engine that stops there as asked leaves this Banda running, and is started
  * again only when the page asks, or as this Banda starts again; so is one
  * Stop Banda stopped, whether the host was live then or not. The engine
  * there runs on as Banda quits here, as that machine's service.
  */
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { type MachineIcon, type Named, unspoken } from "@banda/contract"
 import type { DialledTeam, Held, Machine, Was } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
@@ -43,37 +35,11 @@ import {
   type EngineAt,
   type HostEntry,
   type HostState,
-  type HostTest,
 } from "@banda/core"
 import type { ToBring } from "./by-ssh"
 import type { DialAnswer } from "./engine"
-import {
-  Clock,
-  Console,
-  Deferred,
-  Effect,
-  Option,
-  Schema,
-  Stream,
-} from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { channel } from "./channel"
-import { command } from "./child"
+import { Console, Deferred, Effect, Stream } from "effect"
 import { SAID } from "./program"
-import {
-  commandArgs,
-  failedIn,
-  forwardsWhy,
-  installCommand,
-  installedIn,
-  installFor,
-  linesOf,
-  NOT_FOUND,
-  plain,
-  probeCommand,
-  signInOf,
-  stopCommand,
-} from "./ssh"
 
 /** One host of `hosts.toml` that ssh reaches: this device's key for it,
  * where ssh goes, and the `banda` it runs there, or none to find this
@@ -175,30 +141,6 @@ const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
 export const isDoor = (door: string): boolean =>
   doorParts(door) !== undefined && door === door.toLowerCase()
 
-/** What `banda` prints as it refuses (engine/src/main.rs). */
-const Refusal = Schema.fromJsonString(
-  Schema.Struct({
-    error: Schema.Struct({ code: Schema.String, message: Schema.String }),
-  })
-)
-/** What `banda status` prints there, and `banda start`: whether its
- * engine runs, and what it says of itself; and the system the machine
- * runs, and its own name and icon, which are read by hand (`namedOf`), so
- * a bad one leaves the rest (engine/src/status.rs). */
-const Status = Schema.fromJsonString(
-  Schema.Struct({
-    running: Schema.Boolean,
-    protocol: Schema.optional(Schema.Number),
-    protocols: Schema.optional(
-      Schema.Struct({ min: Schema.Number, max: Schema.Number })
-    ),
-    build: Schema.optional(Schema.String),
-    version: Schema.optional(Schema.String),
-    system: Schema.optional(Schema.Unknown),
-    named: Schema.optional(Schema.Unknown),
-  })
-)
-
 /** Text the other machine wrote of itself, as the page may draw it, as
  * the page cleans a Welcome's name (`cleanNamed` in client/ui): no
  * control or format characters (Unicode's Cc and Cf: the bidi controls,
@@ -208,37 +150,6 @@ export const cleaned = (said: unknown, most: number) => {
   if (typeof said !== "string") return null
   const text = [...said.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")]
   return text.slice(0, most).join("").trim() || null
-}
-
-/** The ten icons a machine takes (ADR 0095, decision 1). */
-const ICONS: Record<MachineIcon, true> = {
-  laptop: true,
-  desktop: true,
-  tower: true,
-  server: true,
-  database: true,
-  storage: true,
-  router: true,
-  vm: true,
-  phone: true,
-  tablet: true,
-}
-
-/** A machine's name and icon as its `banda status` says them, cleaned as
- * the page cleans a Welcome's (ADR 0095, decision 2): the name cut at 16
- * characters, an icon not of the ten as `desktop`; none with no name. */
-function namedOf(said: unknown): Named | null {
-  if (typeof said !== "object" || said === null) return null
-  const { name, icon } = said as Record<string, unknown>
-  const named = cleaned(name, 16)
-  if (!named) return null
-  return {
-    name: named,
-    icon:
-      typeof icon === "string" && Object.hasOwn(ICONS, icon)
-        ? (icon as MachineIcon)
-        : "desktop",
-  }
 }
 
 /** A build and a version as the page may show them: plain, or none. */
@@ -257,53 +168,6 @@ export function ownOf(said: string) {
   return { build: buildOf(build), version: versionNamed(version) }
 }
 
-type Build = ReturnType<typeof ownOf>
-
-/** What Test found, from the `lines` its probe printed there
- * (`probeCommand`) and the `code` it ended with: the system the machine
- * runs and its own name and icon, as `banda status` says them, else what
- * `uname` says it is; its banda's build as `--version`'s first line says it; and its
- * engine while one runs, as `banda status` says. `own` is this window's
- * build. */
-export function foundIn(
-  lines: readonly string[],
-  code: number,
-  own: Build
-): HostTest {
-  // `banda --version` will say the contracts' numbers on the lines after
-  // its first (ADR 0092, decision 6), so `banda status` is the last line.
-  const [system, version = ""] = lines
-  const status = lines.length > 2 ? lines.at(-1)! : ""
-  if (!SAID.test(version)) return { state: "away", why: UNEXPECTED }
-  const running = Schema.decodeUnknownOption(Status)(status)
-  if (code !== 0 || Option.isNone(running))
-    return {
-      state: "refused",
-      why: `banda there could not say whether its engine runs (code ${code})`,
-    }
-  const engine = running.value
-  return {
-    state: "found",
-    system:
-      cleaned(engine.system, 40) ??
-      (system === "Linux" ? "Linux" : system === "Darwin" ? "macOS" : null),
-    named: namedOf(engine.named),
-    banda: ownOf(version),
-    own,
-    engine: engine.running
-      ? {
-          build: buildOf(engine.build),
-          version: versionNamed(engine.version),
-          speaks: unspoken(engine) === null,
-        }
-      : null,
-  }
-}
-
-/** How long Stop Banda waits for the engine there to stop: as long as
- * `banda stop` waits, and the link. */
-const STOP_WAIT = 60_000
-
 /** How long each wait is, in ms. */
 export type Times = {
   /** After the engine ended its hold of a host, before it is asked again. */
@@ -312,8 +176,6 @@ export type Times = {
   refused: number
   /** For a machine joined to show, as this machine's engine says it. */
   answer: number
-  /** For Test to answer. */
-  test: number
 }
 
 /** How long a window waits, where a test says nothing else. */
@@ -321,11 +183,7 @@ export const TIMES: Times = {
   first: 2_000,
   refused: 10 * 60_000,
   answer: 60_000,
-  test: 30_000,
 }
-
-/** How many lines from ssh the log takes from a host in a minute. */
-const LINES_A_MINUTE = 20
 
 /** How a go tells the host's state: `set` it, or `begin` a go, which
  * `next` ends the wait before, as `link` (connecting, or stopped for the
@@ -339,12 +197,8 @@ export type Tell = {
 }
 
 export type Run = {
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
-  readonly env: Record<string, string> | undefined
   readonly times: Times
   readonly own: Effect.Effect<{ build: string | null; version: string | null }>
-  /** This build's `install.sh`, read once; none where it carries none. */
-  readonly install: Effect.Effect<string | undefined>
   /** This device's key, by which it pairs at another machine's door;
    * with none, none is reached. */
   readonly key: string | undefined
@@ -682,312 +536,3 @@ export const lineAt = (door: string, within: number, path = "/") =>
 /** The most bytes of a door's line that are read: a name of 64
  * characters, a host key and the words between. */
 const LINE_MOST = 512
-
-/** Banda's words for a line from banda there that is not Banda's. */
-const UNEXPECTED = "banda there said something unexpected"
-
-/** Why `host` has no banda there to run. */
-const notFound = (host: Entry) =>
-  host.banda === undefined
-    ? `no ${channel.name} found there; set banda in hosts.toml`
-    : `no ${host.banda} there; check banda in hosts.toml`
-
-/** Why `host` is away, from the code its ssh ended with, should ssh
- * itself have ended it: a signal, or its own failure, 255. */
-const sshEnded = (host: Entry, code: number) =>
-  code === KILLED
-    ? `ssh to ${host.ssh} was killed`
-    : code === 255
-      ? `ssh could not reach ${host.ssh}`
-      : undefined
-
-/** banda's refusal there, as the page may say it: its code, when plain. */
-const refusedWords = (code: string) =>
-  `banda there refused (${/^[a-z_]{1,32}$/.test(code) ? code : "?"})`
-
-/** How many lines of what a command there prints are kept. */
-const LINES_KEPT = 8
-
-/** What came of a command run there over ssh: the lines it printed, up
- * to `LINES_KEPT`, and the code it ended with; Tailscale's sign-in link,
- * as ssh waits for the Person before it is in; or `late`. */
-type Ran =
-  { lines: string[]; errors: string[]; code: number } | { url: string } | "late"
-
-/** Runs `remote` on `host` over ssh, for at most `wait` ms (`Ran`). Its
- * stderr is logged, and its last lines kept; `told` hears each line of its stdout as it comes. */
-const overSsh = (
-  host: Entry,
-  remote: string,
-  run: Run,
-  wait: number,
-  told: (line: string) => void = () => {}
-) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const said = heard(host.name)
-      const child = yield* run.spawner.spawn(
-        command("ssh", commandArgs(host, remote), run.env, "pipe")
-      )
-      const lines: string[] = []
-      const errors: string[] = []
-      const signin = yield* Deferred.make<string>()
-      yield* Effect.forkScoped(
-        linesOf(child.stderr).pipe(
-          Stream.runForEach((line) => {
-            // Once it printed, ssh is in: a link is the other machine's.
-            const url = lines.length === 0 ? signInOf(line) : undefined
-            errors.push(line)
-            if (errors.length > LINES_KEPT) errors.shift()
-            return (url ? Deferred.succeed(signin, url) : Effect.void).pipe(
-              Effect.andThen(said(line))
-            )
-          }),
-          Effect.ignore
-        )
-      )
-      const ended = Effect.all(
-        [
-          linesOf(child.stdout).pipe(
-            Stream.runForEach((line) =>
-              Effect.sync(() => {
-                if (lines.length < LINES_KEPT) lines.push(line)
-                told(line)
-              })
-            )
-          ),
-          exited(child),
-        ],
-        { concurrency: 2 }
-      )
-      return yield* Effect.raceAll([
-        Effect.map(ended, ([, code]): Ran => ({ lines, errors, code })),
-        Effect.map(Deferred.await(signin), (url): Ran => ({ url })),
-        Effect.as(Effect.sleep(wait), "late" as Ran),
-      ])
-    })
-  )
-
-/** Test: what is at `host`'s address, as `probeCommand` asks there,
- * starting nothing (#837). */
-export const probe = (host: Entry, run: Run): Effect.Effect<HostTest> =>
-  Effect.gen(function* () {
-    const config = yield* configOf(host, run).pipe(Effect.result)
-    if (config._tag === "Failure")
-      return { state: "refused", why: config.failure } as const
-    const forwards = forwardsWhy(host, config.success)
-    if (forwards) return { state: "refused", why: forwards } as const
-    const ran = yield* overSsh(
-      host,
-      probeCommand(host.banda),
-      run,
-      run.times.test
-    )
-    if (ran === "late")
-      return {
-        state: "away",
-        why: `${host.ssh} did not answer in time`,
-      } as const
-    if ("url" in ran) return { state: "signin", url: ran.url } as const
-    const ssh = sshEnded(host, ran.code)
-    if (ssh) return { state: "away", why: ssh } as const
-    if (ran.code === NOT_FOUND) return yield* missing(host, run)
-    return foundIn(ran.lines, ran.code, yield* run.own)
-  }).pipe(
-    Effect.catch((error: { message: string }) =>
-      Console.error(`banda: Test ${host.ssh}: ${error.message}`).pipe(
-        Effect.as<HostTest>({ state: "away", why: "ssh did not start" })
-      )
-    )
-  )
-
-/** A machine where Test found no Banda of this build: what Install would
- * put there, as `install.sh --check` says it there (ADR 0119, decision
- * 8), when this window can install its own version; else why not. A host
- * whose `banda` names one is refused as before: the Person said where. */
-const missing = (host: Entry, run: Run) =>
-  Effect.gen(function* () {
-    const refused = { state: "refused", why: notFound(host) } as const
-    const script = yield* run.install
-    const { version } = yield* run.own
-    if (host.banda !== undefined || script === undefined || version === null)
-      return refused
-    const ran = yield* overSsh(
-      host,
-      installCommand(script, [...installFor(), "--check", version]),
-      run,
-      run.times.test
-    )
-    if (ran === "late" || "url" in ran) return refused
-    const found = installedIn(ran.lines)
-    if (ran.code !== 0 || !found.machine)
-      return {
-        state: "refused",
-        why: failedIn(ran.errors) ?? notFound(host),
-      } as const
-    return {
-      state: "missing",
-      system: cleaned(found.machine.system, 40),
-      arch: found.machine.arch,
-      version,
-    } as const
-  })
-
-/** Install: this build's engine put on `host` by `install.sh` there, each
- * line it says handed to `told` as it comes; the version in place, or why
- * not. */
-export const installThere = (
-  host: Entry,
-  run: Run,
-  told: (line: string) => void
-) =>
-  Effect.gen(function* () {
-    const refuse = (message: string) => Effect.fail(new Refused({ message }))
-    const script = yield* run.install
-    const { version } = yield* run.own
-    if (script === undefined)
-      return yield* refuse("this Banda carries no install.sh")
-    if (version === null)
-      return yield* refuse("this Banda says no version to install")
-    const ran = yield* overSsh(
-      host,
-      installCommand(script, [...installFor(), version]),
-      run,
-      INSTALL_WAIT,
-      told
-    ).pipe(
-      Effect.mapError(
-        (error: { message: string }) =>
-          new Refused({ message: `ssh did not start: ${error.message}` })
-      )
-    )
-    if (ran === "late")
-      return yield* refuse(`${host.ssh} did not finish in time`)
-    if ("url" in ran)
-      return yield* refuse(`sign in to Tailscale to reach ${host.ssh} first`)
-    const done = installedIn(ran.lines).installed
-    if (ran.code === 0 && done) return done
-    return yield* refuse(
-      sshEnded(host, ran.code) ??
-        failedIn(ran.errors) ??
-        `install.sh there ended with code ${ran.code}`
-    )
-  })
-
-/** How long Install has there: a download of some 50 MB, over a slow
- * link too. */
-const INSTALL_WAIT = 10 * 60_000
-
-/** Stop Banda on `host`: its own `banda stop` there (`stopCommand`). */
-export const stopThere = (host: Entry, force: boolean, run: Run) =>
-  Effect.gen(function* () {
-    const ran = yield* overSsh(
-      host,
-      stopCommand(host.banda, force),
-      run,
-      STOP_WAIT
-    ).pipe(
-      Effect.mapError(
-        (error: { message: string }) =>
-          new Refused({ message: `ssh did not start: ${error.message}` })
-      )
-    )
-    const refuse = (message: string) => Effect.fail(new Refused({ message }))
-    if (ran === "late") return yield* refuse("Banda there did not stop in time")
-    if ("url" in ran)
-      return yield* refuse(`sign in to Tailscale to reach ${host.ssh} first`)
-    if (ran.code === 0) return "stopped" as const
-    const refusal =
-      ran.code === 1
-        ? Option.getOrUndefined(
-            Schema.decodeUnknownOption(Refusal)(ran.lines[0] ?? "")
-          )
-        : undefined
-    if (refusal) {
-      yield* Console.error(
-        `banda: ${host.name}'s banda refused to stop: ${plain(refusal.error.message)}`
-      )
-      if (refusal.error.code === "conflict" && !force) return "working" as const
-      return yield* refuse(refusedWords(refusal.error.code))
-    }
-    return yield* refuse(
-      sshEnded(host, ran.code) ??
-        (ran.code === NOT_FOUND
-          ? notFound(host)
-          : `Banda there did not stop (code ${ran.code})`)
-    )
-  })
-
-/** The code of a child a signal ended. */
-const KILLED = -1
-
-/** The code `child` exited with, or `KILLED`. */
-const exited = (child: ChildProcessSpawner.ChildProcessHandle) =>
-  child.exitCode.pipe(
-    Effect.map(Number),
-    Effect.orElseSucceed(() => KILLED)
-  )
-
-/** What `program args…` prints, and the code it ends with. */
-const outputOf = (run: Run, program: string, args: string[]) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const child = yield* run.spawner.spawn(
-        ChildProcess.make(program, args, {
-          env: run.env,
-          extendEnv: true,
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "ignore",
-          windowsHide: true,
-        })
-      )
-      return yield* Effect.all(
-        [child.stdout.pipe(Stream.decodeText, Stream.mkString), exited(child)],
-        { concurrency: 2 }
-      )
-    })
-  )
-
-/** What `ssh -G` says of `host`: its config, as the forward will read it;
- * fails with why when it cannot say. */
-const configOf = (host: Entry, run: Run) =>
-  outputOf(run, "ssh", ["-G", "--", host.ssh]).pipe(
-    Effect.flatMap(([said, code]) =>
-      code === 0
-        ? Effect.succeed(said)
-        : Effect.fail(`ssh -G ended with code ${code}`)
-    ),
-    Effect.timeoutOrElse({
-      duration: "10 seconds",
-      orElse: () => Effect.fail("ssh -G did not end"),
-    }),
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(`ssh -G did not run: ${error.message}`)
-    )
-  )
-
-/** Logs what ssh said for host `name`, as `plain` takes it, at most
- * `LINES_A_MINUTE` lines a minute. */
-function heard(name: string) {
-  let since = Number.NEGATIVE_INFINITY
-  let count = 0
-  return (line: string) =>
-    Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      if (now - since >= 60_000) {
-        since = now
-        count = 0
-      }
-      count += 1
-      if (count > LINES_A_MINUTE) {
-        if (count === LINES_A_MINUTE + 1)
-          yield* Console.error(
-            `banda: ${name}: ssh says more; the log takes it again in a minute`
-          )
-        return
-      }
-      const text = plain(line)
-      if (text) yield* Console.error(`banda: ${name}: ssh said: ${text}`)
-    })
-}

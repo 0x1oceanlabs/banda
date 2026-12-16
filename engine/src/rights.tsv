@@ -218,12 +218,15 @@ network.admit	administer	act	command	-	-	-	-
 network.allow	administer	act	command	-	-	-	-
 network.asking	administer	read	stream	-	-	-	-
 network.bring	administer	act	stream	-	-	-	yes
+network.cancel_install	administer	act	command	-	-	-	yes
 network.dial	administer	act	call	-	-	-	yes
 network.elsewhere	read	read	stream	-	-	-	-
 network.expect	administer	act	command	-	-	-	-
 network.front	read	read	stream	-	-	-	-
 network.hand	administer	act	command	-	-	-	-
 network.hold	administer	read	stream	-	-	-	yes
+network.install	administer	act	command	-	-	-	yes
+network.installing	administer	read	stream	-	-	-	yes
 network.invitation	read	read	call	-	-	-	-
 network.invite	read	act	command	-	-	-	-
 network.join	administer	act	command	-	-	-	-
@@ -235,6 +238,7 @@ network.machines	read	read	stream	-	-	-	-
 network.meet	administer	act	call	-	-	yes	-
 network.members	read	read	stream	-	-	-	-
 network.nearby	administer	read	call	-	-	-	-
+network.open_port	administer	read	stream	-	-	-	yes
 network.phrase	administer	act	call	-	-	-	-
 network.ping	administer	read	stream	-	yes	-	-
 network.push_to	read	act	command	-	-	-	-
@@ -247,8 +251,10 @@ network.remove_machine	administer	act	command	-	-	-	-
 network.seal_key	read	act	command	-	-	-	-
 network.serving	administer	read	stream	-	-	-	-
 network.shown	read	read	call	network	-	-	-
+network.stop_there	administer	act	command	-	-	-	yes
 network.take	administer	act	command	-	-	-	-
 network.team_door	administer	act	call	-	-	-	yes
+network.try_ssh	administer	read	call	-	-	-	yes
 network.unhand	administer	act	command	-	-	-	-
 network.uninvite	read	act	command	-	-	-	-
 network.unite	administer	act	command	-	-	-	-

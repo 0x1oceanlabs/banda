@@ -1028,9 +1028,10 @@ async fn a_machine_only_ssh_reaches_becomes_one_network_with_this_one() {
 }
 
 /// #3380, Roma's word: only the Person's gesture on this machine has the
-/// engine go to a machine by ssh. An Agent's pass does not reach the method,
-/// a device at the door is refused it, a seed that is no window's key is
-/// refused, and none of them starts an ssh.
+/// engine go to a machine by ssh. A device at the door is refused each
+/// method that does, a seed that is no window's key is refused, an address
+/// that is an option of ssh's or holds one is no address, and none of them
+/// starts an ssh. An Agent's pass is refused them in `engine.rs`.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn no_agent_and_no_device_at_the_door_has_the_engine_start_an_ssh() {
@@ -1042,13 +1043,55 @@ async fn no_agent_and_no_device_at_the_door_has_the_engine_start_an_ssh() {
     let device = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
     let (mut socket, welcome) = come_in(here.door(), &device, &key).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
-    let frame = json!({ "type": "stream", "id": 1, "method": "network.bring", "params": ask });
-    let refused = called(&mut socket, frame).await;
-    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    for (id, (kind, method, params)) in (1..).zip([
+        ("stream", "bring", ask),
+        ("call", "try_ssh", json!({ "ssh": "roma@arc" })),
+        ("call", "install", json!({ "ssh": "roma@arc" })),
+        ("stream", "installing", json!({ "ssh": "roma@arc" })),
+        ("call", "cancel_install", json!({ "ssh": "roma@arc" })),
+        ("call", "stop_there", json!({ "name": "arc" })),
+        (
+            "stream",
+            "open_port",
+            json!({ "name": "arc", "port": 3000 }),
+        ),
+    ]) {
+        let mut frame = json!({
+            "type": kind, "id": id, "method": format!("network.{method}"), "params": params,
+        });
+        if ["install", "cancel_install", "stop_there"].contains(&method) {
+            frame["command"] = json!(banda_kernel::CommandId::new());
+        }
+        let refused = called(&mut socket, frame).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{method}: {refused}");
+    }
     // A program here, by a key that is no window's.
     let other = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode([9u8; 32]) });
     let refused = here.refused(&["call", "network.bring", "--params", &other.to_string()]);
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    // An address the Person typed is where ssh goes, and nothing it is told.
+    for typed in [
+        "-oProxyCommand=touch ssh-starts",
+        "-W",
+        "arc -oProxyCommand=x",
+        "arc\t-L1:arc:1",
+        "arc\n-v",
+        "arc;reboot",
+        "$(reboot)",
+        "",
+    ] {
+        for method in ["network.try_ssh", "network.install"] {
+            let typed = json!({ "ssh": typed }).to_string();
+            let refused = here.refused(&["call", method, "--params", &typed]);
+            assert_eq!(
+                refused["error"]["code"], "invalid",
+                "{method} {typed}: {refused}"
+            );
+        }
+    }
+    let odd = json!({ "ssh": "roma@arc", "banda": "/bin/banda; reboot" }).to_string();
+    let refused = here.refused(&["call", "network.try_ssh", "--params", &odd]);
+    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
     assert_eq!(ssh_starts(&here), Vec::<String>::new());
 }
 

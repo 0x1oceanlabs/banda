@@ -1,57 +1,65 @@
 /**
  * Another machine's port opened here (ADR 0120, decision 2), with a fake
- * of `Hosts` that says which machines are live and a fake ssh first on
- * PATH: its forward listens on the port `-L` names here and answers
- * "arc's" itself, as nothing else in a test is another machine.
+ * of `Hosts` that says which machines are live and one of this machine's
+ * engine, which opens it: what that does with ssh is its own tests' to
+ * say (engine/tests/by_ssh.rs).
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { connect, createServer, type AddressInfo, type Server } from "node:net"
-import { tmpdir } from "node:os"
-import { delimiter, join } from "node:path"
-import { NodeServices } from "@effect/platform-node"
 import { afterEach, expect, it } from "@effect/vitest"
+import type { OpenPort, PortHere } from "@banda/contract/network"
 import type { HostState } from "@banda/core"
-import { Effect, Layer, SubscriptionRef } from "effect"
-import { candidates, Forwards, isPort, taken } from "./forward"
+import type { Refused } from "@banda/desktop-kit"
+import { Effect, Layer, Queue, Stream, SubscriptionRef } from "effect"
+import type { BySsh } from "./by-ssh"
+import { OwnEngine } from "./engine"
+import { Forwards, isPort } from "./forward"
 import { Hosts } from "./hosts"
 
-/** ssh as the forward runs it: it notes its arguments, listens where `-L`
- * says, and answers each connection "arc's"; or, while a file `silent` is
- * beside it, ends each with no byte, as ssh does where nothing listens
- * on that machine's port. */
-const FAKE = `
-const fs = require("node:fs")
-const net = require("node:net")
-const path = require("node:path")
-const args = process.argv.slice(2)
-fs.appendFileSync(path.join(__dirname, "calls"), JSON.stringify(args) + "\\n")
-const [, from] = args[args.indexOf("-L") + 1].split(":")
-net
-  .createServer((socket) => {
-    socket.on("error", () => {})
-    if (fs.existsSync(path.join(__dirname, "silent"))) return socket.destroy()
-    socket.end("arc's")
-  })
-  .listen(Number(from), "127.0.0.1")
-`
-
-function fakeSsh() {
-  const dir = mkdtempSync(join(tmpdir(), "banda-forward-"))
-  writeFileSync(join(dir, "ssh"), `#!${process.execPath}\n${FAKE}`, {
-    mode: 0o755,
-  })
+/** This machine's engine as it opens a port there: what it was asked, and
+ * a server of the test's own at each port it gives, which answers each
+ * connection "arc's"; or, while nothing listens there, ends each with no
+ * byte, as ssh does. A port of `TAKEN` is taken here: the next one is
+ * given, or none where it is asked for as the same. */
+function fakeEngine() {
+  const asks: OpenPort[] = []
+  const taken = new Set<number>()
+  let listens = true
+  const open = (ask: OpenPort) =>
+    Stream.callback<PortHere>((queue) =>
+      Effect.gen(function* () {
+        asks.push(ask)
+        Queue.offerUnsafe(queue, { state: "opening" })
+        if (ask.same && taken.has(ask.port)) {
+          Queue.offerUnsafe(queue, { state: "taken" })
+          return Queue.endUnsafe(queue)
+        }
+        yield* Effect.acquireRelease(
+          Effect.callback<Server>((resume) => {
+            const server = createServer((socket) => {
+              socket.on("error", () => {})
+              if (listens) socket.end("arc's")
+              else socket.destroy()
+            })
+            const at = taken.has(ask.port) ? 0 : ask.port
+            server.listen(at, "127.0.0.1", () => resume(Effect.succeed(server)))
+          }),
+          (server) => Effect.sync(() => server.close())
+        ).pipe(
+          Effect.tap((server) =>
+            Effect.sync(() => {
+              const { port } = server.address() as AddressInfo
+              Queue.offerUnsafe(queue, { state: "open", port })
+            })
+          )
+        )
+      })
+    )
   return {
-    env: { PATH: `${dir}${delimiter}${process.env.PATH}` },
+    asks,
+    taken,
+    open,
     /** Whether a program listens on that machine's port. */
-    listens: (yes: boolean) =>
-      yes
-        ? rmSync(join(dir, "silent"), { force: true })
-        : writeFileSync(join(dir, "silent"), ""),
-    calls: () =>
-      readFileSync(join(dir, "calls"), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line) as string[]),
+    listens: (yes: boolean) => void (listens = yes),
   }
 }
 
@@ -93,11 +101,15 @@ const hostsLayer = (states: SubscriptionRef.SubscriptionRef<HostState[]>) =>
 
 const forwards = (
   states: SubscriptionRef.SubscriptionRef<HostState[]>,
-  fake: ReturnType<typeof fakeSsh>
+  { open }: Pick<BySsh, "open">
 ) =>
-  Forwards.layer({ env: fake.env }).pipe(
+  Forwards.layer.pipe(
     Layer.provide(hostsLayer(states)),
-    Layer.provide(NodeServices.layer)
+    Layer.provide(
+      Layer.succeed(OwnEngine)({
+        bySsh: { open },
+      } as unknown as OwnEngine["Service"])
+    )
   )
 
 const servers: Server[] = []
@@ -141,7 +153,7 @@ const said = (port: number) =>
       })
   )
 
-it("a port is one from 1 to 65535, and the ports tried here start at the machine's own", () => {
+it("a port is one from 1 to 65535", () => {
   expect([0, 1, 3000, 65_535, 65_536, 3.5].map(isPort)).toEqual([
     false,
     true,
@@ -150,39 +162,23 @@ it("a port is one from 1 to 65535, and the ports tried here start at the machine
     false,
     false,
   ])
-  expect(candidates(3000).slice(0, 3)).toEqual([3000, 3001, 3002])
-  expect(candidates(65_534)).toEqual([65_534, 65_535])
 })
-
-it.live("a port a program of this device's listens on is taken", () =>
-  Effect.gen(function* () {
-    const held = yield* Effect.promise(listening)
-    expect(yield* taken(held)).toBe(true)
-    expect(yield* taken(yield* Effect.promise(free))).toBe(false)
-  })
-)
 
 it.live(
   "a live machine's port opens here at the same port, once for two clicks, and ends as the machine goes away",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh()
+      const fake = fakeEngine()
       const states = yield* SubscriptionRef.make([live("arc")])
       const port = yield* Effect.promise(free)
       yield* Effect.gen(function* () {
         const { open } = yield* Forwards
         expect(yield* open("arc", port)).toBe(port)
         expect(yield* said(port)).toBe("arc's")
-        // A second click asks no second ssh.
+        // A second click asks for no second forward.
         expect(yield* open("arc", port)).toBe(port)
-        expect(fake.calls()).toHaveLength(1)
-        // By the engine's forward's own arguments, loopback to loopback.
-        const args = fake.calls()[0]!
-        expect(args).toContain("-N")
-        expect(args[args.indexOf("-L") + 1]).toBe(
-          `127.0.0.1:${port}:127.0.0.1:${port}`
-        )
-        expect(args.at(-1)).toBe("arc")
+        expect(fake.asks).toHaveLength(1)
+        expect(fake.asks[0]).toEqual({ name: "arc", port, same: false })
 
         // arc goes away: its forward ends with its link.
         yield* SubscriptionRef.set(states, [
@@ -191,14 +187,14 @@ it.live(
         while ((yield* said(port)) !== "nothing") yield* Effect.sleep(20)
         // Nothing waits: a click says so at once.
         expect(yield* open("arc", port)).toBe("away")
-        expect(fake.calls()).toHaveLength(1)
+        expect(fake.asks).toHaveLength(1)
       }).pipe(Effect.provide(forwards(states, fake)))
     })
 )
 
 it.live("a machine reached through its relay alone opens no port here", () =>
   Effect.gen(function* () {
-    const fake = fakeSsh()
+    const fake = fakeEngine()
     const states = yield* SubscriptionRef.make<HostState[]>([
       { ...live("away"), ssh: undefined, relayAlone: true },
     ])
@@ -216,7 +212,7 @@ it.live(
   "a port nothing listens on there is silent, its forward kept, and opens once a program does; a sign-in's port is not heard first",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh()
+      const fake = fakeEngine()
       fake.listens(false)
       const states = yield* SubscriptionRef.make([live("arc")])
       const port = yield* Effect.promise(free)
@@ -228,54 +224,58 @@ it.live(
         expect(yield* open("arc", other, true)).toBe(other)
         fake.listens(true)
         expect(yield* open("arc", port)).toBe(port)
-        expect(fake.calls()).toHaveLength(2)
+        expect(fake.asks).toHaveLength(2)
       }).pipe(Effect.provide(forwards(states, fake)))
     })
 )
 
 it.live(
-  "a port taken on this device opens as the next free one, and the program that has it is left alone",
+  "a port this device has for another opens at another, unless it is asked for as the same alone, which is taken",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh()
+      const fake = fakeEngine()
       const states = yield* SubscriptionRef.make([live("arc")])
-      const held = yield* Effect.promise(listening)
-      yield* Effect.gen(function* () {
-        const { open } = yield* Forwards
-        const here = yield* open("arc", held)
-        expect(here).not.toBe("away")
-        expect(here).toBeGreaterThan(held)
-        expect(yield* said(here as number)).toBe("arc's")
-        expect(yield* said(held)).toBe("this device's")
-        // The machine's port is still the one asked for there.
-        const args = fake.calls().at(-1)!
-        expect(args[args.indexOf("-L") + 1]).toBe(
-          `127.0.0.1:${here}:127.0.0.1:${held}`
-        )
-      }).pipe(Effect.provide(forwards(states, fake)))
-    })
-)
-
-it.live(
-  "a port asked for as the same alone opens there or is taken, and no other port is tried",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh()
-      const states = yield* SubscriptionRef.make([live("arc")])
-      const held = yield* Effect.promise(listening)
       const port = yield* Effect.promise(free)
+      const held = yield* Effect.promise(free)
+      fake.taken.add(held)
       yield* Effect.gen(function* () {
         const { open } = yield* Forwards
-        // A sign-in's page names the port: the next one is no use.
+        // A sign-in's page names the port: another one is no use.
         expect(yield* open("arc", held, true)).toBe("taken")
-        expect(yield* said(held)).toBe("this device's")
         expect(yield* open("arc", port, true)).toBe(port)
-        expect(fake.calls()).toHaveLength(1)
-        // A forward of it at another port is no answer either.
         const moved = yield* open("arc", held)
-        expect(moved).toBeGreaterThan(held)
+        expect(moved).not.toBe(held)
+        expect(yield* said(moved as number)).toBe("arc's")
+        // A forward of it at another port is no answer either, and is not
+        // asked for again.
         expect(yield* open("arc", held, true)).toBe("taken")
+        expect(fake.asks).toHaveLength(3)
       }).pipe(Effect.provide(forwards(states, fake)))
+    })
+)
+
+it.live(
+  "a port the engine did not open says why, or away where the machine went meanwhile",
+  () =>
+    Effect.gen(function* () {
+      const states = yield* SubscriptionRef.make([live("arc")])
+      const why = "No port from 3000 on is free here."
+      const refuses = Stream.make<PortHere[]>({ state: "refused", why })
+      const ends = Stream.empty
+      const goes = Stream.fromEffectDrain(
+        SubscriptionRef.set(states, [
+          { name: "arc", ssh: "arc", state: "away", why: "asleep" },
+        ])
+      )
+      const opens = (answer: Stream.Stream<PortHere, Refused>) =>
+        Forwards.use(({ open }) => open("arc", 3000)).pipe(
+          Effect.provide(forwards(states, { open: () => answer }))
+        )
+      expect((yield* Effect.flip(opens(refuses))).message).toBe(why)
+      expect((yield* Effect.flip(opens(ends))).message).toBe(
+        "ssh to arc did not open its port 3000."
+      )
+      expect(yield* opens(goes)).toBe("away")
     })
 )
 
@@ -283,7 +283,7 @@ it.live(
   "a machine this window does not reach, and what is no port, are refused",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh()
+      const fake = fakeEngine()
       const states = yield* SubscriptionRef.make([live("arc")])
       yield* Effect.gen(function* () {
         const { open } = yield* Forwards

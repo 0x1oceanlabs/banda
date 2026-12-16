@@ -1,9 +1,9 @@
 /**
  * A port of another machine, opened on this device (ADR 0120, decision 2):
  * the capability `forward_port`. A click on a link to arc's own computer,
- * as `localhost:3000` in an arc reply, asks for it: one more `ssh -N -L`
- * to arc, by the same `ssh` and options as the engine's forward
- * (`forwardArgs`), from this device's loopback to arc's.
+ * as `localhost:3000` in an arc reply, asks for it: this machine's engine
+ * runs one more ssh to arc, from this device's loopback to arc's
+ * (`network.open_port`, #3380).
  *
  * The same port here when it is free, so a page that names its own
  * address, a dev server's socket and a sign-in's callback work unchanged;
@@ -13,8 +13,9 @@
  *
  * Only the Person's click asks. It listens on loopback only.
  */
-import { createConnection, createServer } from "node:net"
+import { createConnection } from "node:net"
 import { join } from "node:path"
+import type { PortHere } from "@banda/contract/network"
 import type { HostState } from "@banda/core"
 import { Refused } from "@banda/desktop-kit"
 import {
@@ -27,23 +28,10 @@ import {
   Semaphore,
   Stream,
 } from "effect"
-import { ChildProcessSpawner } from "effect/process"
-import { command } from "./child"
 import { OwnEngine } from "./engine"
 import { handedLayer } from "./handed"
 import { Hosts } from "./hosts"
-import { forwardArgs, linesOf } from "./ssh"
 import type { DeviceKey } from "./key"
-
-/** How many ports are tried, from the machine's own on. */
-const TRIES = 10
-/** How long ssh has to listen, in ms: its own `ConnectTimeout` ends it
- * sooner on a link gone dead. */
-const ANSWER = 30_000
-/** How long a forward asked for at the same port alone lasts, in ms: a
- * sign-in's time. Its port is one programs of this device's want too, as
- * a sign-in of their own, so it is not held while that machine is live. */
-const SIGN_IN = 10 * 60_000
 
 /** How long a forward's port here has to say that nothing listens
  * there, in ms: ssh's answer from that machine, one way there and back. */
@@ -73,45 +61,6 @@ const answersOn = (port: number) =>
       socket.destroy()
     })
   })
-
-/** Whether something listens on `host`'s `port` here. */
-const listensOn = (host: string, port: number) =>
-  Effect.callback<boolean>((resume) => {
-    const socket = createConnection({ host, port })
-    const say = (yes: boolean) => () => {
-      socket.destroy()
-      resume(Effect.succeed(yes))
-    }
-    socket.once("connect", say(true))
-    socket.once("error", say(false))
-    return Effect.sync(() => socket.destroy())
-  })
-
-/** Whether this device's loopback `port` can be listened on. */
-const binds = (port: number) =>
-  Effect.callback<boolean>((resume) => {
-    const server = createServer()
-    server.once("error", () => resume(Effect.succeed(false)))
-    server.listen(port, "127.0.0.1", () =>
-      server.close(() => resume(Effect.succeed(true)))
-    )
-  })
-
-/**
- * Whether `port` is taken on this device: it cannot be listened on, or a
- * program listens on the other loopback, which `localhost` names too and
- * a dev server may hold alone.
- */
-export const taken = (port: number) =>
-  Effect.all([listensOn("::1", port), binds(port)], { concurrency: 2 }).pipe(
-    Effect.map(([other, free]) => other || !free)
-  )
-
-/** The ports to try here for a machine's `port`, its own first. */
-export const candidates = (port: number): number[] =>
-  Array.from({ length: TRIES }, (_, at) => port + at).filter(
-    (one) => one <= 65_535
-  )
 
 /** Whether `port` is one a machine listens on. */
 export const isPort = (port: number) =>
@@ -154,179 +103,144 @@ export class Forwards extends Context.Service<
     ) => Effect.Effect<number | "away" | "taken" | "silent", Refused>
   }
 >()("banda/Forwards") {
-  /** The forwards, each ssh run from `env`'s PATH, or the window's. */
-  static readonly layer = ({ env }: { env?: Record<string, string> } = {}) =>
-    Layer.effect(Forwards)(
-      Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-        const scope = yield* Effect.scope
-        const lock = yield* Semaphore.make(1)
-        /** The port here of each forward that listens, by its machine and
-         * that machine's port. */
-        const kept = new Map<string, number>()
+  static readonly layer = Layer.effect(Forwards)(
+    Effect.gen(function* () {
+      const hosts = yield* Hosts
+      const { bySsh } = yield* OwnEngine
+      const scope = yield* Effect.scope
+      /** A lock for each port of a machine that was asked for. */
+      const locks = new Map<string, Semaphore.Semaphore>()
+      /** The port here of each forward that listens, by its machine and
+       * that machine's port. */
+      const kept = new Map<string, number>()
 
-        /** One ssh from `here` to `machine`'s `port`: `ready` hears
-         * whether it listens, and then it runs until ssh ends or the
-         * machine is no longer live. */
-        const run = (
-          machine: HostState & { ssh: string },
-          port: number,
-          here: number,
-          ready: Deferred.Deferred<boolean>,
-          lasts?: number
-        ) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const key = `${machine.name}:${port}`
-              const ssh = yield* spawner.spawn(
-                command("ssh", forwardArgs(machine, here, port), env, "pipe")
-              )
-              const ended = ssh.exitCode.pipe(Effect.ignore)
-              // Read, so the pipe never fills.
-              yield* Effect.forkScoped(
-                linesOf(ssh.stderr).pipe(Stream.runDrain, Effect.ignore)
-              )
-              const listening = Effect.gen(function* () {
-                while (!(yield* listensOn("127.0.0.1", here)))
-                  yield* Effect.sleep(100)
-                return true
-              })
-              const listens = yield* Effect.raceAll([
-                listening,
-                Effect.as(ended, false),
-                Effect.as(Effect.sleep(ANSWER), false),
-              ])
-              if (!listens) return
-              kept.set(key, here)
-              yield* Deferred.succeed(ready, true)
-              yield* Console.error(
-                `banda: ${machine.name}'s port ${port} is open here as ${here}`
-              )
-              const gone = hosts.changes.pipe(
-                Stream.filter((now) => !liveIn(now, machine)),
-                Stream.take(1),
-                Stream.runDrain
-              )
-              const over =
-                lasts === undefined ? Effect.never : Effect.sleep(lasts)
-              yield* Effect.raceAll([ended, gone, over]).pipe(
-                Effect.ensuring(Effect.sync(() => kept.delete(key)))
-              )
-              yield* Console.error(
-                `banda: ${machine.name}'s port ${port} is closed here`
-              )
-            })
-          ).pipe(
-            Effect.catch((error: { message: string }) =>
-              Console.error(
-                `banda: ${machine.name}'s port ${port}: ${error.message}`
-              )
-            ),
-            Effect.ensuring(Deferred.succeed(ready, false))
+      /** Has `machine`'s `port` open here until it ends there or the
+       * machine is no longer live: `ready` hears where, or why not. */
+      const run = (
+        machine: HostState,
+        port: number,
+        same: boolean,
+        ready: Deferred.Deferred<number | "taken", Refused>
+      ) =>
+        Effect.gen(function* () {
+          const { name } = machine
+          const key = `${name}:${port}`
+          const gone = hosts.changes.pipe(
+            Stream.filter((now) => !liveIn(now, machine)),
+            Stream.runHead
           )
-
-        /** The machine `machine` as it is now, live: `away` where it is
-         * not, and a refusal for one this window does not reach. */
-        const liveNow = (machine: string) =>
-          Effect.gen(function* () {
-            const now = yield* hosts.current
-            const host = now.find((one) => one.name === machine)
-            if (!host)
-              return yield* new Refused({
-                message: `This window reaches no machine ${machine}.`,
-              })
-            return host.state === "live" ? host : ("away" as const)
-          })
-
-        /** A new forward to `host`'s `port`, at the first port free here.
-         * Only a port taken meanwhile is a reason for the next one: an
-         * ssh that did not listen on a free port did not get through. */
-        const start = (host: HostState, port: number, same: boolean) =>
-          Effect.gen(function* () {
-            // One that listens since this open began to wait.
-            const have = kept.get(`${host.name}:${port}`)
-            if (have !== undefined) return asked(have, port, same)
-            // A port is carried by ssh, which a machine joined at its
-            // door has none of (ADR 0152, decision 2).
-            const { ssh } = host
-            if (ssh === undefined)
-              return yield* new Refused({
-                message: host.relayAlone
-                  ? `${host.name} is reached through its relay, which opens no port of it here.`
-                  : `${host.name} is reached at its door alone: add its ssh address in Settings → Machines to open its ports here.`,
-              })
-            for (const here of same ? [port] : candidates(port)) {
-              if (yield* taken(here)) continue
-              const ready = yield* Deferred.make<boolean>()
-              yield* Effect.forkIn(
-                run(
-                  { ...host, ssh },
-                  port,
-                  here,
-                  ready,
-                  same ? SIGN_IN : undefined
-                ),
-                scope
+          const says = (now: PortHere) =>
+            Effect.gen(function* () {
+              if (now.state === "refused")
+                return yield* new Refused({ message: now.why })
+              if (now.state === "taken")
+                return yield* Deferred.succeed(ready, now.state)
+              if (now.state !== "open") return
+              kept.set(key, now.port)
+              yield* Console.error(
+                `banda: ${name}'s port ${port} is open here as ${now.port}`
               )
-              if (yield* Deferred.await(ready)) return here
-              if (yield* taken(here)) continue
-              if ((yield* liveNow(host.name)) === "away") return "away" as const
-              return yield* new Refused({
-                message: `ssh to ${host.name} did not open its port ${port}.`,
-              })
-            }
-            if (same) return "taken" as const
-            return yield* new Refused({
-              message: `No port from ${port} on is free here.`,
+              yield* Deferred.succeed(ready, now.port)
             })
-          })
+          yield* bySsh
+            .open({ name, port, same })
+            .pipe(
+              Stream.runForEach(says),
+              Effect.raceFirst(gone),
+              Effect.ensuring(Effect.sync(() => kept.delete(key)))
+            )
+          yield* Console.error(`banda: ${name}'s port ${port} is closed here`)
+          // Ended with no word of it.
+          yield* Deferred.fail(
+            ready,
+            new Refused({
+              message: `ssh to ${name} did not open its port ${port}.`,
+            })
+          )
+        }).pipe(Effect.catch((refused) => Deferred.fail(ready, refused)))
 
-        // What needs no ssh is answered at once, and never behind another
-        // open: a forward that listens, a machine away, what is refused.
-        const reach = (machine: string, port: number, same: boolean) =>
-          Effect.gen(function* () {
-            if (!isPort(port))
-              return yield* new Refused({ message: `${port} is no port.` })
-            const have = kept.get(`${machine}:${port}`)
-            if (have !== undefined) return asked(have, port, same)
-            const host = yield* liveNow(machine)
-            if (host === "away") return host
-            // One at a time, so two never take one port here.
-            return yield* lock.withPermit(start(host, port, same))
-          })
-        // A sign-in's port is listened on there only once its page is
-        // asked, so it is not heard first.
-        const open = (machine: string, port: number, same = false) =>
-          Effect.gen(function* () {
-            const here = yield* reach(machine, port, same)
-            if (same || typeof here !== "number") return here
-            return (yield* answersOn(here)) ? here : ("silent" as const)
-          })
+      /** The machine `machine` as it is now, live: `away` where it is
+       * not, and a refusal for one this window does not reach. */
+      const liveNow = (machine: string) =>
+        Effect.gen(function* () {
+          const now = yield* hosts.current
+          const host = now.find((one) => one.name === machine)
+          if (!host)
+            return yield* new Refused({
+              message: `This window reaches no machine ${machine}.`,
+            })
+          return host.state === "live" ? host : ("away" as const)
+        })
 
-        return { open }
-      })
-    )
+      /** A new forward to `host`'s `port`. */
+      const start = (host: HostState, port: number, same: boolean) =>
+        Effect.gen(function* () {
+          // One that listens since this open began to wait.
+          const have = kept.get(`${host.name}:${port}`)
+          if (have !== undefined) return asked(have, port, same)
+          // A port is carried by ssh, which a machine joined at its
+          // door has none of (ADR 0152, decision 2).
+          if (host.ssh === undefined)
+            return yield* new Refused({
+              message: host.relayAlone
+                ? `${host.name} is reached through its relay, which opens no port of it here.`
+                : `${host.name} is reached at its door alone: add its ssh address in Settings → Machines to open its ports here.`,
+            })
+          const ready = yield* Deferred.make<number | "taken", Refused>()
+          yield* Effect.forkIn(run(host, port, same, ready), scope)
+          return yield* Effect.catch(Deferred.await(ready), (refused) =>
+            Effect.flatMap(liveNow(host.name), (now) =>
+              now === "away" ? Effect.succeed(now) : Effect.fail(refused)
+            )
+          )
+        })
+
+      // What needs no ssh is answered at once, and never behind another
+      // open: a forward that listens, a machine away, what is refused.
+      const reach = (machine: string, port: number, same: boolean) =>
+        Effect.gen(function* () {
+          if (!isPort(port))
+            return yield* new Refused({ message: `${port} is no port.` })
+          const have = kept.get(`${machine}:${port}`)
+          if (have !== undefined) return asked(have, port, same)
+          const host = yield* liveNow(machine)
+          if (host === "away") return host
+          // One at a time, so a port there is opened here once.
+          const key = `${machine}:${port}`
+          const lock = locks.get(key) ?? Semaphore.makeUnsafe(1)
+          locks.set(key, lock)
+          return yield* lock.withPermit(start(host, port, same))
+        })
+      // A sign-in's port is listened on there only once its page is
+      // asked, so it is not heard first.
+      const open = (machine: string, port: number, same = false) =>
+        Effect.gen(function* () {
+          const here = yield* reach(machine, port, same)
+          if (same || typeof here !== "number") return here
+          return (yield* answersOn(here)) ? here : ("silent" as const)
+        })
+
+      return { open }
+    })
+  )
 }
 
 /**
  * The other machines of `hosts.toml` in the config folder `config`, and
- * their ports opened here, which go by the same ssh: what main's root
- * builds of both. `install` is this build's `install.sh`, and `key` this
+ * their ports opened here: what main's root builds of both. `key` is this
  * device's, by which it pairs at their doors; the host keys they proved
  * are kept in Banda's `state` (`Hosts.layer`). They are built over
  * `under`, which has this machine's engine: the machines it says the
  * device was handed are reached beside the file's (handed.ts).
  */
 export const reaching =
-  (config: string, install?: string, key?: DeviceKey, state?: string) =>
+  (config: string, key?: DeviceKey, state?: string) =>
   <A, E, R>(under: Layer.Layer<A, E, R>) =>
     handedLayer.pipe(
       Layer.provideMerge(
-        Forwards.layer().pipe(
+        Forwards.layer.pipe(
           Layer.provideMerge(
             Hosts.layer(join(config, "hosts.toml"), {
-              install,
               key,
               proved: state && join(state, "host-keys.json"),
             })

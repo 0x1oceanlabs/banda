@@ -37,13 +37,16 @@
  */
 import {
   type Address,
+  type Answer,
   type Code,
   Engine as Client,
   lacks,
+  type MethodOf,
+  type Params,
+  type Refusal,
   Refused as EngineRefused,
 } from "@banda/contract"
 import type {
-  Bring,
   DialledTeam,
   Held,
   Machine,
@@ -79,8 +82,11 @@ import {
   away,
   beside,
   besideOlder,
-  childThatBrings,
+  bySshOf,
+  type BySsh,
+  childBySsh,
   Older,
+  orAway,
   type ToBring,
 } from "./by-ssh"
 import { command, keepRunning, known, lines } from "./child"
@@ -244,6 +250,10 @@ export class OwnEngine extends Context.Service<
      * until it restarts into the update, makes no machine `banda by-ssh`
      * brings one network with this one, so none is added by then. */
     readonly brings: Effect.Effect<boolean>
+    /** What this engine's ssh does at the Person's gesture, but to bring a
+     * machine: Test, Install and Stop Banda, and a port of one opened here
+     * (by-ssh.ts). */
+    readonly bySsh: BySsh
     /** Where this engine holds this window's device at the machine of
      * `hostKey`, while it is heard, as that changes (`network.hold`;
      * #3045): by this device's key, whose seed goes to this engine alone,
@@ -567,50 +577,77 @@ export const engineLayer = (
               }),
           })
         )
-      /** What `hear` hears of a machine, until the engine ends it; an
-       * engine that would not, or whose client broke, is away, as no word
-       * of that machine's. Fails where the engine is older than the
-       * method. */
-      const heldBy = (
-        method: "network.hold" | "network.bring",
-        params: { host_key: string; seed: string } | Bring
-      ): Stream.Stream<Held, Older> =>
-        Stream.callback<Held, Older>((queue) =>
+      /** Why the engine would not do `method`, or what broke on the way;
+       * that it is older than the method where it says so. */
+      const wouldNot = (method: string, refusal?: Refusal, error?: unknown) =>
+        refusal && lacks(refusal, method)
+          ? new Older({ message: refusal.message })
+          : new Refusing({
+              message:
+                refusal?.message ??
+                (error instanceof Error ? error.message : String(error)),
+            })
+      /** What the engine says to `method` until it ends it, or why it
+       * would not. */
+      const hears = <M extends MethodOf<"stream">>(
+        method: M,
+        params: Params<M>
+      ): Stream.Stream<Answer<M>, Older | Refusing> =>
+        Stream.callback((queue) =>
           Effect.acquireRelease(
             Effect.sync(() =>
               clientNow().stream(
                 undefined,
                 method,
                 params,
-                (held: Held) => Queue.offerUnsafe(queue, held),
-                (refusal, error) => {
-                  if (refusal && lacks(refusal, method))
-                    return void Queue.failCauseUnsafe(
-                      queue,
-                      Cause.fail(new Older({ message: refusal.message }))
-                    )
-                  const why = refusal?.message ?? error?.message
-                  if (why !== undefined) Queue.offerUnsafe(queue, away(why))
-                  Queue.endUnsafe(queue)
-                }
+                (said) => Queue.offerUnsafe(queue, said),
+                (refusal, error) =>
+                  refusal || error
+                    ? Queue.failCauseUnsafe(
+                        queue,
+                        Cause.fail(wouldNot(method, refusal, error))
+                      )
+                    : Queue.endUnsafe(queue)
               )
             ),
             (stop) => Effect.sync(stop)
           )
         )
+      /** What the engine answers `method`, or why it would not. */
+      const asks = <K extends "call" | "command", M extends MethodOf<K>>(
+        kind: K,
+        method: M,
+        params: Params<M>
+      ) =>
+        Effect.tryPromise({
+          try: async () => {
+            const client = clientNow()
+            const given = params as never
+            return (await (kind === "call"
+              ? client.call(method as MethodOf<"call">, given)
+              : client.command(
+                  method as MethodOf<"command">,
+                  given
+                ))) as Answer<M>
+          },
+          catch: (error) =>
+            wouldNot(
+              method,
+              error instanceof EngineRefused ? error.refusal : undefined,
+              error
+            ),
+        })
       const hold = (hostKey: string): Stream.Stream<Held> =>
         key === undefined
           ? Stream.empty
-          : heldBy("network.hold", {
-              host_key: hostKey,
-              seed: key.seed,
-            }).pipe(Stream.catch(({ message }) => Stream.make(away(message))))
-      const broughtBy = (
-        { seed }: { seed: string },
-        ask: Omit<Bring, "seed">
-      ) => heldBy("network.bring", { ...ask, seed })
-      const byChild =
-        key && (yield* childThatBrings(program.path, variables, key.seed))
+          : Stream.catch(
+              hears("network.hold", { host_key: hostKey, seed: key.seed }),
+              ({ message }) => Stream.make(away(message))
+            )
+      const broughtBy = ({ seed }: { seed: string }, ask: ToBring) =>
+        hears("network.bring", { ...ask, seed }).pipe(orAway)
+      const child = yield* childBySsh(program.path, variables)
+      const bySsh = bySshOf({ asks, hears }, child)
       const own = {
         reached,
         joined,
@@ -671,7 +708,7 @@ export const engineLayer = (
                 )
               ),
         bring: (ask: ToBring): Stream.Stream<Held> => {
-          if (key === undefined || byChild === undefined)
+          if (key === undefined)
             return Stream.make<Held[]>({
               reach: {
                 state: "refused",
@@ -682,7 +719,15 @@ export const engineLayer = (
           const asked = broughtBy(key, ask).pipe(
             beside(
               Stream.suspend(() =>
-                besideOlder(ask, hold, (start) => byChild({ ...ask, start }))
+                besideOlder(ask, hold, (start) =>
+                  orAway(
+                    child("network.bring", {
+                      ...ask,
+                      start,
+                      seed: key.seed,
+                    }) as Stream.Stream<Held, Refusing>
+                  )
+                )
               ),
               bootsOf(clientNow())
             )
@@ -703,6 +748,7 @@ export const engineLayer = (
                 Stream.runHead,
                 Effect.match({ onFailure: () => false, onSuccess: () => true })
               ),
+        bySsh,
         hold,
         again: (hostKey: string) =>
           key === undefined

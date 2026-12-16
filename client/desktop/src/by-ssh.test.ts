@@ -3,10 +3,20 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import type { Held } from "@banda/contract/network"
+import { Refused } from "@banda/desktop-kit"
 import { expect, it } from "@effect/vitest"
 import { Deferred, Effect, Fiber, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { away, beside, besideOlder, childThatBrings, Older } from "./by-ssh"
+import {
+  type Asks,
+  away,
+  beside,
+  besideOlder,
+  bySshOf,
+  childBySsh,
+  Older,
+  orAway,
+} from "./by-ssh"
 import { script, soon } from "./testing"
 
 const WAS = { host_key: "h".repeat(43), device: "device-1" }
@@ -19,89 +29,83 @@ const live = (port: number, road: "door" | "ssh" = "ssh"): Held => ({
 })
 
 it.live(
-  "beside an engine from before network.bring, one child of main brings every machine: it is asked each by a line with this device's key, says each one's own words, and ends as none is heard",
+  "beside an engine from before network.bring, one child of main does what is asked of ssh: it is asked each by a line, says each one's own words, and ends as none is heard",
   () =>
     Effect.gen(function* () {
       const asked = join(mkdtempSync(join(tmpdir(), "banda-test-")), "asked")
       const said = (id: number, port: number) =>
-        JSON.stringify({ id, held: live(port) })
+        JSON.stringify({ id, said: live(port) })
       // It notes its runs, what it is asked and its end.
       const program = script(`
 echo "run $1" >> ${asked}; test -d "$2" && echo "$2" > ${asked}.kept
 while read -r line; do
   echo "$line" >> ${asked}
   case "$line" in
-    '{"id":1,"bring"'*) echo 'not a word of it'; echo '${said(1, 1)}' ;;
-    '{"id":2,"bring"'*) echo '${said(2, 2)}'; echo '{"id":2,"refused":{"message":"no such row"}}' ;;
+    '{"id":1,"method"'*) echo 'not a word of it'; echo '${said(1, 1)}' ;;
+    '{"id":2,"method"'*) echo '${said(2, 2)}'; echo '{"id":2,"refused":{"message":"no such row"}}' ;;
+    '{"id":3,"method"'*) echo '{"id":3,"said":null}'; echo '{"id":3,"ended":true}' ;;
   esac
 done
 echo end >> ${asked}`)
       const lines = () => readFileSync(asked, "utf8").trim().split("\n")
       yield* Effect.gen(function* () {
-        const bring = yield* childThatBrings(
-          Effect.succeed(program),
-          {},
-          "S33D"
-        )
-        const first = yield* Deferred.make<Held>()
-        const one = yield* bring({ name: "arc", start: true, was: WAS }).pipe(
+        const asks = yield* childBySsh(Effect.succeed(program), {})
+        const first = yield* Deferred.make<unknown>()
+        const one = yield* asks("network.bring", { name: "arc" }).pipe(
           Stream.runForEach((held) => Deferred.succeed(first, held)),
           Effect.forkScoped
         )
         expect(yield* Deferred.await(first)).toEqual(live(1))
-        // Refused, it is away in the refusal's words, and heard no more.
-        const two = yield* Stream.runCollect(
-          bring({ name: "box", start: false })
+        // Refused, it fails in the refusal's words, and is heard no more:
+        // a machine so is away.
+        const two = asks("network.bring", { name: "box" }).pipe(
+          Stream.map((said) => said as Held)
         )
-        expect(two).toEqual([live(2), away("no such row")])
+        expect(yield* Stream.runCollect(orAway(two))).toEqual([
+          live(2),
+          away("no such row"),
+        ])
         yield* soon(() =>
           expect(lines().at(-1)).toBe(JSON.stringify({ id: 2 }))
         )
+        // Answered with nothing to say, it is over.
+        const at = { ssh: "box" }
+        expect(
+          yield* Stream.runCollect(asks("network.cancel_install", at))
+        ).toEqual([null])
         // The last let go of, it ends with its stdin.
         yield* Fiber.interrupt(one)
         yield* soon(() => expect(lines().at(-1)).toBe("end"))
         const kept = readFileSync(`${asked}.kept`, "utf8").trim()
         yield* soon(() => expect(existsSync(kept)).toBe(false))
         yield* soon(() =>
-          expect(lines().slice(0, 4)).toEqual([
-            "run by-ssh",
-            JSON.stringify({
-              id: 1,
-              bring: { name: "arc", start: true, was: WAS, seed: "S33D" },
-            }),
-            JSON.stringify({
-              id: 2,
-              bring: { name: "box", start: false, seed: "S33D" },
-            }),
-            JSON.stringify({ id: 2 }),
-          ])
+          expect(lines().slice(0, 5)).toEqual(
+            [
+              "run by-ssh",
+              { id: 1, method: "bring", params: { name: "arc" } },
+              { id: 2, method: "bring", params: { name: "box" } },
+              { id: 2 },
+              { id: 3, method: "cancel_install", params: at },
+            ].map((one) =>
+              typeof one === "string" ? one : JSON.stringify(one)
+            )
+          )
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
     }),
   20_000
 )
 
-it.live("a child that ends, or does not start, brings no machine", () =>
-  Effect.gen(function* () {
-    const ends = yield* childThatBrings(
-      Effect.succeed(script("exit 2")),
-      {},
-      "S33D"
-    )
-    expect(
-      yield* Stream.runCollect(ends({ name: "arc", start: false }))
-    ).toEqual([])
-    const none = yield* childThatBrings(
-      Effect.succeed("/nowhere/banda"),
-      {},
-      "S33D"
-    )
-    const [said] = yield* Stream.runCollect(none({ name: "arc", start: false }))
-    expect(said!.reach).toMatchObject({
-      state: "away",
-      why: expect.stringContaining("did not start"),
-    })
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+it.live(
+  "a child that ends says no more, and one that does not start says so",
+  () =>
+    Effect.gen(function* () {
+      const ends = yield* childBySsh(Effect.succeed(script("exit 2")), {})
+      expect(yield* Stream.runCollect(ends("network.bring", {}))).toEqual([])
+      const none = yield* childBySsh(Effect.succeed("/nowhere/banda"), {})
+      const why = yield* Effect.flip(Stream.runDrain(none("network.bring", {})))
+      expect(why.message).toContain("ssh did not start")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 )
 
 it.effect(
@@ -200,4 +204,32 @@ it.effect(
         live(7),
       ])
     }).pipe(Effect.scoped)
+)
+
+it.effect(
+  "what is asked by ssh and cut short says so by the machine's name: an engine that restarted knows of no Install, which ends with no word of its own",
+  () =>
+    Effect.gen(function* () {
+      const restarted: Asks = {
+        asks: () => Effect.succeed(null as never),
+        hears: () =>
+          Stream.fail(new Refused({ message: "none is being installed" })),
+      }
+      const none = () => Stream.empty
+      const install = bySshOf(restarted, none).install("devbox")
+      expect(yield* Stream.runCollect(install)).toEqual([])
+
+      const older: Asks = {
+        asks: () => Effect.fail(new Older({ message: "no such method" })),
+        hears: () => Stream.fail(new Older({ message: "no such method" })),
+      }
+      const { test, stop } = bySshOf(older, none)
+      for (const [asked, machine] of [
+        [Effect.asVoid(test({ ssh: "roma@devbox" })), "roma@devbox"],
+        [Effect.asVoid(stop({ name: "arc" })), "arc"],
+      ] as const)
+        expect((yield* Effect.flip(asked)).message).toBe(
+          `The connection to ${machine} ended meanwhile. Try again.`
+        )
+    })
 )

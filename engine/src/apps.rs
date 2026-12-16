@@ -1076,6 +1076,12 @@ mod tests {
             ("network.team_door", Administer),
             ("network.hold", Administer),
             ("network.bring", Administer),
+            ("network.try_ssh", Administer),
+            ("network.install", Administer),
+            ("network.installing", Administer),
+            ("network.cancel_install", Administer),
+            ("network.stop_there", Administer),
+            ("network.open_port", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
@@ -1101,12 +1107,22 @@ mod tests {
             assert!(!method.pass, "{name} is reached by no pass");
         }
         // What starts this machine's ssh is for the Person's gesture here
-        // alone (Roma's word on #3380, 2026-12-16): an act, by a program on
-        // this machine with no pass.
-        let bring = &methods["network.bring"];
-        assert!(bring.here, "it is called on this machine alone");
-        assert_eq!(bring.does, Does::Act);
-        assert!(!bring.guest, "it is reached by no guest");
+        // alone (Roma's word on #3380, 2026-12-16): by a program on this
+        // machine with no pass, and by no guest.
+        let starts_ssh = [
+            "network.bring",
+            "network.try_ssh",
+            "network.install",
+            "network.installing",
+            "network.cancel_install",
+            "network.stop_there",
+            "network.open_port",
+        ];
+        for name in starts_ssh {
+            assert!(methods[name].here, "{name} is called on this machine alone");
+            assert!(!methods[name].guest, "{name} is reached by no guest");
+        }
+        assert_eq!(methods["network.bring"].does, Does::Act);
         // Only `meet` and `leave` a guest machine reaches: `meet` the
         // owner's, `leave` its own.
         let guests: Vec<&str> = (moved.iter())
@@ -1341,6 +1357,18 @@ mod tests {
             (
                 "network.hold",
                 "it keeps this machine's window reached at another machine while it is heard, and says where: one hold for each, idempotent, which keeps no record",
+            ),
+            (
+                "network.try_ssh",
+                "it asks what is at an address and starts and changes nothing there",
+            ),
+            (
+                "network.installing",
+                "it says how an Install goes, which `install` began",
+            ),
+            (
+                "network.open_port",
+                "it keeps a port open here for as long as it is heard, and keeps no record here or there, as `hold` does",
             ),
             (
                 "network.asking",
@@ -1774,7 +1802,12 @@ mod tests {
             (
                 Persons,
                 "the engine starts this machine's ssh at the Person's gesture in its window alone, never for an Agent or a device at the door (Roma 2026-12-16, #3380)",
-                &["network.bring"],
+                &[
+                    "network.bring",
+                    "network.install",
+                    "network.cancel_install",
+                    "network.stop_there",
+                ],
             ),
             (
                 Windows,

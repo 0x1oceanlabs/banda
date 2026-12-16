@@ -377,11 +377,12 @@ with the Person at a terminal, who may be asked; a Task's move and the
 window's machines by one that
 asks nothing, lent the session's ssh agent where the engine has none, and
 that ends with it. Where ssh goes
-is a `Row`, which only that file makes: a call's name finds one or none.
+is a `Row`, which only that file makes: a call's name finds one or none,
+and an address the Person typed is checked as a row's is.
 `kernel/tests/architecture.rs` holds that no other file starts one. The
-window's main starts its own yet for Test, Install, Stop Banda and a port
-opened by a click, with the same options and command, held
-by `platform/network/engine/fixtures/ssh.json`.
+window starts none: it makes the arguments of one the Person sits at in a
+Terminal, with the same options, held by
+`platform/network/engine/fixtures/ssh.json`.
 
 `network.bring` brings a machine of `hosts.toml`, by its row's name, and
 holds the window there while it is heard (`engine/src/bringing.rs`,
@@ -408,8 +409,18 @@ brings one: the method is `here`, has no pass and takes the key of this
 machine's own window, so no Agent and no device at the door has this
 machine start an ssh.
 
+What else the Person asks of a machine by ssh is the engine's too
+(`engine/src/trying.rs`, #3380), each a method of the same kind:
+`network.try_ssh` says what is at an address and starts nothing there;
+`network.install` runs `scripts/install.sh` there, the copy this engine
+carries, for its own channel and version, and goes on though no window
+hears its lines (`network.installing`) until it ends or
+`network.cancel_install`; `network.stop_there` stops the Banda of a row;
+and `network.open_port` has a port of a row's machine open on this
+machine's loopback while it is heard, the same port where it is free.
+
 `banda by-ssh` is the same code as a child of the window's main, for a
-window beside an engine older than the method, until that engine
+window beside an engine older than these methods, until that engine
 restarts (`engine/src/by_ssh.rs` of the program): a line of JSON for each
 ask and each word, its record in a folder that goes with it. Only that
 engine makes two networks one, and it has no road to a machine the child

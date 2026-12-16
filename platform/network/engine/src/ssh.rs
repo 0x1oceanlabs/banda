@@ -18,10 +18,12 @@
 //! What the other machine prints is not trusted: each line is read to
 //! [`LINE_MOST`] bytes, and logged short, with no control characters.
 //!
-//! The window's main starts its own yet for Test, Install, Stop Banda and
-//! a port opened here (`client/desktop/src/ssh.ts`), until #3380 moves them
-//! here: `fixtures/ssh.json`, which both read in their tests, holds the two
-//! to the same options and command.
+//! What the Person's gestures in Settings ask of a machine, Test, Install
+//! and Stop Banda, and a port of one opened here go by the same two
+//! (`trying.rs`). The window's main starts no ssh: it makes the arguments
+//! of one the Person sits at in a Terminal (`client/desktop/src/ssh.ts`),
+//! which `fixtures/ssh.json`, read by both in their tests, holds to these
+//! options.
 
 use crate::listens::listens;
 use crate::pipe::Owned;
@@ -140,8 +142,9 @@ const OPTIONS: [&str; 15] = [
 ];
 
 /// What each but a line is given besides: no forward of the config's own.
-/// A line's would go with them, so a config with any is refused one
-/// ([`Row::forwards`]).
+/// A line's would go with them, so a machine whose config has any is not
+/// brought ([`Row::forwards`]); a port the Person opens may stand beside
+/// them.
 const NO_FORWARDS: [&str; 2] = ["-o", "ClearAllForwardings=yes"];
 
 /// What an ssh that may wait for Tailscale's sign-in is given: it asks the
@@ -169,7 +172,7 @@ const QUICK: [&str; 6] = [
 /// How long a command there has to answer.
 pub(crate) const ANSWER: Duration = Duration::from_secs(60);
 /// How long the Person has to sign in to Tailscale, from its link.
-const SIGN_IN: Duration = Duration::from_secs(10 * 60);
+pub(crate) const SIGN_IN: Duration = Duration::from_secs(10 * 60);
 /// How long what an ssh that ended said last is read.
 const REST: Duration = Duration::from_millis(500);
 /// The most bytes of a line from ssh that are read: the rest of a longer
@@ -229,18 +232,46 @@ impl Row {
         Ok(row)
     }
 
+    /// The machine at the address `ssh` the Person typed, before it has a
+    /// row, as Test and Install ask there: held to the characters a row
+    /// is, so it is never an option of ssh's, nor holds one.
+    pub(crate) fn typed(ssh: String, banda: Option<String>) -> Result<Row, Refusal> {
+        let row = Row {
+            name: ssh.clone(),
+            ssh,
+            banda,
+        };
+        if !row.ssh_fits() {
+            return Err(Refusal::invalid(
+                "Banda cannot use that address: it is not a machine's.",
+            ));
+        }
+        if !row.banda_fits() {
+            return Err(Refusal::invalid(
+                "Banda cannot use that path to Banda on the machine. Write the whole path, from /.",
+            ));
+        }
+        Ok(row)
+    }
+
     /// Whether where ssh goes, and the `banda` there, are in characters no
     /// shell takes for its own, as the window takes them
     /// (`client/desktop/src/hosts.ts`).
     fn plain(&self) -> bool {
+        self.ssh_fits() && self.banda_fits()
+    }
+
+    fn ssh_fits(&self) -> bool {
         let destination = |c: char| c.is_ascii_alphanumeric() || "._@:[]/-".contains(c);
+        !self.ssh.is_empty() && !self.ssh.starts_with('-') && self.ssh.chars().all(destination)
+    }
+
+    fn banda_fits(&self) -> bool {
         let path = |c: char| c.is_ascii_alphanumeric() || "._/~-".contains(c);
-        !self.ssh.is_empty()
-            && !self.ssh.starts_with('-')
-            && self.ssh.chars().all(destination)
-            && self.banda.as_deref().is_none_or(|banda| {
-                (banda.starts_with('/') || banda.starts_with("~/")) && banda.chars().all(path)
-            })
+        self.banda.as_deref().is_none_or(|banda| {
+            let from = banda.strip_prefix("~/").or(banda.strip_prefix('/'));
+            from.is_some_and(|rest| !rest.is_empty() && rest.chars().all(path))
+        })
     }
 
     /// What `banda <words>` printed there, the Person at a terminal: the
@@ -319,31 +350,54 @@ impl Row {
         self.banda.as_deref()
     }
 
-    /// What `banda <words>` came to there with nobody at it, as
-    /// [`Row::said`] finds it: within [`ANSWER`], or longer once ssh showed
-    /// Tailscale's sign-in link, which `signs` hears. Why, where ssh did
-    /// not start.
-    pub(crate) async fn ran(&self, here: &Here, words: &str, signs: &Signs) -> Result<Ran, String> {
+    /// The command that runs `banda <words>` there, as [`Row::said`] finds
+    /// it.
+    pub(crate) fn command(&self, here: &Here, words: &str) -> String {
+        remote(self.banda(), here.own, here.every, words)
+    }
+
+    /// The command that runs there what `run` makes of the `banda` found
+    /// there.
+    pub(crate) fn there(&self, here: &Here, run: impl Fn(&str) -> String) -> String {
+        through_sh(self.banda(), here.own, here.every, run)
+    }
+
+    /// What `command` came to there with nobody at it, `within` so long, or
+    /// longer once ssh showed Tailscale's sign-in link, which `signs`
+    /// hears; `prints` hears each line it prints as it comes.
+    pub(crate) async fn ran(
+        &self,
+        here: &Here,
+        command: &str,
+        within: Duration,
+        signs: &Signs,
+        prints: &(dyn Fn(&str) + Sync),
+    ) -> Result<Ran, String> {
         let mut ssh = started(&here.nobody().await);
         ssh.args(PATIENT)
             .args(NO_FORWARDS)
             .arg("--")
             .arg(&self.ssh)
-            .arg(remote(self.banda(), here.own, here.every, words))
+            .arg(command)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut ssh = spawned(ssh)?;
         let mut printed = Lines::of(ssh.stdout.take());
         let mut said = Said::of(&mut ssh, &self.name);
-        let (mut lines, mut until) = (Vec::new(), Instant::now() + ANSWER);
+        let (mut lines, mut errors) = (Vec::new(), Vec::new());
+        let mut until = Instant::now() + within;
         // Its end is ssh's own: a helper its config started may hold its
         // stderr open long after.
         let mut ended = None;
         while !(printed.ended && ended.is_some()) {
             tokio::select! {
                 line = printed.next(), if !printed.ended => {
-                    lines.extend(line.filter(|_| lines.len() < LINES_KEPT));
+                    let Some(line) = line else { continue };
+                    prints(&line);
+                    if lines.len() < LINES_KEPT {
+                        lines.push(line);
+                    }
                 }
                 line = said.next(), if !said.lines.ended => {
                     // Once it printed, ssh is in: a link is that machine's.
@@ -352,6 +406,8 @@ impl Row {
                         until = until.max(Instant::now() + SIGN_IN);
                         signs.send_replace(Some(url.to_owned()));
                     }
+                    errors.extend(line);
+                    errors.drain(..errors.len().saturating_sub(LINES_KEPT));
                 }
                 code = ssh.wait(), if ended.is_none() => {
                     ended = Some(code.ok().and_then(|status| status.code()));
@@ -359,10 +415,12 @@ impl Row {
                 () = tokio::time::sleep_until(until) => return Ok(Ran::Late),
             }
         }
-        said.rest().await;
+        errors.extend(said.rest().await);
+        errors.drain(..errors.len().saturating_sub(LINES_KEPT));
         is_in(signs);
         Ok(Ran::Ended {
             lines,
+            errors,
             code: ended.flatten(),
         })
     }
@@ -401,69 +459,95 @@ impl Row {
         })
     }
 
-    /// A line to loopback `port` there: a port of this machine's loopback,
-    /// once that ssh itself listens on it, or why none. A program that took
-    /// the port first is not it, though it answers there. `signs` hears
-    /// Tailscale's sign-in link, where it asks for one for each ssh.
+    /// A line to loopback `port` there, from a port of this machine's
+    /// loopback that is free, or why none. `signs` hears Tailscale's sign-in
+    /// link, where it asks for one for each ssh.
     pub(crate) async fn line(&self, here: &Here, port: u16, signs: &Signs) -> Result<Line, String> {
         for _ in 0..PORT_TRIES {
             let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).and_then(|at| at.local_addr());
-            let from = free
-                .map_err(|error| format!("no port is free here: {error}"))?
-                .port();
-            let mut ssh = started(&here.nobody().await);
-            ssh.arg("-N")
-                .args(QUICK)
-                .arg("-L")
-                .arg(format!("127.0.0.1:{from}:127.0.0.1:{port}"))
-                .arg("--")
-                .arg(&self.ssh)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped());
-            let mut ssh = spawned(ssh)?;
-            let mut said = Said::of(&mut ssh, &self.name);
-            let mut taken = false;
-            let until = Instant::now() + ANSWER;
-            let pid = ssh.id();
-            // To ask who listens starts a program, but on Linux: less often
-            // the longer ssh is on its way.
-            let mut wait = LISTENS_FIRST;
-            let code = loop {
-                tokio::select! {
-                    line = said.next(), if !said.lines.ended => {
-                        let Some(line) = line else { continue };
-                        taken |= no_listen(&line);
-                        if let Some(url) = sign_in_of(&line) {
-                            signs.send_replace(Some(url.to_owned()));
-                        }
-                    }
-                    () = tokio::time::sleep(wait) => {
-                        if let Some(pid) = pid && listens(pid, from).await {
-                            is_in(signs);
-                            return Ok(Line::of(from, ssh, said));
-                        }
-                        wait = (wait + LISTENS_FIRST).min(LISTENS_MOST);
-                    }
-                    ended = ssh.wait() => {
-                        taken |= said.rest().await.iter().any(|line| no_listen(line));
-                        break ended.ok().and_then(|status| status.code()).unwrap_or(-1);
-                    }
-                    () = tokio::time::sleep_until(until) => {
-                        return Err(format!("the forward to {} did not answer in time", self.ssh));
-                    }
-                }
-            };
-            // Only a port another program holds is a reason for another.
-            if !taken {
-                return Err(format!(
-                    "the forward to {} ended before it answered (code {code})",
-                    self.ssh
-                ));
+            let from = free.map_err(|error| format!("no port is free here: {error}"))?;
+            match self.line_from(here, from.port(), port, signs).await {
+                Ok(line) => return Ok(line),
+                Err(NoLine::Taken) => {}
+                Err(NoLine::Broken(why)) => return Err(why),
             }
         }
         Err(format!("the forward to {} could not listen", self.ssh))
     }
+
+    /// A line from `from`, a port of this machine's loopback, to loopback
+    /// `port` there, once that ssh itself listens on it. A program that took
+    /// the port first is not it, though it answers there.
+    pub(crate) async fn line_from(
+        &self,
+        here: &Here,
+        from: u16,
+        port: u16,
+        signs: &Signs,
+    ) -> Result<Line, NoLine> {
+        let mut ssh = started(&here.nobody().await);
+        ssh.arg("-N")
+            .args(QUICK)
+            .arg("-L")
+            .arg(format!("127.0.0.1:{from}:127.0.0.1:{port}"))
+            .arg("--")
+            .arg(&self.ssh)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut ssh = spawned(ssh).map_err(NoLine::Broken)?;
+        let mut said = Said::of(&mut ssh, &self.name);
+        let mut taken = false;
+        let until = Instant::now() + ANSWER;
+        let pid = ssh.id();
+        // To ask who listens starts a program, but on Linux: less often
+        // the longer ssh is on its way.
+        let mut wait = LISTENS_FIRST;
+        let code = loop {
+            tokio::select! {
+                line = said.next(), if !said.lines.ended => {
+                    let Some(line) = line else { continue };
+                    taken |= no_listen(&line, from);
+                    if let Some(url) = sign_in_of(&line) {
+                        signs.send_replace(Some(url.to_owned()));
+                    }
+                }
+                () = tokio::time::sleep(wait) => {
+                    if let Some(pid) = pid && listens(pid, from).await {
+                        is_in(signs);
+                        return Ok(Line::of(from, ssh, said));
+                    }
+                    if cfg!(not(target_os = "linux")) {
+                        wait = (wait + LISTENS_FIRST).min(LISTENS_MOST);
+                    }
+                }
+                ended = ssh.wait() => {
+                    taken |= said.rest().await.iter().any(|line| no_listen(line, from));
+                    break ended.ok().and_then(|status| status.code()).unwrap_or(-1);
+                }
+                () = tokio::time::sleep_until(until) => {
+                    let why = format!("the forward to {} did not answer in time", self.ssh);
+                    return Err(NoLine::Broken(why));
+                }
+            }
+        };
+        // Only a port another program holds is a reason for another.
+        Err(match taken {
+            true => NoLine::Taken,
+            false => NoLine::Broken(format!(
+                "the forward to {} ended before it answered (code {code})",
+                self.ssh
+            )),
+        })
+    }
+}
+
+/// Why no line listens on a port of this machine's loopback.
+pub(crate) enum NoLine {
+    /// Another program has that port.
+    Taken,
+    /// Its ssh, in the Person's words.
+    Broken(String),
 }
 
 /// `name` in what a command there carries, inside double quotes: letters,
@@ -492,6 +576,18 @@ pub struct Here {
     /// engine beside it goes there by the same window's key, as a relay
     /// carries for the newest client of a key alone.
     pub relays: bool,
+    /// What Install puts on another machine, and by what; none where this
+    /// Banda installs none, as on Windows.
+    pub install: Option<Install>,
+}
+
+/// Install's own (ADR 0119, decision 8): this Banda's `install.sh`, whose
+/// channel it takes there, and this Banda's version.
+#[derive(Clone, Copy)]
+pub struct Install {
+    pub script: &'static str,
+    pub channel: &'static str,
+    pub version: &'static str,
 }
 
 impl Here {
@@ -510,10 +606,11 @@ async fn nobody(agent: fn() -> Option<String>) -> Sits {
 
 /// What came of a command there.
 pub(crate) enum Ran {
-    /// The first lines it printed, and the code it ended with; none where
-    /// its ssh was killed.
+    /// The first lines it printed, the last it said on its stderr, and the
+    /// code it ended with; none where its ssh was killed.
     Ended {
         lines: Vec<String>,
+        errors: Vec<String>,
         code: Option<i32>,
     },
     /// It did not end in time.
@@ -694,9 +791,16 @@ fn forwards_in(said: &str) -> Vec<String> {
 }
 
 /// Whether ssh says by `line` that it could not listen on this machine's
-/// port: another program holds it.
-fn no_listen(line: &str) -> bool {
-    line.starts_with("bind [127.0.0.1]:") || line.contains("cannot listen to port: ")
+/// `port`: another program holds it. Another port it says so of is one the
+/// Person's own ssh config forwards.
+fn no_listen(line: &str, port: u16) -> bool {
+    let says = |before: &str| {
+        let (_, after) = line.split_once(before)?;
+        let digits = after.split(|c: char| !c.is_ascii_digit()).next()?;
+        digits.parse::<u16>().ok()
+    };
+    let of = says("bind [127.0.0.1]:").or_else(|| says("cannot listen to port: "));
+    of == Some(port)
 }
 
 /// This machine's own ssh to another, as a road of the one go
@@ -781,15 +885,33 @@ fn spawned(mut ssh: Command) -> Result<Child, String> {
         .map_err(|error| format!("ssh did not start: {error}"))
 }
 
-/// What runs `banda <words>` there through `sh`, whatever the login shell
-/// is: the `banda` of `hosts.toml`, else the first of `own` it finds there:
-/// on PATH, the newest copy in its data folder, or macOS's app; with none,
-/// it says which other of `every` is there and where, and exits 127. None of
-/// them is run in its place: which one the row means is the Person's to
-/// say (ADR 0141).
+/// The session's runtime folder, where ssh set none, so systemd's user
+/// manager answers there, and that it is run over ssh.
+const RUNTIME: &str =
+    r#"env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" BANDA_OVER_SSH=1"#;
+
+/// What the shell there becomes: `banda <words>`.
+pub(crate) fn becomes(banda: &str, words: &str) -> String {
+    format!("exec {RUNTIME} {banda} {words}")
+}
+
+/// What runs `banda <words>` there ([`through_sh`]).
 fn remote(banda: Option<&str>, own: Banda, every: &[Banda], words: &str) -> String {
-    let runtime =
-        r#"env XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" BANDA_OVER_SSH=1"#;
+    through_sh(banda, own, every, |banda| becomes(banda, words))
+}
+
+/// What runs there, through `sh` whatever the login shell is, the lines
+/// `run` makes of a `banda`: the one of `hosts.toml`, else the first of
+/// `own` it finds there: on PATH, the newest copy in its data folder, or
+/// macOS's app; with none, it says which other of `every` is there and
+/// where, and exits 127. None of them is run in its place: which one the
+/// row means is the Person's to say (ADR 0141).
+fn through_sh(
+    banda: Option<&str>,
+    own: Banda,
+    every: &[Banda],
+    run: impl Fn(&str) -> String,
+) -> String {
     let Banda { folder, name } = own;
     // `var` there is the program of `folder`'s Banda, where it is.
     let find = |var: &str, folder: &str| {
@@ -798,7 +920,7 @@ fn remote(banda: Option<&str>, own: Banda, every: &[Banda], words: &str) -> Stri
         )
     };
     let lines = match banda {
-        Some(banda) => vec![format!("exec {runtime} {banda} {words}")],
+        Some(banda) => vec![run(banda)],
         None => {
             let there: String = (every.iter())
                 .filter(|one| one.folder != folder)
@@ -812,7 +934,7 @@ fn remote(banda: Option<&str>, own: Banda, every: &[Banda], words: &str) -> Stri
                 find("b", folder),
                 format!(r#"[ -x "$b" ] || b="/Applications/{name}.app/Contents/Resources/banda""#),
                 format!(r#"[ -x "$b" ] || {{ echo "no {name} here" >&2; {there}exit 127; }}"#),
-                format!(r#"exec {runtime} "$b" {words}"#),
+                run(r#""$b""#),
             ]
         }
     };
@@ -848,15 +970,21 @@ mod tests {
         },
     ];
 
-    /// What the window's main and this file both hold to
+    /// What this file and the window's main both hold to
     /// (`client/desktop/src/hosts.test.ts`).
     #[derive(Deserialize)]
     struct Fixture {
         /// What an ssh nobody sits at is given, in any order.
         options: BTreeSet<String>,
-        /// `banda start` there by the row's own `banda`, and by none.
-        named: String,
-        found: String,
+        /// What an `ssh` of `hosts.toml` may be, and a `banda`.
+        addresses: Rule,
+        bandas: Rule,
+    }
+
+    #[derive(Deserialize)]
+    struct Rule {
+        taken: Vec<String>,
+        refused: Vec<String>,
     }
 
     fn fixture() -> Fixture {
@@ -884,15 +1012,117 @@ mod tests {
         assert!(in_text("[[hosts", "arc").is_err());
     }
 
+    /// The window writes no row this file refuses, and refuses none it takes.
     #[test]
-    fn the_command_there_runs_the_banda_named_or_finds_this_one_as_the_window_does() {
-        let fixture = fixture();
+    fn an_address_and_a_banda_are_taken_as_the_window_takes_them() {
+        let Fixture {
+            addresses, bandas, ..
+        } = fixture();
+        let ssh = |one: &String| Row::typed(one.clone(), None).is_ok();
+        assert!(addresses.taken.iter().all(ssh));
+        assert!(!addresses.refused.iter().any(ssh));
+        let banda = |one: &String| Row::typed("arc".to_owned(), Some(one.clone())).is_ok();
+        assert!(bandas.taken.iter().all(banda));
+        assert!(!bandas.refused.iter().any(banda));
+        // Which of the two it is, is said.
+        let why = |ssh: &str, banda: &str| {
+            let row = Row::typed(ssh.to_owned(), Some(banda.to_owned()));
+            row.unwrap_err().message
+        };
+        assert!(why("-oProxyCommand=x", "/banda").contains("that address"));
+        assert!(why("arc", "banda").contains("that path to Banda"));
+    }
+
+    #[test]
+    fn the_command_there_runs_the_banda_named_or_finds_this_one() {
         let named = remote(Some("~/bin/banda-dev"), DEV, &EVERY, "start");
-        assert_eq!(named, fixture.named);
+        let runs = becomes("~/bin/banda-dev", "start");
+        assert_eq!(named, format!("sh -c '{runs}'"));
+        assert!(runs.starts_with("exec env XDG_RUNTIME_DIR="), "{runs}");
         let found = remote(None, DEV, &EVERY, "start");
-        assert_eq!(found, fixture.found);
         // Nothing ends sh's quotes.
         assert!(!found[7..found.len() - 1].contains('\''));
+    }
+
+    /// What the script that finds this Banda there comes to as `sh` runs it,
+    /// at a home that has nothing but what `has` says of each `banda`.
+    #[cfg(unix)]
+    fn finds(system: &str, has: &[&str], data: Option<&str>) -> (Option<i32>, String, String) {
+        use std::os::unix::fs::PermissionsExt;
+        const FINDME: Banda = Banda {
+            folder: "banda-findme",
+            name: "Banda Findme",
+        };
+        let home = tempfile::tempdir().unwrap();
+        let put = |path: &str, script: &str| {
+            let path = home.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, script).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        put("bin/uname", &format!("#!/bin/sh\necho {system}\n"));
+        for one in has {
+            put(one, "#!/bin/sh\necho \"$0 $*\"\n");
+        }
+        let at = home.path().display().to_string();
+        let mut sh = std::process::Command::new("/bin/sh");
+        sh.args(["-c", &remote(None, FINDME, &EVERY, "stop")])
+            .env_clear()
+            .env("HOME", &at)
+            .env("PATH", format!("{at}/bin:/usr/bin:/bin"));
+        if let Some(data) = data {
+            sh.env("XDG_DATA_HOME", format!("{at}/{data}"));
+        }
+        let ran = sh.output().unwrap();
+        let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace(&format!("{at}/"), "");
+        (ran.status.code(), said(&ran.stdout), said(&ran.stderr))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn this_banda_is_found_there_on_path_then_its_newest_copy_and_no_other_runs_in_its_place() {
+        let (code, out, erred) = finds("Linux", &[], None);
+        assert_eq!((code, out.as_str()), (Some(127), ""));
+        assert!(erred.starts_with("no Banda Findme here\n"), "{erred}");
+        // Another Banda there is named, with where it is, and not run.
+        let other = [
+            "bin/banda-dev",
+            ".local/share/banda-local/engine/0.3.0/banda",
+        ];
+        let (code, out, erred) = finds("Linux", &other, None);
+        assert_eq!((code, out.as_str()), (Some(127), ""));
+        for said in [
+            "Banda Dev is there: bin/banda-dev\n",
+            "Banda Local is there: .local/share/banda-local/engine/0.3.0/banda\n",
+        ] {
+            assert!(erred.contains(said), "{erred}");
+        }
+        // The newest copy, as versions sort and not as text, and not one
+        // half written; in the data folder that system has.
+        let linux = ".local/share/banda-findme/engine";
+        let mac = "Library/Application Support/banda-findme/engine";
+        for (system, data) in [("Linux", linux), ("Darwin", mac)] {
+            let copies = [
+                "0.1.0-dev.42",
+                "0.1.0-dev.418",
+                "0.1.0-dev.9",
+                ".0.1.0-dev.500-x1",
+            ]
+            .map(|version| format!("{data}/{version}/banda"));
+            let mut has: Vec<&str> = copies.iter().map(String::as_str).collect();
+            let newest = format!("{data}/0.1.0-dev.418/banda stop\n");
+            assert_eq!(finds(system, &has, None).1, newest);
+            let another = if system == "Linux" { "Darwin" } else { "Linux" };
+            assert_eq!(finds(another, &has, None).0, Some(127));
+            // On PATH first.
+            has.push("bin/banda-findme");
+            assert_eq!(finds(system, &has, None).1, "bin/banda-findme stop\n");
+        }
+        // XDG_DATA_HOME moves it, but not a Mac's.
+        let moved = ["data/banda-findme/engine/0.1.0/banda"];
+        let found = format!("{} stop\n", moved[0]);
+        assert_eq!(finds("Linux", &moved, Some("data")).1, found);
+        assert_eq!(finds("Darwin", &moved, Some("data")).0, Some(127));
     }
 
     fn given(sits: &Sits) -> BTreeSet<String> {
@@ -994,8 +1224,10 @@ mod tests {
             "bind [127.0.0.1]:40001: Address already in use",
             "channel_setup_fwd_listener_tcpip: cannot listen to port: 40001",
         ] {
-            assert!(no_listen(taken), "{taken}");
+            assert!(no_listen(taken, 40001), "{taken}");
+            // Another port the config forwards, and no beginning of one.
+            assert!(!no_listen(taken, 4000), "{taken}");
         }
-        assert!(!no_listen("Connection closed by 10.0.0.1 port 22"));
+        assert!(!no_listen("Connection closed by 10.0.0.1 port 22", 22));
     }
 }

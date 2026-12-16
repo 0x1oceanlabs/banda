@@ -24,7 +24,7 @@ use crate::client::{Client, Comes, Pass};
 use crate::places::{BANDAS, Places, app_name, own};
 use crate::{Failure, status};
 use banda_kernel::{DeviceId, Refusal};
-use banda_network::ssh::{Here, Row, Sits, Unsaid};
+use banda_network::ssh::{Here, Install, Row, Sits, Unsaid};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
@@ -77,10 +77,23 @@ fn row(places: &Places, name: &str) -> Result<Row, Failure> {
 }
 
 /// What this engine starts an ssh of its own with, for the machines its
-/// window brings (`network.bring`): the session's ssh agent, and this
-/// machine's hostname for what it is called there.
+/// window brings (`network.bring`): the session's ssh agent, this machine's
+/// hostname for what it is called there, and what Install puts there. Its
+/// `install.sh` is of this build, and takes this Banda's own channel, so a
+/// Banda puts Banda's engine there and never Banda Dev's; a checkout, which
+/// has no engine of its own to install, Banda Dev's. A Banda on Windows
+/// offers none yet (ADR 0090).
 pub fn here(places: &Places) -> Here {
+    let channel = match own().folder {
+        "banda" => "stable",
+        _ => "dev",
+    };
     Here {
+        install: cfg!(unix).then_some(Install {
+            script: include_str!("../../scripts/install.sh"),
+            channel,
+            version: env!("BANDA_VERSION"),
+        }),
         config: places.config.clone(),
         own: own(),
         every: &BANDAS,
