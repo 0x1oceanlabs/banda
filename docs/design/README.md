@@ -12,6 +12,9 @@ until an ADR says otherwise, and a change to anything an ADR decided
 needs a new ADR first ([`AGENTS.md`](../../AGENTS.md)). The words are
 the [GLOSSARY](../../GLOSSARY.md)'s.
 
+For a Task, start with [how the Person keeps their train of thought](task.md).
+It gives the questions to ask of a design before choosing a layout.
+
 ![The window mid-run: the sidebar, a Thread whose sub-agents work and ask, and the Crew Pane beside it in the Thread's Group](shots/window.jpg)
 
 - [What makes it Banda](#what-makes-it-banda)
