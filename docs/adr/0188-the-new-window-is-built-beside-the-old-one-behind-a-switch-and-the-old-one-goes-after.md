@@ -70,6 +70,9 @@ window puts aside: "оставить, пока мы его не переосмы
    marked done in the index, each with a note.
    The aim is a month after slice 1 merges (Roma, 2026-12-13): a date the
    plan keeps, so the two windows do not live side by side for long.
+   2026-12-16, Roma: that aim is lifted. The whole chosen mock is carried
+   into the new window first, then the old one goes; there is no date
+   until the plan has one again, and `docs/now.md` says where it stands.
 
 7. **The old window is frozen.** From slice 1, it gets fixes of bugs
    only. What is new for the window is built in the new one, by every
