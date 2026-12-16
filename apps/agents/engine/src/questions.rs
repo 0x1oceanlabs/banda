@@ -394,7 +394,7 @@ fn fill(body: &mut Body, choice: &str, given: Option<Values>) -> Result<Option<F
         }
         QuestionState::Answered => Err(Refusal::conflict("This Question has its answer.")),
         QuestionState::Closed => Err(Refusal::conflict(
-            "This Question closed: its turn ended before an answer.",
+            "This Question is no longer asked: its turn ended, or its Agent took it back.",
         )),
     }
 }

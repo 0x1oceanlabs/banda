@@ -13316,6 +13316,16 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     assert_eq!(view.turns.len(), turns, "no turn opens");
     assert_eq!(read().await["state"], "closed");
 
+    // One a Person asked for the Task is not its Agent's to take back.
+    let choices = json!([{ "name": "Yes" }, { "name": "No" }]);
+    let theirs = json!({ "task": task, "title": "Mine?", "about": "It is.", "choices": choices });
+    (world.call(world.person(), "agents.ask", theirs).await).unwrap();
+    let mine = open().await[0].item;
+    assert!(unask(asker, json!({ "question": mine })).await.is_err());
+    let skip = json!({ "item": mine, "choice": "decline" });
+    (world.call(world.person(), "agents.answer", skip).await).unwrap();
+    assert_eq!(read().await["answer"], "skipped");
+
     // One the Person answered first stays answered.
     ask("And now?").await.unwrap();
     let third = open().await[0].item;
