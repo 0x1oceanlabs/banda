@@ -27,6 +27,10 @@ impl banda_network::Hello for Lent {
         crate::reach::tailnet(door).await
     }
 
+    async fn line(&self, at: &str) -> Option<Box<dyn Pipe>> {
+        crate::client::loopback(at).await.ok()
+    }
+
     async fn hello(
         &self,
         pipe: Box<dyn Pipe>,

@@ -1075,6 +1075,7 @@ mod tests {
             ("network.dial", Administer),
             ("network.team_door", Administer),
             ("network.hold", Administer),
+            ("network.bring", Administer),
             ("updates.restart", Administer),
             ("updates.app", Administer),
             ("updates.later", Administer),
@@ -1099,6 +1100,13 @@ mod tests {
             assert_eq!(method.tool, None, "{name} is no Agent's tool");
             assert!(!method.pass, "{name} is reached by no pass");
         }
+        // What starts this machine's ssh is for the Person's gesture here
+        // alone (Roma's word on #3380, 2026-12-16): an act, by a program on
+        // this machine with no pass.
+        let bring = &methods["network.bring"];
+        assert!(bring.here, "it is called on this machine alone");
+        assert_eq!(bring.does, Does::Act);
+        assert!(!bring.guest, "it is reached by no guest");
         // Only `meet` and `leave` a guest machine reaches: `meet` the
         // owner's, `leave` its own.
         let guests: Vec<&str> = (moved.iter())
@@ -1764,6 +1772,11 @@ mod tests {
                 &["network.dial", "network.team_door"],
             ),
             (
+                Persons,
+                "the engine starts this machine's ssh at the Person's gesture in its window alone, never for an Agent or a device at the door (Roma 2026-12-16, #3380)",
+                &["network.bring"],
+            ),
+            (
                 Windows,
                 "the window asks which sign-ins end soon, to tell the Person once",
                 &["harnesses.word_ahead"],
@@ -2199,6 +2212,9 @@ mod tests {
         "keys.free",
         "keys.reset",
         "keys.set_mod",
+        // Roma 2026-12-16 (#3380): it starts and pairs, then is heard for as
+        // long as the machine is held, so it is a stream and no command.
+        "network.bring",
         "network.dial",
         "network.meet",
         "network.phrase",

@@ -10,7 +10,7 @@ export type Held = { reach: Reach,
 /**
  * Where the page opens its session while live: the door's
  * `wss://<door>/ws`, or this machine's loopback port on the relay's
- * connection, `ws://127.0.0.1:<port>/ws`.
+ * connection or ssh's forward, `ws://127.0.0.1:<port>/ws`.
  */
 address?: string, 
 /**
@@ -24,4 +24,19 @@ why?: string,
  * page says it is as it opens its session, which that machine knows
  * it by, as it joined this network or not (#3352).
  */
-device?: DeviceId, };
+device?: DeviceId, 
+/**
+ * Tailscale's link, while ssh waits for the Person to sign in by it
+ * (`network.bring`).
+ */
+sign_in?: string, 
+/**
+ * Its engine stopped there as asked: only the Person's gesture starts
+ * it again (`network.bring`).
+ */
+stopped?: boolean, 
+/**
+ * The host key of the machine a row of `hosts.toml` is, once ssh or
+ * the row's door said it (`network.bring`).
+ */
+host_key?: string, };

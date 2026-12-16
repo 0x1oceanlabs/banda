@@ -24,7 +24,7 @@ use crate::client::{Client, Comes, Pass};
 use crate::places::{BANDAS, Places, app_name, own};
 use crate::{Failure, status};
 use banda_kernel::{DeviceId, Refusal};
-use banda_network::ssh::{Row, Sits, Unsaid};
+use banda_network::ssh::{Here, Row, Sits, Unsaid};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
@@ -76,6 +76,20 @@ fn row(places: &Places, name: &str) -> Result<Row, Failure> {
     Row::of(&places.config, name).map_err(Failure::Refused)
 }
 
+/// What this engine starts an ssh of its own with, for the machines its
+/// window brings (`network.bring`): the session's ssh agent, and this
+/// machine's hostname for what it is called there.
+pub fn here(places: &Places) -> Here {
+    Here {
+        config: places.config.clone(),
+        own: own(),
+        every: &BANDAS,
+        agent: crate::service::agent,
+        name: sysinfo::System::host_name().unwrap_or_default(),
+        relays: true,
+    }
+}
+
 /// What `banda <words>` printed on `row`'s machine, over ssh.
 async fn said(row: &Row, words: &str) -> Result<String, Failure> {
     Ok(row.said(own(), &BANDAS, words).await?)
@@ -125,11 +139,7 @@ fn held(
 async fn device_name(places: &Places) -> String {
     let machine = banda_machines::Machine::new(&places.config, banda_machines::found().await);
     let host = machine.named().borrow().name.clone();
-    let clean: String = (host.chars())
-        .filter(|c| c.is_alphanumeric() || " ._-".contains(*c))
-        .take(48)
-        .collect();
-    match clean.trim() {
+    match &*banda_network::ssh::name_there(&host, 48) {
         "" => "banda CLI".to_owned(),
         host => format!("{host} CLI"),
     }

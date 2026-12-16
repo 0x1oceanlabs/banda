@@ -2,7 +2,7 @@ import { type Engine, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/network"
 import { beforeEach, expect, test, vi } from "vitest"
 import { bringIn } from "./asking"
-import { besides, expel, share, signsBeside, uniteBySsh } from "./network"
+import { besides, expel, share, signsBeside } from "./network"
 import { remove } from "./paired"
 
 /** A network as its machines keep it: the entries, as words, the
@@ -103,7 +103,7 @@ function machine(name: string, devices: string[], door?: string) {
     if (method === "network.add") return listed().devices[0]
     // As its engine does it, and the machines of its network meet.
     if (method === "network.unite") {
-      const answer = await uniteBySsh(told(made.get(host_key)!), told(self))
+      const answer = await unite(made.get(host_key)!, self)
       for (const one of made.values())
         if (one.first() === state.of.entries[0]) one.meets(state.of.entries)
       return answer
@@ -128,69 +128,22 @@ function machine(name: string, devices: string[], door?: string) {
   return self
 }
 
-const told = (one: ReturnType<typeof machine>) => ({
-  ...one.at,
-  listed: one.listed(),
-})
-
-test("by ssh, a machine alone in its network joins the other's, and both have every device and machine from then on", async () => {
-  const [arc, mac] = [machine("arc", ["phone"]), machine("mac", ["tablet"])]
-  expect(await uniteBySsh(told(mac), told(arc))).toEqual({ united: true })
-  expect(arc.did()).toEqual(["network.admit", "network.take"])
-  expect(mac.did()).toEqual(["network.join"])
-  expect(mac.said[0]![1]).toEqual({
-    entries: ["begin arc", "add phone", "admit mac"],
+/** Makes the machines `x` and `home` one network, as their engines do
+ * (`network.unite`): the one alone in its network joins the other's. */
+async function unite(
+  x: ReturnType<typeof machine>,
+  home: ReturnType<typeof machine>
+) {
+  const [into, joins] = x.signs().length > 1 ? [x, home] : [home, x]
+  const host_key = joins.listed().host_key
+  const entries = await into.at.engine.command("network.admit", {
+    host_key,
+    name: host_key,
   })
-  expect(arc.signs()).toEqual(["arc", "mac"])
-  expect(mac.signs()).toEqual(["arc", "mac"])
-  expect(arc.keys()).toEqual(["phone", "tablet"])
-  expect(mac.keys()).toEqual(arc.keys())
-
-  // One network already: only what each lacks goes over.
-  await arc.at.engine.command("network.remove", { device: "phone" })
-  expect(await uniteBySsh(told(mac), told(arc))).toEqual({ united: true })
-  expect(mac.keys()).toEqual(["tablet"])
-  expect(mac.did()).toEqual(["network.join", "network.take"])
-
-  // The machine this window is on, alone, joins the network of the one
-  // it added; two networks of several stay two, and say why.
-  const pi = machine("pi", ["watch"])
-  expect(await uniteBySsh(told(arc), told(pi))).toEqual({ united: true })
-  expect(pi.did()).toEqual(["network.join"])
-  expect(pi.signs()).toEqual(["arc", "mac", "pi"])
-  const [box, nas] = [machine("box", []), machine("nas", [])]
-  await uniteBySsh(told(nas), told(box))
-  const two = await uniteBySsh(told(box), told(arc))
-  expect(two.united).toBe(false)
-  expect(two.why).toMatch(/Remove one from its network first/)
-})
-
-test("by ssh, a machine from before the network is not joined, and one that refuses says why", async () => {
-  const arc = machine("arc", ["phone"])
-  const old = machine("old", [])
-  const before = { ...old.listed(), machines: undefined } as unknown as Listed
-  expect(await uniteBySsh({ ...old.at, listed: before }, told(arc))).toEqual({
-    united: false,
-  })
-  expect(arc.did()).toEqual([])
-  // The Mac's join is lost on the way: arc admitted it, and they are not
-  // one network. Asked again, it joins.
-  const mac = machine("mac", ["tablet"])
-  const joins = mac.at.engine.command
-  mac.at.engine.command = vi.fn(async () => {
-    throw new Refused({ code: "internal", message: "It is away." })
-  }) as unknown as Engine["command"]
-  expect(await uniteBySsh(told(mac), told(arc))).toEqual({
-    united: false,
-    why: "mac: It is away.",
-  })
-  expect(arc.signs()).toEqual(["arc", "mac"])
-  expect(mac.signs()).toEqual(["mac"])
-  mac.at.engine.command = joins
-  expect(await uniteBySsh(told(mac), told(arc))).toEqual({ united: true })
-  expect(mac.signs()).toEqual(["arc", "mac"])
-  expect(arc.keys()).toEqual(["phone", "tablet"])
-})
+  const joined = await joins.at.engine.command("network.join", { entries })
+  await into.at.engine.command("network.take", { entries: joined.entries })
+  return { united: true }
+}
 
 test("what one machine of a network has is handed to the others, and a device removed on one is removed on all (#2310)", async () => {
   const [arc, mac, pi] = [
@@ -198,8 +151,8 @@ test("what one machine of a network has is handed to the others, and a device re
     machine("mac", []),
     machine("pi", []),
   ]
-  await uniteBySsh(told(mac), told(arc))
-  await uniteBySsh(told(pi), told(arc))
+  await unite(mac, arc)
+  await unite(pi, arc)
   await share(arc.at.engine, [mac.at.engine, pi.at.engine])
   expect(mac.signs()).toEqual(["arc", "mac", "pi"])
   // Removed on the Mac: arc and the pi take the entry, and none is asked
@@ -225,7 +178,7 @@ test("a machine removed from the network for good signs for none of its machines
     machine("nas", []),
     machine("box", []),
   ]
-  for (const one of [mac, pi, nas]) await uniteBySsh(told(one), told(arc))
+  for (const one of [mac, pi, nas]) await unite(one, arc)
   await share(arc.at.engine, [mac.at.engine, pi.at.engine, nas.at.engine])
   // The window on arc reaches the Mac, the pi and the box. The pi does
   // not answer, the box was admitted and never joined, so it answers a
@@ -282,7 +235,7 @@ test("a machine added joins this machine's network: the devices of each reach th
   const here = machine("here", ["phone", "window"], "https://here.ts.net")
   const arc = machine("arc", ["arc-window"], "https://arc.ts.net")
   const pi = machine("pi", [], undefined)
-  await uniteBySsh(told(pi), told(here))
+  await unite(pi, here)
   expect(await bringIn(arc.at, [here.at, pi.at])).toEqual({
     brought: ["phone", "window"],
     sent: ["arc-window"],
@@ -320,7 +273,7 @@ test("the machines a window reaches beside one are of its network or apart, as e
     machine("mac", []),
     machine("box", []),
   ]
-  await uniteBySsh(told(mac), told(arc))
+  await unite(mac, arc)
   const away = {
     name: "nas",
     engine: {

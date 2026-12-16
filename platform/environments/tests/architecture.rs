@@ -62,8 +62,9 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     ("platform/updates/engine/src/daemon.rs", 7),
     // Asks the host's tailscale where it serves this machine's door, which
     // only this machine knows, for a window to hand that address to a device
-    // it lets in (ADR 0124, decision 4).
-    ("platform/network/engine/src/served.rs", 1),
+    // it lets in (ADR 0124, decision 4), and the system which process
+    // listens on a port here, so a line by ssh is that ssh's own (#3380).
+    ("platform/network/engine/src/printed.rs", 1),
     // Runs the host's grim to take the picture of this machine's screen,
     // which is no Project's, for an Agent that asked to see it (ADR 0155,
     // decision 4; Roma, 2026-12-04).
@@ -103,11 +104,12 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // program reaches them (ADR 0132, decisions 3 and 4).
     ("apps/browser/engine/src/driver.rs", 1),
     // Runs the Person's own ssh for their CLI, to pair it on another of
-    // their machines and to carry that machine's door, for the CLI and for
-    // the engine that brings a Task there as a guest: no Project's program,
-    // and never under an Agent's pass (ADR 0124, decision 6; ADR 0125,
-    // decision 5).
-    ("platform/network/engine/src/ssh.rs", 2),
+    // their machines and to carry that machine's door, for the CLI, for
+    // the engine that brings a Task there as a guest and for the one that
+    // brings the machine itself at the Person's gesture: no Project's
+    // program, and never under an Agent's pass (ADR 0124, decision 6; ADR
+    // 0125, decision 5; #3380).
+    ("platform/network/engine/src/ssh.rs", 1),
     // Banda's own git bookkeeping, which runs no program a repository names
     // (ADR 0083, decision 5), behind the fence where it holds: asks git
     // whether it takes GIT_NO_LAZY_FETCH and reads the repository's config

@@ -105,6 +105,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
         child,
         job,
     } = serving;
+    // What its welcome says to every window (ADR 0119, decision 6), as
+    // `banda serve`'s own process or `banda start`'s.
+    banda_kernel::set_build(build_id::own());
     std::fs::create_dir_all(&places.state).map_err(Failure::broken)?;
     let lock = File::options()
         .create(true)
@@ -410,6 +413,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     // another machine, a device's or this machine's, the same hello (#3045).
     // Lent before anything below goes to one.
     paired.goes_by(std::sync::Arc::new(crate::hello::Lent));
+    // This machine's window brings the machines of `hosts.toml` by it
+    // (`network.bring`, #3380).
+    paired.by_ssh(crate::there::here(&places));
 
     // What a Project delivers to a Project of another machine of the
     // network goes by their doors (ADR 0166, decision 6).

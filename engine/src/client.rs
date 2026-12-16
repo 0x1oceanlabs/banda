@@ -124,6 +124,12 @@ pub(crate) const NOT_PROVED: &str = "The door there does not prove the host key 
 const BUSY: &str = "That machine has too many connections that have not said who they are yet: \
      try again in a moment.";
 
+/// A pipe to what listens `at` on this machine: an engine, or a line to a
+/// door (`banda_network::ssh`).
+pub(crate) async fn loopback(at: &str) -> std::io::Result<Box<dyn Pipe>> {
+    Ok(Box::new(tokio::net::TcpStream::connect(at).await?))
+}
+
 /// Who comes to another machine's door by [`Client::at_door`]: how its
 /// hello reads, and what it takes of the door's answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,10 +206,7 @@ impl Client {
         let nowhere = || Failure::Away(nowhere.to_owned());
         let request = url.into_client_request().map_err(|_| nowhere())?;
         let at = request.uri().authority().ok_or_else(nowhere)?.as_str();
-        let pipe = tokio::net::TcpStream::connect(at)
-            .await
-            .map_err(|_| nowhere())?;
-        let pipe: Box<dyn Pipe> = Box::new(pipe);
+        let pipe = loopback(at).await.map_err(|_| nowhere())?;
         let (socket, _) = tokio_tungstenite::client_async(request, pipe)
             .await
             .map_err(|_| nowhere())?;

@@ -690,10 +690,35 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
 }
 
+/// `ssh -L 127.0.0.1:<here>:127.0.0.1:<there>`, for [`fake_ssh`]: one
+/// process that listens, as the engine asks which one does, and one for
+/// each connection, which ends with it.
+#[cfg(unix)]
+const CARRIES: &str = r#"use IO::Socket::INET; use IO::Select;
+my (undef, $from, undef, $to) = split /:/, $ARGV[0]; $SIG{CHLD} = "IGNORE";
+my $at = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $from,
+  Listen => 9, ReuseAddr => 1) or exit 255;
+my $up = getppid();
+while (my $one = $at->accept) {
+  next if fork; close $at; my $parent = getppid();
+  my $two = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $to) or exit;
+  my $both = IO::Select->new($one, $two);
+  while (getppid() == $parent) {
+    for my $read ($both->can_read(0.2)) {
+      sysread($read, my $got, 65536) or exit;
+      syswrite($read == $one ? $two : $one, $got);
+    }
+  }
+  exit;
+}"#;
+
 /// An `ssh` for the test, in `bin` of `here`: the machine it reaches is
 /// `there`'s engine, on this one. With `-W` it carries its stdin and
-/// stdout to the port named, as ssh does; else it runs the command it is
-/// given on `there`'s places. It says nothing of its own: the reader it
+/// stdout to the port named, as ssh does; with `-L` it listens here and
+/// carries each connection there, by perl, as bash listens on nothing; with
+/// `-G` it says a config that forwards nothing; else it runs the command it
+/// is given on `there`'s places. Each start but `-G` is a line of
+/// `ssh-starts` in `here`: what it did. It says nothing of its own: the reader it
 /// ends may have gone already, as when the door closes first, and bash's
 /// word of that fell into the middle of the CLI's refusal (#2461).
 #[cfg(unix)]
@@ -701,7 +726,10 @@ fn fake_ssh(here: &tempfile::TempDir, there: &tempfile::TempDir) -> String {
     use std::os::unix::fs::PermissionsExt;
     let at = |name: &str| there.path().join(name).display().to_string();
     let script = format!(
-        "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
+        "#!/bin/bash\nfor arg; do last=$arg; done\n\
+         [ \"$1\" = -G ] && exit 0\necho \"$last\" >> \"${{0%/*}}/../ssh-starts\"\n\
+         while [ $# -gt 0 ]; do\n  \
+         if [ \"$1\" = -L ]; then exec perl -e '{CARRIES}' \"$2\"; fi\n  \
          if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
          cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
          export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
@@ -829,6 +857,199 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     let erred = String::from_utf8_lossy(&refused.stderr);
     assert!(!refused.status.success());
     assert!(erred.contains("Permission denied (publickey)"), "{erred}");
+}
+
+/// `network.bring` of row `arc`, as main hears it: each word as it comes.
+#[cfg(unix)]
+struct Brings {
+    asked: Child,
+    words: std::sync::mpsc::Receiver<Value>,
+}
+
+#[cfg(unix)]
+impl Brings {
+    fn of(here: &Engine, params: &Value) -> Brings {
+        let args = ["call", "network.bring", "--params", &params.to_string()];
+        let mut asked = (banda(&here.dir, &args).stdout(Stdio::piped()).spawn()).unwrap();
+        let said = BufReader::new(asked.stdout.take().unwrap());
+        let (tells, words) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in said.lines().map_while(Result::ok) {
+                let _ = tells.send(serde_json::from_str(&line).unwrap());
+            }
+        });
+        Brings { asked, words }
+    }
+
+    /// The next word in which the machine stands so.
+    fn until(&self, state: &str) -> Value {
+        let until = std::time::Instant::now() + Duration::from_secs(60);
+        let mut heard = Vec::new();
+        while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+            let Ok(word) = self.words.recv_timeout(left) else {
+                break;
+            };
+            if word["reach"]["state"] == state {
+                return word;
+            }
+            heard.push(word);
+        }
+        panic!("it was never {state}: {heard:?}");
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Brings {
+    fn drop(&mut self) {
+        let _ = self.asked.kill();
+        let _ = self.asked.wait();
+    }
+}
+
+/// An engine whose `hosts.toml` reaches `there` by a fake ssh alone, and the
+/// seed of its own window's key.
+#[cfg(unix)]
+fn an_engine_beside(there: &Engine) -> (Engine, [u8; 32]) {
+    let dir = signed_in_as(&[]);
+    let path = fake_ssh(&dir, &there.dir);
+    std::fs::create_dir_all(dir.path().join("config")).unwrap();
+    let row = format!(
+        "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\nbanda = \"{}\"\n",
+        env!("CARGO_BIN_EXE_banda")
+    );
+    std::fs::write(dir.path().join("config/hosts.toml"), row).unwrap();
+    let here = Engine::start_on(dir, Some(path));
+    let seed = [7; 32];
+    let key = public(&Ed25519KeyPair::from_seed_unchecked(&seed).unwrap());
+    here.banda(&["devices", "add", "--self", "--key", &key]);
+    (here, seed)
+}
+
+#[cfg(unix)]
+fn ssh_starts(here: &Engine) -> Vec<String> {
+    let starts = std::fs::read_to_string(here.dir.path().join("ssh-starts"));
+    (starts.unwrap_or_default().lines())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// #3380: the engine of this machine brings a row of `hosts.toml` by its
+/// own ssh, and no other road there is: the window is paired there, the
+/// line carries its page's session, and one that ends is made again.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() {
+    let arc = Engine::start();
+    let (here, seed) = an_engine_beside(&arc);
+    let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
+    let brings = Brings::of(&here, &ask);
+    let live = brings.until("live");
+    assert_eq!(live["reach"]["ssh"], true, "{live}");
+    assert_eq!(live["host_key"], arc.host_key(), "{live}");
+    // How it runs there, the pairing, and the line: one ssh each.
+    let starts = ssh_starts(&here);
+    assert_eq!(starts.len(), 3, "{starts:#?}");
+    // arc knows the window as a desktop from Banda's own page.
+    let devices = arc.banda(&["devices", "list"]);
+    let device = devices["ok"]["devices"][0].clone();
+    assert_eq!(device["id"], live["device"], "{devices}");
+    assert_eq!(device["kind"], "desktop", "{device}");
+    assert_eq!(device["origin"], WINDOW, "{device}");
+    // The page's session goes to arc's door by the line.
+    let port = |held: &Value| -> u64 {
+        let address = held["address"].as_str().unwrap().to_owned();
+        let port = address.strip_prefix("ws://127.0.0.1:").unwrap();
+        port.strip_suffix("/ws").unwrap().parse().unwrap()
+    };
+    let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+    let (_socket, welcome) = come_in(port(&live), &live["device"], &key).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    // Its ssh ends: away, with why, then there again, paired once only.
+    let line = format!("127.0.0.1:{}:127.0.0.1:{}", port(&live), arc.door());
+    let killed = Command::new("pkill").args(["-f", &line]).status().unwrap();
+    assert!(killed.success());
+    let away = brings.until("away");
+    let why = away["reach"]["why"].as_str().unwrap();
+    assert!(why.starts_with("it stopped answering through ssh"), "{why}");
+    let again = brings.until("live");
+    assert_eq!(again["device"], live["device"], "{again}");
+    let paired = (ssh_starts(&here).iter())
+        .filter(|one| one.contains("devices add"))
+        .count();
+    assert_eq!(paired, 1);
+
+    // Nobody hears it: its ssh goes with it.
+    let line = format!("127.0.0.1:{}:127.0.0.1:{}", port(&again), arc.door());
+    drop(brings);
+    let gone = common::wait_for(Duration::from_secs(10), || {
+        let found = Command::new("pgrep").args(["-f", &line]).output().unwrap();
+        found.stdout.is_empty().then_some(())
+    });
+    assert!(gone.is_some(), "the line outlives its window");
+}
+
+/// #3352: a machine only ssh reaches is made one network with this one on
+/// the session its hold keeps, as any other road's: both know each other,
+/// and the window is held there after it as a device of that network.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_only_ssh_reaches_becomes_one_network_with_this_one() {
+    let arc = Engine::start();
+    let (here, seed) = an_engine_beside(&arc);
+    let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
+    let brings = Brings::of(&here, &ask);
+    let live = brings.until("live");
+    let address = live["address"].clone();
+    let unite = json!({ "host_key": arc.host_key(), "name": "arc", "here": "laptop" });
+    let united = here.banda(&["call", "network.unite", "--params", &unite.to_string()]);
+    assert_eq!(united["ok"]["united"], true, "{united}");
+    let members = |of: &Engine| {
+        let list = of.banda(&["call", "network.list"]);
+        list["ok"]["machines"].as_array().unwrap().len()
+    };
+    let both = common::wait_for(Duration::from_secs(20), || {
+        (members(&here) == 2 && members(&arc) == 2).then_some(())
+    });
+    assert!(both.is_some(), "{} and {}", members(&here), members(&arc));
+    // The window is one device of it, and its hold is live as that one.
+    let device = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
+    let held = match live["device"] == device {
+        true => live,
+        false => brings.until("live"),
+    };
+    assert_eq!(held["device"], device, "{held}");
+    // By the line there was, so what a page asks there meanwhile, as Add's,
+    // is not cut.
+    assert_eq!(held["address"], address, "{held}");
+    let known = arc.banda(&["devices", "list"]);
+    let devices = known["ok"]["devices"].as_array().unwrap();
+    assert!(devices.iter().any(|one| one["id"] == device), "{known}");
+}
+
+/// #3380, Roma's word: only the Person's gesture on this machine has the
+/// engine go to a machine by ssh. An Agent's pass does not reach the method,
+/// a device at the door is refused it, a seed that is no window's key is
+/// refused, and none of them starts an ssh.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn no_agent_and_no_device_at_the_door_has_the_engine_start_an_ssh() {
+    let arc = Engine::start();
+    let (here, seed) = an_engine_beside(&arc);
+    let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
+    // The window's own key, at the door.
+    let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+    let device = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
+    let (mut socket, welcome) = come_in(here.door(), &device, &key).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let frame = json!({ "type": "stream", "id": 1, "method": "network.bring", "params": ask });
+    let refused = called(&mut socket, frame).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    // A program here, by a key that is no window's.
+    let other = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode([9u8; 32]) });
+    let refused = here.refused(&["call", "network.bring", "--params", &other.to_string()]);
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    assert_eq!(ssh_starts(&here), Vec::<String>::new());
 }
 
 /// What the engine answers the call `frame` on `socket`.

@@ -4,7 +4,7 @@
  * reads it, and writes it as the page adds, changes or takes out a host,
  * its comments, its other hosts and a hand edit made meanwhile kept
  * (`rewrite`). It applies as it changes (ADR 0095, decision 9): a host
- * that comes is reached, one that goes has its ssh ended, and one whose
+ * that comes is reached, one that goes is let go of, and one whose
  * `ssh` or `banda` changed is reached again. Beside the file's are the
  * machines this device was handed (`hand`), reached at their doors or
  * relays and not written there.
@@ -623,12 +623,12 @@ export class Hosts extends Context.Service<
      * found, which the page asks at next. A machine reached through its
      * relay is at this machine's loopback, and names none. */
     readonly doors: Effect.Effect<readonly string[]>
-    /** Where host `name`'s engine listens, through the forward: it waits
+    /** Where host `name`'s engine listens: it waits
      * while the host connects, and while its engine is stopped there, and
      * tries a refused one again at once; it fails for one refused, or not
      * in `hosts.toml`, or taken out of it meanwhile. */
     readonly address: (name: string) => Effect.Effect<EngineAt, Refused>
-    /** Where host `name`'s engine listens now, through the forward; none
+    /** Where host `name`'s engine listens now; none
      * while it is not live, and for one not in `hosts.toml`. For a gesture,
      * which goes now or says why not (ADR 0106, law 4), where `address`
      * would wait for the link. */
@@ -813,6 +813,7 @@ export class Hosts extends Context.Service<
           // One handed claims no key (`provedBy`): the file's alone.
           reached: Effect.sync(() => fileHosts.map(whereOf)),
           dial: engine.dial,
+          bring: engine.bring,
           hold: engine.hold,
           again: engine.again,
           hand: engine.hand,
@@ -877,7 +878,7 @@ export class Hosts extends Context.Service<
         /** Keeps `host` reached, until the layer's scope closes or it goes
          * from `hosts.toml`; `stopped`, it first waits for the page to start
          * it, as the Person stopped its engine. */
-        const reach = (host: Listed, stopped = false, quick = false) =>
+        const reach = (host: Listed, stopped = false, start = true) =>
           Effect.gen(function* () {
             const change = (to: (one: Kept) => Kept) =>
               SubscriptionRef.update(all, (list) =>
@@ -902,15 +903,14 @@ export class Hosts extends Context.Service<
             const held = stopped ? yield* Deferred.make<void>() : undefined
             if (held) yield* tell.begin(held, { state: "stopped" })
             const fiber = yield* Effect.forkIn(
-              keep(host, tell, run, held, quick),
+              keep(host, tell, run, start, held),
               scope
             )
             reached.set(host.name, { entry: host, fiber })
           })
 
         /** Holds `host` stopped, as Stop Banda stopped its engine there: a
-         * go that is on ends, its ssh with it, and none starts until the
-         * page asks. A live host's door would say so in a few seconds;
+         * go that is on ends, and none starts until the page asks. A live host's door would say so in a few seconds;
          * an away or refused one would start the engine again at its next
          * try. Nothing, when `host` went from `hosts.toml` or changed
          * meanwhile. */
@@ -924,7 +924,7 @@ export class Hosts extends Context.Service<
           })
 
         /** Makes the hosts reached `hosts`, in their order: a host that
-         * went has its ssh ended, and one that changed is reached anew,
+         * went is let go of, and one that changed is reached anew,
          * without the address it had. */
         const apply = (hosts: readonly Listed[]) =>
           Effect.gen(function* () {
@@ -933,7 +933,6 @@ export class Hosts extends Context.Service<
               hosts
             )
             const ended = [...changes.removed, ...changes.changed]
-            // Together, as each waits for its ssh to end.
             yield* Fiber.interruptAll(
               ended.map((name) => reached.get(name)!.fiber)
             )
@@ -983,7 +982,7 @@ export class Hosts extends Context.Service<
           if (first) return
           for (const [names, words] of [
             [added, "is added; Banda reaches it"],
-            [removed, "is taken out; its ssh ends"],
+            [removed, "is taken out"],
             [changed, "changed; Banda reaches it again"],
           ] as const)
             for (const name of names)
@@ -1077,7 +1076,7 @@ export class Hosts extends Context.Service<
             const state = (yield* keptOf(name))?.link.state
             if (!one || !state || !states.includes(state)) return
             yield* Fiber.interrupt(one.fiber)
-            yield* reach(one.entry, false, true)
+            yield* reach(one.entry, false, false)
           })
         /** Where host `name`'s engine listens once it does, or the refusal
          * of a go later than `past`. */
@@ -1144,7 +1143,15 @@ export class Hosts extends Context.Service<
                 yield* again(name, ["away", "connecting"])
             })
           ),
-          add: (machine) => change((text) => addOf(text, machine)),
+          add: (machine) =>
+            Effect.flatMap(engine.brings, (brings) =>
+              brings
+                ? change((text) => addOf(text, machine))
+                : new Refused({
+                    message:
+                      "Banda on this machine has yet to restart into its update: add the machine once it has.",
+                  })
+            ),
           door: (door, invited) =>
             Effect.gen(function* () {
               const refuse = (message: string) => new Refused({ message })
@@ -1247,7 +1254,7 @@ export class Hosts extends Context.Service<
                 // is, so its first go finds it.
                 const named = nameFrom(name.toLowerCase(), fileHosts)
                 doorsKept(run, {
-                  [named]: { hostKey, device, build: null, version: null },
+                  [named]: { hostKey, device },
                 })
                 return yield* change((text) =>
                   addOf(text, { name: named, relay: door })

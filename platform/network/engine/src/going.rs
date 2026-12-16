@@ -1,6 +1,7 @@
 //! The engine's one go to another machine (#3045): its doors on the
-//! tailnet first, then its relay, then, for a move, this machine's own
-//! ssh (`ssh.rs`, #3380), over the hello the engine lends
+//! tailnet first, then its relay, then, for a move or a row of
+//! `hosts.toml` (`bringing.rs`), this machine's own ssh (`ssh.rs`,
+//! #3380), over the hello the engine lends
 //! ([`Hello`]), as this crate speaks no client.
 //!
 //! A device goes by its key, as the window's page would, with the app's
@@ -25,6 +26,7 @@
 use crate::dialled::{Dial, Dialled, Seed, Signer};
 pub(crate) use crate::reaches::{At, Reaches};
 pub use crate::reaches::{HELD_LONG, WAITS_FIRST, WAITS_MOST};
+use crate::road::Road;
 use crate::ssh::BySsh;
 use crate::{Machine, Paired, door_at};
 use async_trait::async_trait;
@@ -52,29 +54,16 @@ pub enum Reach {
     /// A go is on its way there now.
     Connecting,
     /// Its door said welcome, by this road.
-    Live { road: Road },
+    Live {
+        #[serde(flatten)]
+        #[ts(flatten)]
+        road: Road,
+    },
     /// No road answered with that machine's own word, and why.
     Away { why: String },
     /// Its door refused this device, in its own words: dialled no more
     /// until the Person asks again.
     Refused { code: Code, why: String },
-}
-
-/// The road a machine was reached by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "network/")]
-pub enum Road {
-    /// Its door on the tailnet.
-    Door,
-    /// Its relay, by its host key.
-    Relay,
-    /// This machine's own ssh, to its door there: a move's alone, which
-    /// says its road to no window, so no window is told of it until one
-    /// is held by it (#3380).
-    #[serde(skip)]
-    #[ts(skip)]
-    Ssh,
 }
 
 /// One step of a go, said as it happens, as a ping hears it: a road tried,
@@ -86,15 +75,24 @@ pub enum Road {
 pub enum Step {
     /// A road is tried: its door on the tailnet at that address, or its
     /// key at that relay.
-    Trying { road: Road, by: String },
+    Trying {
+        #[serde(flatten)]
+        #[ts(flatten)]
+        road: Road,
+        by: String,
+    },
     /// Its door said welcome by it.
     Welcome {
+        #[serde(flatten)]
+        #[ts(flatten)]
         road: Road,
         #[ts(type = "number")]
         ms: u64,
     },
     /// Its door refused, in its own words.
     Refused {
+        #[serde(flatten)]
+        #[ts(flatten)]
         road: Road,
         code: Code,
         why: String,
@@ -103,6 +101,8 @@ pub enum Step {
     },
     /// No answer of that machine's own came by it, and why.
     Unanswered {
+        #[serde(flatten)]
+        #[ts(flatten)]
         road: Road,
         why: String,
         #[ts(type = "number")]
@@ -119,6 +119,14 @@ pub trait Hello: Send + Sync {
     /// A pipe to the door on the tailnet at `door`'s address, by TLS;
     /// none where it does not take a connection.
     async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>>;
+
+    /// A pipe to what listens `at` on this machine's loopback, as a line to
+    /// a door does (`ssh::Line`); none where it takes no connection, or
+    /// this goes by no line.
+    async fn line(&self, at: &str) -> Option<Box<dyn Pipe>> {
+        let _ = at;
+        None
+    }
 
     /// The door of the machine of `host_key`, over `pipe`, after it said
     /// welcome to `coming`'s hello: or the door's own refusal, said after
@@ -441,6 +449,37 @@ impl Paired {
         Ok(welcomed)
     }
 
+    /// A session at `machine`'s door, as the device it knows there, by
+    /// `seed`'s key, over the line this machine's ssh holds there on
+    /// loopback `port` (`ssh::Line`): or why none.
+    pub(crate) async fn line_as(
+        &self,
+        doors: &dyn Hello,
+        machine: &Machine,
+        seed: &Seed,
+        port: u16,
+    ) -> Result<Box<dyn Welcomed>, Gone> {
+        let mut by = AsDevice {
+            doors,
+            dialler: &self.0.dialler,
+            host_key: &machine.host_key,
+            device: machine.device,
+            seed,
+            told: None,
+        };
+        let at = format!("127.0.0.1:{port}");
+        let roads = [(Road::Ssh, at.as_str())];
+        let went = first_road(&roads, &mut by);
+        // The line is there: only the door has to answer.
+        match timeout(DOOR_WITHIN, went).await {
+            Ok(went) => went.map(|(_, welcomed)| welcomed),
+            Err(_) => Err(Gone::Away {
+                why: "its door took too long".to_owned(),
+                last: None,
+            }),
+        }
+    }
+
     /// The device of `seed`'s key goes to the machine of `host_key`, by
     /// the roads its record gives (a dial with no relay, `network.dial`):
     /// refused for a seed that is no paired device's key, or not the
@@ -701,8 +740,12 @@ impl Ways for AsDevice<'_> {
                 (self.dialler.ping_pipe(self.seed, self.host_key, by)).await
             }
             Road::Relay => (self.dialler.relay_pipe(self.seed, self.host_key, by)).await,
-            // Its record names no ssh (`Where::roads`).
-            Road::Ssh => Err(NO_SSH.to_owned()),
+            // By a line that is there already (`Paired::line_as`): its
+            // record names no ssh (`Where::roads`).
+            Road::Ssh => {
+                let pipe = self.doors.line(by).await;
+                pipe.ok_or_else(|| "the line to it takes nothing".to_owned())
+            }
         }
     }
 

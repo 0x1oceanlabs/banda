@@ -217,6 +217,7 @@ network.add	administer	act	command	-	-	-	-
 network.admit	administer	act	command	-	-	-	-
 network.allow	administer	act	command	-	-	-	-
 network.asking	administer	read	stream	-	-	-	-
+network.bring	administer	act	stream	-	-	-	yes
 network.dial	administer	act	call	-	-	-	yes
 network.elsewhere	read	read	stream	-	-	-	-
 network.expect	administer	act	command	-	-	-	-

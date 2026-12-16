@@ -649,14 +649,9 @@ pub(crate) mod tests {
                 }
             }
         });
-        let held = Held {
-            reach: Reach::Live {
-                road: crate::going::Road::Relay,
-            },
-            address: None,
-            why: None,
-            device: None,
-        };
+        let held = Held::of(Reach::Live {
+            road: crate::road::Road::Relay,
+        });
         let _heard = watch::channel(held).1;
         (Far { asks, _heard }, said)
     }

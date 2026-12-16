@@ -882,7 +882,7 @@ const LONG_FILES: [string, number][] = [
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
   ["client/core/src/hosts.ts", 1500],
   ["client/desktop/src/hosts.ts", 1500],
-  ["client/desktop/src/routes.ts", 1700],
+  ["client/desktop/src/routes.ts", 1050],
   ["client/ghostty/src/t3/core.ts", 1600],
   ["client/ghostty/src/t3/surface.ts", 2550],
   ["client/ui/src/components/banda-mark.tsx", 2150],
@@ -3086,16 +3086,11 @@ test("only the device's seal imports a cipher", () => {
 
 /** Two networks are made one by the engine of the window's own machine
  * (`network.unite`, #3381): it takes the steps to their end, or says where
- * it stopped, so the page drives none of them across engines, but for a
- * machine kept by ssh until #3380. */
+ * it stopped, so the page drives none of them across engines. */
 // list: page-drives-unite
-const PAGE_DRIVES_UNITE = [
-  // `uniteBySsh`: a machine main keeps by ssh, which no engine holds
-  // until #3380 makes ssh a Pipe; it empties this list.
-  "client/web/src/devices/network.ts",
-]
+const PAGE_DRIVES_UNITE: string[] = []
 
-test("the page names neither step of a unite but where the list says", () => {
+test("the page names neither step of a unite", () => {
   const driving = pageCode
     .flatMap((folder) => sources(folder, { tests: false }))
     .filter((file) => /["'`]network\.(admit|join)["'`]/.test(code(file)))

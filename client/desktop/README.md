@@ -338,5 +338,9 @@ page is one part of. A change to main changes this page in the same PR.
   that only falls, to none (the deep refactor plan's §7, check 7). And
   what the window judges of reaching another machine (which road, live or
   away, its name, what this device keeps of it) is a list of the files
-  of main, core and the page that do so, that only falls, to the ssh road
-  main carries: the network engine owns it (#3045).
+  of main, core and the page that do so, that only falls: the network
+  engine owns it (#3045). Main starts ssh only for Test, Install, Stop
+  Banda, a port opened here and a Terminal (`starts-ssh`, which only
+  falls): the engine brings the machines only ssh reaches (#3380), or
+  `banda by-ssh`, one child of main's, beside an engine from before that
+  (`client/desktop/src/by-ssh.ts`).

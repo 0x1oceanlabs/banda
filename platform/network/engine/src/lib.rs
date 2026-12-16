@@ -52,6 +52,9 @@
 //! (`network.push_to`, [`push`]), and this machine pushes there
 //! ([`Paired::push`]).
 
+mod address;
+mod bringing;
+mod by_row;
 pub mod carry;
 mod dialled;
 mod files;
@@ -60,6 +63,7 @@ mod going;
 mod handed;
 mod holding;
 mod joining;
+mod listens;
 pub use handed::{Hand, Machine, Reaching, Unhand};
 mod host;
 mod invited;
@@ -67,20 +71,24 @@ mod log;
 pub mod meeting;
 mod nearby;
 mod pipe;
+mod printed;
 mod push;
 mod quiet;
 mod reaches;
 mod relayed;
+mod road;
 pub mod sealed;
 mod served;
 mod shown;
 pub mod ssh;
 
+pub use address::door_at;
+use address::{door_host, door_name};
+pub use bringing::{Bring, Was};
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 pub use going::{
-    Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Road, Step, WAITS_FIRST, WAITS_MOST,
-    Welcomed,
+    Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
 };
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
@@ -91,6 +99,7 @@ pub use log::{Entry, SaidLogin};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
+pub use road::Road;
 pub use served::Serving;
 pub use shown::{Shown, ShownDevice, ShownMachine};
 
@@ -130,6 +139,10 @@ const DEVICES: &str = "devices.json";
 const HANDED: &str = "handed.json";
 /// What the machines handed say of their own roads (`handed::Said`).
 const SAID: &str = "said.json";
+
+/// The rows of `hosts.toml` brought by ssh (`bringing.rs`), in the
+/// engine's state.
+const BROUGHT: &str = "brought.json";
 
 /// The guests' file in the engine's state.
 const GUESTS: &str = "guests.json";
@@ -349,6 +362,12 @@ struct Kept {
     /// The doors of other machines the engine says hello at, which each
     /// go and the Quiet's carry take, once the engine lent them.
     hello: OnceLock<Arc<dyn going::Hello>>,
+    /// What this machine starts an ssh of its own with, once the engine
+    /// lent it ([`Paired::by_ssh`]).
+    here: OnceLock<ssh::Here>,
+    /// The rows of `hosts.toml` brought by ssh, as their file has them.
+    brought: Mutex<Vec<bringing::Brought>>,
+    brought_file: PathBuf,
     /// The holds of devices at machines, one each, by the device's key
     /// and the machine's host key (`network.hold`).
     holds: Mutex<HashMap<going::At, holding::KeptHold>>,
@@ -475,6 +494,9 @@ impl Paired {
             door: OnceLock::new(),
             relay: OnceLock::new(),
             hello: OnceLock::new(),
+            here: OnceLock::new(),
+            brought: Mutex::new(bringing::read(&state.join(BROUGHT))),
+            brought_file: state.join(BROUGHT),
             holds: Mutex::default(),
             endpoint: watch::channel(None).0,
             dialled: Mutex::default(),
@@ -1153,12 +1175,6 @@ fn machine_name(name: Option<String>, doors: &[String]) -> Option<String> {
     name.or_else(|| door_name(doors.first()?))
 }
 
-/// The name a door says its machine is, as `arc` of
-/// `https://arc.example.ts.net`.
-fn door_name(door: &str) -> Option<String> {
-    door_host(door)?.split('.').next().map(str::to_owned)
-}
-
 /// Whether `machine` is one the network `read` is removed: it is handed
 /// to no device any more.
 fn gone(read: &log::Read, machine: &Machine) -> bool {
@@ -1499,38 +1515,6 @@ fn typed(code: &str) -> String {
     }
 }
 
-/// A door's address in its parts: its host as it is written, with its
-/// port where it says one, then its name and its port, 443 where it says
-/// none. It is `https://` and that alone: plain letters, digits, dots
-/// and dashes, and a port in digits. The one rule of a door's address.
-fn door_parts(door: &str) -> Option<(&str, &str, u16)> {
-    let host = door.strip_prefix("https://")?;
-    let (name, port) = match host.split_once(':') {
-        // In digits alone: a parse takes a sign too.
-        Some((name, port)) if port.bytes().all(|digit| digit.is_ascii_digit()) => {
-            (name, port.parse().ok().filter(|port| *port > 0)?)
-        }
-        Some(_) => return None,
-        None => (host, 443),
-    };
-    let plain = |part: &str| {
-        !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    };
-    (name.len() <= 253 && name.split('.').all(plain)).then_some((host, name, port))
-}
-
-/// The host of a door's address, with its port where it has one, as it
-/// is put in a page's policy; none for what is no door's address.
-fn door_host(door: &str) -> Option<&str> {
-    door_parts(door).map(|(host, ..)| host)
-}
-
-/// The name and the port a door's address is reached at, for what
-/// connects to one; none for what is no door's address.
-pub fn door_at(door: &str) -> Option<(&str, u16)> {
-    door_parts(door).map(|(_, name, port)| (name, port))
-}
-
 /// A machine's `name`, as it is kept, where it and its `host_key` fit.
 fn machine_named<'a>(name: &'a str, host_key: &str) -> Result<&'a str, Refusal> {
     let name = name.trim();
@@ -1675,6 +1659,16 @@ banda_kernel::methods! {
         /// main's own client does (`here`); the seed is held in memory
         /// alone.
         stream hold(Hold) -> Held, Administer, read, here;
+        /// Brings the machine of a row of this machine's `hosts.toml` by
+        /// this machine's own ssh, and holds the window there while it is
+        /// heard, as `hold` does, with ssh as the last road (#3380): finds
+        /// Banda there, starts it, pairs the window by the ssh login, and
+        /// keeps a line to its door while no other road answers. An engine
+        /// that stopped there as asked is started only with `start`. Where
+        /// ssh goes is the row's, never the call's. For the Person's
+        /// gesture at this machine's window alone: a program on the machine
+        /// with no pass (`here`), and only by the window's own key.
+        stream bring(Bring) -> Held, Administer, here;
         /// Says a team's machine the window reached at its door on the
         /// tailnet, where it is that device (#2867, path B): this engine
         /// comes to that door too, as that device by the seed main hands,
@@ -3768,32 +3762,6 @@ mod tests {
         assert_eq!(reaching(None, None).unwrap(), None);
         let refused = reaching(Some(phone), Some(other)).unwrap_err();
         assert_eq!(refused.code, banda_kernel::Code::Forbidden, "{refused:?}");
-    }
-
-    /// A door's address is `https://`, a plain host and its port, and
-    /// that alone: what connects to one reads the same rule.
-    #[test]
-    fn a_door_s_address_is_a_host_and_its_port() {
-        assert_eq!(
-            door_at("https://arc.example.ts.net"),
-            Some(("arc.example.ts.net", 443))
-        );
-        assert_eq!(
-            door_at("https://arc.example.ts.net:8443"),
-            Some(("arc.example.ts.net", 8443))
-        );
-        for other in [
-            "http://arc.example.ts.net",
-            "https://arc:port",
-            "https://arc.example.ts.net:0",
-            "https://arc.example.ts.net:+443",
-            "https://arc.example.ts.net:",
-            "https://arc.example.ts.net.",
-            "https://arc.example.ts.net/ws",
-            "https://arc example",
-        ] {
-            assert_eq!(door_at(other), None, "{other}");
-        }
     }
 
     /// `asking`, with the proof that it holds the invitation of `secret`.

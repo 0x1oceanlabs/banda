@@ -23,8 +23,9 @@
 //! crate speaks no client.
 
 use crate::dialled::TeamDoor;
-use crate::going::{At, Coming, Gone, Hello, Road, Ways, door_pipe, first_road};
+use crate::going::{At, Coming, Gone, Hello, Ways, door_pipe, first_road};
 use crate::quiet::ends;
+use crate::road::Road;
 use crate::{Carried, Carry, Paired, Quiet, Quieted};
 use async_trait::async_trait;
 use banda_kernel::devices::Pipe;

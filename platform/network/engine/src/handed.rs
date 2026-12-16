@@ -371,6 +371,10 @@ impl crate::Paired {
             })
             .collect();
         machines.extend(more);
+        if self.0.here.get().is_some_and(|here| !here.relays) {
+            machines.iter_mut().for_each(|one| one.relay = None);
+            machines.retain(Machine::has_road);
+        }
         machines
     }
 

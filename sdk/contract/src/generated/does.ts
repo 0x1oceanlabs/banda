@@ -300,6 +300,8 @@ export const DOES = {
   "devices.ping": "read",
   "network.hold": "read",
   "devices.hold": "read",
+  "network.bring": "act",
+  "devices.bring": "act",
   "network.team_door": "act",
   "devices.team_door": "act",
   "network.remove_machine": "act",

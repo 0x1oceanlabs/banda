@@ -7,6 +7,7 @@ import type { Add } from "./Add";
 import type { Admit } from "./Admit";
 import type { Answer } from "./Answer";
 import type { Ask } from "./Ask";
+import type { Bring } from "./Bring";
 import type { Dial } from "./Dial";
 import type { Dialled } from "./Dialled";
 import type { Entries } from "./Entries";
@@ -166,6 +167,18 @@ ping: StreamMethod<Ping, Step>,
  * alone.
  */
 hold: StreamMethod<Hold, Held>, 
+/**
+ * Brings the machine of a row of this machine's `hosts.toml` by
+ * this machine's own ssh, and holds the window there while it is
+ * heard, as `hold` does, with ssh as the last road (#3380): finds
+ * Banda there, starts it, pairs the window by the ssh login, and
+ * keeps a line to its door while no other road answers. An engine
+ * that stopped there as asked is started only with `start`. Where
+ * ssh goes is the row's, never the call's. For the Person's
+ * gesture at this machine's window alone: a program on the machine
+ * with no pass (`here`), and only by the window's own key.
+ */
+bring: StreamMethod<Bring, Held>, 
 /**
  * Says a team's machine the window reached at its door on the
  * tailnet, where it is that device (#2867, path B): this engine

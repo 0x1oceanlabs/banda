@@ -269,6 +269,12 @@ What stands in the way today:
    yet: that machine has the same build. It opens no listener beyond
    loopback and gives no more than the ssh login gives, so it does not
    wait for the fence (ADR 0083, decision 7)._
+   _Amended 2026-12-16
+   ([Roma's word](https://github.com/0x1oceanlabs/banda/issues/3380#issuecomment-7787008506)):
+   ssh to the Person's machines is run by this machine's engine, not the
+   window's main: `network.bring` finds and starts Banda there, pairs the
+   window by the login and keeps one line to its door
+   (`platform/network/engine/src/bringing.rs`)._
 6. One client over several hosts: the home host, the merged Inbox (ADR
    0062 decision 13).
    _Amended 2026-11-09 by

@@ -15,7 +15,7 @@ import type {
   PairedDevice,
 } from "@banda/contract/network"
 import { problem, short } from "@banda/ui/lib/words"
-import { share, uniteBySsh } from "./network"
+import { share } from "./network"
 
 /** A machine a window reaches: its engine, what the window calls it,
  * "arc" or "this Mac", and its key in `hosts.toml`, none for this one. */
@@ -208,10 +208,7 @@ export type Brought = {
  * away is named, and nothing is let in there.
  */
 export async function bringIn(
-  x: Reached & {
-    /** Main keeps it by ssh, and no engine holds it (until #3380). */
-    bySsh?: boolean
-  },
+  x: Reached,
   others: readonly Reached[]
 ): Promise<Brought> {
   const all = [x, ...others]
@@ -234,32 +231,14 @@ export async function bringIn(
   const [hadX, hadHome] = [new Set(keys(ofX)), new Set(keys(ofHome))]
   if (home && ofX?.status === "fulfilled" && ofHome?.status === "fulfilled") {
     // This machine's engine makes them one, and says where it stopped:
-    // the network's machines meet, so the rest of it learns by itself. A
-    // machine kept by ssh no engine holds yet (#3380): the page does.
-    const bySsh = async () => {
-      const made = await uniteBySsh(
-        { ...x, listed: ofX.value },
-        { ...home, listed: ofHome.value }
-      )
-      if (made.united)
-        await share(
-          home.engine,
-          others.slice(1).map(({ engine }) => engine)
-        )
-      return made
-    }
-    const made = x.bySsh
-      ? await bySsh()
-      : await home.engine
-          .command("network.unite", {
-            host_key: ofX.value.host_key,
-            name: x.name,
-            here: home.name,
-          })
-          .catch((error: unknown) => ({
-            united: false,
-            why: problem(error),
-          }))
+    // the network's machines meet, so the rest of it learns by itself.
+    const made = await home.engine
+      .command("network.unite", {
+        host_key: ofX.value.host_key,
+        name: x.name,
+        here: home.name,
+      })
+      .catch((error: unknown) => ({ united: false, why: problem(error) }))
     united = made.united
     if (made.why) done.refused.push(made.why)
     // Each may be another device there now, and the machine that joined
