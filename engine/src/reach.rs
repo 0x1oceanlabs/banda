@@ -369,9 +369,9 @@ where
 async fn piece_of(path: PathBuf, at: u64) -> Result<Piece, Refusal> {
     use base64::Engine as _;
     let read = tokio::task::spawn_blocking(move || -> std::io::Result<Piece> {
-        let (piece, size) = pieces::read(&path, at)?;
+        let (piece, more) = pieces::read(&path, at)?;
         Ok(Piece {
-            more: at.saturating_add(piece.len() as u64) < size,
+            more,
             data: base64::engine::general_purpose::STANDARD.encode(piece),
         })
     });

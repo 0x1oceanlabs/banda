@@ -20,7 +20,7 @@
 //! it is named beneath a Project's data. Beside it, `moves/<move>/` keeps
 //! what the next step reads: here the rows as they were packed, there the
 //! rows as they came. Both go as the move ends, and what a move left
-//! behind goes after a day ([`sweep`]).
+//! behind goes after a day ([`pieces::sweep`]).
 //!
 //! Only a Person packs, carries, unpacks, leaves and gives back: the
 //! artefact holds the whole conversation, and takes it across the wall
@@ -602,7 +602,7 @@ fn write_artefact(
     carried: &mut Carried,
     journal: Option<&Path>,
 ) -> io::Result<(u64, String)> {
-    sweep(data);
+    pieces::sweep(&moves(data));
     let staged = staging(data, id);
     fs::create_dir_all(staged.join("data"))?;
     to_project::copy_files(data, &staged.join("data"), &carried.files)?;
@@ -665,22 +665,12 @@ fn sha256(path: &Path) -> io::Result<String> {
         .collect())
 }
 
-/// Takes what moves that never ended left beneath `data`, a day after
-/// each was last written.
-fn sweep(data: &Path) {
-    pieces::sweep(&moves(data), None);
-}
-
 /// The piece of a packed move's artefact from byte `at`.
 pub async fn packed(call: &Call, PieceAsk { id, part, at }: PieceAsk) -> Result<Piece, Refusal> {
     person_only(call)?;
     let of = part.unwrap_or_default();
     let path = packed_file(call.project().data(), named(&id)?, of);
-    let read = blocking(move || {
-        let (piece, size) = pieces::read(&path, at)?;
-        let more = at.saturating_add(piece.len() as u64) < size;
-        Ok((piece, more))
-    });
+    let read = blocking(move || pieces::read(&path, at));
     let (piece, more) = read.await.map_err(|_| no_move())?;
     Ok(Piece {
         data: BASE64.encode(piece),
@@ -705,7 +695,7 @@ pub async fn take_piece(
     let (data, id) = (here.data().to_owned(), named(&id)?);
     let kept = blocking(move || {
         if at == 0 {
-            sweep(&data);
+            pieces::sweep(&moves(&data));
         }
         if at.saturating_add(piece.len() as u64) > MOST {
             return Ok(false);
