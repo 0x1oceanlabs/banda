@@ -406,9 +406,10 @@ impl World {
         serde_json::from_value(list).unwrap()
     }
 
-    /// Waits up to ten seconds for the Thread to satisfy `check`.
+    /// Waits up to a minute for the Thread to satisfy `check`: CI's
+    /// Windows machines stand still for fifteen seconds at times (#3543).
     async fn until(&self, thread: &Value, check: impl Fn(&ThreadView) -> bool) -> ThreadView {
-        self.until_within(Duration::from_secs(10), thread, check)
+        self.until_within(Duration::from_secs(60), thread, check)
             .await
     }
 
