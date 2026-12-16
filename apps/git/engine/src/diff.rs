@@ -186,7 +186,12 @@ pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
         ..Opts::default()
     };
     let whitespace = ask.ignore_whitespace;
-    let counted = repo.run(sides.args(whitespace, &["--numstat", "-z"]), opts(None));
+    let whole = |flags: &[&str]| {
+        let mut args = sides.args(whitespace, flags);
+        args.extend(repo.read_paths());
+        args
+    };
+    let counted = repo.run(whole(&["--numstat", "-z"]), opts(None));
     let mut truncated = scratch.left_out;
     let (files, patch) = match &ask.files {
         Some(asked) => {
@@ -217,7 +222,7 @@ pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
             (files, patch)
         }
         None => {
-            let patched = repo.run(sides.args(whitespace, &["--patch"]), opts(Some(PATCH)));
+            let patched = repo.run(whole(&["--patch"]), opts(Some(PATCH)));
             let (counted, patched) = futures::join!(counted, patched);
             let (counted, ran) = (counted?, patched?);
             truncated |= ran.truncated;
@@ -276,6 +281,8 @@ pub async fn contents(repo: &Repo, ask: ContentsAsk) -> Result<Contents, Refusal
         Some(old) => plain_path(old)?,
         None => path,
     };
+    repo.may_read(path)?;
+    repo.may_read(old_path)?;
     let head = repo.head().await?;
     let sides = sides(repo, &ask.scope, head.as_deref()).await?;
     // The empty tree, before the first commit, holds no file.
@@ -343,11 +350,16 @@ async fn blob(repo: &Repo, named: String) -> Result<Side, Failure> {
     })
 }
 
-/// The file in the work tree: a plain file inside the repository only.
+/// The file in the work tree: a plain file inside what its caller reads
+/// of the repository only, links followed, and none of git's own there.
 fn on_disk(repo: &Repo, path: &str) -> Side {
     let file = repo.top.join(path);
-    let inside = match (dunce::canonicalize(&file), dunce::canonicalize(&repo.top)) {
-        (Ok(file), Ok(top)) => banda_system::host::within(&file, &top),
+    let inside = match (
+        dunce::canonicalize(&file),
+        dunce::canonicalize(repo.reads()),
+    ) {
+        (Ok(file), Ok(folder)) => (file.strip_prefix(&folder))
+            .is_ok_and(|below| !below.iter().any(|part| part.eq_ignore_ascii_case(".git"))),
         _ => false,
     };
     let Ok(about) = std::fs::symlink_metadata(&file) else {

@@ -99,12 +99,8 @@ pub async fn added(
 
 /// The files git does not track and does not ignore.
 pub async fn untracked(repo: &Repo) -> Result<Vec<String>, Failure> {
-    let listed = repo
-        .run(
-            ["ls-files", "--others", "--exclude-standard", "-z", "--"],
-            Opts::default(),
-        )
-        .await?;
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let listed = repo.run_read(&args, Opts::default()).await?;
     let listed = String::from_utf8_lossy(&listed.stdout);
     Ok(listed
         .split('\0')

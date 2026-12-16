@@ -99,7 +99,8 @@ rewindable: CallMethod<TurnAsk, Rewindable>,
 rewind: CallMethod<TurnAsk, null>, 
 /**
  * The status again each time it changes, first as it is now. It
- * fetches the upstream's remote every 30 seconds meanwhile.
+ * fetches the upstream's remote every 30 seconds meanwhile, but
+ * for one who only reads.
  */
 watch: StreamMethod<Nothing, Status>, 
 /**

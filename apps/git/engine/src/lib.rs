@@ -200,7 +200,8 @@ banda_kernel::methods! {
         /// is refused while the Thread works.
         call rewind(TurnAsk) -> (), Run;
         /// The status again each time it changes, first as it is now. It
-        /// fetches the upstream's remote every 30 seconds meanwhile.
+        /// fetches the upstream's remote every 30 seconds meanwhile, but
+        /// for one who only reads.
         stream watch(Nothing) -> Status, Read;
         /// Commits every change or the files asked, pushes, or pulls, each
         /// step after the one before succeeded, saying each and each hook
@@ -218,10 +219,10 @@ banda_kernel::methods! {
         /// The prompt a Harness writes a commit's message from: what the
         /// commit would take, its branch and the repository's last
         /// subjects. The index is left as it is.
-        call prompt(PromptAsk) -> Prompted, Read;
+        call prompt(PromptAsk) -> Prompted, Write, read;
         /// A Harness's reply to `prompt` read as a message for `act`, and
         /// as the name of a new branch no branch here has.
-        call written(WrittenAsk) -> Message, Read;
+        call written(WrittenAsk) -> Message, Write, read;
         /// What this Project's folder is to a Thread that moves between
         /// machines (ADR 0116, decision 8): whether it is a repository,
         /// `HEAD`, its line before it and its remotes' branches as commits, which of
@@ -298,7 +299,7 @@ impl Git {
         // Read before git is: an event after it may change what git reads,
         // and a Pane following it reads again.
         let at = call.project().at().await?;
-        let found = Repo::find(call.project()).await;
+        let found = Repo::find_for(&call).await;
         Ok(status::read(found, at, &self.writing).await?)
     }
 
@@ -306,27 +307,27 @@ impl Git {
         // Read before git is: an event after it may change what git reads,
         // and a Pane following it reads again.
         let at = call.project().at().await?;
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         diff::diff(&repo, ask, at).await
     }
 
     async fn refs(&self, call: Call, ask: RefsAsk) -> Result<Vec<Ref>, Refusal> {
-        refs::refs(&Repo::open(call.project()).await?, ask).await
+        refs::refs(&Repo::open_for(&call).await?, ask).await
     }
 
     async fn commits(&self, call: Call, ask: CommitsAsk) -> Result<Vec<Commit>, Refusal> {
-        refs::commits(&Repo::open(call.project()).await?, ask).await
+        refs::commits(&Repo::open_for(&call).await?, ask).await
     }
 
     async fn repos(&self, call: Call, _: Nothing) -> Result<Vec<String>, Refusal> {
-        let repos = Repo::open(call.project()).await?.repos().await?;
+        let repos = Repo::open_for(&call).await?.repos().await?;
         Ok(repos.into_iter().map(|(_, web)| web).collect())
     }
 
     async fn named(&self, call: Call, ask: NamedAsk) -> Result<Vec<Option<String>>, Refusal> {
         let none = vec![None; ask.shas.len()];
         // A folder that is no repository names no commit.
-        let Ok(repo) = Repo::open(call.project()).await else {
+        let Ok(repo) = Repo::open_for(&call).await else {
             return Ok(none);
         };
         // Most words that read as a SHA are none: the remotes are read
@@ -343,7 +344,7 @@ impl Git {
     }
 
     async fn contents(&self, call: Call, ask: ContentsAsk) -> Result<Contents, Refusal> {
-        diff::contents(&Repo::open(call.project()).await?, ask).await
+        diff::contents(&Repo::open_for(&call).await?, ask).await
     }
 
     async fn stage(&self, call: Call, ask: ChangeAsk) -> Result<(), Refusal> {
@@ -374,17 +375,17 @@ impl Git {
     }
 
     async fn change(&self, call: Call, act: stage::Act, ask: ChangeAsk) -> Result<(), Refusal> {
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         let _writing = self.writing.of(&repo.top).hold().await;
         stage::change(&repo, act, ask).await
     }
 
     async fn watch(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(watch::watch(call.project().clone(), self.writing.clone()))
+        Ok(watch::watch(call, self.writing.clone()))
     }
 
     async fn act(&self, call: Call, ask: ActAsk) -> Result<Stream, Refusal> {
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         let writing = self.writing.of(&repo.top);
         let (say, heard) = tokio::sync::mpsc::channel(64);
         let card = act::Card::of(call.project(), call.participant(), ask.thread.clone());
@@ -400,7 +401,7 @@ impl Git {
     }
 
     async fn switch(&self, call: Call, ask: SwitchAsk) -> Result<(), Refusal> {
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         let _writing = self.writing.of(&repo.top).hold().await;
         let switched = act::switch(&repo, &ask.name).await?;
         if let Some(card) = act::Card::of(call.project(), call.participant(), ask.thread) {
@@ -410,7 +411,7 @@ impl Git {
     }
 
     async fn branch(&self, call: Call, ask: BranchAsk) -> Result<(), Refusal> {
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         let _writing = self.writing.of(&repo.top).hold().await;
         let made = act::make_branch(&repo, &ask.name, ask.from.as_deref()).await?;
         if let Some(card) = act::Card::of(call.project(), call.participant(), ask.thread) {
@@ -420,11 +421,11 @@ impl Git {
     }
 
     async fn prompt(&self, call: Call, ask: PromptAsk) -> Result<Prompted, Refusal> {
-        message::prompt(&Repo::open(call.project()).await?, ask).await
+        message::prompt(&Repo::open_for(&call).await?, ask).await
     }
 
     async fn written(&self, call: Call, ask: WrittenAsk) -> Result<Message, Refusal> {
-        message::written(&Repo::open(call.project()).await?, ask).await
+        message::written(&Repo::open_for(&call).await?, ask).await
     }
 
     async fn folder_for(&self, call: Call, ask: FolderAsk) -> Result<FolderFor, Refusal> {
@@ -447,7 +448,7 @@ impl Git {
         ask: UnpackFolder,
     ) -> Result<UnpackedFolder, Refusal> {
         folder::person_only(&call)?;
-        let repo = Repo::open(call.project()).await?;
+        let repo = Repo::open_for(&call).await?;
         let _writing = self.writing.of(&repo.top).hold().await;
         folder::unpack(call.project(), ask).await
     }

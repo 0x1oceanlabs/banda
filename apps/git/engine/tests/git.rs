@@ -9,7 +9,7 @@ use banda_git::model::{
 };
 use banda_kernel::{
     AgentId, Call, Code, CommandId, EventFilter, Kernel, Kind, Module, Participant, PersonId,
-    ProjectId, Refusal, Right, Whose,
+    ProjectId, Refusal, Right, Scope, Whose,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -52,6 +52,37 @@ impl Module for Agents {
     }
 }
 
+/// A module of the machine: with one, the machine keeps who its members
+/// are as its engine stops.
+struct Desk;
+
+#[async_trait::async_trait]
+impl Module for Desk {
+    fn name(&self) -> &'static str {
+        "desk"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Machine
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        None
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        None
+    }
+
+    async fn call(&self, _: Call, _: &str, _: Value) -> Result<Value, Refusal> {
+        Err(Refusal::invalid("No such method."))
+    }
+}
+
 struct World {
     kernel: Arc<Kernel>,
     owner: PersonId,
@@ -69,6 +100,7 @@ impl World {
         let environment = Recorded::new(Local);
         let asks = environment.asks();
         let builder = Kernel::builder(root, root.join(".data"), owner)
+            .machine(root.join(".data/machine"))
             .environment(environment)
             .copier(banda_git::copy::Worktrees);
         let builder = if git {
@@ -76,7 +108,10 @@ impl World {
         } else {
             builder
         };
-        (builder.module(Agents).open().await.unwrap(), asks)
+        (
+            builder.module(Agents).module(Desk).open().await.unwrap(),
+            asks,
+        )
     }
 
     /// A Project whose folder is no repository yet.
@@ -114,10 +149,16 @@ impl World {
     /// The engine stopped, and started again on the same data, with git or
     /// without it, its Project open again.
     async fn restart(self, git: bool) -> World {
-        let lock =
-            (self._root.path()).join(format!(".data/projects/{}/project.lock", self.project));
+        let data = self._root.path().join(".data");
+        let locks = [
+            data.join(format!("projects/{}/project.lock", self.project)),
+            data.join("machine/project.lock"),
+        ];
         drop(self.kernel);
-        let free = || std::fs::File::open(&lock).is_ok_and(|file| file.try_lock().is_ok());
+        let free = || {
+            let free = |lock| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok());
+            locks.iter().all(free)
+        };
         for _ in 0..500 {
             if free() {
                 break;
@@ -192,6 +233,19 @@ impl World {
         self.kernel
             .call(person, method, Some(self.project), None, params)
             .await
+    }
+
+    /// The engine started again as another's machine: the one who had it is
+    /// a viewer of it now, whose calls this world's are from here.
+    async fn read_only(mut self) -> World {
+        let viewer = std::mem::replace(&mut self.owner, PersonId::new());
+        let mut world = self.restart(true).await;
+        let lower = json!({ "person": viewer, "role": "viewer" });
+        let (by, command) = (Participant::Person(world.owner), Some(CommandId::new()));
+        let call = world.kernel.call(by, "members.role", None, command, lower);
+        call.await.unwrap();
+        world.owner = viewer;
+        world
     }
 
     /// The agents module says `kind` about turn `turn` of Thread `thread`.
@@ -956,9 +1010,115 @@ async fn contents_are_a_file_before_and_after() {
     assert_eq!(moved.old, moved.new);
     assert!(moved.old.is_some());
 
+    // Git's own folder is no file of the repository.
+    let gits = contents(".git/config").await;
+    assert!(gits.old.is_none() && gits.new.is_none());
+
     let outside = json!({ "scope": { "kind": "uncommitted" }, "path": "../secret" });
     let refused = world.call("git.contents", outside).await.unwrap_err();
     assert_eq!(refused.code, Code::Invalid);
+}
+
+/// One who only reads is answered what is in the Project's folder, where
+/// the repository is larger; whoever works in it, the repository (#3418).
+#[tokio::test]
+async fn one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository() {
+    let world = World::bare().await;
+    let top = world._root.path().to_path_buf();
+    repository(&top);
+    let write = |path: &str, text: &str| std::fs::write(top.join(path), text).unwrap();
+    write(".gitignore", "/.data\n*.log\n");
+    write("beside.txt", "one\n");
+    write("Work/ours.txt", "one\n");
+    run_git(&top, &["add", "--all"]);
+    run_git(&top, &["commit", "--quiet", "-m", "both"]);
+    write("beside.txt", "two\n");
+    write("beside-new.txt", "new\n");
+    write("beside.log", "kept by no commit\n");
+    write("Work/ours.txt", "two\n");
+    write("Work/ours-new.txt", "new\n");
+
+    let named = |files: &[Changed]| {
+        let mut named: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+        named.sort();
+        named
+    };
+    let (ours, all) = (
+        ["Work/ours-new.txt", "Work/ours.txt"],
+        [
+            "Work/ours-new.txt",
+            "Work/ours.txt",
+            "beside-new.txt",
+            "beside.txt",
+        ],
+    );
+    let uncommitted = json!({ "scope": { "kind": "uncommitted" } });
+    let sha = run_git(&top, &["rev-parse", "HEAD"]);
+    let commit = json!({ "scope": { "kind": "commit", "sha": sha } });
+    let of = |path: &str| json!({ "scope": { "kind": "uncommitted" }, "path": path });
+
+    assert_eq!(named(&world.status().await.files), all);
+    assert_eq!(paths(&world.diff(uncommitted.clone()).await), all);
+    let beside: Contents = world.ask("git.contents", of("beside.log")).await;
+    assert!(beside.new.is_some(), "whoever works here reads it whole");
+
+    let world = world.read_only().await;
+    assert_eq!(named(&world.status().await.files), ours);
+    let diff = world.diff(uncommitted).await;
+    assert_eq!(paths(&diff), ours);
+    assert!(!diff.patch.contains("beside"), "{}", diff.patch);
+    assert_eq!(paths(&world.diff(commit).await), ["Work/ours.txt"]);
+    let asked = json!({ "scope": { "kind": "uncommitted" }, "files": ["beside.txt"] });
+    assert_eq!(paths(&world.diff(asked).await), [""; 0]);
+    let own: Contents = world.ask("git.contents", of("Work/ours.txt")).await;
+    assert_eq!(own.new.as_deref(), Some("two\n"));
+    for path in ["beside.txt", "beside.log"] {
+        let refused = world.call("git.contents", of(path)).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{path}");
+        let mut moved = of("Work/ours.txt");
+        moved["old_path"] = json!(path);
+        let refused = world.call("git.contents", moved).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{path}, as where it was");
+    }
+    let person = Participant::Person(world.owner);
+    let heard = (world.kernel).stream(person, "git.watch", Some(world.project), json!({}));
+    let first = heard.await.unwrap().recv().await.unwrap();
+    let first: Status = serde_json::from_value(first).unwrap();
+    assert_eq!(named(&first.files), ours);
+
+    // A link goes neither way over the folder's edge: by its name in a
+    // commit, nor by where it leads on the disk.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("Work", top.join("into")).unwrap();
+        std::os::unix::fs::symlink("..", top.join("Work/out")).unwrap();
+        let into = world.call("git.contents", of("into/ours.txt")).await;
+        assert_eq!(into.unwrap_err().code, Code::Forbidden);
+        let out: Contents = world.ask("git.contents", of("Work/out/beside.txt")).await;
+        assert!(out.old.is_none() && out.new.is_none(), "{out:?}");
+    }
+}
+
+/// A read of one who only reads fetches nothing: neither the upstream, as
+/// its watch goes on, nor a commit the folder lacks.
+#[tokio::test]
+async fn one_who_only_reads_starts_no_fetch() {
+    let world = World::committed().await;
+    world.remote();
+    world.theirs("main", "theirs.txt");
+    let before = world.git(&["rev-parse", "origin/main"]);
+    let lacked = json!({ "scope": {
+        "kind": "commit", "sha": "a".repeat(40), "from": "https://example.com/o/r",
+    } });
+    let refused = world.call("git.diff", lacked.clone()).await.unwrap_err();
+    assert!(refused.message.contains("is fetched from"), "{refused:?}");
+
+    let world = world.read_only().await;
+    let refused = world.call("git.diff", lacked).await.unwrap_err();
+    assert!(!refused.message.contains("is fetched from"), "{refused:?}");
+    let heard = world.stream("git.watch", json!({}), 2).await;
+    assert!(!heard.is_empty());
+    assert_eq!(world.git(&["rev-parse", "origin/main"]), before);
 }
 
 #[tokio::test]

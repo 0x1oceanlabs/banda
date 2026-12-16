@@ -153,7 +153,7 @@ git.folder_for	read	read	call	-	-	yes	-
 git.init	run	act	call	-	-	-	-
 git.named	read	read	call	-	-	-	-
 git.pack_folder	run	act	call	-	-	-	-
-git.prompt	read	read	call	-	-	-	-
+git.prompt	write	read	call	-	-	-	-
 git.refs	read	read	call	-	-	-	-
 git.repos	read	read	call	-	-	-	-
 git.revert	run	act	call	-	-	-	-
@@ -165,7 +165,7 @@ git.switch	run	act	call	-	-	-	-
 git.unpack_folder	run	act	call	-	-	yes	-
 git.unstage	run	act	call	-	-	-	-
 git.watch	read	read	stream	-	-	-	-
-git.written	read	read	call	-	-	-	-
+git.written	write	read	call	-	-	-	-
 harnesses.account	administer	read	call	-	-	-	-
 harnesses.account_profiles	read	read	call	account_profiles	-	-	-
 harnesses.account_status	write	read	call	account_status	-	-	-

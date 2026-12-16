@@ -5,7 +5,7 @@
 #[cfg(unix)]
 use banda_kernel::{AgentId, EventFilter};
 use banda_kernel::{
-    Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId, Refusal, Right,
+    Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId, Refusal, Right, Scope,
 };
 use banda_pulls::Pulls;
 use serde_json::{Value, json};
@@ -48,6 +48,37 @@ impl Module for Agents {
     }
 }
 
+/// A module of the machine: with one, the machine keeps who its members
+/// are as its engine stops.
+struct Desk;
+
+#[async_trait::async_trait]
+impl Module for Desk {
+    fn name(&self) -> &'static str {
+        "desk"
+    }
+
+    fn scope(&self) -> Scope {
+        Scope::Machine
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        None
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        None
+    }
+
+    async fn call(&self, _: Call, _: &str, _: Value) -> Result<Value, Refusal> {
+        Err(Refusal::invalid("No such method."))
+    }
+}
+
 struct World {
     kernel: Arc<Kernel>,
     owner: PersonId,
@@ -61,8 +92,10 @@ struct World {
 /// The engine on the data under `root`, with pulls reading through `gh`.
 async fn engine(root: &Path, owner: PersonId, gh: PathBuf) -> Arc<Kernel> {
     Kernel::builder(root.join("projects"), root.join(".data"), owner)
+        .machine(root.join(".data/machine"))
         .module(Pulls::new().gh(gh))
         .module(Agents)
+        .module(Desk)
         .open()
         .await
         .unwrap()
@@ -154,10 +187,16 @@ impl World {
     /// Project open again: nothing pulls held of it kept it open.
     #[cfg(unix)]
     async fn restart(self) -> World {
-        let lock =
-            (self._root.path()).join(format!(".data/projects/{}/project.lock", self.project));
+        let data = self._root.path().join(".data");
+        let locks = [
+            data.join(format!("projects/{}/project.lock", self.project)),
+            data.join("machine/project.lock"),
+        ];
         drop(self.kernel);
-        let free = || std::fs::File::open(&lock).is_ok_and(|file| file.try_lock().is_ok());
+        let free = || {
+            let free = |lock| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok());
+            locks.iter().all(free)
+        };
         for _ in 0..500 {
             if free() {
                 break;
@@ -168,6 +207,19 @@ impl World {
         let kernel = engine(self._root.path(), self.owner, self.gh.clone()).await;
         assert!(kernel.project(self.project).await.is_ok());
         World { kernel, ..self }
+    }
+
+    /// The engine started again as another's machine, and the one who had
+    /// it, a viewer of it now.
+    #[cfg(unix)]
+    async fn lowered(mut self) -> (World, Participant) {
+        let viewer = std::mem::replace(&mut self.owner, PersonId::new());
+        let world = self.restart().await;
+        let lower = json!({ "person": viewer, "role": "viewer" });
+        let (by, command) = (world.person(), Some(CommandId::new()));
+        let call = world.kernel.call(by, "members.role", None, command, lower);
+        call.await.unwrap();
+        (world, Participant::Person(viewer))
     }
 
     fn person(&self) -> Participant {
@@ -662,4 +714,33 @@ async fn the_persons_switch_asks_that_a_task_wait_on_a_pull_request_or_no_more()
             ("watch.ended".to_owned(), "t1 false".to_owned()),
         ]
     );
+}
+
+/// One who only reads opens the page of a pull request of the Project's
+/// repository, or of one its Tasks link, and of no other (#3418).
+#[cfg(unix)]
+#[tokio::test]
+async fn one_who_only_reads_opens_the_pages_of_the_projects_pull_requests() {
+    let world = World::new(|root| gh(root, &answer(5))).await;
+    let (linked, other) = (
+        "https://github.com/x/linked/pull/7",
+        "https://github.com/x/other/pull/7",
+    );
+    let upper = "https://github.com/X/Linked/pull/7";
+    let link = json!({ "pull": linked, "thread": "t1" });
+    (world.call(world.person(), "pulls.link", link).await).unwrap();
+    let (world, viewer) = world.lowered().await;
+
+    // What GitHub's stand-in answers is no page: past the Project's word,
+    // the refusal is another.
+    let words = "A pull request of another repository opens on GitHub.";
+    let said = async |by: Participant, pull: &str| {
+        let asked = world.call(by, "pulls.page", json!({ "pull": pull })).await;
+        asked.err().map(|refused| refused.message)
+    };
+    for pull in ["#5", "https://github.com/O/R/pull/5", linked, upper] {
+        assert_ne!(said(viewer, pull).await.as_deref(), Some(words), "{pull}");
+    }
+    assert_eq!(said(viewer, other).await.as_deref(), Some(words));
+    assert_ne!(said(world.person(), other).await.as_deref(), Some(words));
 }

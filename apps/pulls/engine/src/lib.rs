@@ -265,6 +265,9 @@ impl Pulls {
 
     async fn page(&self, call: Call, ask: PageAsk) -> Result<Page, Refusal> {
         let pull = pull_of(call.project(), &ask.pull).await?;
+        if call.allowed(Right::Write).await.is_err() {
+            its_own(call.project(), &pull).await?;
+        }
         let now = banda_kernel::now_ms();
         match github::page(&self.gh, &pull, now).await {
             Ok(Some(page)) => {
@@ -391,6 +394,12 @@ async fn thread(call: &Call, named: Option<String>) -> Result<String, Refusal> {
         .ok_or_else(|| Refusal::invalid("Banda does not know this Agent's Task yet: name it."))
 }
 
+/// Whether `at` is of the repository `repo` on `host`, whose name GitHub
+/// reads in any case.
+fn of_repo(at: &PullRef, host: &str, repo: &str) -> bool {
+    at.host == host && at.repo.eq_ignore_ascii_case(repo)
+}
+
 /// An issue of the Project's repository on GitHub, by its URL or `#42`.
 /// Another repository's is refused: it stays a page on GitHub (ADR 0154,
 /// decision 1).
@@ -399,7 +408,7 @@ async fn issue_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusa
         Refusal::invalid("The Project's repository is not on GitHub: its issues open there.")
     })?;
     if let Some(at) = banda_forge::parse_issue_url(text) {
-        return match at.host == host && at.repo.eq_ignore_ascii_case(&repo) {
+        return match of_repo(&at, &host, &repo) {
             true => Ok(at),
             false => Err(Refusal::invalid(
                 "An issue of another repository opens on GitHub.",
@@ -427,6 +436,23 @@ async fn pull_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusal
     };
     let (host, repo) = remote(project).await?;
     Ok(PullRef { host, repo, number })
+}
+
+/// Refuses a pull request that is neither of the Project's repository nor
+/// linked by a Task of it: for one who only reads, as another repository's
+/// issue is for all.
+async fn its_own(project: &ModuleProject, pull: &PullRef) -> Result<(), Refusal> {
+    if (remote(project).await).is_ok_and(|(host, repo)| of_repo(pull, &host, &repo)) {
+        return Ok(());
+    }
+    let rows = project.read(store::links).await?;
+    let linked = |one: &PullRef| one.number == pull.number && of_repo(pull, &one.host, &one.repo);
+    match rows.iter().any(|row| linked(&row.pull)) {
+        true => Ok(()),
+        false => Err(Refusal::invalid(
+            "A pull request of another repository opens on GitHub.",
+        )),
+    }
 }
 
 /// The Project's repository on GitHub, from its `origin` remote, or the

@@ -5,7 +5,7 @@
 use crate::model::Commit;
 use crate::parse::{self, Porcelain};
 use crate::run::{Failure, Opts, Ran, Reason, git};
-use banda_kernel::{Environment, ModuleProject, Refusal};
+use banda_kernel::{Call, Environment, ModuleProject, Refusal, Right};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -52,6 +52,10 @@ pub struct Repo {
     pub top: PathBuf,
     /// Its objects are named by SHA-1, as all but a few are.
     sha1: bool,
+    /// The folder its caller reads, from the top: empty for all of it.
+    folder: String,
+    /// Whether its caller may have Banda fetch into it.
+    pub fetches: bool,
     /// Where the acts the Person asks for run: its Project's environment
     /// (ADR 0084, decision 8).
     environment: Arc<dyn Environment>,
@@ -70,6 +74,11 @@ pub struct Found {
 pub struct DefaultBranch {
     pub name: String,
     pub tip: Option<Found>,
+}
+
+/// The repository found, or the refusal where there is none.
+fn there(found: Option<Repo>) -> Result<Repo, Refusal> {
+    found.ok_or_else(|| Failure(Reason::NotRepository).into())
 }
 
 impl Repo {
@@ -99,6 +108,8 @@ impl Repo {
             return Ok(Some(Repo {
                 top: PathBuf::from(top),
                 sha1: format == "sha1",
+                folder: String::new(),
+                fetches: true,
                 environment,
             }));
         }
@@ -111,9 +122,59 @@ impl Repo {
     /// The repository `project`'s folder is in, or the refusal of every
     /// method but `status`.
     pub async fn open(project: &ModuleProject) -> Result<Repo, Refusal> {
-        Repo::find(project)
-            .await?
-            .ok_or_else(|| Failure(Reason::NotRepository).into())
+        there(Repo::find(project).await?)
+    }
+
+    /// [`Repo::open`] for what `call` asks, by [`Repo::find_for`].
+    pub async fn open_for(call: &Call) -> Result<Repo, Refusal> {
+        there(Repo::find_for(call).await?)
+    }
+
+    /// [`Repo::find`] for what `call` asks: one who only reads is
+    /// answered what is in the Project's folder, where the repository is
+    /// larger, and starts no fetch (#3418).
+    pub async fn find_for(call: &Call) -> Result<Option<Repo>, Failure> {
+        let Some(mut repo) = Repo::find(call.project()).await? else {
+            return Ok(None);
+        };
+        if call.allowed(Right::Write).await.is_err() {
+            let args = ["rev-parse", "--show-prefix"];
+            let ran = git(&call.project().folder(), args, Opts::default()).await?;
+            repo.folder = ran.checked()?.text().trim_end_matches('/').to_owned();
+            repo.fetches = false;
+        }
+        Ok(Some(repo))
+    }
+
+    /// The folder its caller reads: its top, or their Project's.
+    pub fn reads(&self) -> PathBuf {
+        self.top.join(&self.folder)
+    }
+
+    /// The pathspec, after `--`, of what its caller reads: none for all
+    /// of it.
+    pub fn read_paths(&self) -> Option<String> {
+        (!self.folder.is_empty()).then(|| pathspec(&self.folder))
+    }
+
+    /// Runs `args`, a command that lists files, with no `--`, on what its
+    /// caller reads.
+    pub async fn run_read(&self, args: &[&str], opts: Opts<'_>) -> Result<Ran, Failure> {
+        let folder = self.read_paths();
+        let args = args.iter().copied().chain(["--"]);
+        self.run(args.chain(folder.as_deref()), opts).await
+    }
+
+    /// Refuses a path from the top its caller does not read, by its name
+    /// alone: in a commit it is that name's, wherever a link leads today.
+    /// What is read of the disk follows its links too.
+    pub fn may_read(&self, path: &str) -> Result<(), Refusal> {
+        match Path::new(path).starts_with(&self.folder) {
+            true => Ok(()),
+            false => Err(Refusal::forbidden(format!(
+                "{path} is outside the Project's folder."
+            ))),
+        }
     }
 
     /// How an act the Person asks for runs here: in its Project's
@@ -242,6 +303,8 @@ impl Repo {
         Repo {
             top,
             sha1: true,
+            folder: String::new(),
+            fetches: true,
             environment: Arc::new(banda_environments::Local),
         }
     }
@@ -290,19 +353,15 @@ impl Repo {
     /// commit is (`banda_git_cli`). Ahead and behind read only the refs git
     /// has already fetched.
     pub async fn porcelain(&self) -> Result<Porcelain, Failure> {
-        let said = self
-            .run(
-                [
-                    "status",
-                    "--porcelain=2",
-                    "--branch",
-                    "--untracked-files=all",
-                    "--ignore-submodules=dirty",
-                    "-z",
-                ],
-                Opts::default(),
-            )
-            .await?;
+        let args = [
+            "status",
+            "--porcelain=2",
+            "--branch",
+            "--untracked-files=all",
+            "--ignore-submodules=dirty",
+            "-z",
+        ];
+        let said = self.run_read(&args, Opts::default()).await?;
         Ok(parse::porcelain(&said.stdout))
     }
 
@@ -516,7 +575,10 @@ impl Repo {
                 missing.push(*sha);
             }
         }
-        if let (false, Some(from)) = (missing.is_empty(), from) {
+        if !missing.is_empty()
+            && self.fetches
+            && let Some(from) = from
+        {
             let web = web_of(from).ok_or_else(|| {
                 Refusal::invalid("A commit is fetched from a repository on github.com.")
             })?;

@@ -1279,6 +1279,11 @@ mod tests {
             ("browser.snapshot", "it says what a page shows an Agent"),
             ("browser.screenshot", "it pictures what a page shows"),
             ("browser.wait_for", "it waits for what a page shows"),
+            ("git.prompt", "it words a commit message for who writes one"),
+            (
+                "git.written",
+                "it reads a commit message for who writes one",
+            ),
             ("terminal.watch", "it says what a terminal shows"),
             (
                 "terminal.calls",
