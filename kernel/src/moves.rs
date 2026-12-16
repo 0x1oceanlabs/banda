@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use ts_rs::TS;
 
 /// The most a move's file holds here: past it, a move is refused.
@@ -101,6 +101,22 @@ pub(crate) struct Arrive {
     trusted: bool,
 }
 
+/// Says which Project moves from here while it does, until it is dropped.
+struct UnderWay<'a>(&'a Mutex<Option<ProjectId>>);
+
+impl UnderWay<'_> {
+    fn of(said: &Mutex<Option<ProjectId>>, project: ProjectId) -> UnderWay<'_> {
+        *said.lock().unwrap() = Some(project);
+        UnderWay(said)
+    }
+}
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap() = None;
+    }
+}
+
 impl Kernel {
     /// `projects.move_to`.
     pub(crate) async fn move_to(&self, ask: Own<'_>, to: MoveTo) -> Result<Moved, Refusal> {
@@ -134,6 +150,7 @@ impl Kernel {
             return Err(Refusal::conflict(moved.held.join(" ")));
         }
         let _moving = self.moving.lock().await;
+        let _under_way = UnderWay::of(&self.under_way, to.project);
         // A move before to the same machine that was not heard of is
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;

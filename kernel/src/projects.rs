@@ -128,7 +128,7 @@ crate::methods! {
         /// file sealed to that machine alone, carried and landed there
         /// under the same id. Where that machine says it never landed, it
         /// is here as it was; where it says nothing, it stays fenced till
-        /// a move to it again asks it first. With `check`, it moves
+        /// a move to it again asks it first, or `keep_here`. With `check`, it moves
         /// nothing and says what stays and what holds it now. It lands
         /// trusted only where a Person moves it.
         command move_to(crate::moves::MoveTo) -> crate::moves::Moved, Administer;
@@ -137,7 +137,8 @@ crate::methods! {
         /// written to here again. The other machine is not asked, as
         /// `move_to` there does: if the Project arrived there, it goes on
         /// there apart. With `check`, it changes nothing, and says where
-        /// the Project went and what follows. Only a Person keeps one.
+        /// the Project went, at which `epoch`, which keeping it takes, and
+        /// what follows. Only a Person keeps one.
         command keep_here(crate::handed::KeepHere) -> crate::handed::KeptHere, Administer;
         /// Keeps a piece of a Project's file a machine moves here, at byte
         /// `at`: only that machine, expected for that Project, reaches it.

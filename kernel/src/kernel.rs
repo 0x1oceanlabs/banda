@@ -41,6 +41,8 @@ pub struct Kernel {
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// Held while a Project moves from here, so two moves never cross.
     pub(crate) moving: tokio::sync::Mutex<()>,
+    /// The Project `moving` is held for: its fence is that move's own.
+    pub(crate) under_way: std::sync::Mutex<Option<ProjectId>>,
     /// Held while a move's file lands here, and while `projects.landed`
     /// answers: no answer is given while a landing is under way.
     pub(crate) arriving: tokio::sync::Mutex<()>,
