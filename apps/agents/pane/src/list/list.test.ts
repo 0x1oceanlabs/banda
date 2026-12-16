@@ -292,6 +292,20 @@ test("a Thread that asks moves to the top, as the engine moves it (#3772)", () =
   expect(moved.tasks[0].updated_at).toBe(asked.at)
 })
 
+test("a message into the turn that runs moves its Thread to the top, and the row keeps the turn's own (#3802)", () => {
+  const steered = event(
+    "message.steered",
+    { item: "m2", turn: "u1", text: "also this" },
+    { author: person, subject: "t1" }
+  )
+  const tasks = two.tasks.map((task) => ({ ...task, message: "do it" }))
+  const moved = applyThreads({ ...two, tasks }, steered)
+  expect(moved.tasks.map((t) => t.id)).toEqual(["t1", "t2"])
+  expect(moved.tasks[0].updated_at).toBe(steered.at)
+  expect(moved.tasks[0].message).toBe("do it")
+  expect(THREADS_FILTER.kinds).toContain("message.steered")
+})
+
 test("a fact about a Thread the list does not have changes nothing", () => {
   const started = event("turn.started", { turn: "u" }, { subject: "t9" })
   expect(applyThreads(one, started)).toBe(one)
