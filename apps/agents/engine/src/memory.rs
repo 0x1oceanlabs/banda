@@ -26,8 +26,6 @@ use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidde
 use banda_system::host::{copy_beneath, move_folder, read_beneath, remove_all, write_beneath};
 use chrono::TimeZone as _;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
-use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -133,7 +131,7 @@ pub fn take(
     let before = match found(&place)? {
         None => None,
         Some(at) if at.is_dir() && !went_on(from, to, &own, &carried) => {
-            if !written(&here)? {
+            if files(&here)?.is_empty() {
                 return add_days(from, to, &own.join("log"));
             }
             let name = format!("{arc}{EARLIER}{}", uuid::Uuid::now_v7());
@@ -166,19 +164,12 @@ fn carried(from: &Path, own: &Path) -> Vec<String> {
 }
 
 /// Whether the Memory `own` in `to` went on as the one in `from`: it is as
-/// it was in one of the states `carried`, and its log has no day that the
-/// one in `from` lacks. One that cannot be read did not.
+/// it was in one of the states `carried`. The days its log got since, as the
+/// last turn's line that came after the Memory went, are added to the one
+/// in `from` first. One that cannot be read did not go on.
 fn went_on(from: &Path, to: &Path, own: &Path, carried: &[String]) -> bool {
-    let days = |folder: &Path| -> io::Result<HashSet<OsString>> {
-        match std::fs::read_dir(folder.join("log")) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(HashSet::new()),
-            days => (days?.map(|day| Ok(day?.file_name())))
-                .filter(|day| !day.as_ref().is_ok_and(|day| day == SYSTEMS))
-                .collect(),
-        }
-    };
-    let logged = || Ok::<_, io::Error>(days(&to.join(own))?.is_subset(&days(&from.join(own))?));
-    digest(to, own).is_ok_and(|now| carried.contains(&now)) && logged().unwrap_or(false)
+    digest(to, own).is_ok_and(|now| carried.contains(&now))
+        && add_days(to, from, &own.join("log")).is_ok()
 }
 
 /// Marks the Memory `own` as carried as it is now, beside what was
@@ -198,63 +189,48 @@ fn mark(from: &Path, to: &Path, own: &Path, mut carried: Vec<String>) -> io::Res
 }
 
 /// What tells one state of the Memory `own` in `data` from another: a hash
-/// of each of its files' path and bytes, in order. Not of what Banda or the
-/// system keeps there ([`not_the_agents`]), as the log's last line may come
-/// after the Memory went; nor of a link, which none carries. A file past
-/// [`FILE_MOST`] fails it.
+/// of the path and the bytes of each of its Agent's [`files`], in order. A
+/// file past [`FILE_MOST`] fails it.
 fn digest(data: &Path, own: &Path) -> io::Result<String> {
     let mut all = Sha256::new();
-    let mut left = vec![PathBuf::new()];
+    for file in files(&data.join(own))? {
+        let bytes = read_beneath(data, &own.join(&file), FILE_MOST + 1)?.unwrap_or_default();
+        if bytes.len() as u64 > FILE_MOST {
+            return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+        }
+        // One text on every system, which ends where it says.
+        let parts: Vec<_> = file.iter().map(|part| part.to_string_lossy()).collect();
+        let path = parts.join("/");
+        all.update(format!("{} {path} {}\n", path.len(), bytes.len()));
+        all.update(&bytes);
+    }
+    Ok(format!("{:x}", all.finalize()))
+}
+
+/// The files its Agent keeps in the Memory's `folder`, by their paths in it,
+/// in one order on every system. Not Banda's log and mark, nor what the
+/// system puts there, nor a link, which none carries.
+fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let (mut files, mut left) = (Vec::new(), vec![PathBuf::new()]);
     while let Some(within) = left.pop() {
-        let folder = std::fs::read_dir(data.join(own).join(&within))?;
-        let mut entries = folder.collect::<io::Result<Vec<_>>>()?;
-        entries.sort_by_key(std::fs::DirEntry::file_name);
-        for entry in entries {
-            let (name, kind) = (entry.file_name(), entry.file_type()?);
-            let path = within.join(&name);
-            if name == SYSTEMS || path == Path::new(&name) && not_the_agents(&name) {
+        for entry in std::fs::read_dir(folder.join(&within))? {
+            let entry = entry?;
+            let (path, kind) = (within.join(entry.file_name()), entry.file_type()?);
+            if entry.file_name() == SYSTEMS
+                || path == Path::new("log")
+                || path == Path::new(CARRIED)
+            {
                 continue;
             }
             if kind.is_dir() {
                 left.push(path);
             } else if kind.is_file() {
-                let bytes = read_beneath(data, &own.join(&path), FILE_MOST + 1)?;
-                let bytes = bytes.unwrap_or_default();
-                if bytes.len() as u64 > FILE_MOST {
-                    return Err(io::Error::from(io::ErrorKind::FileTooLarge));
-                }
-                // As one text on every system, and one that ends where it says.
-                let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
-                let path = parts.join("/");
-                all.update(format!("{} {path} {}\n", path.len(), bytes.len()));
-                all.update(&bytes);
+                files.push(path);
             }
         }
     }
-    let hash = all.finalize();
-    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-/// Whether `name` in a Memory's folder is no work of its Agent's: Banda's
-/// log and mark, or what the system puts there.
-fn not_the_agents(name: &OsStr) -> bool {
-    name == "log" || name == CARRIED || name == SYSTEMS
-}
-
-/// Whether the Agent wrote anything in its Memory's `folder`: there is a
-/// file, or a folder with something in it ([`not_the_agents`]).
-fn written(folder: &Path) -> io::Result<bool> {
-    for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        let (name, kind) = (entry.file_name(), entry.file_type()?);
-        if not_the_agents(&name) {
-            continue;
-        }
-        if kind.is_file() || kind.is_dir() && std::fs::read_dir(entry.path())?.next().is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    files.sort();
+    Ok(files)
 }
 
 /// Adds the days of the `log` in `from` to the one in `to`: a day that went
@@ -308,7 +284,7 @@ pub fn told(data: &Path, arc: ThreadId) -> String {
 
 /// The Memories of earlier stays of `arc`'s kept in `data` ([`take`]),
 /// the oldest first.
-fn earlier(data: &Path, arc: ThreadId) -> Vec<PathBuf> {
+pub(crate) fn earlier(data: &Path, arc: ThreadId) -> Vec<PathBuf> {
     let entries = hole(data).and_then(|arcs| std::fs::read_dir(arcs).ok());
     let start = format!("{arc}{EARLIER}");
     let mut kept: Vec<PathBuf> = (entries.into_iter().flatten().flatten())
@@ -716,6 +692,10 @@ mod tests {
         assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "the index\n");
         assert_eq!(read(&in_a, "gone.md"), None);
         assert!(earlier(&a, arc).is_empty());
+        assert_eq!(
+            read(&in_a, "log/2026-12-15.md").unwrap(),
+            "- a line\n- late\n"
+        );
         let before = aside.join(arc.to_string());
         assert!(read(&before, "gone.md").is_some(), "aside, and whole");
         // Where it came from it is whole too.
@@ -784,14 +764,13 @@ mod tests {
         take(&a, &b, arc, || Ok(aside.clone())).unwrap();
         assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "two\n");
         assert!(earlier(&b, arc).is_empty());
-        // A day only its log has was carried nowhere either.
+        // A day only its log has comes to the one that went on.
+        std::fs::remove_dir_all(&aside).unwrap();
+        std::fs::create_dir_all(&aside).unwrap();
         write(&in_b.join("log/2026-12-16.md"), b"- there\n");
-        take(&a, &b, arc, || panic!("it is kept")).unwrap();
-        let [kept] = &earlier(&b, arc)[..] else {
-            panic!("one is kept");
-        };
-        assert_eq!(read(kept, "log/2026-12-16.md").unwrap(), "- there\n");
-        std::fs::remove_dir_all(kept).unwrap();
+        take(&a, &b, arc, || Ok(aside)).unwrap();
+        assert_eq!(read(&in_b, "log/2026-12-16.md").unwrap(), "- there\n");
+        assert!(earlier(&b, arc).is_empty());
         // Written there by one that then left its Memory behind: unknown.
         write(&in_b.join("MEMORY.md"), b"three\n");
         take(&a, &b, arc, || panic!("it is kept")).unwrap();

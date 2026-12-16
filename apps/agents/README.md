@@ -91,23 +91,17 @@ PR.
   (`memory::take`, #3627), to another Project or machine: whole, but for
   links and what is deeper than `host::copy_beneath` goes, in place of
   what an earlier stay of the Arc's left there. A Memory says in
-  `.carried` which states of it were carried, by a hash of each. So what
-  an earlier stay left is one of two. **It went on from there:** it goes
-  beneath `moves/`, and the moves' sweep (`pieces::sweep`) takes it, at
-  the first move of an Arc into that Project, or of a Task to or from
-  another machine there, more than a day later. **It was carried
-  nowhere,** as by an engine from before #3627, which leaves the Memory
-  where it was: it is the only one there is, so it is kept beside the
-  Arc's folder, as `memory/arcs/<arc>.earlier-<ID>/`, and each session of
-  the Arc in that Project is told so. Banda never removes that one: its
-  Agent or its Person does. Where only Banda's log comes, one that was
-  carried nowhere stays in its place, and gets the days it lacks. A copy
-  that fails puts back what was there. An engine that dies before the
-  copy ends puts nothing back by itself, and need not: the Arc is still
-  where it was, with its Memory whole, none reads the part that came, and
-  the next move keeps that part aside and comes whole. A machine that
-  cannot hold one of its files by its name refuses the move and names the
-  file.
+  `.carried` which states of it were carried, by a hash of each: what an
+  earlier stay left goes beneath `moves/`, to the sweep, only where it is
+  one of them. One that was carried nowhere, as an engine from before
+  #3627 leaves it, is kept beside the Arc's folder, as
+  `memory/arcs/<arc>.earlier-<ID>/`, and the Arc's sessions in that
+  Project are told so; Banda never removes it. A copy that fails puts
+  back what was there. An engine that dies before the copy ends puts
+  nothing back by itself, and need not: the Arc is still where it was,
+  with its Memory whole, and the next move keeps the part that came
+  aside and comes whole. A machine that cannot hold one of its files by
+  its name refuses the move and names the file.
   The Harness's process is the Project's, so its fence hole is the whole
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).
