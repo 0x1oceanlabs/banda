@@ -12,11 +12,12 @@ import type { ProjectSummary } from "@banda/contract"
 import type { DoingKind } from "@banda/contract/agents"
 import type { Named } from "@banda/contract/machines"
 import type { Card, GroupBy } from "@banda/contract/sidebar"
-import type { Checks, Pull } from "@banda/contract/pulls"
+import type { Pull } from "@banda/contract/pulls"
 import { type CallColor, callColor } from "@banda/ui/components/banda-mark"
 import { type MarkDoing, type MarkState, works } from "@banda/ui/lib/mark-state"
 import { NO_REASON } from "@banda/ui/pane"
 import { projectLabel } from "@banda/ui/lib/projects"
+import { PULL_SAID, type PullState, pullStateOf } from "@banda/ui/lib/pulls"
 import { type CallWord, callWord } from "@banda/ui/lib/stand-words"
 import { dayOf, type HostState } from "@banda/core"
 import { agoOf, hourOf, short, wakes } from "@banda/ui/lib/words"
@@ -118,10 +119,6 @@ export type Slot =
 export type Says = Extract<Slot, { kind: "says" }>
 
 export type PullChip = Extract<Slot, { kind: "pull" }>
-
-/** How a pull request stands, as its chip's glyph says it (F2): its
- * checks passed ✓, failed ✗ or run •; merged; closed. */
-export type PullState = "passed" | "failed" | "running" | "merged" | "closed"
 
 /** One line of a card: what stands at its left, and at its right; and
  * what `stays` before its right under the pointer, where a row's acts
@@ -395,22 +392,6 @@ function pullSlot(first: Pull, of: number): Slot {
   return { kind: "pull", number: first.number, of, ...(state && { state }) }
 }
 
-/** How `pull` stands, by GitHub's last read: merged or closed, else its
- * checks summed up (ADR 0076, decision 2). None before it was read, or
- * with no checks. */
-export function pullStateOf({ snapshot }: Pull): PullState | undefined {
-  if (snapshot?.state === "merged" || snapshot?.state === "closed")
-    return snapshot.state
-  return snapshot?.checks && CHECKS[snapshot.checks]
-}
-
-/** Each sum of a pull request's checks, as its chip says it. */
-const CHECKS: Readonly<Record<Checks, PullState>> = {
-  passing: "passed",
-  failing: "failed",
-  running: "running",
-}
-
 /** What a pull request's chip shows at its state's place: a glyph for its
  * checks, a word once it landed. Only it takes a colour (F2). */
 export const PULL_GLYPHS: Readonly<Record<PullState, string>> = {
@@ -424,15 +405,6 @@ export const PULL_GLYPHS: Readonly<Record<PullState, string>> = {
 /** The words of a pull request's chip: `#1061`, or `3 PRs`. */
 export const pullWords = ({ number, of }: PullChip) =>
   of > 1 ? `${of} PRs` : `#${number}`
-
-/** What a screen reader hears of each state: "checks passed". */
-const PULL_SAID: Readonly<Record<PullState, string>> = {
-  passed: "checks passed",
-  failed: "checks failed",
-  running: "checks running",
-  merged: "merged",
-  closed: "closed",
-}
 
 /**
  * Line 2 (decision 8, §2.6) where no Agent works: a call's word and what

@@ -36,6 +36,12 @@ a reply, as `#42`, is a link to the pull request or the issue it is in
 the Project's repository, as GitHub says which (`pulls.named`, the
 claim's `names`; ADR 0154, decision 1).
 
+In the new window a Task that links pull requests has them in its details
+too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'
+Slot `thread.details`): how the one stands or how many are open, and a
+row for each that opens its Pane. It reads what the sidebar's card reads,
+off the Task's item, so GitHub is asked nothing more.
+
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
 `checks.passed`, `checks.missing`, `conflict.found`, `comment.added`, `review.added`,

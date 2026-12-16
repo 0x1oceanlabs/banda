@@ -1,5 +1,6 @@
 /** The pulls App's window part (ADR 0076): each Thread's pull requests,
- * listed on that Thread for its card to show (ADR 0098, decision 8), and
+ * listed on that Thread for its card to show (ADR 0098, decision 8) and
+ * for its details, as a section of their own (#3827), and
  * a pull request's own Pane and an issue's, which a link to one in a
  * reply opens beside the Task (ADR 0154, decisions 2 to 6). */
 import type { ProjectId } from "@banda/contract"
@@ -8,6 +9,7 @@ import { defineModule } from "@banda/ui/module"
 import { PullCard } from "./PullCard"
 import { isIssue, issuePane, openIssue } from "./IssuePane"
 import { isPull, openPull, pullPane } from "./PullPane"
+import { pullsDetails } from "./PullsDetails"
 import { pullsWatch } from "./PullsWatch"
 import { keepItems } from "./threads"
 
@@ -70,5 +72,6 @@ export const pulls = defineModule({
     { claims: isIssue, action: "pulls.open-issue" },
   ],
   watches: [pullsWatch],
+  slots: [pullsDetails],
   start: (window) => keepItems(window.items),
 })

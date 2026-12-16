@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
+import { fakeGh } from "./gh"
 import {
   firstThread,
   git,
@@ -174,6 +175,64 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   )
   await expect(panel.getByText("2 files")).toBeVisible()
   await shoot("panel")
+})
+
+test("the pull requests a Task links are a section of its details, and a row opens its Pane beside (#3827)", async () => {
+  const bin = fakeGh({ 41: "RUNNING", 42: "FAILURE", 43: "MERGED" })
+  window = await startWindow({
+    env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+  })
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const beside = card.getByRole("complementary", { name: "Task details" })
+  const head = beside.getByRole("button", { name: /^Pull request/ })
+  await expect(
+    beside.getByRole("button", { name: /^Changes|^Init/ }).first()
+  ).toBeVisible()
+  await expect(head).toHaveCount(0)
+
+  const project = JSON.parse(window.banda("project", "list")).ok[0].id
+  const [task] = JSON.parse(
+    window.banda("call", "agents.tasks", "--project", project)
+  ).ok.tasks
+  const link = (number: number) =>
+    window.banda(
+      "call",
+      "pulls.link",
+      "--project",
+      project,
+      "--params",
+      JSON.stringify({
+        pull: `https://github.com/o/r/pull/${number}`,
+        thread: task.id,
+      })
+    )
+  link(41)
+  await expect(head).toHaveText("Pull request#41 running")
+  await shoot("pull")
+  link(42)
+  link(43)
+  await expect(head).toHaveText("Pull requests2 open")
+  const dots = (of: typeof head) =>
+    of
+      .locator("[data-pull]")
+      .evaluateAll((all) => all.map((dot) => dot.getAttribute("data-pull")))
+  // The one that most needs the Person first, as the sidebar has it; one
+  // that landed is no dot of the sum.
+  expect(await dots(head)).toEqual(["failed", "running"])
+  await expect(beside.getByRole("button", { name: /^PR \d+/ })).toHaveText([
+    /^PR 42 #42/,
+    /^PR 41 #41/,
+    /^PR 43 #43/,
+  ])
+  await shoot("pulls")
+  await beside.getByRole("button", { name: /^PR 41/ }).click()
+  await expect(card.getByRole("tab", { name: /#41/ })).toBeVisible()
 })
 
 const composerIn = (card: ReturnType<Window["page"]["locator"]>) =>

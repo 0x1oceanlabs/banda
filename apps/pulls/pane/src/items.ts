@@ -3,6 +3,7 @@
  * plain tests cover it.
  */
 import type { Listed as Pulls, Pull } from "@banda/contract/pulls"
+import { pullStateOf } from "@banda/ui/lib/pulls"
 import type { Listed } from "@banda/ui/pane"
 
 /** What an item on a Thread takes of it: its id, its Agent, what a click
@@ -49,4 +50,30 @@ export function itemsOf(pulls: Pulls, threads: readonly Thread[]): Listed[] {
       },
     ]
   })
+}
+
+/** Whether `pull` is open still, as GitHub last said; one not read yet
+ * counts as open. */
+export const isOpen = ({ snapshot }: Pull) =>
+  snapshot === undefined || snapshot.state === "open"
+
+/** What a Task's `pulls` come to, in a few words (#2742, row 47): "#41
+ * running" of one; "3 open" of several; none of those open, how many were
+ * merged and how many closed. */
+export function sumOf(pulls: readonly Pull[]): string {
+  const [first] = pulls
+  if (first && pulls.length === 1) {
+    const state = pullStateOf(first) ?? first.snapshot?.state
+    return `#${first.number}${state ? ` ${state}` : ""}`
+  }
+  const open = pulls.filter(isOpen).length
+  if (open) return `${open} open`
+  return (["merged", "closed"] as const)
+    .map((state) => ({
+      state,
+      many: pulls.filter((pull) => pull.snapshot?.state === state).length,
+    }))
+    .filter(({ many }) => many > 0)
+    .map(({ state, many }) => `${many} ${state}`)
+    .join(", ")
 }

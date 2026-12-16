@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Pull } from "@banda/contract/pulls"
 import type { Listed } from "@banda/ui/pane"
-import { itemsOf, threadsIn } from "./items"
+import { itemsOf, sumOf, threadsIn } from "./items"
 
 const pane = { kind: "agents.task", args: {} }
 
@@ -88,4 +88,24 @@ test("the Threads are the items an Agent works in", () => {
   expect(threadsIn([thread("t1", "a1"), plain])).toEqual([
     { id: "t1", agent: "a1", pane: { ...pane, args: { thread: "t1" } } },
   ])
+})
+
+test("a Task's pull requests come to a few words: how the one stands, or how many are open, else how they landed (#2742, row 47)", () => {
+  const as = (number: number, snapshot?: Partial<Pull["snapshot"]>): Pull => {
+    const one = pull(number, ["t1"])
+    return { ...one, snapshot: { ...one.snapshot!, ...snapshot } }
+  }
+  const unread: Pull = { ...pull(9, ["t1"]), snapshot: undefined }
+  expect(sumOf([as(41)])).toBe("#41 running")
+  expect(sumOf([as(41, { state: "merged" })])).toBe("#41 merged")
+  expect(sumOf([as(41, { checks: undefined })])).toBe("#41 open")
+  expect(sumOf([unread])).toBe("#9")
+  expect(sumOf([as(1), unread, as(3, { state: "merged" })])).toBe("2 open")
+  expect(
+    sumOf([
+      as(1, { state: "merged" }),
+      as(2, { state: "closed" }),
+      as(3, { state: "merged" }),
+    ])
+  ).toBe("2 merged, 1 closed")
 })

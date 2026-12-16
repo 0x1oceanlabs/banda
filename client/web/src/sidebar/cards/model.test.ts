@@ -13,7 +13,6 @@ import {
   type CardOf,
   cardOf,
   type CardView,
-  pullStateOf,
   type PullChip,
   pullWords,
   spokenOf,
@@ -536,16 +535,7 @@ describe("line 2's words (decision 8, spec §2.6)", () => {
     ])
   })
 
-  test("a pull request stands as its checks do, until it lands; one not read yet, or with no checks, has no glyph (F2)", () => {
-    const state = (snapshot?: Partial<Snapshot>) =>
-      pullStateOf(pull(1, snapshot))
-    expect(state({ checks: "passing" })).toBe("passed")
-    expect(state({ checks: "failing" })).toBe("failed")
-    expect(state({ checks: "running" })).toBe("running")
-    expect(state({ state: "merged", checks: "failing" })).toBe("merged")
-    expect(state({ state: "closed" })).toBe("closed")
-    expect(state({})).toBeUndefined()
-    expect(pullStateOf({ ...pull(1), snapshot: undefined })).toBeUndefined()
+  test("a pull request not read yet has no glyph (F2)", () => {
     const unread = row("turn", {
       mark: "done",
       pulls: [{ ...pull(7), snapshot: undefined }],

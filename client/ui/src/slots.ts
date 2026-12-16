@@ -4,7 +4,7 @@
  * column. A module says in its `slots` what it puts in each, and draws it
  * there with the props the Slot gives; the Slot's owner reads who fills
  * it in one place (`useSlot`) and draws them in the modules' order. Four
- * in v1: a Thread's details card, Threads', which Git fills; a Pane's
+ * in v1: a Thread's details card, Threads', which Git and Pulls fill; a Pane's
  * header, the Tiling's, which Threads fills with a Thread's Mark and the
  * Window with another machine's name and icon; a spent account in the
  * limits widget, Harnesses', which Threads fills with the Threads that
