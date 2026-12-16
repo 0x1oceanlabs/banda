@@ -535,4 +535,5 @@ CREATE TABLE agents_moves (
     // A Task something happened in since its archive left it (ADR 0096): its
     // mark goes, as `writer::touched` takes it off since (#3197).
     "UPDATE agents_threads SET archived = NULL WHERE updated_at > json_extract(archived, '$.at');",
+    "DELETE FROM agents_told WHERE thread NOT IN (SELECT id FROM agents_threads);", // what the sessions of Tasks that left were told, as they did not take it along (#3117)
 ];
