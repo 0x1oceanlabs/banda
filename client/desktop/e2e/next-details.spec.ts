@@ -299,7 +299,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
 
   // A right-click: every section is its head, the hidden one too.
   await beside.getByText("Build the page").click({ button: "right" })
-  const done = beside.getByRole("button", { name: "Done" })
+  const done = beside.getByRole("button", { name: "Done", exact: true })
   await expect(done).toBeVisible()
   await expect(beside.getByText("Build the page")).toHaveCount(0)
   await expect.poll(order).toEqual([GIT, PLAN, PULLS])
@@ -311,6 +311,15 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.keyboard.press("Escape")
   await expect(done).toHaveCount(0)
   await expect(beside.getByText("Build the page")).toBeVisible()
+
+  // From â‹¯ too, and Esc ends it there as well.
+  await head(GIT).hover()
+  await more.click()
+  await page.getByRole("menuitem", { name: "Edit detailsâ€¦" }).click()
+  await expect(done).toBeVisible()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(done).toHaveCount(0)
 
   // A head dragged starts Edit details, and the drag goes on.
   const from = (await head(PULLS).boundingBox())!
