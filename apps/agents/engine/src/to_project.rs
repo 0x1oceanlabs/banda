@@ -128,6 +128,7 @@ pub async fn move_task(
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
             crate::waits::task_gone(tx, author, thread, &how)?;
+            crate::moving::left(tx, thread, project, None)?;
             leave(tx, author, thread, &rows, (project, None))
         })
         .await;

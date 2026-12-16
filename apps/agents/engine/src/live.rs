@@ -68,8 +68,9 @@ pub const STOP_GRACE: Duration = Duration::from_secs(60);
 pub struct Live {
     hosts: Arc<Hosts<Connection>>,
     turns: Mutex<Turns>,
-    /// Told each time a turn begins or ends, or a Question stops waiting:
-    /// what waits on that ([`Live::until`]) looks again then.
+    /// Told each time a turn begins or ends, a Question stops waiting or a
+    /// Thread is let go: what waits on that ([`Live::until`],
+    /// [`Live::free`]) looks again then.
     changed: Notify,
     /// How long a turn the Agent went on with by itself waits for more.
     quiet: Duration,
@@ -131,6 +132,7 @@ pub struct Holding<'a> {
 impl Drop for Holding<'_> {
     fn drop(&mut self) {
         self.live.holds.lock().unwrap().remove(&self.thread);
+        self.live.changed.notify_waiters();
     }
 }
 
@@ -529,6 +531,18 @@ impl Live {
                 free.insert(why);
                 Ok(Holding { live: self, thread })
             }
+        }
+    }
+
+    /// Returns once nothing holds `thread` ([`Live::hold`]).
+    pub async fn free(&self, thread: ThreadId) {
+        loop {
+            // Listening before it looks, as `until` does.
+            let changed = self.changed.notified();
+            if !self.holds.lock().unwrap().contains_key(&thread) {
+                return;
+            }
+            changed.await;
         }
     }
 
@@ -995,6 +1009,23 @@ mod tests {
         let run = live.open(turn);
         let (answer, _) = oneshot::channel();
         assert!(run.ask(ItemId::new(), answer), "memory let go of the stop");
+    }
+
+    #[tokio::test]
+    async fn what_waits_for_a_thread_goes_on_once_it_is_let_go() {
+        let (live, thread) = (live(), ThreadId::new());
+        let held = live.hold(thread, Hold::Moving).unwrap();
+        let waits = {
+            let live = live.clone();
+            tokio::spawn(async move { live.free(thread).await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!waits.is_finished());
+        drop(held);
+        tokio::time::timeout(Duration::from_secs(5), waits)
+            .await
+            .expect("told of it")
+            .unwrap();
     }
 
     #[tokio::test]

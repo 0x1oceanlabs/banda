@@ -138,9 +138,9 @@ const MEMBERS_DEVICES: &str = "members-devices.json";
 /// What this Banda served on the tailnet, in the engine's state.
 const SERVED: &str = "served-door.json";
 
-/// How many machines this one expects at once: more are refused, so the
-/// file stays small whatever asks.
-const GUESTS_MOST: usize = 16;
+/// How many moves this machine expects at once, each a guest: more are
+/// refused, so the file stays small whatever asks.
+const GUESTS_MOST: usize = 64;
 
 /// How long a guest is expected at most, in ms: a day, for a Task that
 /// works for hours before it moves.
@@ -799,9 +799,9 @@ impl Paired {
     /// Expects the machine `expect` describes, by `by`'s session, none
     /// for the console, of `person`, whom it stands as: a guest at the
     /// door from now on, for one move.
-    /// Expected already by that key for that Project, it is the same
-    /// guest, with its time begun anew, and expected for that Project's
-    /// move where either ask said so.
+    /// Each ask is a guest of its own, whatever else is expected of that
+    /// machine: so a move that ends shuts the door to none but itself
+    /// (#3717).
     fn expect(
         &self,
         expect: Expect,
@@ -817,25 +817,17 @@ impl Paired {
         let _changing = self.0.changing.lock().unwrap();
         let now = now_ms();
         let mut guests = self.expected();
-        let same = |one: &Guest| one.key == expect.key && one.project == expect.project;
-        let (id, moves) = match guests.iter().position(same) {
-            Some(at) => {
-                let was = guests.remove(at);
-                (was.id, was.moves || expect.moves)
-            }
-            None => (DeviceId::new(), expect.moves),
-        };
         if guests.len() >= GUESTS_MOST {
             return Err(Refusal::conflict(
                 "This machine expects too many moves now. Remove a machine it expects: banda devices list",
             ));
         }
         let guest = Guest {
-            id,
+            id: DeviceId::new(),
             name: name.to_owned(),
             key: expect.key,
             project: expect.project,
-            moves,
+            moves: expect.moves,
             expected_at: now,
             expected_by: by,
             person: Some(person),
@@ -2613,7 +2605,7 @@ mod tests {
     fn a_machine_is_expected_by_its_host_key_for_one_project_and_a_day_and_let_go_of() {
         let state = tempfile::tempdir().unwrap();
         let paired = Paired::open(state.path(), PersonId::new()).unwrap();
-        let (work, other) = (ProjectId::new(), ProjectId::new());
+        let work = ProjectId::new();
         let expect = |key: &str, name: &str, project| Expect {
             key: key.to_owned(),
             name: name.to_owned(),
@@ -2653,43 +2645,32 @@ mod tests {
         assert!(paired.listed().is_empty());
         assert_eq!(paired.expected(), std::slice::from_ref(&guest));
 
-        // Expected again for that Project it is the same guest; for
-        // another, another.
-        let again = paired
-            .expect(expect(&arc, "arc", work), None, PersonId::new())
-            .unwrap();
-        assert_eq!(again.id, guest.id);
-        // Expected for the Project's move, it is a Project's guest, and a
-        // Task's move asked after keeps it one (#3596).
+        // Another move from there is another guest, into that Project or
+        // not, and a Project's move is of its own kind (#3596).
         let moving = Expect {
             moves: true,
             ..expect(&arc, "arc", work)
         };
         let moving = paired.expect(moving, None, ann).unwrap();
-        assert_eq!((moving.id, moving.moves), (guest.id, true));
-        let task = paired.expect(expect(&arc, "arc", work), None, ann);
-        assert!(task.unwrap().moves, "still the Project's move's");
-        let of = |paired: &Paired| paired.device(guest.id).unwrap().guest.unwrap().of;
-        assert_eq!(of(&paired), GuestFor::Project);
-        let elsewhere = paired
-            .expect(expect(&arc, "arc", other), None, PersonId::new())
-            .unwrap();
-        assert_ne!(elsewhere.id, guest.id);
+        let of = |paired: &Paired, id| paired.device(id).unwrap().guest.unwrap().of;
+        assert_eq!(of(&paired, moving.id), GuestFor::Project);
+        assert_eq!(of(&paired, guest.id), GuestFor::Module);
         assert_eq!(paired.expected().len(), 2);
 
         // Kept: an engine that starts again still expects them.
         let reopened = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_eq!(reopened.expected().len(), 2);
-        assert_eq!(of(&reopened), GuestFor::Project);
+        assert_eq!(of(&reopened, moving.id), GuestFor::Project);
 
         // Let go of, as its move ended or the Person removed it, its
-        // sessions hear, and it is known no more.
+        // sessions hear, and it is known no more; the other stays (#3717).
         let removals = paired.removals();
         assert!(paired.unexpect(guest.id).unwrap());
         assert!(removals.has_changed().unwrap());
         assert!(paired.device(guest.id).is_none());
         assert!(!paired.unexpect(guest.id).unwrap());
-        assert!(paired.unexpect(elsewhere.id).unwrap());
+        assert_eq!(paired.expected(), std::slice::from_ref(&moving));
+        assert!(paired.unexpect(moving.id).unwrap());
         assert!(paired.expected().is_empty());
 
         // Only so many at once.

@@ -17,7 +17,14 @@
 //!   ([`Carrier`]): it knows every App a move takes a step of, and has
 //!   the road to the other machine's door, where it comes as a guest.
 //! - **Until the other machine unpacks, nothing there changed**, and the
-//!   Person cancels. From then on it goes through.
+//!   Person cancels. From then on it goes through: the row says which, so
+//!   the cancel and the job decide by one thing (#3706).
+//! - **What is left to say once a move is over is a job of its own**
+//!   ([`OVER`]), under its ask's key, so it holds up no turn of a Task that
+//!   stayed or came back. Two things, in this order: that the Task goes on
+//!   there, with the Person's words, queued in the write by which it
+//!   leaves; and, to another machine, that its guest leaves, queued as the
+//!   move's job ends and not before, as that job may still come there.
 //! - **A job that cannot go on says why in the Task**, as its line, and
 //!   ends: the Task stays where it was.
 //!
@@ -27,12 +34,13 @@
 pub(crate) mod rows;
 
 use crate::images::blocking;
+use crate::live::Live;
 use crate::model::ThreadId;
 use crate::store;
 use crate::transcript::notice;
 use banda_kernel::{
-    Call, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId, Refusal, Stream,
-    Tx, now_ms, watching_as,
+    Call, CommandId, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Settled, Stream, Tx, now_ms, watching_as,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -44,6 +52,11 @@ use uuid::Uuid;
 
 /// The effect that moves a Task, under the Task's key.
 pub const MOVE: &str = "task.move";
+
+/// The effect that says what is left to say once a move is over, under its
+/// ask's key. It is tried as long as what else goes to another machine's
+/// Task (`elsewhere::WAITS_FOR`): then that Task waits for its Person.
+pub const OVER: &str = "task.move-over";
 
 /// The other machine a Task moves to, as the device that asks learned it
 /// from that machine's `network.expect`.
@@ -158,7 +171,23 @@ struct Asked {
     by: Option<Participant>,
 }
 
-/// What the effect carries: the ask it runs, and its Task, for the line
+/// What [`OVER`] carries: one thing that is left to say.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Last {
+    /// To the Task that left: that it goes on ([`Carrier::rest`]).
+    GoesOn {
+        asked: Asked,
+        /// The move as the other machine knows it; none within this one.
+        packed: Option<String>,
+        /// The command it is said under, so said again it is done once.
+        command: CommandId,
+    },
+    /// To the other machine: that its guest leaves ([`Carrier::leave`]).
+    Leaves(There),
+}
+
+/// What [`MOVE`] carries: the ask it runs, and its Task, for the line
 /// of a job that never ran to its end.
 #[derive(Serialize, Deserialize)]
 struct Job {
@@ -168,6 +197,10 @@ struct Job {
     /// ([`from_file`]).
     #[serde(default)]
     left: bool,
+    /// The other machine it comes to, told as the job ends: the ask may be
+    /// gone by then. None in a job queued before #3717.
+    #[serde(default)]
+    there: Option<There>,
 }
 
 /// A move as its carrier reads it: the Task, where it goes, and the
@@ -212,8 +245,9 @@ pub trait Watch: Send + Sync {
     fn carrying(&self, of: u64);
     /// `more` bytes were carried.
     fn carried(&self, more: u64);
-    /// The other machine unpacks it: it goes through from here.
-    fn arriving(&self);
+    /// The step comes that nothing undoes, as the other machine unpacks
+    /// it: it goes through from here, or the Person cancelled first.
+    async fn arriving(&self) -> Result<(), Stayed>;
 }
 
 /// Who carries a Task once it is at rest: the engine's binary, which
@@ -224,6 +258,21 @@ pub trait Watch: Send + Sync {
 #[async_trait::async_trait]
 pub trait Carrier: Send + Sync + 'static {
     async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed>;
+
+    /// Tells a Task that left, as the move the other machine knows as
+    /// `packed`, that its queue goes on, with the Person's words for the
+    /// move: under `command`. A refusal is one that may pass: it is tried
+    /// again.
+    async fn rest(
+        &self,
+        moved: &Carried,
+        packed: Option<&str>,
+        command: CommandId,
+    ) -> Result<(), Refusal>;
+
+    /// Tells the machine `there` that the guest it named comes no more. A
+    /// refusal is one that may pass, as of [`Carrier::rest`].
+    async fn leave(&self, there: &There) -> Result<(), Refusal>;
 }
 
 /// The carrier, once the engine said: none until then, and in a test
@@ -276,7 +325,7 @@ impl Carries {
 }
 
 /// The moves asked and not ended, of every Project, while the engine
-/// runs: what `agents.moving` says, and where a cancel reaches a job.
+/// runs: what `agents.moving` says.
 #[derive(Default)]
 pub struct Moves {
     /// Each by the Project it leaves and its ask.
@@ -304,6 +353,51 @@ fn kept(sql: &Connection, id: Uuid) -> Result<Option<Asked>, Error> {
     Ok(found.optional()?)
 }
 
+/// `thread` leaves this Project for `to` in this write, which takes its
+/// ask along (`store::forget_thread`), as the move the other machine knows
+/// as `packed`, none within this one. Where that is the move its job has
+/// begun, that it goes on is queued; by any other road it is not.
+pub(crate) fn left(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    to: ProjectId,
+    packed: Option<String>,
+) -> Result<(), Error> {
+    let found = tx.sql().query_row(
+        "SELECT asked FROM agents_moves WHERE thread = ?1 AND arriving",
+        params![thread],
+        |row| store::column::<Asked>(row, 0),
+    );
+    let Some(asked) = found.optional()?.filter(|asked| asked.project == to) else {
+        return Ok(());
+    };
+    let ask = asked.id;
+    let last = Last::GoesOn {
+        asked,
+        packed,
+        command: CommandId::new(),
+    };
+    over(tx, ask, last)
+}
+
+/// Queues `last` of the ask `ask`, behind what it has to say already.
+fn over(tx: &mut Tx<'_>, ask: Uuid, last: Last) -> Result<(), Error> {
+    tx.enqueue(OVER, &format!("over:{ask}"), &last)
+}
+
+/// Whether an ask that has not ended comes as `guest`: an engine before
+/// #3717 names one guest for every move into a Project. Another Project's
+/// asks are not seen here (grace, #3717: drop once every machine runs a
+/// Stable that names a guest for each ask).
+fn comes(sql: &Connection, guest: DeviceId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_moves
+           WHERE json_extract(asked, '$.there.device') = ?1)",
+        params![guest.to_string()],
+        |row| row.get(0),
+    )?)
+}
+
 /// Takes the asks an engine before #3700 kept in a file, `asked.json`, as
 /// rows, once, and removes it. Each gets a job that lets go of it, behind
 /// the one that carries it: the file kept asks whose job had ended too.
@@ -321,11 +415,16 @@ async fn from_file(project: &ModuleProject) -> Result<(), Error> {
     };
     let taken = project.write(move |tx| {
         for asked in was {
-            let (ask, thread) = (asked.id, asked.thread);
+            let (ask, thread, there) = (asked.id, asked.thread, asked.there.clone());
             // One whose Task left since is of no job.
             if store::agent_of(tx.sql(), thread)?.is_some() && keep(tx.sql(), &asked)? {
-                let left = true;
-                tx.enqueue(MOVE, &thread.to_string(), &Job { ask, thread, left })?;
+                let job = Job {
+                    ask,
+                    thread,
+                    left: true,
+                    there,
+                };
+                tx.enqueue(MOVE, &thread.to_string(), &job)?;
             }
         }
         Ok(())
@@ -338,16 +437,30 @@ async fn from_file(project: &ModuleProject) -> Result<(), Error> {
 }
 
 impl Asked {
-    fn moving(&self) -> Moving {
+    /// What `agents.moving` says of it, at `step`.
+    fn moving(&self, step: Step) -> Moving {
         Moving {
             thread: self.thread,
             project: self.project,
             name: self.name.clone(),
             machine: self.there.as_ref().map(|there| there.machine.clone()),
-            step: Step::Waiting,
+            step,
             done: 0,
             of: 0,
             asked_at: self.asked_at,
+        }
+    }
+
+    /// What a carrier reads of it: its Task goes from the Project `from`.
+    fn carried(&self, from: ProjectId) -> Carried {
+        Carried {
+            thread: self.thread,
+            from,
+            project: self.project,
+            name: self.name.clone(),
+            there: self.there.clone(),
+            message: self.message.clone(),
+            by: self.by,
         }
     }
 
@@ -364,7 +477,7 @@ impl Asked {
 impl Moves {
     /// Says `asked`, of `project`, from now on.
     fn say(&self, project: ProjectId, asked: &Asked) {
-        let one = (project, asked.id, asked.moving());
+        let one = (project, asked.id, asked.moving(Step::Waiting));
         self.said.send_modify(|said| said.push(one));
     }
 
@@ -379,12 +492,23 @@ impl Moves {
 
     /// Ends the ask `id`, and no later one of its Task: said no more in
     /// the write that lets go of it, so the Task can be asked for again
-    /// from then, and not before.
-    fn end(&self, tx: &Tx<'_>, id: Uuid) -> Result<(), Error> {
+    /// from then, and not before. Whether it was there to end: not where
+    /// it was cancelled, or its Task is gone.
+    fn end(&self, tx: &Tx<'_>, id: Uuid) -> Result<bool, Error> {
         let row = id.to_string();
-        (tx.sql()).execute("DELETE FROM agents_moves WHERE id = ?1", params![row])?;
+        let ended = (tx.sql()).execute("DELETE FROM agents_moves WHERE id = ?1", params![row])?;
         self.forget(id);
-        Ok(())
+        Ok(ended > 0)
+    }
+
+    /// Ends the ask of `job`, which ends, and has the other machine hear
+    /// that its guest leaves: behind the last word of a Task that left, by
+    /// the same key. Whether the ask was there to end.
+    fn done(&self, tx: &mut Tx<'_>, job: &Job) -> Result<bool, Error> {
+        if let Some(there) = job.there.clone() {
+            over(tx, job.ask, Last::Leaves(there))?;
+        }
+        self.end(tx, job.ask)
     }
 
     fn step(&self, id: Uuid, change: impl FnOnce(&mut Moving)) {
@@ -399,17 +523,25 @@ impl Moves {
     pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
         from_file(project).await?;
         let asked = project.read(|sql| {
-            let mut all = sql.prepare("SELECT asked FROM agents_moves")?;
-            let all = all.query_map([], |row| store::column(row, 0))?;
+            let mut all = sql.prepare("SELECT asked, arriving FROM agents_moves")?;
+            let all = all.query_map([], |row| {
+                let step = if row.get(1)? {
+                    Step::Arriving
+                } else {
+                    Step::Waiting
+                };
+                let asked: Asked = store::column(row, 0)?;
+                Ok((asked.id, asked.moving(step)))
+            })?;
             // One this engine cannot read keeps no Project shut: its job
             // says why it did not go.
-            Ok(all.filter_map(Result::ok).collect::<Vec<Asked>>())
+            Ok(all.filter_map(Result::ok).collect::<Vec<_>>())
         });
         let asked = asked.await?;
         let of = project.id();
         self.said.send_modify(|said| {
             said.retain(|(project, _, _)| *project != of);
-            said.extend(asked.iter().map(|asked| (of, asked.id, asked.moving())));
+            said.extend(asked.into_iter().map(|(ask, moving)| (of, ask, moving)));
         });
         Ok(())
     }
@@ -501,6 +633,7 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
             ask: id,
             thread,
             left: false,
+            there: asked.there.clone(),
         };
         tx.enqueue(MOVE, &thread.to_string(), &job)?;
         // Said before the job can run, so its end is never said first.
@@ -522,24 +655,23 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
 /// `agents.cancel_move`: the Task stays, while the other machine has not
 /// begun to unpack it.
 pub async fn cancel(moves: &Arc<Moves>, call: &Call, thread: ThreadId) -> Result<(), Refusal> {
-    let here = call.project();
-    let arriving = (moves.said.borrow().iter())
-        .any(|(of, _, one)| *of == here.id() && one.thread == thread && one.step == Step::Arriving);
-    if arriving {
-        return Err(Refusal::conflict(
-            "The other machine unpacks this Task now: its move goes through.",
-        ));
-    }
     let moves = moves.clone();
     let found = call.command(move |tx| {
-        let id = tx.sql().query_row(
-            "SELECT id FROM agents_moves WHERE thread = ?1",
+        let found = tx.sql().query_row(
+            "SELECT id, NOT arriving FROM agents_moves WHERE thread = ?1",
             params![thread],
-            |row| row.get::<_, String>(0),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
         );
         // By its ID alone: one this engine cannot read is cancelled too.
-        match id.optional()?.and_then(|id| id.parse().ok()) {
-            Some(id) => moves.end(tx, id).map(|()| true),
+        match found.optional()? {
+            Some((_, false)) => Err(Refusal::conflict(
+                "This Task arrives there now: its move can no longer be cancelled.",
+            )
+            .into()),
+            Some((id, true)) => {
+                let id = id.parse().map_err(|_| Refusal::internal())?;
+                moves.end(tx, id)
+            }
             None => Ok(false),
         }
     });
@@ -574,15 +706,31 @@ impl Watch for Watching<'_> {
     }
 
     fn carrying(&self, of: u64) {
-        self.step(|one| (one.step, one.of) = (Step::Carrying, of));
+        self.step(|one| {
+            one.of = of;
+            // One cut short as it arrived goes through still, as `cancel`
+            // holds too.
+            if one.step == Step::Waiting {
+                one.step = Step::Carrying;
+            }
+        });
     }
 
     fn carried(&self, more: u64) {
         self.step(|one| one.done += more);
     }
 
-    fn arriving(&self) {
+    async fn arriving(&self) -> Result<(), Stayed> {
+        let ask = self.ask.to_string();
+        let marked = self.project.write(move |tx| {
+            let mark = "UPDATE agents_moves SET arriving = 1 WHERE id = ?1";
+            Ok(tx.sql().execute(mark, params![ask])?)
+        });
+        if marked.await.map_err(Refusal::from)? == 0 {
+            return Err(Stayed::Cancelled);
+        }
         self.step(|one| one.step = Step::Arriving);
+        Ok(())
     }
 }
 
@@ -594,33 +742,29 @@ pub async fn run(
     project: ModuleProject,
     effect: &Effect,
 ) -> Outcome {
-    let Ok(Job { ask, thread, left }) = serde_json::from_value(effect.payload.clone()) else {
+    let Ok(mut job) = serde_json::from_value::<Job>(effect.payload.clone()) else {
         return Outcome::Fail("The move could not be read.".to_owned());
     };
-    let ended = moves.clone();
+    let (ask, thread, ended) = (job.ask, job.thread, moves.clone());
     let asked = match project.read(move |sql| kept(sql, ask)).await {
-        Ok(Some(asked)) if !left => asked,
+        Ok(Some(asked)) if !job.left => asked,
         // Cancelled while it waited, or its Task is gone; or a job that
         // only lets go of it.
-        Ok(_) => return Outcome::done_writing(move |tx| ended.end(tx, ask)),
+        Ok(_) => return Outcome::done_writing(move |tx| ended.done(tx, &job).map(drop)),
         Err(error) => return Outcome::Retry(error.to_string()),
     };
-    let moved = Carried {
-        thread,
-        from: project.id(),
-        project: asked.project,
-        name: asked.name.clone(),
-        there: asked.there.clone(),
-        message: asked.message.clone(),
-        by: asked.by,
-    };
-    let watch = Watching {
-        moves,
-        project: &project,
-        ask,
-    };
+    // A job queued before #3717 does not name it (grace, as `comes`).
+    job.there = asked.there.clone();
     let carried = match carries.carrier(GIVEN_WITHIN).await {
-        Ok(carrier) => carrier.carry(&moved, &watch).await,
+        Ok(carrier) => {
+            let watch = Watching {
+                moves,
+                project: &project,
+                ask,
+            };
+            let moved = asked.carried(project.id());
+            carrier.carry(&moved, &watch).await
+        }
         Err(refusal) => Err(refusal.into()),
     };
     let line = match carried {
@@ -629,13 +773,54 @@ pub async fn run(
             Some(format!("This Task did not move to {}. {why}", asked.to()))
         }
     };
-    Outcome::done_writing(move |tx| {
-        ended.end(tx, ask)?;
-        match &line {
-            Some(line) => says(tx, thread, line.clone()),
-            None => Ok(()),
-        }
+    Outcome::done_writing(move |tx| match (ended.done(tx, &job)?, &line) {
+        (true, Some(line)) => says(tx, thread, line.clone()),
+        _ => Ok(()),
     })
+}
+
+/// Says what is left to say of the move that is over, as `effect` has it.
+pub async fn run_over(
+    live: &Live,
+    carries: &Carries,
+    project: ModuleProject,
+    effect: &Effect,
+) -> Outcome {
+    let Ok(last) = serde_json::from_value::<Last>(effect.payload.clone()) else {
+        return Outcome::Fail("The move could not be read.".to_owned());
+    };
+    match say(live, carries, &project, last).await {
+        Ok(()) => Outcome::Done,
+        Err(refusal) => Outcome::Retry(refusal.message),
+    }
+}
+
+async fn say(
+    live: &Live,
+    carries: &Carries,
+    project: &ModuleProject,
+    last: Last,
+) -> Result<(), Refusal> {
+    let carrier = carries.carrier(GIVEN_WITHIN).await?;
+    match last {
+        Last::GoesOn {
+            asked,
+            packed,
+            command,
+        } => {
+            // Once this Project let go of it whole, its session too.
+            live.free(asked.thread).await;
+            let moved = asked.carried(project.id());
+            carrier.rest(&moved, packed.as_deref(), command).await
+        }
+        Last::Leaves(there) => {
+            let guest = there.device;
+            if project.read(move |sql| comes(sql, guest)).await? {
+                return Ok(());
+            }
+            carrier.leave(&there).await
+        }
+    }
 }
 
 /// Writes `line` in `thread`, as Banda's; gone meanwhile, as one deleted,
@@ -649,13 +834,25 @@ fn says(tx: &mut Tx<'_>, thread: ThreadId, line: String) -> Result<(), Error> {
 
 /// Ends a job the outbox gave up on, as one a restart cut short too often:
 /// its ask goes, so the Task can be asked for again, as its line says.
-pub fn settle(moves: &Moves, tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
-    let Ok(Job { ask, thread, .. }) = serde_json::from_value(effect.payload.clone()) else {
+/// One of a Project opened elsewhere than where it was queued, as from a
+/// backup, tells the other machine nothing: its guest is no ask of here.
+pub fn settle(
+    moves: &Moves,
+    tx: &mut Tx<'_>,
+    effect: &Effect,
+    settled: &Settled,
+) -> Result<(), Error> {
+    let Ok(mut job) = serde_json::from_value::<Job>(effect.payload.clone()) else {
         return Ok(());
     };
-    moves.end(tx, ask)?;
+    if *settled == Settled::Abandoned {
+        job.there = None;
+    }
+    if !moves.done(tx, &job)? {
+        return Ok(());
+    }
     let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
-    says(tx, thread, line.to_owned())
+    says(tx, job.thread, line.to_owned())
 }
 
 #[cfg(test)]
@@ -669,6 +866,45 @@ mod tests {
         async fn carry(&self, _: &Carried, _: &dyn Watch) -> Result<(), Stayed> {
             Ok(())
         }
+        async fn rest(&self, _: &Carried, _: Option<&str>, _: CommandId) -> Result<(), Refusal> {
+            Ok(())
+        }
+        async fn leave(&self, _: &There) -> Result<(), Refusal> {
+            Ok(())
+        }
+    }
+
+    // Two moves into one Project of a machine with an engine before #3717
+    // come as one guest: it stays while either is still to come.
+    #[test]
+    fn a_guest_stays_while_another_ask_comes_as_it() {
+        let sql = Connection::open_in_memory().unwrap();
+        for migration in store::MIGRATIONS {
+            sql.execute_batch(migration).unwrap();
+        }
+        let there = There {
+            machine: "devbox".to_owned(),
+            host: None,
+            host_key: "key".to_owned(),
+            device: DeviceId::new(),
+            project: ProjectId::new(),
+            doors: Vec::new(),
+            port: None,
+        };
+        let asked = Asked {
+            id: Uuid::new_v4(),
+            thread: ThreadId::new(),
+            project: there.project,
+            name: None,
+            there: Some(there.clone()),
+            message: None,
+            asked_at: 0,
+            by: None,
+        };
+        assert!(!comes(&sql, there.device).unwrap());
+        assert!(keep(&sql, &asked).unwrap());
+        assert!(comes(&sql, there.device).unwrap());
+        assert!(!comes(&sql, DeviceId::new()).unwrap());
     }
 
     // A job the kernel runs as it opens comes before the engine gave its

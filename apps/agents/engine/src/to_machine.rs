@@ -1017,6 +1017,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let lone = call
         .command(move |tx| {
             crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
+            crate::moving::left(tx, thread, project, Some(id.to_string()))?;
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {
                 Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
