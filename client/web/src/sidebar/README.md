@@ -69,8 +69,10 @@ what its host does.
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
 one first and bold, with its orb, its name and its count of unread
-messages (`list/ArcRow.tsx`), and the lines together one card, each
-drawing its part of the fill and the edge (`SectionView.tsx`). It first
+messages (`list/ArcRow.tsx`), and the lines together one card of glass
+(`Sections.tsx`). The card does not scroll: between it and the list
+stands what its place gives, the new window's New and Search (rows 31
+and 77), and the pick walks both as one list. It first
 shows folded, as the main Arc's line with the whole folder's count, and
 under it only the Arc that is open; its chevron unfolds it, kept where a
 section's fold is. One Arc alone is no folder: its line says its own

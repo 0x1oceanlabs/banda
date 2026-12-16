@@ -132,7 +132,9 @@ async function draw(
                       group: "project",
                       inbox: { ...DEFAULT_SIDEBAR.inbox, open: false },
                     }}
-                  />
+                  >
+                    <button type="button">New</button>
+                  </Sections>
                 </Dismiss>
               </Named>
             </ThreadMenus>
@@ -217,4 +219,40 @@ test("over the card of a narrow window, a pick lets the list go first, as its pl
   )!
   await act(async () => asks.click())
   expect(said).toEqual(["let go", "pane.pick"])
+})
+
+test("the Arcs' folder is a card over what its place puts between, outside what scrolls, and the arrows go from it to the list (#3793)", async () => {
+  await draw("Seen", undefined, {
+    [WORK]: [one("Chief", { arc: { main: true } }), ...lists[WORK]],
+  })
+  const listbox = document.querySelector<HTMLElement>("[role=listbox]")!
+  const folder = listbox.querySelector("[data-arcs]")!
+  const between = [...listbox.querySelectorAll("button")].find(
+    (button) => button.textContent === "New"
+  )!
+  const scrolls = listbox.querySelector("[data-sidebar-list]")!
+  const follows = (a: Element, b: Element) =>
+    a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING
+  expect(folder.textContent).toContain("Chief")
+  expect(follows(folder, between)).toBe(true)
+  expect(follows(between, scrolls)).toBe(true)
+  expect(scrolls.querySelector("[data-arc]")).toBeNull()
+
+  const press = (key: string) =>
+    act(async () =>
+      listbox.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true })
+      )
+    )
+  const picked = () => document.querySelector('[aria-selected="true"]')
+  await act(async () => listbox.focus())
+  await press("Home")
+  expect(picked()?.getAttribute("data-arc")).toBe("Chief")
+  await press("ArrowDown")
+  expect(picked()?.getAttribute("data-group")).toBe("section:turn")
+})
+
+test("with no Arc there is no card over it", async () => {
+  await draw("Seen")
+  expect(document.querySelector("[data-arcs]")).toBeNull()
 })

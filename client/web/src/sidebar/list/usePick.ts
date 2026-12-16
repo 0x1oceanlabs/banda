@@ -59,6 +59,9 @@ const isCard = (stop: Element) => stop.hasAttribute("data-card")
 const unfolded = (stop: Element) =>
   stop.getAttribute("aria-expanded") === "true"
 
+/** What the list scrolls in, around it or, in sections, in it. */
+const VIEWPORT = "[data-slot=scroll-area-viewport]"
+
 /** How many stops a page moves: those whole in `view`, less one. */
 function pageOf(view: Element | null, stops: readonly Element[]): number {
   if (!view) return 1
@@ -208,7 +211,8 @@ export function usePick({
     // A page is so many stops.
     const page = () =>
       pageOf(
-        event.currentTarget.closest("[data-slot=scroll-area-viewport]"),
+        event.currentTarget.closest(VIEWPORT) ??
+          event.currentTarget.querySelector(VIEWPORT),
         all
       )
     switch (event.key) {
