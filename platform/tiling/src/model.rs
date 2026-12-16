@@ -1294,9 +1294,21 @@ pub fn tidy(list: &mut Arrangement, keep: Option<WorkspaceId>, projects: &[Proje
 }
 
 /// Puts a window's arrangement over the engine's (ADR 0025, decision 2),
-/// with the IDs it holds. A Pane shown twice is kept the first time.
+/// with the IDs it holds. A Pane shown twice is kept the first time. The
+/// one empty workspace of a first start is filled, as `open` fills it: a
+/// window that looks at it stays on it and sees the first Pane, in
+/// whichever order it hears of the two (#3711).
 pub fn take(list: &mut Arrangement, taken: Arrangement, seed: &Seed) -> Result<(), Refusal> {
     let mut all: Arrangement = taken;
+    if let [only] = list.as_slice()
+        && only.columns.is_empty()
+        && only.project.is_none()
+        && only.closed.is_empty()
+        && let Some(first) = all.iter_mut().find(|w| !w.columns.is_empty())
+    {
+        first.id = only.id;
+        list.clear();
+    }
     all.append(list);
     let mut seen: Vec<Shown> = Vec::new();
     let mut ids = std::collections::HashSet::new();
@@ -2633,6 +2645,15 @@ pub(crate) mod tests {
         // empty workspaces only the last stays.
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![vec![3]], vec![]]);
         assert_eq!(list[0].id, window[0].id);
+
+        // Nothing opened yet, the first workspace with a Pane is the one
+        // there was, and a new empty one is under them.
+        let mut list = start();
+        let only = list[0].id;
+        take(&mut list, window[..2].to_vec(), &seed()).unwrap();
+        assert_eq!(layout(&list), [vec![vec![1, 2]], vec![]]);
+        assert_eq!(list[0].id, only);
+        assert_ne!(list[1].id, only);
 
         let mut list = start();
         let mut same = vec![workspace(vec![
