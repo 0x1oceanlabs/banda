@@ -74,6 +74,11 @@
       "description": "What Banda does for the Arcs on this machine (ADR 0185).",
       "$ref": "#/$defs/ArcSettings",
       "x-class": "machine"
+    },
+    "details": {
+      "description": "How the sections of a Task's details stand, the same for every\nTask: their order, and which are hidden. Edit details sets it.",
+      "$ref": "#/$defs/DetailsLayout",
+      "x-class": "shared"
     }
   },
   "additionalProperties": false,
@@ -194,6 +199,29 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DetailsLayout": {
+      "description": "`agents.toml`'s `[details]`: the sections of a Task's details by their\nids, as `agents.plan`, `git.branch` or `pulls.linked`.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "description": "Their order, the first at the top. One it leaves out goes last.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "hidden": {
+          "description": "The ones not shown.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       },
       "additionalProperties": false

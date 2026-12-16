@@ -65,14 +65,14 @@
 # counted. By default no bound.
 # turns-a-day = 20
 
-# What Enter does with a message written while the Agent works: "steer",
-# into the turn, so the Agent reads it as it works, or "queue", so it
-# waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.
-# enter = "steer"
-
 # [details]
 # How the sections of a Task's details stand, by their ids, the same for
 # every Task. Edit details, by a right-click on them, sets both: their
 # order, where one left out goes last, and the ones not shown.
 # order = ["agents.plan", "git.branch", "pulls.linked"]
 # hidden = []
+
+# What Enter does with a message written while the Agent works: "steer",
+# into the turn, so the Agent reads it as it works, or "queue", so it
+# waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.
+# enter = "steer"
