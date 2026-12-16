@@ -57,14 +57,14 @@ const SLOP = 4
 export type Section = { id: string; label?: string; holds?: ReactNode }
 
 /** A section held by the pointer: the drawn ones in the order it makes,
- * where on it the pointer is, from its top, and what it was taken from:
- * the order, and the pointer's place once the card was as it is. */
+ * and where on it the pointer is, from its top. `still`, the pointer is
+ * about where it was, at that height, once the card was as it is. */
 type Held = {
   id: string
   ids: string[]
   grip: number
   y: number
-  from: { ids: string[]; y: number }
+  still?: number
 }
 
 /** The sections the card draws, by their elements: those that hold
@@ -192,10 +192,11 @@ export function DetailsSections({
 
   /** Where `from` goes with the pointer at `y`: before the first other one
    * whose middle is under it. By the layout, which a move in play does
-   * not change. Hardly moved it stays, though the card folded under it. */
+   * not change. Till it has moved it stays, though the card folded under
+   * it. */
   const over = (from: Held, y: number): Held => {
-    if (Math.abs(y - from.from.y) < SLOP)
-      return { ...from, ids: from.from.ids, y }
+    if (from.still !== undefined && Math.abs(y - from.still) < SLOP)
+      return { ...from, y }
     const top = card.current!.getBoundingClientRect().top
     const drawn = drawnIn(card.current)
     const others = drawn.filter((one) => idOf(one) !== from.id)
@@ -206,7 +207,7 @@ export function DetailsSections({
     // which were not there as the drag that started it was.
     const ids = drawn.map(idOf)
     const to = at < 0 ? others.length : at
-    return { ...from, ids: movedTo(ids, from.id, to), y }
+    return { ...from, ids: movedTo(ids, from.id, to), y, still: undefined }
   }
   const onPointerDown = (event: PointerEvent) => {
     const target = event.target as Element
@@ -231,8 +232,8 @@ export function DetailsSections({
     if (!arranged) arrange()
     const ids = drawnIn(card.current).map(idOf)
     const y = event.clientY
-    const from = { ids, y: arranged ? press.y : y }
-    hold({ id: press.id, ids, grip: press.grip, y, from })
+    const still = arranged ? undefined : y
+    hold({ id: press.id, ids, grip: press.grip, y, still })
   }
   /** Lets go of it, at `y` or where it was last. */
   const release = (y?: number) => {
