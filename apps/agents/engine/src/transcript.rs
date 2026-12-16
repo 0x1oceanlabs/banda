@@ -1014,8 +1014,8 @@ impl Transcript {
 
     /// Writes an item, or a piece of one, and the fact of it; a reply
     /// with `named`, the ID the Harness gave its message. A sub-agent's
-    /// goes into its lane, but for its Question, which is the Thread's
-    /// (ADR 0103, decision 8), and touches the Thread nowhere.
+    /// goes into its lane, and neither it nor a Crew's touches the Thread;
+    /// but a Question, whoever asks, is the Thread's (ADR 0103, decision 8).
     async fn put(
         &self,
         id: ItemId,
@@ -1025,11 +1025,8 @@ impl Transcript {
     ) -> Result<(), String> {
         let (thread, turn, agent) = (self.thread, self.turn, Participant::Agent(self.agent));
         let (sub, crew) = (self.sub, self.crew);
-        let lane = if matches!(body, Body::Question { .. }) {
-            None
-        } else {
-            sub
-        };
+        let asks = matches!(body, Body::Question { .. });
+        let lane = if asks { None } else { sub };
         self.project
             .write(move |tx| {
                 let item = Item {
@@ -1046,7 +1043,7 @@ impl Transcript {
                 if let Some(crew) = crew {
                     store::set_item_crew(tx.sql(), id, crew)?;
                 }
-                if sub.is_none() && crew.is_none() {
+                if asks || (sub.is_none() && crew.is_none()) {
                     crate::writer::touched(tx, agent, thread)?;
                 }
                 emit(tx, agent, thread, &fact)?;

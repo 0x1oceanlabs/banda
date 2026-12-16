@@ -303,8 +303,8 @@ function movesSubagents(fact: Fact): boolean {
 
 /**
  * The list after one fact. A new Thread joins it at the top, and a Thread
- * that heard a message or ended a turn moves there; one its Person deleted
- * leaves it (ADR 0098, decision 14). Each Thread keeps its latest turn
+ * that heard a message, asked or ended a turn moves there; one its Person
+ * deleted leaves it (ADR 0098, decision 14). Each Thread keeps its latest turn
  * that began, how many lines its latest that ended changed, its Questions
  * that wait, the start of its latest message, its Later and the Person's
  * marks, as the engine reads them. A mark moves no Thread (ADR 0096,
@@ -424,10 +424,14 @@ function applied(state: ThreadList, event: Event): ThreadList {
         ...(asker ? { asker } : {}),
         ...(held ? { held } : {}),
       }
-      return change(state, event, (thread) =>
-        thread.asking.some((asking) => asking.item === item)
-          ? thread
-          : { ...thread, asking: [...thread.asking, asking] }
+      return change(
+        state,
+        event,
+        (thread) =>
+          thread.asking.some((asking) => asking.item === item)
+            ? thread
+            : { ...thread, asking: [...thread.asking, asking] },
+        true
       )
     }
     case "question.answered":

@@ -407,8 +407,9 @@ PR.
   replayed goes on in its own.
   Its words are the lane's entries (`agents_items.sub`), written by a
   Transcript of the lane, and never move the Thread; its Question is the
-  Thread's, which names the lane, is answered by the Thread's mode as it
-  asks, and closes as the lane ends, not with the turn. Its record changes
+  Thread's, which it moves and takes out of Archive. It names the lane, is
+  answered by the Thread's mode as it asks, and closes as the lane ends,
+  not with the turn. Its record changes
   in the same write as its fact: `subagent.started`, `subagent.changed`
   (only what changed) and `subagent.ended`, with its report, its last
   words to its parent. A lane at work keeps its process and the machine

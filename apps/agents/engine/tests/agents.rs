@@ -15771,6 +15771,20 @@ async fn a_sub_agents_question_docks_in_its_thread_and_its_answer_reaches_the_ch
     assert!(world.listed(thread).await.asking.is_empty());
 }
 
+/// A sub-agent's Question is something new in its Thread, so it moves the
+/// Thread as its Agent's own does, after its turn ended too (#3772).
+#[tokio::test]
+async fn a_sub_agents_question_moves_its_thread() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "sub-agents asks outlive").await;
+    let thread = &sent["task"];
+    let view = world.until(thread, |v| asked(v).is_some()).await;
+    assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
+    let question = open_question(&view).unwrap();
+    assert_eq!(view.thread.updated_at, question.at);
+}
+
 /// A form a sub-agent asks on its own session reaches its Thread, and
 /// what the Person fills in reaches the sub-agent.
 #[tokio::test]
@@ -19552,6 +19566,7 @@ async fn a_crews_agent_asks_between_turns_as_the_crew() {
         unreachable!("a Question");
     };
     assert_eq!(*by, Some(crew.id));
+    assert_eq!(view.thread.updated_at, item.at, "it moves the Task");
     // No turn of the Agent's own opened for it.
     assert_eq!(view.turns.len(), 1, "{:?}", view.turns);
     let listed = world.listed(thread).await;
