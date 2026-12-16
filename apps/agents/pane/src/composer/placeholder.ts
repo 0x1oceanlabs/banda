@@ -1,5 +1,3 @@
-import type { ListedThread } from "@banda/contract/agents"
-
 /**
  * What the empty composer says (ADR 0058, decision 8). While a turn runs
  * that a message can go into, it is the way to steer the Thread; Enter
@@ -8,17 +6,23 @@ import type { ListedThread } from "@banda/contract/agents"
  * name, and on another machine's Thread, which machine (ADR 0095,
  * decision 7). What waits says its own, before this ({@link whileWaiting}).
  * With `queues`, as the new window says where Enter queues, its button
- * one for both, it does not call that steering (#2742, row 60).
+ * one for both, it does not call that steering (#2742, row 60). To an
+ * `arc`, by its name, as that window says it, it tells what one is for
+ * (#3881).
  */
 export function placeholder(
   name: string,
   steering: boolean,
   skills: boolean,
   machine?: string,
-  queues = false
+  queues = false,
+  arc?: string
 ): string {
   if (steering) return queues ? "Write what comes next…" : "Steer this thread…"
-  const to = machine === undefined ? name : `${name} on ${machine}`
+  const who = arc === undefined ? name : arc || "Arc"
+  const to = machine === undefined ? who : `${who} on ${machine}`
+  if (arc !== undefined)
+    return `Write to ${to}. It can start Tasks and lead them`
   return `Write to ${to}. @ files, / commands${skills ? ", $ skills" : ""}`
 }
 
@@ -29,8 +33,7 @@ export function placeholder(
  * only where it `comesBack` by itself, not stopped or on another build; or
  * Send `held` with nothing to wait in, as while it connects, why; a
  * Question, the Agent's own, which a message declines, or another's; or a
- * plan. None while nothing does, but for an `arc`'s, which says in the
- * new window what one is for (#3881), by the name it goes by.
+ * plan. None while nothing does.
  */
 export function whileWaiting(
   name: string,
@@ -41,7 +44,6 @@ export function whileWaiting(
     asking,
     planned,
     next,
-    arc,
   }: {
     unreached?: string
     comesBack?: boolean
@@ -49,7 +51,6 @@ export function whileWaiting(
     asking?: "own" | "other"
     planned: boolean
     next: boolean
-    arc?: Pick<ListedThread, "kind" | "title"> | false
   }
 ): string | undefined {
   if (next && unreached !== undefined)
@@ -60,8 +61,5 @@ export function whileWaiting(
     return next
       ? "Answer above, or write to say no"
       : `Answer above, or write to say no and tell ${name} what to do instead`
-  if (planned) return "Write to refine the plan, or implement it"
-  return next && arc && arc.kind === "arc"
-    ? `Write to ${arc.title || "Arc"}. It can start Tasks and lead them`
-    : undefined
+  return planned ? "Write to refine the plan, or implement it" : undefined
 }

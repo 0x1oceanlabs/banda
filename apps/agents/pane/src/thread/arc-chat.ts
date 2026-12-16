@@ -7,26 +7,27 @@
 import type { Item } from "@banda/contract/agents"
 import type { Line } from "./timeline"
 
-/** Who a line is of: the Person, another Task whose Agent wrote here, as
- * `byTask` says, or the Arc, whose every other line is: its messages and
- * its work. */
-function whose(line: Line, byTask: (item: Item) => boolean) {
-  if (line.kind !== "item" || line.item.body.kind !== "message") return "arc"
-  if (line.item.author.kind === "person") return "person"
-  return byTask(line.item) ? "task" : "arc"
-}
-
 /** Whether the Person wrote `line`: it stands at the right. Every other
  * line leaves the orb's room at the left. */
 export const isPersons = (line: Line): boolean =>
-  whose(line, () => false) === "person"
+  line.kind === "item" &&
+  line.item.body.kind === "message" &&
+  line.item.author.kind === "person"
 
-/** Whether the Arc's orb stands beside `line`, which comes after `before`:
- * the Arc speaks there, and did not just before. */
+/** Whether `line` is the Arc's own, its messages and its work: not what
+ * the Person wrote or asked for, nor another Task's message, as `byTask`
+ * says. */
+const isArcs = (line: Line, byTask: (item: Item) => boolean): boolean =>
+  line.kind !== "item" ||
+  (line.item.author.kind !== "person" && !byTask(line.item))
+
+/** Whether the Arc's orb stands beside `line`, or beside what the Arc does
+ * after the last, "next", where it comes after `before`: the Arc speaks
+ * there, and did not just before. */
 export const orbAt = (
-  line: Line,
+  line: Line | "next",
   before: Line | undefined,
   byTask: (item: Item) => boolean
 ): boolean =>
-  whose(line, byTask) === "arc" &&
-  (before === undefined || whose(before, byTask) !== "arc")
+  (line === "next" || isArcs(line, byTask)) &&
+  (before === undefined || !isArcs(before, byTask))

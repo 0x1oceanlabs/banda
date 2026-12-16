@@ -46,6 +46,26 @@ test("a chat that begins with the Arc has its orb on the first line; another Tas
   ).toEqual([0, 3])
 })
 
+test("what comes next has the orb after the Person, and none after what the Arc did, as a turn tried again", () => {
+  const next = (before: Line) => orbAt("next", before, () => false)
+  expect(next(said("ask", "person"))).toBe(true)
+  expect(next(work)).toBe(false)
+})
+
+test("what the Person asked for from a terminal is not the Arc's to say", () => {
+  const asked = {
+    kind: "item",
+    item: {
+      id: "asked",
+      at: 0,
+      author: { kind: "person", id: "me" },
+      body: { kind: "question" },
+    },
+  } as unknown as Line
+  expect(orbs([said("ask", "person"), asked, work])).toEqual([2])
+  expect(isPersons(asked)).toBe(false)
+})
+
 test("only the Person's own messages leave no room for the orb", () => {
   expect(isPersons(said("ask", "person"))).toBe(true)
   expect(isPersons(said("reply", "agent"))).toBe(false)

@@ -24,6 +24,18 @@ test("where Enter queues, the new window does not call it steering", () => {
   )
 })
 
+test("to an Arc it says what one is for, by its name and its machine, and at work as to any Task (#3881)", () => {
+  const to = (arc: string, machine?: string, steering = false) =>
+    placeholder("Claude", steering, true, machine, true, arc)
+  expect(to("banda arc")).toBe(
+    "Write to banda arc. It can start Tasks and lead them"
+  )
+  expect(to("", "devbox")).toBe(
+    "Write to Arc on devbox. It can start Tasks and lead them"
+  )
+  expect(to("banda arc", undefined, true)).toBe("Write what comes next…")
+})
+
 test("what waits says its own: the machine in the new window, a Question, a plan", () => {
   const waits = { planned: false, next: true }
   expect(whileWaiting("Fake AI", waits)).toBeUndefined()
@@ -66,18 +78,4 @@ test("on another machine's Thread it names the machine too", () => {
   expect(placeholder("Fake AI", false, false, "Mac mini")).toBe(
     "Write to Fake AI on Mac mini. @ files, / commands"
   )
-})
-
-test("an Arc's says in the new window what one is for, by its name, after what waits (#3881)", () => {
-  const arc = { kind: "arc", title: "banda arc" } as const
-  const waits = { planned: false, next: true, arc }
-  expect(whileWaiting("Fake AI", waits)).toBe(
-    "Write to banda arc. It can start Tasks and lead them"
-  )
-  expect(whileWaiting("Fake AI", { ...waits, asking: "own" })).toBe(
-    "Answer above, or write to say no"
-  )
-  expect(whileWaiting("Fake AI", { ...waits, next: false })).toBeUndefined()
-  const task = { kind: "task", title: "Fix it" } as const
-  expect(whileWaiting("Fake AI", { ...waits, arc: task })).toBeUndefined()
 })

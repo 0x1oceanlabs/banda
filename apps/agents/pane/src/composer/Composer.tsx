@@ -66,6 +66,7 @@ export function Composer({
   history,
   placeholder,
   machine,
+  arc,
   held,
   whenBack,
   plan,
@@ -105,6 +106,9 @@ export function Composer({
   /** The machine it writes to, by its name, when it is another machine's
    * Thread; none for this machine's. */
   machine?: string
+  /** The Arc it writes to, by its name, which the new window's empty box
+   * says in place of its Agent's. */
+  arc?: string
   /** Why Send waits, while the machine cannot be reached: Enter and the
    * button send nothing, and what is written stays. */
   held?: string
@@ -368,7 +372,8 @@ export function Composer({
                     steering && !takesOver,
                     skills.length > 0,
                     machine,
-                    next && enter === "queue"
+                    next && enter === "queue",
+                    next ? arc : undefined
                   )
                 }
                 known={known}
