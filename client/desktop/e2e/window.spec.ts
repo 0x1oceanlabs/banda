@@ -1862,9 +1862,12 @@ test("a message carries images to its Agent", async () => {
   await expect(whole).toBeHidden()
 
   // An image added waits in the Thread's draft, as its text does, and
-  // comes back with the window.
+  // comes back with the window. It shows at once, and is the draft's once
+  // the engine keeps it: from then on a press looks at it.
   await files.setInputFiles(shot)
-  await expect(waiting.getByRole("img", { name: "shot.png" })).toBeVisible()
+  await expect(
+    waiting.getByRole("button", { name: "Quick Look shot.png" })
+  ).toBeVisible()
   await composer.fill("kept")
   await page.reload()
   await expect(composer).toHaveText("kept")
