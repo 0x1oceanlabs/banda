@@ -329,7 +329,7 @@ export function Transcript({
                 key="getting-ready"
                 className={arc ? ORB_ROOM : undefined}
               >
-                {arc && <Orb />}
+                {arc && orbAt("next", lines.at(-1), byTask) && <Orb />}
                 <Trace>
                   {state.now === "restarts" ? (
                     // The engine drains before a restart: the turn waits,

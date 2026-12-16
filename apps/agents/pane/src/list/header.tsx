@@ -50,17 +50,23 @@ function ThreadHeader(props: HeaderProps) {
   if (!thread) return null
   const look = headerLookOf(thread, now)
   const rests = look.look === "rest"
+  // In the new window an Arc is known by its orb, as in the sidebar
+  // (#2742, row 67), its Mark beside it only while it says what the
+  // head's words do not: at work, put off, waiting, archived.
+  const arc = next && thread.arc !== undefined
   switch (props.at) {
     case "start":
-      // An Arc is known by its orb in the new window, as in the sidebar;
-      // how it stands its head says in words (#2742, row 67).
-      if (next && thread.arc) return <ArcOrb dim={Boolean(thread.away)} />
       return (
-        <ThreadMark
-          listed={thread}
-          {...look}
-          className={rests ? "opacity-40" : undefined}
-        />
+        <>
+          {arc && <ArcOrb dim={Boolean(thread.away)} />}
+          {(!arc || works(thread.mark) || !headOf(thread, now)) && (
+            <ThreadMark
+              listed={thread}
+              {...look}
+              className={rests ? "opacity-40" : undefined}
+            />
+          )}
+        </>
       )
     case "overview":
       if (!props.calling && rests) return null

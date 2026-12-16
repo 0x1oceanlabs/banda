@@ -898,8 +898,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
             planned: planned !== undefined,
             next,
-            arc: !turn && writers.own,
           })}
+          arc={writers.own?.kind === "arc" ? writers.own.title : undefined}
           plan={plan}
           focused={focused && !covered}
           busy={sending}
