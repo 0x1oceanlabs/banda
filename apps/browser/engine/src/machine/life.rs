@@ -34,11 +34,18 @@ const SWEEP: Duration = Duration::from_secs(60);
 #[derive(Default)]
 pub(crate) struct Held(Mutex<HeldBy>);
 
-/// Where a Pane stands: its Project, the machine, if another, and the
-/// device whose arrangement it is in, and the Pane. A Pane that came to
-/// another Project leaves the one it was of, and each Project hears its
-/// own word alone; a machine lets go only of its own (ADR 0182, decision 4).
-type Place = (ProjectId, Option<DeviceId>, Option<DeviceId>, String);
+/// Where a Pane stands. Its Project is in it, as a Pane that went to
+/// another is shown in one and left in the other, each heard apart; and
+/// the machine whose arrangement it is, if another, so one lets go only
+/// of its own (ADR 0182, decision 4).
+#[derive(Deserialize, PartialEq, Eq, Hash)]
+struct Place {
+    project: ProjectId,
+    #[serde(default)]
+    machine: Option<DeviceId>,
+    device: Option<DeviceId>,
+    pane: String,
+}
 
 #[derive(Default)]
 struct HeldBy {
@@ -67,11 +74,10 @@ impl Held {
             _ => Vec::new(),
         };
         let mut by = self.by();
-        let key = (stood.project, stood.machine, stood.device, stood.pane);
         if tabs.is_empty() {
-            by.panes.remove(&key);
+            by.panes.remove(&stood.place);
         } else {
-            by.panes.insert(key, tabs);
+            by.panes.insert(stood.place, tabs);
         }
     }
 
@@ -102,11 +108,8 @@ impl Drop for Watched {
 /// what it shows, as the terminal reads it too (#2806).
 #[derive(Deserialize)]
 struct Stood {
-    #[serde(default)]
-    machine: Option<DeviceId>,
-    device: Option<DeviceId>,
-    pane: String,
-    project: ProjectId,
+    #[serde(flatten)]
+    place: Place,
     kind: String,
     #[serde(default)]
     args: Value,
@@ -210,7 +213,7 @@ impl Machine {
                 return;
             };
             if let Ok(stood) = Stood::deserialize(&event.payload)
-                && stood.project == project.id()
+                && stood.place.project == project.id()
             {
                 self.held.heard(&event.kind, stood);
             }
@@ -354,33 +357,41 @@ mod tests {
         assert!(held.tabs().is_empty());
     }
 
-    /// A Pane that came to another Project holds its tab there, whichever
-    /// Project's word is heard last: the one it was of, or the one it is.
+    /// What the workspaces say of one Pane, in `project`, showing `tab`.
+    fn stood(project: ProjectId, machine: Option<DeviceId>, tab: u32) -> Stood {
+        let args = json!({"tabs": [{"id": "a", "machine": tab}]});
+        let said = json!({"machine": machine, "device": null, "pane": "p",
+            "project": project, "kind": crate::PANE, "args": args});
+        Stood::deserialize(&said).unwrap()
+    }
+
+    /// A Pane that went to another Project holds its tab there, whichever
+    /// Project's word is heard last.
     #[test]
     fn a_pane_that_left_one_project_holds_its_tab_in_another() {
         let (from, to) = (ProjectId::new(), ProjectId::new());
-        let stood = |project: ProjectId, tab: u32| {
-            let args = json!({"tabs": [{"id": "a", "machine": tab}]});
-            let stood = json!({"device": null, "pane": "p", "project": project,
-                "kind": crate::PANE, "args": args});
-            Stood::deserialize(&stood).unwrap()
-        };
-        for left_last in [true, false] {
+        let mut said = [("pane.shown", to, 2), ("pane.left", from, 1)];
+        for _ in 0..2 {
             let held = Held::default();
-            held.heard("pane.shown", stood(from, 1));
-            if left_last {
-                held.heard("pane.shown", stood(to, 2));
-                held.heard("pane.left", stood(from, 1));
-            } else {
-                held.heard("pane.left", stood(from, 1));
-                held.heard("pane.shown", stood(to, 2));
+            held.heard("pane.shown", stood(from, None, 1));
+            for (kind, project, tab) in said {
+                held.heard(kind, stood(project, None, tab));
             }
             assert_eq!(held.tabs(), HashSet::from([2]));
-            // Another machine's word of the same Pane is of its own alone.
-            let mut theirs = stood(to, 2);
-            theirs.machine = Some(DeviceId::new());
-            held.heard("pane.left", theirs);
-            assert_eq!(held.tabs(), HashSet::from([2]));
+            said.reverse();
         }
+    }
+
+    /// One Pane drawn on two machines holds its tab until both let go.
+    #[test]
+    fn a_machine_lets_go_only_of_its_own_panes() {
+        let (project, theirs) = (ProjectId::new(), Some(DeviceId::new()));
+        let held = Held::default();
+        held.heard("pane.shown", stood(project, None, 1));
+        held.heard("pane.shown", stood(project, theirs, 1));
+        held.heard("pane.left", stood(project, theirs, 1));
+        assert_eq!(held.tabs(), HashSet::from([1]));
+        held.heard("pane.left", stood(project, None, 1));
+        assert!(held.tabs().is_empty());
     }
 }

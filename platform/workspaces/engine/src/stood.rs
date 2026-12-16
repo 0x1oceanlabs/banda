@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 /// kind or args change, shown or set aside.
 pub const SHOWN: &str = "pane.shown";
 
-/// A Pane no longer stands in a device's arrangement here: it closed, its
-/// arrangement was reset, or it went with its device; or it stands there
-/// and shows another Project's, as beside a Task that moved: it left the
-/// Project it was of. A move keeps it.
+/// A Pane no longer stands in a device's arrangement here as its
+/// Project's: it closed, its arrangement was reset, it went with its
+/// device, or it shows another Project's now, as beside a Task that moved
+/// there. Moved within the arrangement, it stays.
 pub const LEFT: &str = "pane.left";
 
 /// What `pane.shown` and `pane.left` say: whose arrangement, which Pane,
@@ -168,8 +168,7 @@ pub(crate) fn say(
         }
     }
     for (pane, shows) in &stood {
-        let stays = (stands.get(pane)).is_some_and(|now| now.project == shows.project);
-        if !stays {
+        if (stands.get(pane)).is_none_or(|now| now.project != shows.project) {
             say(LEFT, *pane, shows)?;
         }
     }

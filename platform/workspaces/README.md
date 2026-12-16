@@ -24,14 +24,13 @@ the Project it came to, then `pane.left` of the one it was of. The
 terminal hears them, and the browser's tabs.
 
 A Pane of another machine's Project is that machine's to hear too (ADR
-0182): each word is carried there in the outbox (`stood.carry`, in
-order per Pane and Project, kept 7 days while that machine is away, and held until
-it is updated where its Banda knows no `stood` yet: ADR 0183, decision
-5) as `stood`, the
-one method a machine says by its own key, marked `FromMachines` and
-refused to any other caller. There it is said again in that machine's
-own log, its `device` named under the sending machine, so a shell drawn
-on two machines stops once neither draws it.
+0182): each word is carried there in the outbox (`stood.carry`, in order
+per Pane and Project, kept 7 days while that machine is away, and held
+until it is updated where its Banda knows no `stood` yet: ADR 0183,
+decision 5) as `stood`, the one method a machine says by its own key,
+marked `FromMachines` and refused to any other caller. There it is said
+again in that machine's own log, its `device` named under the sending
+machine, so a shell drawn on two machines stops once neither draws it.
 
 What a Pane is called is its own, beside its kind and args (ADR 0143,
 decision 5): a window tells the engine what its Pane says it shows now
