@@ -94,3 +94,57 @@ test("a Task pinned from its menu stands in Pinned, above Your turn and in no ot
   await expect(cardOf(pinned, "read one")).toHaveCount(0)
   await expect(cardOf(pinned, "wait one")).toBeVisible()
 })
+
+test("the open Task and its Panes are one block: a click on its card goes to its Agent, the next folds its Panes, the next shows them; another Task opened takes the block (#3782)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer, thread } = await firstThread(page)
+  await send(window, "read one")
+  await send(window, "wait one")
+  // The reply starts with “You said: ”, so a fence cannot.
+  await composer.fill("Some code:\n\n```bash\necho hi\n```")
+  await composer.press("Enter")
+  // Run opens a terminal in the Task's Group, with the focus.
+  await thread
+    .locator("[data-quotable] [data-streamdown=code-block]")
+    .getByRole("button", { name: "Run", exact: true })
+    .click()
+  const focused = page.locator('section[data-tile][data-focused="true"]')
+  await expect(
+    focused.getByRole("region", { name: "Terminal screen" })
+  ).toBeVisible()
+  const terminal = (await focused.getAttribute("data-tile"))!
+  window.banda("act", "window.next")
+
+  const sidebar = sidebarOf(page)
+  const card = cardOf(sidebar, "Some code:.*")
+  const row = sidebar.locator(`[data-pane="${terminal}"]`)
+  /** The items of the block, top down, by the fill they share. */
+  const block = sidebar.locator("[data-open-task]")
+  await expect(row).toBeVisible()
+  await expect(block).toHaveCount(2)
+  await expect(card).toHaveAttribute("aria-expanded", "true")
+  const boxes = await block.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect())
+  )
+  // One under the other, with nothing between.
+  expect(boxes[0]!.bottom).toBeCloseTo(boxes[1]!.top, 0)
+  await leaveSidebar(page)
+  await shoot("block")
+
+  // From the terminal, the card goes to the Task's Agent; then it folds.
+  await card.click()
+  await expect(focused).not.toHaveAttribute("data-tile", terminal)
+  await expect(row).toBeVisible()
+  await card.click()
+  await expect(row).toHaveCount(0)
+  await expect(block).toHaveCount(1)
+  await card.click()
+  await expect(row).toBeVisible()
+
+  // Another Task takes the block, and this one's Panes go with it.
+  await cardOf(sidebar, "read one").click()
+  await expect(block).toHaveCount(1)
+  await expect(block).toContainText("read one")
+  await expect(row).toHaveCount(0)
+})

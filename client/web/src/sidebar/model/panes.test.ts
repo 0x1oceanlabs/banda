@@ -3,8 +3,8 @@ import { DEFAULT_SIDEBAR } from "@banda/contract/sidebar"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { sidebarOf } from "./drawn"
-import type { Item } from "./flat"
-import { type Open, panesOf } from "./panes"
+import { gapAbove, inBlock, type Item } from "./flat"
+import { blockKey, type Open, panesOf } from "./panes"
 import { stillOf } from "./still"
 
 const P = "p" as ProjectId
@@ -214,4 +214,57 @@ test("under the pointer a Pane that leaves its Task's card for Panes, or Panes f
   expect(ids(stillOf(drawn(true), drawn(false)))).toEqual(["card", "shell"])
   // Into the Group: on the card, as an icon, until the pointer leaves.
   expect(ids(stillOf(drawn(false), drawn(true)))).toEqual(["card [shell]"])
+})
+
+test("in sections the Task in focus and its Panes are one block: the Panes at once under its card, before its children at work, folded by its key; any other Task's card is no block (#3782)", () => {
+  const at = (id: string, more: object = {}) =>
+    ({ ...task1, id, mark: "working", changed: 0, began: 1, ...more }) as Listed
+  const drawn = (focus?: string, folded: string[] = []) =>
+    sidebarOf({
+      ...input,
+      lists: {
+        [P]: [at("t1"), at("kid", { parent: "t1" }), at("t2", { began: 2 })],
+      },
+      open: [
+        open("thread", "t1"),
+        { ...open("diff"), task: "p:t1" },
+        { ...open("shell"), task: "p:t1" },
+      ],
+      ...(focus ? { focus } : {}),
+      view: { tab: "inbox", sections: true, folded: new Set(folded) },
+    }).items
+  // Each item, in brackets where it is of the block, and its gap above.
+  const lines = (items: readonly Item[]) =>
+    items.map((item, i) => {
+      const id =
+        item.kind === "card"
+          ? item.entry.row.listed.id
+          : item.piece.kind === "pane"
+            ? item.piece.pane.id
+            : item.piece.kind
+      return `${inBlock(item) ? `[${id}]` : id} ${gapAbove(items[i - 1], item)}`
+    })
+  expect(lines(drawn("p:t1"))).toEqual([
+    "section 0",
+    "[t1] 0",
+    "[diff] 0",
+    "[shell] 0",
+    "kid 2",
+    "t2 1",
+  ])
+  const opened = (items: readonly Item[]) =>
+    items.flatMap((item) =>
+      item.kind === "card" && item.open ? [item.open] : []
+    )
+  expect(opened(drawn("p:t1"))).toEqual([{ folded: false }])
+  // Folded, they stand nowhere else either.
+  const shut = drawn("p:t1", [blockKey("p:t1")])
+  expect(lines(shut)).toEqual(["section 0", "[t1] 0", "kid 2", "t2 1"])
+  expect(opened(shut)).toEqual([{ folded: true }])
+  // With no Pane beside its Agent there is nothing to fold.
+  expect(lines(drawn("p:t2"))[3]).toBe("[t2] 2")
+  expect(opened(drawn("p:t2"))).toEqual([{}])
+  expect(drawn().some(inBlock)).toBe(false)
+  // Under the pointer the block goes with the focus.
+  expect(stillOf(drawn("p:t1"), drawn("p:t2")).filter(inBlock)).toHaveLength(1)
 })

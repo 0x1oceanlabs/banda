@@ -45,8 +45,9 @@ export function PaneRow({
   stop: string
   picked: boolean
   /** It stands under its Task's card, set in from it, with no Sign: its
-   * Project is the card's. */
-  under?: boolean
+   * Project is the card's. In the open Task's block it is smaller, and
+   * the fill is the block's. */
+  under?: boolean | "block"
 }) {
   const open = useOpen()
   const current = useInFocus(pane.id)
@@ -73,7 +74,9 @@ export function PaneRow({
             "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none group-hover/pane:bg-foreground/5 hover:text-foreground",
             under && "pl-7",
             (current || calls) && "text-foreground",
-            current && "bg-foreground/8"
+            under === "block"
+              ? "min-h-7 py-0 pl-7.5 text-meta"
+              : current && "bg-foreground/8"
           )}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => open("pane.pick", { entry: pane.id })}

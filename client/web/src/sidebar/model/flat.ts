@@ -34,8 +34,9 @@ export const closes = (item: Item): boolean => item.region === PANES_REGION
 
 export type Piece =
   | Exclude<Block, { kind: "rows" }>
-  /** One open Pane: in the section "Panes", or `under` its Task's card. */
-  | { kind: "pane"; key: string; pane: PaneRow; under?: true }
+  /** One open Pane: in the section "Panes", or `under` its Task's card,
+   * in sections in one block with it. */
+  | { kind: "pane"; key: string; pane: PaneRow; under?: true | "block" }
 
 /** One item of the list, in its region: a card, or a piece. */
 export type Item = {
@@ -60,6 +61,10 @@ export type Item = {
       /** The Panes of its Task's Group, which its card draws as icons;
        * none for the Task in focus, whose Panes are rows under it. */
       panes?: PaneRow[]
+      /** In sections, its Task is the one in focus: it and its Panes are
+       * one block (#2742, row 8), and it says whether they are `folded`
+       * where it has any. */
+      open?: { folded?: boolean }
     }
   | { kind: "piece"; piece: Piece }
 )
@@ -80,8 +85,17 @@ const PLACES: Readonly<Record<Stand, string>> = {
 /** Where an item is: its region's key, name and machine. */
 type At = Pick<Item, "region" | "place" | "host">
 
-/** Between two cards of one part, and between two regions, in px. */
+/** Whether `item` is of the open Task's block: its card, and its Panes'
+ * rows under it, which are drawn as one. */
+export const inBlock = (item: Item | undefined): boolean =>
+  item?.kind === "card"
+    ? item.open !== undefined
+    : item?.piece.kind === "pane" && item.piece.under === "block"
+
+/** Between two cards of one part, between the open Task's block and what
+ * it stands by, and between two regions, in px. */
 export const ROW_GAP = 1
+export const BLOCK_GAP = 2
 export const REGION_GAP = 4
 
 /** The items of `blocks`, top down, each in its region. */
@@ -193,6 +207,9 @@ export function panesSection(
 export function gapAbove(above: Item | undefined, item: Item): number {
   if (!above) return 0
   if (above.region !== item.region) return REGION_GAP
+  if (inBlock(above)) return inBlock(item) ? 0 : BLOCK_GAP
+  // A head keeps its own distance to the block, as to any card.
+  if (inBlock(item)) return above.kind === "card" ? BLOCK_GAP : 0
   return above.kind === "card" &&
     item.kind === "card" &&
     above.block === item.block
