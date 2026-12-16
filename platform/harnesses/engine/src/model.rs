@@ -371,7 +371,8 @@ pub struct LimitWindow {
     /// What names it among the account's windows: `five_hour`.
     pub id: String,
     pub kind: WindowKind,
-    /// What the Person reads: `Session`, `Weekly`, `Weekly · Fable`.
+    /// What the Person reads: `Session`, `Weekly`, and with ` · ` the
+    /// models it is for, where it is not for all: `Weekly · Fable`.
     pub label: String,
     /// The share spent, from 0 to 100. A window whose reset passed has
     /// 0, till the next read.
@@ -386,7 +387,14 @@ pub struct LimitWindow {
     pub lasts: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+impl LimitWindow {
+    /// Whether it is for some of the account's models alone.
+    pub(crate) fn some_models(&self) -> bool {
+        self.label.contains(" · ")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "harnesses/")]
 pub enum WindowKind {
