@@ -704,7 +704,9 @@ pub async fn take_piece(
     }
     let (data, id) = (here.data().to_owned(), named(&id)?);
     let kept = blocking(move || {
-        sweep(&data);
+        if at == 0 {
+            sweep(&data);
+        }
         if at.saturating_add(piece.len() as u64) > MOST {
             return Ok(false);
         }

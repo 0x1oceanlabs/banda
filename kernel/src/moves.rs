@@ -452,6 +452,7 @@ fn sha256_of(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, SystemTime};
 
     const ID: &str = "0190c9f0-0000-7000-8000-000000000001";
 
@@ -474,6 +475,34 @@ mod tests {
             "{refused:?}"
         );
         assert!(!waiting(moves.path(), p(), ID).exists());
+    }
+
+    /// A piece that is not the next one is refused in words. As a move's
+    /// first piece comes, a file that waited a day goes, and a move from
+    /// here, in `out`, stays however long it goes.
+    #[test]
+    fn a_piece_ahead_is_refused_and_a_first_one_sweeps_all_but_out() {
+        let moves = tempfile::tempdir().unwrap();
+        let aged = |path: &Path| {
+            let then = SystemTime::now() - Duration::from_secs(24 * 60 * 60 + 60);
+            let file = File::options().write(true).open(path).unwrap();
+            file.set_modified(then).unwrap();
+        };
+        std::fs::create_dir(out(moves.path())).unwrap();
+        let (left, going) = (moves.path().join("left"), out(moves.path()).join("going"));
+        for path in [&left, &going] {
+            std::fs::write(path, b"ab").unwrap();
+            aged(path);
+        }
+        // Unix alone opens a folder, to age it too.
+        #[cfg(unix)]
+        (File::open(out(moves.path())).unwrap())
+            .set_modified(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        keep(moves.path(), (p(), ID), 0, b"ab", MOST).unwrap();
+        assert!(!left.exists() && going.exists());
+        let refused = keep(moves.path(), (p(), ID), 5, b"cd", MOST).unwrap_err();
+        assert_eq!(refused.code, crate::Code::Conflict);
     }
 
     /// A Project waits on one move at a time: a new one drops the one

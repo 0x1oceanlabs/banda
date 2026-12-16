@@ -15,22 +15,28 @@ pub const PIECE: usize = 512 * 1024;
 /// How long what nothing is written to waits for its rest.
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Keeps `piece` at byte `at` of the file `path`, whose folder it makes:
-/// the next one, or one kept already, as a piece sent again. `false` for
-/// any other. A piece is kept whole or not at all, so one the disk refused
+/// Keeps `piece` at byte `at` of the file `path`, which its first piece
+/// makes, with its folder: the next one, or one kept already, as a piece
+/// sent again. `false` for any other, which changes nothing. A piece is kept whole or not at all, so one the disk refused
 /// may come again; and through no link ([`plain`]).
 pub fn keep(path: &Path, at: u64, piece: &[u8]) -> io::Result<bool> {
     plain(path)?;
-    if let Some(folder) = path.parent() {
+    if at == 0
+        && let Some(folder) = path.parent()
+    {
         made::folder_made(folder)?;
     }
     // Not opened to append: Windows cuts no file short through such a
     // handle.
-    let mut file = File::options()
+    let opened = File::options()
         .write(true)
-        .create(true)
+        .create(at == 0)
         .truncate(false)
-        .open(path)?;
+        .open(path);
+    let mut file = match opened {
+        Err(error) if at > 0 && error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        opened => opened?,
+    };
     let size = file.metadata()?.len();
     if at != size {
         let end = at.checked_add(piece.len() as u64);
@@ -95,7 +101,10 @@ fn sweep_at(folder: &Path, but: Option<&Path>, now: SystemTime) {
             true => remove_all(&path),
             false => remove_left(&path),
         };
-        if let Err(error) = gone {
+        // Two sweeps of one folder may meet at the same entry.
+        if let Err(error) = gone
+            && error.kind() != io::ErrorKind::NotFound
+        {
             tracing::warn!(%error, "what a carry left behind could not be removed");
         }
     }
@@ -111,6 +120,8 @@ mod tests {
     fn a_piece_is_the_next_one_or_one_kept_already() {
         let data = tempfile::tempdir().unwrap();
         let path = data.path().join("moves/one.part");
+        assert!(!keep(&path, 4, b"ef").unwrap(), "none before it");
+        assert!(!data.path().join("moves").exists(), "and nothing is made");
         assert!(keep(&path, 0, b"abcd").unwrap(), "its folder is made");
         assert!(keep(&path, 4, b"ef").unwrap());
         assert!(keep(&path, 4, b"ef").unwrap(), "sent again");
