@@ -252,7 +252,7 @@ export function picking(
 /** What a click's open does with the Pane, by default one that may be
  * shown: `update`, that one takes these args; `focus` false, the focus
  * stays where it is. */
-type Shown = { update?: true; focus?: boolean }
+type Shown = Pick<Placed, "update" | "focus">
 
 /**
  * Opens a Pane as a tile asks (`Frame.open`), by a click in the tile
@@ -330,8 +330,8 @@ export function openingHere(
   return placed(workspaces, project, pane, placing, {
     from,
     via: "click",
+    ...how,
     ...(shown.length > 0 && { again: true }),
-    ...(how.focus === false && { focus: false }),
   })
 }
 

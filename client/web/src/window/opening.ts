@@ -94,11 +94,11 @@ export function openerOf({
         return closing(entry.id)
       // A click in the card's Task for what may be shown already: the one
       // in this Task, as the card's + opens it, never another Task's.
-      const here = !again && !at && how.via === "click" && card()
-      if (here && how.from !== undefined)
-        return openingHere(w, into, pane, placing, how.from, undefined, {
-          ...(update && { update }),
-          focus: how.focus,
+      const { from, focus } = how
+      if (from !== undefined && how.via === "click" && !again && !at && card())
+        return openingHere(w, into, pane, placing, from, undefined, {
+          update: update || undefined,
+          focus,
         })
       // Not again: the one shown, as its kind names it, keeps what it
       // shows, or takes these args when asked to update it. Beside its
