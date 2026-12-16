@@ -10,7 +10,8 @@ export type LimitWindow = {
  */
 id: string, kind: WindowKind, 
 /**
- * What the Person reads: `Session`, `Weekly`, `Weekly · Fable`.
+ * What the Person reads: `Session`, `Weekly`, and with ` · ` the
+ * models it is for, where it is not for all: `Weekly · Fable`.
  */
 label: string, 
 /**
