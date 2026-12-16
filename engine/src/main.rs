@@ -68,6 +68,7 @@ mod act;
 mod app;
 mod apps;
 mod build_id;
+mod calling;
 // macOS's engine stops what a crashed one left; Linux's unit does (ADR
 // 0086, decision 1). Its tests run on every Unix.
 #[cfg(any(target_os = "macos", all(test, unix)))]
@@ -106,7 +107,6 @@ mod said;
 mod serve;
 mod service;
 mod status;
-mod tell;
 mod there;
 mod window;
 

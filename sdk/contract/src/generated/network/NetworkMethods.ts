@@ -352,13 +352,14 @@ push_to: CommandMethod<PushTo, null>,
 push_try: CommandMethod<Nothing, null>, 
 /**
  * Held by the device that asks while its Person looks at Banda
- * there: this machine pushes to no device while one holds it. It
- * says `true` once, and ends as the device lets go of it.
+ * there: this machine pushes to no device of theirs while one
+ * holds it, and to another Person's as ever. It says `true` once,
+ * and ends as the device lets go of it.
  */
 front: StreamMethod<Nothing, boolean>, 
 /**
- * Whether the Person looks at Banda on a device other than the
- * one that asks, now and as it changes: a window they do not
+ * Whether the Person of the device that asks looks at Banda on
+ * another of theirs, now and as it changes: a window they do not
  * look at tells of nothing while they see it there.
  */
 elsewhere: StreamMethod<Nothing, boolean>, };

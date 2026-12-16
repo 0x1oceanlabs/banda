@@ -347,10 +347,17 @@ impl Paired {
         self.carry_quiet(from, to);
     }
 
-    /// Whether the Person's Quiet holds at `now`, so nothing calls them
-    /// (ADR 0181): its `until` read by this machine's clock.
-    pub fn quiet_holds(&self, now: i64) -> bool {
-        (self.0.quiet.told.borrow().quiet).is_some_and(|quiet| quiet.holds(now))
+    /// Whether `person`'s Quiet holds at `now`, so nothing calls them (ADR
+    /// 0181): its `until` read by this machine's clock.
+    pub fn quiet_holds(&self, person: PersonId, now: i64) -> bool {
+        let quiet = match self.owner_of(person) {
+            Some(_) => self.0.quiet.told.borrow().quiet,
+            None => {
+                let theirs = self.0.quiet.theirs.lock().unwrap();
+                theirs.get(&person).and_then(|said| said.borrow().quiet)
+            }
+        };
+        quiet.is_some_and(|quiet| quiet.holds(now))
     }
 
     /// Carries the Person's Quiet, as `from` and this machine have it,
@@ -472,7 +479,7 @@ mod tests {
             .unwrap();
         assert_eq!(arc.entries().len(), had + 1, "said once");
         assert!(quiet.quiet.unwrap().holds(i64::MAX) && !quiet.here_only);
-        assert!(arc.quiet_holds(now_ms()));
+        assert!(arc.quiet_holds(arc.0.owner, now_ms()));
 
         // The Mac learns it as the two meet, and turns it off: the last holds
         // on arc too.
@@ -555,7 +562,8 @@ mod tests {
         assert_eq!(anns.borrow().quiet, set.quiet);
         assert_eq!(bobs.borrow().quiet, None);
         assert_eq!(arc.quieted().borrow().quiet, None);
-        assert!(!arc.quiet_holds(now_ms()));
+        assert!(arc.quiet_holds(ann, now_ms()));
+        assert!(!arc.quiet_holds(bob, now_ms()) && !arc.quiet_holds(owner, now_ms()));
         assert_eq!(
             arc.entries().len(),
             had,
@@ -566,7 +574,7 @@ mod tests {
         let owners = arc
             .say_quiet(crate::invited::Owner::machine(), None, Some(i64::MAX), None)
             .unwrap();
-        assert!(arc.quiet_holds(now_ms()));
+        assert!(arc.quiet_holds(arc.0.owner, now_ms()));
         assert_eq!(anns.borrow().quiet, set.quiet);
         assert_eq!(bobs.borrow().quiet, None);
 
@@ -577,9 +585,9 @@ mod tests {
         assert_eq!(arc.quieted().borrow().quiet, owners.quiet);
 
         // Turned off, it is off for her alone.
-        let off = arc.say_their_quiet(ann, Some(0), None).unwrap();
-        assert!(off.quiet.is_some_and(|quiet| !quiet.holds(now_ms())));
-        assert!(arc.quiet_holds(now_ms()));
+        arc.say_their_quiet(ann, Some(0), None).unwrap();
+        assert!(!arc.quiet_holds(ann, now_ms()));
+        assert!(arc.quiet_holds(arc.0.owner, now_ms()));
 
         // Taken out, her Quiet goes, here and on disk, and what she
         // reads of it ends.

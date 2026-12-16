@@ -4,8 +4,33 @@
 by toasts and the desktop's notifications; the bell on the bar shows the
 last toasts again.
 
+## Who is told
+
+Each machine tells of its own Tasks, each Person of what calls them ([ADR
+0196](../../docs/adr/0196-who-is-told-of-a-call-and-on-which-device-is-decided-on-the-machine.md)):
+
+- While a Person looks at Banda on a device of theirs (`network.front`),
+  its window tells them and the machine pushes nothing to them.
+- While they look at none, it pushes to each of their devices that takes
+  pushes, unless their Quiet holds. A call held so is told of no more.
+- Where another Person of the machine looks, and their Quiet, change none
+  of it.
+
+The engine part decides this in one place (`Pushes::now`), which the
+pusher asks before each push and `banda call notifications.pushes` answers
+its caller. It names no App: who calls a Person is handed to it
+(`Calls`, which `engine/src/calling.rs` gives from the agents module's
+counts), and the facts of their devices are the network module's. Each
+Person's Tasks, the owner's and a member's alike, are read in the engine's
+own process, as them, by two reads and nothing that acts.
+
+A window still works out for itself what is news to it: that comes from
+the engine part next (ADR 0196, decision 3).
+
 ## Where things are
 
+- **`engine/`**, its part in the engine: `lib.rs` says where a Person's
+  calls go now, `tell.rs` what is news and what a push says.
 - **`pane/`**, its part in the page: one `defineModule` in
   `pane/src/index.ts`, with its Panes, actions and widgets.
 - **`desktop/`**, its part in Electron's main process.

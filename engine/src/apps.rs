@@ -24,6 +24,7 @@ use banda_keys::KeysModule;
 use banda_look::module::LookModule;
 use banda_machines::{Machine, Machines};
 use banda_network::{NetworkModule, Paired};
+use banda_notifications::Notifications;
 use banda_problems::Problems;
 use banda_pulls::Pulls;
 use banda_screen::Screen;
@@ -288,6 +289,12 @@ mod build {
 
     pub fn network(host: &HostContext<'_>) -> NetworkModule {
         NetworkModule::new(host.devices.clone(), crate::places::served_port())
+    }
+
+    /// Whom this machine tells of a Task that calls, over the devices the
+    /// network module keeps (ADR 0196).
+    pub fn notifications(host: &HostContext<'_>) -> Notifications {
+        Notifications::new(host.devices.clone())
     }
 
     /// Banda's settings are the settings Pane's to write (ADR 0073,

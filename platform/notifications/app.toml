@@ -1,6 +1,7 @@
-# The notifications module, as it declares itself (ADR 0022). It has no
-# engine part: its window part tells the Person of what calls, and its
-# widget, the bell, shows the last toasts again (ADR 0048, ADR 0056).
+# The notifications module, as it declares itself (ADR 0022). Its engine
+# part pushes what calls a Person to their devices while they look at none
+# (ADR 0196), its window part tells them of it there, and its widget, the
+# bell, shows the last toasts again (ADR 0048, ADR 0056).
 id = "notifications"
 kind = "platform"
 name = "Notifications"

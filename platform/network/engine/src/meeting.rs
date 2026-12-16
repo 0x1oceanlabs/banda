@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(*doors.asked.lock().unwrap(), before + 1);
         assert_eq!(arc.entries(), mac.entries());
         assert!(mac.listed().iter().all(|one| one.id != phone));
-        assert!(mac.quiet_holds(0));
+        assert!(mac.quiet_holds(mac.0.owner, 0));
     }
 
     /// A machine whose endpoint by its key binds after it started, as

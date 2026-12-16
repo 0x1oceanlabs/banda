@@ -98,11 +98,18 @@ Roma's answers to the four questions this page asked, 2026-12-15:
 6. **Two devices in front: the toast shows on both, as now.** With two
    screens side by side, each with Banda in focus, both windows show it.
 7. **"In front" is each Person's own, as Quiet is** (ADR 0181, decision
-   5; #2771, #3375). Today `network.front` belongs to the machine, so
-   while Ann looks at Banda no push goes to Bob either. After this ADR,
-   a device in front holds only its own Person's push. This is the one
-   decision that changes behaviour, and a test of two Persons on one
-   machine holds it.
+   5; #2771, #3375). A device in front holds only its own Person's push.
+   This is the one decision that changes behaviour, and a test of two
+   Persons on one machine holds it.
+
+   _Corrected 2026-12-16: this decision said that "while Ann looks at
+   Banda no push goes to Bob either", and that was wrong. Since
+   2026-12-10 a member's window held back none of the owner's pushes.
+   What was wrong instead: a member's devices were pushed nothing at all;
+   a member's window not in front stayed silent while the owner looked at
+   Banda; and a member's device in front did not quiet that member's
+   others. The decision stands as Roma gave it, and (b) mends the
+   three._
 8. **A terminal's calls stay the window's alone, never pushed** (ADR
    0161), until the terminal track comes back after 1.0.
 

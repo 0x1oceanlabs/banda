@@ -62,7 +62,13 @@ impl Engine {
     }
 
     fn start_on(dir: tempfile::TempDir, path: Option<String>) -> Engine {
+        Self::start_logging(dir, path, "warn")
+    }
+
+    /// The same, its log saying what is at `level` and over.
+    fn start_logging(dir: tempfile::TempDir, path: Option<String>, level: &str) -> Engine {
         let mut serve = banda(&dir, &["serve", "--with-parent"]);
+        serve.env("BANDA_LOG", level);
         if let Some(path) = path {
             serve.env("PATH", path);
         }
@@ -1477,11 +1483,17 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
 /// is handed for `banda` in `shells.json` of its places.
 #[cfg(unix)]
 fn start_with_an_agent() -> Engine {
+    start_with_an_agent_logging("warn")
+}
+
+/// The same, its log saying what is at `level` and over.
+#[cfg(unix)]
+fn start_with_an_agent_logging(level: &str) -> Engine {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config");
     common::fake_harness(&config, &dir.path().join("shells.json"), None);
     let path = fake_tailscale(&dir);
-    Engine::start_on(dir, Some(path))
+    Engine::start_logging(dir, Some(path), level)
 }
 
 /// The secret of the invitation `made` answered and its links, as its
@@ -2214,4 +2226,131 @@ async fn a_task_calls_the_one_who_wrote_last_and_the_others_see_it_unread() {
     assert_eq!(hers["rung"], "nothing", "{hers}");
     // No mark either: its latest turn reads as seen, so it is not unread.
     assert_eq!(hers["seen"], hers["latest"]["turn"], "{hers}");
+}
+
+/// Where a push reaches a device, as its browser's subscription has it:
+/// nowhere, so the engine says in its log that none went.
+#[cfg(unix)]
+fn pushes_nowhere() -> Value {
+    use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
+    let made = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
+        .unwrap();
+    // PKCS#8 of a P-256 key, as ring writes it: the private half at 36,
+    // the public one last.
+    let made = made.as_ref();
+    let (signs, key) = (&made[36..68], &made[made.len() - 65..]);
+    json!({ "subscription": {
+        "endpoint": "https://127.0.0.1:1/push",
+        "p256dh": URL_SAFE_NO_PAD.encode(key),
+        "auth": URL_SAFE_NO_PAD.encode([7u8; 16]),
+        "key": URL_SAFE_NO_PAD.encode(key),
+        "signs": URL_SAFE_NO_PAD.encode(signs),
+    } })
+}
+
+/// ADR 0196, decision 7, on a machine of two Persons: each one's devices
+/// are pushed what calls that one, and held by where that one looks and by
+/// their Quiet, and by nobody else's.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
+    let engine = start_with_an_agent_logging("info");
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let (hers, mine) = (key(), key());
+    let (_, her_phone, mut ann) = a_member_comes_in(&engine, &hers).await;
+    let made = engine.banda(&["call", "network.invite", "--params", "{}"]);
+    let my_phone = invited_in(&engine, &secret_of(&engine, &made), &mine, "The phone").await;
+    let (mut owner, welcome) = come_in_from(engine.door(), &my_phone, &mine, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    for session in [&mut ann, &mut owner] {
+        let said = commanded(session, "network.push_to", None, pushes_nowhere()).await;
+        assert!(said["error"].is_null(), "{said}");
+    }
+    let pushes = async |session: &mut Socket| {
+        let said = commanded(session, "notifications.pushes", None, json!({})).await;
+        assert!(said["error"].is_null(), "{said}");
+        said["ok"].clone()
+    };
+    assert_eq!(pushes(&mut ann).await, json!({ "devices": [her_phone] }));
+    assert_eq!(pushes(&mut owner).await, json!({ "devices": [my_phone] }));
+
+    // The owner looks at Banda on their phone: that holds theirs, and
+    // Ann's go as ever.
+    let (mut window, _) = come_in_from(engine.door(), &my_phone, &mine, Some(BROWSER)).await;
+    let front = json!({ "type": "stream", "id": 1, "method": "network.front", "params": {} });
+    say(&mut window, front).await;
+    let held = async |session: &mut Socket, why: Value| {
+        for _ in 0..100 {
+            if pushes(session).await["held"] == why {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("not held by {why}: {}", pushes(session).await);
+    };
+    held(&mut owner, json!("looking")).await;
+    held(&mut ann, Value::Null).await;
+    // Nor is Ann told that she looks at Banda elsewhere: only they do.
+    let (mut window_of_hers, _) =
+        come_in_from(engine.door(), &her_phone, &hers, Some(BROWSER)).await;
+    let elsewhere =
+        json!({ "type": "stream", "id": 1, "method": "network.elsewhere", "params": {} });
+    called(&mut window_of_hers, elsewhere).await;
+    let said = next(&mut window_of_hers).await;
+    assert_eq!(said["data"], json!(false), "{said}");
+
+    // A Task of Ann's is done: her phone is pushed to, though the owner
+    // looks, and the owner's is not.
+    let log = || std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log"));
+    let tried = |device: &Value| {
+        let device = device.as_str().unwrap();
+        let log = log().unwrap_or_default();
+        (log.lines())
+            .filter(|line| line.contains("a call was not pushed") && line.contains(device))
+            .count()
+    };
+    // Her Tasks are read once before it, as what calls already is no news.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = commanded(&mut ann, "agents.send", Some(&work), hello).await;
+    assert!(sent["error"].is_null(), "{sent}");
+    let pushed = common::wait_for(Duration::from_secs(30), || {
+        (tried(&her_phone) > 0).then_some(())
+    });
+    pushed.unwrap_or_else(|| panic!("her phone was not pushed to: {:?}", log()));
+    assert_eq!(tried(&my_phone), 0, "{:?}", log());
+
+    // The owner's window goes, and Ann looks at hers: a Task of the
+    // owner's is pushed to theirs alone.
+    drop(window);
+    let front = json!({ "type": "stream", "id": 2, "method": "network.front", "params": {} });
+    say(&mut window_of_hers, front).await;
+    held(&mut ann, json!("looking")).await;
+    held(&mut owner, Value::Null).await;
+    let hers_before = tried(&her_phone);
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    let sent = [
+        "call",
+        "agents.send",
+        "--params",
+        &hello,
+        "--project",
+        &work,
+    ];
+    engine.banda(&sent);
+    let pushed = common::wait_for(Duration::from_secs(30), || {
+        (tried(&my_phone) > 0).then_some(())
+    });
+    pushed.unwrap_or_else(|| panic!("the owner's phone was not pushed to: {:?}", log()));
+    assert_eq!(tried(&her_phone), hers_before, "{:?}", log());
+
+    // Ann's own Quiet holds hers, and not the owner's.
+    drop(window_of_hers);
+    held(&mut ann, Value::Null).await;
+    let quiet = commanded(&mut ann, "network.quiet", None, json!({})).await;
+    assert!(quiet["error"].is_null(), "{quiet}");
+    held(&mut ann, json!("quiet")).await;
+    held(&mut owner, Value::Null).await;
 }

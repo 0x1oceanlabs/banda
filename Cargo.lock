@@ -548,6 +548,7 @@ dependencies = [
  "banda-look",
  "banda-machines",
  "banda-network",
+ "banda-notifications",
  "banda-problems",
  "banda-pulls",
  "banda-screen",
@@ -1010,6 +1011,21 @@ dependencies = [
  "tracing",
  "ts-rs",
  "zeroize",
+]
+
+[[package]]
+name = "banda-notifications"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "banda-kernel",
+ "banda-network",
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]
