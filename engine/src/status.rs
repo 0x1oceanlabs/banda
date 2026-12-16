@@ -9,7 +9,7 @@
 //! Who works and who waits are this machine's Threads alone, counted by
 //! the agents module's rule (`banda_agents::counts`) over every Project
 //! the window shows: what the engine lists of them, read again on each
-//! fact that may change a count.
+//! fact that may change a count, and at rest not at all.
 //!
 //! With no engine, `--follow` says so and waits for one, looking each
 //! second, and an engine that goes is said the same way: a widget then
@@ -26,11 +26,14 @@ use crate::{Failure, parent};
 use banda_agents::counts::{self, AgentCounts, ProjectThreads};
 use banda_agents::model::{ListedThread, ThreadList};
 use banda_kernel::api::EngineFrame;
-use banda_kernel::{App, Code, CommandId, Fence, Named, ProjectId, ProjectSummary, Refusal};
+use banda_kernel::{
+    App, Code, CommandId, EventFilter, Fence, Named, PROJECT_CHANGED, ProjectId, ProjectList,
+    ProjectSummary, Refusal,
+};
 use banda_machines::Machine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -193,8 +196,8 @@ async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
                 let mut line = welcomed(said(&running), &client);
                 // An engine that broke off as it was read still runs, as
                 // far as it said.
-                let mut lists = Lists::default();
-                if lists.read(&mut client).await.is_ok() {
+                let mut lists = Lists::new(client.machine());
+                if lists.catch_up(&mut client).await.is_ok() {
                     line.agents = lists.counts(banda_kernel::now_ms(), holds(places));
                 }
                 (line, named)
@@ -316,10 +319,19 @@ struct Counted {
     list: Option<ThreadList>,
 }
 
-/// The Projects the bar counts, by their IDs.
-#[derive(Default)]
+/// The Projects the bar counts, by their IDs, and what of them is to be
+/// read again: what a fact says moved, and nothing while none does.
 pub(crate) struct Lists {
     projects: BTreeMap<ProjectId, Counted>,
+    /// This machine's log, whose facts say a Project changed, and where the
+    /// list of them stands in it, once it is read.
+    machine: Option<ProjectId>,
+    at: Option<i64>,
+    /// When that list is read next: at once at first and as a fact moves
+    /// it, in a moment where something was not read, at rest never.
+    due: Option<Instant>,
+    /// The Projects whose Threads a fact moved.
+    moved: BTreeSet<ProjectId>,
     /// Those the engine lists and the bar does not count.
     away: Vec<ProjectId>,
     /// The engine listed its Projects in words this program does not read.
@@ -327,26 +339,83 @@ pub(crate) struct Lists {
 }
 
 impl Lists {
+    /// None read yet, of the machine whose log is `machine`.
+    pub(crate) fn new(machine: Option<ProjectId>) -> Lists {
+        Lists {
+            projects: BTreeMap::new(),
+            machine,
+            at: None,
+            due: Some(Instant::now()),
+            moved: BTreeSet::new(),
+            away: Vec::new(),
+            unread: false,
+        }
+    }
+
+    /// A fact in `log`, one of [`Lists::logs`], says what it lists may read
+    /// otherwise.
+    pub(crate) fn moved(&mut self, log: ProjectId) {
+        if Some(log) == self.machine {
+            self.due = Some(Instant::now());
+        } else {
+            self.moved.insert(log);
+        }
+    }
+
+    /// Something was not read, or is not heard: the Projects are read again
+    /// in a moment.
+    pub(crate) fn unheard(&mut self) {
+        self.due.get_or_insert(Instant::now() + AGAIN);
+    }
+
+    /// Reads what moved since the last time, the first time all. What the
+    /// engine refused, or said in words this program does not read, is
+    /// tried again in a moment, and until it is read.
+    pub(crate) async fn catch_up(&mut self, reader: &mut impl Reads) -> Result<(), Failure> {
+        if self.due.is_some_and(|at| at <= Instant::now()) {
+            self.due = None;
+            self.read(reader).await?;
+        }
+        for project in std::mem::take(&mut self.moved) {
+            if self.projects.contains_key(&project) {
+                let listing = threads(reader, project).await?;
+                self.take(project, None, listing);
+            }
+        }
+        Ok(())
+    }
+
     /// Reads the Projects the bar counts, and the Threads of each it has
     /// not read yet; those gone or archived go. A Project whose Threads
     /// the engine does not list is left out.
-    pub(crate) async fn read(&mut self, reader: &mut impl Reads) -> Result<(), Failure> {
+    async fn read(&mut self, reader: &mut impl Reads) -> Result<(), Failure> {
         let said = match reader.read(Listed::Projects).await {
             Ok(said) => said,
-            Err(Failure::Refused(_)) => return Ok(()),
+            Err(Failure::Refused(_)) => {
+                self.unheard();
+                return Ok(());
+            }
             Err(broken) => return Err(broken),
         };
-        let listed: Vec<ProjectSummary> = match serde_json::from_value(said) {
-            Ok(listed) => listed,
+        let listed: Vec<ProjectSummary> = match serde_json::from_value::<ProjectList>(said) {
+            Ok(list) => {
+                self.at = Some(list.at);
+                list.projects
+            }
             Err(error) => {
                 if !self.unread {
                     tracing::warn!(%error, "the engine's Projects are not read: no counts");
                 }
                 self.unread = true;
+                self.unheard();
                 return Ok(());
             }
         };
         self.unread = false;
+        // With no log to say a change, only the clock does.
+        if self.machine.is_none() {
+            self.unheard();
+        }
         let (counted, away): (Vec<_>, Vec<_>) = listed.into_iter().partition(counts_its_threads);
         self.away = away.iter().map(|project| project.id).collect();
         (self.projects).retain(|id, _| counted.iter().any(|project| project.id == *id));
@@ -362,18 +431,6 @@ impl Lists {
         Ok(())
     }
 
-    /// Reads `project`'s Threads again; one the engine no longer lists
-    /// goes.
-    pub(crate) async fn read_again(
-        &mut self,
-        reader: &mut impl Reads,
-        project: ProjectId,
-    ) -> Result<(), Failure> {
-        let listing = threads(reader, project).await?;
-        self.take(project, None, listing);
-        Ok(())
-    }
-
     /// Keeps what the engine listed of `project`'s Threads, under `name`
     /// where it is new to the bar. One it refused goes; one this program
     /// cannot read stays, its counts not known.
@@ -385,10 +442,11 @@ impl Lists {
                 if known.is_none_or(|known| known.list.is_some()) {
                     tracing::warn!(%project, %error, "a Project's Tasks are not read: no counts");
                 }
+                self.unheard();
                 None
             }
             Listing::Refused => {
-                self.projects.remove(&project);
+                self.forget(project);
                 return;
             }
         };
@@ -418,9 +476,30 @@ impl Lists {
         &self.away
     }
 
-    /// Leaves `project` out until the Projects are read again.
-    fn forget(&mut self, project: ProjectId) {
-        self.projects.remove(&project);
+    /// The logs to follow, each after where its list stands.
+    pub(crate) fn logs(&self) -> impl Iterator<Item = (ProjectId, i64)> {
+        self.machine.zip(self.at).into_iter().chain(self.at())
+    }
+
+    /// The facts that move what `log`, one of [`Lists::logs`], lists.
+    pub(crate) fn moves(&self, log: ProjectId) -> EventFilter {
+        if Some(log) != self.machine {
+            return counts::heard();
+        }
+        EventFilter {
+            module: Some("projects".to_owned()),
+            subject: None,
+            kinds: Some(vec![PROJECT_CHANGED.to_owned()]),
+        }
+    }
+
+    /// Leaves `log` out until the Projects are read again, in a moment.
+    fn forget(&mut self, log: ProjectId) {
+        if Some(log) == self.machine {
+            self.at = None;
+        }
+        self.projects.remove(&log);
+        self.unheard();
     }
 
     fn threads(&self) -> impl Iterator<Item = &ListedThread> {
@@ -429,12 +508,23 @@ impl Lists {
             .flat_map(|list| &list.threads)
     }
 
-    /// When to count them again though no fact comes, at `now`, which is
-    /// `ms`: as a Later's time comes, or as the Projects are read again.
-    pub(crate) fn looks_next(&self, now: Instant, ms: i64) -> Instant {
-        counts::wakes_next(self.threads(), ms).map_or(now + PROJECTS_EVERY, |at| {
-            now + Duration::from_millis((at - ms).unsigned_abs()) + GATHER
-        })
+    /// Returns when to count them again, as counted at `ms`, though no fact
+    /// comes: at once where one came already, as a Later's time comes, or
+    /// as what was not read is tried again; else never.
+    pub(crate) async fn looks_next(&self, ms: i64) {
+        if !self.moved.is_empty() {
+            return;
+        }
+        let due = async {
+            match self.due {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = due => {}
+            () = comes(counts::wakes_next(self.threads(), ms)) => {}
+        }
     }
 
     /// Who works and who waits at `now`, a Task whose Plan waits for its
@@ -456,6 +546,21 @@ impl Lists {
             now,
             holds,
         ))
+    }
+}
+
+/// Returns a moment after `at`, a time on the wall clock; never for none.
+/// It looks again at that clock: a timer stops while the machine sleeps.
+async fn comes(at: Option<i64>) {
+    let Some(at) = at else {
+        return std::future::pending().await;
+    };
+    loop {
+        let left = at - banda_kernel::now_ms();
+        if left <= 0 {
+            return tokio::time::sleep(GATHER).await;
+        }
+        tokio::time::sleep(Duration::from_millis(left.unsigned_abs()).min(CLOCK_EVERY)).await;
     }
 }
 
@@ -481,7 +586,7 @@ impl Listed {
     /// The method that lists it, and in which Project.
     pub(crate) fn method(self) -> (&'static str, Option<ProjectId>) {
         match self {
-            Listed::Projects => ("projects.list", None),
+            Listed::Projects => ("projects.listed", None),
             Listed::Threads(project) => ("agents.tasks", Some(project)),
         }
     }
@@ -516,9 +621,11 @@ const LOOKS_EVERY: Duration = Duration::from_secs(1);
 /// cannot follow.
 const OTHER_BUILD_EVERY: Duration = Duration::from_secs(5);
 
-/// How often it reads the Projects again, as a Thread in No Project comes
-/// with a Project of its own.
-pub(crate) const PROJECTS_EVERY: Duration = Duration::from_secs(2);
+/// How long what was not read waits to be tried again.
+const AGAIN: Duration = Duration::from_secs(2);
+
+/// How long the wait for a Later goes at most without a look at the clock.
+const CLOCK_EVERY: Duration = Duration::from_secs(2);
 
 /// How long it lets facts gather before it reads their Projects again:
 /// a turn that ends comes with a few.
@@ -618,11 +725,11 @@ async fn watch(places: &Places, lines: &mut Lines, system: Option<String>) -> Re
     }
 }
 
-/// What a second connection follows: each Project's facts by their
+/// What a second connection follows: the logs of [`Lists::logs`] by their
 /// subscription, and this machine's name and icon by their stream.
 #[derive(Default)]
 struct Heard {
-    projects: HashMap<u64, ProjectId>,
+    logs: HashMap<u64, ProjectId>,
     named: Option<u64>,
 }
 
@@ -647,19 +754,10 @@ async fn follow_engine(
         named: events.stream("machine.named").await.ok(),
         ..Heard::default()
     };
-    let mut lists = Lists::default();
-    let mut dirty = Vec::new();
-    let mut projects_at = Instant::now();
+    let mut lists = Lists::new(reader.machine());
     loop {
-        let now = Instant::now();
         let read = async {
-            if now >= projects_at {
-                projects_at = now + PROJECTS_EVERY;
-                lists.read(&mut reader).await?;
-            }
-            for project in std::mem::take(&mut dirty) {
-                lists.read_again(&mut reader, project).await?;
-            }
+            lists.catch_up(&mut reader).await?;
             followed(&mut events, &mut heard, &lists).await
         };
         // The engine went, or broke off.
@@ -672,98 +770,79 @@ async fn follow_engine(
             ..this_machine(line.clone(), system.clone(), named.clone())
         };
         lines.print(&status)?;
-        let next = lists.looks_next(now, ms).min(projects_at);
         tokio::select! {
             frame = events.heard() => {
                 let Ok(frame) = frame else { return Ok(()) };
-                if !heard_one(frame, &mut heard, &mut lists, &mut dirty, &mut named) {
-                    continue;
-                }
-                // Let the facts that come with it come too.
+                heard_one(frame, &mut heard, &mut lists, &mut named);
+                // Let what comes with it come too.
                 let gathered = Instant::now() + GATHER;
                 loop {
                     tokio::select! {
                         frame = events.heard() => {
                             let Ok(frame) = frame else { return Ok(()) };
-                            heard_one(frame, &mut heard, &mut lists, &mut dirty, &mut named);
+                            heard_one(frame, &mut heard, &mut lists, &mut named);
                         }
                         () = tokio::time::sleep_until(gathered) => break,
                     }
                 }
             }
-            () = tokio::time::sleep_until(next) => {}
+            () = lists.looks_next(ms) => {}
         }
     }
 }
 
-/// Follows the facts of each Project the bar counts, after where its list
-/// stands, and stops following those it no longer counts.
+/// Follows each of [`Lists::logs`], after where its list stands, and stops
+/// following those no longer of them.
 async fn followed(events: &mut Client, heard: &mut Heard, lists: &Lists) -> Result<(), Failure> {
-    let counted: HashMap<ProjectId, i64> = lists.at().collect();
-    let gone: Vec<u64> = (heard.projects.iter())
-        .filter(|(_, project)| !counted.contains_key(project))
+    let logs: HashMap<ProjectId, i64> = lists.logs().collect();
+    let gone: Vec<u64> = (heard.logs.iter())
+        .filter(|(_, log)| !logs.contains_key(log))
         .map(|(subscription, _)| *subscription)
         .collect();
     for subscription in gone {
-        heard.projects.remove(&subscription);
+        heard.logs.remove(&subscription);
         events.unsubscribe(subscription).await?;
     }
-    for (project, at) in counted {
-        if heard.projects.values().any(|followed| *followed == project) {
+    for (log, at) in logs {
+        if heard.logs.values().any(|followed| *followed == log) {
             continue;
         }
-        let subscription = events.subscribe(project, at, counts::heard()).await?;
-        heard.projects.insert(subscription, project);
+        let subscription = events.subscribe(log, at, lists.moves(log)).await?;
+        heard.logs.insert(subscription, log);
     }
     Ok(())
 }
 
-/// Takes in one `frame`: a fact marks its Project's list to read again,
+/// Takes in one `frame`: a fact marks what its log lists to be read again,
 /// as does a subscription the engine could not go on with; one it refused
-/// leaves its Project out until the Projects are read again; a new name
-/// for this machine is kept. Says whether it was a fact.
-fn heard_one(
-    frame: EngineFrame,
-    heard: &mut Heard,
-    lists: &mut Lists,
-    dirty: &mut Vec<ProjectId>,
-    named: &mut Option<Named>,
-) -> bool {
-    let mut mark = |project: ProjectId| {
-        if !dirty.contains(&project) {
-            dirty.push(project);
-        }
-    };
+/// leaves its log out until the Projects are read again; a new name for this
+/// machine is kept.
+fn heard_one(frame: EngineFrame, heard: &mut Heard, lists: &mut Lists, named: &mut Option<Named>) {
     match frame {
         EngineFrame::Event { subscription, .. } => {
-            let Some(project) = heard.projects.get(&subscription) else {
-                return false;
-            };
-            mark(*project);
-            true
+            if let Some(log) = heard.logs.get(&subscription) {
+                lists.moved(*log);
+            }
         }
         // It catches up from a fresh read; its subscription has ended.
         EngineFrame::Resync { subscription } => {
-            if let Some(project) = heard.projects.remove(&subscription) {
-                mark(project);
+            if let Some(log) = heard.logs.remove(&subscription) {
+                lists.moved(log);
             }
-            false
         }
         EngineFrame::Result {
             id, error: Some(_), ..
         } => {
-            if let Some(project) = heard.projects.remove(&id) {
-                lists.forget(project);
+            if let Some(log) = heard.logs.remove(&id) {
+                lists.forget(log);
             }
-            false
         }
         EngineFrame::Piece { stream, data } if Some(stream) == heard.named => {
             if let Ok(now) = serde_json::from_value::<Named>(data) {
                 *named = Some(now);
             }
-            false
         }
-        _ => false,
+        _ => {}
     }
 }
 
@@ -919,22 +998,31 @@ mod tests {
         .unwrap()
     }
 
+    /// An engine that lists `projects`, each with no Task, and refuses the
+    /// Threads of one.
+    #[derive(Default)]
+    struct Engine {
+        projects: Vec<ProjectSummary>,
+        refuses: Option<ProjectId>,
+        asked: Vec<&'static str>,
+    }
+    impl Reads for Engine {
+        async fn read(&mut self, what: Listed) -> Result<Value, Failure> {
+            self.asked.push(what.method().0);
+            match what {
+                Listed::Projects => Ok(json!({ "at": 3, "projects": self.projects })),
+                Listed::Threads(project) if Some(project) == self.refuses => {
+                    Err(Failure::Refused(Refusal::not_found("Not here.")))
+                }
+                Listed::Threads(_) => Ok(json!({ "threads": [], "at": 7 })),
+            }
+        }
+    }
+
     /// The Projects the bar does not count are said apart from one whose
     /// Threads are refused, which is said nowhere.
     #[tokio::test]
     async fn the_projects_out_of_sight_are_away_and_one_refused_is_not() {
-        struct Said(Vec<ProjectSummary>, ProjectId);
-        impl Reads for Said {
-            async fn read(&mut self, what: Listed) -> Result<Value, Failure> {
-                match what {
-                    Listed::Projects => Ok(json!(self.0)),
-                    Listed::Threads(project) if project == self.1 => {
-                        Err(Failure::Refused(Refusal::not_found("Not here.")))
-                    }
-                    Listed::Threads(_) => Ok(json!({ "threads": [], "at": 7 })),
-                }
-            }
-        }
         let projects = [
             listed(false, false, false),
             listed(true, false, false),
@@ -942,11 +1030,79 @@ mod tests {
             listed(false, false, false),
         ];
         let [read, archived, missing, refused] = projects.each_ref().map(|one| one.id);
-        let mut lists = Lists::default();
-        let said = lists.read(&mut Said(projects.into(), refused)).await;
-        assert!(said.is_ok());
-        assert_eq!(lists.at().collect::<Vec<_>>(), [(read, 7)]);
+        let machine = ProjectId::new();
+        let mut lists = Lists::new(Some(machine));
+        let mut engine = Engine {
+            projects: projects.into(),
+            refuses: Some(refused),
+            ..Engine::default()
+        };
+        assert!(lists.catch_up(&mut engine).await.is_ok());
+        assert_eq!(lists.logs().collect::<Vec<_>>(), [(machine, 3), (read, 7)]);
         assert_eq!(lists.away(), [archived, missing]);
+    }
+
+    /// At rest nothing is read, however long: only what a fact moved is,
+    /// once, and what was refused, until it is read. Both who follow the
+    /// lists, `--follow` and `calling.rs`, read them so alone.
+    #[tokio::test(start_paused = true)]
+    async fn what_no_fact_moved_is_read_no_more() {
+        /// What is read as `lists` next looks, within a day.
+        async fn next(lists: &mut Lists, engine: &mut Engine) -> Option<Vec<&'static str>> {
+            let day = Duration::from_secs(24 * 60 * 60);
+            let looks = lists.looks_next(0);
+            tokio::time::timeout(day, looks).await.ok()?;
+            assert!(lists.catch_up(engine).await.is_ok());
+            Some(std::mem::take(&mut engine.asked))
+        }
+        let (projects, tasks) = ("projects.listed", "agents.tasks");
+        let (one, other) = (listed(false, false, false), listed(false, false, false));
+        let mut engine = Engine {
+            projects: vec![one.clone(), other.clone()],
+            ..Engine::default()
+        };
+        let machine = ProjectId::new();
+        let mut lists = Lists::new(Some(machine));
+        let first = next(&mut lists, &mut engine).await;
+        assert_eq!(first, Some(vec![projects, tasks, tasks]), "all, at first");
+        assert_eq!(next(&mut lists, &mut engine).await, None, "then nothing");
+
+        lists.moved(one.id);
+        lists.moved(one.id);
+        assert_eq!(next(&mut lists, &mut engine).await, Some(vec![tasks]));
+        lists.moved(machine);
+        assert_eq!(next(&mut lists, &mut engine).await, Some(vec![projects]));
+        assert_eq!(next(&mut lists, &mut engine).await, None);
+
+        // The machine's log, which it would not let follow, is asked for
+        // again as the Projects are read once more.
+        lists.forget(machine);
+        assert!(lists.logs().all(|(log, _)| log != machine));
+        assert_eq!(next(&mut lists, &mut engine).await, Some(vec![projects]));
+        assert_eq!(lists.logs().next(), Some((machine, 3)));
+        assert_eq!(next(&mut lists, &mut engine).await, None);
+
+        // One it refused is tried again until it is read, then no more.
+        engine.refuses = Some(other.id);
+        lists.moved(other.id);
+        assert_eq!(next(&mut lists, &mut engine).await, Some(vec![tasks]));
+        let tried = Some(vec![projects, tasks]);
+        assert_eq!(next(&mut lists, &mut engine).await, tried);
+        engine.refuses = None;
+        assert_eq!(next(&mut lists, &mut engine).await, tried);
+        assert_eq!(next(&mut lists, &mut engine).await, None);
+    }
+
+    /// The wall clock says when a Later's time comes, not a timer: the one
+    /// stopped as the machine slept through that time.
+    #[tokio::test(start_paused = true)]
+    async fn a_time_that_passed_as_the_machine_slept_is_noticed_as_it_wakes() {
+        let long_past = banda_kernel::now_ms() - 1;
+        let began = Instant::now();
+        comes(Some(long_past)).await;
+        assert_eq!(began.elapsed(), GATHER);
+        let never = tokio::time::timeout(Duration::from_secs(60), comes(None));
+        assert!(never.await.is_err());
     }
 
     #[test]
@@ -971,7 +1127,7 @@ mod tests {
             serde_json::from_value(json!({ "threads": threads, "at": 7 })).unwrap()
         };
         let (project, other) = (ProjectId::new(), ProjectId::new());
-        let mut lists = Lists::default();
+        let mut lists = Lists::new(None);
         lists.take(
             project,
             Some("banda".into()),
@@ -1026,13 +1182,11 @@ mod tests {
         );
         let mut heard = Heard::default();
         let project = ProjectId::new();
-        heard.projects.insert(7, project);
-        let (mut lists, mut dirty, mut named) = (Lists::default(), Vec::new(), None);
+        heard.logs.insert(7, project);
+        let (mut lists, mut named) = (Lists::new(None), None);
         let resync = EngineFrame::Resync { subscription: 7 };
-        assert!(!heard_one(
-            resync, &mut heard, &mut lists, &mut dirty, &mut named
-        ));
-        assert_eq!(dirty, [project], "read again after a resync");
-        assert!(heard.projects.is_empty(), "its subscription ended");
+        heard_one(resync, &mut heard, &mut lists, &mut named);
+        assert!(lists.moved.contains(&project), "read again after a resync");
+        assert!(heard.logs.is_empty(), "its subscription ended");
     }
 }
