@@ -316,17 +316,37 @@ struct From {
     data: String,
 }
 
-/// A Thread as it came here, kept until the move ends: its rows as they
-/// were written, to give the copy back while nothing went on with it.
+/// A Thread as it came here, kept a day, for the last word of its move
+/// ([`brought`]): its rows as they were written, to give the copy back
+/// while nothing went on with it; none of one from another Project of this
+/// machine, which is given back no more.
 #[derive(Serialize, Deserialize)]
 struct Came {
     thread: ThreadId,
-    from: ProjectId,
-    rows: ThreadRows,
-    /// Turns wait in it, behind a queue held only until it left where it
-    /// was.
-    #[serde(default)]
-    waits: bool,
+    from: Option<ProjectId>,
+    rows: Option<ThreadRows>,
+}
+
+impl Came {
+    /// Keeps it as move `id` in the Project whose data is in `data`.
+    fn keep(&self, data: &Path, id: Uuid) -> io::Result<()> {
+        let said = serde_json::to_vec(self).map_err(io::Error::other)?;
+        fs::write(made(data, id)?.join("came.json"), said)
+    }
+
+    /// The one move `id` brought there, while it is kept.
+    fn kept(data: &Path, id: Uuid) -> io::Result<Came> {
+        let said = staging(data, id).join("came.json");
+        pieces::plain(&said)?;
+        serde_json::from_slice(&fs::read(&said)?).map_err(io::Error::other)
+    }
+}
+
+/// Keeps that `thread` comes from another Project of this machine, as move
+/// `id`, in the Project whose data is in `data`.
+pub(crate) fn keep_came(data: &Path, id: Uuid, thread: ThreadId) -> io::Result<()> {
+    let (from, rows) = (None, None);
+    Came { thread, from, rows }.keep(data, id)
 }
 
 fn person_only(call: &Call) -> Result<(), Refusal> {
@@ -798,7 +818,7 @@ pub async fn unpack(
     }
     // The turns that wait in it start here once it left where it was
     // (`moved_on`).
-    let (mut came, waits) = came.held_while_carried();
+    let (mut came, _) = came.held_while_carried();
     let (staged, data) = (staging(here.data(), id), here.data().to_owned());
     let copied = staged.join("data");
     // From a Project that is none of this machine's, it comes from
@@ -890,16 +910,12 @@ pub async fn unpack(
     }
     let kept = Came {
         thread,
-        from: from.project,
-        rows: came,
-        waits,
+        from: Some(from.project),
+        rows: Some(came),
     };
     let data = here.data().to_owned();
     let tidied = blocking(move || {
-        fs::write(
-            staged.join("came.json"),
-            serde_json::to_vec(&kept).map_err(io::Error::other)?,
-        )?;
+        kept.keep(&data, id)?;
         let _ = fs::remove_dir_all(staged.join("data"));
         let _ = fs::remove_file(staged.join("thread.json"));
         fs::remove_file(part(&data, id))
@@ -1017,7 +1033,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let lone = call
         .command(move |tx| {
             crate::waits::task_gone(tx, author, thread, "moved to another machine")?;
-            crate::moving::left(tx, thread, project, Some(id.to_string()))?;
+            crate::moving::left(tx, thread, project, id, false)?;
             to_project::leave(tx, author, thread, &rows, to)?;
             Ok(match &copy {
                 Some(name) if store::threads_in_copy(tx.sql(), name)? == 0 => {
@@ -1067,24 +1083,11 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
 
 /// The Thread move `id` brought into this Project, while what it left
 /// here is kept: a day.
-///
-/// The turns that came waiting in it start now, as it left where it was:
-/// its queue, held as it came, goes on, unless a Person let it go
-/// already.
 pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     person_only(call)?;
-    let said = staging(call.project().data(), named(id)?).join("came.json");
-    let came = blocking(move || {
-        pieces::plain(&said)?;
-        serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
-    });
-    let Came { thread, waits, .. } = came.await.map_err(|_| no_move())?;
-    if waits {
-        let author = call.participant();
-        call.command(move |tx| crate::writer::resume(tx, author, thread))
-            .await?;
-    }
-    Ok(thread)
+    let (data, id) = (call.project().data().to_owned(), named(id)?);
+    let came = blocking(move || Came::kept(&data, id));
+    Ok(came.await.map_err(|_| no_move())?.thread)
 }
 
 /// Takes the copy move `id` wrote here back out, as the Thread stayed
@@ -1094,14 +1097,12 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
     person_only(call)?;
     let here = call.project();
     let (author, id) = (call.participant(), named(&id)?);
-    let staged = staging(here.data(), id);
-    let said = staged.join("came.json");
-    let came = blocking(move || {
-        pieces::plain(&said)?;
-        serde_json::from_slice::<Came>(&fs::read(&said)?).map_err(io::Error::other)
-    });
+    let (data, staged) = (here.data().to_owned(), staging(here.data(), id));
+    let came = blocking(move || Came::kept(&data, id));
     let Ok(Came {
-        thread, from, rows, ..
+        thread,
+        from: Some(from),
+        rows: Some(rows),
     }) = came.await
     else {
         return Ok(());

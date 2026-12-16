@@ -704,10 +704,11 @@ moving: StreamMethod<Nothing, Array<Moving>>,
  */
 keeps: CallMethod<Nothing, Keeps>, 
 /**
- * Says the Task a move brought here left its machine: the
- * messages that came waiting in it get their turns, and after
- * them `text`, the words its Person wrote as they asked for the
- * move (ADR 0125, decision 7), whose turn it answers. Only for a
- * Task that move unpacked here.
+ * Says the Task a move brought here left where it was, on
+ * another machine or in another Project of this one: the messages
+ * that came waiting in it get their turns, and after them `text`,
+ * the words its Person wrote as they asked for the move (ADR
+ * 0125, decision 7), whose turn it answers. Only for a Task that
+ * move brought here.
  */
 moved_on: CommandMethod<MovedOn, Sent | null>, };

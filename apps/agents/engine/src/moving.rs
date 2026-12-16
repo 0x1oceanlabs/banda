@@ -21,10 +21,14 @@
 //!   the cancel and the job decide by one thing (#3706).
 //! - **What is left to say once a move is over is a job of its own**
 //!   ([`OVER`]), under its ask's key, so it holds up no turn of a Task that
-//!   stayed or came back. Two things, in this order: that the Task goes on
-//!   there, with the Person's words, queued in the write by which it
+//!   stayed or came back. In this order: the Person's words for the move,
+//!   and that the Task goes on there, both queued in the write by which it
 //!   leaves; and, to another machine, that its guest leaves, queued as the
-//!   move's job ends and not before, as that job may still come there.
+//!   move's job ends and not before, as that job may still come there. The
+//!   words go once or not at all, as twice they would open two turns; that
+//!   the Task goes on is safe to say again, so it is said whatever came of
+//!   them. A Task moved within the machine with no job
+//!   (`agents.move_task`) is told it too, where turns wait in it.
 //! - **A job that cannot go on says why in the Task**, as its line, and
 //!   ends: the Task stays where it was.
 //!
@@ -39,7 +43,7 @@ use crate::model::ThreadId;
 use crate::store;
 use crate::transcript::notice;
 use banda_kernel::{
-    Call, CommandId, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
+    Call, Code, CommandId, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Settled, Stream, Tx, now_ms, watching_as,
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -175,11 +179,12 @@ struct Asked {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Last {
-    /// To the Task that left: that it goes on ([`Carrier::rest`]).
+    /// To the Task that left: the Person's words for the move, or with
+    /// none that it goes on ([`Carrier::rest`]).
     GoesOn {
         asked: Asked,
-        /// The move as the other machine knows it; none within this one.
-        packed: Option<String>,
+        /// The move as it is known where the Task went.
+        packed: Uuid,
         /// The command it is said under, so said again it is done once.
         command: CommandId,
     },
@@ -259,19 +264,14 @@ pub trait Watch: Send + Sync {
 pub trait Carrier: Send + Sync + 'static {
     async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed>;
 
-    /// Tells a Task that left, as the move the other machine knows as
-    /// `packed`, that its queue goes on, with the Person's words for the
-    /// move: under `command`. A refusal is one that may pass: it is tried
+    /// Tells a Task that left, as the move known as `packed` where it
+    /// went, the Person's words for the move, or with none that its queue
+    /// goes on: under `command`. One refused so that it may pass is tried
     /// again.
-    async fn rest(
-        &self,
-        moved: &Carried,
-        packed: Option<&str>,
-        command: CommandId,
-    ) -> Result<(), Refusal>;
+    async fn rest(&self, moved: &Carried, packed: Uuid, command: CommandId) -> Result<(), Refusal>;
 
-    /// Tells the machine `there` that the guest it named comes no more. A
-    /// refusal is one that may pass, as of [`Carrier::rest`].
+    /// Tells the machine `there` that the guest it named comes no more,
+    /// tried again as [`Carrier::rest`].
     async fn leave(&self, there: &There) -> Result<(), Refusal>;
 }
 
@@ -354,30 +354,47 @@ fn kept(sql: &Connection, id: Uuid) -> Result<Option<Asked>, Error> {
 }
 
 /// `thread` leaves this Project for `to` in this write, which takes its
-/// ask along (`store::forget_thread`), as the move the other machine knows
-/// as `packed`, none within this one. Where that is the move its job has
-/// begun, that it goes on is queued; by any other road it is not.
+/// ask along (`store::forget_thread`), as the move known as `packed`
+/// there. Where that is the move its job has begun, the Person's words are
+/// queued, and that it goes on. With no job, that it goes on is where its
+/// turns wait for it (`waits`) in another Project of this machine: to
+/// another machine, only a job knows the door to say it at.
 pub(crate) fn left(
     tx: &mut Tx<'_>,
     thread: ThreadId,
     to: ProjectId,
-    packed: Option<String>,
+    packed: Uuid,
+    waits: bool,
 ) -> Result<(), Error> {
     let found = tx.sql().query_row(
         "SELECT asked FROM agents_moves WHERE thread = ?1 AND arriving",
         params![thread],
         |row| store::column::<Asked>(row, 0),
     );
-    let Some(asked) = found.optional()?.filter(|asked| asked.project == to) else {
-        return Ok(());
+    let mut asked = match found.optional()?.filter(|asked| asked.project == to) {
+        Some(asked) => asked,
+        None if waits => Asked {
+            id: packed,
+            thread,
+            project: to,
+            name: None,
+            there: None,
+            message: None,
+            asked_at: tx.now(),
+            by: None,
+        },
+        None => return Ok(()),
     };
-    let ask = asked.id;
-    let last = Last::GoesOn {
+    let goes_on = |asked: Asked| Last::GoesOn {
         asked,
         packed,
         command: CommandId::new(),
     };
-    over(tx, ask, last)
+    if asked.message.is_some() {
+        over(tx, asked.id, goes_on(asked.clone()))?;
+        asked.message = None;
+    }
+    over(tx, asked.id, goes_on(asked))
 }
 
 /// Queues `last` of the ask `ask`, behind what it has to say already.
@@ -791,6 +808,13 @@ pub async fn run_over(
     };
     match say(live, carries, &project, last).await {
         Ok(()) => Outcome::Done,
+        // One no later try changes, as of a Task deleted since or one who
+        // may not write there now, is the end of it. So is one that may
+        // have run, as cut short while it was said.
+        Err(refusal) if refusal.code.is_final() || refusal.code == Code::Revoked => {
+            tracing::warn!(%refusal, "the last word of a move was not heard");
+            Outcome::Done
+        }
         Err(refusal) => Outcome::Retry(refusal.message),
     }
 }
@@ -811,7 +835,7 @@ async fn say(
             // Once this Project let go of it whole, its session too.
             live.free(asked.thread).await;
             let moved = asked.carried(project.id());
-            carrier.rest(&moved, packed.as_deref(), command).await
+            carrier.rest(&moved, packed, command).await
         }
         Last::Leaves(there) => {
             let guest = there.device;
@@ -866,7 +890,7 @@ mod tests {
         async fn carry(&self, _: &Carried, _: &dyn Watch) -> Result<(), Stayed> {
             Ok(())
         }
-        async fn rest(&self, _: &Carried, _: Option<&str>, _: CommandId) -> Result<(), Refusal> {
+        async fn rest(&self, _: &Carried, _: Uuid, _: CommandId) -> Result<(), Refusal> {
             Ok(())
         }
         async fn leave(&self, _: &There) -> Result<(), Refusal> {

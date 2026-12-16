@@ -2996,6 +2996,47 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     administers(&devbox);
 }
 
+/// A Task at work moves to another Project of its machine as its turn
+/// ends, and the message that waits in it gets its turn there (#3718):
+/// with no words for the move, and before them where there are some.
+#[cfg(unix)]
+#[test]
+fn the_engine_lets_the_turns_that_wait_in_a_moved_task_go_on() {
+    let places = Places::new();
+    let (engine, _stdin, _) = places.serve();
+    let _ends = Ends(engine);
+    let made = |name: &str| {
+        let made = places.ok("projects.create", None, json!({ "name": name }));
+        text(&made["id"]).to_owned()
+    };
+    let (work, home) = (made("Work"), made("Home"));
+    for words in [None, Some("go on")] {
+        let slow = json!({ "harness": "fake", "text": "slow" });
+        let task = places.ok("agents.send", Some(&work), slow)["task"].clone();
+        let ask = json!({ "thread": task, "project": home, "message": words });
+        places.ok("agents.move_to", Some(&work), ask);
+        let waits = json!({ "thread": task, "text": "and then this" });
+        places.ok("agents.send", Some(&work), waits);
+
+        let turns = 2 + usize::from(words.is_some());
+        let went_on = common::wait_for(Duration::from_secs(60), || {
+            if !tasks(&places, &home).contains(&text(&task).to_owned()) {
+                return None;
+            }
+            let view = places.ok("agents.task", Some(&home), json!({ "thread": task }));
+            let all = view["turns"].as_array()?;
+            let done = all.iter().filter(|turn| turn["state"] == "done").count();
+            (done == turns && view["held"] == json!(false)).then_some(view)
+        });
+        let view = went_on.expect("its turns went on there");
+        let said = view["items"].to_string();
+        if let Some(words) = words {
+            assert!(said.find("and then this") < said.find(words), "{said}");
+        }
+        assert!(tasks(&places, &work).is_empty());
+    }
+}
+
 /// A Project moves to another machine of the Person's network by
 /// `projects.move_to`, on the road a Task's carry goes by: it lands there
 /// under its id with its Task and its folder's files, written to there,
@@ -3274,34 +3315,6 @@ fn a_move_that_cannot_go_on_says_why_in_the_task_and_one_cancelled_leaves_it() {
         "{said}"
     );
     assert_eq!(tasks(&arc, here), std::slice::from_ref(&task));
-
-    // To another Project of this machine it is the same job: asked at
-    // work, it moves when its turn ends, with the message.
-    let other = arc.ok("projects.create", None, json!({ "name": "Other" }));
-    let other = text(&other["id"]);
-    arc.ok(
-        "agents.send",
-        Some(here),
-        json!({ "thread": task, "text": "slow" }),
-    );
-    let ask = json!({ "thread": task, "project": other, "name": "Other", "message": "go on" });
-    arc.ok("agents.move_to", Some(here), ask);
-    // A message sent meanwhile waits behind the turn, and goes with it.
-    let waits = json!({ "thread": task, "text": "and then this" });
-    let waits = arc.ok("agents.send", Some(here), waits);
-    let moved = common::wait_for(Duration::from_secs(60), || {
-        (tasks(&arc, other).contains(&task) && tasks(&arc, here).is_empty()).then_some(())
-    });
-    assert!(moved.is_some(), "{:?}", lines(&arc, here, &task));
-    let went_on = common::wait_for(Duration::from_secs(30), || {
-        let view = arc.ok("agents.task", Some(other), json!({ "thread": task }));
-        let turns = view["turns"].as_array().expect("its turns");
-        let waited = turns.iter().find(|turn| turn["id"] == waits["turn"])?;
-        let said = view["items"].to_string();
-        (waited["state"] == "done" && said.contains("go on")).then_some(view)
-    });
-    let view = went_on.expect("the messages went along");
-    assert_eq!(view["held"], json!(false), "its queue goes on there");
 }
 
 #[cfg(unix)]
