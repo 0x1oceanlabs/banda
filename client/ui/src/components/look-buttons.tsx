@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Maximize2Icon, PanelRightIcon } from "lucide-react"
 import { Button } from "./button"
 
@@ -110,5 +111,36 @@ export function LookButtons({
         </Button>
       )}
     </>
+  )
+}
+
+/**
+ * An act on what a tile's header names, as Quick Look's Open and a block's
+ * Save: its icon, and over the whole window (`data-whole`, #3671) its name
+ * beside it too, where the window is wide enough.
+ */
+export function LookAct({
+  name,
+  title,
+  icon,
+  onClick,
+}: {
+  name: string
+  title: string
+  icon: ReactNode
+  onClick: () => void
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label={name}
+      title={title}
+      className="text-meta in-data-whole:h-7 in-data-whole:w-auto in-data-whole:gap-1 in-data-whole:bg-muted in-data-whole:px-2.5 in-data-whole:[&_svg]:size-3.5"
+      onClick={onClick}
+    >
+      {icon}
+      <span className="hidden in-data-whole:@4xl/look:inline">{name}</span>
+    </Button>
   )
 }
