@@ -714,11 +714,10 @@ fn said(text: String, error: bool) -> Value {
 
 fn refused(refusal: &Refusal) -> Value {
     // One that may have run, as a window that answered late, says so
-    // itself.
-    let nothing = if refusal.code.is_unsure() {
-        ""
-    } else {
-        " Nothing was done."
+    // itself; of a code this banda does not know, it cannot say.
+    let nothing = match refusal.code {
+        Code::MayHaveRun | Code::Unknown(_) => "",
+        _ => " Nothing was done.",
     };
     let text = format!("Refused ({}): {}{nothing}", refusal.code, refusal.message);
     said(text, true)

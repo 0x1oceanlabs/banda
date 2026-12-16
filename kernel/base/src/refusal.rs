@@ -113,8 +113,8 @@ impl Code {
     /// passing one is not kept, so a resend may go through. `may_have_run`
     /// is kept: a resend must not run again what may have run; so is
     /// `expired`, so a resend past its time gets it too, and a code not
-    /// known here, as it [may have run](Code::is_unsure). A new code
-    /// decides here.
+    /// known here, as what it refused may have run. A new code decides
+    /// here.
     pub fn is_final(&self) -> bool {
         match self {
             Code::Invalid | Code::NotFound | Code::Forbidden | Code::Conflict => true,
@@ -124,12 +124,6 @@ impl Code {
             // It ends a session, and answers no command.
             Code::Revoked => false,
         }
-    }
-
-    /// Whether what was asked may have been done all the same: the code
-    /// says so, or this build does not know what it says.
-    pub fn is_unsure(&self) -> bool {
-        matches!(self, Code::MayHaveRun | Code::Unknown(_))
     }
 }
 
@@ -297,7 +291,7 @@ mod tests {
         let read: Refusal = serde_json::from_value(said.clone()).unwrap();
         assert_eq!(read.code, Code::Unknown("asleep".to_owned()));
         assert_eq!(read.to_string(), "asleep: It sleeps.");
-        assert!(read.code.is_unsure() && read.code.is_final());
+        assert!(read.code.is_final());
         assert_eq!(serde_json::to_value(&read).unwrap(), said);
         let known: Code = serde_json::from_value(json!("may_have_run")).unwrap();
         assert_eq!(known, Code::MayHaveRun);

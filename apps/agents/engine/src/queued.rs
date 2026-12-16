@@ -175,7 +175,7 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
             )
         }
         Err(Undelivered::Held(older)) => return Outcome::Held(older),
-        Err(Undelivered::Refused(refused)) if refused.code.is_unsure() => format!(
+        Err(Undelivered::Refused(refused)) if sent::unsure(&refused) => format!(
             "Your message to the Task {thread} may not have been delivered: {}",
             refused.message
         ),
