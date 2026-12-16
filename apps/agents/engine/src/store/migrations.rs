@@ -532,4 +532,7 @@ CREATE TABLE agents_moves (
     // its job decide by one thing (#3706).
     "ALTER TABLE agents_moves ADD COLUMN arriving INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE agents_turns ADD COLUMN calls_from INTEGER;", // when its end began to call its Person, where the wait it went into ended after it with no turn; NULL else (#3715; `waits.rs`)
+    // A Task something happened in since its archive left it (ADR 0096): its
+    // mark goes, as `writer::touched` takes it off since (#3197).
+    "UPDATE agents_threads SET archived = NULL WHERE updated_at > json_extract(archived, '$.at');",
 ];

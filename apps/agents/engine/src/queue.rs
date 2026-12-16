@@ -308,7 +308,7 @@ pub fn post(
     store::insert_item(tx.sql(), thread, &item, None)?;
     store::carry_images(tx.sql(), &images, item.id)?;
     if let Some(running) = running {
-        store::touch_thread(tx.sql(), thread, now)?;
+        writer::touched(tx, author, thread)?;
         steer_into(tx, author, &running, item.id, Message { text, images })?;
         let sent = Sent {
             thread,

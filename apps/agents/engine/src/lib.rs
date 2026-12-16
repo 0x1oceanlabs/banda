@@ -2984,7 +2984,7 @@ fn agent_item(
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
     if !by_lane {
-        store::touch_thread(tx.sql(), thread, item.at)?;
+        writer::touched(tx, item.author, thread)?;
     }
     Ok((thread, item, turn))
 }

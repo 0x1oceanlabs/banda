@@ -359,8 +359,8 @@ pub fn unarchive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Res
 }
 
 /// Takes `thread` out of Archive, if it is marked: as its Person brings it
-/// back, or as `author` puts it off (ADR 0074, decision 4). Says whether it
-/// was.
+/// back, as `author` puts it off (ADR 0074, decision 4), or as something
+/// happens in it (`writer::touched`). Says whether it was.
 pub fn unarchived(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<bool, Error> {
     if store::archived(tx.sql(), thread)?.is_none() {
         return Ok(false);

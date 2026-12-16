@@ -13,13 +13,23 @@
 use crate::effects::{START, STOP, TurnEffect};
 use crate::model::{Fact, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
-use crate::{changes, emit, questions, store};
+use crate::{changes, emit, marks, questions, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
 /// The kind of [`Fact::TurnEnded`]: what waits for a turn to be written
 /// as ended follows it (`ModuleProject::committed`).
 pub const ENDED: &str = "turn.ended";
+
+/// Something happened in `thread` now, by `author`: it moves in the lists,
+/// and leaves Archive if it was there, as a reply brings a letter back.
+/// The one door to a Task's time, so `archived` is kept only of one in
+/// Archive, a read asks no more, and what keeps the Project's Arcs hears
+/// of one back (#3197).
+pub fn touched(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    marks::unarchived(tx, author, thread)?;
+    store::touch_thread(tx.sql(), thread, tx.now())
+}
 
 /// Makes `turn`, new and waiting, and gives it `event`: [`Event::Queue`]
 /// for one the outbox starts, [`Event::Open`] for one the Agent opens by
@@ -39,7 +49,7 @@ pub fn make(
     let now = tx.now();
     let settings = store::settings(tx.sql(), turn.thread)?;
     store::insert_turn(tx.sql(), turn, author, now, &settings)?;
-    store::touch_thread(tx.sql(), turn.thread, now)?;
+    touched(tx, author, turn.thread)?;
     let posted = posted.unwrap_or(Fact::TurnQueued {
         turn: turn.id,
         message: turn.message,
@@ -239,7 +249,7 @@ fn end(
         failure,
         tx.now(),
     )?;
-    store::touch_thread(tx.sql(), turn.thread, tx.now())?;
+    touched(tx, author, turn.thread)?;
     // What it changed in lines, with its sub-agents' edits so far, is
     // counted once, as it ends, and kept with it, so the list says it and
     // never reads its diffs again (ADR 0098, decision 8). An edit a

@@ -389,13 +389,11 @@ fn set_main(
 /// (`store::unread`) by the marks `by` reads ([`whose`]), and those that
 /// have any, the latest first: what its list says for the Arcs' folder,
 /// whatever the list keeps
-/// ([`ArcsUnread`]). Archived is read as the listing reads it: an Arc
-/// that moved after it was archived is back.
+/// ([`ArcsUnread`]).
 pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
     let mut arcs = sql.prepare(
         "SELECT id FROM agents_threads
-         WHERE kind = 'arc'
-           AND (archived IS NULL OR updated_at > json_extract(archived, '$.at'))
+         WHERE kind = 'arc' AND archived IS NULL
          ORDER BY updated_at DESC",
     )?;
     let arcs = arcs.query_map([], |row| row.get::<_, ThreadId>(0))?;

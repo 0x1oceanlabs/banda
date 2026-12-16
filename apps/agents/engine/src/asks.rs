@@ -249,7 +249,7 @@ pub(crate) fn write(
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
-    store::touch_thread(tx.sql(), thread, tx.now())?;
+    crate::writer::touched(tx, author, thread)?;
     emit(tx, author, thread, &fact)?;
     Ok(())
 }
