@@ -100,6 +100,8 @@ pub struct Accounts {
     harnesses: Harnesses,
     profiles: Option<Arc<Profiles>>,
     secrets: Option<Secrets>,
+    /// Held as a gateway is added: one at a time (#3138).
+    adding: tokio::sync::Mutex<()>,
     logins: Logins,
     hosts: Arc<Hosts<Asker>>,
     /// The Person's network, where the machine says its logins and reads
@@ -116,6 +118,7 @@ impl Accounts {
             harnesses,
             profiles: None,
             secrets: None,
+            adding: Default::default(),
             logins: Logins::default(),
             hosts: Hosts::new(IDLE),
             network: None,
@@ -142,23 +145,25 @@ impl Accounts {
     /// with `banda secret get <id>`, and the key in the machine's secrets.
     pub(crate) async fn add_gateway(&self, args: AddGateway) -> Result<GatewayAdded, Refusal> {
         let url = gateway_url(&args.url)?;
+        if !Kind::named(&args.harness).is_some_and(|kind| kind.row().gateways) {
+            return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));
+        }
         let profiles = self.owning()?;
+        // To the end: the key is kept before its entry is, so another add
+        // would take the same ID, and forget this one's key once refused.
+        let _adding = self.adding.lock().await;
         let id = match args.id {
             Some(id) if self.harnesses.find(&id).is_some() => {
                 return Err(Refusal::conflict("That Account ID is already registered."));
             }
             Some(id) => id,
-            // Not one a removed account keeps either: the list holds it still.
-            None => {
-                let listed = self.harnesses.now();
-                answer::free_id(&id_of(args.name.as_deref().unwrap_or_default()), |id| {
-                    listed.iter().any(|one| one.id == id)
-                })
-            }
+            None => entries::free_id(
+                &self.harnesses.now(),
+                &id_of(args.name.as_deref().unwrap_or_default()),
+            ),
         };
-        if !Kind::named(&args.harness).is_some_and(|kind| kind.row().gateways) {
-            return Err(Refusal::invalid("A gateway serves Claude Code or Codex."));
-        }
+        // It names a file where there is no keyring.
+        profiles::check_id(&id)?;
         let kept = self.secrets()?.put(&id, &args.key).await?;
         let account = ConnectAccount {
             harness: args.harness,
@@ -286,7 +291,8 @@ impl Accounts {
         move |at| {
             let (start, models) =
                 (store.as_ref()).map_or_else(Default::default, |store| store.agents());
-            let mut list = answer::answer(at, harnesses.views(), start, models);
+            let views = harnesses.views();
+            let mut list = answer::answer(at, views, &harnesses.now(), start, models);
             if let Some(network) = &network {
                 let held = network.logins();
                 let held = held.borrow();
@@ -1371,20 +1377,81 @@ mod tests {
             Arc::new(Refuses),
             secrets.clone(),
         );
-        let refused = accounts
-            .add_gateway(AddGateway {
-                harness: "claude".into(),
-                id: Some("or".into()),
-                name: Some("OpenRouter".into()),
-                colour: None,
-                icon: None,
-                url: "https://openrouter.ai/api".into(),
-                key: "sk-test".into(),
-            })
-            .await;
+        let refused = accounts.add_gateway(gateway(Some("or"), "sk-test")).await;
         assert!(refused.is_err());
         assert!(!owned.join("or").exists(), "no folder is left behind");
         assert!(!secrets.has("or").await, "no key is left behind");
+    }
+
+    /// A gateway to add, named `Z.ai`.
+    fn gateway(id: Option<&str>, key: &str) -> AddGateway {
+        AddGateway {
+            harness: "claude".into(),
+            id: id.map(Into::into),
+            name: Some("Z.ai".into()),
+            colour: None,
+            icon: None,
+            url: "https://api.z.ai".into(),
+            key: key.into(),
+        }
+    }
+
+    /// Accounts kept in `root`, and their keys, in files there.
+    fn saving(root: &Path) -> (Accounts, Secrets) {
+        let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
+        let list = Harnesses::load(&root.join("harnesses.toml")).unwrap();
+        let store = Arc::new(profiles::tests::Store(root.into()));
+        let accounts =
+            Accounts::new(list).with_store(root.join("accounts"), store, secrets.clone());
+        (accounts, secrets)
+    }
+
+    /// The next account offered is one that can be added, also after one
+    /// was removed, whose ID its old Tasks keep (#3139).
+    #[test]
+    fn the_account_offered_after_one_was_removed_can_be_added() {
+        let root = tempfile::tempdir().unwrap();
+        let accounts = saving(root.path()).0;
+        let next = || {
+            let list = accounts.list(0);
+            let of = list.harnesses.into_iter().find(|one| one.id == "claude");
+            of.unwrap().next.id
+        };
+        let add = |id: String| accounts.connect(profiles::tests::add(&id, None));
+        assert_eq!(add(next()).unwrap().id, "claude-2");
+        let person = Participant::Person(banda_kernel::PersonId::new());
+        let profiles = accounts.owning().unwrap();
+        profiles.remove("claude-2", None, person).unwrap();
+        assert_eq!(add(next()).unwrap().id, "claude-3");
+    }
+
+    /// A key is kept by its Account's ID, a file's name where there is no
+    /// keyring: an ID that is none touches no file.
+    #[tokio::test]
+    async fn a_gateway_whose_id_is_a_path_is_refused_before_its_key_is_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, _) = saving(root.path());
+        let there = root.path().join("there");
+        std::fs::write(&there, "mine").unwrap();
+        for id in ["../there", there.to_str().unwrap()] {
+            let refused = accounts.add_gateway(gateway(Some(id), "key")).await;
+            assert!(refused.err().unwrap().message.contains("An Account ID is"));
+            assert_eq!(std::fs::read_to_string(&there).unwrap(), "mine");
+        }
+    }
+
+    /// Two windows add a gateway of one name at once: each gets an ID of
+    /// its own and keeps its own key (#3138).
+    #[tokio::test]
+    async fn two_gateways_of_one_name_added_at_once_keep_their_keys() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, secrets) = saving(root.path());
+        let add = |key: &str| accounts.add_gateway(gateway(None, key));
+        let (one, two) = tokio::join!(add("key-1"), add("key-2"));
+        let (one, two) = (one.unwrap().account.id, two.unwrap().account.id);
+        assert_eq!((&*one, &*two), ("z-ai", "z-ai-2"));
+        assert_eq!(secrets.get(&one).await.unwrap(), "key-1");
+        assert_eq!(secrets.get(&two).await.unwrap(), "key-2");
     }
 
     #[test]

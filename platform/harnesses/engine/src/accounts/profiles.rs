@@ -328,13 +328,20 @@ pub(super) fn omarchy_root(home: &Path, state_home: Option<&Path>) -> PathBuf {
         .join("omarchy/agents/accounts")
 }
 
-fn valid_id(id: &str) -> bool {
-    !id.is_empty()
+/// Refuses an Account ID of another form: it names a folder and a key.
+pub(super) fn check_id(id: &str) -> Result<(), Refusal> {
+    let valid = !id.is_empty()
         && id.len() <= 80
         && id.as_bytes()[0].is_ascii_alphanumeric()
         && id
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if valid {
+        return Ok(());
+    }
+    Err(Refusal::invalid(
+        "An Account ID is 1–80 lowercase letters, digits and hyphens, starting with a letter or digit.",
+    ))
 }
 
 impl Profiles {
@@ -412,11 +419,7 @@ impl Profiles {
         url: Option<String>,
     ) -> Result<HarnessView, Refusal> {
         let _writing = self.lock()?;
-        if !valid_id(&account.id) {
-            return Err(Refusal::invalid(
-                "An Account ID is 1–80 lowercase letters, digits and hyphens, starting with a letter or digit.",
-            ));
-        }
+        check_id(&account.id)?;
         let variable = crate::kinds::Kind::named(&account.harness).and_then(|kind| kind.row().home);
         let variable = variable.ok_or_else(|| {
             Refusal::invalid("Accounts can be connected to Claude Code or Codex.")
@@ -518,13 +521,13 @@ impl Profiles {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::accounts::AccountFile;
 
     /// The settings writer, as far as these tests need it: `harnesses.toml`
     /// key by key, an entry by its id, a table set on one merged into it.
-    struct Store(PathBuf);
+    pub(in crate::accounts) struct Store(pub PathBuf);
     impl Store {
         fn edit(
             &self,
@@ -608,7 +611,7 @@ mod tests {
         }
     }
 
-    fn add(id: &str, folder: Option<&Path>) -> ConnectAccount {
+    pub(in crate::accounts) fn add(id: &str, folder: Option<&Path>) -> ConnectAccount {
         ConnectAccount {
             harness: "claude".into(),
             id: id.into(),
