@@ -8,9 +8,6 @@ import { defineConfig } from "@playwright/test"
  *   browser (P1-7);
  * - `projects`, `roma-day`, `limits`: a browser writes no machine's
  *   settings (`device.settings.writes`);
- * - `app-view`, `safe`, `sidebar-panes`, `thread-open`: the CLI's
- *   `workspaces.open` and `.list` reach the owner's arrangement, not the
- *   browser's (#2747); `safe`'s broken starts are main's too;
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
  *   they need a second machine over ssh;
  * - `themes`: the glass is the desktop's;
@@ -19,11 +16,15 @@ import { defineConfig } from "@playwright/test"
  * handle in some tests.
  */
 const AT_THE_DOOR = [
+  "app-view.spec.ts",
   "door-origin.spec.ts",
   "effort.spec.ts",
   "files-agent.spec.ts",
   "files-edit.spec.ts",
   "files-views.spec.ts",
+  "safe.spec.ts",
+  "sidebar-panes.spec.ts",
+  "thread-open.spec.ts",
   "thread-size.spec.ts",
   "top-layer.spec.ts",
 ]

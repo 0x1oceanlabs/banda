@@ -21,24 +21,20 @@ test("a Task's Pane opened by its ID alone, as an Agent's open_pane and workspac
   await composer.press("Enter")
   await expect(thread.getByText("hello there").first()).toBeVisible()
   const task = tasksOf(window)[0]!.id
-  const open = (method: string, params: object) =>
-    window.banda("call", method, "--params", JSON.stringify(params))
 
   // Its Pane closed, so the next opens anew, by `{thread}` alone.
-  const listed = JSON.parse(window.banda("call", "workspaces.list")) as {
-    ok: {
-      workspaces: { columns: { panes: { id: string; kind: string }[] }[] }[]
-    }
+  const listed = (await window.asWindow("workspaces.list")) as {
+    workspaces: { columns: { panes: { id: string; kind: string }[] }[] }[]
   }
-  const panes = listed.ok.workspaces.flatMap((one) =>
+  const panes = listed.workspaces.flatMap((one) =>
     one.columns.flatMap((column) => column.panes)
   )
   const pane = panes.find((one) => one.kind === "agents.task")!.id
-  open("workspaces.close", { pane })
+  await window.asWindow("workspaces.close", { pane })
   await expect(thread).toHaveCount(0)
 
   const project = projectId(window, "Work")
-  open("workspaces.open", {
+  await window.asWindow("workspaces.open", {
     project,
     kind: "agents.task",
     args: { thread: task },
