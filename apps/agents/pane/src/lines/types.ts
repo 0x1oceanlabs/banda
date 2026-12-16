@@ -21,6 +21,8 @@ export type LineFacts = {
   name: string
   /** The account the Thread runs on, by its entry's ID. */
   harness: string
+  /** The composer's Esc stops the turn that runs, which its line says. */
+  escStops: boolean
   /** Whether a command is on its way. */
   answering: boolean
   /** The Thread's Later, if it sleeps. */

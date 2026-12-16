@@ -33,6 +33,7 @@ export function SendButton({
   whenBack,
   onStop,
   stopTitle,
+  plain,
   onSend,
 }: {
   /** The Agent's name, for the tooltip. */
@@ -56,6 +57,9 @@ export function SendButton({
   onStop: (turn: TurnView) => void
   /** Stop's tooltip, with its key. */
   stopTitle?: string
+  /** In the new window, the keys that send: it is ↑ whatever it does, and
+   * its tooltip says what each key does (#2742, row 60). */
+  plain?: SendKeys
   /** Sends the message, into the turn if `steer`. */
   onSend: (steer: boolean) => void
 }) {
@@ -72,7 +76,14 @@ export function SendButton({
       </Button>
     )
   if (whenBack !== undefined)
-    return <SendWhenBack title={whenBack} disabled={!ready} busy={busy} />
+    return (
+      <SendWhenBack
+        title={whenBack}
+        disabled={!ready}
+        busy={busy}
+        plain={plain !== undefined}
+      />
+    )
   const look =
     PRIMARY[
       takesOver || !steering ? "send" : steers(enter, false) ? "steer" : "queue"
@@ -93,7 +104,12 @@ export function SendButton({
         held !== undefined && "disabled:pointer-events-auto"
       )}
       aria-label={look.label}
-      title={held ?? look.title?.(name, enter)}
+      title={
+        held ??
+        (plain
+          ? keysWords(look === PRIMARY.send ? undefined : enter, plain)
+          : look.title?.(name, enter))
+      }
       disabled={!ready}
       onClick={send}
       onContextMenu={(event) => {
@@ -101,9 +117,24 @@ export function SendButton({
         if (isMac && event.ctrlKey) send(event)
       }}
     >
-      {busy ? <Spinner /> : look.icon}
+      {busy ? <Spinner /> : plain ? <ArrowUpIcon /> : look.icon}
     </Button>
   )
+}
+
+/** The keys that send a message: Enter's, and the one for the other way,
+ * as the Person has them. */
+export type SendKeys = { send?: string; other?: string }
+
+/** What the keys do with a message, for the one button: "Send · Enter", or
+ * while a turn runs "Steer · Enter, Queue · Ctrl+Enter", `enter`'s way
+ * first. */
+export function keysWords(enter: Enter | undefined, keys: SendKeys): string {
+  const says = (what: string, key?: string) => (key ? `${what} · ${key}` : what)
+  if (enter === undefined) return says("Send", keys.send)
+  const [first, then] =
+    enter === "steer" ? ["Steer", "Queue"] : ["Queue", "Steer"]
+  return `${says(first, keys.send)}, ${says(then, keys.other)}`
 }
 
 /** Send while the message would wait for its machine (ADR 0105, Q2),
@@ -114,22 +145,28 @@ function SendWhenBack({
   title,
   disabled,
   busy,
+  plain,
 }: {
   title: (now: number) => string
   disabled: boolean
   busy: boolean
+  plain: boolean
 }) {
   const now = useNow(1_000)
   return (
     <Button
       type="submit"
-      size="sm"
-      className="ml-1 gap-1.5 rounded-full pr-3 pl-2.5 text-meta font-medium hover:bg-primary/90 disabled:pointer-events-auto disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100"
+      size={plain ? "icon-sm" : "sm"}
+      className={cn(
+        "ml-1 rounded-full hover:bg-primary/90 disabled:pointer-events-auto disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
+        !plain && "gap-1.5 pr-3 pl-2.5 text-meta font-medium"
+      )}
+      aria-label={plain ? "Send when back" : undefined}
       title={title(now)}
       disabled={disabled}
     >
-      {busy ? <Spinner /> : <ClockIcon />}
-      Send when back
+      {busy ? <Spinner /> : plain ? <ArrowUpIcon /> : <ClockIcon />}
+      {!plain && "Send when back"}
     </Button>
   )
 }

@@ -5,15 +5,12 @@
  * in the dark and the light.
  */
 import { expect, type Locator, test } from "@playwright/test"
-import { writeFileSync } from "node:fs"
-import { join } from "node:path"
 import {
   call,
   firstThread,
-  GLASS,
+  pictures,
   startWindow,
   threadNamed,
-  wallpaper,
   type Window,
 } from "./window"
 
@@ -65,29 +62,6 @@ const inView = (chat: Locator, part: Locator) => async () => {
     box.y >= view.y - 1 &&
     box.y + box.height <= view.y + view.height + 1
   )
-}
-
-/** Pictures of the window, wide and narrow, in the light and the dark. */
-async function shoot(name: string) {
-  const { page, dir } = window
-  wallpaper(dir)
-  for (const width of [1440, 728]) {
-    await page.setViewportSize({ width, height: 900 })
-    for (const mode of ["light", "dark"] as const) {
-      writeFileSync(
-        join(dir, "config/look.toml"),
-        `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
-      )
-      const html = expect(page.locator("html"))
-      await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
-      // The desk's picture paints a frame after the look comes.
-      await page.waitForTimeout(250)
-      await page.screenshot({
-        path: `test-results/next-questions-${name}-${width}-${mode}.png`,
-      })
-    }
-  }
-  await page.setViewportSize({ width: 1440, height: 900 })
 }
 
 test("a question stands in the chat, is answered there by its keys, and the line over the composer goes with it (#3805)", async () => {
@@ -169,9 +143,9 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   const own = question("Which layout stays?")
   await expect(own).toContainText(/Fake AI asks · now/)
   await expect(line).toContainText("2 questions wait")
-  await shoot("two")
+  await pictures(window, "next-questions-two")
   await line.getByRole("button", { name: /^2 questions wait/ }).click()
-  await shoot("line-open")
+  await pictures(window, "next-questions-line-open")
   await reviewer.getByRole("button", { name: /^Yes/ }).click()
   await expect(reviewer).toHaveCount(0)
   await expect(card.getByText(/^The sub-agents said:/)).toBeVisible()

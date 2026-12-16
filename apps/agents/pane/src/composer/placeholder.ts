@@ -4,15 +4,47 @@
  * and the button still steer or queue as the Person chose (ADR 0010,
  * decision 7). Else it says whom the message goes to and what it can
  * name, and on another machine's Thread, which machine (ADR 0095,
- * decision 7). A Question or a plan that waits says its own, before this.
+ * decision 7). What waits says its own, before this ({@link whileWaiting}).
+ * With `queues`, as the new window says where Enter queues, its button
+ * one for both, it does not call that steering (#2742, row 60).
  */
 export function placeholder(
   name: string,
   steering: boolean,
   skills: boolean,
-  machine?: string
+  machine?: string,
+  queues = false
 ): string {
-  if (steering) return "Steer this thread…"
+  if (steering) return queues ? "Write what comes next…" : "Steer this thread…"
   const to = machine === undefined ? name : `${name} on ${machine}`
   return `Write to ${to}. @ files, / commands${skills ? ", $ skills" : ""}`
+}
+
+/**
+ * What it says before all that while something waits: the Thread's machine
+ * out of reach, `away` why, so the message waits for it (ADR 0105), said
+ * in the new window alone; a Question, the Agent's own, which a message
+ * declines, or another's; or a plan. None while nothing does.
+ */
+export function whileWaiting(
+  name: string,
+  {
+    away,
+    asking,
+    planned,
+    next,
+  }: {
+    away?: string
+    asking?: "own" | "other"
+    planned: boolean
+    next: boolean
+  }
+): string | undefined {
+  if (next && away !== undefined) return `${away}. Yours goes when it is back.`
+  if (asking === "other") return `Answer above, or write to ${name}`
+  if (asking === "own")
+    return next
+      ? "Answer above, or write to say no"
+      : `Answer above, or write to say no and tell ${name} what to do instead`
+  return planned ? "Write to refine the plan, or implement it" : undefined
 }

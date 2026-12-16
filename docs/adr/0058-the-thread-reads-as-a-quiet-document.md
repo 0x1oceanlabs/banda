@@ -94,6 +94,12 @@ change.
    _Amended 2026-11-10 by [ADR 0103](0103-a-harness-s-sub-agents-work-in-their-thread-and-a-crew-shows-beside-it.md):
    the effort's top level, Claude's Ultracode and Codex's Ultra, is in
    magenta, `--effort-top`; the rest of the effort stays lighter text._
+   _Amended 2026-12-16 for the new window, by Roma's choices of 2026-12-12
+   (#2742, rows 54 and 60): the composer and what docks on it have the
+   card's corner; its one button is ↑, or ■ while the Agent works and
+   nothing is written, with what each key does in its tooltip; the empty
+   field says any other state; and the Thread's last line says what Esc
+   does._
 
 9. **Later, each its own decision.** A plan to comment on by selecting its
    text (Claude Code), a Progress and Outputs panel (Cowork, Work),

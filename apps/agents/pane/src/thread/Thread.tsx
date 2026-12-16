@@ -26,6 +26,7 @@ import { threadPaneOf } from "../list/rows"
 import { suggested } from "../composer/slash"
 import { type Comment, isComment } from "../composer/comments"
 import { Composer, type ComposerHandle } from "../composer/Composer"
+import { whileWaiting } from "../composer/placeholder"
 import { QuoteSelection } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
@@ -77,7 +78,13 @@ import {
   useSeenNamed,
   useStatus,
 } from "@banda/ui/hooks/use-status"
-import { heldWords, useMachineOf, waitedName } from "@banda/core/react"
+import {
+  heldWords,
+  unreachedWords,
+  useHere,
+  useMachineOf,
+  waitedName,
+} from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs, NewThreadBar } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
@@ -107,6 +114,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const machine = useMachine(engine)
   const unplaced = project === machine
   const fence = useFence(engine)
+  const next = useHere((here) => here.next === true)
   // Another host's (ADR 0081): what would reach this machine's files, or
   // ask its Person there, stays off.
   const { thread, host } = args
@@ -742,6 +750,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     name={name}
                     short={short}
                     answering={acting}
+                    escStops={!asks.takesEsc}
                     writers={writers}
                     queue={queue}
                     moves={moves}
@@ -788,6 +797,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       <div
         ref={dock}
         data-chat
+        data-dock={next ? "tile" : undefined}
         inert={covered}
         className={cn(
           "mr-auto ml-(--chat-left,auto) flex min-h-0 w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
@@ -871,15 +881,17 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           whenBack={whenBack}
           thread={draft}
           history={history}
-          placeholder={
-            asking
-              ? !byOther(asking.body) && !byApp(asking.body)
-                ? `Answer above, or write to say no and tell ${name} what to do instead`
-                : `Answer above, or write to ${name}`
-              : planned
-                ? "Write to refine the plan, or implement it"
-                : undefined
-          }
+          placeholder={whileWaiting(name, {
+            away:
+              whenBack &&
+              at &&
+              unreachedWords(at.key, at.shown, status, seenNamed),
+            asking:
+              asking &&
+              (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
+            planned: planned !== undefined,
+            next,
+          })}
           plan={plan}
           focused={focused && !covered}
           busy={sending}
