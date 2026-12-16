@@ -12,6 +12,9 @@ export type Sides = {
   shown: boolean
   /** It is drawn across the card, which takes no key under it. */
   across: boolean
+  /** It is hidden, and slides out over the card under the pointer
+   * (`slide.ts`). */
+  slides: boolean
 }
 
 export function sidesOf(
@@ -24,5 +27,6 @@ export function sidesOf(
 ): Sides {
   const single = next && narrow
   const shown = next && !zoomed && (single ? over || !focused : sidebar)
-  return { single, shown, across: single && shown }
+  const slides = next && !zoomed && !single && !sidebar
+  return { single, shown, across: single && shown, slides }
 }

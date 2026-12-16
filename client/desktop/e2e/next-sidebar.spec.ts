@@ -191,3 +191,47 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
   await expect(cardOf(sidebar, "wait one")).toBeInViewport()
   expect((await card.boundingBox())!.y).toBe(top)
 })
+
+test("hidden by the logo, the sidebar slides out over the card from the window's edge and from the logo, its menu keeps it out, and it goes as the pointer leaves; the logo's click shows it for good (#3795)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "read one")
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const logo = page.locator("[data-logo]")
+  const slid = page.locator("[data-slid]")
+  const main = page.locator("main")
+  await expect(sidebar).toBeVisible()
+  await logo.click()
+  await expect(sidebar).toHaveCount(0)
+  const card = (await main.boundingBox())!
+  await page.mouse.move(card.width / 2, card.y + card.height / 2)
+
+  // From the edge, over the card, which keeps its place.
+  await page.mouse.move(2, card.y + card.height / 2)
+  await expect(slid).toHaveAttribute("data-slid", "out")
+  await expect(cardOf(sidebar, "read one")).toBeVisible()
+  expect(await main.boundingBox()).toEqual(card)
+  await cardOf(sidebar, "read one").hover()
+  await shoot("slid")
+
+  // A menu of the list's keeps it out, and does what it says.
+  await cardOf(sidebar, "read one").click({ button: "right" })
+  const pin = page.getByRole("menuitem", { name: "Pin", exact: true })
+  await pin.hover()
+  await page.waitForTimeout(600)
+  await expect(slid).toHaveAttribute("data-slid", "out")
+  await pin.click()
+  await leaveSidebar(page)
+  await expect(slid).toHaveCount(0)
+
+  // From the logo after a rest on it; its click shows it for good.
+  await logo.hover()
+  await expect(cardOf(placeOf(sidebar, "Pinned"), "read one")).toBeVisible()
+  await logo.click()
+  await leaveSidebar(page)
+  await expect(slid).toHaveCount(0)
+  await expect(sidebar).toBeVisible()
+  expect((await main.boundingBox())!.x).toBeGreaterThan(card.x)
+})

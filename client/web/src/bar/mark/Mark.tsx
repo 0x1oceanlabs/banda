@@ -68,6 +68,8 @@ export function Mark({ engine }: { engine: Engine }) {
       aria-label={logoName(words)}
       title={`${keyFor("sidebar.toggle", "Sidebar")}${words && ` · ${words}`}`}
       className="relative"
+      // The new window's hidden sidebar slides out from it (`next/Side.tsx`).
+      data-logo=""
       onClick={() => run("sidebar.toggle")}
     >
       <BandaMark state={mark} tile={tileOf(channel)} className="size-5" />

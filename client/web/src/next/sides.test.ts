@@ -26,8 +26,18 @@ const sides = (room: Partial<Room> = {}) => {
 
 test("the new window's list: beside the card where the sidebar is shown, none over a zoom, and narrow one at a time (rows 95 and 97)", () => {
   // Wide: as the sidebar is, and gone while a Pane is over the window.
-  expect(sides()).toEqual({ single: false, shown: true, across: false })
-  expect(sides({ sidebar: false }).shown).toBe(false)
+  expect(sides()).toEqual({
+    single: false,
+    shown: true,
+    across: false,
+    slides: false,
+  })
+  // Hidden, it slides out under the pointer (row 24), but not over a zoom.
+  const hidden = sides({ sidebar: false })
+  expect(hidden).toMatchObject({ shown: false, slides: true })
+  expect(sides({ sidebar: false, zoomed: true }).slides).toBe(false)
+  expect(sides({ sidebar: false, narrow: true }).slides).toBe(false)
+  expect(sides({ sidebar: false, next: false }).slides).toBe(false)
   expect(sides({ zoomed: true }).shown).toBe(false)
   // Narrow: the card while something has the focus, the list across it
   // when asked for or when nothing has.
@@ -36,6 +46,7 @@ test("the new window's list: beside the card where the sidebar is shown, none ov
     single: true,
     shown: true,
     across: true,
+    slides: false,
   })
   expect(sides({ narrow: true, sidebar: false, focused: false }).across).toBe(
     true
