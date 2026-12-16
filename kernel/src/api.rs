@@ -48,7 +48,10 @@
 //!    view again.
 //! 4. `stream` hears what a module says now and keeps nowhere, such as a
 //!    terminal's output: `piece` after `piece`, until `ended` says the
-//!    module ended it. Heard again after a reconnect, it starts again.
+//!    module ended it. Heard again after a reconnect, it starts again. One
+//!    whose caller's role was lowered, so that they may hear it no more,
+//!    ends with a `result` for its `id`, the refusal: the module hears that
+//!    nobody listens, as when the connection ends.
 //!    `unsubscribe` stops a stream as it stops a subscription. A stream
 //!    of this machine's names no Project: `window.requests`, where the window
 //!    hears what modules ask it (ADR 0029), `machine.named`, what this host
@@ -67,13 +70,12 @@
 //! tools (ADR 0171, decision 4) and the window ask (ADR 0183, decision 9),
 //! here and at the door.
 
+mod hearing;
 mod origin;
 
 use crate::access::{Caller, Carried};
-use crate::cursors::Heard;
 use crate::devices::{Protocols, Proved, pick};
 use crate::events::{Event, EventFilter};
-use crate::module::Stream;
 use crate::router::Queue;
 use crate::window::SESSION;
 use crate::{
@@ -88,6 +90,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
+use hearing::{follow, hear};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -833,11 +836,11 @@ pub(crate) async fn session(
                 let pieces =
                     kernel.stream_in(caller.clone(), &method, project, copy.as_deref(), params);
                 match SESSION.scope(this, pieces).await {
-                    Ok(pieces) => {
+                    Ok((pieces, held)) => {
                         // The answer goes out before the first piece.
                         let ok = serde_json::json!({ "stream": id });
                         let _ = out.send(result(id, Ok(ok))).await;
-                        let hearing = tokio::spawn(hear(id, pieces, out.clone()));
+                        let hearing = tokio::spawn(hear(id, pieces, held, out.clone()));
                         if let Some(old) = subscriptions.insert(id, hearing) {
                             old.abort();
                         }
@@ -930,53 +933,6 @@ async fn one_at_a_time(mut runs: mpsc::Receiver<Queued>, holds_up: Duration) {
                 "it ran past {}s, so the next in its queue starts beside it",
                 holds_up.as_secs()
             );
-        }
-    }
-}
-
-/// Forwards a stream's pieces, then says that it ended.
-async fn hear(stream: u64, mut pieces: Stream, out: mpsc::Sender<Outgoing>) {
-    while let Some(data) = pieces.recv().await {
-        let (written, sent) = oneshot::channel();
-        let piece = Outgoing {
-            frame: EngineFrame::Piece { stream, data },
-            written: Some(written),
-        };
-        if out.send(piece).await.is_err() || sent.await.is_err() {
-            return;
-        }
-    }
-    let _ = out.send(EngineFrame::Ended { stream }.into()).await;
-}
-
-/// Replays the stored events after `after`, then forwards live ones, with no
-/// gap and no repeat (see `cursors::Heard`).
-async fn follow(
-    project: Arc<crate::Project>,
-    subscription: u64,
-    after: i64,
-    filter: EventFilter,
-    out: mpsc::Sender<Outgoing>,
-) {
-    let mut heard = Heard::new(&project, after, filter);
-    // It holds the Project only while it reads the log.
-    drop(project);
-    loop {
-        let event = match heard.next().await {
-            Ok(Some(event)) => event,
-            Ok(None) => return,
-            Err(error) => {
-                tracing::error!(%error, "a subscription could not read the log");
-                let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
-                return;
-            }
-        };
-        let frame = EngineFrame::Event {
-            subscription,
-            event,
-        };
-        if out.send(frame.into()).await.is_err() {
-            return;
         }
     }
 }

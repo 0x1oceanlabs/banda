@@ -11251,14 +11251,9 @@ async fn a_short_run_asked_from_a_copy_runs_where_its_task_works() {
     let made = |folder: &Path| folder.join("made.txt");
     let write_from_copy = async |mut params: Value| {
         params["prompt"] = json!("on disk");
+        let caller = banda_kernel::access::Caller::from(world.person()).in_copy(&copy.name);
         let mut heard = (world.kernel)
-            .stream_in(
-                world.person(),
-                "agents.write",
-                Some(world.project),
-                Some(&copy.name),
-                params,
-            )
+            .stream(caller, "agents.write", Some(world.project), params)
             .await
             .unwrap();
         let piece = tokio::time::timeout(Duration::from_secs(30), heard.recv())

@@ -783,6 +783,11 @@ impl Client {
                     until.took();
                 }
                 EngineFrame::Ended { stream } if stream == id => break,
+                EngineFrame::Result {
+                    id: of,
+                    error: Some(refusal),
+                    ..
+                } if of == id => return Err(Failure::Refused(refusal)),
                 _ => {}
             }
         }
