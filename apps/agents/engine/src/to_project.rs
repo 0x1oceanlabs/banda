@@ -488,13 +488,10 @@ mod tests {
         // Again, with nothing written there since: that one went on.
         copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
         assert_eq!(index(), "now");
-        let arcs = std::fs::read_dir(memory::hole(there.path()).unwrap()).unwrap();
-        let mut kept: Vec<String> = arcs
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| *path != folder(there.path()))
-            .map(|path| std::fs::read_to_string(path.join("MEMORY.md")).unwrap())
-            .collect();
-        kept.sort();
-        assert_eq!(kept, ["an earlier stay", "n"]);
+        let kept = memory::earlier(there.path(), arc);
+        let kept = kept
+            .iter()
+            .map(|path| std::fs::read_to_string(path.join("MEMORY.md")).unwrap());
+        assert_eq!(kept.collect::<Vec<_>>(), ["an earlier stay", "n"]);
     }
 }
