@@ -887,7 +887,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               whenBack &&
               at &&
               unreachedWords(at.key, at.shown, status, seenNamed),
-            comesBack: at?.shown?.state.state === "away",
+            // One that did not let this window in is away, and stays so.
+            comesBack:
+              at?.shown?.state.state === "away" &&
+              at.shown.state.notLetIn === undefined,
+            held: whenBack === undefined ? held : undefined,
             asking:
               asking &&
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),

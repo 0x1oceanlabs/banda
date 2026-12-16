@@ -39,6 +39,10 @@ test("what waits says its own: the machine in the new window, a Question, a plan
   expect(
     whileWaiting("Fake AI", { ...waits, unreached: "devbox: update it there." })
   ).toBe("devbox: update it there. Yours waits for it.")
+  // Nothing waits for it, and Send does nothing.
+  expect(
+    whileWaiting("Fake AI", { ...waits, held: "Connecting to arc…" })
+  ).toBe("Connecting to arc…")
   expect(whileWaiting("Fake AI", { ...waits, asking: "own" })).toBe(
     "Answer above, or write to say no"
   )
