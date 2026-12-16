@@ -6,8 +6,9 @@
 //! 0027); and the files they name in the Project's data, its images, its
 //! Visuals' pages, the files kept for its Person's messages (ADR 0026),
 //! which its messages name in the new Project's data from then on, and its
-//! Claude Code sessions with their sub-agents' (ADR 0078, decision 3). Its
-//! messages are found in the new Project's search, and no more in the old
+//! Claude Code sessions with their sub-agents' (ADR 0078, decision 3). An
+//! Arc takes its Memory (#3627).
+//! Its messages are found in the new Project's search, and no more in the old
 //! one's. Its session goes on there from its next turn, in the new
 //! Project's folder, and the Thread says so in a notice its Agent reads
 //! before its next message. What its Agent changed stays in the old
@@ -42,21 +43,25 @@ use crate::emit;
 use crate::images::{Images, blocking};
 use crate::kept;
 use crate::live::{Hold, Live};
+use crate::memory;
 use crate::model::{Fact, ImageId, ThreadId, VisualId};
 use crate::moving::rows::{self, ImageRow, ThreadRows};
 use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
 use crate::store;
+use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
 use crate::writer;
 use banda_harnesses::claude_sessions;
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
+use banda_system::host::pieces;
 use rusqlite::Connection;
 use serde::Deserialize;
 use std::io;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
+use uuid::Uuid;
 
 /// What `agents.move_task` is asked: the Thread, and the Project it
 /// moves to.
@@ -106,9 +111,14 @@ pub async fn move_task(
     let found = came.clone();
     there.read(move |sql| already(sql, thread, &found)).await?;
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
-    blocking(move || copy_files(&from, &to, &files))
-        .await
-        .map_err(apart)?;
+    let arc = arc(thread, &rows);
+    let copied = blocking(move || {
+        if arc.is_some() {
+            pieces::sweep(&moves(&to));
+        }
+        copy_all(&from, &to, &files, arc)
+    });
+    copied.await.map_err(apart)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let home = here.id();
     let arrived = there
@@ -225,7 +235,7 @@ pub(crate) fn stands(sql: &Connection, thread: ThreadId) -> Result<Stands, Error
 /// and the project key it was written under, as the adapter Banda carries
 /// keeps them (`sessions.ts`). One that is not there is passed over, and
 /// one a session ID names that is no plain file name too.
-pub(crate) fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()> {
+fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()> {
     // Each as it is named beneath a Project's data.
     let data = Path::new("");
     let (images, visuals) = (Images::of(data), Visuals::of(data));
@@ -252,6 +262,26 @@ pub(crate) fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()
         }
     }
     banda_system::host::copy_beneath(from, to, &paths)
+}
+
+/// `thread`, when its `rows` say it is an Arc: what keeps a Memory.
+pub(crate) fn arc(thread: ThreadId, rows: &ThreadRows) -> Option<ThreadId> {
+    (rows.own("kind") == Some("arc")).then_some(thread)
+}
+
+/// Copies all a Thread takes along from `from` to `to`, two Projects'
+/// data: its `files` ([`copy_files`]), and an `arc`'s Memory
+/// ([`memory::take`]). What that takes the place of goes into a folder of
+/// its own beneath `moves/`, as the move's is gone before ([`pieces::sweep`]).
+pub(crate) fn copy_all(
+    from: &Path,
+    to: &Path,
+    files: &Files,
+    arc: Option<ThreadId>,
+) -> io::Result<()> {
+    copy_files(from, to, files)?;
+    let Some(arc) = arc else { return Ok(()) };
+    memory::take(from, to, arc, || made(to, Uuid::new_v4()))
 }
 
 /// The refusal of a copy that found a file of the Thread's gone another
@@ -373,14 +403,15 @@ async fn take_back(
 mod tests {
     use super::*;
 
+    fn write(path: PathBuf, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
     #[test]
     fn a_threads_files_go_whole_to_the_other_projects_data_and_what_is_gone_is_passed_over() {
         let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (image, page, gone) = (ImageId::new(), VisualId::new(), ImageId::new());
-        let write = |path: PathBuf, text: &str| {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
         write(Images::of(here.path()).path(image), "png");
         write(Visuals::of(here.path()).path(page), "<p>Hi</p>");
         let sessions = claude_sessions(here.path());
@@ -425,5 +456,41 @@ mod tests {
         let refused = copy_files(here.path(), there.path(), &files).unwrap_err();
         let refused = Refusal::from(apart(refused));
         assert_eq!(refused.code, banda_kernel::Code::Conflict, "{refused:?}");
+    }
+
+    /// A move cut short is made again, as an unpack of the same artefact:
+    /// what it set aside first stays beside what it sets aside now, as
+    /// each is in a folder of its own and none in the move's.
+    #[test]
+    fn an_arcs_memory_copied_again_after_a_cut_comes_whole_and_loses_nothing() {
+        let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let arc = ThreadId::new();
+        let folder = |data: &Path| memory::hole(data).unwrap().join(arc.to_string());
+        write(folder(here.path()).join("MEMORY.md"), "now");
+        write(folder(there.path()).join("MEMORY.md"), "an earlier stay");
+        let files = Files {
+            images: Vec::new(),
+            visuals: Vec::new(),
+            sessions: Vec::new(),
+            kept: Vec::new(),
+            journal: None,
+        };
+        copy_all(here.path(), there.path(), &files, None).unwrap();
+        let index = || std::fs::read_to_string(folder(there.path()).join("MEMORY.md")).unwrap();
+        assert_eq!(index(), "an earlier stay", "a plain Task's move");
+        assert!(!moves(there.path()).exists());
+
+        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        // Cut: a part of it came.
+        std::fs::write(folder(there.path()).join("MEMORY.md"), "n").unwrap();
+        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        assert_eq!(index(), "now");
+        let aside = std::fs::read_dir(moves(there.path())).unwrap();
+        let mut aside: Vec<String> = aside
+            .map(|entry| entry.unwrap().path().join(arc.to_string()))
+            .map(|folder| std::fs::read_to_string(folder.join("MEMORY.md")).unwrap())
+            .collect();
+        aside.sort();
+        assert_eq!(aside, ["an earlier stay", "n"]);
     }
 }

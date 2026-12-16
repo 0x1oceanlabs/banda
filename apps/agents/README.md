@@ -87,7 +87,21 @@ PR.
   nothing. Banda reads and writes there name by name through no link
   (`host::read_beneath`, `write_beneath`), and a file that is missing,
   not text or a link is read as nothing, and fails no start or end. The folder outlives the Arc turned back or deleted. A Project's
-  move or backup carries it, and an Arc moved alone does not yet (#3627).
+  move or backup carries it, and so does an Arc's own move
+  (`memory::take`, #3627), to another Project or machine: whole, but for
+  links and what is deeper than `host::copy_beneath` goes, in place of
+  what an earlier stay of the Arc's left there. Where only Banda's log
+  comes, what the Agent wrote there stays, and the days it lacks are
+  added. What is replaced goes beneath `moves/` first, then the copy
+  comes in its place; a copy that fails puts it back, else the moves'
+  sweep (`pieces::sweep`) takes it, at the first move of an Arc into
+  that Project, or of a Task to or from another machine there, more than
+  a day later. An engine that dies before the copy ends puts nothing
+  back by itself, and need not: the Arc is still where it was, with its
+  Memory whole, none reads the part that came, and the next move sets
+  that part aside and comes whole. A machine that cannot hold a file by its name refuses the
+  move and names the file. An engine from before #3627, on either side,
+  leaves the Memory where it was.
   The Harness's process is the Project's, so its fence hole is the whole
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).

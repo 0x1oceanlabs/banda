@@ -18622,7 +18622,6 @@ async fn a_window_carries_the_bundle_of_a_folders_work_beside_its_thread() {
 
 /// Carries `thread` from `from` to `to`, another machine's Project, and
 /// unpacks it there, named as a window names the two; then it leaves.
-#[cfg(unix)]
 async fn move_across(
     from: &World,
     to: &World,
@@ -19563,6 +19562,48 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     (home.call(home.person(), "agents.archive", archive).await).unwrap();
     home.delete(home.person(), &arc).await.unwrap();
     assert!(folder.join("MEMORY.md").is_file());
+}
+
+/// An Arc moved alone takes its Memory (#3627): to another Project and
+/// back, though it wrote over what it left there; and as it is carried to
+/// another machine, packed and unpacked. A plain Task takes none.
+#[tokio::test]
+async fn an_arc_takes_its_memory_where_it_moves_and_back() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let memory = |world: &World, task: &Value| {
+        let data = root.path().join(".data/projects");
+        let arcs = Path::new("memory").join("arcs");
+        let data = data.join(world.project.to_string());
+        data.join(arcs).join(task.as_str().unwrap())
+    };
+    let read = |folder: &Path| std::fs::read_to_string(folder.join("MEMORY.md")).ok();
+    let (plain, _) = work.finish(None, "an ordinary one").await;
+    let (arc, _) = work.finish(None, "keep it in mind").await;
+    make_arc(&work, &arc, None).await;
+    let (at_work, at_home) = (memory(&work, &arc), memory(&home, &arc));
+    for folder in [&at_work, &memory(&work, &plain)] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("MEMORY.md"), "# Kept\n- the word is heron\n").unwrap();
+    }
+    work.move_to(person, &plain, home.project).await.unwrap();
+    assert_eq!(read(&memory(&home, &plain)), None);
+
+    work.move_to(person, &arc, home.project).await.unwrap();
+    assert_eq!(read(&at_home).unwrap(), "# Kept\n- the word is heron\n");
+    // Written over there, and shorter, it comes back as it is now.
+    std::fs::write(at_home.join("MEMORY.md"), "# Kept\n").unwrap();
+    home.move_to(person, &arc, work.project).await.unwrap();
+    assert!(work.lists(&arc).await && !home.lists(&arc).await);
+    assert_eq!(read(&at_work).unwrap(), "# Kept\n");
+
+    // Carried as to another machine, it goes in the artefact.
+    std::fs::write(at_work.join("MEMORY.md"), "# Carried\n").unwrap();
+    move_across(&work, &home, &arc).await.unwrap();
+    assert!(home.lists(&arc).await && !work.lists(&arc).await);
+    assert_eq!(read(&at_home).unwrap(), "# Carried\n");
 }
 
 #[tokio::test]
