@@ -15,8 +15,7 @@ thread?: ThreadId,
  */
 project?: ProjectId | null, 
 /**
- * Or a moment: `09:00`, `2026-12-14 09:00` (this machine's time), or
- * RFC 3339.
+ * Or a moment: `09:00`, `2026-12-14 09:00` (local time), or RFC 3339.
  */
 at?: string, 
 /**
@@ -31,6 +30,10 @@ every?: string,
  * Ends your times.
  */
 off?: boolean, 
+/**
+ * Or a wait you have, `#42`, to set its `to`.
+ */
+on?: string, 
 /**
  * What you'll do then, told back: one line, 200 chars at most.
  */
