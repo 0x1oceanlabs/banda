@@ -56,6 +56,9 @@ import { useSuggestions } from "./suggestions"
  * cannot reach it, Send waits and says why; what is written stays (ADR
  * 0095, decision 7). In a started Thread, Send then reads "Send when
  * back" instead, and the message waits for that machine (ADR 0105, Q2).
+ * In the new window the row says none of it (#2742, row 60): the button is
+ * ↑ or ■, the empty field says why a message waits, and the chat's last
+ * line that Esc stops.
  */
 export function Composer({
   name,

@@ -60,16 +60,17 @@ export function WorkingLine({ line, facts }: LineProps<"working">) {
 }
 
 /** "· esc to stop", while the focus is in the Thread's message box, whose
- * key it is: from anywhere else Esc stops nothing, and it says nothing
- * (#2742, row 60). */
+ * key it is: from anywhere else Esc stops nothing, nor while a list open in
+ * the box takes it, and it says nothing (#2742, row 60). */
 function EscStops() {
   const key = useKeyLabel()("agents.composer.stop")
   const at = useRef<HTMLSpanElement>(null)
-  const writing = useSyncExternalStore(onFocus, () => {
+  const writing = useSyncExternalStore(onWriting, () => {
     const focused = document.activeElement
     return (
       focused instanceof HTMLElement &&
       focused.isContentEditable &&
+      !focused.hasAttribute("aria-haspopup") &&
       focused.closest("[data-chat]") !== null &&
       at.current?.closest("[data-focused]")?.contains(focused) === true
     )
@@ -85,11 +86,13 @@ function EscStops() {
   )
 }
 
-function onFocus(changed: () => void) {
-  document.addEventListener("focusin", changed)
-  document.addEventListener("focusout", changed)
+/** What may change it: the focus, and a key, which opens a list or shuts
+ * it: read as the key goes up, when the box says so. */
+const WRITING = ["focusin", "focusout", "keyup"] as const
+
+function onWriting(changed: () => void) {
+  for (const type of WRITING) document.addEventListener(type, changed)
   return () => {
-    document.removeEventListener("focusin", changed)
-    document.removeEventListener("focusout", changed)
+    for (const type of WRITING) document.removeEventListener(type, changed)
   }
 }
