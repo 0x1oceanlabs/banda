@@ -710,7 +710,7 @@ pub(crate) async fn deliver_once_more(
     let author = Participant::Agent(agent);
     let carried = (project.deliver(to, id, method, author, params.clone())).await;
     match (carried, again) {
-        (Err(Undelivered::Refused(refused)), Some(again)) if refused.code.is_unsure() => {
+        (Err(Undelivered::Refused(refused)), Some(again)) if sent::unsure(&refused) => {
             project.deliver(to, again, method, author, params).await
         }
         (carried, _) => carried,

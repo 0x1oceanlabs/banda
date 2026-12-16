@@ -404,7 +404,7 @@ pub fn went(sent: &Result<Value, Undelivered>) -> Option<SentWent> {
                 ..SentWent::to(state)
             })
         }
-        Err(Undelivered::Refused(refused)) if refused.code.is_unsure() => None,
+        Err(Undelivered::Refused(refused)) if unsure(refused) => None,
         Err(Undelivered::Refused(refused)) if *refused == banda_kernel::machine_away() => None,
         Err(Undelivered::Refused(refused)) => {
             let state = match refused.code {
@@ -417,6 +417,12 @@ pub fn went(sent: &Result<Value, Undelivered>) -> Option<SentWent> {
             ))
         }
     }
+}
+
+/// Whether what `refused` answers may have arrived all the same: it says
+/// so, or by a newer Banda's code this build does not know (#3588).
+pub(crate) fn unsure(refused: &Refusal) -> bool {
+    matches!(refused.code, Code::MayHaveRun | Code::Unknown(_))
 }
 
 /// What an entry could not be written: the message goes all the same,
