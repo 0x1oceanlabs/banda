@@ -1617,6 +1617,7 @@ fn writes(code: &str) -> usize {
         "NamedTempFile::new(",
         "NamedTempFile::new_in(",
         ".persist(",
+        ".persist_noclobber(",
         "trash::delete(",
         "trash::delete_all(",
         "os_limited::restore_all(",
@@ -1650,7 +1651,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/files/engine/src/ops.rs", 11),
     ("apps/files/engine/src/thumb.rs", 4),
     ("apps/files/engine/src/trashcan.rs", 3),
-    ("apps/files/engine/src/write.rs", 6),
+    ("apps/files/engine/src/write.rs", 7),
     // The git module: a Project's work tree, its Copies and its index, as
     // git would, and a message's file for git to read.
     ("apps/git/engine/src/copy.rs", 5),
@@ -1784,6 +1785,7 @@ fn the_count_sees_a_write_and_no_comment_nor_test() {
         writes("let new = NamedTempFile::new_in(dir)?; new.persist(p)?;"),
         2
     );
+    assert_eq!(writes("new.persist_noclobber(path)?;"), 1);
     assert_eq!(
         writes("TempDir::new()?; TempDir::new_in(d)?; TempDir::with_prefix(p)?;"),
         3
