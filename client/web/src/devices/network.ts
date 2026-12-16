@@ -7,11 +7,7 @@
  */
 import { type Engine, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/network"
-import { problem } from "@banda/ui/lib/words"
 import type { Reached } from "./asking"
-
-/** The most characters a machine's name holds in the network's log. */
-const NAME_MOST = 64
 
 /** What a machine handed the log answered: it took it, as one of that
  * network; it keeps a log apart, of another network; or nothing. */
@@ -151,59 +147,4 @@ export async function besides(
     ;(signs ? said.inside : said.apart).push(others[i]!)
   }
   return said
-}
-
-/**
- * Makes the machine `x` and the machine `home` one network, where they
- * are two: the one that is alone in its network joins the other's, `x`
- * where both are (`network.admit` there, `network.join` here), and each
- * has the other's devices from then on. One admitted before that did not
- * join, as where its answer was lost, joins now. Says whether they are
- * one network now, and what went wrong, with the machine that said it;
- * nothing where one of them is from before the network.
- *
- * Only for a machine main keeps by ssh, which no engine holds until
- * #3380: there the page takes the three steps itself, and one cut
- * between two of them leaves the half state of #3352 until asked again.
- * Every other machine is made one network by this machine's engine
- * (`network.unite`, #3381).
- */
-export async function uniteBySsh(
-  x: Reached & { listed: Listed },
-  home: Reached & { listed: Listed }
-): Promise<{ united: boolean; why?: string }> {
-  const [ofX, ofHome] = [members(x.listed), members(home.listed)]
-  if (ofX === undefined || ofHome === undefined) return { united: false }
-  const [inHome, inX] = [
-    ofHome.includes(x.listed.host_key),
-    ofX.includes(home.listed.host_key),
-  ]
-  if (inHome && inX) {
-    await share(home.engine, [x.engine])
-    return { united: true }
-  }
-  // The one that admitted the other before takes it in; else the one
-  // with other machines does, and this machine where neither has.
-  const xTakes = !inHome && (inX || ofX.length > 1)
-  const [into, joins] = xTakes ? [x, home] : [home, x]
-  if (members(joins.listed)!.length > 1)
-    return {
-      united: false,
-      why: `${x.name} and ${home.name} are each in a network with other machines. Remove one from its network first.`,
-    }
-  let [at, united] = [into.name, false]
-  try {
-    const entries = await into.engine.command("network.admit", {
-      host_key: joins.listed.host_key,
-      name: [...joins.name].slice(0, NAME_MOST).join(""),
-    })
-    at = joins.name
-    const joined = await joins.engine.command("network.join", { entries })
-    united = true
-    at = into.name
-    await into.engine.command("network.take", { entries: joined.entries })
-    return { united }
-  } catch (error) {
-    return { united, why: `${at}: ${problem(error)}` }
-  }
 }

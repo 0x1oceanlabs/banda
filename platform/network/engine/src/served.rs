@@ -10,6 +10,7 @@
 //! door there itself (ADR 0152, decision 4: [`keep`]), and says how that
 //! stands as one value ([`Serving`]), which `network.serving` streams.
 
+use crate::printed::{Unprinted, printed};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -311,21 +312,15 @@ async fn unserve(kept: Kept, door: u16, file: &std::path::Path) -> Result<(), Fa
 /// not, in the Person's words.
 pub(crate) async fn tailscale(args: &[&str], within: Duration) -> Result<String, Failed> {
     for program in PROGRAMS {
-        // Not on this host: the next place it may be.
-        let Ok(mut command) = banda_system::host::command(program) else {
-            continue;
-        };
-        let asked = command
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .output();
-        return match tokio::time::timeout(within, asked).await {
-            Ok(Ok(said)) if said.status.success() => {
+        return match printed(program, args, within).await {
+            // The next place it may be.
+            Err(Unprinted::Missing) => continue,
+            Ok(said) if said.status.success() => {
                 Ok(String::from_utf8_lossy(&said.stdout).into_owned())
             }
-            Ok(Ok(said)) => Err(refused(&String::from_utf8_lossy(&said.stderr))),
-            Ok(Err(error)) => Err(format!("Tailscale did not start: {error}.")),
-            Err(_) => Err(LATE.to_owned()),
+            Ok(said) => Err(refused(&String::from_utf8_lossy(&said.stderr))),
+            Err(Unprinted::Broken(error)) => Err(format!("Tailscale did not start: {error}.")),
+            Err(Unprinted::Late) => Err(LATE.to_owned()),
         };
     }
     Err("Tailscale is not on this machine.".to_owned())

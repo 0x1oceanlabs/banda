@@ -1,11 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import {
-  type AddressInfo,
-  createConnection,
-  createServer,
-  type Server,
-} from "node:net"
+import { type AddressInfo, createServer, type Server } from "node:net"
 import {
   existsSync,
   mkdirSync,
@@ -28,7 +23,7 @@ import { nameFrom } from "./joined"
 import { channel, CHANNELS } from "./channel"
 import { doorHosts } from "./hosts"
 import { OwnEngine } from "./engine"
-import { doorAnswers, silent } from "./routes"
+import type { ToBring } from "./by-ssh"
 import {
   addedTo,
   addOf,
@@ -42,9 +37,9 @@ import {
   setOf,
   suggestionsOf,
 } from "./hosts"
-import { foundIn, ownOf, TIMES, type Times } from "./routes"
+import { foundIn, ownOf, type Times } from "./routes"
 import {
-  askArgs,
+  commandArgs,
   failedIn,
   forwardArgs,
   forwardsIn,
@@ -52,15 +47,11 @@ import {
   installedIn,
   installFor,
   linesOf,
-  pairCommand,
   probeCommand,
   signInOf,
-  startCommand,
-  statusCommand,
   stopCommand,
   terminalArgs,
 } from "./ssh"
-import { listenersIn } from "./listening"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
@@ -199,15 +190,15 @@ it("a terminal's ssh is Banda's own, but with a terminal and free to ask", () =>
   expect(args).toContain("-t")
   expect(args).not.toContain("-T")
   expect(args).not.toContain("BatchMode=yes")
-  for (const option of askArgs(DEVBOX).slice(0, -3))
+  for (const option of commandArgs(DEVBOX, "").slice(0, -3))
     if (option !== "-T" && option !== "BatchMode=yes" && option !== "-o")
       expect(args).toContain(option)
   for (let at = 0; at < args.length - 3; at++)
     if (args[at] === "-o") expect(args[at + 1]).toMatch(/^[A-Za-z0-9]+=/)
 })
 
-it("the ssh that asks takes no agent, no X11, no forward, no tunnel, no command of the config's and no shared connection, gives up soon on a machine that does not answer but waits out a sign-in, and runs banda through sh", () => {
-  const args = askArgs(DEVBOX)
+it("the ssh that asks takes no agent, no X11, no forward, no tunnel, no command of the config's and no shared connection, gives up soon on a machine that does not answer but waits out a sign-in, and runs one command", () => {
+  const args = commandArgs(DEVBOX, "uname")
   for (const one of ["-T", "-a", "-x"]) expect(args).toContain(one)
   for (const option of [
     "BatchMode=yes",
@@ -226,18 +217,9 @@ it("the ssh that asks takes no agent, no X11, no forward, no tunnel, no command 
     expect(args[args.indexOf(option) - 1]).toBe("-o")
   // ssh waits as long for each answer before it is in, while Tailscale
   // SSH says nothing as the Person signs in: longer than they are given.
-  expect(waitsBeforeIn(args)).toBeGreaterThan(TIMES.signin)
+  expect(waitsBeforeIn(args)).toBeGreaterThan(10 * 60_000)
   // The destination comes after `--`, and the remote command last.
-  expect(args.slice(-3)).toEqual(["--", "devbox", statusCommand(DEVBOX.banda)])
-  // Asking starts nothing; starting is that machine's own `banda start`,
-  // which follows nothing and holds no link.
-  expect(statusCommand(DEVBOX.banda)).toBe(
-    `sh -c 'exec env XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" ~/.local/bin/banda-dev status'`
-  )
-  expect(askArgs(DEVBOX, true).at(-1)).toBe(startCommand(DEVBOX.banda))
-  expect(startCommand(DEVBOX.banda)).toBe(
-    `sh -c 'exec env XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" BANDA_OVER_SSH=1 ~/.local/bin/banda-dev start'`
-  )
+  expect(args.slice(-3)).toEqual(["--", "devbox", "uname"])
 })
 
 it("the engine's ssh and this one's are given the same, and run one command there (#3380)", () => {
@@ -252,12 +234,19 @@ it("the engine's ssh and this one's are given the same, and run one command ther
     )
   ) as { options: string[]; named: string; found: string }
   const own = { folder: "banda-dev", name: "Banda Dev" }
-  expect(startCommand("~/bin/banda-dev", own)).toBe(shared.named)
-  expect(startCommand(undefined, own)).toBe(shared.found)
+  // Both find Banda there alike: the engine starts it, this one stops it.
+  const started = (command: string) =>
+    command
+      .replace(/ stop'$/, " start'")
+      .replace(/ (\S+ start'$)/, " BANDA_OVER_SSH=1 $1")
+  expect(started(stopCommand("~/bin/banda-dev", false, own))).toBe(shared.named)
+  expect(started(stopCommand(undefined, false, own))).toBe(shared.found)
   // Besides them, this one waits out a sign-in by Tailscale.
   const options = (args: readonly string[]) =>
     args.filter((arg) => arg !== "-o" && !arg.startsWith("ServerAlive")).sort()
-  expect(options(askArgs(DEVBOX).slice(0, -3))).toEqual(options(shared.options))
+  expect(options(commandArgs(DEVBOX, "").slice(0, -3))).toEqual(
+    options(shared.options)
+  )
 })
 
 /** The folders a test made, removed after each test. */
@@ -290,13 +279,13 @@ function fakeUname(home: string, system: string) {
 /** A build's names that no machine here has. */
 const FINDME = { folder: "banda-findme", name: "Banda Findme" }
 
-/** The script that starts banda, with no banda named, as the login shell there takes
+/** The script that stops banda, with no banda named, as the login shell there takes
  * the command ssh gives it: in `home`, with `first` before the system's
  * folders on its PATH, and `env`. */
 const findIn =
   (home: string, first: string) =>
   (env: Record<string, string> = {}) =>
-    spawnSync("/bin/sh", ["-c", startCommand(undefined, FINDME)], {
+    spawnSync("/bin/sh", ["-c", stopCommand(undefined, false, FINDME)], {
       env: { HOME: home, PATH: `${first}:/usr/bin:/bin`, ...env },
       encoding: "utf8",
     })
@@ -336,21 +325,21 @@ it.skipIf(process.platform === "win32")(
     for (const version of ["0.1.0-dev.42", "0.1.0-dev.418", "0.1.0-dev.9"])
       fakeBanda(join(copies, version, "banda"))
     fakeBanda(join(copies, ".0.1.0-dev.500-x1", "banda"))
-    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda start\n`)
+    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda stop\n`)
     // XDG_DATA_HOME moves the data folder.
     const data = join(home, "data")
     fakeBanda(join(data, "banda-findme/engine/0.1.0-dev.1/banda"))
     expect(there({ XDG_DATA_HOME: data }).stdout).toBe(
-      `${data}/banda-findme/engine/0.1.0-dev.1/banda start\n`
+      `${data}/banda-findme/engine/0.1.0-dev.1/banda stop\n`
     )
     // A Mac's data folder is not this one's.
     fakeBanda(
       join(home, "Library/Application Support/banda-findme/engine/0.2.0/banda")
     )
-    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda start\n`)
+    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda stop\n`)
     // On PATH first.
     fakeBanda(join(bin, "banda-findme"))
-    expect(there().stdout).toBe(`${bin}/banda-findme start\n`)
+    expect(there().stdout).toBe(`${bin}/banda-findme stop\n`)
   }
 )
 
@@ -375,17 +364,17 @@ it.skipIf(process.platform === "win32")(
     // The newest copy in Application Support, its space and all.
     for (const version of ["0.1.0-dev.42", "0.1.0-dev.418", "0.1.0-dev.9"])
       fakeBanda(join(copies, version, "banda"))
-    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda start\n`)
+    expect(there().stdout).toBe(`${copies}/0.1.0-dev.418/banda stop\n`)
     // On PATH first.
     fakeBanda(join(bin, "banda-findme"))
-    expect(there().stdout).toBe(`${bin}/banda-findme start\n`)
+    expect(there().stdout).toBe(`${bin}/banda-findme stop\n`)
     // The app comes after the copy, last.
-    const said = startCommand(undefined, FINDME)
+    const said = stopCommand(undefined, false, FINDME)
     const app = said.indexOf(
       "/Applications/Banda Findme.app/Contents/Resources/banda"
     )
     expect(said.indexOf("Library/Application Support")).toBeLessThan(app)
-    expect(said.indexOf('BANDA_OVER_SSH=1 "$b" start')).toBeGreaterThan(app)
+    expect(said.indexOf('"$b" stop')).toBeGreaterThan(app)
   }
 )
 
@@ -393,7 +382,7 @@ it("the script takes each channel's names as they are, inside sh's quotes", () =
   for (const own of Object.values(CHANNELS)) {
     expect(own.folder).toMatch(/^[a-z0-9-]+$/)
     expect(own.name).toMatch(/^[A-Za-z0-9 -]+$/)
-    const said = startCommand(undefined, own)
+    const said = stopCommand(undefined, false, own)
     expect(said.startsWith("sh -c '") && said.endsWith("'")).toBe(true)
     // Nothing that ends the quotes, nor that fish reads as an escape.
     expect(said.slice(7, -1)).not.toMatch(/['\\]/)
@@ -878,21 +867,6 @@ it("only Tailscale's sign-in link is a sign-in", () => {
     expect(signInOf(line)).toBeUndefined()
 })
 
-it("netstat's listeners of a loopback port are read in any language", () => {
-  const said = [
-    "",
-    "Active Connections",
-    "",
-    "  Proto  Local Address          Foreign Address        State           PID",
-    "  TCP    0.0.0.0:41234          0.0.0.0:0              LISTENING       11",
-    "  TCP    127.0.0.1:41234        0.0.0.0:0              ABHÖREN         22",
-    "  TCP    127.0.0.1:41234        127.0.0.1:50000        ESTABLISHED     33",
-    "  TCP    127.0.0.1:412345       0.0.0.0:0              LISTENING       44",
-  ].join("\r\n")
-  expect(listenersIn(said, 41_234)).toEqual([22])
-  expect(listenersIn(said, 4123)).toEqual([])
-})
-
 it("this window's build is read from its banda's --version", () => {
   expect(ownOf("banda 0.1.0-dev.375 (build 1d72c32048b3)")).toEqual({
     version: "0.1.0-dev.375",
@@ -917,116 +891,58 @@ it("this window's build is read from its banda's --version", () => {
 })
 
 /** One step a fake ssh run takes: print a line on stdout or stderr, wait
- * for a file of the test's, listen on the forward's port, as the door
- * the forward carries or `mute`, which answers nothing, or exit. */
+ * for a file of the test's, or exit. */
 type Step = {
   out?: string
   err?: string
   until?: string
-  listen?: true | "mute"
   exit?: number
 }
-/** What the fake ssh plays: what `-G` prints, and each run of an ssh that
- * asks how the engine runs or starts it (`engines`), of the forward, of
- * the pairing, of the ask where the door is served, and of any other
- * command there, as Test's and Stop Banda's; the last run plays again.
- * With none, the engine runs with a door that proves `hostKey`, or a
- * key of the machine's own, this device pairs as `device-1`, and the
- * door is served nowhere. */
+/** What the fake ssh plays: what `-G` prints, and each run of a command
+ * there, as Test's and Stop Banda's; the last run plays again. And what
+ * this machine's engine says of each row it is asked to bring
+ * (`fakeBrings`). */
 type Play = {
   config?: string
-  hostKey?: string
-  engines?: Step[][]
-  forwards?: Step[][]
-  pairs?: Step[][]
-  doors?: Step[][]
   commands?: Step[][]
+  brings?: Held[][]
 }
 
-/** The fake `ssh`: it notes each run's arguments, environment and pid, and
- * plays its part (`Play`). The forward listens on the port `-L` names, as
- * the door: a WebSocket whose first frame is the door's challenge. */
+/** The fake `ssh`: it notes each run's arguments and pid, and plays its
+ * part (`Play`). */
 const FAKE = `
 const fs = require("node:fs")
-const net = require("node:net")
 const path = require("node:path")
-const crypto = require("node:crypto")
 const at = (name) => path.join(__dirname, name)
 const args = process.argv.slice(2)
-fs.appendFileSync(at("calls"), JSON.stringify({ args, env: process.env, pid: process.pid }) + "\\n")
+fs.appendFileSync(at("calls"), JSON.stringify({ args, pid: process.pid }) + "\\n")
 const play = JSON.parse(fs.readFileSync(at("play.json"), "utf8"))
 if (args[0] === "-G") {
   process.stdout.write(play.config ?? "hostname devbox\\nport 22\\n")
   process.exit(0)
 }
-const last = args.at(-1)
-// Each machine has a host key of its own: devbox's is all "h".
-const there = args.includes("-N") ? last : args.at(-2)
-const hostKey =
-  play.hostKey ??
-  ((there === "devbox" ? "" : there.replace(/[^A-Za-z0-9_-]/g, "")) + "${"h".repeat(43)}").slice(0, 43)
-const kind = args.includes("-N")
-  ? "forward"
-  : / devices add /.test(last)
-    ? "pair"
-    : / devices list'$/.test(last)
-      ? "door"
-      : / (status|start)'$/.test(last) && !/uname -s/.test(last)
-        ? "engine"
-        : "command"
-const usual = {
-  forward: [{ listen: true }],
-  pair: [{ out: JSON.stringify({ ok: { id: "device-1" } }), exit: 0 }],
-  door: [{ out: JSON.stringify({ ok: { doors: [] } }), exit: 0 }],
-  engine: [{ out: JSON.stringify({ running: true, protocol: 1, build: "abc123", version: "0.1.0-dev.2", door: 22633, host_key: hostKey }), exit: 0 }],
-  command: [{ exit: 0 }],
-}
-const runs = play[kind + "s"] ?? [usual[kind]]
-const run = fs.existsSync(at(kind)) ? Number(fs.readFileSync(at(kind), "utf8")) : 0
-fs.writeFileSync(at(kind), String(run + 1))
+const runs = play.commands ?? [[{ exit: 0 }]]
+const run = fs.existsSync(at("run")) ? Number(fs.readFileSync(at("run"), "utf8")) : 0
+fs.writeFileSync(at("run"), String(run + 1))
 const until = (name) =>
   new Promise((done) => {
     const look = setInterval(() => {
       if (fs.existsSync(at(name))) clearInterval(look), done()
     }, 20)
   })
-const door = (socket) => {
-  socket.on("error", () => {})
-  socket.once("data", (asked) => {
-    const key = /sec-websocket-key: (\\S+)/i.exec(String(asked))?.[1]
-    const accept = crypto.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64")
-    const frame = Buffer.from(JSON.stringify({ type: "challenge", host_key: hostKey }))
-    socket.write("HTTP/1.1 101 Switching Protocols\\r\\nupgrade: websocket\\r\\nconnection: Upgrade\\r\\nsec-websocket-accept: " + accept + "\\r\\n\\r\\n")
-    socket.write(Buffer.concat([Buffer.from([0x81, frame.length]), frame]))
-  })
-}
 ;(async () => {
   for (const step of runs[Math.min(run, runs.length - 1)]) {
     if (step.out !== undefined) process.stdout.write(step.out + "\\n")
     if (step.err !== undefined) process.stderr.write(step.err + "\\n")
     if (step.until) await until(step.until)
-    if (step.listen) {
-      const port = Number(args[args.indexOf("-L") + 1].split(":")[1])
-      // As ssh with ExitOnForwardFailure, it ends when the port is taken.
-      await new Promise((done) =>
-        net
-          .createServer((socket) =>
-            step.listen === "mute" || fs.existsSync(at("mute")) ? socket.destroy() : door(socket)
-          )
-          .once("error", () => {
-            process.stderr.write("bind [127.0.0.1]:" + port + ": Address already in use\\n")
-            process.exit(255)
-          })
-          .listen(port, "127.0.0.1", done)
-      )
-    }
     if (step.exit !== undefined) process.exit(step.exit)
   }
   setInterval(() => {}, 1 << 30)
 })()
 `
 
-/** A fake ssh first on PATH, in a folder of its own, playing `play`. */
+/** A fake ssh first on PATH, in a folder of its own, playing `play`, and
+ * this machine's engine as it brings the rows there. */
 function fakeSsh(play: Play) {
   const dir = folder()
   writeFileSync(join(dir, "play.json"), JSON.stringify(play))
@@ -1037,47 +953,81 @@ function fakeSsh(play: Play) {
     readFileSync(join(dir, "calls"), "utf8")
       .trim()
       .split("\n")
-      .map(
-        (line) =>
-          JSON.parse(line) as {
-            args: string[]
-            env: Record<string, string>
-            pid: number
-          }
-      )
+      .map((line) => JSON.parse(line) as { args: string[]; pid: number })
   return {
     dir,
     env: { PATH: `${dir}${delimiter}${process.env.PATH}` },
-    /** Each run's arguments, and its environment. */
+    /** Each run's arguments and pid. */
     calls,
-    /** The runs of one kind, of every host or of the one at `ssh`. */
-    runs: (
-      kind: "-G" | "-N" | "engine" | "pair" | "door" | "command",
-      ssh?: string
-    ) =>
-      calls().filter(({ args }) => {
-        if (ssh !== undefined && !args.includes(ssh)) return false
-        if (kind === "-G") return args[0] === "-G"
-        if (args[0] === "-G") return false
-        if (kind === "-N" || args.includes("-N")) return args.includes(kind)
-        const last = args.at(-1)!
-        const is = / devices add /.test(last)
-          ? "pair"
-          : / devices list'$/.test(last)
-            ? "door"
-            : / (status|start)'$/.test(last) && !/uname -s/.test(last)
-              ? "engine"
-              : "command"
-        return is === kind
-      }),
-    /** The pids of the runs that go to `ssh`, ssh -G's too. */
-    pidsOf: (ssh: string) =>
-      calls()
-        .filter(({ args }) => args.includes(ssh))
-        .map(({ pid }) => pid),
-    /** Lets a step that waits for `name` go on. */
-    touch: (name: string) => writeFileSync(join(dir, name), ""),
+    /** The runs of a command there. */
+    runs: () => calls().filter(({ args }) => args[0] !== "-G"),
+    engine: fakeBrings(play.brings),
   }
+}
+
+/** One ask of this machine's engine to bring a row, as main asked it,
+ * whether it is heard still, and what the engine says of it since. */
+type Asked = ToBring & {
+  heard: boolean
+  readonly say: (held: Held) => void
+  readonly end: () => void
+}
+
+/** The port the engine's line to a row has, at its `nth` ask. */
+const portAt = (nth: number) => 40_001 + nth
+
+/** A row live by the engine's own ssh, at its `nth` ask. */
+const broughtLive = (name: string, nth: number): Held => ({
+  reach: { state: "live", road: "relay", ssh: true },
+  address: `ws://127.0.0.1:${portAt(nth)}/ws`,
+  // Each machine has a host key of its own: devbox's is all "h".
+  host_key: `${name === "devbox" ? "" : name}${HOST_KEY}`.slice(0, 43),
+  device: "device-1",
+})
+
+/** This machine's engine as it brings a row (`network.bring`), faked:
+ * each ask says what `plays` has for that row's, the last again, or that
+ * it is live. */
+function fakeBrings(plays?: Held[][]) {
+  const asks: Asked[] = []
+  return {
+    asks,
+    of: (name: string) => asks.filter((one) => one.name === name),
+    bring: (ask: ToBring) =>
+      Stream.callback<Held>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const nth = asks.filter((one) => one.name === ask.name).length
+            const asked: Asked = {
+              ...ask,
+              heard: true,
+              say: (held) => Queue.offerUnsafe(queue, held),
+              end: () => Queue.endUnsafe(queue),
+            }
+            const says = plays?.[Math.min(nth, plays.length - 1)] ?? [
+              broughtLive(ask.name, asks.length),
+            ]
+            asks.push(asked)
+            for (const held of says) asked.say(held)
+            return asked
+          }),
+          (asked) => Effect.sync(() => (asked.heard = false))
+        )
+      ),
+    /** It is from before that method. */
+    older: false,
+  }
+}
+
+/** Where the engine left a row ssh did not bring. */
+const awayBy = (why: string): Held => ({ reach: { state: "away", why } })
+const refusedBy = (why: string): Held => ({
+  reach: { state: "refused", code: "forbidden", why },
+})
+/** A row whose engine stopped there as asked. */
+const STOPPED: Held = {
+  ...awayBy("its Banda was stopped there"),
+  stopped: true,
 }
 
 /** A device's key that signs as `signed:<message>`. */
@@ -1092,42 +1042,11 @@ const HOST_KEY = "h".repeat(43)
 /** A host of hosts.toml alone is let go of nowhere. */
 const handedNot = (hostKey: string) => Effect.die(`let go of ${hostKey}`)
 
-/** What `banda status` prints there, and `banda start`: an engine that
- * runs, with its door, or as `over` says. */
-const status = (over: Record<string, unknown> = {}) =>
-  JSON.stringify({
-    running: true,
-    protocol: 1,
-    build: "abc123",
-    version: "0.1.0-dev.2",
-    pid: 7,
-    unit: "banda-dev.service",
-    door: 22_633,
-    host_key: HOST_KEY,
-    ...over,
-  })
-/** One run of the ssh that asks: it says `over` and ends. */
-const says = (over: Record<string, unknown> = {}): Step[] => [
-  { out: status(over), exit: 0 },
-]
-/** A machine with no engine running, stopped as asked or not. */
-const down = (stopped: boolean) =>
-  says({
-    running: false,
-    stopped,
-    door: undefined,
-    host_key: undefined,
-    protocol: undefined,
-  })
-
 const FAST: Times = {
   first: 50,
-  longest: 200,
   refused: 60_000,
   answer: 5_000,
-  signin: 10_000,
   test: 5_000,
-  door: 300,
 }
 
 const DEVBOX_TOML = `[[hosts]]\nname = "devbox"\nssh = "devbox"\nbanda = "~/.local/bin/banda-dev"\n`
@@ -1163,7 +1082,7 @@ function hostsOn(
         program: script(`echo "banda 0.1.0-dev.1 (build def456)"`),
       })
     ),
-    Layer.provide(ownEngine(dial, roads)),
+    Layer.provide(ownEngine(dial, roads, fake.engine)),
     Layer.provide(NodeServices.layer)
   )
 }
@@ -1188,7 +1107,8 @@ type Roads = Map<
  * it was handed or `roads` gives. */
 const ownEngine = (
   dial: OwnEngine["Service"]["dial"],
-  roads: Roads = new Map()
+  roads: Roads = new Map(),
+  brings = fakeBrings()
 ) => {
   const asked = new Map<string, Deferred.Deferred<void>>()
   /** Done as the Person asks again for the machine of `hostKey`. */
@@ -1198,6 +1118,7 @@ const ownEngine = (
       asked.set(hostKey, now)
       return now
     })
+  const hold = fakeHold(dial, roads, askedAgain)
   return Layer.succeed(OwnEngine)({
     dial,
     hand: (machine: Machine) =>
@@ -1215,9 +1136,45 @@ const ownEngine = (
         asked.delete(hostKey)
         yield* Deferred.succeed(now, undefined)
       }),
-    hold: fakeHold(dial, roads, askedAgain),
+    hold,
+    // One this device was let in at before is held by its roads first.
+    bring: (ask: ToBring) => {
+      const at = ask.was?.host_key
+      return at !== undefined && roads.has(at)
+        ? Stream.map(hold(at), (held) => ({ ...held, host_key: at }))
+        : brings.bring(ask)
+    },
+    brings: Effect.sync(() => !brings.older),
   } as unknown as OwnEngine["Service"])
 }
+
+/** Whether the door at `url` answers as a WebSocket whose first frame is
+ * the challenge of `hostKey`, as the engine asks it. */
+const doorAnswers = (url: string, hostKey: string) =>
+  Effect.callback<boolean>((resume) => {
+    const socket = new WebSocket(url)
+    const say = (answers: boolean) => {
+      clearTimeout(late)
+      socket.close()
+      resume(Effect.succeed(answers))
+    }
+    const late = setTimeout(() => say(false), EVERY)
+    socket.onerror = socket.onclose = () => say(false)
+    socket.onmessage = ({ data }) => {
+      const frame = JSON.parse(String(data)) as Record<string, unknown>
+      say(frame.type === "challenge" && frame.host_key === hostKey)
+    }
+    return Effect.sync(() => say(false))
+  })
+
+/** Ends once `answers` said no twice in a row. */
+const silent = (answers: Effect.Effect<boolean>) =>
+  Effect.gen(function* () {
+    for (let missed = 0; missed < 2;) {
+      yield* Effect.sleep(EVERY)
+      missed = (yield* answers) ? 0 : missed + 1
+    }
+  })
 
 /** How often the fake engine asks a road whether it still answers, and
  * waits before it goes again. */
@@ -1248,7 +1205,7 @@ const fakeHold =
       Effect.forkScoped(
         Effect.gen(function* () {
           const say = (held: Held) => Queue.offer(queue, held)
-          const answers = (url: string) => doorAnswers(url, hostKey, EVERY)
+          const answers = (url: string) => doorAnswers(url, hostKey)
           const tailnet = () => {
             const door = roadOf(hostKey, "door")
             return door === undefined ? undefined : doorSocket(door)
@@ -1307,7 +1264,7 @@ const fakeHold =
                     })
                   : Effect.never
               const moved: string | undefined = yield* Effect.raceFirst(
-                Effect.map(silent(answers(at), EVERY, ""), () => undefined),
+                Effect.as(silent(answers(at)), undefined),
                 near
               )
               if (moved === undefined) break
@@ -1352,23 +1309,6 @@ const watched = Effect.gen(function* () {
   return seen
 })
 
-/** The forward's port on this machine, as its `nth` run was given it. */
-const portOf = (fake: ReturnType<typeof fakeSsh>, nth = 0) => {
-  const args = fake.runs("-N")[nth]!.args
-  return Number(args[args.indexOf("-L") + 1]!.split(":")[1])
-}
-
-/** Whether something listens on loopback port `port`. */
-const listens = (port: number) =>
-  Effect.callback<boolean>((resume) => {
-    const socket = createConnection({ host: "127.0.0.1", port })
-    socket.once(
-      "connect",
-      () => (socket.destroy(), resume(Effect.succeed(true)))
-    )
-    socket.once("error", () => resume(Effect.succeed(false)))
-  })
-
 /** Waits until `check` holds; one that throws does not, yet. */
 const until = (check: () => boolean) =>
   Effect.gen(function* () {
@@ -1402,139 +1342,161 @@ const hello = (hostKey: string) =>
   ["banda-door/hello/1", "nonce", hostKey, "app://banda", "mine"].join("\n")
 
 it.live(
-  "a machine is reached at its door, as the device its ssh login pairs: its engine started once, by a command that ends, the forward goes to the door, the page gets no secret, and this device signs its hello to that door alone",
+  "a machine with an ssh address is reached as this machine's engine brings it: the page gets where and as which device, this device signs its hello to that door alone, and the window starts no ssh (#3380)",
   () =>
     Effect.gen(function* () {
       const fake = fakeSsh({})
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        const address = yield* hosts.address("devbox")
-        const port = portOf(fake)
-        expect(address).toEqual({
-          url: `ws://127.0.0.1:${port}/ws`,
+        expect(yield* hosts.address("devbox")).toEqual({
+          url: `ws://127.0.0.1:${portAt(0)}/ws`,
           door: { device: "device-1", hostKey: HOST_KEY },
         })
-        // The first go of a run starts its engine, with `banda start`,
-        // which says how it runs and ends: no ssh stays but the forward.
-        expect(fake.runs("engine").map(({ args }) => args)).toEqual([
-          askArgs(DEVBOX, true),
+        // The first go of a run starts its engine, stopped as asked or not.
+        expect(fake.engine.asks).toMatchObject([
+          { name: "devbox", start: true, was: undefined },
         ])
-        expect(fake.runs("-N")[0]!.args).toEqual(
-          forwardArgs(DEVBOX, port, 22_633)
-        )
-        const [pairs] = fake.runs("pair")
-        expect(pairs!.args.at(-1)).toBe(
-          pairCommand(DEVBOX.banda, "K3Y", hostname())
-        )
-        expect(pairs!.args.at(-1)).toContain("devices add --key K3Y --name ")
-        expect(pairs!.args.at(-1)).toContain(
-          "--kind desktop --origin app://banda"
-        )
         expect(yield* hosts.signed(hello(HOST_KEY))).toBe(
           `signed:${hello(HOST_KEY)}`
         )
         expect(yield* hosts.signed(hello("o".repeat(43)))).toBeUndefined()
         expect(yield* hosts.signed("pay Bob")).toBeUndefined()
-        expect((yield* hosts.current)[0]).toMatchObject({
+        expect((yield* hosts.current)[0]).toEqual({
+          name: "devbox",
+          ...DEVBOX_AT,
+          hostKey: HOST_KEY,
           state: "live",
+          build: null,
+          version: null,
+          own: { build: "def456", version: "0.1.0-dev.1" },
           route: "ssh",
-          build: "abc123",
-          version: "0.1.0-dev.2",
         })
+        yield* until(() => logged.includes("banda: devbox is live, by ssh"))
+        expect(sshRan(fake)).toBe(false)
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
+      // Quitting Banda, it is heard no more.
+      expect(fake.engine.asks.map(({ heard }) => heard)).toEqual([false])
     }),
   20_000
 )
 
 it.live(
-  "a machine that does not pair this device is away, and tried again; one from before the door is refused, and says to update it; a window with no key reaches none",
+  "what the engine says of a machine it brought is kept: the host key it proved, and the device this one is there, which an engine from before would be asked by; the roads main kept of it go to the engine first, and are the engine's from then on",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        pairs: [[{ err: "banda: unknown command", exit: 2 }]],
-      })
+      const fake = fakeSsh({})
+      const proved = join(fake.dir, "host-keys.json")
+      const doors = join(fake.dir, "host-doors.json")
+      const at = "http://127.0.0.1:9"
+      writeFileSync(doors, keptDoor(HOST_KEY, at))
+      const roads: Roads = new Map()
+      const on = () =>
+        hostsOn(fake, {}, DEVBOX_TOML, undefined, KEY, proved, undefined, roads)
+      const asked = () => fake.engine.asks.at(-1)!
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        const away = yield* reaches((host) => host.state === "away")
-        expect(away).toMatchObject({ why: "it did not pair this device" })
-        expect(yield* hosts.addressNow("devbox")).toBeUndefined()
-        expect(fake.runs("-N")).toHaveLength(0)
-        expect(logged).toContain("banda: devbox did not pair this device")
-        yield* until(() => fake.runs("pair").length > 1)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-      const old = fakeSsh({
-        engines: [says({ door: undefined, host_key: undefined })],
-      })
+        yield* until(() => roads.has(HOST_KEY))
+        expect(roads.get(HOST_KEY)).toEqual({ door: at, relay: undefined })
+        // Its door answers nothing; asked anew, ssh brings it.
+        roads.clear()
+        yield* reaches((host) => host.state === "away")
+        expect((yield* hosts.current)[0]).toMatchObject({ hostKey: HOST_KEY })
+      }).pipe(Effect.scoped, Effect.provide(on()))
+      writeFileSync(doors, JSON.stringify({}))
       yield* Effect.gen(function* () {
-        const refused = yield* reaches((host) => host.state === "refused")
-        expect(refused).toMatchObject({
-          why: `${channel.name} there is older than its door; update it there`,
+        const hosts = yield* Hosts
+        yield* hosts.address("devbox")
+        expect(asked().was).toBeUndefined()
+        expect(JSON.parse(readFileSync(proved, "utf8"))).toEqual({
+          [HOST_KEY]: "devbox",
         })
-        expect(old.runs("pair")).toHaveLength(0)
-        expect(old.runs("-N")).toHaveLength(0)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(old)))
-      const keyless = fakeSsh({})
+        expect(JSON.parse(readFileSync(doors, "utf8"))).toEqual({
+          devbox: {
+            hostKey: HOST_KEY,
+            device: "device-1",
+          },
+        })
+      }).pipe(Effect.scoped, Effect.provide(on()))
       yield* Effect.gen(function* () {
-        const refused = yield* reaches((host) => host.state === "refused")
-        expect(refused).toMatchObject({
-          why: "this device has no key to pair with",
-        })
-        expect(keyless.runs("pair")).toHaveLength(0)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(keyless, {}, DEVBOX_TOML, undefined, null))
-      )
+        const hosts = yield* Hosts
+        yield* hosts.address("devbox")
+        expect(asked().was).toEqual({ host_key: HOST_KEY, device: "device-1" })
+        // With no road of it kept, none is handed.
+        expect(roads.size).toBe(0)
+      }).pipe(Effect.scoped, Effect.provide(on()))
     }),
-  30_000
+  20_000
 )
 
 it.live(
-  "a machine that says the host key another proved is not held to it: it is refused, and this device signs no hello for it",
+  "a machine brought that says the host key another row proved here is refused, though this machine's engine does not know that row yet, and nothing of it is kept",
   () =>
     Effect.gen(function* () {
-      const key = "p".repeat(43)
-      const fake = fakeSsh({ hostKey: key })
+      const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
-      // devbox proved the key in a run before; arc says it now.
-      writeFileSync(proved, JSON.stringify({ [key]: "devbox" }))
-      const toml = `${DEVBOX_TOML}[[hosts]]\nname = "arc"\nssh = "arc"\n`
+      const doors = join(fake.dir, "host-doors.json")
+      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+      const rows = `${DEVBOX_TOML}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        expect(yield* hosts.address("devbox")).toHaveProperty("door")
-        const arc = yield* Hosts.use((all) =>
-          all.changes.pipe(
-            Stream.map((list) => list[1]!),
-            Stream.filter((host) => host.state === "refused"),
-            Stream.runHead,
-            Effect.map(Option.getOrThrow)
-          )
+        yield* until(() =>
+          fake.engine.asks.some((one) => one.name === "devbox")
         )
-        expect(arc).toMatchObject({
+        yield* reaches((host) => host.state === "refused")
+        const [devbox] = yield* hosts.current
+        expect(devbox).toMatchObject({
+          name: "devbox",
+          state: "refused",
           why: "it says the host key that another machine proved",
         })
-        expect(yield* hosts.addressNow("arc")).toBeUndefined()
-        expect(fake.runs("pair", "arc")).toHaveLength(0)
-        expect(logged).toContain(
-          "banda: arc says the host key that devbox proved; it is not held to it, and is not reached"
+        expect(yield* hosts.addressNow("devbox")).toBeUndefined()
+        expect(existsSync(doors) && readFileSync(doors, "utf8")).not.toContain(
+          "devbox"
         )
-        expect(JSON.parse(readFileSync(proved, "utf8"))).toEqual({
-          [key]: "devbox",
-        })
+        // Let go of meanwhile, and asked again, as the other row may go.
+        const asks = () =>
+          fake.engine.asks.filter((one) => one.name === "devbox").length
+        yield* until(() => asks() > 1)
       }).pipe(
         Effect.scoped,
-        Effect.provide(hostsOn(fake, {}, toml, undefined, KEY, proved))
+        Effect.provide(
+          hostsOn(fake, { refused: 50 }, rows, undefined, KEY, proved)
+        )
       )
-      // devbox taken out of hosts.toml, arc may have the key.
-      const alone = `[[hosts]]\nname = "arc"\nssh = "arc"\n`
+    }),
+  20_000
+)
+
+it.live(
+  "a machine's host key is its row's as soon as the engine says it, before it is live: the same machine handed meanwhile is that row, not a second one",
+  () =>
+    Effect.gen(function* () {
+      const said: Held = {
+        reach: { state: "connecting" },
+        host_key: HOST_KEY,
+      }
+      const fake = fakeSsh({ brings: [[said]] })
+      const proved = join(fake.dir, "host-keys.json")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        expect(yield* hosts.address("arc")).toHaveProperty("door")
+        yield* until(() => existsSync(proved))
         expect(JSON.parse(readFileSync(proved, "utf8"))).toEqual({
-          [key]: "arc",
+          [HOST_KEY]: "devbox",
         })
+        yield* hosts.hand([
+          {
+            name: "harbor",
+            host_key: HOST_KEY,
+            door: "https://harbor.tail1.ts.net",
+            device: "d-1",
+          },
+        ])
+        expect((yield* hosts.current).map(({ name }) => name)).toEqual([
+          "devbox",
+        ])
       }).pipe(
         Effect.scoped,
-        Effect.provide(hostsOn(fake, {}, alone, undefined, KEY, proved))
+        Effect.provide(hostsOn(fake, {}, undefined, undefined, KEY, proved))
       )
     }),
   20_000
@@ -1589,299 +1551,79 @@ const keptDoor = (key: string, at: string) =>
   })
 
 it.live(
-  "a machine whose door the tailnet serves is reached there with no forward; its door silent, it is asked again over ssh, and forwards",
+  "this machine woke: a machine that is away is asked for again at once, and no engine stopped there is started; so is one the Person tries again; a live one stays as it is",
   () =>
     Effect.gen(function* () {
-      const key = "t".repeat(43)
-      const door = yield* doorOf(key)
-      const { port } = door.address() as AddressInfo
-      const at = `http://127.0.0.1:${port}`
+      const gone = awayBy("ssh could not reach devbox")
       const fake = fakeSsh({
-        hostKey: key,
-        doors: [[{ out: JSON.stringify({ ok: { doors: [at] } }), exit: 0 }]],
+        brings: [[gone], [gone], [broughtLive("devbox", 2)]],
       })
-      const proved = join(fake.dir, "host-keys.json")
-      // Its door, as the go before asked where it is served.
-      writeFileSync(join(fake.dir, "host-doors.json"), keptDoor(key, at))
+      const starts = () => fake.engine.asks.map(({ start }) => start)
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        // Over ssh it says its build and pairs; the door answers, so no
-        // forward runs.
-        expect(yield* hosts.address("devbox")).toEqual({
-          url: `ws://127.0.0.1:${port}/ws`,
-          door: { device: "device-1", hostKey: key },
+        expect(yield* reaches((host) => host.state === "away")).toMatchObject({
+          why: "ssh could not reach devbox",
         })
-        expect((yield* hosts.current)[0]).toMatchObject({
-          state: "live",
-          route: "tailnet",
-          build: "abc123",
-        })
-        expect(fake.runs("-N")).toHaveLength(0)
-        expect(fake.runs("engine")).toHaveLength(1)
-        expect(yield* hosts.signed(hello(key))).toBe(`signed:${hello(key)}`)
-        // Its door silent, it is away, then asked again over ssh.
-        yield* Effect.sync(() => door.close())
-        yield* reaches((host) => host.state === "away")
-        const again = yield* reaches(
-          (host) => host.state === "live" && host.route === "ssh"
-        )
-        expect(again).toMatchObject({ build: "abc123" })
-        expect(fake.runs("engine")).toHaveLength(2)
-        expect(fake.runs("-N")).toHaveLength(1)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(
-            fake,
-            { first: 50, door: 200 },
-            DEVBOX_TOML,
-            undefined,
-            KEY,
-            proved
-          )
-        )
-      )
-    }).pipe(Effect.scoped),
-  30_000
-)
-
-it.live(
-  "a machine ssh is in at is reached by its forward, not its relay, where its door on the tailnet does not answer (#3045)",
-  () =>
-    Effect.gen(function* () {
-      const key = "q".repeat(43)
-      const relayed = yield* doorOf(key)
-      const { port } = relayed.address() as AddressInfo
-      const fake = fakeSsh({ hostKey: key })
-      const proved = join(fake.dir, "host-keys.json")
-      const dial = () => Effect.succeed({ port })
-      const toml = `${DEVBOX_TOML}relay = "https://relay.example"\n`
-      yield* Effect.gen(function* () {
-        const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ route: "ssh" })
-        expect(fake.runs("-N")).toHaveLength(1)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(fake, { door: 200 }, toml, undefined, KEY, proved, dial)
-        )
-      )
-    }).pipe(Effect.scoped),
-  20_000
-)
-
-it.live(
-  "a live machine is one whose door answers: through the forward too, it is away once its door says nothing, and the next go asks how its engine runs",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [says(), down(true)],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* hosts.address("devbox")
-        // The engine stops there as asked: the forward stays, its door
-        // does not answer.
-        fake.touch("mute")
-        const seen = yield* watched
-        yield* reaches((host) => host.state === "stopped")
-        expect(seen.map((host) => host.state)).toContain("away")
-        expect(seen.find((host) => host.state === "away")).toMatchObject({
-          why: "its door stopped answering",
-        })
-        expect(yield* hosts.addressNow("devbox")).toBeUndefined()
-        // It was asked, and not started.
-        expect(fake.runs("engine").map(({ args }) => args)).toEqual([
-          askArgs(DEVBOX, true),
-          askArgs(DEVBOX),
-        ])
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(fake, { first: 50, door: 100 }))
-      )
-    }),
-  30_000
-)
-
-it.live(
-  "this machine woke: a machine that is away is tried again at once, at its door on the tailnet first, with no ssh",
-  () =>
-    Effect.gen(function* () {
-      const key = "t".repeat(43)
-      const door = yield* doorOf(key)
-      const { port } = door.address() as AddressInfo
-      const at = `http://127.0.0.1:${port}`
-      // ssh does not reach it, as just after a sleep.
-      const fake = fakeSsh({ engines: [[{ exit: 255 }]] })
-      const proved = join(fake.dir, "host-keys.json")
-      writeFileSync(proved, JSON.stringify({ [key]: "devbox" }))
-      writeFileSync(join(fake.dir, "host-doors.json"), keptDoor(key, at))
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        // Away, and its next go a minute off.
-        yield* reaches((host) => host.state === "away")
         yield* hosts.woke
-        const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ route: "tailnet", build: "old" })
-        expect(yield* hosts.address("devbox")).toEqual({
-          url: `ws://127.0.0.1:${port}/ws`,
-          door: { device: "device-0", hostKey: key },
-        })
-        expect(fake.runs("engine")).toHaveLength(1)
-        // A live one stays as it is.
-        yield* hosts.woke
-        expect((yield* hosts.current)[0]).toMatchObject({ state: "live" })
-        // Away again, its door silent and ssh gone: the Person's Try
-        // again starts the next go at once, a minute early.
-        yield* Effect.sync(() => door.close())
+        yield* until(() => fake.engine.asks.length === 2)
         yield* reaches((host) => host.state === "away")
-        const before = fake.runs("engine").length
         yield* hosts.start("devbox")
-        yield* reaches((host) => host.state === "connecting")
-        yield* reaches((host) => host.state === "away")
-        expect(fake.runs("engine").length).toBeGreaterThan(before)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(
-            fake,
-            { first: 60_000, door: 200 },
-            DEVBOX_TOML,
-            undefined,
-            KEY,
-            proved
-          )
-        )
-      )
-    }).pipe(Effect.scoped),
-  30_000
-)
-
-it("a device's name goes to the other machine with nothing a shell reads", () => {
-  expect(pairCommand("banda", "K3Y", `Roma's "Mac"; rm -rf $HOME`)).toContain(
-    `--name "Romas Mac rm -rf HOME" --kind`
-  )
-  expect(pairCommand("banda", "K3Y", "'$`")).toContain(`--name "This device"`)
-})
-
-it.live(
-  "the page gets the forward's address only once the forward answers as the door",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [[{ err: "Welcome", out: status(), exit: 0 }]],
-        forwards: [[{ until: "go" }, { listen: true }]],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* until(() => fake.runs("-N").length === 1)
-        yield* Effect.sleep(300)
-        expect((yield* hosts.current)[0]).toEqual({
-          name: "devbox",
-          ...DEVBOX_AT,
-          hostKey: HOST_KEY,
-          state: "connecting",
-        })
-        expect(
-          yield* Effect.timeoutOption(hosts.address("devbox"), 200)
-        ).toEqual(Option.none())
-        fake.touch("go")
-        const address = yield* hosts.address("devbox")
-        const port = portOf(fake)
-        expect(address).toEqual({
-          url: `ws://127.0.0.1:${port}/ws`,
-          door: { device: "device-1", hostKey: HOST_KEY },
-        })
-        expect(yield* listens(port)).toBe(true)
-        expect((yield* hosts.current)[0]).toEqual({
-          name: "devbox",
-          ...DEVBOX_AT,
-          hostKey: HOST_KEY,
-          state: "live",
-          build: "abc123",
-          version: "0.1.0-dev.2",
-          own: { build: "def456", version: "0.1.0-dev.1" },
-          route: "ssh",
-        })
-        // ssh -G first, then the ask, the pairing, and the forward to the
-        // door the engine said.
-        const calls = fake.calls().map(({ args }) => args)
-        expect(calls.slice(0, 3)).toEqual([
-          ["-G", "--", "devbox"],
-          askArgs(DEVBOX, true),
-          fake.runs("pair")[0]!.args,
+        yield* reaches((host) => host.state === "live")
+        expect(starts()).toEqual([true, false, false])
+        expect(fake.engine.asks.map(({ heard }) => heard)).toEqual([
+          false,
+          false,
+          true,
         ])
-        expect(calls).toContainEqual(forwardArgs(DEVBOX, port, 22_633))
-        // What ssh said is in the log, and that the builds differ, once.
-        expect(logged).toContain("banda: devbox: ssh said: Welcome")
-        expect(logged).toContain(
-          `banda: devbox is live, through loopback port ${port}`
-        )
-        expect(
-          logged.filter((line) => line.includes("runs Banda 0.1.0-dev.2"))
-        ).toHaveLength(1)
+        yield* hosts.woke
+        yield* hosts.start("devbox")
+        yield* Effect.sleep(100)
+        expect(fake.engine.asks).toHaveLength(3)
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
   20_000
 )
 
 it.live(
-  "a forward whose port answers, but not as the door, gives no address: the host is away, and tried again",
+  "the address is forgotten the moment the engine says the machine is away, and comes back with the one it says next; its hold ended, it is asked for again",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        forwards: [[{ listen: "mute" }], [{ listen: true }]],
-      })
+      const fake = fakeSsh({})
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
-        const seen = yield* watched
         yield* hosts.address("devbox")
-        expect(seen.find((host) => host.state === "away")).toMatchObject({
-          why: "its door did not answer through the forward",
-        })
-        expect(fake.runs("-N")).toHaveLength(2)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { door: 200 })))
-    }),
-  20_000
-)
-
-it.live(
-  "the address is forgotten the moment the forward ends, and the next go brings a new port",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        forwards: [
-          [{ listen: true }, { until: "drop" }, { exit: 255 }],
-          [{ listen: true }],
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const first = yield* hosts.address("devbox")
         const seen = yield* watched
-        // The forward ends.
-        fake.touch("drop")
+        yield* until(() => seen.length === 1)
+        const [asked] = fake.engine.asks
+        asked!.say({ ...awayBy("its line ended"), host_key: HOST_KEY })
         expect(yield* reaches((host) => host.state === "away")).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
           hostKey: HOST_KEY,
           state: "away",
-          why: "the forward to devbox ended (code 255)",
+          why: "its line ended",
         })
+        expect(yield* hosts.addressNow("devbox")).toBeUndefined()
         // Live, then away at once: never live with the old address.
         yield* Effect.sleep(50)
         expect(seen.map((host) => host.state)).toEqual(["live", "away"])
-        expect(
-          yield* Effect.timeoutOption(hosts.address("devbox"), 300)
-        ).toEqual(Option.none())
-        // It comes back with the second run's port.
-        const second = yield* hosts.address("devbox")
-        expect(second.url).toBe(`ws://127.0.0.1:${portOf(fake, 1)}/ws`)
-        expect(second.url).not.toBe(first.url)
-        expect(fake.runs("-N")[1]!.args).toContain(
-          `127.0.0.1:${portOf(fake, 1)}:127.0.0.1:22633`
+        asked!.say(broughtLive("devbox", 7))
+        expect((yield* hosts.address("devbox")).url).toBe(
+          `ws://127.0.0.1:${portAt(7)}/ws`
         )
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { first: 1_000 })))
+        expect(fake.engine.asks).toHaveLength(1)
+        // This machine's engine stopped: away, and asked for again.
+        asked!.end()
+        expect(yield* reaches((host) => host.state === "away")).toMatchObject({
+          why: "this machine's engine holds it no more",
+        })
+        yield* reaches((host) => host.state === "live")
+        // It was live in this run: one stopped since is the Person's stop.
+        expect(fake.engine.asks.map(({ start }) => start)).toEqual([
+          true,
+          false,
+        ])
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
   20_000
 )
@@ -1890,483 +1632,86 @@ it.live(
   "an engine stopped there as asked leaves the host stopped and Banda running: asking for its address waits, and only starting it starts it",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        // It runs; then it says it stopped as asked, each time it is
-        // asked; started, it runs.
-        engines: [says(), down(true), says()],
-      })
+      const fake = fakeSsh({})
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         yield* hosts.address("devbox")
-        fake.touch("mute")
+        fake.engine.asks[0]!.say(STOPPED)
         yield* reaches((host) => host.state === "stopped")
-        // No timer starts the engine the Person stopped, nor does asking
-        // where it listens.
+        // Nothing starts the engine the Person stopped, nor does asking
+        // where it listens, nor this machine waking.
         const asked = yield* Effect.forkScoped(hosts.address("devbox"))
-        yield* Effect.sleep(500)
+        yield* hosts.woke
+        yield* Effect.sleep(200)
         expect((yield* hosts.current)[0]!.state).toBe("stopped")
-        expect(fake.runs("engine")).toHaveLength(2)
+        expect(fake.engine.asks).toHaveLength(1)
         expect(asked.pollUnsafe()).toBeUndefined()
         expect(logged).toContain(
           "banda: devbox's engine stopped as asked; Banda starts it again when asked"
         )
-        // Starting it does, with `banda start` there, and the one waiting
-        // gets its address.
-        rmSync(join(fake.dir, "mute"))
+        // Starting it does, and the one waiting gets its address.
         yield* hosts.start("devbox")
         expect(yield* Fiber.join(asked)).toHaveProperty("door")
-        expect(fake.runs("engine").map(({ args }) => args)).toEqual([
-          askArgs(DEVBOX, true),
-          askArgs(DEVBOX),
-          askArgs(DEVBOX, true),
-        ])
+        expect(fake.engine.asks.map(({ start }) => start)).toEqual([true, true])
         // Starting a live host does nothing; one not in hosts.toml fails.
         yield* hosts.start("devbox")
-        yield* Effect.sleep(200)
-        expect(fake.runs("engine")).toHaveLength(3)
+        yield* Effect.sleep(100)
+        expect(fake.engine.asks).toHaveLength(2)
         const unknown = yield* Effect.flip(hosts.start("nowhere"))
         expect(unknown.message).toMatch(/no host "nowhere"/)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { door: 100 })))
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
   20_000
 )
 
 it.live(
-  "an engine that does not run there, and did not stop as asked, is started again; a Banda older than the word is left stopped",
+  "a refused host is asked for again at once when asked: a read of a file's bytes takes the refusal there is, asking where it listens fails with the new one, and starting it goes past it",
   () =>
     Effect.gen(function* () {
-      // Live, then it crashed, or the machine came up again: asked, then
-      // started.
-      const crashed = fakeSsh({ engines: [says(), down(false), says()] })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* hosts.address("devbox")
-        crashed.touch("mute")
-        yield* reaches((host) => host.state === "away")
-        rmSync(join(crashed.dir, "mute"))
-        yield* reaches((host) => host.state === "live")
-        expect(crashed.runs("engine").map(({ args }) => args)).toEqual([
-          askArgs(DEVBOX, true),
-          askArgs(DEVBOX),
-          askArgs(DEVBOX, true),
-        ])
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(crashed, { first: 300, door: 100 }))
-      )
-      // Live, then gone, and its Banda says only that none runs: it is
-      // not started.
-      const old = fakeSsh({
-        engines: [says(), says({ running: false }), says()],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* hosts.address("devbox")
-        old.touch("mute")
-        yield* reaches((host) => host.state === "stopped")
-        expect(old.runs("engine")).toHaveLength(2)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(old, { door: 100 })))
-    }),
-  30_000
-)
-
-it.live(
-  "with nobody logged in at a Mac the host is away, never stopped, and is tried again until its engine runs",
-  () =>
-    Effect.gen(function* () {
-      const nobody: Step[] = [
-        {
-          err: "banda: Banda's engine is the window's child here (nobody is logged in at this Mac's screen)",
-          exit: 2,
-        },
-      ]
-      const fake = fakeSsh({
-        engines: [
-          says(),
-          // The Person logged out there: launchd stopped its engine, and
-          // none starts.
-          down(false),
-          nobody,
-          down(false),
-          nobody,
-          // Logged in again: it runs.
-          says(),
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* hosts.address("devbox")
-        const seen = yield* watched
-        fake.touch("mute")
-        yield* reaches(
-          (host) => host.state === "away" && host.why.includes("logged in")
-        )
-        rmSync(join(fake.dir, "mute"))
-        // No one asks: it comes back as the Person logs in there.
-        yield* reaches((host) => host.state === "live")
-        expect(fake.runs("engine")).toHaveLength(6)
-        expect(seen.map((host) => host.state)).not.toContain("stopped")
-        expect(logged).toContain(
-          `banda: devbox is away (${channel.name} could not start there, or nobody is logged in there); Banda tries again in 100 ms`
-        )
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { door: 100 })))
-    }),
-  20_000
-)
-
-it.live(
-  "a refusal from banda there leaves the host refused: it is tried again at once when asked, else after a long wait",
-  () =>
-    Effect.gen(function* () {
-      const play: Play = {
-        engines: [
-          [
-            {
-              out: JSON.stringify({
-                error: {
-                  code: "protocol",
-                  message: "Banda's engine of another build runs",
-                },
-              }),
-              exit: 1,
-            },
-          ],
-        ],
-      }
-      const fake = fakeSsh(play)
+      const fake = fakeSsh({ brings: [[refusedBy("no Banda found there")]] })
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         expect(yield* reaches((host) => host.state === "refused")).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
           state: "refused",
-          why: "Banda there is of another build, which does not speak this one's protocol",
+          why: "no Banda found there",
         })
-        yield* Effect.sleep(300)
-        expect(fake.runs("engine")).toHaveLength(1)
-        // A read of a file's bytes takes the refusal there is, and tries
-        // nothing.
         const read = yield* Effect.flip(hosts.addressWhenBack("devbox"))
-        expect(read.message).toMatch(/^devbox: Banda there is of another build/)
-        yield* Effect.sleep(100)
-        expect(fake.runs("engine")).toHaveLength(1)
-        // Asking where it listens tries it again, and fails with the new
-        // go's refusal, not the old one's.
+        expect(read.message).toBe("devbox: no Banda found there")
+        expect(fake.engine.asks).toHaveLength(1)
         const asked = yield* Effect.flip(hosts.address("devbox"))
-        expect(asked.message).toMatch(
-          /^devbox: Banda there is of another build/
-        )
-        expect(fake.runs("engine")).toHaveLength(2)
-        // So does starting it.
+        expect(asked.message).toBe("devbox: no Banda found there")
+        expect(fake.engine.asks).toHaveLength(2)
         yield* hosts.start("devbox")
-        yield* until(() => fake.runs("engine").length === 3)
+        yield* until(() => fake.engine.asks.length === 3)
+        expect(fake.engine.asks.filter(({ heard }) => heard)).toHaveLength(1)
         const unknown = yield* Effect.flip(hosts.address("nowhere"))
         expect(unknown.message).toMatch(/no host "nowhere"/)
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-      // With no one asking, after the long wait.
-      const slow = fakeSsh(play)
-      yield* Effect.gen(function* () {
-        yield* until(() => slow.runs("engine").length === 2)
-        expect(logged).toContainEqual(
-          expect.stringMatching(
-            /^banda: devbox is refused: .*; Banda tries again in 300 ms, or when asked$/
-          )
-        )
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(slow, { refused: 300 })))
     }),
   20_000
 )
 
 it.live(
-  "with no Banda there the host is refused, saying how to set it, and not tried again soon",
+  "Tailscale's sign-in link, as the engine says it, waits for the Person, and goes once ssh is in",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [[{ err: "no Banda Local here", exit: 127 }]],
-      })
+      const url = "https://login.tailscale.com/a/3c"
+      const connecting = { reach: { state: "connecting" } } as const
+      const fake = fakeSsh({ brings: [[{ ...connecting, sign_in: url }]] })
       yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        expect(yield* reaches((host) => host.state === "refused")).toEqual({
-          name: "devbox",
-          ssh: "devbox",
-          state: "refused",
-          why: `no ${channel.name} found there; set banda in hosts.toml`,
-        })
-        // Past the wait after an ssh that ends: not tried again.
-        yield* Effect.sleep(400)
-        expect(fake.runs("engine")).toHaveLength(1)
-        const asked = yield* Effect.flip(hosts.address("devbox"))
-        expect(asked.message).toBe(
-          `devbox: no ${channel.name} found there; set banda in hosts.toml`
-        )
-        // It was looked for, as no banda is set.
-        expect(fake.runs("engine")[0]!.args.at(-1)).toBe(
-          startCommand(undefined)
-        )
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(fake, {}, `[[hosts]]\nname = "devbox"\nssh = "devbox"\n`)
-        )
-      )
-      // A `banda` set in hosts.toml and not there says so.
-      const set = fakeSsh({ engines: [[{ exit: 127 }]] })
-      yield* reaches((host) => host.state === "refused").pipe(
-        Effect.map((host) =>
-          expect(host).toEqual({
-            name: "devbox",
-            ...DEVBOX_AT,
-            state: "refused",
-            why: "no ~/.local/bin/banda-dev there; check banda in hosts.toml",
-          })
-        ),
-        Effect.scoped,
-        Effect.provide(hostsOn(set))
-      )
-    }),
-  20_000
-)
-
-it.live(
-  "an engine there that speaks another protocol than the page leaves the host refused",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({ engines: [says({ protocol: 2 })] })
-      yield* Effect.gen(function* () {
-        expect(yield* reaches((host) => host.state === "refused")).toEqual({
-          name: "devbox",
-          ...DEVBOX_AT,
-          state: "refused",
-          why: "the engine there speaks protocols 2 to 2, this window 1 to 1: update this window's Banda",
-        })
-        expect(fake.runs("-N")).toEqual([])
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "a host whose ssh config forwards ports of its own is refused before ssh connects",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        config: "hostname devbox\nlocalforward 8080 [localhost]:80\n",
-      })
-      yield* Effect.gen(function* () {
-        const refused = yield* reaches((host) => host.state === "refused")
-        expect(refused).toMatchObject({
-          why: expect.stringMatching(/forwards ports.*localforward/),
-        })
-        expect(fake.calls().map(({ args }) => args)).toEqual([
-          ["-G", "--", "devbox"],
-        ])
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "Tailscale's sign-in link waits for the Person, past the time to answer; no other link is a sign-in",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [
-          [
-            { err: "visit: https://login.tailscale.com.evil.example/a/1" },
-            { err: "visit: http://login.tailscale.com/a/2" },
-            { err: "# Tailscale SSH requires an additional check." },
-            {
-              err: "# To authenticate, visit: https://login.tailscale.com/a/3c",
-            },
-            { until: "signed" },
-            { out: status() },
-            { until: "later" },
-            {
-              err: "# To authenticate, visit: https://login.tailscale.com/a/later",
-              exit: 0,
-            },
-          ],
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const seen = yield* watched
         expect(yield* reaches((host) => host.state === "signin")).toEqual({
           name: "devbox",
           ...DEVBOX_AT,
           state: "signin",
-          url: "https://login.tailscale.com/a/3c",
+          url,
         })
-        // Longer than the host has to answer: the ssh is kept.
-        yield* Effect.sleep(800)
-        expect((yield* hosts.current)[0]!.state).toBe("signin")
-        expect(fake.runs("engine")).toHaveLength(1)
-        fake.touch("signed")
-        // Once ssh is in, what it prints is the other machine's: a link
-        // then is no sign-in.
-        yield* Effect.sleep(300)
-        fake.touch("later")
-        yield* until(() =>
-          logged.some((line) => line.includes("login.tailscale.com/a/later"))
-        )
-        yield* hosts.address("devbox")
-        expect((yield* hosts.current)[0]!.state).toBe("live")
-        expect(
-          seen.filter((host) => host.state === "signin").map((host) => host)
-        ).toEqual([
-          {
-            name: "devbox",
-            ...DEVBOX_AT,
-            state: "signin",
-            url: "https://login.tailscale.com/a/3c",
-          },
-        ])
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { answer: 300 })))
-    }),
-  20_000
-)
-
-it.live(
-  "an ssh that cannot connect, or a first line that is not Banda's, leaves the host away, and it is tried again",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [
-          [{ err: "ssh: connect to host devbox port 22: refused", exit: 255 }],
-          [{ out: "Welcome to devbox!", exit: 0 }],
-          says(),
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const seen = yield* watched
-        yield* reaches((host) => host.state === "live")
-        expect(
-          seen.flatMap((host) => (host.state === "away" ? [host.why] : []))
-        ).toEqual([
-          "ssh could not reach devbox",
-          "banda there said something unexpected",
-        ])
-        expect(logged.join("\n")).not.toContain("Welcome to devbox!")
+        fake.engine.asks[0]!.say(connecting)
+        const then = yield* reaches((host) => host.state !== "signin")
+        expect(then.state).toBe("connecting")
+        expect(fake.engine.asks).toHaveLength(1)
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "a forward that cannot listen tries another port",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        forwards: [
-          [{ err: "bind [127.0.0.1]:1: Address already in use", exit: 255 }],
-          [{ listen: true }],
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const address = yield* hosts.address("devbox")
-        expect(fake.runs("-N")).toHaveLength(2)
-        expect(fake.runs("engine")).toHaveLength(1)
-        expect(address.url).toBe(`ws://127.0.0.1:${portOf(fake, 1)}/ws`)
-        expect(logged).toContain(
-          "banda: the forward to devbox could not listen on its port; it tries another"
-        )
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "a forward that ends early for another reason waits as after any end, and the next go starts from ssh's config",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        forwards: [
-          [{ err: "ssh: connect to host devbox port 22: refused", exit: 255 }],
-          [{ listen: true }],
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const seen = yield* watched
-        const address = yield* hosts.address("devbox")
-        expect(
-          seen.flatMap((host) => (host.state === "away" ? [host.why] : []))
-        ).toEqual(["the forward to devbox ended before it answered (code 255)"])
-        expect(fake.runs("-G")).toHaveLength(2)
-        expect(fake.runs("engine")).toHaveLength(2)
-        expect(fake.runs("-N")).toHaveLength(2)
-        expect(address.url).toBe(`ws://127.0.0.1:${portOf(fake, 1)}/ws`)
-        expect(logged.join("\n")).not.toContain("tries another")
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "a program that took the forward's port first is not the forward: it gets no address, and the forward tries another port",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({
-        forwards: [[{ until: "taken" }, { listen: true }], [{ listen: true }]],
-      })
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        const seen = yield* watched
-        yield* until(() => fake.runs("-N").length === 1)
-        const taken = portOf(fake)
-        // Another user's program listens there before ssh does.
-        yield* Effect.acquireRelease(
-          Effect.callback<Server>((resume) => {
-            const server = createServer((socket) => socket.destroy())
-            server.listen(taken, "127.0.0.1", () =>
-              resume(Effect.succeed(server))
-            )
-          }),
-          (server) => Effect.sync(() => server.close())
-        )
-        yield* Effect.sleep(500)
-        expect(seen.map((host) => host.state)).not.toContain("live")
-        expect(
-          yield* Effect.timeoutOption(hosts.address("devbox"), 200)
-        ).toEqual(Option.none())
-        expect(logged).toContain(
-          `banda: another program listens on port ${taken}, not the forward to devbox; Banda waits for the forward`
-        )
-        // ssh cannot listen, ends, and the next forward takes another port.
-        fake.touch("taken")
-        const address = yield* hosts.address("devbox")
-        expect(portOf(fake, 1)).not.toBe(taken)
-        expect(address.url).toBe(`ws://127.0.0.1:${portOf(fake, 1)}/ws`)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "quitting Banda ends its ssh, and a live machine held none but the forward",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeSsh({})
-      const held: number[] = []
-      yield* Hosts.use((hosts) =>
-        Effect.gen(function* () {
-          yield* hosts.address("devbox")
-          // The ask where the door is served ends beside the go.
-          yield* until(() => fake.runs("door").length === 1)
-          yield* Effect.sleep(200)
-          for (const { pid } of fake.calls())
-            try {
-              process.kill(pid, 0)
-              held.push(pid)
-            } catch {
-              // Ended.
-            }
-        })
-      ).pipe(Effect.provide(hostsOn(fake)))
-      expect(held).toEqual(fake.runs("-N").map(({ pid }) => pid))
-      expect(held).toHaveLength(1)
-      for (const pid of held) expect(() => process.kill(pid, 0)).toThrow()
     }),
   20_000
 )
@@ -2376,60 +1721,22 @@ it.live(
   () =>
     Effect.gen(function* () {
       const fake = fakeSsh({
-        engines: [
+        commands: [
           [
             { err: "it was\u001b[31m red" },
             ...Array.from({ length: 40 }, (_, at) => ({ err: `line ${at}` })),
-            { out: status(), exit: 0 },
+            { exit: 255 },
           ],
         ],
       })
       yield* Effect.gen(function* () {
-        yield* reaches((host) => host.state === "live")
-        yield* Effect.sleep(300)
-        const told = logged.filter((line) => line.startsWith("banda: devbox:"))
-        expect(told[0]).toBe("banda: devbox: ssh said: it was [31m red")
+        const hosts = yield* Hosts
+        yield* hosts.test("pi5", undefined)
+        const told = logged.filter((line) => line.startsWith("banda: pi5:"))
+        expect(told[0]).toBe("banda: pi5: ssh said: it was [31m red")
         expect(told).toHaveLength(21)
         expect(told.at(-1)).toMatch(/ssh says more/)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "past 4 KiB, a line from either ssh is dropped: what comes after counts for nothing",
-  () =>
-    Effect.gen(function* () {
-      const long = "x".repeat(5000)
-      const fake = fakeSsh({
-        engines: [
-          [
-            { err: `${long} https://login.tailscale.com/a/1` },
-            // Whole, it is how the engine runs.
-            { out: `${" ".repeat(5000)}${status()}`, exit: 0 },
-          ],
-          says(),
-        ],
-        forwards: [
-          [{ err: `${long} cannot listen to port: 5`, exit: 255 }],
-          [{ listen: true }],
-        ],
-      })
-      yield* Effect.gen(function* () {
-        const seen = yield* watched
-        const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ state: "live" })
-        expect(seen.map((host) => host.state)).not.toContain("signin")
-        expect(
-          seen.flatMap((host) => (host.state === "away" ? [host.why] : []))
-        ).toEqual([
-          "banda there said something unexpected",
-          "the forward to devbox ended before it answered (code 255)",
-        ])
-        expect(
-          yield* Hosts.use((hosts) => hosts.address("devbox"))
-        ).toHaveProperty("door")
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, {}, "")))
     }),
   20_000
 )
@@ -2507,7 +1814,7 @@ const alive = (pid: number) => {
 const BOX2 = `[[hosts]]\nname = "box-2"\nssh = "box2"\n`
 
 it.live(
-  "hosts.toml applies as it changes: a host that comes is reached, one whose ssh or banda changed is reached again, one that goes has its ssh ended",
+  "hosts.toml applies as it changes: a host that comes is reached, one whose ssh or banda changed is reached again, one that goes is let go of",
   () =>
     Effect.gen(function* () {
       const fake = fakeSsh({})
@@ -2515,38 +1822,33 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         yield* hosts.address("devbox")
-        const first = fake.runs("engine", "devbox")
-        expect(first).toHaveLength(1)
+        const { of } = fake.engine
+        const [first] = of("devbox")
         // A host comes, written as an editor writes, in steps.
         writeFileSync(file, `${DEVBOX_TOML}\n`)
         writeFileSync(file, `${DEVBOX_TOML}\n${BOX2}`)
         yield* named(["devbox", "box-2"])
         yield* hosts.address("box-2")
-        expect(fake.runs("engine", "devbox")).toHaveLength(1)
+        expect(of("devbox")).toEqual([first])
         expect(logged).toContain(
           `banda: ${file}: box-2 is added; Banda reaches it`
         )
-        // devbox's banda changes: its ssh end, and it is reached anew, with
-        // its new banda.
-        const before = fake.pidsOf("devbox")
+        // devbox's banda changes: the engine is asked for it anew, with the
+        // row it has then.
         writeFileSync(
           file,
           `[[hosts]]\nname = "devbox"\nssh = "devbox"\n\n${BOX2}`
         )
-        yield* until(() => fake.runs("engine", "devbox").length === 2)
-        expect(fake.runs("engine", "devbox")[1]!.args.at(-1)).toBe(
-          startCommand(undefined)
-        )
-        yield* until(() => before.every((pid) => !alive(pid)))
+        yield* until(() => of("devbox").length === 2)
+        expect(first!.heard).toBe(false)
         yield* Hosts.use((hosts) => hosts.address("devbox"))
-        expect(fake.runs("engine", "box2")).toHaveLength(1)
-        // devbox goes: its ssh end; box-2 is as it was.
-        const devbox = fake.pidsOf("devbox")
+        expect(of("box-2")).toHaveLength(1)
+        // devbox goes, and is heard no more; box-2 is as it was.
         writeFileSync(file, BOX2)
         yield* named(["box-2"])
-        yield* until(() => devbox.every((pid) => !alive(pid)))
+        yield* until(() => !of("devbox")[1]!.heard)
         expect((yield* hosts.current)[0]!.state).toBe("live")
-        expect(fake.runs("engine", "box2")).toHaveLength(1)
+        expect(of("box-2")).toHaveLength(1)
         const gone = yield* Effect.flip(hosts.address("devbox"))
         expect(gone.message).toBe('There is no host "devbox" in hosts.toml.')
         // A file saved half-written leaves the hosts as they were.
@@ -2555,7 +1857,7 @@ it.live(
           logged.some((line) => line.includes("the hosts stay as they were"))
         )
         expect(yield* names).toEqual(["box-2"])
-        expect(fake.runs("engine", "box2")).toHaveLength(1)
+        expect(of("box-2")).toHaveLength(1)
         // And no hosts.toml is no host.
         rmSync(file)
         yield* named([])
@@ -2568,13 +1870,13 @@ it.live(
   "a waiter for an address hears that its host went",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({ engines: [[{ until: "never" }]] })
+      const fake = fakeSsh({ brings: [[]] })
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         const asked = yield* Effect.forkScoped(
           Effect.flip(hosts.address("devbox"))
         )
-        yield* until(() => fake.runs("engine").length === 1)
+        yield* until(() => fake.engine.asks.length === 1)
         writeFileSync(join(fake.dir, "hosts.toml"), "")
         expect((yield* Fiber.join(asked)).message).toBe(
           'There is no host "devbox" in hosts.toml.'
@@ -2588,18 +1890,13 @@ it.live(
   "addressNow says where a live host listens, and none at once while it connects, is away or is not there; addressWhenBack waits for it",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        engines: [
-          [{ until: "up" }, { out: status(), exit: 0 }],
-          [{ err: "ssh: connect to host devbox port 22: refused", exit: 255 }],
-        ],
-        forwards: [[{ listen: true }, { until: "drop" }, { exit: 1 }]],
-      })
+      const fake = fakeSsh({ brings: [[]] })
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         expect(yield* hosts.addressNow("devbox")).toBeUndefined()
         const waiting = yield* Effect.forkChild(hosts.addressWhenBack("devbox"))
-        fake.touch("up")
+        yield* until(() => fake.engine.asks.length === 1)
+        fake.engine.asks[0]!.say(broughtLive("devbox", 0))
         yield* reaches((host) => host.state === "live")
         expect(yield* Fiber.join(waiting)).toEqual(
           yield* hosts.address("devbox")
@@ -2610,10 +1907,32 @@ it.live(
         expect(yield* hosts.addressNow("devbox")).toEqual(
           yield* hosts.address("devbox")
         )
-        fake.touch("drop")
+        fake.engine.asks[0]!.say(awayBy("its line ended"))
         yield* reaches((host) => host.state === "away")
         expect(yield* hosts.addressNow("devbox")).toBeUndefined()
         expect(yield* hosts.addressNow("nowhere")).toBeUndefined()
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
+    }),
+  20_000
+)
+
+it.live(
+  "no machine is added by ssh while this machine's engine is from before it brings one: it would not make the two one network, and says when to add it",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeSsh({})
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        fake.engine.older = true
+        const no = yield* Effect.flip(hosts.add({ ssh: "box2" }))
+        expect(no.message).toBe(
+          "Banda on this machine has yet to restart into its update: add the machine once it has."
+        )
+        expect(yield* names).toEqual(["devbox"])
+        // One there already is reached as it was.
+        yield* hosts.address("devbox")
+        fake.engine.older = false
+        expect((yield* hosts.add({ ssh: "box2" })).name).toBe("box2")
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
   20_000
@@ -2663,11 +1982,11 @@ it.live(
           [{ ssh: "x", banda: "banda; rm" }, /`banda` is not/],
         ] as const)
           expect((yield* Effect.flip(hosts.add(machine))).message).toMatch(why)
-        const pids = fake.pidsOf("roma@box2.tail1234.ts.net")
+        const [asked] = fake.engine.of("box2")
         yield* hosts.remove("box2", handedNot)
         expect(readFileSync(file, "utf8")).toBe(written)
         expect(yield* names).toEqual(["devbox"])
-        yield* until(() => pids.every((pid) => !alive(pid)))
+        expect(asked!.heard).toBe(false)
         expect(
           (yield* Effect.flip(hosts.remove("box2", handedNot))).message
         ).toBe('There is no host "box2" in hosts.toml.')
@@ -2686,7 +2005,6 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         const first = yield* hosts.address("devbox")
-        const pids = fake.pidsOf("devbox")
         expect(
           yield* hosts.set("devbox", { ssh: "roma@devbox", banda: "" })
         ).toEqual({ name: "devbox", ssh: "roma@devbox" })
@@ -2697,13 +2015,12 @@ it.live(
         const changed = (yield* hosts.current)[0]!
         expect(changed).toMatchObject({ name: "devbox", ssh: "roma@devbox" })
         expect(changed).not.toHaveProperty("banda")
-        // Reached again at once, at the new address, the old ssh ended.
+        // Reached again at once, as the row is now.
         expect(yield* hosts.address("devbox")).not.toEqual(first)
-        expect(fake.runs("engine", "roma@devbox")).toHaveLength(1)
-        expect(fake.runs("engine").at(-1)!.args.at(-1)).toBe(
-          startCommand(undefined)
-        )
-        yield* until(() => pids.every((pid) => !alive(pid)))
+        expect(fake.engine.asks.map(({ heard }) => heard)).toEqual([
+          false,
+          true,
+        ])
         expect(
           (yield* Effect.flip(hosts.set("nowhere", { ssh: "x" }))).message
         ).toBe('There is no host "nowhere" in hosts.toml.')
@@ -2755,17 +2072,17 @@ it.live(
         expect(fake.calls().map(({ args }) => args)).toEqual([
           ["-G", "--", "roma@pi5"],
           [
-            ...askArgs({ name: "pi5", ssh: "roma@pi5" }).slice(0, -1),
-            probeCommand(undefined),
+            ...commandArgs(
+              { name: "pi5", ssh: "roma@pi5" },
+              probeCommand(undefined)
+            ),
           ],
         ])
         expect(yield* hosts.test("pi5", "/opt/banda")).toEqual({
           state: "away",
           why: "ssh could not reach pi5",
         })
-        expect(fake.runs("command").at(-1)!.args.at(-1)).toBe(
-          probeCommand("/opt/banda")
-        )
+        expect(fake.runs().at(-1)!.args.at(-1)).toBe(probeCommand("/opt/banda"))
         expect(yield* hosts.test("pi5", undefined)).toEqual({
           state: "refused",
           why: `no ${channel.name} found there; set banda in hosts.toml`,
@@ -2809,11 +2126,11 @@ it.live(
         const hosts = yield* Hosts
         yield* hosts.address("devbox")
         expect(yield* hosts.stop("devbox", false)).toBe("working")
-        expect(fake.runs("command")[0]!.args.at(-1)).toBe(
+        expect(fake.runs()[0]!.args.at(-1)).toBe(
           stopCommand(DEVBOX.banda, false)
         )
         expect(yield* hosts.stop("devbox", true)).toBe("stopped")
-        expect(fake.runs("command")[1]!.args.at(-1)).toBe(
+        expect(fake.runs()[1]!.args.at(-1)).toBe(
           stopCommand(DEVBOX.banda, true)
         )
         // Held stopped at once, before its door says nothing.
@@ -2831,11 +2148,8 @@ it.live(
   "Stop Banda on a host that is away holds it stopped: no try starts its engine again until the page starts it",
   () =>
     Effect.gen(function* () {
-      const fake = fakeSsh({
-        // As with AllowTcpForwarding no there: the engine runs, the
-        // forward fails each time.
-        forwards: [[{ exit: 1 }]],
-      })
+      const gone = awayBy("the forward to devbox ended before it answered")
+      const fake = fakeSsh({ brings: [[{ ...gone, host_key: HOST_KEY }]] })
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         yield* reaches((host) => host.state === "away")
@@ -2846,20 +2160,19 @@ it.live(
           hostKey: HOST_KEY,
           state: "stopped",
         })
-        // Past several of the waits after an away go: no try.
-        const tries = fake.runs("engine").length
+        const tries = fake.engine.asks.length
         yield* Effect.sleep(700)
-        expect(fake.runs("engine")).toHaveLength(tries)
+        expect(fake.engine.asks).toHaveLength(tries)
         expect((yield* hosts.current)[0]!.state).toBe("stopped")
         expect(logged).toContain(
           "banda: devbox's engine stopped as asked; Banda starts it again when asked"
         )
         // Stopped again, it stays as it is.
         expect(yield* hosts.stop("devbox", false)).toBe("stopped")
-        expect(fake.runs("engine")).toHaveLength(tries)
+        expect(fake.engine.asks).toHaveLength(tries)
         // Starting it tries again at once.
         yield* hosts.start("devbox")
-        yield* until(() => fake.runs("engine").length > tries)
+        yield* until(() => fake.engine.asks.length > tries)
         yield* reaches((host) => host.state === "away")
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
     }),
@@ -2868,7 +2181,7 @@ it.live(
 
 it.live("the suggestions leave out the machines hosts.toml reaches", () =>
   Effect.gen(function* () {
-    const fake = fakeSsh({ engines: [[{ until: "never" }]] })
+    const fake = fakeSsh({ brings: [[]] })
     const config = join(fake.dir, "ssh_config")
     writeFileSync(config, "Host devbox pi5 *\n")
     const layer = Hosts.layer(join(fake.dir, "hosts.toml"), {
@@ -2969,7 +2282,7 @@ it.live(
           arch: "x86_64",
           version: "0.1.0-dev.1",
         })
-        expect(fake.runs("command").at(-1)!.args.at(-1)).toBe(
+        expect(fake.runs().at(-1)!.args.at(-1)).toBe(
           installCommand("echo installs\n", [
             "--channel",
             "dev",
@@ -2985,7 +2298,7 @@ it.live(
           path: "/home/r/.local/share/banda-dev/engine/0.1.0-dev.1",
         })
         expect(told).toHaveLength(5)
-        expect(fake.runs("command").at(-1)!.args.at(-1)).toBe(
+        expect(fake.runs().at(-1)!.args.at(-1)).toBe(
           installCommand("echo installs\n", ["--channel", "dev", "0.1.0-dev.1"])
         )
         expect(
@@ -2995,7 +2308,7 @@ it.live(
         const running = yield* Effect.forkScoped(
           Effect.flip(hosts.install("devbox", () => {}))
         )
-        yield* until(() => fake.runs("command").length === 5)
+        yield* until(() => fake.runs().length === 5)
         expect(
           (yield* Effect.flip(hosts.install("devbox", () => {}))).message
         ).toMatch(/being installed on devbox already/)
@@ -3003,7 +2316,7 @@ it.live(
         expect((yield* Fiber.join(running)).message).toBe(
           "Install was cancelled"
         )
-        const pid = fake.runs("command").at(-1)!.pid
+        const pid = fake.runs().at(-1)!.pid
         yield* until(() => !alive(pid))
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, {}, "", install)))
     }),
@@ -3401,7 +2714,7 @@ it.live(
       const { port } = door.address() as AddressInfo
       const at = `http://127.0.0.1:${port}`
       // Its ssh, once it has an address, reaches nothing.
-      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
+      const fake = fakeSsh({ brings: [[awayBy("ssh could not reach it")]] })
       const proved = join(fake.dir, "host-keys.json")
       const roads: Roads = new Map([[key, { door: at }]])
       const file = join(fake.dir, "hosts.toml")
@@ -3519,7 +2832,7 @@ it.live(
         Effect.provide(
           hostsOn(
             fake,
-            { first: 50, door: 200 },
+            { first: 50 },
             "",
             undefined,
             KEY,
@@ -3590,7 +2903,7 @@ it.live(
         Effect.provide(
           hostsOn(
             fake,
-            { first: 50, door: 200 },
+            { first: 50 },
             "",
             undefined,
             KEY,
@@ -3666,7 +2979,7 @@ it.live(
         Effect.provide(
           hostsOn(
             fake,
-            { first: 50, door: 200 },
+            { first: 50 },
             "",
             undefined,
             KEY,
@@ -3734,7 +3047,7 @@ it.live(
       const key = "r".repeat(43)
       const door = yield* doorOf(key)
       const { port } = door.address() as AddressInfo
-      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
+      const fake = fakeSsh({ brings: [[awayBy("ssh could not reach it")]] })
       const proved = join(fake.dir, "host-keys.json")
       // Paired there before, by ssh, as the hand trial's Mac is at arc.
       writeFileSync(
@@ -3753,7 +3066,9 @@ it.live(
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ route: "relay", build: "b", version: "v" })
+        // The build a window from before kept is not said: the engine there
+        // says its own as it welcomes the page.
+        expect(live).toMatchObject({ route: "relay", build: null })
         expect(yield* hosts.address("arc")).toEqual({
           url: `ws://127.0.0.1:${port}/ws`,
           door: { device: "device-9", hostKey: key },
@@ -3771,75 +3086,11 @@ it.live(
 )
 
 it.live(
-  "a go whose ssh hangs is no longer held by it: its relay is asked again beside it, and the first road that answers is taken (#2767)",
-  () =>
-    Effect.gen(function* () {
-      const key = "s".repeat(43)
-      const door = yield* doorOf(key)
-      const { port } = door.address() as AddressInfo
-      // Out at once, then hanging as long as a go gives it.
-      const fake = fakeSsh({
-        engines: [[{ out: "", exit: 255 }], [{ until: "never" }]],
-      })
-      const proved = join(fake.dir, "host-keys.json")
-      writeFileSync(
-        join(fake.dir, "host-doors.json"),
-        JSON.stringify({
-          arc: { hostKey: key, device: "device-9", build: "b", version: "v" },
-        })
-      )
-      // Its relay carries nothing for the first two dials.
-      let dials = 0
-      const dial = () => Effect.sync(() => (++dials > 2 ? { port } : undefined))
-      const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
-      yield* Effect.gen(function* () {
-        const live = yield* reaches((host) => host.state === "live")
-        expect(live).toMatchObject({ route: "relay" })
-        expect(dials).toBe(3)
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          hostsOn(fake, { answer: 60_000 }, toml, undefined, KEY, proved, dial)
-        )
-      )
-    }).pipe(Effect.scoped),
-  20_000
-)
-
-it.live(
-  "a relay that refuses this device, where ssh does not reach the machine either, leaves it refused, in the words the engine says",
-  () =>
-    Effect.gen(function* () {
-      const key = "q".repeat(43)
-      const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
-      const proved = join(fake.dir, "host-keys.json")
-      writeFileSync(
-        join(fake.dir, "host-doors.json"),
-        JSON.stringify({
-          arc: { hostKey: key, device: "device-9", build: "b", version: "v" },
-        })
-      )
-      const words =
-        "relay.example refuses this device: its key is not in the relay's list (not authorized)"
-      const dial = () => Effect.succeed({ refused: words })
-      const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
-      yield* Effect.gen(function* () {
-        const refused = yield* reaches((host) => host.state === "refused")
-        expect(refused).toMatchObject({ state: "refused", why: words })
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(fake, {}, toml, undefined, KEY, proved, dial))
-      )
-    }).pipe(Effect.scoped),
-  20_000
-)
-
-it.live(
   "a relay a machine joined at its door says, which refuses this device, leaves it refused, in the relay's words, as the engine says (#3045)",
   () =>
     Effect.gen(function* () {
       const key = "q".repeat(43)
-      const fake = fakeSsh({ engines: [] })
+      const fake = fakeSsh({})
       const proved = join(fake.dir, "host-keys.json")
       const words =
         "relay.example refuses this device: its key is not in the relay's list (not authorized)"

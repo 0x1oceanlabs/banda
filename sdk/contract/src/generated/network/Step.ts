@@ -8,4 +8,36 @@ import type { Road } from "./Road";
  * and how it ended, in the milliseconds since it was tried; then where
  * the go left this device there.
  */
-export type Step = { "step": "trying", road: Road, by: string, } | { "step": "welcome", road: Road, ms: number, } | { "step": "refused", road: Road, code: Code, why: string, ms: number, } | { "step": "unanswered", road: Road, why: string, ms: number, } | { "step": "ended", reach: Reach, };
+export type Step = { "step": "trying", by: string, 
+/**
+ * The road a machine was reached by.
+ */
+road: Road, 
+/**
+ * It is this machine's own ssh, though `road` says relay.
+ */
+ssh?: boolean, } | { "step": "welcome", ms: number, 
+/**
+ * The road a machine was reached by.
+ */
+road: Road, 
+/**
+ * It is this machine's own ssh, though `road` says relay.
+ */
+ssh?: boolean, } | { "step": "refused", code: Code, why: string, ms: number, 
+/**
+ * The road a machine was reached by.
+ */
+road: Road, 
+/**
+ * It is this machine's own ssh, though `road` says relay.
+ */
+ssh?: boolean, } | { "step": "unanswered", why: string, ms: number, 
+/**
+ * The road a machine was reached by.
+ */
+road: Road, 
+/**
+ * It is this machine's own ssh, though `road` says relay.
+ */
+ssh?: boolean, } | { "step": "ended", reach: Reach, };

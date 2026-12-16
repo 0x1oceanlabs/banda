@@ -10,18 +10,33 @@
 //! taken from a call: no device makes this machine start an ssh to a
 //! place the Person did not write there.
 //!
-//! The window's main starts its own yet (`client/desktop/src/ssh.ts`),
-//! until #3380 moves it here: `fixtures/ssh.json`, which both read in
-//! their tests, holds the two to the same options and command.
+//! For the window's machines (`bringing.rs`) it gives two things more: what
+//! a command there printed with nobody at it ([`Row::ran`]), and a line to a
+//! port there ([`Row::line`]: `ssh -N -L`), which many connections share.
+//! Each says Tailscale's sign-in link ([`Signs`]) while its ssh waits for it.
+//!
+//! What the other machine prints is not trusted: each line is read to
+//! [`LINE_MOST`] bytes, and logged short, with no control characters.
+//!
+//! The window's main starts its own yet for Test, Install, Stop Banda and
+//! a port opened here (`client/desktop/src/ssh.ts`), until #3380 moves them
+//! here: `fixtures/ssh.json`, which both read in their tests, holds the two
+//! to the same options and command.
 
+use crate::listens::listens;
 use crate::pipe::Owned;
 use banda_kernel::devices::Pipe;
 use banda_kernel::{Refusal, SSH_AGENT};
 use serde::Deserialize;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::process::Command;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::{Child, ChildStderr, Command};
+use tokio::sync::watch;
+use tokio::time::Instant;
 
 /// The names a Banda is found by at another machine.
 #[derive(Clone, Copy, Debug)]
@@ -61,9 +76,10 @@ pub struct Row {
 /// One machine of `hosts.toml`, as the file has it: one joined at its
 /// door has no `ssh` (ADR 0152, decision 2).
 #[derive(Deserialize)]
-struct Listed {
-    name: String,
-    ssh: Option<String>,
+pub(crate) struct Listed {
+    pub(crate) name: String,
+    pub(crate) ssh: Option<String>,
+    pub(crate) door: Option<String>,
     banda: Option<String>,
 }
 
@@ -73,11 +89,39 @@ struct Hosts {
     hosts: Vec<Listed>,
 }
 
-/// What every ssh is given: no terminal, no agent, no X11, no tunnel, no
-/// forward and no command of the config's own, the log level that shows
-/// Tailscale's sign-in link, and a machine that does not answer in 10 s
-/// given up.
-const OPTIONS: [&str; 17] = [
+/// The machines of the `hosts.toml` in `config`, none where there is no such
+/// file; or that it does not read, as while the Person writes it: no word of
+/// which machines there are.
+pub(crate) fn rows(config: &Path) -> Result<Vec<Listed>, Refusal> {
+    match std::fs::read_to_string(config.join("hosts.toml")) {
+        Ok(text) => rows_in(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(unread(&error)),
+    }
+}
+
+fn rows_in(text: &str) -> Result<Vec<Listed>, Refusal> {
+    let hosts: Hosts = toml::from_str(text).map_err(|error| unread(&error))?;
+    Ok(hosts.hosts)
+}
+
+fn unread(error: &dyn std::fmt::Display) -> Refusal {
+    Refusal::invalid(format!("hosts.toml does not read: {error}"))
+}
+
+/// Where Tailscale's sign-in link is said while an ssh waits for it; none
+/// once that ssh is in.
+pub(crate) type Signs = watch::Sender<Option<String>>;
+
+/// That ssh is in: no link waits for the Person.
+fn is_in(signs: &Signs) {
+    signs.send_if_modified(|link| link.take().is_some());
+}
+
+/// What every ssh is given: no terminal, no agent, no X11, no tunnel and no
+/// command of the config's own, the log level that shows Tailscale's
+/// sign-in link, and a machine that does not answer in 10 s given up.
+const OPTIONS: [&str; 15] = [
     "-T",
     "-a",
     "-x",
@@ -93,9 +137,53 @@ const OPTIONS: [&str; 17] = [
     "ForwardX11=no",
     "-o",
     "ConnectTimeout=10",
-    "-o",
-    "ClearAllForwardings=yes",
 ];
+
+/// What each but a line is given besides: no forward of the config's own.
+/// A line's would go with them, so a config with any is refused one
+/// ([`Row::forwards`]).
+const NO_FORWARDS: [&str; 2] = ["-o", "ClearAllForwardings=yes"];
+
+/// What an ssh that may wait for Tailscale's sign-in is given: it asks the
+/// machine every 15 s whether it is there, which keeps the link open
+/// through a router, and gives up after some 12 minutes of silence, longer
+/// than the Person is given ([`SIGN_IN`]).
+const PATIENT: [&str; 4] = [
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=48",
+];
+
+/// What a line is given: it ends after some 15 s of silence, so a machine
+/// asleep shows away soon (#824), and at once where it cannot listen.
+const QUICK: [&str; 6] = [
+    "-o",
+    "ServerAliveInterval=5",
+    "-o",
+    "ServerAliveCountMax=3",
+    "-o",
+    "ExitOnForwardFailure=yes",
+];
+
+/// How long a command there has to answer.
+pub(crate) const ANSWER: Duration = Duration::from_secs(60);
+/// How long the Person has to sign in to Tailscale, from its link.
+const SIGN_IN: Duration = Duration::from_secs(10 * 60);
+/// How long what an ssh that ended said last is read.
+const REST: Duration = Duration::from_millis(500);
+/// The most bytes of a line from ssh that are read: the rest of a longer
+/// one is dropped, so no machine makes this one keep a line with no end.
+const LINE_MOST: usize = 4096;
+/// How many lines of what a command there prints are kept.
+const LINES_KEPT: usize = 8;
+/// How many ports a line tries here, as another program may take the one
+/// picked before ssh listens on it.
+const PORT_TRIES: usize = 3;
+/// The first wait before ssh is asked whether it listens on it, each next
+/// one as much longer, to the longest.
+const LISTENS_FIRST: Duration = Duration::from_millis(100);
+const LISTENS_MOST: Duration = Duration::from_secs(1);
 
 /// What one nobody sits at is given besides: no question, and no
 /// connection shared with another ssh, whose end would be this one's.
@@ -111,14 +199,12 @@ const ALONE: [&str; 6] = [
 impl Row {
     /// Machine `name` of the `hosts.toml` in `config`.
     pub fn of(config: &Path, name: &str) -> Result<Row, Refusal> {
-        let text = std::fs::read_to_string(config.join("hosts.toml")).unwrap_or_default();
-        Row::in_text(&text, name)
+        Row::among(rows(config)?, name)
     }
 
-    fn in_text(text: &str, name: &str) -> Result<Row, Refusal> {
-        let hosts: Hosts = toml::from_str(text)
-            .map_err(|error| Refusal::invalid(format!("hosts.toml does not read: {error}")))?;
-        let Some(found) = hosts.hosts.into_iter().find(|one| one.name == name) else {
+    /// Machine `name` of `rows`.
+    pub(crate) fn among(rows: Vec<Listed>, name: &str) -> Result<Row, Refusal> {
+        let Some(found) = rows.into_iter().find(|one| one.name == name) else {
             return Err(Refusal::invalid(format!(
                 "There is no machine \"{name}\" in hosts.toml: add it in Settings → Machines, or \
                  there, as [[hosts]] with name and ssh."
@@ -163,14 +249,14 @@ impl Row {
     pub async fn said(&self, own: Banda, every: &[Banda], words: &str) -> Result<String, Unsaid> {
         // `output()` would take what ssh says there from the Person: its
         // reason, or Tailscale's sign-in link it waits on.
-        let ran = started(&Sits::Person)
+        let mut ssh = started(&Sits::Person);
+        ssh.args(NO_FORWARDS)
             .arg("--")
             .arg(&self.ssh)
             .arg(remote(self.banda.as_deref(), own, every, words))
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|error| Unsaid::Broken(format!("ssh did not start: {error}")))?;
+            .stdout(Stdio::piped());
+        let ran = spawned(ssh).map_err(Unsaid::Broken)?;
         let output = (ran.wait_with_output().await)
             .map_err(|error| Unsaid::Broken(format!("ssh did not end: {error}")))?;
         let printed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -200,15 +286,15 @@ impl Row {
     /// `ssh -W` to it, which ends as they close, or at once where nobody
     /// sits at it; or why ssh did not start.
     pub fn door(&self, port: u16, sits: &Sits) -> Result<Box<dyn Pipe>, String> {
-        let mut ssh = started(sits)
+        let mut ssh = started(sits);
+        ssh.args(NO_FORWARDS)
             .arg("-W")
             .arg(format!("127.0.0.1:{port}"))
             .arg("--")
             .arg(&self.ssh)
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|error| format!("ssh did not start: {error}"))?;
+            .stdout(Stdio::piped());
+        let mut ssh = spawned(ssh)?;
         let (Some(to), Some(from)) = (ssh.stdin.take(), ssh.stdout.take()) else {
             return Err("ssh gave no pipe.".to_owned());
         };
@@ -217,6 +303,400 @@ impl Row {
             stream: tokio::io::join(from, to),
         }))
     }
+
+    /// Its name in `hosts.toml`.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Where its ssh goes.
+    pub(crate) fn ssh(&self) -> &str {
+        &self.ssh
+    }
+
+    /// The `banda` it names there.
+    pub(crate) fn banda(&self) -> Option<&str> {
+        self.banda.as_deref()
+    }
+
+    /// What `banda <words>` came to there with nobody at it, as
+    /// [`Row::said`] finds it: within [`ANSWER`], or longer once ssh showed
+    /// Tailscale's sign-in link, which `signs` hears. Why, where ssh did
+    /// not start.
+    pub(crate) async fn ran(&self, here: &Here, words: &str, signs: &Signs) -> Result<Ran, String> {
+        let mut ssh = started(&here.nobody().await);
+        ssh.args(PATIENT)
+            .args(NO_FORWARDS)
+            .arg("--")
+            .arg(&self.ssh)
+            .arg(remote(self.banda(), here.own, here.every, words))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut ssh = spawned(ssh)?;
+        let mut printed = Lines::of(ssh.stdout.take());
+        let mut said = Said::of(&mut ssh, &self.name);
+        let (mut lines, mut until) = (Vec::new(), Instant::now() + ANSWER);
+        // Its end is ssh's own: a helper its config started may hold its
+        // stderr open long after.
+        let mut ended = None;
+        while !(printed.ended && ended.is_some()) {
+            tokio::select! {
+                line = printed.next(), if !printed.ended => {
+                    lines.extend(line.filter(|_| lines.len() < LINES_KEPT));
+                }
+                line = said.next(), if !said.lines.ended => {
+                    // Once it printed, ssh is in: a link is that machine's.
+                    let url = line.as_deref().and_then(sign_in_of);
+                    if let Some(url) = url.filter(|_| lines.is_empty()) {
+                        until = until.max(Instant::now() + SIGN_IN);
+                        signs.send_replace(Some(url.to_owned()));
+                    }
+                }
+                code = ssh.wait(), if ended.is_none() => {
+                    ended = Some(code.ok().and_then(|status| status.code()));
+                }
+                () = tokio::time::sleep_until(until) => return Ok(Ran::Late),
+            }
+        }
+        said.rest().await;
+        is_in(signs);
+        Ok(Ran::Ended {
+            lines,
+            code: ended.flatten(),
+        })
+    }
+
+    /// Why no line goes by this row, as its ssh config forwards ports of
+    /// its own, which a line could not drop and keep its own; none where it
+    /// forwards none. Or that the config could not be read.
+    pub(crate) async fn forwards(&self) -> Option<String> {
+        let mut ssh = Command::new("ssh");
+        ssh.args(["-G", "--", &self.ssh])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let ssh = match spawned(ssh) {
+            Ok(ssh) => ssh.wait_with_output(),
+            Err(why) => return Some(why),
+        };
+        let said = match tokio::time::timeout(Duration::from_secs(10), ssh).await {
+            Ok(Ok(said)) if said.status.success() => said,
+            Ok(Ok(said)) => {
+                let code = said.status.code().unwrap_or(-1);
+                return Some(format!("ssh -G ended with code {code}"));
+            }
+            Ok(Err(error)) => return Some(format!("ssh -G did not end: {error}")),
+            Err(_) => return Some("ssh -G did not end".to_owned()),
+        };
+        let found = forwards_in(&String::from_utf8_lossy(&said.stdout));
+        (!found.is_empty()).then(|| {
+            format!(
+                "ssh's config forwards ports for {} ({}), which Banda would have to drop with \
+                 its own",
+                self.ssh,
+                found.join(", ")
+            )
+        })
+    }
+
+    /// A line to loopback `port` there: a port of this machine's loopback,
+    /// once that ssh itself listens on it, or why none. A program that took
+    /// the port first is not it, though it answers there. `signs` hears
+    /// Tailscale's sign-in link, where it asks for one for each ssh.
+    pub(crate) async fn line(&self, here: &Here, port: u16, signs: &Signs) -> Result<Line, String> {
+        for _ in 0..PORT_TRIES {
+            let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).and_then(|at| at.local_addr());
+            let from = free
+                .map_err(|error| format!("no port is free here: {error}"))?
+                .port();
+            let mut ssh = started(&here.nobody().await);
+            ssh.arg("-N")
+                .args(QUICK)
+                .arg("-L")
+                .arg(format!("127.0.0.1:{from}:127.0.0.1:{port}"))
+                .arg("--")
+                .arg(&self.ssh)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped());
+            let mut ssh = spawned(ssh)?;
+            let mut said = Said::of(&mut ssh, &self.name);
+            let mut taken = false;
+            let until = Instant::now() + ANSWER;
+            let pid = ssh.id();
+            // To ask who listens starts a program, but on Linux: less often
+            // the longer ssh is on its way.
+            let mut wait = LISTENS_FIRST;
+            let code = loop {
+                tokio::select! {
+                    line = said.next(), if !said.lines.ended => {
+                        let Some(line) = line else { continue };
+                        taken |= no_listen(&line);
+                        if let Some(url) = sign_in_of(&line) {
+                            signs.send_replace(Some(url.to_owned()));
+                        }
+                    }
+                    () = tokio::time::sleep(wait) => {
+                        if let Some(pid) = pid && listens(pid, from).await {
+                            is_in(signs);
+                            return Ok(Line::of(from, ssh, said));
+                        }
+                        wait = (wait + LISTENS_FIRST).min(LISTENS_MOST);
+                    }
+                    ended = ssh.wait() => {
+                        taken |= said.rest().await.iter().any(|line| no_listen(line));
+                        break ended.ok().and_then(|status| status.code()).unwrap_or(-1);
+                    }
+                    () = tokio::time::sleep_until(until) => {
+                        return Err(format!("the forward to {} did not answer in time", self.ssh));
+                    }
+                }
+            };
+            // Only a port another program holds is a reason for another.
+            if !taken {
+                return Err(format!(
+                    "the forward to {} ended before it answered (code {code})",
+                    self.ssh
+                ));
+            }
+        }
+        Err(format!("the forward to {} could not listen", self.ssh))
+    }
+}
+
+/// `name` in what a command there carries, inside double quotes: letters,
+/// digits, spaces and `.`, `_`, `-`, `most` of them; none of it may be left.
+pub fn name_there(name: &str, most: usize) -> String {
+    let plain = |c: &char| c.is_alphanumeric() || " ._-".contains(*c);
+    let name: String = name.chars().filter(plain).take(most).collect();
+    name.trim().to_owned()
+}
+
+/// What this machine starts an ssh of its own with, lent once by the
+/// engine's program ([`crate::Paired::by_ssh`]).
+#[derive(Clone)]
+pub struct Here {
+    /// Where `hosts.toml` is.
+    pub config: std::path::PathBuf,
+    /// This Banda, as it is found at another machine, and every one.
+    pub own: Banda,
+    pub every: &'static [Banda],
+    /// Finds the session's ssh agent, where this process has none of its
+    /// own.
+    pub agent: fn() -> Option<String>,
+    /// What this device is called at another machine.
+    pub name: String,
+    /// Whether this process goes to a machine's relay too: not where an
+    /// engine beside it goes there by the same window's key, as a relay
+    /// carries for the newest client of a key alone.
+    pub relays: bool,
+}
+
+impl Here {
+    async fn nobody(&self) -> Sits {
+        nobody(self.agent).await
+    }
+}
+
+/// Nobody at an ssh, with the session's agent as `agent` finds it.
+async fn nobody(agent: fn() -> Option<String>) -> Sits {
+    let agent = tokio::task::spawn_blocking(agent).await;
+    Sits::Nobody {
+        agent: agent.ok().flatten(),
+    }
+}
+
+/// What came of a command there.
+pub(crate) enum Ran {
+    /// The first lines it printed, and the code it ended with; none where
+    /// its ssh was killed.
+    Ended {
+        lines: Vec<String>,
+        code: Option<i32>,
+    },
+    /// It did not end in time.
+    Late,
+}
+
+/// A line to a port of another machine's loopback: every connection to
+/// [`Line::port`] here goes there by one ssh, which ends with it.
+pub(crate) struct Line {
+    pub(crate) port: u16,
+    /// Waits for that ssh, reading what it says: what it ended with.
+    ended: tokio::task::JoinHandle<Option<i32>>,
+}
+
+impl Line {
+    fn of(port: u16, mut ssh: Child, mut said: Said) -> Line {
+        let ended = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = said.next(), if !said.lines.ended => {}
+                    ended = ssh.wait() => {
+                        said.rest().await;
+                        return ended.ok()?.code();
+                    }
+                }
+            }
+        });
+        Line { port, ended }
+    }
+
+    /// Waits until its ssh ends: the code it ended with.
+    pub(crate) async fn ends(&mut self) -> i32 {
+        ((&mut self.ended).await.ok().flatten()).unwrap_or(-1)
+    }
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        // The task owns the ssh, which is killed as it drops.
+        self.ended.abort();
+    }
+}
+
+/// `from` line by line, each cut at [`LINE_MOST`] bytes.
+struct Lines<R> {
+    from: Option<R>,
+    /// Read, and not looked at yet.
+    got: Vec<u8>,
+    line: Vec<u8>,
+    ended: bool,
+}
+
+impl<R: AsyncRead + Unpin> Lines<R> {
+    fn of(from: Option<R>) -> Self {
+        Self {
+            ended: from.is_none(),
+            from,
+            got: Vec::new(),
+            line: Vec::new(),
+        }
+    }
+
+    /// The next line; none once, as it ends. Let go of midway, it loses
+    /// nothing.
+    async fn next(&mut self) -> Option<String> {
+        loop {
+            let end = self.got.iter().position(|byte| *byte == b'\n');
+            let piece = end.unwrap_or(self.got.len());
+            let room = LINE_MOST.saturating_sub(self.line.len());
+            self.line.extend_from_slice(&self.got[..piece.min(room)]);
+            self.got.drain(..end.map_or(piece, |end| end + 1));
+            if end.is_some() || (self.ended && !self.line.is_empty()) {
+                let line = std::mem::take(&mut self.line);
+                let line = String::from_utf8_lossy(&line);
+                return Some(line.strip_suffix('\r').unwrap_or(&line).to_owned());
+            }
+            let mut chunk = [0; 1024];
+            let read = match &mut self.from {
+                Some(from) if !self.ended => from.read(&mut chunk).await.unwrap_or(0),
+                _ => return None,
+            };
+            self.ended = read == 0;
+            self.got.extend_from_slice(&chunk[..read]);
+            if self.ended && self.line.is_empty() {
+                return None;
+            }
+        }
+    }
+}
+
+/// What an ssh to machine `name` says on its stderr, each line in the log
+/// as it is read.
+struct Said {
+    name: String,
+    lines: Lines<ChildStderr>,
+    heard: Heard,
+}
+
+impl Said {
+    fn of(ssh: &mut Child, name: &str) -> Said {
+        Said {
+            name: name.to_owned(),
+            lines: Lines::of(ssh.stderr.take()),
+            heard: Heard::default(),
+        }
+    }
+
+    /// As [`Lines::next`].
+    async fn next(&mut self) -> Option<String> {
+        let line = self.lines.next().await?;
+        self.heard.log(&self.name, &line);
+        Some(line)
+    }
+
+    /// The lines left once that ssh ended: those in the pipe, and not what
+    /// a program that outlives it there may say for ever.
+    async fn rest(&mut self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let reads = async {
+            while !self.lines.ended && lines.len() < Heard::MOST {
+                lines.extend(self.next().await);
+            }
+        };
+        let _ = tokio::time::timeout(REST, reads).await;
+        lines
+    }
+}
+
+/// What the log took of one ssh: [`Heard::MOST`] lines at most.
+#[derive(Default)]
+struct Heard(usize);
+
+impl Heard {
+    const MOST: usize = 20;
+
+    fn log(&mut self, machine: &str, line: &str) {
+        let line = plain(line);
+        if line.is_empty() || self.0 > Self::MOST {
+            return;
+        }
+        self.0 += 1;
+        match self.0 > Self::MOST {
+            true => tracing::info!(machine, "ssh says more; the log takes no more of it"),
+            false => tracing::info!(machine, "ssh said: {line}"),
+        }
+    }
+}
+
+/// A line from the other machine as the log takes it: no control
+/// characters, cut short.
+pub(crate) fn plain(line: &str) -> String {
+    let seen = |c| if banda_kernel::hidden(c) { ' ' } else { c };
+    let line: String = line.chars().map(seen).collect();
+    line.trim().chars().take(300).collect()
+}
+
+/// Tailscale's sign-in link in a line ssh printed, as Tailscale SSH's
+/// check mode prints it and waits; no other link, nor one inside another.
+fn sign_in_of(line: &str) -> Option<&str> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._~/?=&%+-".contains(c);
+    (line.split_whitespace()).find_map(|word| {
+        let path = word.strip_prefix("https://login.tailscale.com/")?;
+        let end = path.find(|c| !plain(c)).unwrap_or(path.len());
+        let whole = &word[..word.len() - path.len() + end];
+        (whole.len() <= 300).then_some(whole)
+    })
+}
+
+/// The forwards `ssh -G` says a config gives a host.
+fn forwards_in(said: &str) -> Vec<String> {
+    let mut found: Vec<String> = (said.lines())
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_lowercase)
+        .filter(|key| ["localforward", "remoteforward", "dynamicforward"].contains(&&**key))
+        .collect();
+    found.dedup();
+    found
+}
+
+/// Whether ssh says by `line` that it could not listen on this machine's
+/// port: another program holds it.
+fn no_listen(line: &str) -> bool {
+    line.starts_with("bind [127.0.0.1]:") || line.contains("cannot listen to port: ")
 }
 
 /// This machine's own ssh to another, as a road of the one go
@@ -269,9 +749,7 @@ impl BySsh {
     pub(crate) async fn door(&self, name: &str) -> Result<Box<dyn Pipe>, String> {
         let row = (self.rows.iter().find(|row| row.name == name))
             .ok_or_else(|| crate::going::NO_SSH.to_owned())?;
-        let agent = tokio::task::spawn_blocking(self.agent).await;
-        let agent = agent.ok().flatten();
-        let pipe = row.door(self.port, &Sits::Nobody { agent })?;
+        let pipe = row.door(self.port, &nobody(self.agent).await)?;
         self.started.store(true, Ordering::Relaxed);
         Ok(pipe)
     }
@@ -295,6 +773,12 @@ fn started(sits: &Sits) -> Command {
         }
     }
     ssh
+}
+
+/// The one place an ssh of Banda's starts, or why it did not.
+fn spawned(mut ssh: Command) -> Result<Child, String> {
+    ssh.spawn()
+        .map_err(|error| format!("ssh did not start: {error}"))
 }
 
 /// What runs `banda <words>` there through `sh`, whatever the login shell
@@ -344,6 +828,10 @@ mod tests {
                         ssh = \"m1\"\nbanda = \"~/bin/banda-dev\"\n\n[[hosts]]\nname = \"evil\"\n\
                         ssh = \"-oProxyCommand=x\"\n";
 
+    fn in_text(text: &str, name: &str) -> Result<Row, Refusal> {
+        Row::among(rows_in(text)?, name)
+    }
+
     const DEV: Banda = Banda {
         folder: "banda-dev",
         name: "Banda Dev",
@@ -377,23 +865,23 @@ mod tests {
 
     #[test]
     fn a_machine_is_one_of_hosts_toml_by_its_name() {
-        let arc = Row::in_text(TOML, "arc").unwrap();
+        let arc = in_text(TOML, "arc").unwrap();
         assert_eq!((arc.ssh.as_str(), arc.banda), ("roma@arc", None));
-        let mac = Row::in_text(TOML, "mac").unwrap();
+        let mac = in_text(TOML, "mac").unwrap();
         assert_eq!(mac.banda.as_deref(), Some("~/bin/banda-dev"));
         // An option is no place ssh goes.
-        assert!(Row::in_text(TOML, "evil").is_err());
+        assert!(in_text(TOML, "evil").is_err());
         // One joined at its door, with no ssh, is no machine to go to by
         // ssh, and takes no other machine's road away.
         let beside = format!(
             "{TOML}\n[[hosts]]\nname = \"harbor\"\ndoor = \"https://harbor.tail1.ts.net\"\n"
         );
-        assert_eq!(Row::in_text(&beside, "arc").unwrap().ssh, "roma@arc");
-        let alone = Row::in_text(&beside, "harbor").unwrap_err();
+        assert_eq!(in_text(&beside, "arc").unwrap().ssh, "roma@arc");
+        let alone = in_text(&beside, "harbor").unwrap_err();
         assert!(alone.message.contains("at its door alone"), "{alone:?}");
-        assert!(Row::in_text(TOML, "nowhere").is_err());
-        assert!(Row::in_text("", "arc").is_err());
-        assert!(Row::in_text("[[hosts", "arc").is_err());
+        assert!(in_text(TOML, "nowhere").is_err());
+        assert!(in_text("", "arc").is_err());
+        assert!(in_text("[[hosts", "arc").is_err());
     }
 
     #[test]
@@ -416,7 +904,9 @@ mod tests {
     #[test]
     fn an_ssh_nobody_sits_at_is_the_window_s_own_and_a_person_s_may_ask() {
         let alone = given(&Sits::Nobody { agent: None });
-        assert_eq!(alone, fixture().options);
+        let mut whole = alone.clone();
+        whole.extend(NO_FORWARDS.map(str::to_owned));
+        assert_eq!(whole, fixture().options);
         let person = given(&Sits::Person);
         assert!(person.contains("BatchMode=no"), "{person:?}");
         let asks: Vec<_> = alone.difference(&person).map(String::as_str).collect();
@@ -447,5 +937,65 @@ mod tests {
     fn an_ssh_nobody_sits_at_ends_with_its_pipe() {
         assert!(started(&Sits::Nobody { agent: None }).get_kill_on_drop());
         assert!(!started(&Sits::Person).get_kill_on_drop());
+    }
+
+    /// A go that waits gives the Person longer than they have to sign in.
+    #[test]
+    fn an_ssh_that_may_wait_for_a_sign_in_outlasts_it() {
+        let said = |key: &str| -> u64 {
+            let one = PATIENT.iter().find_map(|one| one.strip_prefix(key));
+            one.unwrap().parse().unwrap()
+        };
+        let waits = said("ServerAliveInterval=") * said("ServerAliveCountMax=");
+        assert!(Duration::from_secs(waits) > SIGN_IN);
+    }
+
+    #[tokio::test]
+    async fn what_another_machine_prints_is_read_line_by_line_and_cut() {
+        let long = "x".repeat(LINE_MOST * 3);
+        let said = format!("one\r\n{long}\n\nlast");
+        let mut lines = Lines::of(Some(said.as_bytes()));
+        assert_eq!(lines.next().await.as_deref(), Some("one"));
+        assert_eq!(lines.next().await.map(|line| line.len()), Some(LINE_MOST));
+        assert_eq!(lines.next().await.as_deref(), Some(""));
+        assert_eq!(lines.next().await.as_deref(), Some("last"));
+        assert_eq!(lines.next().await, None);
+        assert!(lines.ended);
+        assert!(Lines::of(None::<&[u8]>).ended);
+        // In the log: no control characters, and short.
+        assert_eq!(plain("\u{1b}[31mred\u{202e}"), "[31mred");
+        assert_eq!(plain(&long).len(), 300);
+    }
+
+    #[test]
+    fn a_sign_in_link_is_tailscale_s_own_alone() {
+        let line = "# To authenticate, visit: https://login.tailscale.com/a/1bc2d3\"";
+        let url = "https://login.tailscale.com/a/1bc2d3";
+        assert_eq!(sign_in_of(line), Some(url));
+        for no in [
+            "https://login.tailscale.com.evil.example/a/1",
+            "https://evil.example/?https://login.tailscale.com/a/1",
+            "http://login.tailscale.com/a/1",
+            "nothing",
+        ] {
+            assert_eq!(sign_in_of(no), None, "{no}");
+        }
+        let long = format!("https://login.tailscale.com/{}", "a".repeat(400));
+        assert_eq!(sign_in_of(&long), None);
+    }
+
+    #[test]
+    fn a_config_s_own_forwards_are_found_and_a_port_taken_is_told() {
+        let said = "user roma\nlocalforward 8080 [127.0.0.1]:80\nLocalForward 1 a:2\n\
+                    dynamicforward 1080\nclearallforwardings no\n";
+        assert_eq!(forwards_in(said), ["localforward", "dynamicforward"]);
+        assert_eq!(forwards_in("user roma\nport 22\n"), Vec::<String>::new());
+        for taken in [
+            "bind [127.0.0.1]:40001: Address already in use",
+            "channel_setup_fwd_listener_tcpip: cannot listen to port: 40001",
+        ] {
+            assert!(no_listen(taken), "{taken}");
+        }
+        assert!(!no_listen("Connection closed by 10.0.0.1 port 22"));
     }
 }

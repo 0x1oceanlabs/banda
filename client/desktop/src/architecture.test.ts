@@ -274,9 +274,9 @@ const STARTS_SSH: Record<string, number> = {
   "client/desktop/src/forward.ts": 1,
   // "Sign in to Claude on <name>", in a Terminal.
   "client/desktop/src/machines.ts": 1,
-  // The road to a machine's door, what ssh's config says of it, and the
-  // commands there.
-  "client/desktop/src/routes.ts": 5,
+  // What ssh's config says of a machine, and the commands Test, Install
+  // and Stop Banda run there.
+  "client/desktop/src/routes.ts": 2,
 }
 
 /** How often `source` starts ssh: each call given "ssh" as it is, the
@@ -380,12 +380,7 @@ test("what in the bridge is a function with knowledge only falls", () => {
  * one from there, or names a file or a call only a judge needs.
  */
 const JUDGES: Record<string, readonly string[]> = {
-  "client/desktop/src/routes.ts": [
-    "doorAnswers",
-    "doorKept",
-    "doorsKept",
-    "silent",
-  ],
+  "client/desktop/src/routes.ts": ["doorKept", "doorsKept"],
   "client/desktop/src/joined.ts": [
     "addedAs",
     "handedFrom",
@@ -401,7 +396,7 @@ const JUDGED_BY = ["host-doors.json", "host-keys.json", "network.dial"]
 
 /** Each file of the window, `client/desktop`, `client/core` and the
  * page, that judges reach, with what it judges by. A list that only
- * falls, to none but the ssh road main carries (#3045): a file that
+ * falls, to none (#3045): a file that
  * judges by one less loses it here, and a new one is the engine's. */
 // list: reach-judged-in-window
 const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
@@ -423,13 +418,7 @@ const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
     "joinedOf",
     "nameFrom",
   ],
-  "client/desktop/src/routes.ts": [
-    "doorAnswers",
-    "doorKept",
-    "doorsKept",
-    "host-doors.json",
-    "silent",
-  ],
+  "client/desktop/src/routes.ts": ["doorKept", "doorsKept", "host-doors.json"],
   "client/web/src/settings/machines.ts": ["numbered"],
   "client/web/src/sidebar/list/MachinesPopover.tsx": ["notAnswered"],
 }
@@ -513,16 +502,16 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
   // A name of its own, a comment, and a judge's name from another module.
   expect(
     judgedBy(
-      'function joinedOf() {}\n// doorAnswers\nimport { silent } from "effect"',
+      'function joinedOf() {}\n// doorKept\nimport { doorsKept } from "effect"',
       page
     )
   ).toEqual([])
   expect(
     judgedBy(
-      "export const silent = 1\nconst x = 2",
+      "export const doorsKept = 1\nconst x = 2",
       at("client/desktop/src/routes.ts")
     )
-  ).toEqual(["silent"])
+  ).toEqual(["doorsKept"])
   expect(
     judgedBy(
       'import { doorsKept } from "./routes"',

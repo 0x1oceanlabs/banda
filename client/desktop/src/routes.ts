@@ -1,46 +1,28 @@
 /**
  * The roads to another machine's engine (ADR 0081, decision 4; ADR 0164,
- * decision 8): for each host hosts.ts keeps, a go after a go (`keep`),
- * which says it live, away, stopped or refused, and where the page
+ * decision 8): for each host hosts.ts keeps, what this machine's engine
+ * says of it (`keep`): live, away, stopped or refused, and where the page
  * reaches it.
  *
  * Each is reached at its engine's door, as the device this one is there
- * (ADR 0124, decisions 6 and 7); ssh only asks, starts once, pairs and
- * carries the door when nothing else does, each ssh the system's, never
- * through a shell:
- *
- * - one asks how the engine there runs (`banda status`), which starts
- *   nothing. Where none runs and it did not stop as asked, another starts
- *   it (`banda start`), as that machine's service, never as a child of
- *   the link. One that stopped as asked, by Quit Banda or `banda stop`
- *   there, is started only by the first go of a run of this Banda, and
- *   when the page asks;
- * - one pairs this device, by its login (`banda devices add`, the same
- *   device each time), and one asks where the door is served;
- * - the forward carries a port of this machine's loopback to the door's
- *   port on that machine's loopback, while its door on the tailnet does
- *   not answer.
+ * (ADR 0124, decisions 6 and 7), and this machine's engine goes there:
+ * one with an ssh address as `network.bring` has it, which starts Banda
+ * there, pairs this device by the ssh login and carries the door when
+ * nothing else does (#3380); one joined at its door as `network.hold`
+ * has it (#3045). The window starts no ssh for either. What is left here
+ * of ssh is what the Person's gestures in Settings ask of a machine: Test,
+ * Install and Stop Banda.
  *
  * The page gets the door's address, the device it is there and the host
  * key that door must prove; main signs the page's hello to that door with
  * this device's key (`signed`). The page holds no secret of that machine's
- * owner, and main reads none: a Banda from before the door is refused,
- * and says to update it. Where this machine's engine holds it, at its
- * door on the tailnet or through its relay (`network.hold`; #3045), no
- * forward runs: the page reaches the door the engine holds, live, away or
- * refused as the engine says, and after a go that was live that hold is
- * heard before any ssh, as when this machine wakes. Through the forward,
- * only once that ssh itself listens on the port, never another program
- * that took it first, and the door answers there with its host key: a
- * live forward is one whose door answers, asked every few seconds, away
- * once it answered nothing twice, or as the forward ends.
- * Neither the road (road.ts) nor main's own engine client nor the
- * problems ever reach these engines, so what one of them asks of a window
- * stays on its machine.
+ * owner, and main reads none. Neither the road (road.ts) nor main's own
+ * engine client nor the problems ever reach these engines, so what one of
+ * them asks of a window stays on its machine.
  *
  * What the other machine says is not trusted: each line it prints is
  * read only up to 4 KiB, its stderr is logged cut short, a few lines a
- * minute, and the page gets only the window's own words, and Tailscale's
+ * minute, and the page gets only Banda's own words, and Tailscale's
  * sign-in link once checked. Those words name no machine: the page puts
  * the machine's own name before them (ADR 0095, decision 2). Test's are
  * the one exception: the system the machine runs, and its own name and
@@ -48,16 +30,13 @@
  * Welcome's (decision 2). An engine
  * that stops there as asked leaves this Banda running, and is started
  * again only when the page asks, or as this Banda starts again; so is one
- * Stop Banda stopped, whether the host was live then or not. A refused
- * host is tried again every ten minutes, or when the page asks. Quitting
- * Banda ends its ssh; the engine there runs on, as that machine's service.
+ * Stop Banda stopped, whether the host was live then or not. The engine
+ * there runs on as Banda quits here, as that machine's service.
  */
-import { createConnection, createServer, type AddressInfo } from "node:net"
 import { readFileSync } from "node:fs"
-import { hostname } from "node:os"
 import { dirname, join } from "node:path"
 import { type MachineIcon, type Named, unspoken } from "@banda/contract"
-import type { DialledTeam, Held, Machine } from "@banda/contract/network"
+import type { DialledTeam, Held, Machine, Was } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
   doorParts,
@@ -66,39 +45,30 @@ import {
   type HostState,
   type HostTest,
 } from "@banda/core"
+import type { ToBring } from "./by-ssh"
 import type { DialAnswer } from "./engine"
 import {
   Clock,
   Console,
   Deferred,
   Effect,
-  Fiber,
   Option,
-  Queue,
   Schema,
-  type Scope,
   Stream,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { channel } from "./channel"
 import { command } from "./child"
 import { SAID } from "./program"
-import { heldOnLinux, listenersIn } from "./listening"
 import {
-  askArgs,
-  BROKEN,
   commandArgs,
-  doorsCommand,
   failedIn,
-  forwardArgs,
   forwardsWhy,
   installCommand,
   installedIn,
   installFor,
   linesOf,
-  NO_LISTEN,
   NOT_FOUND,
-  pairCommand,
   plain,
   probeCommand,
   signInOf,
@@ -142,67 +112,13 @@ export const RELAY = /^https?:\/\/[\w.-]+(:\d{1,5})?\/?$/
 type Without<T> = T extends unknown ? Omit<T, "name" | "ssh" | "banda"> : never
 export type Link = Without<HostState>
 
-/** How one go at a host ended, and whether it was live meanwhile. */
-export type Ended = (
-  | { state: "away"; why: string }
-  | { state: "stopped" }
-  | { state: "refused"; why: string }
-) & { live?: boolean }
+/** Why a host is not held. */
+type Ended = { state: "away" | "refused"; why: string }
 
-export const away = (why: string): Ended => ({ state: "away", why })
+const away = (why: string): Ended => ({ state: "away", why })
 const refused = (why: string): Ended => ({ state: "refused", why })
-
-/** How the page sees a go's end. */
-const linkOf = (ended: Ended): Link =>
-  ended.state === "stopped"
-    ? { state: "stopped" }
-    : { state: ended.state, why: ended.why }
-
-/** Ends, as away for `why`, once what `answers` asks answered nothing
- * twice in a row, asked every `every` ms: ssh's forward, the road main
- * carries itself. */
-export const silent = (
-  answers: Effect.Effect<boolean>,
-  every: number,
-  why: string
-) =>
-  Effect.gen(function* () {
-    for (let missed = 0; missed < 2;) {
-      yield* Effect.sleep(every)
-      missed = (yield* answers) ? 0 : missed + 1
-    }
-    return away(why)
-  })
-
-/** Whether the door at `url` answers now as the page will ask it: a
- * WebSocket through the same pipe, whose first frame is a door's
- * challenge that says `hostKey`. Its signature is the page's to check,
- * as it holds the door to it; this only says the pipe carries the door. */
-export const doorAnswers = (url: string, hostKey: string, within: number) =>
-  Effect.callback<boolean>((resume) => {
-    let socket: WebSocket | undefined
-    const say = (answers: boolean) => {
-      clearTimeout(late)
-      socket?.close()
-      resume(Effect.succeed(answers))
-    }
-    const late = setTimeout(() => say(false), within)
-    try {
-      socket = new WebSocket(url)
-      socket.onerror = socket.onclose = () => say(false)
-      socket.onmessage = ({ data }) => {
-        try {
-          const frame = JSON.parse(String(data)) as Record<string, unknown>
-          say(frame.type === "challenge" && frame.host_key === hostKey)
-        } catch {
-          say(false)
-        }
-      }
-    } catch {
-      say(false)
-    }
-    return Effect.sync(() => say(false))
-  })
+/** As the engine says it of a row it brings (`brings` in bringing.rs). */
+const ANOTHERS_KEY = "it says the host key that another machine proved"
 
 /** What this machine's engine is to hold of `host`, as this device keeps
  * it there: the door to hold it by, or why there is none. One the engine
@@ -214,7 +130,7 @@ export const doorAnswers = (url: string, hostKey: string, within: number) =>
  * handed stands (#3045; 4c takes main's `host-doors.json` out). One the
  * engine would not take stays on the roads it had, and says why: refused
  * where the network removed it for good, else away for now. */
-export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
+const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
     if (run.key === undefined)
       return refused("a window served for development pairs with no machine")
@@ -230,7 +146,7 @@ export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
     if (door === undefined && relay === undefined)
       return away("no road to it is kept here: neither its door nor a relay")
     if (!(yield* provedBy(host, kept.hostKey, run)))
-      return refused("it says the host key that another machine proved")
+      return refused(ANOTHERS_KEY)
     const machine: Machine = {
       name: host.name,
       host_key: kept.hostKey,
@@ -252,114 +168,6 @@ export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
     )
   })
 
-/** Hears the engine's hold of `hostKey` (`Run.hold`) one `Held` at a
- * time, none once the engine ended it, while the scope lasts or until
- * `stop`. */
-const hearHold = (run: Run, hostKey: string) =>
-  Effect.gen(function* () {
-    const heard = yield* Queue.unbounded<Held | undefined>()
-    const hearing = yield* Effect.forkScoped(
-      run.hold(hostKey).pipe(
-        Stream.runForEach((held) => Queue.offer(heard, held)),
-        Effect.andThen(Queue.offer(heard, undefined))
-      )
-    )
-    return { next: Queue.take(heard), stop: Fiber.interrupt(hearing) }
-  })
-type Hearing = Effect.Success<ReturnType<typeof hearHold>>
-
-/** The first word of `hearing` past its going, within `ms`: where the
- * engine's go left the device; none where the engine ended the hold, or
- * past `ms`. */
-const wordWithin = (hearing: Hearing, ms: number) =>
-  Effect.map(
-    Effect.timeoutOption(
-      Effect.gen(function* () {
-        while (true) {
-          const held = yield* hearing.next
-          if (held?.reach.state !== "connecting") return held
-        }
-      }),
-      ms
-    ),
-    Option.getOrUndefined
-  )
-
-/** The first live of `hearing` before ssh is in (`inBy`); once ssh is
- * in, the hold is let go of, and none comes. */
-const liveBefore = (hearing: Hearing, inBy: Deferred.Deferred<void>) =>
-  Effect.gen(function* () {
-    while (true) {
-      const held = yield* Effect.raceFirst(
-        hearing.next,
-        Effect.as(Deferred.await(inBy), "in" as const)
-      )
-      if (held === "in") yield* hearing.stop
-      if (held === "in" || held === undefined) return yield* Effect.never
-      if (held.reach.state === "live" && held.address !== undefined) return held
-    }
-  })
-
-/** Says each `Held` of `hearing` to the page, `first` first, as `kept`
- * pairs this device there: live with where the page opens its session,
- * else the engine's state and its why. Until the engine ends the hold;
- * `whileLive`, until it was live and is no more, as ssh goes on then.
- * How it ended, and whether it was live meanwhile. */
-const follow = (
-  host: Listed,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  run: Run,
-  kept: Door,
-  hearing: Hearing,
-  whileLive: boolean,
-  first?: Held
-) =>
-  Effect.gen(function* () {
-    const own = yield* run.own
-    let live = false
-    let ended = away("this machine's engine holds it no more")
-    // The engine says why a road ended again as it is live after: news
-    // only where no away was said since.
-    let said = false
-    let held = first ?? (yield* hearing.next)
-    for (; held !== undefined; held = yield* hearing.next) {
-      const { reach, address, why, device: went } = held
-      if (reach.state === "live" && address !== undefined) {
-        live = true
-        const route = reach.road === "door" ? "tailnet" : "relay"
-        const { build, version, hostKey } = kept
-        // The page comes there as the device the engine's hold went as,
-        // which that machine knows it by now, as it joined this network
-        // or not (#3352); else as this device keeps it there.
-        const device = went ?? kept.device
-        yield* set(
-          { state: "live", build, version, own, route },
-          { url: address, door: { device, hostKey } }
-        )
-        yield* Console.info(
-          `banda: ${host.name} is live, ${route === "tailnet" ? "at its door on the tailnet" : "through its relay"}${why === undefined || said ? "" : `: ${why}`}`
-        )
-        said = false
-        continue
-      }
-      if (reach.state !== "away" && reach.state !== "refused") {
-        yield* set({ state: "connecting" })
-        continue
-      }
-      ended = { state: reach.state, why: reach.why }
-      said = true
-      yield* set(linkOf(ended))
-      yield* Console.error(
-        `banda: ${host.name} is ${reach.state}: ${reach.why}`
-      )
-      if (live && whileLive) break
-    }
-    // The engine ended its hold with no word of where: the page reaches
-    // that address no more.
-    if (held === undefined) yield* set(linkOf(ended))
-    return { ...ended, live }
-  })
-
 /** Whether `door` is written as a door's address, by the engine's rule
  * (`doorParts`): https, a name and a port, no path; or this machine's
  * own loopback, as a test's. In small letters, as a door is told from
@@ -367,17 +175,6 @@ const follow = (
 export const isDoor = (door: string): boolean =>
   doorParts(door) !== undefined && door === door.toLowerCase()
 
-/** What `banda devices list` prints there, of which only where its door
- * is served is read. */
-const Listed = Schema.fromJsonString(
-  Schema.Struct({
-    ok: Schema.Struct({ doors: Schema.Array(Schema.String) }),
-  })
-)
-/** What `banda devices add` prints there once this device is paired. */
-const Added = Schema.fromJsonString(
-  Schema.Struct({ ok: Schema.Struct({ id: Schema.String }) })
-)
 /** What `banda` prints as it refuses (engine/src/main.rs). */
 const Refusal = Schema.fromJsonString(
   Schema.Struct({
@@ -397,12 +194,6 @@ const Status = Schema.fromJsonString(
     ),
     build: Schema.optional(Schema.String),
     version: Schema.optional(Schema.String),
-    // Its door, and the host key it proves there, where it has one.
-    door: Schema.optional(Schema.Number),
-    host_key: Schema.optional(Schema.String),
-    // With none running: whether it stopped as asked; none from a Banda
-    // older than this word.
-    stopped: Schema.optional(Schema.Boolean),
     system: Schema.optional(Schema.Unknown),
     named: Schema.optional(Schema.Unknown),
   })
@@ -515,36 +306,24 @@ const STOP_WAIT = 60_000
 
 /** How long each wait is, in ms. */
 export type Times = {
-  /** After an ssh that ended, before the next; it doubles up to `longest`,
-   * and is the first again after a host was live. */
+  /** After the engine ended its hold of a host, before it is asked again. */
   first: number
-  longest: number
   /** After the host was refused, before it is tried again. */
   refused: number
-  /** For the first line, and for the forward to answer. */
+  /** For a machine joined to show, as this machine's engine says it. */
   answer: number
-  /** For the Person to sign in to Tailscale, from its link. */
-  signin: number
   /** For Test to answer. */
   test: number
-  /** For a door on the tailnet to answer, and between two asks of it. */
-  door: number
 }
 
 /** How long a window waits, where a test says nothing else. */
 export const TIMES: Times = {
   first: 2_000,
-  longest: 60_000,
   refused: 10 * 60_000,
   answer: 60_000,
-  signin: 10 * 60_000,
   test: 30_000,
-  door: 3_000,
 }
 
-/** How many ports the forward tries, as another program may take the one
- * picked before ssh listens on it. */
-const PORT_TRIES = 3
 /** How many lines from ssh the log takes from a host in a minute. */
 const LINES_A_MINUTE = 20
 
@@ -589,6 +368,10 @@ export type Run = {
     relay: string,
     team?: DialledTeam
   ) => Effect.Effect<DialAnswer | undefined>
+  /** Where this machine's engine brings this device at the machine of a
+   * row of `hosts.toml`, by ssh too, as that changes
+   * (`OwnEngine.bring`). */
+  readonly bring: (ask: ToBring) => Stream.Stream<Held>
   /** Where this machine's engine holds this device at the machine of
    * `hostKey`, as that changes (`OwnEngine.hold`). */
   readonly hold: (hostKey: string) => Stream.Stream<Held>
@@ -600,441 +383,183 @@ export type Run = {
   readonly hand: (machine: Machine) => Effect.Effect<void, Refused>
 }
 
-/** Keeps `host` reached for good: a go, and after one that ended, another
- * once the wait its end calls for is over. A host stopped there waits for
- * the page to ask (`start`): Banda never starts an engine the Person
- * stopped. With `held`, it waits so before its first go, as Stop Banda
- * stopped it. A refused one is tried again after a long wait, or as the
- * page asks. */
+/** The page's word of a road the engine went by. */
+const ROUTES = { door: "tailnet", relay: "relay" } as const
+const BY_ROUTE = {
+  tailnet: "at its door on the tailnet",
+  relay: "through its relay",
+  ssh: "by ssh",
+} as const
+
+/** What the log says of a host whose engine stopped there as asked. */
+const stoppedWords = ({ name }: Listed) =>
+  `banda: ${name}'s engine stopped as asked; Banda starts it again when asked`
+
+/** What this device keeps of `host` from before its engine brought it by
+ * ssh, for the engine to keep. */
+const wasOf = (host: Listed, run: Run): Was | undefined => {
+  const kept = doorKept(host, run) ?? host.handed
+  return kept && { host_key: kept.hostKey, device: kept.device }
+}
+
+/** Keeps what the engine said of `host` as it brought it by ssh, in
+ * place of what main kept: its host key, and the device this one is
+ * there. Its roads are the engine's to keep from then on. */
+const broughtAs = (ssh: string, hostKey: string, device: string, run: Run) => {
+  const was = doorsKept(run)[ssh]
+  if (was?.hostKey !== hostKey || was.device !== device || was.door)
+    doorsKept(run, { [ssh]: { hostKey, device } })
+}
+
+/**
+ * Keeps `host` reached for good, as this machine's engine says where it
+ * stands: one with an ssh address as the engine brings it
+ * (`network.bring`; #3380), with ssh its last road, and one joined at its
+ * door as the engine holds it there (`network.hold`; #3045). Live, away,
+ * stopped or refused, each is the engine's word, which goes there again
+ * by itself; the page's Try again has it go now.
+ *
+ * An engine that stopped there as asked is started only by ssh, by the
+ * first go of a run of this Banda (`start`) and as the page asks, never by
+ * itself, as this machine woke. With `held`, it waits for the page before its first go, as Stop
+ * Banda stopped it.
+ */
 export const keep = (
   host: Listed,
-  tell: Tell,
-  run: Run,
-  held?: Deferred.Deferred<void>,
-  first = false
-) =>
-  host.ssh === undefined
-    ? keepHeld(host, tell, run)
-    : keepBySsh({ ...host, ssh: host.ssh }, tell, run, held, first)
-
-/** Keeps `host`, which was joined at its door and has no ssh (ADR 0152,
- * decision 2), reached there as this machine's engine holds it
- * (`network.hold`; #3045): live, away or refused as the engine says, each
- * with its why, and gone to again at once as the page asks. It starts
- * nothing there: only ssh does. One this device keeps no pairing with is
- * refused, in words that say to add it again. */
-const keepHeld = (host: Listed, { set, begin }: Tell, run: Run) =>
-  Effect.gen(function* () {
-    const { times } = run
-    /** Whether the page asked, as the last hold ended: the engine goes
-     * there again past its wait. */
-    let asked = false
-    while (true) {
-      let next = yield* Deferred.make<void>()
-      yield* begin(next)
-      const kept = yield* toHold(host, run)
-      let ended: Ended
-      if (!("hostKey" in kept)) {
-        ended = kept
-        yield* set(linkOf(ended))
-      } else
-        ended = yield* Effect.scoped(
-          Effect.gen(function* () {
-            if (asked) yield* run.again(kept.hostKey)
-            const hearing = yield* hearHold(run, kept.hostKey)
-            // The page's Try again: the engine goes there again now, past
-            // its wait.
-            const again = Effect.forever(
-              Effect.gen(function* () {
-                yield* Deferred.await(next)
-                next = yield* Deferred.make<void>()
-                yield* begin(next)
-                yield* run.again(kept.hostKey)
-              })
-            )
-            return yield* Effect.raceFirst(
-              follow(host, set, run, kept, hearing, false),
-              again
-            )
-          })
-        )
-      // The engine ended its hold, or would not hold it: held again
-      // after a wait, or as the page asks.
-      const pause = ended.state === "refused" ? times.refused : times.first
-      yield* Console.error(
-        `banda: ${host.name} is ${ended.state}${"why" in ended ? ` (${ended.why})` : ""}; Banda holds it again in ${pause} ms, or when asked`
-      )
-      asked = yield* Effect.raceFirst(
-        Effect.as(Effect.sleep(pause), false),
-        Effect.as(Deferred.await(next), true)
-      )
-    }
-  })
-
-const keepBySsh = (
-  host: Entry,
   { set, begin }: Tell,
   run: Run,
-  held?: Deferred.Deferred<void>,
-  /** The first go tries the door on the tailnet first (`once`), as this
-   * machine woke or the Person said Try again: it is no new run of Banda,
-   * and starts no engine that stopped there as asked. */
-  first = false
+  /** Set as the page asks for one that stopped there as asked. */
+  start: boolean,
+  held?: Deferred.Deferred<void>
 ) =>
   Effect.gen(function* () {
+    const { ssh } = host
     const { times } = run
-    const told = new Set<string>()
-    const said = heard(host.name)
-    /** Waits for the page to start the engine stopped there. */
-    const stoppedUntil = (next: Deferred.Deferred<void>) =>
-      Console.error(
-        `banda: ${host.name}'s engine stopped as asked; Banda starts it again when asked`
-      ).pipe(Effect.andThen(Deferred.await(next)))
-    if (held) yield* stoppedUntil(held)
-    let wait = times.first
-    let quick = first
-    // An engine stopped there as asked is started by the first go of a
-    // run, and by one the page asked for.
-    let start = !first || held !== undefined
+    if (held) {
+      yield* Console.error(stoppedWords(host))
+      yield* Deferred.await(held)
+    }
+    /** Whether the page asked for this go: the engine goes past its
+     * wait. */
+    let asked = false
     while (true) {
       // Made before the go, so it is there as soon as the host shows
       // stopped or refused.
       const next = yield* Deferred.make<void>()
       yield* begin(next)
-      const ended: Ended = yield* Effect.scoped(
-        once(host, set, said, told, run, quick, start).pipe(
-          // Said before the scope closes; a live go said it as soon as it
-          // ended.
-          Effect.tap((ended) => (ended.live ? Effect.void : set(linkOf(ended))))
-        )
-      )
-      if (ended.state === "refused") {
+      // The roads main still keeps of it go to the engine first.
+      const kept = yield* toHold(host, run)
+      let link = { state: "connecting" } as Link
+      const says = ({ reach, address, why, ...said }: Held) =>
+        Effect.gen(function* () {
+          const before = link
+          // The page comes there as the device the engine went as, which
+          // that machine knows it by now, as it joined this network or not
+          // (#3352); else as this device keeps it there.
+          const hostKey =
+            said.host_key ?? ("hostKey" in kept ? kept.hostKey : undefined)
+          const device =
+            said.device ?? ("hostKey" in kept ? kept.device : undefined)
+          // Claimed as soon as it is said: the engine hands the machine to
+          // this device before it is live, and it is this row, no other.
+          // Nothing of it is kept, and it is not reached, where another
+          // machine proved that key to this device: the engine knows only
+          // those it brought or was handed itself.
+          if (
+            ssh !== undefined &&
+            said.host_key !== undefined &&
+            !(yield* provedBy(host, said.host_key, run))
+          ) {
+            link = refused(ANOTHERS_KEY)
+            return yield* set(link)
+          }
+          if (reach.state === "live" && address && hostKey && device) {
+            start = false
+            if (ssh !== undefined) broughtAs(ssh, hostKey, device, run)
+            const route = reach.ssh ? "ssh" : ROUTES[reach.road]
+            // The page hears its build in its engine's own welcome.
+            const none = { build: null, version: null }
+            link = { state: "live", ...none, own: yield* run.own, route }
+            yield* set(link, { url: address, door: { device, hostKey } })
+            // The engine says why a road ended again as it is live after:
+            // news only where no away was said since.
+            const news = before.state === "away" || before.state === "refused"
+            return yield* Console.info(
+              `banda: ${host.name} is live, ${BY_ROUTE[route]}${why === undefined || news ? "" : `: ${why}`}`
+            )
+          }
+          link = said.sign_in
+            ? { state: "signin", url: said.sign_in }
+            : said.stopped
+              ? { state: "stopped" }
+              : reach.state === "away" || reach.state === "refused"
+                ? { state: reach.state, why: reach.why }
+                : { state: "connecting" }
+          yield* set(link)
+          if (link.state === "stopped" && before.state !== "stopped")
+            yield* Console.error(stoppedWords(host))
+          if (link.state === "away" || link.state === "refused")
+            yield* Console.error(
+              `banda: ${host.name} is ${link.state}: ${link.why}`
+            )
+        })
+      const again: Effect.Effect<void> =
+        asked && "hostKey" in kept ? run.again(kept.hostKey) : Effect.void
+      // ssh may be there before its door and its relay said they are not.
+      if (ssh === undefined) yield* again
+      const hears: Stream.Stream<Held> | undefined =
+        ssh !== undefined
+          ? run
+              .bring({ name: host.name, start, was: wasOf(host, run) })
+              .pipe(Stream.mergeEffect(again))
+          : "hostKey" in kept
+            ? run.hold(kept.hostKey)
+            : undefined
+      // Another machine's key is let go of, and it is asked again later.
+      const mine = () => !("why" in link && link.why === ANOTHERS_KEY)
+      const pressed = Effect.as(Deferred.await(next), true)
+      asked =
+        hears !== undefined &&
+        (yield* Effect.raceFirst(
+          Effect.as(
+            Stream.runForEachWhile(hears, (held) =>
+              Effect.map(says(held), mine)
+            ),
+            false
+          ),
+          pressed
+        ))
+      if (!asked) {
+        // The engine holds it no more, or would not: said as it left it,
+        // and held again after a wait, or as the page asks. No address it
+        // gave is reached now.
+        const left: Link =
+          !("hostKey" in kept) && hears === undefined
+            ? kept
+            : link.state === "away" || link.state === "refused"
+              ? link
+              : away("this machine's engine holds it no more")
+        link = left
+        yield* set(left)
+        const pause = left.state === "refused" ? times.refused : times.first
         yield* Console.error(
-          `banda: ${host.name} is refused: ${ended.why}; Banda tries again in ${times.refused} ms, or when asked`
+          `banda: ${host.name} is ${left.state}${"why" in left ? ` (${left.why})` : ""}; Banda holds it again in ${pause} ms, or when asked`
         )
-        yield* Effect.raceFirst(
-          Effect.sleep(times.refused),
-          Deferred.await(next)
+        asked = yield* Effect.raceFirst(
+          Effect.as(Effect.sleep(pause), false),
+          pressed
         )
-        wait = times.first
-        continue
       }
-      if (ended.state === "stopped") {
-        yield* stoppedUntil(next)
-        wait = times.first
-        start = true
-        continue
-      }
-      quick = true
-      // Once a go was live, its engine ran in this run of Banda: one that
-      // stops as asked after is the Person's stop.
-      if (ended.live) start = false
-      if (ended.live) wait = times.first
-      yield* Console.error(
-        `banda: ${host.name} is away (${ended.why}); Banda tries again in ${wait} ms`
-      )
-      yield* Effect.sleep(wait)
-      wait = Math.min(wait * 2, times.longest)
+      if (asked && link.state === "stopped") start = true
     }
   })
 
-/** One go at `host`, in its own scope: the config checked, its engine
- * asked how it runs, and started where this go may, this device paired at
- * its door, and the live host until its door stops answering. */
-const once = (
-  host: Entry,
-  set: (link: Link, address?: EngineAt) => Effect.Effect<void>,
-  said: ReturnType<typeof heard>,
-  told: Set<string>,
-  run: Run,
-  /** A go before ended, or this machine woke: the link broke, as after a
-   * sleep, and the machine's door on the tailnet may answer before ssh is
-   * back. The first go of a run is by ssh, which says its build anew. */
-  quick = false,
-  /** Whether this go starts an engine that stopped there as asked: the
-   * first go of a run does, and one the page asked for. */
-  start = false,
-  /** Done once ssh is in: its door and relay are asked no more beside it. */
-  sshIn?: Deferred.Deferred<void>
-): Effect.Effect<Ended, never, Scope.Scope> => {
-  /** Why its relay refused this device this go: ssh goes on, and says it
-   * only if ssh does not reach the machine either. */
-  let relayRefused: string | undefined
-  return Effect.gen(function* () {
-    const { times } = run
-    const ahead = quick ? yield* toHold(host, run) : undefined
-    if (ahead !== undefined && "hostKey" in ahead) {
-      // Where the engine holds it, its door on the tailnet, then its
-      // relay, before ssh, which the tailnet often carries too: for as
-      // long as a door answers, and then beside ssh.
-      const hearing = yield* hearHold(run, ahead.hostKey)
-      const first = yield* wordWithin(hearing, times.door)
-      if (first?.reach.state === "live")
-        return yield* follow(host, set, run, ahead, hearing, true, first)
-      if (first?.reach.state === "refused") relayRefused = first.reach.why
-      // Then ssh, while the engine goes again as it waits: the first
-      // live is taken.
-      const inBy = yield* Deferred.make<void>()
-      const won = yield* Effect.raceFirst(
-        once(host, set, said, told, run, false, start, inBy).pipe(
-          Effect.map((ended) => ({ ended }))
-        ),
-        liveBefore(hearing, inBy).pipe(Effect.map((live) => ({ live })))
-      )
-      if ("ended" in won) return won.ended
-      return yield* follow(host, set, run, ahead, hearing, true, won.live)
-    }
-    /** When a sign-in link showed, which gives the Person longer. */
-    let signin: number | undefined
-    /** Logs `child`'s stderr, and takes Tailscale's sign-in link from it
-     * while `asks` says ssh is not in yet: what comes after is the other
-     * machine's. Each line goes to `also` too. Its fiber ends with the
-     * stderr. */
-    const watch = (
-      child: ChildProcessSpawner.ChildProcessHandle,
-      asks: () => boolean,
-      also: (line: string) => void = () => {}
-    ) =>
-      Effect.forkScoped(
-        linesOf(child.stderr).pipe(
-          Stream.runForEach((line) =>
-            Effect.gen(function* () {
-              const url = asks() ? signInOf(line) : undefined
-              if (url) {
-                signin ??= yield* Clock.currentTimeMillis
-                yield* set({ state: "signin", url })
-              }
-              also(line)
-              yield* said(line)
-            })
-          ),
-          Effect.ignore
-        )
-      )
-    /** Waits as long as the host is given to answer, longer once a sign-in
-     * link showed. */
-    const late = Effect.gen(function* () {
-      const began = yield* Clock.currentTimeMillis
-      while (true) {
-        const until = Math.max(
-          began + times.answer,
-          signin === undefined ? 0 : signin + times.signin
-        )
-        const now = yield* Clock.currentTimeMillis
-        if (now >= until) return
-        yield* Effect.sleep(until - now)
-      }
-    })
-    const ssh = (args: string[]) =>
-      run.spawner.spawn(command("ssh", args, run.env, "pipe"))
-    /** Runs `banda status` there, or `banda start`: the first line it
-     * printed and the code it ended with, or `late`. */
-    const ask = (starts: boolean) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const child = yield* ssh(askArgs(host, starts))
-          let line: string | undefined
-          yield* watch(child, () => line === undefined)
-          // Every line is read, so the pipe never fills; the first is the
-          // one.
-          const read = linesOf(child.stdout).pipe(
-            Stream.runForEach((next) => Effect.sync(() => (line ??= next))),
-            Effect.ignore
-          )
-          return yield* Effect.raceFirst(
-            Effect.all([read, exited(child)], { concurrency: 2 }).pipe(
-              Effect.map(([, code]) => ({ line, code }))
-            ),
-            Effect.as(late, "late" as const)
-          )
-        })
-      )
-
-    const config = yield* configOf(host, run).pipe(Effect.result)
-    if (config._tag === "Failure")
-      return { state: "refused", why: config.failure } satisfies Ended
-    const forwards = forwardsWhy(host, config.success)
-    if (forwards) return { state: "refused", why: forwards } satisfies Ended
-
-    // Asked first, which starts nothing: an engine stopped there as asked
-    // stays so, and any other that does not run is started.
-    let engine: typeof Status.Type | undefined
-    for (const starts of start ? [true] : [false, true]) {
-      const asked = yield* ask(starts)
-      if (asked === "late") return away(`${host.ssh} did not answer in time`)
-      const status = yield* saidOf(host, asked, starts)
-      if ("state" in status) return status
-      engine = status
-      if (engine.running) break
-      if (!starts && engine.stopped !== false)
-        return { state: "stopped" } satisfies Ended
-    }
-    if (!engine?.running) return away(`${channel.name} did not start there`)
-    if (sshIn) yield* Deferred.succeed(sshIn, undefined)
-    const { build, version, door, host_key: hostKey } = engine
-    const why = unspoken(engine)
-    if (why) return { state: "refused", why } satisfies Ended
-    // At its door, as the device this ssh login pairs here (ADR 0124,
-    // decisions 6 and 7): the page holds no secret of that machine's
-    // owner, and there is no other road.
-    if (
-      door === undefined ||
-      !Number.isInteger(door) ||
-      door < 1 ||
-      door > 65_535 ||
-      hostKey === undefined ||
-      !HOST_KEY.test(hostKey)
-    )
-      return {
-        state: "refused",
-        why: `${channel.name} there is older than its door; update it there`,
-      } satisfies Ended
-    if (run.key === undefined)
-      return {
-        state: "refused",
-        why: "this device has no key to pair with",
-      } satisfies Ended
-    if (!(yield* provedBy(host, hostKey, run)))
-      return {
-        state: "refused",
-        why: "it says the host key that another machine proved",
-      } satisfies Ended
-    yield* set({ state: "connecting" })
-    const paired = yield* pairedAt(host, run.key, run)
-    if (paired === undefined) return away("it did not pair this device")
-    const now = { build: buildOf(build), version: versionNamed(version) }
-    const before = doorsKept(run)[host.ssh]
-    doorsKept(run, {
-      [host.ssh]: {
-        ...now,
-        hostKey,
-        device: paired,
-        door: before?.hostKey === hostKey ? before.door : undefined,
-      },
-    })
-    // Where its door is served is asked beside the go, for the next.
-    yield* Effect.forkScoped(servedAt(host, run))
-    // ssh is in: its door on the tailnet, as the engine holds it, else
-    // its forward, not the relay. Paired anew, a refusal there is gone to
-    // again.
-    const there = yield* toHold(host, run)
-    if ("hostKey" in there) {
-      const hearing = yield* hearHold(run, there.hostKey)
-      let first = yield* wordWithin(hearing, times.door)
-      if (first?.reach.state === "refused") {
-        yield* run.again(there.hostKey)
-        first = yield* wordWithin(hearing, times.door)
-      }
-      if (first?.reach.state === "live" && first.reach.road === "door")
-        return yield* follow(host, set, run, there, hearing, true, first)
-      yield* hearing.stop
-    }
-
-    for (let tries = 1; ; tries++) {
-      const ended: Ended | "again" = yield* Effect.scoped(
-        Effect.gen(function* () {
-          const from = yield* freePort
-          const forward = yield* ssh(forwardArgs(host, from, door))
-          let listening = false
-          /** Whether ssh said it could not listen on the port. */
-          let taken = false
-          const reading = yield* watch(
-            forward,
-            () => !listening,
-            (line) => {
-              if (!listening && NO_LISTEN.test(line)) taken = true
-            }
-          )
-          const answered = yield* Effect.raceAll([
-            answers(host, from, Number(forward.pid), run).pipe(
-              Effect.as("answers" as const)
-            ),
-            exited(forward).pipe(Effect.map((code) => ({ forward: code }))),
-            late.pipe(
-              Effect.as(
-                away(`the forward to ${host.ssh} did not answer in time`)
-              )
-            ),
-          ])
-          if (answered !== "answers" && "forward" in answered) {
-            // What it said as it ended is all read first.
-            yield* Fiber.join(reading).pipe(Effect.timeoutOption("1 second"))
-            // Only a port another program holds is a reason for another;
-            // else the host waits as after any end.
-            return taken
-              ? "again"
-              : away(
-                  `the forward to ${host.ssh} ended before it answered (code ${answered.forward})`
-                )
-          }
-          if (answered !== "answers") return answered
-          listening = true
-          const url = `ws://127.0.0.1:${from}/ws`
-          const answering = doorAnswers(url, hostKey, times.door)
-          if (!(yield* answering))
-            return away("its door did not answer through the forward")
-          const ours = yield* run.own
-          if (
-            (now.build !== ours.build || now.version !== ours.version) &&
-            !told.has(`${now.build} ${now.version}`)
-          ) {
-            told.add(`${now.build} ${now.version}`)
-            yield* Console.error(
-              `banda: ${host.name} runs Banda ${now.version} (build ${now.build}), this window ${ours.version} (build ${ours.build})`
-            )
-          }
-          yield* set(
-            { state: "live", ...now, own: ours, route: "ssh" },
-            { url, door: { device: paired, hostKey } }
-          )
-          yield* Console.info(
-            `banda: ${host.name} is live, through loopback port ${from}`
-          )
-          const end = yield* Effect.raceFirst(
-            silent(answering, times.door, "its door stopped answering"),
-            exited(forward).pipe(
-              Effect.map((code) =>
-                away(`the forward to ${host.ssh} ended (code ${code})`)
-              )
-            )
-          )
-          // Forgotten the moment it ended, before the forward is stopped.
-          yield* set(linkOf(end))
-          return { ...end, live: true }
-        })
-      )
-      if (ended !== "again") return ended
-      if (tries === PORT_TRIES)
-        return away(`the forward to ${host.ssh} could not listen`)
-      yield* Console.error(
-        `banda: the forward to ${host.ssh} could not listen on its port; it tries another`
-      )
-    }
-  }).pipe(
-    Effect.catch((error: { message: string }) =>
-      Console.error(`banda: ${host.name}: ${error.message}`).pipe(
-        Effect.as(away("ssh did not start"))
-      )
-    ),
-    Effect.flatMap((ended) =>
-      relayRefused !== undefined && ended.state === "away" && !ended.live
-        ? Console.error(
-            `banda: ${host.name}: ssh did not reach it either${"why" in ended ? ` (${ended.why})` : ""}`
-          ).pipe(Effect.as<Ended>({ state: "refused", why: relayRefused }))
-        : Effect.succeed(ended)
-    )
-  )
-}
-
 /** What this device keeps of a machine it paired at, by its address, to
  * reach its door on the tailnet: the host key it proved, the device this
- * one is there, its build as its last go over ssh said it, and where its
- * door is served, once it said. */
+ * one is there, and where its door is served, once it said. */
 export type Door = {
   hostKey: string
   device: string
-  build: string | null
-  version: string | null
   door?: string
   /** The relay it is reached at by its host key, as a build before #3045
    * PR 5 learned it once joined at its door (ADR 0177, decision 4): its
@@ -1071,20 +596,6 @@ export const doorsKept = (run: Run, more?: Record<string, Door>) => {
     }
   return kept
 }
-
-/** Asks `host` where its door is served, over ssh, and keeps the first
- * address for the next go; one that serves none is kept with none. */
-const servedAt = (host: Entry, run: Run) =>
-  outputOf(run, "ssh", commandArgs(host, doorsCommand(host.banda))).pipe(
-    Effect.flatMap(([said]) => Schema.decodeUnknownEffect(Listed)(said.trim())),
-    Effect.map((listed) => {
-      const kept = doorsKept(run)[host.ssh]
-      const door = listed.ok.doors.find(isDoor)
-      if (kept && kept.door !== door)
-        doorsKept(run, { [host.ssh]: { ...kept, door } })
-    }),
-    Effect.ignore
-  )
 
 /** A host key, as an engine says it: an Ed25519 key in base64url. */
 export const HOST_KEY = /^[\w-]{43}$/
@@ -1172,27 +683,6 @@ export const lineAt = (door: string, within: number, path = "/") =>
  * characters, a host key and the words between. */
 const LINE_MOST = 512
 
-/** Pairs this device, by `key`, on `host` over its ssh login: its device
- * there, or none, said in the log, when that machine would not. */
-const pairedAt = (host: Entry, key: string, run: Run) =>
-  outputOf(
-    run,
-    "ssh",
-    commandArgs(host, pairCommand(host.banda, key, hostname()))
-  ).pipe(
-    Effect.flatMap(([said]) => Schema.decodeUnknownEffect(Added)(said.trim())),
-    Effect.map((added): string | undefined => added.ok.id),
-    Effect.timeoutOrElse({
-      duration: run.times.answer,
-      orElse: () => Effect.fail(new Error("it did not answer in time")),
-    }),
-    Effect.catch(() =>
-      Console.error(`banda: ${host.name} did not pair this device`).pipe(
-        Effect.as(undefined)
-      )
-    )
-  )
-
 /** Banda's words for a line from banda there that is not Banda's. */
 const UNEXPECTED = "banda there said something unexpected"
 
@@ -1211,58 +701,9 @@ const sshEnded = (host: Entry, code: number) =>
       ? `ssh could not reach ${host.ssh}`
       : undefined
 
-/** What `banda status` or `banda start` (`starts`) said there, from the
- * first line it printed and the code it ended with; or how the go ends:
- * 255 is ssh's own failure, 127 no `banda` there, 2 from `banda start`
- * an engine it could not start, as on a Mac with nobody logged in at its
- * screen. */
-const saidOf = (
-  host: Entry,
-  asked: { line: string | undefined; code: number },
-  starts: boolean
-): Effect.Effect<Ended | typeof Status.Type> => {
-  const { line = "", code } = asked
-  const ssh = sshEnded(host, code)
-  if (ssh) return Effect.succeed(away(ssh))
-  if (code === NOT_FOUND)
-    return Effect.succeed({ state: "refused", why: notFound(host) })
-  if (starts && code === BROKEN)
-    return Effect.succeed(
-      away(
-        `${channel.name} could not start there, or nobody is logged in there`
-      )
-    )
-  return Option.match(
-    code === 0 ? Schema.decodeUnknownOption(Status)(line) : Option.none(),
-    {
-      onNone: () => refusalIn(host, line),
-      onSome: (status) => Effect.succeed(status),
-    }
-  )
-}
-
 /** banda's refusal there, as the page may say it: its code, when plain. */
 const refusedWords = (code: string) =>
   `banda there refused (${/^[a-z_]{1,32}$/.test(code) ? code : "?"})`
-
-/** A first line that is not where the engine listens: `banda`'s refusal,
- * as of a protocol this build does not speak, or else not Banda's. */
-const refusalIn = (host: Entry, line: string) =>
-  Option.match(Schema.decodeUnknownOption(Refusal)(line), {
-    onNone: () => Effect.succeed(away(UNEXPECTED)),
-    onSome: ({ error }) =>
-      Console.error(
-        `banda: ${host.name}'s banda refused: ${plain(error.message)}`
-      ).pipe(
-        Effect.as<Ended>({
-          state: "refused",
-          why:
-            error.code === "protocol"
-              ? "Banda there is of another build, which does not speak this one's protocol"
-              : refusedWords(error.code),
-        })
-      ),
-  })
 
 /** How many lines of what a command there prints are kept. */
 const LINES_KEPT = 8
@@ -1273,9 +714,8 @@ const LINES_KEPT = 8
 type Ran =
   { lines: string[]; errors: string[]; code: number } | { url: string } | "late"
 
-/** Runs `remote` on `host` over ssh, as the go's own ssh runs it, for
- * at most `wait` ms (`Ran`). Its stderr is logged as the go's, and
- * its last lines kept; `told` hears each line of its stdout as it comes. */
+/** Runs `remote` on `host` over ssh, for at most `wait` ms (`Ran`). Its
+ * stderr is logged, and its last lines kept; `told` hears each line of its stdout as it comes. */
 const overSsh = (
   host: Entry,
   remote: string,
@@ -1526,84 +966,6 @@ const configOf = (host: Entry, run: Run) =>
       Effect.fail(`ssh -G did not run: ${error.message}`)
     )
   )
-
-/** A port free on this machine's loopback now. */
-const freePort = Effect.callback<number, Error>((resume) => {
-  const server = createServer()
-  server.once("error", (error) => resume(Effect.fail(error)))
-  server.listen(0, "127.0.0.1", () => {
-    const { port } = server.address() as AddressInfo
-    server.close(() => resume(Effect.succeed(port)))
-  })
-})
-
-/** Waits until the forward, process `pid`, listens on loopback port
- * `port`. A program that took the port first is not it, though it
- * answers: ssh's arguments show the port to every user of this machine,
- * and the page would say its hello to what answers there. */
-const answers = (host: Entry, port: number, pid: number, run: Run) =>
-  Effect.gen(function* () {
-    let told = false
-    while (true) {
-      if (yield* takes(port)) {
-        if (yield* heldBy(pid, port, run)) return
-        if (!told)
-          yield* Console.error(
-            `banda: another program listens on port ${port}, not the forward to ${host.ssh}; Banda waits for the forward`
-          )
-        told = true
-      }
-      yield* Effect.sleep(100)
-    }
-  })
-
-/** Whether process `pid` holds the listening socket of loopback port
- * `port`: on Linux as /proc says, on macOS lsof, on Windows netstat. Not
- * known is no. */
-const heldBy = (
-  pid: number,
-  port: number,
-  run: Run
-): Effect.Effect<boolean> => {
-  switch (process.platform) {
-    case "linux":
-      return Effect.sync(() => heldOnLinux(pid, port))
-    case "darwin":
-      return outputOf(run, "/usr/sbin/lsof", [
-        "-nP",
-        "-a",
-        "-p",
-        String(pid),
-        `-iTCP@127.0.0.1:${port}`,
-        "-sTCP:LISTEN",
-        "-t",
-      ]).pipe(
-        Effect.map(([said]) => said.split("\n").includes(String(pid))),
-        Effect.orElseSucceed(() => false)
-      )
-    case "win32":
-      return outputOf(run, "netstat", ["-ano", "-p", "TCP"]).pipe(
-        Effect.map(([said]) => listenersIn(said, port).includes(pid)),
-        Effect.orElseSucceed(() => false)
-      )
-    default:
-      return Effect.succeed(false)
-  }
-}
-
-const takes = (port: number) =>
-  Effect.callback<boolean>((resume) => {
-    const socket = createConnection({ host: "127.0.0.1", port })
-    socket.once("connect", () => {
-      socket.destroy()
-      resume(Effect.succeed(true))
-    })
-    socket.once("error", () => {
-      socket.destroy()
-      resume(Effect.succeed(false))
-    })
-    return Effect.sync(() => socket.destroy())
-  })
 
 /** Logs what ssh said for host `name`, as `plain` takes it, at most
  * `LINES_A_MINUTE` lines a minute. */

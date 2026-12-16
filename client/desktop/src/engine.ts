@@ -39,9 +39,11 @@ import {
   type Address,
   type Code,
   Engine as Client,
+  lacks,
   Refused as EngineRefused,
 } from "@banda/contract"
 import type {
+  Bring,
   DialledTeam,
   Held,
   Machine,
@@ -57,6 +59,7 @@ import {
 } from "@banda/core"
 import { Engine, Refused as Refusing } from "@banda/desktop-kit"
 import {
+  Cause,
   Console,
   Context,
   Data,
@@ -72,6 +75,14 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import {
+  away,
+  beside,
+  besideOlder,
+  childThatBrings,
+  Older,
+  type ToBring,
+} from "./by-ssh"
 import { command, keepRunning, known, lines } from "./child"
 import { helloTo, type WindowKey } from "./key"
 import { Program } from "./program"
@@ -222,6 +233,17 @@ export class OwnEngine extends Context.Service<
       relay: string,
       team?: DialledTeam
     ) => Effect.Effect<DialAnswer | undefined>
+    /** Where this engine brings this window's device at the machine of a
+     * row of `hosts.toml`, while it is heard, as that changes
+     * (`network.bring`; #3380): by its door or relay, else by ssh, which
+     * this engine starts and the window never does. Beside an engine from
+     * before that method, `banda by-ssh` does (by-ssh.ts). It ends with
+     * the engine's run. */
+    readonly bring: (ask: ToBring) => Stream.Stream<Held>
+    /** Whether this engine has that method: one from before this window,
+     * until it restarts into the update, makes no machine `banda by-ssh`
+     * brings one network with this one, so none is added by then. */
+    readonly brings: Effect.Effect<boolean>
     /** Where this engine holds this window's device at the machine of
      * `hostKey`, while it is heard, as that changes (`network.hold`;
      * #3045): by this device's key, whose seed goes to this engine alone,
@@ -545,6 +567,50 @@ export const engineLayer = (
               }),
           })
         )
+      /** What `hear` hears of a machine, until the engine ends it; an
+       * engine that would not, or whose client broke, is away, as no word
+       * of that machine's. Fails where the engine is older than the
+       * method. */
+      const heldBy = (
+        method: "network.hold" | "network.bring",
+        params: { host_key: string; seed: string } | Bring
+      ): Stream.Stream<Held, Older> =>
+        Stream.callback<Held, Older>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() =>
+              clientNow().stream(
+                undefined,
+                method,
+                params,
+                (held: Held) => Queue.offerUnsafe(queue, held),
+                (refusal, error) => {
+                  if (refusal && lacks(refusal, method))
+                    return void Queue.failCauseUnsafe(
+                      queue,
+                      Cause.fail(new Older({ message: refusal.message }))
+                    )
+                  const why = refusal?.message ?? error?.message
+                  if (why !== undefined) Queue.offerUnsafe(queue, away(why))
+                  Queue.endUnsafe(queue)
+                }
+              )
+            ),
+            (stop) => Effect.sync(stop)
+          )
+        )
+      const hold = (hostKey: string): Stream.Stream<Held> =>
+        key === undefined
+          ? Stream.empty
+          : heldBy("network.hold", {
+              host_key: hostKey,
+              seed: key.seed,
+            }).pipe(Stream.catch(({ message }) => Stream.make(away(message))))
+      const broughtBy = (
+        { seed }: { seed: string },
+        ask: Omit<Bring, "seed">
+      ) => heldBy("network.bring", { ...ask, seed })
+      const byChild =
+        key && (yield* childThatBrings(program.path, variables, key.seed))
       const own = {
         reached,
         joined,
@@ -604,32 +670,40 @@ export const engineLayer = (
                       ).pipe(Effect.as(undefined))
                 )
               ),
-        hold: (hostKey: string) =>
-          key === undefined
-            ? Stream.empty
-            : Stream.callback<Held>((queue) =>
-                Effect.acquireRelease(
-                  Effect.sync(() =>
-                    clientNow().stream(
-                      undefined,
-                      "network.hold",
-                      { host_key: hostKey, seed: key.seed },
-                      (held) => Queue.offerUnsafe(queue, held),
-                      (refusal, error) => {
-                        // The engine would not hold it, or its client
-                        // broke: away, as no word of the machine's.
-                        const why = refusal?.message ?? error?.message
-                        if (why !== undefined)
-                          Queue.offerUnsafe(queue, {
-                            reach: { state: "away", why },
-                          })
-                        Queue.endUnsafe(queue)
-                      }
-                    )
-                  ),
-                  (stop) => Effect.sync(stop)
-                )
+        bring: (ask: ToBring): Stream.Stream<Held> => {
+          if (key === undefined || byChild === undefined)
+            return Stream.make<Held[]>({
+              reach: {
+                state: "refused",
+                code: "forbidden",
+                why: "this device has no key to pair with",
+              },
+            })
+          const asked = broughtBy(key, ask).pipe(
+            beside(
+              Stream.suspend(() =>
+                besideOlder(ask, hold, (start) => byChild({ ...ask, start }))
               ),
+              bootsOf(clientNow())
+            )
+          )
+          // Once this window is paired here: no other has it brought.
+          return Stream.unwrap(
+            Effect.match(joined, {
+              onSuccess: () => asked,
+              onFailure: ({ message: why }) => Stream.make(away(why)),
+            })
+          )
+        },
+        // By the first word of a machine no row names, which starts nothing.
+        brings:
+          key === undefined
+            ? Effect.succeed(true)
+            : broughtBy(key, { name: "" }).pipe(
+                Stream.runHead,
+                Effect.match({ onFailure: () => false, onSuccess: () => true })
+              ),
+        hold,
         again: (hostKey: string) =>
           key === undefined
             ? Effect.void

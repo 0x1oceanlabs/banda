@@ -313,7 +313,7 @@ impl Paired {
     /// The device of `seed`'s key where it is a window's: paired now
     /// from Banda's own origin.
     pub(crate) fn window_device(&self, seed: &crate::dialled::Seed) -> Option<DeviceId> {
-        let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
+        let key = seed.public_text();
         let origin = Some(banda_kernel::api::APP_ORIGIN.to_owned());
         self.paired_as(&key, Some(&origin))
     }

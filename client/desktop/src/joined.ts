@@ -88,7 +88,7 @@ export function handedFrom(machines: readonly Machine[]): Listed[] {
     now.push({
       name: NAME.test(name) && !KEPT.has(name) ? name : nameOf(name, door, []),
       ...(door === undefined ? { relay } : { door }),
-      handed: { hostKey: host_key, device, build: null, version: null, door },
+      handed: { hostKey: host_key, device, door },
     })
   }
   return now

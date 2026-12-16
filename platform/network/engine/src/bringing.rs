@@ -1,0 +1,821 @@
+//! A machine of `hosts.toml` brought by this machine's own ssh
+//! (`network.bring`, #3380): Banda found there and started where it may be,
+//! this machine's window paired by the ssh login, and the host key that
+//! machine said kept with its row in `brought.json`. From then on it is
+//! held as any machine is (`holding.rs`), with ssh as its last road.
+//!
+//! Where ssh goes is the row's to say ([`crate::ssh::Row`]), never the
+//! call's. Only the window of this machine asks, for its Person's gesture:
+//! the method is `here`, with no pass, so no Agent and no other device
+//! makes this machine start an ssh.
+//!
+//! - It asks first, which starts nothing (`banda status` there). An engine
+//!   that stopped there as asked is started only where the Person's gesture
+//!   says so (`start`); any other that does not run is started.
+//! - The window is paired there by the login, which gives what the login
+//!   already gives (ADR 0124, decision 6): the same device each time.
+//! - A machine is believed about its own host key, as ssh reached it. But
+//!   the window has one key at every door, so one that named another's host
+//!   key could carry its hello on to that door: a key another row proved
+//!   is refused.
+
+use crate::by_row::Wanted;
+use crate::files::{keep_json, read_or_none};
+use crate::going::{At, Hello, Reach};
+use crate::holding::Held;
+use crate::ssh::{Here, Listed, Ran, Row, Signs};
+use crate::{Add, DeviceKind, Machine, Paired, Seed, internal, tell_changed};
+use banda_kernel::devices::{PROTOCOLS, Protocols, pick};
+use banda_kernel::{Call, Code, DeviceId, Refusal, Stream, watching_as};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+use ts_rs::TS;
+
+/// The first wait after a machine ssh did not reach, before ssh is tried
+/// again; each after doubles it, to [`SSH_MOST`].
+pub(crate) const SSH_FIRST: Duration = Duration::from_secs(2);
+/// The longest such wait.
+const SSH_MOST: Duration = Duration::from_secs(60);
+/// How long a machine ssh reached and Banda refused waits: what is wrong
+/// there changes by a hand.
+pub(crate) const REFUSED_WAITS: Duration = Duration::from_secs(10 * 60);
+
+/// What `network.bring` is asked.
+#[derive(Deserialize, JsonSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, export_to = "network/")]
+pub struct Bring {
+    /// The machine by its name in this machine's `hosts.toml`.
+    pub(crate) name: String,
+    /// The seed of the window's device key it goes by, as a hold's: held
+    /// in memory alone.
+    #[schemars(with = "String")]
+    #[ts(type = "string")]
+    pub(crate) seed: Seed,
+    /// Whether its engine is started though it stopped there as asked: as
+    /// the Person says, or this machine's Banda starts.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub(crate) start: bool,
+    /// What a window from before this method kept of it, so it is not
+    /// asked for by ssh again where its door answers.
+    #[serde(default)]
+    #[ts(optional)]
+    pub(crate) was: Option<Was>,
+}
+
+/// What a window kept of a machine of `hosts.toml` itself.
+#[derive(Deserialize, JsonSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, export_to = "network/")]
+pub struct Was {
+    /// The host key it proved.
+    host_key: String,
+    /// The device the window is there.
+    device: DeviceId,
+}
+
+/// Why ssh brought no machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Not {
+    /// Its engine stopped there as asked, and this go may not start it.
+    Stopped,
+    /// What it is or says there, which asking again does not change.
+    Refused(String),
+    /// It may pass.
+    Away(String),
+}
+
+impl Not {
+    /// Where it leaves the window there.
+    pub(crate) fn held(&self) -> Held {
+        match self {
+            Not::Stopped => Held {
+                stopped: true,
+                ..Held::of(Reach::Away {
+                    why: "its Banda was stopped there".to_owned(),
+                })
+            },
+            Not::Refused(why) => Held::of(Reach::Refused {
+                code: Code::Forbidden,
+                why: why.clone(),
+            }),
+            Not::Away(why) => Held::of(Reach::Away { why: why.clone() }),
+        }
+    }
+}
+
+/// How long ssh waits before it goes again.
+pub(crate) struct Waits(Duration);
+
+impl Default for Waits {
+    fn default() -> Self {
+        Waits(SSH_FIRST)
+    }
+}
+
+impl Waits {
+    /// The wait after a go that may pass, the next one longer.
+    pub(crate) fn next(&mut self) -> Duration {
+        let wait = self.0;
+        self.0 = (wait * 2).min(SSH_MOST);
+        wait
+    }
+
+    /// The wait after `not`; none where only the Person has it go again.
+    pub(crate) fn after(&mut self, not: &Not) -> Option<Duration> {
+        match not {
+            Not::Stopped => None,
+            Not::Refused(_) => Some(REFUSED_WAITS),
+            Not::Away(_) => Some(self.next()),
+        }
+    }
+}
+
+/// A row of `hosts.toml` and the machine its ssh reached.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Brought {
+    /// The row's name, and where its ssh went: a row that goes elsewhere
+    /// now is another machine's.
+    pub(crate) name: String,
+    ssh: String,
+    /// The window's device key, public, that was paired there.
+    key: String,
+    /// The host key its Banda said over ssh.
+    pub(crate) host_key: String,
+    /// The device this machine's window is there.
+    pub(crate) device: DeviceId,
+}
+
+impl Brought {
+    /// The machine it is, by no road of its own.
+    pub(crate) fn machine(&self) -> Machine {
+        Machine {
+            name: self.name.clone(),
+            host_key: self.host_key.clone(),
+            door: None,
+            relay: None,
+            device: self.device,
+        }
+    }
+}
+
+/// The rows brought, as `file` keeps them.
+pub(crate) fn read(file: &Path) -> Vec<Brought> {
+    read_or_none(file)
+}
+
+/// What `banda status` says there, of which this reads these: an engine
+/// older or newer may say less or more.
+#[derive(Deserialize)]
+struct Status {
+    running: bool,
+    #[serde(default)]
+    protocol: Option<u32>,
+    #[serde(default)]
+    protocols: Option<Protocols>,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    door: Option<u16>,
+    #[serde(default)]
+    host_key: Option<String>,
+    /// With none running: whether it stopped as asked; none from a Banda
+    /// older than the word.
+    #[serde(default)]
+    stopped: Option<bool>,
+}
+
+impl Status {
+    /// Why this Banda does not speak with that one; none where it does.
+    fn unspoken(&self) -> Option<String> {
+        let spoken = self.protocol.unwrap_or(0);
+        let theirs = self.protocols.unwrap_or(Protocols {
+            min: spoken,
+            max: spoken,
+        });
+        pick(theirs, None).err()?;
+        let Protocols { min, max } = theirs;
+        let version = (self.version.as_deref()).map(|version| format!(" ({version})"));
+        let older = match max < PROTOCOLS.min {
+            true => format!("Banda there{}", version.unwrap_or_default()),
+            false => "this window's Banda".to_owned(),
+        };
+        Some(format!(
+            "the engine there speaks protocols {min} to {max}, this window {} to {}: update {older}",
+            PROTOCOLS.min, PROTOCOLS.max
+        ))
+    }
+}
+
+/// What `banda` prints as it refuses.
+#[derive(Deserialize)]
+struct Refused {
+    error: Refusal,
+}
+
+/// What `banda devices add` prints.
+#[derive(Deserialize)]
+struct Added {
+    ok: AddedDevice,
+}
+
+#[derive(Deserialize)]
+struct AddedDevice {
+    id: DeviceId,
+}
+
+/// Banda's words for a line from `banda` there that is not Banda's.
+const UNEXPECTED: &str = "banda there said something unexpected";
+
+impl Row {
+    /// What `banda <words>` said there in its first line, read as `T`; or
+    /// why it said none.
+    async fn says<T: DeserializeOwned>(
+        &self,
+        here: &Here,
+        words: &str,
+        signs: &Signs,
+    ) -> Result<T, Not> {
+        let ran = self.ran(here, words, signs).await.map_err(Not::Away)?;
+        let ssh = self.ssh();
+        let Ran::Ended { lines, code } = ran else {
+            return Err(Not::Away(format!("{ssh} did not answer in time")));
+        };
+        let line = lines.first().map_or("", String::as_str);
+        match code {
+            Some(0) => {
+                if let Ok(said) = serde_json::from_str(line) {
+                    return Ok(said);
+                }
+            }
+            None => return Err(Not::Away(format!("ssh to {ssh} was killed"))),
+            Some(255) => return Err(Not::Away(format!("ssh could not reach {ssh}"))),
+            // What a shell ends with where it finds no program.
+            Some(127) => {
+                return Err(Not::Refused(match self.banda() {
+                    None => format!("no {} found there; set banda in hosts.toml", here.own.name),
+                    Some(banda) => format!("no {banda} there; check banda in hosts.toml"),
+                }));
+            }
+            // What `banda start` ends with where it could start none, as
+            // on a Mac with nobody logged in at its screen.
+            Some(2) if words == "start" => {
+                return Err(Not::Away(format!(
+                    "{} could not start there, or nobody is logged in there",
+                    here.own.name
+                )));
+            }
+            Some(_) => {}
+        }
+        let Ok(Refused { error }) = serde_json::from_str(line) else {
+            return Err(Not::Away(UNEXPECTED.to_owned()));
+        };
+        let said = crate::ssh::plain(&error.message);
+        tracing::warn!(machine = self.name(), "its banda refused: {said}");
+        Err(Not::Refused(match error.code {
+            Code::Protocol => "Banda there is of another build, which does not speak this one's \
+                               protocol"
+                .to_owned(),
+            code => format!("banda there refused ({code})"),
+        }))
+    }
+
+    /// How its Banda runs there, started where it may be: the host key it
+    /// says and the port of its door.
+    async fn runs(&self, here: &Here, start: bool, signs: &Signs) -> Result<(String, u16), Not> {
+        let asks: &[&str] = if start {
+            &["start"]
+        } else {
+            &["status", "start"]
+        };
+        let mut found: Option<Status> = None;
+        for words in asks {
+            let status: Status = self.says(here, words, signs).await?;
+            let stays = !status.running && *words == "status" && status.stopped != Some(false);
+            if stays {
+                return Err(Not::Stopped);
+            }
+            let running = status.running;
+            found = Some(status);
+            if running {
+                break;
+            }
+        }
+        let Some(status) = found.filter(|status| status.running) else {
+            return Err(Not::Away(format!("{} did not start there", here.own.name)));
+        };
+        if let Some(why) = status.unspoken() {
+            return Err(Not::Refused(why));
+        }
+        match (status.host_key, status.door) {
+            (Some(host_key), Some(door)) if door > 0 && crate::host_key_fits(&host_key).is_ok() => {
+                Ok((host_key, door))
+            }
+            _ => Err(Not::Refused(format!(
+                "{} there is older than its door; update it there",
+                here.own.name
+            ))),
+        }
+    }
+
+    /// Pairs the window of the public key `key` there, by the ssh login:
+    /// the device it is there.
+    async fn pairs(&self, here: &Here, key: &str, signs: &Signs) -> Result<DeviceId, Not> {
+        let words = format!(
+            "devices add --key {key} --name \"{}\" --kind desktop --origin {}",
+            own_name(&here.name),
+            banda_kernel::api::APP_ORIGIN
+        );
+        let added: Result<Added, Not> = self.says(here, &words, signs).await;
+        added.map(|added| added.ok.id).map_err(|not| {
+            tracing::warn!(machine = self.name(), ?not, "it did not pair this device");
+            Not::Away("it did not pair this device".to_owned())
+        })
+    }
+}
+
+/// What this device is called there.
+fn own_name(name: &str) -> String {
+    match crate::ssh::name_there(name, 64) {
+        none if none.is_empty() => "This device".to_owned(),
+        name => name,
+    }
+}
+
+/// Row `name` as `hosts.toml` has it now. One that does not read may be
+/// half written: it is read again soon.
+pub(crate) fn row_of(here: &Here, name: &str) -> Result<Row, Not> {
+    let rows = crate::ssh::rows(&here.config).map_err(|no| Not::Away(no.message))?;
+    Row::among(rows, name).map_err(|no| Not::Refused(no.message))
+}
+
+impl Paired {
+    /// Takes what this machine starts an ssh of its own with, for the
+    /// window's machines.
+    pub fn by_ssh(&self, here: Here) {
+        let _ = self.0.here.set(here);
+    }
+
+    /// Asks the machine of row `name` how its Banda runs, starts it where
+    /// it may be (`start` where it stopped there as asked too), and pairs
+    /// the window of `seed` there, unless that is kept already and not
+    /// asked anew (`pairs`). The row, what is kept of it, and the port of
+    /// its door there.
+    pub(crate) async fn brings(
+        &self,
+        name: &str,
+        seed: &Seed,
+        start: bool,
+        pairs: bool,
+        signs: &Signs,
+    ) -> Result<(Row, Brought, u16), Not> {
+        let here = self.ssh_here()?;
+        let row = row_of(here, name)?;
+        if let Some(why) = row.forwards().await {
+            return Err(Not::Refused(why));
+        }
+        let (host_key, port) = row.runs(here, start, signs).await?;
+        let other = self.proved_by_another(here, name, &host_key);
+        if let Some(other) = other.map_err(|no| Not::Away(no.message))? {
+            tracing::warn!(
+                machine = name,
+                other,
+                "it says the host key that another machine proved, and is not reached"
+            );
+            return Err(Not::Refused(
+                "it says the host key that another machine proved".to_owned(),
+            ));
+        }
+        let was = (self.brought(name, seed)).filter(|was| !pairs && was.host_key == host_key);
+        let brought = match was {
+            Some(was) => was,
+            None => self.pairs_there(here, &row, host_key, seed, signs).await?,
+        };
+        Ok((row, brought, port))
+    }
+
+    /// Pairs the window of `seed` at the machine of `row`, whose Banda says
+    /// `host_key`, and keeps that.
+    pub(crate) async fn pairs_there(
+        &self,
+        here: &Here,
+        row: &Row,
+        host_key: String,
+        seed: &Seed,
+        signs: &Signs,
+    ) -> Result<Brought, Not> {
+        let key = seed.public_text();
+        let brought = Brought {
+            name: row.name().to_owned(),
+            ssh: row.ssh().to_owned(),
+            device: row.pairs(here, &key, signs).await?,
+            key,
+            host_key,
+        };
+        self.keep_brought(here, &brought)
+            .map_err(|no| Not::Away(no.message))?;
+        Ok(brought)
+    }
+
+    pub(crate) fn ssh_here(&self) -> Result<&Here, Not> {
+        (self.0.here.get()).ok_or_else(|| Not::Away("this engine starts no ssh".to_owned()))
+    }
+
+    /// Row `name` as it was brought for the window of `seed`, where it goes
+    /// now; while `hosts.toml` does not read, where it went.
+    pub(crate) fn brought(&self, name: &str, seed: &Seed) -> Option<Brought> {
+        let (here, key) = (self.0.here.get()?, seed.public_text());
+        let rows = crate::ssh::rows(&here.config).ok();
+        let goes = |one: &Brought| {
+            (rows.as_ref()).is_none_or(|rows| {
+                (rows.iter()).any(|row| row.name == name && row.ssh.as_ref() == Some(&one.ssh))
+            })
+        };
+        let brought = self.0.brought.lock().unwrap();
+        (brought.iter())
+            .find(|one| one.name == name && one.key == key && goes(one))
+            .cloned()
+    }
+
+    /// The machine of `host_key` as a row of `hosts.toml` brought it for
+    /// the window of `key`, by no road of its own: ssh is all it is
+    /// reached by, until it says others.
+    pub(crate) fn brought_as(&self, host_key: &str, key: &str) -> Option<Machine> {
+        let brought = self.0.brought.lock().unwrap();
+        let one = (brought.iter()).find(|one| one.host_key == host_key && one.key == key)?;
+        Some(one.machine())
+    }
+
+    /// The other row of `hosts.toml` whose machine proved `host_key`: one
+    /// brought by ssh, or one with no ssh that a window handed. Or that the
+    /// file does not read, which says nothing of it.
+    fn proved_by_another(
+        &self,
+        here: &Here,
+        name: &str,
+        host_key: &str,
+    ) -> Result<Option<String>, Refusal> {
+        let rows = crate::ssh::rows(&here.config)?;
+        let brought = self.0.brought.lock().unwrap().clone();
+        let known = self.0.known.lock().unwrap();
+        let handed = |row: &Listed| {
+            let mut machines = (known.iter()).flat_map(|one| &one.machines);
+            machines.any(|one| {
+                one.host_key == host_key
+                    && (one.name == row.name || (row.door.is_some() && one.door == row.door))
+            })
+        };
+        let proved = |row: &Listed| match &row.ssh {
+            Some(ssh) => (brought.iter())
+                .any(|one| one.name == row.name && one.ssh == *ssh && one.host_key == host_key),
+            None => handed(row),
+        };
+        Ok((rows.into_iter())
+            .find(|row| row.name != name && proved(row))
+            .map(|row| row.name))
+    }
+
+    /// Keeps `now` in place of what its row brought that window before, and
+    /// lets go of the rows `hosts.toml` has no more, where it reads.
+    fn keep_brought(&self, here: &Here, now: &Brought) -> Result<(), Refusal> {
+        let rows = crate::ssh::rows(&here.config).ok();
+        let _changing = self.0.changing.lock().unwrap();
+        let mut brought = self.0.brought.lock().unwrap().clone();
+        if brought.contains(now) {
+            return Ok(());
+        }
+        brought.retain(|one| {
+            (one.name != now.name || one.key != now.key)
+                && (rows.as_ref()).is_none_or(|rows| rows.iter().any(|row| row.name == one.name))
+        });
+        brought.push(now.clone());
+        keep_json(&self.0.brought_file, &brought).map_err(internal)?;
+        *self.0.brought.lock().unwrap() = brought;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        Ok(())
+    }
+
+    /// Keeps `was`, which a window from before kept of row `name`, where
+    /// nothing is kept of that row yet.
+    fn adopts(&self, name: &str, seed: &Seed, was: Was) -> Result<(), Refusal> {
+        crate::host_key_fits(&was.host_key)?;
+        let key = seed.public_text();
+        let kept = |one: &Brought| one.name == name && one.key == key;
+        let (Some(here), false) = (
+            self.0.here.get(),
+            self.0.brought.lock().unwrap().iter().any(kept),
+        ) else {
+            return Ok(());
+        };
+        // As a key ssh hears: one another row proved is not this one's.
+        if (self.proved_by_another(here, name, &was.host_key)?).is_some() {
+            return Ok(());
+        }
+        let brought = Brought {
+            name: name.to_owned(),
+            ssh: Row::of(&here.config, name)?.ssh().to_owned(),
+            key,
+            host_key: was.host_key,
+            device: was.device,
+        };
+        self.keep_brought(here, &brought)
+    }
+
+    /// Brings the machine of `ask`'s row and holds the window there while
+    /// it is heard (`network.bring`): the hold's word as it changes, with
+    /// the host key of the machine held.
+    pub fn bring(&self, mut ask: Bring) -> Result<Stream, Refusal> {
+        self.window_device(&ask.seed).ok_or_else(|| {
+            Refusal::forbidden("Only this machine's own window brings a machine by ssh.")
+        })?;
+        let doors = self.doors()?;
+        if let Some(was) = ask.was.take() {
+            self.adopts(&ask.name, &ask.seed, was)?;
+        }
+        let (said, hears) = watch::channel(Held::of(Reach::Connecting));
+        let paired = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = said.closed() => {}
+                () = paired.bringing(&doors, &ask, &said) => {}
+            }
+        });
+        Ok(watching_as(hears, |held| serde_json::to_value(held).ok()))
+    }
+
+    /// [`Paired::bring`] for the window of `ask`'s key, paired here first:
+    /// for a program that holds no machine's record, as `banda by-ssh`.
+    pub fn bring_for(&self, ask: Bring) -> Result<Stream, Refusal> {
+        if self.window_device(&ask.seed).is_none() {
+            let window = Add {
+                key: ask.seed.public_text(),
+                name: "window".to_owned(),
+                kind: DeviceKind::Desktop,
+                origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
+                here: true,
+            };
+            self.add_as(window, None, self.0.owner)?;
+        }
+        self.bring(ask)
+    }
+
+    async fn bringing(&self, doors: &Arc<dyn Hello>, ask: &Bring, said: &watch::Sender<Held>) {
+        let (mut start, mut waits) = (ask.start, Waits::default());
+        // The door's port there, as a first go just heard it.
+        let mut port = None;
+        loop {
+            let Some(Brought { host_key, .. }) = self.brought(&ask.name, &ask.seed) else {
+                tell_changed(said, Held::of(Reach::Connecting));
+                let (signs, mut link) = watch::channel(None);
+                let brings = self.brings(&ask.name, &ask.seed, start, true, &signs);
+                tokio::pin!(brings);
+                let brought = loop {
+                    tokio::select! {
+                        brought = &mut brings => break brought,
+                        Ok(()) = link.changed() => {
+                            tell_changed(said, Held::signs_in(link.borrow_and_update().clone()));
+                        }
+                    }
+                };
+                let not = match brought {
+                    // It runs: one stopped there from now on stays so.
+                    Ok((_, _, there)) => {
+                        (start, port) = (false, Some(there));
+                        continue;
+                    }
+                    Err(not) => not,
+                };
+                tracing::info!(machine = ask.name, ?not, "ssh brought it not");
+                tell_changed(said, not.held());
+                match waits.after(&not) {
+                    // Only the Person's gesture starts it, which asks anew.
+                    None => std::future::pending().await,
+                    Some(wait) => tokio::time::sleep(wait).await,
+                }
+                continue;
+            };
+            waits = Waits::default();
+            let start = std::mem::take(&mut start);
+            let asks = Wanted::of(&ask.name, start, port.take());
+            self.brings_held(doors, ask, &host_key, asks, said).await;
+            // Held no more, or the row is another machine's now.
+            tokio::time::sleep(SSH_FIRST).await;
+        }
+    }
+
+    /// Holds the window at the machine of `host_key`, by ssh as `asks` says
+    /// too, and says each change to `said`, until the hold ends or the row
+    /// is another machine.
+    async fn brings_held(
+        &self,
+        doors: &Arc<dyn Hello>,
+        ask: &Bring,
+        host_key: &str,
+        asks: Wanted,
+        said: &watch::Sender<Held>,
+    ) {
+        let Ok(host) = crate::dialled::host_of(host_key) else {
+            return;
+        };
+        let at: At = (ask.seed.secret().public(), host);
+        let mut kept = self.0.kept.subscribe();
+        let mut held = self.held_at(at, host_key, &ask.seed, doors.clone(), Some(asks));
+        loop {
+            let now = held.borrow_and_update().clone();
+            let host_key = Some(host_key.to_owned());
+            tell_changed(said, Held { host_key, ..now });
+            tokio::select! {
+                changed = held.changed() => if changed.is_err() { return },
+                _ = kept.changed() => {
+                    let now = self.brought(&ask.name, &ask.seed);
+                    if now.map(|now| now.host_key) != said.borrow().host_key { return }
+                }
+            }
+        }
+    }
+}
+
+impl crate::NetworkModule {
+    /// Brings a row of `hosts.toml` (`network.bring`): for this machine's
+    /// own window alone, as the Person's gesture there. An Agent's pass
+    /// does not reach the method, and a device at the door is refused by
+    /// `here`; one that came this far is refused here too.
+    pub(crate) async fn bring(&self, call: Call, ask: Bring) -> Result<Stream, Refusal> {
+        if call.device().is_some() {
+            return Err(Refusal::forbidden(
+                "A machine is brought by ssh on this machine alone.",
+            ));
+        }
+        self.paired.bring(ask)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::invited::Owner;
+    use serde_json::json;
+
+    /// The host key of seed `[seed; 32]`.
+    fn key(seed: u8) -> String {
+        Seed([seed; 32]).public_text()
+    }
+
+    const ARC: &str = "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\n";
+    const DEVBOX: &str = "[[hosts]]\nname = \"devbox\"\nssh = \"devbox\"\n";
+
+    /// This machine, `hosts` its `hosts.toml`, with a window of seed
+    /// `[7; 32]`, and whether it goes to relays.
+    pub(crate) fn here(hosts: &str, relays: bool) -> (tempfile::TempDir, Paired, Seed) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("hosts.toml"), hosts).unwrap();
+        let paired = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        let own = crate::ssh::Banda {
+            folder: "banda-dev",
+            name: "Banda Dev",
+        };
+        paired.by_ssh(Here {
+            config: dir.path().to_owned(),
+            own,
+            every: &[],
+            agent: || None,
+            name: "here".to_owned(),
+            relays,
+        });
+        (dir, paired, Seed([7; 32]))
+    }
+
+    fn was(host: u8) -> Was {
+        Was {
+            host_key: key(host),
+            device: DeviceId::new(),
+        }
+    }
+
+    #[test]
+    fn an_engine_that_speaks_no_protocol_of_this_one_s_says_which_to_update() {
+        let status = |more: serde_json::Value| -> Status {
+            let mut said = json!({ "running": true });
+            (said.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+            serde_json::from_value(said).unwrap()
+        };
+        let (min, max) = (PROTOCOLS.min, PROTOCOLS.max);
+        let range = |min: u32, max: u32| json!({ "protocols": { "min": min, "max": max } });
+        for spoken in [
+            json!({ "protocol": max }),
+            range(max, max + 4),
+            range(0, min),
+        ] {
+            assert_eq!(status(spoken.clone()).unspoken(), None, "{spoken}");
+        }
+        let newer = status(range(max + 1, max + 2)).unspoken().unwrap();
+        assert!(newer.ends_with("update this window's Banda"), "{newer}");
+        // One that says none is from before any was said.
+        let mut older = status(json!({ "version": "0.1.0" }));
+        older.protocols = Some(serde_json::from_value(json!({ "min": 0, "max": 0 })).unwrap());
+        let older = older.unspoken().unwrap();
+        assert!(older.ends_with("update Banda there (0.1.0)"), "{older}");
+        assert!(
+            status(range(max + 1, min)).unspoken().is_some(),
+            "no range at all"
+        );
+    }
+
+    #[test]
+    fn this_device_s_name_goes_there_with_nothing_a_shell_reads() {
+        assert_eq!(own_name("Roma's MacBook"), "Romas MacBook");
+        assert_eq!(own_name("a\"; rm -rf ~ #$(x)`y`"), "a rm -rf  xy");
+        assert_eq!(
+            own_name("\u{43d}\u{43e}\u{443}\u{442}"),
+            "\u{43d}\u{43e}\u{443}\u{442}"
+        );
+        assert_eq!(own_name(" $() "), "This device");
+        assert_eq!(own_name(&"x".repeat(200)).len(), 64);
+    }
+
+    #[test]
+    fn what_a_window_kept_of_a_row_is_taken_once_and_never_another_machine_s_key() {
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"), true);
+        let host = |name: &str| paired.brought(name, &seed).map(|one| one.host_key);
+        paired.adopts("arc", &seed, was(1)).unwrap();
+        assert_eq!(host("arc"), Some(key(1)));
+        // What this engine keeps stands before what a window says again.
+        paired.adopts("arc", &seed, was(2)).unwrap();
+        assert_eq!(host("arc"), Some(key(1)));
+        // A key arc proved is not devbox's: devbox is asked by ssh.
+        paired.adopts("devbox", &seed, was(1)).unwrap();
+        assert_eq!(host("devbox"), None);
+        assert!(paired.adopts("nowhere", &seed, was(3)).is_err());
+        let odd = Was {
+            host_key: "odd".to_owned(),
+            ..was(1)
+        };
+        assert!(paired.adopts("devbox", &seed, odd).is_err());
+        // Kept on disk; and a row that goes elsewhere now is another machine.
+        let again = Paired::open(dir.path(), banda_kernel::PersonId::new()).unwrap();
+        assert_eq!(
+            *again.0.brought.lock().unwrap(),
+            *paired.0.brought.lock().unwrap()
+        );
+        let moved = ARC.replace("roma@arc", "roma@elsewhere");
+        std::fs::write(dir.path().join("hosts.toml"), moved).unwrap();
+        assert_eq!(host("arc"), None);
+    }
+
+    #[test]
+    fn a_key_is_another_s_while_hosts_toml_has_the_row_that_proved_it() {
+        let door = "[[hosts]]\nname = \"harbor\"\ndoor = \"https://harbor.tail1.ts.net\"\n";
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}{door}"), true);
+        let here = paired.0.here.get().unwrap();
+        let another =
+            |name: &str, host: u8| (paired.proved_by_another(here, name, &key(host))).unwrap();
+        paired.adopts("arc", &seed, was(1)).unwrap();
+        assert_eq!(another("devbox", 1).as_deref(), Some("arc"));
+        assert_eq!(another("arc", 1), None, "its own");
+        // One reached at its door alone proved it to a window that handed it.
+        let window = crate::tests::add(&seed.public_text(), "window");
+        let window = paired.add_as(window, None, paired.0.owner).unwrap().id;
+        let harbor = Machine {
+            name: "harbor".to_owned(),
+            host_key: key(2),
+            door: Some("https://harbor.tail1.ts.net".to_owned()),
+            relay: None,
+            device: DeviceId::new(),
+        };
+        paired.hand(Owner::machine(), window, vec![harbor]).unwrap();
+        assert_eq!(another("devbox", 2).as_deref(), Some("harbor"));
+        std::fs::write(dir.path().join("hosts.toml"), DEVBOX).unwrap();
+        assert_eq!((another("devbox", 1), another("devbox", 2)), (None, None));
+    }
+
+    /// `hosts.toml` as the Person is writing it says nothing: no machine is
+    /// let go of, none is another's, and it is read again soon.
+    #[test]
+    fn a_hosts_toml_that_does_not_read_lets_go_of_no_machine() {
+        let (dir, paired, seed) = here(&format!("{ARC}{DEVBOX}"), true);
+        let here = paired.0.here.get().unwrap();
+        paired.adopts("arc", &seed, was(1)).unwrap();
+        paired.adopts("devbox", &seed, was(2)).unwrap();
+        let file = dir.path().join("hosts.toml");
+        std::fs::write(&file, format!("{ARC}[[hosts]]\nname = \"dev")).unwrap();
+        let devbox = paired.brought("devbox", &seed).unwrap();
+        let again = Brought {
+            device: DeviceId::new(),
+            ..devbox
+        };
+        paired.keep_brought(here, &again).unwrap();
+        let host = |name: &str| paired.brought(name, &seed).map(|one| one.host_key);
+        assert_eq!((host("arc"), host("devbox")), (Some(key(1)), Some(key(2))));
+        assert!(paired.proved_by_another(here, "devbox", &key(1)).is_err());
+        assert!(matches!(row_of(here, "arc"), Err(Not::Away(_))));
+        std::fs::write(&file, ARC).unwrap();
+        assert!(matches!(row_of(here, "devbox"), Err(Not::Refused(_))));
+        assert_eq!((host("arc"), host("devbox")), (Some(key(1)), None));
+    }
+}

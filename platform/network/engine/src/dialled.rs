@@ -139,6 +139,11 @@ impl Seed {
         SecretKey::from_bytes(&self.0)
     }
 
+    /// The device's public key, as base64url.
+    pub(crate) fn public_text(&self) -> String {
+        URL_SAFE_NO_PAD.encode(self.secret().public().as_bytes())
+    }
+
     /// What signs as the device of this seed's key.
     pub(crate) fn signer(&self) -> Signer {
         let key = self.secret();

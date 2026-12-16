@@ -279,8 +279,9 @@ to the next road: no answer, `forbidden`, an unsigned goodbye, or another
 machine's word at a stale name. Every go goes by it: a device's, the
 Quiet's carry, and this machine's own (`Paired::as_machine`, 3b-2), by its
 host key, to the machines of its network (`engine/src/meet.rs`,
-`peers.rs`) and to a Task's move (`reach.rs`), the one go that takes ssh
-(`ssh::BySsh`) until the window's does (#3380). A move comes there once:
+`peers.rs`) and to a Task's move (`reach.rs`), by ssh too
+(`ssh::BySsh`, #3380); the window's own ssh is its hold's
+(`network.bring`, below). A move comes there once:
 the session its carry came by is kept a minute for the Person's words
 and the guest's leave (`reach.rs`, `Kept`), so ssh asks the Person's
 agent once. A move that came by no road is tried again while one may come
@@ -368,14 +369,51 @@ carries it), which a receipt would replay stale.
 
 The engine's program starts `ssh` in one place, `platform/network/engine/src/ssh.rs`
 (#3380): for a row of `hosts.toml`, by its name, what a `banda` there
-says, and a pipe to its door. `banda pair` and `banda --host` go by it
-with the Person at a terminal, who may be asked; a Task's move by one that
-asks nothing, lent the session's ssh agent where the engine has none, as
-a road of the one go (`Road::Ssh`), and that ends with it. Where ssh goes
+says, a pipe to its door, and a line: `ssh -N -L` from a loopback port
+here, which that ssh's own process listens on (`listens.rs`), to one
+there. `banda pair`
+and `banda --host` go by it
+with the Person at a terminal, who may be asked; a Task's move and the
+window's machines by one that
+asks nothing, lent the session's ssh agent where the engine has none, and
+that ends with it. Where ssh goes
 is a `Row`, which only that file makes: a call's name finds one or none.
 `kernel/tests/architecture.rs` holds that no other file starts one. The
-window's main starts its own yet, with the same options and command, held
+window's main starts its own yet for Test, Install, Stop Banda and a port
+opened by a click, with the same options and command, held
 by `platform/network/engine/fixtures/ssh.json`.
+
+`network.bring` brings a machine of `hosts.toml`, by its row's name, and
+holds the window there while it is heard (`engine/src/bringing.rs`,
+#3380). A row not brought yet is asked by ssh how its Banda runs, which
+is started where it may be; the window is paired there by the login, and
+the host key it said and the device are kept in `brought.json`, so it is
+asked so once. Then it is held as `network.hold` holds any machine, with
+ssh as the last road (`engine/src/by_row.rs`): asked 3 s after the others, or as they
+come to nothing, beside them, as it may wait for the Person, with waits
+of its own, 2 s doubling to a minute; each window that brings it has it
+go now. A line stays as the record here changes or the door there closes
+its session, as once the two became one network: what the page asks there
+is not cut. The first welcome is taken, and a
+road by ssh goes to the door on the tailnet once that answers, as one by
+a relay does. An engine stopped there as asked is started only by the
+Person's gesture (`start`), which stands until it was live; one that
+went otherwise is started. A door
+that knows the window no more, or by another id since the two became one
+network (#3352), pairs it once more by the login. A host key another row
+proved is refused: the window has one key at every door. Its word is
+`Held`'s, with Tailscale's sign-in link while ssh waits for it
+(`sign_in`) and `stopped`. Only the Person's gesture on this machine
+brings one: the method is `here`, has no pass and takes the key of this
+machine's own window, so no Agent and no device at the door has this
+machine start an ssh.
+
+`banda by-ssh` is the same code as a child of the window's main, for a
+window beside an engine older than the method, until that engine
+restarts (`engine/src/by_ssh.rs` of the program): a line of JSON for each
+ask and each word, its record in a folder that goes with it. Only that
+engine makes two networks one, and it has no road to a machine the child
+brings, so the window adds none by ssh until it restarted, and says so.
 
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the

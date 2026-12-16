@@ -7,7 +7,6 @@
 
 import { Stream } from "effect"
 import { channel, CHANNELS } from "./channel"
-import { ORIGIN } from "./key"
 import type { Entry } from "./routes"
 
 /** What every ssh is given: no terminal, no agent, no X11, no tunnel, no
@@ -39,31 +38,23 @@ const PLAIN_SSH = [
   "ControlMaster=no",
 ]
 
-/** What an ssh that may wait for Tailscale's sign-in is given, the
- * one that asks or starts, Test's and Stop Banda's: it asks the machine every 15 s
+/** What an ssh that may wait for Tailscale's sign-in is given, Test's,
+ * Install's and Stop Banda's: it asks the machine every 15 s
  * whether it is there, which keeps the link open through a router, and
  * gives up after about 12 minutes of silence. Before it is in, ssh waits
  * that long for each answer too (OpenSSH), and Tailscale SSH says nothing
- * while the Person signs in, so it is longer than they are given
- * (`TIMES.signin`): the window's own waits say when it is late, and the
- * forward when a live link is gone. */
+ * while the Person signs in, so it is longer than they are given: the
+ * window's own waits say when it is late. */
 const PATIENT = ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=48"]
 
 /** What the forward is given: it asks every 5 s and gives up after 3
  * asks with no answer, so a machine asleep while live shows away in
  * about 20 s, not 45 (#824). Before it is in, it waits 15 s for each
- * answer, which is enough: it starts once ssh was in, past any
- * sign-in. */
+ * answer. */
 const QUICK = ["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
 
 /** What a shell exits with when it finds no program to run. */
 export const NOT_FOUND = 127
-/** What `banda` exits with when it could not do its part (engine/src/
- * main.rs): `banda start` where it could start no engine, as on a Mac
- * with nobody logged in at its screen. The window tries again as after
- * any end. */
-export const BROKEN = 2
-
 /** This build's names, which are looked for there: its program
  * on PATH and its data folder (`banda-dev`), and its app (`Banda Dev`). */
 type Own = { readonly folder: string; readonly name: string }
@@ -112,46 +103,6 @@ const others = (own: Own) =>
         `o=$(command -v ${folder}) || o=$(ls -1d "$d"/${folder}/engine/*/banda 2>/dev/null | sort -V | tail -n 1); [ -x "$o" ] && echo "${name} is there: $o" >&2; `
     )
     .join("")
-
-/** What starts that machine's engine (`throughSh`): `banda start`, which
- * starts it as that machine's service when none answers, never as a
- * child of the link, and says how it runs, as `banda status` does. */
-export const startCommand = (banda: string | undefined, own: Own = channel) =>
-  throughSh(banda, own, (b) => [`exec ${RUNTIME} BANDA_OVER_SSH=1 ${b} start`])
-
-/** What asks that machine how its engine runs (`throughSh`): `banda
- * status`, which starts nothing. */
-export const statusCommand = (banda: string | undefined, own: Own = channel) =>
-  throughSh(banda, own, (b) => [`exec ${RUNTIME} ${b} status`])
-
-/** What pairs this device there (`throughSh`), by its ssh login, which
- * gives what the login already gives (ADR 0124, decision 6): `banda
- * devices add`, with this device's `key` and `name`, from the origin of
- * Banda's page. The same device each time. `name` goes in double quotes
- * inside `sh -c '…'`, so it keeps only what needs no escape there. */
-export const pairCommand = (
-  banda: string | undefined,
-  key: string,
-  name: string,
-  own: Own = channel
-) =>
-  throughSh(banda, own, (b) => [
-    `exec ${RUNTIME} ${b} devices add --key ${key} --name "${nameThere(name)}" --kind desktop --origin ${ORIGIN}`,
-  ])
-
-/** What asks a machine where its door is served (`throughSh`): `banda
- * devices list`, whose `doors` are its tailnet addresses, as `tailscale
- * serve` there says them. */
-export const doorsCommand = (banda: string | undefined, own: Own = channel) =>
-  throughSh(banda, own, (b) => [`exec ${RUNTIME} ${b} devices list`])
-
-/** `name` as a command there carries it: letters, digits, spaces and
- * `.`, `_`, `-`; "This device" when nothing is left. */
-const nameThere = (name: string) =>
-  name
-    .replace(/[^\p{L}\p{N} ._-]/gu, "")
-    .trim()
-    .slice(0, 64) || "This device"
 
 /** What Test runs there (`throughSh`): what the machine is, its banda's
  * version, and `banda status`, which starts nothing. */
@@ -233,14 +184,6 @@ export const commandArgs = (host: Entry, remote: string) => [
   remote,
 ]
 
-/** The arguments of the ssh that asks `host` how its engine runs, or
- * with `start` starts it. */
-export const askArgs = (host: Entry, start = false) =>
-  commandArgs(
-    host,
-    start ? startCommand(host.banda) : statusCommand(host.banda)
-  )
-
 /** A terminal's arguments: `remote` run at `ssh` on a terminal there,
  * with every option Banda's own ssh has but `-T` and BatchMode, so ssh
  * may ask what it needs, as a passphrase, and the program there has a
@@ -294,11 +237,6 @@ export const forwardsWhy = (host: Entry, said: string) => {
     ? `ssh's config forwards ports for ${host.ssh} (${forwards.join(", ")}), which Banda would have to drop with its own`
     : undefined
 }
-
-/** A line ssh printed as the forward could not listen on this machine's
- * port: another program holds it. */
-export const NO_LISTEN =
-  /^bind \[127\.0\.0\.1\]:\d+: |cannot listen to port: \d+$/
 
 /** Tailscale's sign-in link in a line ssh printed, as Tailscale SSH's
  * check mode prints it and waits; no other link, nor one inside another. */

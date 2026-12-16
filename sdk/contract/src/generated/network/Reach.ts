@@ -6,4 +6,12 @@ import type { Road } from "./Road";
  * Where this device stands at another machine, as the engine's last go
  * there found it.
  */
-export type Reach = { "state": "connecting" } | { "state": "live", road: Road, } | { "state": "away", why: string, } | { "state": "refused", code: Code, why: string, };
+export type Reach = { "state": "connecting" } | { "state": "live", 
+/**
+ * The road a machine was reached by.
+ */
+road: Road, 
+/**
+ * It is this machine's own ssh, though `road` says relay.
+ */
+ssh?: boolean, } | { "state": "away", why: string, } | { "state": "refused", code: Code, why: string, };
