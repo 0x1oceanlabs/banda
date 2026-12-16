@@ -113,11 +113,12 @@ hosts.spec.ts:3272	16.7
 hosts.spec.ts:522	21.1
 hosts.spec.ts:781	4.9
 hosts.spec.ts:874	9.6
-keys.spec.ts:435	6.6
-keys.spec.ts:573	23.0
-keys.spec.ts:656	5.7
-keys.spec.ts:795	6.7
-keys.spec.ts:823	25.0
+keys.spec.ts:345	65.0
+keys.spec.ts:461	6.6
+keys.spec.ts:599	23.0
+keys.spec.ts:682	5.7
+keys.spec.ts:821	6.7
+keys.spec.ts:849	25.0
 limits.spec.ts:9	3.3
 links.spec.ts:131	4.1
 links.spec.ts:16	5.2

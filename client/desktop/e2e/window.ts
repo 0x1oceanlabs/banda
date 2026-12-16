@@ -619,8 +619,8 @@ export function loadACore(): number {
 /**
  * Why this machine, at `load` a core, is too busy to time the window by
  * in ms: busy with more than a quarter of its cores, it times itself as
- * much as the window. keys.spec.ts gates its keys' ms only below that,
- * and motion.md says it beside a phase's load. None below that.
+ * much as the window. keys.spec.ts gates its slowest keys' ms only below
+ * that, and motion.md says it beside a phase's load. None below that.
  */
 export function busy(load = loadACore()): string | undefined {
   return load > 0.25 ? `load ${load.toFixed(2)} a core` : undefined
