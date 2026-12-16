@@ -7,21 +7,20 @@ use crate::{DeviceId, PersonId, Refusal, now_ms};
 use std::collections::BTreeMap;
 use tokio::sync::watch;
 
-/// Whether `paired` has a session here, by its record and the members as
-/// they are now; or why it gets none, and loses the one it has. The one
-/// rule, asked at its `hello` and each time either changes: a device's
-/// Person is let in while they are a member (ADR 0179, decision 1), and a
-/// guest, which stands as the Person who expected it, while they are one
-/// and its time lasts.
+/// Whether `paired` has a session here now, or why not. A device's Person
+/// is let in while they are a member (ADR 0179, decision 1), and a guest,
+/// which stands as the Person who expected it, while they are one and its
+/// time lasts; neither once it was removed.
 pub(super) fn stands(door: &Door, paired: &Device) -> Result<(), Refusal> {
     let member = door.kernel.members.has(paired.person);
     match paired.guest {
-        _ if paired.removed => Err(revoked()),
-        Some(guest) if !member || now_ms() >= guest.until => Err(unexpected()),
-        None if !member => Err(Refusal::forbidden(
+        Some(guest) if member && !paired.removed && now_ms() < guest.until => Ok(()),
+        Some(_) => Err(unexpected()),
+        None if paired.removed => Err(revoked()),
+        None if member => Ok(()),
+        None => Err(Refusal::forbidden(
             "The Person of this device is no member of this machine.",
         )),
-        _ => Ok(()),
     }
 }
 
@@ -41,43 +40,27 @@ impl Changes {
     }
 
     /// Waits until `device`, which came in as `came` says, stands here no
-    /// more ([`stands`]), and says why. A guest's time runs out by itself.
-    pub(super) async fn lost(mut self, door: &Door, device: DeviceId, came: &Device) -> Refusal {
-        let over = async {
-            match came.guest {
-                Some(guest) => tokio::time::sleep(left(guest.until)).await,
-                None => std::future::pending().await,
-            }
-        };
-        let out = async {
-            loop {
-                tokio::select! {
-                    Ok(()) = self.removals.changed() => {}
-                    Ok(()) = self.members.changed() => {}
-                    // What keeps them is gone: none is removed now.
-                    else => std::future::pending().await,
+    /// more ([`stands`]), and says why. The session acts as whom it came in
+    /// as, though another member expects the same machine since: of its
+    /// record now, only that it went counts.
+    pub(super) async fn lost(mut self, door: &Door, device: DeviceId, mut came: Device) -> Refusal {
+        loop {
+            let over = async {
+                match came.guest {
+                    Some(guest) => tokio::time::sleep(left(guest.until)).await,
+                    None => std::future::pending().await,
                 }
-                let stands = match door.devices.device(device) {
-                    // The session acts as whom it came in as, though another
-                    // member expects the same machine since.
-                    Some(now) => stands(
-                        door,
-                        &Device {
-                            person: came.person,
-                            ..now
-                        },
-                    ),
-                    None if came.guest.is_some() => Err(unexpected()),
-                    None => Err(revoked()),
-                };
-                if let Err(reason) = stands {
-                    return reason;
-                }
+            };
+            // One whose keeper is gone says nothing: the rest are heard.
+            tokio::select! {
+                Ok(()) = self.removals.changed() => {}
+                Ok(()) = self.members.changed() => {}
+                () = over => {}
             }
-        };
-        tokio::select! {
-            reason = out => reason,
-            () = over => unexpected(),
+            came.removed = (door.devices.device(device)).is_none_or(|now| now.removed);
+            if let Err(reason) = stands(door, &came) {
+                return reason;
+            }
         }
     }
 }

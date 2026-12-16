@@ -200,7 +200,7 @@ impl Module for Seen {
             call.allowed(Right::Administer).await?;
         }
         if method == "late" {
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
         Ok(json!({ "device": call.device(), "participant": call.participant() }))
     }
@@ -610,11 +610,7 @@ async fn a_removed_device_loses_its_sessions_at_once_and_opens_no_other() {
     // connection said: a device forgets its key on nothing less.
     let host = world.paired.host_key();
     assert!(the_machine_s(host, &mine, WINDOW, &came, &goodbye));
-    let ended = tokio::time::timeout(Duration::from_secs(5), socket.next()).await;
-    assert!(
-        !matches!(ended, Ok(Some(Ok(Message::Text(_))))),
-        "its session ended"
-    );
+    ends(&mut socket).await;
 
     say(
         &mut theirs,
@@ -918,18 +914,25 @@ async fn an_asking_refused_or_out_of_time_or_not_its_own_gets_a_goodbye_and_one_
     panic!("the door says an asking whose device went waits no more");
 }
 
-/// A Project of the world's, made by its owner.
-async fn project(world: &World, name: &str) -> ProjectId {
+/// What the command `method` of the world's owner answers.
+async fn commanded(world: &World, method: &str, params: Value) -> Value {
     let owner = banda_kernel::Participant::Person(world.owner);
     let command = Some(banda_kernel::CommandId::new());
-    let made = (world.kernel).call(
-        owner,
-        "projects.create",
-        None,
-        command,
-        json!({ "name": name }),
-    );
-    serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap()
+    let answer = (world.kernel).call(owner, method, None, command, params);
+    answer.await.unwrap()
+}
+
+/// A Project of the world's, made by its owner.
+async fn project(world: &World, name: &str) -> ProjectId {
+    let made = commanded(world, "projects.create", json!({ "name": name })).await;
+    serde_json::from_value(made["id"].clone()).unwrap()
+}
+
+/// The connection ends, and says nothing more before.
+async fn ends(socket: &mut Socket) {
+    let last = tokio::time::timeout(Duration::from_secs(5), socket.next()).await;
+    let last = last.expect("the connection ends");
+    assert!(!matches!(last, Some(Ok(Message::Text(_)))), "{last:?}");
 }
 
 /// What the door answers the call `frame`, sent as `id`.
@@ -1378,12 +1381,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let host = world.paired.host_key();
     assert!(the_machine_s(host, &challenge, BROWSER, &came, &goodbye));
-    let after = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next()).await;
-    let after = after.expect("the connection ends with it");
-    assert!(
-        !matches!(after, Some(Ok(Message::Text(_)))),
-        "nothing after the goodbye: {after:?}"
-    );
+    ends(&mut socket).await;
     let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
     let goodbye = next(&mut again).await;
@@ -1394,13 +1392,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
 
 /// Takes the member `person` out, as `world`'s owner does.
 async fn take_out(world: &World, person: PersonId) {
-    let owner = banda_kernel::Participant::Person(world.owner);
-    let command = Some(banda_kernel::CommandId::new());
-    let out = json!({ "person": person });
-    (world.kernel)
-        .call(owner, "members.remove", None, command, out)
-        .await
-        .unwrap();
+    commanded(world, "members.remove", json!({ "person": person })).await;
 }
 
 #[tokio::test]

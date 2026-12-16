@@ -682,7 +682,7 @@ pub(crate) async fn session(
     let (out, mut outgoing) = mpsc::channel::<Outgoing>(1024);
     let writing = Arc::new(AtomicBool::new(false));
     let still_writing = writing.clone();
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
         ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -716,19 +716,11 @@ pub(crate) async fn session(
     let mut ended = std::pin::pin!(ended);
     let silent = tokio::time::sleep(SILENT);
     let mut silent = std::pin::pin!(silent);
-    loop {
+    let farewell = loop {
         let message = tokio::select! {
             // A farewell first, and what came before the silence is heard.
             biased;
-            farewell = &mut ended => {
-                // What it hears ends first, also for one that reads no more.
-                end_all(&mut subscriptions);
-                let goodbye = out.send(EngineFrame::from(farewell).into());
-                if tokio::time::timeout(SILENT, goodbye).await.is_err() {
-                    writer.abort();
-                }
-                break;
-            }
+            farewell = &mut ended => break Some(farewell),
             message = stream.next() => message,
             () = &mut silent, if welcomed.pongs => {
                 silent.as_mut().reset(tokio::time::Instant::now() + SILENT);
@@ -737,14 +729,16 @@ pub(crate) async fn session(
                 }
                 // Gone silent, its socket closes now, not once its last runs answer.
                 writer.abort();
-                break;
+                break None;
             }
         };
         silent.as_mut().reset(tokio::time::Instant::now() + SILENT);
-        let Some(Ok(message)) = message else { break };
+        let Some(Ok(message)) = message else {
+            break None;
+        };
         let Message::Text(body) = message else {
             if matches!(message, Message::Close(_)) {
-                break;
+                break None;
             }
             continue;
         };
@@ -866,16 +860,22 @@ pub(crate) async fn session(
                 let _ = out.send(pong.into()).await;
             }
         }
-    }
-    end_all(&mut subscriptions);
-    drop(out);
-    let _ = writer.await;
-}
-
-/// Ends what `subscriptions` hold.
-fn end_all(subscriptions: &mut HashMap<u64, JoinHandle<()>>) {
-    for (_, task) in subscriptions.drain() {
+    };
+    // What it hears ends before its goodbye, also for one that reads no more.
+    for task in subscriptions.into_values() {
         task.abort();
+    }
+    let Some(farewell) = farewell else {
+        drop(out);
+        let _ = writer.await;
+        return;
+    };
+    let goodbye = async {
+        let _ = out.send(EngineFrame::from(farewell).into()).await;
+        let _ = (&mut writer).await;
+    };
+    if tokio::time::timeout(SILENT, goodbye).await.is_err() {
+        writer.abort();
     }
 }
 
