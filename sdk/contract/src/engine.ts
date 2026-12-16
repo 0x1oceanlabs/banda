@@ -1,6 +1,7 @@
 import type { App } from "./generated/App"
 import type { Channel } from "./generated/Channel"
 import type { ClientFrame } from "./generated/ClientFrame"
+import type { Code } from "./generated/Code"
 import type { CommandId } from "./generated/CommandId"
 import { DOES, type Does } from "./generated/does"
 import type { EngineFrame } from "./generated/EngineFrame"
@@ -211,7 +212,7 @@ export type NotDone = Refused | Unreachable | Lost
  * What an act came to (ADR 0106, laws 4 and 5; #1226): done, with its
  * answer; refused, not done; or it may have run, as it was on its way as
  * its machine or the connection went, or the engine says so
- * (`may_have_run`): the caller looks before it asks again. A switch on
+ * (`mayHaveRun`): the caller looks before it asks again. A switch on
  * `outcome` that leaves out the third case does not compile where its
  * result must be whole.
  */
@@ -220,6 +221,29 @@ export type Outcome<T> =
   | { outcome: "refused"; error: NotDone }
   | { outcome: "may_have_run"; error: NotDone }
 
+/** Every code this build knows, and whether what it answers may have been
+ * done all the same: the compiler asks it of a code the contract gains. */
+const MAY_HAVE_RUN: Readonly<Record<Code, boolean>> = {
+  invalid: false,
+  not_found: false,
+  forbidden: false,
+  conflict: false,
+  may_have_run: true,
+  expired: false,
+  app_unavailable: false,
+  protocol: false,
+  revoked: false,
+  busy: false,
+  internal: false,
+}
+
+/** Whether what `refusal` answers may have been done all the same: its
+ * code says so, or is a newer Banda's, which this build does not know
+ * (#3588). */
+export function mayHaveRun({ code }: Refusal): boolean {
+  return !Object.hasOwn(MAY_HAVE_RUN, code) || MAY_HAVE_RUN[code]
+}
+
 /** The outcome an act's error says, or none for an error no engine and no
  * link gave, as a bug's, which the caller throws on. */
 export function notDone(
@@ -227,7 +251,7 @@ export function notDone(
 ): Exclude<Outcome<never>, { outcome: "done" }> | undefined {
   const went =
     error instanceof Refused
-      ? error.refusal.code === "may_have_run"
+      ? mayHaveRun(error.refusal)
       : error instanceof Unreachable || error instanceof Lost
         ? error.may_have_run
         : undefined

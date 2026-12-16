@@ -1,5 +1,6 @@
 import {
   type CommandCall,
+  type Code,
   Engine,
   Lost,
   newId,
@@ -270,12 +271,13 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   const waiting = new Waiting(inMemory(), { named: () => "arc" })
   const back = hearing(waiting)
   const { engine, sent, settles, connection } = held()
-  const texts = ["expired", "cut short", "gone", "unsent", "lost", "busy"]
+  const known = ["expired", "cut short", "gone", "unsent", "lost", "busy"]
+  const texts = [...known, "newer"]
   for (const text of texts) waiting.add(message(text))
   waiting.send("arc", engine)
   // In the order queued, each by its time.
   expect(sent.map(({ notAfter }) => notAfter)).toEqual(
-    Array(6).fill(at1432 + KEEP)
+    Array(texts.length).fill(at1432 + KEEP)
   )
   settles[0]!.fail(
     new Refused({ code: "expired", message: "Its time had passed." })
@@ -297,11 +299,16 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   settles[5]!.fail(
     new Refused({ code: "busy", message: "This session holds 128 …" })
   )
+  // A code of a newer Banda, unknown here: never "Not sent" (#3807).
+  settles[6]!.fail(
+    new Refused({ code: "half_done" as Code, message: "Half of it went." })
+  )
   await vi.advanceTimersByTimeAsync(0)
   expect(back.map(({ wait, why }) => [wait.text, why])).toEqual([
     ["expired", { kind: "expired" }],
     ["cut short", { kind: "went" }],
     ["gone", { kind: "refused", message: "There is no such Task." }],
+    ["newer", { kind: "went" }],
   ])
   expect(waiting.get()).toEqual([
     expect.not.objectContaining({ went: true, going: true }),
@@ -321,7 +328,7 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   }
   settles.at(-1)!.fail(new Refused(connection.status.refusal))
   await vi.advanceTimersByTimeAsync(0)
-  expect(back).toHaveLength(3)
+  expect(back).toHaveLength(4)
   expect(waiting.get().at(-1)).toMatchObject({
     text: "refused after",
     went: true,

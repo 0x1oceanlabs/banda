@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { Engine, type ProjectId, Unreachable } from "@banda/contract"
+import { type Code, Engine, type ProjectId, Unreachable } from "@banda/contract"
 import type { Status } from "@banda/contract/git"
 import { check, run, runOf, stop, UNSAID } from "./chain"
 import { hearStatus } from "./status"
@@ -233,6 +233,19 @@ test("Check while arc is still away is refused at once, and stays to press again
   expect(runOf("away")).toMatchObject({
     is: "failed",
     message: "arc is away: Check was not sent.",
+    check: { action: "push", head: "a1" },
+  })
+})
+
+test("a run refused by a newer Banda's code may have gone through, and offers Check", async () => {
+  const { engine, streams } = fakeEngine({ "git.status": STATUS })
+  hearStatus(engine, "newer" as ProjectId, () => {})
+  ;(streams[0]!.onPiece as (status: Status) => void)(STATUS)
+  await run(engine, "newer", null, "push")
+  streams.at(-1)!.onEnd({ code: "half_done" as Code, message: "Half." })
+  expect(runOf("newer")).toEqual({
+    is: "failed",
+    message: "Half.",
     check: { action: "push", head: "a1" },
   })
 })

@@ -17,6 +17,7 @@
 import {
   type Engine,
   Lost,
+  mayHaveRun,
   type ProjectId,
   type Refusal,
   Refused,
@@ -284,7 +285,8 @@ export async function run(
           is: "failed",
           message: endWords(action, refusal, error),
           // Cut off on its way, it may have gone through: Check tells.
-          ...(refusal?.code === "may_have_run" &&
+          ...(refusal &&
+            mayHaveRun(refusal) &&
             before && { check: { action, head: before.head } }),
         })
       },
