@@ -403,23 +403,20 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             let fields = form.as_deref().unwrap_or_default();
             // One asked with `ask` offers its form's answers: its choices
             // are the buttons that send it (ADR 0191).
-            let offered = own_asks::offered(app.as_deref(), fields);
-            let answer = match (&offered, answer.as_deref()) {
-                (Some(_), Some(answer)) => Some(own_asks::said(fields, answer, values.as_ref())),
-                (_, answer) => answer.map(str::to_owned),
+            let (choices, pick, answer) = match own_asks::offered(app.as_deref(), fields) {
+                Some(offered) => {
+                    let said = |answer| own_asks::said(fields, answer, values.as_ref());
+                    (offered.answers, offered.pick, answer.as_deref().map(said))
+                }
+                None => {
+                    let names = choices.iter().map(|choice| choice.name.clone());
+                    (names.collect(), None, answer.clone())
+                }
             };
-            let pick = offered.as_ref().and_then(|offered| offered.pick);
             Said::Question {
                 title: title_line(title, TEXT).0,
-                choices: match &offered {
-                    Some(offered) => offered
-                        .answers
-                        .iter()
-                        .map(|&name| name.to_owned())
-                        .collect(),
-                    None => choices.iter().map(|choice| choice.name.clone()).collect(),
-                },
-                pick: pick.map(str::to_owned),
+                choices,
+                pick,
                 about: about.as_deref().map(|about| middle_out(about, TEXT).0),
                 state: *state,
                 answer,

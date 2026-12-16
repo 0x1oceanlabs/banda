@@ -743,8 +743,8 @@ PR.
   What the Person decided is read by any Task of the Project
   (`agents.decisions`, `decisions.rs`; #3445, by ADR 0191's decision 4):
   the latest 50 such Questions, open or answered, with its Task, what it is
-  about, the answers offered and the Agent's pick, what they answered by name and in their own
-  words, who answered and when (`by` and `answered`, from the entry's
+  about, the answers offered and the Agent's pick, what they answered by
+  name and in their own words, who answered and when (`by` and `answered`, from the entry's
   `answered_by` and `answered_at`; one answered before they were kept
   says neither). It is read where the Task keeps it, with no copy; a
   fork's copy is its source's while the source holds that Question and

@@ -13261,17 +13261,18 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     let (asker, turns) = (agent_of(&view), view.turns.len());
     let (_, other) = world.finish(None, "hi there").await;
     let leader = agent_of(&other);
-    let ask = |title: &str| {
+    let ask = |who, title: &str| {
         let choices = json!([{ "name": "Two plans" }, { "name": "Three columns", "pick": true }]);
-        let asked = json!({ "title": title, "about": "Both are built.", "choices": choices });
-        world.call(asker, "agents.ask", asked)
+        let asked =
+            json!({ "task": task, "title": title, "about": "Both are built.", "choices": choices });
+        world.call(who, "agents.ask", asked)
     };
     let unask = |who, named: Value| world.call(who, "agents.unask", named);
     let open = || async { world.listed(&task).await.asking };
     let none = unask(asker, json!({})).await.unwrap_err();
     assert!(none.message.contains("no such Question open"), "{none:?}");
 
-    ask("Which layout?").await.unwrap();
+    ask(asker, "Which layout?").await.unwrap();
     let item = open().await[0].item;
     // Read by the Task that leads: the answers it offers, and the pick.
     let read = || async {
@@ -13299,7 +13300,7 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     assert_eq!(open().await.len(), 1);
 
     // Two open, it names one.
-    ask("And the copy?").await.unwrap();
+    ask(asker, "And the copy?").await.unwrap();
     let several = unask(asker, json!({})).await.unwrap_err();
     assert!(several.message.contains("2 Questions open"), "{several:?}");
     assert!(several.message.contains(&item.to_string()), "{several:?}");
@@ -13309,17 +13310,14 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     assert_eq!((left.len(), left[0].title.as_str()), (1, "And the copy?"));
     assert!(unask(asker, named).await.is_err(), "taken back once");
 
-    let second = left[0].item;
-    unask(asker, json!({ "question": second })).await.unwrap();
+    unask(asker, json!({})).await.unwrap();
     assert!(open().await.is_empty());
     let view = world.until(&task, |_| true).await;
     assert_eq!(view.turns.len(), turns, "no turn opens");
     assert_eq!(read().await["state"], "closed");
 
     // One a Person asked for the Task is not its Agent's to take back.
-    let choices = json!([{ "name": "Yes" }, { "name": "No" }]);
-    let theirs = json!({ "task": task, "title": "Mine?", "about": "It is.", "choices": choices });
-    (world.call(world.person(), "agents.ask", theirs).await).unwrap();
+    ask(world.person(), "Mine?").await.unwrap();
     let mine = open().await[0].item;
     assert!(unask(asker, json!({ "question": mine })).await.is_err());
     let skip = json!({ "item": mine, "choice": "decline" });
@@ -13327,7 +13325,7 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     assert_eq!(read().await["answer"], "skipped");
 
     // One the Person answered first stays answered.
-    ask("And now?").await.unwrap();
+    ask(asker, "And now?").await.unwrap();
     let third = open().await[0].item;
     let values = json!({ "answer": "1", "answer_custom": "for a week" });
     let answer = json!({ "item": third, "choice": "accept", "values": values });
