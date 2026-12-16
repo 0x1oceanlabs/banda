@@ -49,6 +49,8 @@ export function standInGh(script: string): string {
   // In the run's own folder, which Playwright clears.
   const bin = test.info().outputPath("gh")
   mkdirSync(bin, { recursive: true })
+  // A script, not a module as the repository's own files are.
+  writeFileSync(join(bin, "package.json"), `{ "type": "commonjs" }`)
   writeFileSync(join(bin, "gh"), `#!${process.execPath}\n${script}`)
   chmodSync(join(bin, "gh"), 0o755)
   return bin
