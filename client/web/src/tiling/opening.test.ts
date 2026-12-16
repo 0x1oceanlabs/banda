@@ -39,7 +39,7 @@ const workspaces = (
   current: 0,
 })
 
-const thread = (id: string) => entry(id, "agents.thread", { thread: id })
+const thread = (id: string) => entry(id, "agents.task", { thread: id })
 
 test("what the Group in focus closed last comes back by one call, and another Group's does not", () => {
   const state = workspaces(
