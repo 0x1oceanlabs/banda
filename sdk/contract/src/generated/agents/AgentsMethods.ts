@@ -566,9 +566,9 @@ suggest_title: CommandMethod<OneThread, string>,
  */
 switch: CommandMethod<Switch, null>, 
 /**
- * Asks your Person to move your Task and those you started to
- * another account of their Harness, as `limits` shows yours near
- * its end. Their answer comes as a message.
+ * Asks your Person to move Tasks of your Project to another
+ * account of their Harness, as `limits` shows one near its end.
+ * Their answer comes as a message.
  */
 ask_switch: CommandMethod<AskSwitch, string>, 
 /**

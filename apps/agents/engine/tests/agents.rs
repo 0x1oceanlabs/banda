@@ -12964,7 +12964,7 @@ async fn a_thread_moves_to_another_account_and_keeps_its_session() {
 async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let cli = fake_cli(bin.path());
-    let accounts = claude_accounts_of(&cli, &["claude-a", "claude-b"], Some("claude"));
+    let accounts = claude_accounts_of(&cli, &["claude-a", "claude-b", "claude-c"], Some("claude"));
     let world = World::new_on(root.path(), accounts, "claude-a").await;
     let (lead, view) = world.finish(None, "lead the track").await;
     let agent = agent_of(&view);
@@ -12982,15 +12982,13 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
             .await
             .is_err()
     );
-    let elsewhere = ask(
-        agent,
-        json!([banda_agents::model::ThreadId::new()]),
-        "claude-b",
-    )
-    .await;
+    let (home, _) = world.beside("Home").await;
+    let (far, _) = home.finish(None, "hi there").await;
+    let elsewhere = ask(agent, json!([far]), "claude-b").await.unwrap_err();
     assert!(
-        (elsewhere.unwrap_err().message).starts_with("There is no Task"),
-        "one of another Project"
+        elsewhere.message.starts_with("Your Project has no Task"),
+        "{}",
+        elsewhere.message
     );
     assert!(ask(agent, json!([lead]), "other").await.is_err());
     assert!(ask(agent, json!([lead]), "claude-a").await.is_err());
@@ -13043,27 +13041,8 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     // Asked again, and the Person says no: nothing moves, and the Agent
     // is told so.
     ask(agent, json!([lead]), "claude-b").await.unwrap();
-    let view = world
-        .until(&lead, |v| {
-            (v.items.iter()).any(|i| {
-                i.id != item
-                    && matches!(&i.body, Body::Question { moves_to: Some(_), state, .. }
-                        if *state == QuestionState::Open)
-            })
-        })
-        .await;
-    let again = (view.items.iter().rev())
-        .find(|i| {
-            matches!(
-                i.body,
-                Body::Question {
-                    moves_to: Some(_),
-                    ..
-                }
-            )
-        })
-        .unwrap()
-        .id;
+    let view = world.until(&lead, |v| move_asked(v).is_some()).await;
+    let (again, ..) = move_asked(&view).unwrap();
     let no = json!({ "item": again, "choice": "no" });
     world
         .call(world.person(), "agents.answer", no)
@@ -13075,10 +13054,27 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     };
     world.until(&lead, said_no).await;
     assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
+
+    // Their Person moved the Task by hand while the Question waited: a yes
+    // to it moves it no more.
+    ask(agent, json!([lead]), "claude-b").await.unwrap();
+    let view = world.until(&lead, |v| move_asked(v).is_some()).await;
+    let (late, ..) = move_asked(&view).unwrap();
+    let by_hand = json!({ "thread": lead, "harness": "claude-c" });
+    (world.call(world.person(), "agents.switch", by_hand).await).unwrap();
+    let yes = json!({ "item": late, "choice": "move", "values": { "tasks": [lead] } });
+    (world.call(world.person(), "agents.answer", yes).await).unwrap();
+    let stayed = |v: &ThreadView| {
+        texts(v)
+            .iter()
+            .any(|t| t.contains("did not move: \"lead the track\"."))
+    };
+    world.until(&lead, stayed).await;
+    assert_eq!(world.thread(&lead).await.thread.harness, "claude-c");
 }
 
-/// The Question a Task asks that moves Tasks: its ID, title, form and
-/// quiet line.
+/// The open Question a Task asks that moves Tasks: its ID, title, form
+/// and quiet line.
 #[cfg(unix)]
 fn move_asked(view: &ThreadView) -> Option<(ItemId, String, Vec<Field>, Option<String>)> {
     view.items.iter().find_map(|item| match &item.body {
@@ -13087,6 +13083,7 @@ fn move_asked(view: &ThreadView) -> Option<(ItemId, String, Vec<Field>, Option<S
             form: Some(form),
             note,
             moves_to: Some(_),
+            state: QuestionState::Open,
             ..
         } => Some((item.id, title.clone(), form.clone(), note.clone())),
         _ => None,
