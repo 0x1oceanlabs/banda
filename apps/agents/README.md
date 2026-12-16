@@ -766,6 +766,12 @@ PR.
   ‹Task›: ‹answer›". One asked again
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
+- **In the new window an Arc's chat is a messenger** (ADR 0187, decision 6;
+  #3881): its messages stand in bubbles that hug their words, its orb at
+  the first line of each run of its own (`thread/arc-chat.ts`) and in its
+  card's head, and what it did is the turn's fold over them. The entries,
+  their menus and the lines are a Task's. `ThreadAround.arc` says it, from
+  the row's `kind`.
 - **In the new window a Question stands in the chat** (ADR 0199), where it
   was asked, and is answered there; a sub-agent's too. A line over the
   composer counts those open, and a row of it goes to its Question
