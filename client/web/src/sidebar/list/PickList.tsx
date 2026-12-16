@@ -63,7 +63,10 @@ export function useSidebarKeys(
    * and no Search. */
   view: SidebarView,
   isCurrent: (project: ProjectId, pane: PaneState) => boolean,
-  onDismiss: (() => void) | undefined
+  onDismiss: (() => void) | undefined,
+  /** A tab asked for is another list's to show: the small inbox has one
+   * tab, and one out under the pointer alone goes as it is asked. */
+  passing = view.small
 ) {
   const { small } = view
   const { sections } = view.get()
@@ -209,7 +212,7 @@ export function useSidebarKeys(
     view.show(asked)
     if (sections) listbox.current?.focus({ preventScroll: true })
   }
-  useAskedTab(tab, show, listbox, !small)
+  useAskedTab(tab, show, listbox, !passing)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {

@@ -78,8 +78,9 @@ PR.
   Search and over the gear, each an action there is. Hidden by the logo,
   it slides out over the card while the pointer rests on the logo, or is
   at the window's left edge or on it (row 24; `next/slide.ts`), and stays
-  out while a field, a menu or a question of its own is open; the card
-  keeps its width, and nothing is kept. A window too narrow
+  out while the keys are in it or a menu or a question of its own is
+  open; the card keeps its width. Its folds and its scroll are one view's
+  (`SidebarView`), which `Side` keeps as the list comes and goes. A window too narrow
   for it and the card side by side shows one at a time (row 95): the list
   across over the card while `docked.ts` says it shows over the rest, or
   while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
