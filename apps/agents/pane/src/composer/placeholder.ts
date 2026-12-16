@@ -22,25 +22,30 @@ export function placeholder(
 
 /**
  * What it says before all that while something waits: the Thread's machine
- * out of reach, `away` why, so the message waits for it (ADR 0105), said
- * in the new window alone; a Question, the Agent's own, which a message
- * declines, or another's; or a plan. None while nothing does.
+ * out of reach, `unreached` why, so the message waits for it (ADR 0105),
+ * said in the new window alone, and that it goes once the machine is back
+ * only where it `comesBack` by itself, not stopped or on another build; a
+ * Question, the Agent's own, which a message declines, or another's; or a
+ * plan. None while nothing does.
  */
 export function whileWaiting(
   name: string,
   {
-    away,
+    unreached,
+    comesBack = false,
     asking,
     planned,
     next,
   }: {
-    away?: string
+    unreached?: string
+    comesBack?: boolean
     asking?: "own" | "other"
     planned: boolean
     next: boolean
   }
 ): string | undefined {
-  if (next && away !== undefined) return `${away}. Yours goes when it is back.`
+  if (next && unreached !== undefined)
+    return `${unreached.replace(/\.$/, "")}. Yours ${comesBack ? "goes when it is back" : "waits for it"}.`
   if (asking === "other") return `Answer above, or write to ${name}`
   if (asking === "own")
     return next

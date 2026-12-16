@@ -91,6 +91,7 @@ import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
 import { Transcript } from "./Transcript"
+import { Centered } from "./Centered"
 import { OWN, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
 import { useWriters } from "./writers"
@@ -750,7 +751,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     name={name}
                     short={short}
                     answering={acting}
-                    escStops={!asks.takesEsc}
+                    escStops={!asks.takesEsc && held === undefined}
                     writers={writers}
                     queue={queue}
                     moves={moves}
@@ -882,10 +883,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           thread={draft}
           history={history}
           placeholder={whileWaiting(name, {
-            away:
+            unreached:
               whenBack &&
               at &&
               unreachedWords(at.key, at.shown, status, seenNamed),
+            comesBack: at?.shown?.state.state === "away",
             asking:
               asking &&
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
@@ -987,14 +989,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           onClose={choice.closeAllModels}
         />
       )}
-    </div>
-  )
-}
-
-export function Centered({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex h-full items-center justify-center p-6">
-      {children}
     </div>
   )
 }

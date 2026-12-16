@@ -110,7 +110,8 @@ Each as recommended, over the mock in Roma's
     Thread's Send stays off.
     _Amended 2026-12-16 for the new window, by Roma's choice of 2026-12-12
     (#2742, row 60): Send stays ↑, its tooltip the same, and the empty
-    field says "arc is away. Yours goes when it is back."_
+    field says "arc is away. Yours goes when it is back.", or why it is
+    not reached and "Yours waits for it."_
   - _Other:_ a "Send when back" link beside a Send that stays off: two
     controls, and Enter does nothing. Or only away waits, since a
     stopped machine or another build does not come back by itself.

@@ -28,8 +28,17 @@ test("what waits says its own: the machine in the new window, a Question, a plan
   const waits = { planned: false, next: true }
   expect(whileWaiting("Fake AI", waits)).toBeUndefined()
   expect(
-    whileWaiting("Fake AI", { ...waits, away: "devbox is away", asking: "own" })
+    whileWaiting("Fake AI", {
+      ...waits,
+      unreached: "devbox is away",
+      comesBack: true,
+      asking: "own",
+    })
   ).toBe("devbox is away. Yours goes when it is back.")
+  // Stopped or on another build, it does not come back by itself.
+  expect(
+    whileWaiting("Fake AI", { ...waits, unreached: "devbox: update it there." })
+  ).toBe("devbox: update it there. Yours waits for it.")
   expect(whileWaiting("Fake AI", { ...waits, asking: "own" })).toBe(
     "Answer above, or write to say no"
   )
@@ -39,7 +48,7 @@ test("what waits says its own: the machine in the new window, a Question, a plan
   expect(whileWaiting("Fake AI", { ...waits, planned: true })).toBe(
     "Write to refine the plan, or implement it"
   )
-  const old = { planned: false, next: false, away: "devbox is away" }
+  const old = { planned: false, next: false, unreached: "devbox is away" }
   expect(whileWaiting("Fake AI", old)).toBeUndefined()
   expect(whileWaiting("Fake AI", { ...old, asking: "own" })).toBe(
     "Answer above, or write to say no and tell Fake AI what to do instead"
