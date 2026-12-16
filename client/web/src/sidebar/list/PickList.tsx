@@ -11,6 +11,7 @@ import type { ProjectId } from "@banda/contract"
 import { type Run, useRun, useStore } from "@banda/core/react"
 import { glanceAt } from "@banda/ui/components/banda-mark"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { cn } from "@banda/ui/lib/utils"
 import { type Handler, useScope } from "@banda/ui/hooks/use-scope"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { focusedTile, type PaneState } from "@banda/ui/pane"
@@ -246,7 +247,8 @@ let hinted = false
  * items read (`pickedOf`, `Expand`). As it first takes the focus in a
  * window, it is described by the hint of its keys in force, once (spec
  * §2.8). A list with no tabs, as the one in sections, is no tab's panel:
- * it is named by what it lists.
+ * it is named by what it lists, and fills its place, with what scrolls of
+ * it inside.
  */
 export function PickList({
   tab,
@@ -265,6 +267,7 @@ export function PickList({
       role={tab && "tabpanel"}
       id={tab && PANEL}
       aria-labelledby={tab && tabId(tab)}
+      className={tab ? undefined : "flex min-h-0 flex-1 flex-col"}
       // The awake Mark of the card under the pointer glances at it (ADR
       // 0099, M4).
       onPointerMove={(event) => glanceAt(event.nativeEvent)}
@@ -287,7 +290,10 @@ export function PickList({
           hinted = true
           setHinting(false)
         }}
-        className="flex flex-col gap-1 outline-none"
+        className={cn(
+          "flex flex-col gap-1 outline-none",
+          !tab && "min-h-0 flex-1"
+        )}
       >
         <Expand value={picking.expand}>{children}</Expand>
       </div>

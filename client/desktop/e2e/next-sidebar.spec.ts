@@ -154,3 +154,40 @@ test("the open Task and its Panes are one block: a click on its card goes to its
   await expect(block).toContainText("read one")
   await expect(row).toHaveCount(0)
 })
+
+test("the Arcs' folder is one card over New, which stays as the list scrolls; its chevron shows the Arcs under the main one (#3793)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  const arcs = ["Arc of Work", "Arc of Site", "Arc of Infra"]
+  for (const text of [...arcs, "read one", "wait one"]) await send(window, text)
+  for (const title of arcs)
+    call(window, "agents.make_arc", {
+      task: threadNamed(window, title)!.id,
+      arc: true,
+    })
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const card = sidebar.locator("[data-arcs]")
+  const lines = card.locator("[data-arc]")
+  await expect(lines).toHaveCount(1)
+  await leaveSidebar(page)
+  await shoot("arcs-folded")
+  await card.getByRole("button", { name: "The Arcs under it" }).click()
+  await expect(lines).toHaveCount(3)
+  const bottom = async (at: Locator) => {
+    const box = (await at.boundingBox())!
+    return box.y + box.height
+  }
+  const add = sidebar.getByRole("button", { name: "New", exact: true })
+  expect(await bottom(card)).toBeLessThanOrEqual((await add.boundingBox())!.y)
+  await leaveSidebar(page)
+  await shoot("arcs")
+
+  // In a low window the list scrolls under New, and the card stays.
+  await page.setViewportSize({ width: 1280, height: 300 })
+  const top = (await card.boundingBox())!.y
+  await cardOf(sidebar, "wait one").scrollIntoViewIfNeeded()
+  await expect(cardOf(sidebar, "wait one")).toBeInViewport()
+  expect((await card.boundingBox())!.y).toBe(top)
+})

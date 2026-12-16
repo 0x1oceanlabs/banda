@@ -13,7 +13,7 @@ import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { closes, gapAbove, inArcs, inBlock, type Item } from "../model/flat"
+import { closes, gapAbove, inBlock, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { blockKey } from "../model/panes"
@@ -382,15 +382,9 @@ export function SectionView({
             className={cn(
               "relative flow-root transition-opacity duration-(--dur) ease-(--ease) starting:opacity-0",
               head && "[overflow-anchor:none]",
-              // The Arcs' folder is one card, drawn by its lines: each
-              // its part of the fill and the edge, the first and the last
-              // its corners (#2742, row 77).
-              inArcs(item) && [
-                "border-x border-foreground/10 bg-foreground/5 px-1",
-                !inArcs(items[i - 1]) && "rounded-t-card border-t pt-1",
-                !inArcs(items[i + 1]) && "rounded-b-card border-b pb-1",
-              ],
-              // So is the open Task with its Panes (#2742, row 8).
+              // The open Task and its Panes are one card, drawn by its
+              // lines: each its part of the fill, the first and the last
+              // its corners (#2742, row 8).
               inBlock(item) && [
                 "bg-foreground/8",
                 !inBlock(items[i - 1]) && "rounded-t-card",

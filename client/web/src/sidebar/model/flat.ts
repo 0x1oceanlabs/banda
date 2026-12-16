@@ -24,9 +24,8 @@ const ARCS = "Arcs"
 const ARCS_REGION = `region:${ARCS}`
 
 /** Whether `item` is a line of the Arcs' folder, which is drawn as one
- * card. */
-export const inArcs = (item: Item | undefined): boolean =>
-  item?.region === ARCS_REGION
+ * card over the rest of the list. */
+export const inArcs = (item: Item): boolean => item.region === ARCS_REGION
 
 /** Whether `item` is of the section that closes the list, "Panes": it
  * stands under every machine's part, and is no machine's. */
@@ -207,6 +206,7 @@ export function panesSection(
 export function gapAbove(above: Item | undefined, item: Item): number {
   if (!above) return 0
   if (above.region !== item.region) return REGION_GAP
+  if (inArcs(item)) return ROW_GAP
   if (inBlock(above)) return inBlock(item) ? 0 : BLOCK_GAP
   // A head keeps its own distance to the block, as to any card.
   if (inBlock(item)) return above.kind === "card" ? BLOCK_GAP : 0
