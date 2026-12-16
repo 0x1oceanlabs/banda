@@ -61,8 +61,9 @@ const SIDE = "[data-side-edge], [data-slid]"
 /** An open menu or question, the list's while the sidebar is out. */
 const POPUP = "[data-open]:is([role=menu], [role=dialog], [role=alertdialog])"
 
-/** What has the keys in it: a field, or the list as they walk it. */
-const KEYED = `${FIELDS}, [data-keyed]`
+/** What has the keys in it: a field, the list as they walk it, or a
+ * button they came to. */
+const KEYED = `${FIELDS}, [data-keyed], :focus-visible`
 
 const popups = () => [...document.querySelectorAll(POPUP)]
 
@@ -85,12 +86,12 @@ export function pointerSlide() {
     const began = performance.now()
     let was: At
     const moved = (event: PointerEvent, to: EventTarget | null) => {
-      // A finger has no place to rest, and a drag goes where it goes.
-      if (event.pointerType === "touch") return
-      if (event.buttons !== 0 && slide.slid.get() === "in") return
       const on = to instanceof Element ? to : undefined
       const at = on?.closest(LOGO) ? "logo" : on?.closest(SIDE) && "side"
-      if (at === was) return
+      // A finger has no place to rest, and a drag goes where it goes:
+      // neither pulls it out, and both may leave it.
+      const pulls = event.pointerType !== "touch" && event.buttons === 0
+      if (at === was || (at && !pulls && slide.slid.get() === "in")) return
       was = at || undefined
       // Hidden by its edge let go at the window's, the pointer is there
       // already: that asks for nothing.
