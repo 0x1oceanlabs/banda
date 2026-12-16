@@ -47,6 +47,7 @@ export const THREADS_FILTER = {
   kinds: [
     "thread.started",
     "message.posted",
+    "message.steered",
     "turn.started",
     "turn.ended",
     "thread.rewound",
@@ -348,6 +349,10 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const message = fact.payload.text.slice(0, LISTED_MESSAGE)
       return change(state, event, (thread) => ({ ...thread, message }), true)
     }
+    case "message.steered":
+      // It joins the turn that runs, whose own message the row goes on
+      // saying, as the engine lists it.
+      return change(state, event, (thread) => thread, true)
     case "turn.started": {
       const { turn } = fact.payload
       return change(state, event, (thread) => ({
