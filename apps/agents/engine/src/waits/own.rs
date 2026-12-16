@@ -89,34 +89,25 @@ impl WaitAsk {
         let (on, to) = (given(on), given(to));
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
-        if let Some(on) = on {
-            return match (thread, project, timed, off, to) {
-                (None, None, false, false, Some(to)) => Ok(Asked::On(on.trim().to_owned(), to)),
-                _ => Err(misasked()),
-            };
-        }
-        match (thread, project, timed, off) {
-            (Some(thread), project, false, false) => Ok(Asked::Task(project, thread, to)),
-            (None, None, true, false) => {
-                let (at, after, every) = (at.as_deref(), after.as_deref(), every.as_deref());
-                Ok(Asked::Time(Some((
-                    times::asked(now, at, after, every)?,
-                    to,
-                ))))
+        match (on, thread, project, timed, off, to) {
+            (Some(on), None, None, false, false, Some(to)) => {
+                Ok(Asked::On(on.trim().to_owned(), to))
             }
-            (None, None, false, true) if to.is_none() => Ok(Asked::Time(None)),
-            (None, None, false, false) if to.is_none() => Ok(Asked::Read),
-            _ => Err(misasked()),
+            (None, Some(thread), project, false, false, to) => Ok(Asked::Task(project, thread, to)),
+            (None, None, None, true, false, to) => {
+                let (at, after, every) = (at.as_deref(), after.as_deref(), every.as_deref());
+                let time = times::asked(now, at, after, every)?;
+                Ok(Asked::Time(Some((time, to))))
+            }
+            (None, None, None, false, true, None) => Ok(Asked::Time(None)),
+            (None, None, None, false, false, None) => Ok(Asked::Read),
+            _ => Err(Refusal::invalid(
+                "Give `task` or a time (`at`, `after`, `every`), each with `to` or not; `on`, \
+                 a wait you have, with the `to` to set; `off` alone; or nothing, to read your \
+                 waits.",
+            )),
         }
     }
-}
-
-/// What [`WaitAsk::asked`] says of what asks for none of the five.
-fn misasked() -> Refusal {
-    Refusal::invalid(
-        "Give `task` or a time (`at`, `after`, `every`), each with `to` or not; `on`, a wait you \
-         have, with the `to` to set; `off` alone; or nothing, to read your waits.",
-    )
 }
 
 /// What `wait` answers.
@@ -161,15 +152,11 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
         let thread = own_thread(store::thread_of(sql, agent)?)?;
         own(sql, thread)
     });
-    Ok(Waiting {
-        goes_on: false,
-        at: None,
-        waits: Some(waits.await?),
-    })
+    Ok(waits.await?)
 }
 
 /// `thread`'s waits, as its own Agent reads them.
-fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<OwnWait>, Error> {
+fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
     let own = waits.map(|(on, _, until, to)| OwnWait {
         on: on.label,
@@ -177,7 +164,11 @@ fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<OwnWait>, Error> {
         since: times::whole(on.since),
         ends: times::whole(until),
     });
-    Ok(own.collect())
+    Ok(Waiting {
+        goes_on: false,
+        at: None,
+        waits: Some(own.collect()),
+    })
 }
 
 /// Sets what `agent` means to do, `to`, on the wait its own Task has that
@@ -196,43 +187,40 @@ pub async fn worded(
         let named = all.iter().filter(|w| w.label == on || w.subject == on);
         let named: Vec<&WaitsOn> = named.collect();
         let [wait] = named[..] else {
-            return Err(unnamed(&all, &named).into());
+            return Err(unnamed(&all.iter().collect::<Vec<_>>(), &named).into());
         };
         store::keep_words(tx.sql(), thread, (&wait.source, &wait.subject), Some(&to))?;
         own(tx.sql(), thread)
     });
-    Ok(Waiting {
-        goes_on: false,
-        at: None,
-        waits: Some(waits.await?),
-    })
+    waits.await
 }
 
 /// Why a name says no one wait of `all` a Task has: `named` are those it
 /// fits, none or more than one. Each is said by its subject too, which
-/// names one alone. A pull request's wait is kept a moment after it is
-/// linked, as its App's fact is heard.
-fn unnamed(all: &[WaitsOn], named: &[&WaitsOn]) -> Refusal {
-    let said = |on: &WaitsOn| format!("{} ({})", on.label, on.subject);
+/// names one alone. An App's wait is kept a moment after it is asked for,
+/// as its fact is heard, so one not there yet may be soon.
+fn unnamed(all: &[&WaitsOn], named: &[&WaitsOn]) -> Refusal {
+    let list = |waits: &[&WaitsOn]| {
+        let waits = waits
+            .iter()
+            .map(|on| format!("{} ({})", on.label, on.subject));
+        waits.collect::<Vec<_>>().join(", ")
+    };
     if !named.is_empty() {
-        let named: Vec<String> = named.iter().map(|on| said(on)).collect();
         return Refusal::invalid(format!(
             "More than one wait of your Task is called so: give in `on` what is in brackets. {}.",
-            named.join(", ")
+            list(named)
         ));
     }
     let there = match all.is_empty() {
         true => "Your Task waits on nothing.".to_owned(),
-        false => {
-            let all: Vec<String> = all.iter().map(said).collect();
-            format!(
-                "No wait of your Task is called so. It waits on {}.",
-                all.join(", ")
-            )
-        }
+        false => format!(
+            "No wait of your Task is called so. It waits on {}.",
+            list(all)
+        ),
     };
     Refusal::not_found(format!(
-        "{there} A pull request linked just now is there in a moment: ask again."
+        "{there} One linked just now is there in a moment: ask again."
     ))
 }
 
