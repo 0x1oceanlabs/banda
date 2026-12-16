@@ -23,7 +23,14 @@ import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { useStore } from "@banda/core/react"
 import { useLookSidebar } from "../look"
-import { Dismiss, Edge, Sections, useOpen } from "../sidebar"
+import {
+  Dismiss,
+  Edge,
+  Sections,
+  sectionsView,
+  type SidebarView,
+  useOpen,
+} from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 import type { Sides } from "./sides"
 import { pointerSlide } from "./slide"
@@ -48,7 +55,7 @@ type Docked = {
 export function Side({
   docked,
   sides,
-  ...list
+  ...shown
 }: {
   docked: Docked
   engine: Engine
@@ -58,6 +65,9 @@ export function Side({
    * 95). */
   sides: Sides
 }) {
+  // Folded and scrolled as it was left, wherever it is drawn next.
+  const [kept] = useState(sectionsView)
+  const list = { ...shown, kept }
   if (sides.slides) return <Slides {...list} />
   if (!sides.shown) return null
   if (sides.across)
@@ -84,7 +94,11 @@ export function Side({
 /** The sidebar hidden: nothing of it, but the window's left edge, which
  * pulls it out as the logo does. Out, it is the same list on a card of its
  * own, over the Window's, which keeps its width. */
-function Slides(list: { engine: Engine; projects: ProjectSummary[] }) {
+function Slides(list: {
+  engine: Engine
+  projects: ProjectSummary[]
+  kept: SidebarView
+}) {
   const [{ slid, follow }] = useState(pointerSlide)
   const now = useStore(slid, (slid) => slid)
   useEffect(follow, [follow])
@@ -110,11 +124,13 @@ function Slides(list: { engine: Engine; projects: ProjectSummary[] }) {
 const List = memo(function List({
   engine,
   projects,
+  kept,
   hiding,
   place,
 }: {
   engine: Engine
   projects: ProjectSummary[]
+  kept: SidebarView
   /** Letting the edge go now would hide it: it is drawn faint. */
   hiding: boolean
   /** Beside the card, across it, or out over it. */
@@ -139,7 +155,13 @@ const List = memo(function List({
         hiding && "*:opacity-40"
       )}
     >
-      <Sections engine={engine} projects={projects} look={look}>
+      <Sections
+        engine={engine}
+        projects={projects}
+        look={look}
+        kept={kept}
+        passing={place === "out"}
+      >
         <div className="flex items-center gap-0.5 px-1.5">
           <button
             type="button"

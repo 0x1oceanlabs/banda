@@ -89,6 +89,11 @@ test("the pointer is followed on the page: not a drag, not a finger, not where i
   expect(stays()).toBe("out")
   on("[role=menu]").removeAttribute("data-open")
   expect(stays()).toBe("in")
+  // One open before it came is another part's, and holds nothing.
+  on("[role=menu]").setAttribute("data-open", "")
+  move("[data-side-edge]")
+  move("main")
+  expect(stays()).toBe("in")
   stop()
   move("[data-side-edge]")
   expect(slid.get()).toBe("in")

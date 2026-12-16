@@ -10,7 +10,7 @@ import { inArcs, type Item } from "../model/flat"
 import type { Settings } from "../model/settings"
 import { useCurrent, useOpenPanes } from "../sources"
 import { useOrdered } from "./useOrdered"
-import { useSidebarView, ViewContext } from "./view"
+import { type SidebarView, useSidebarView, ViewContext } from "./view"
 
 /** No card strays from a workspace where none is seen. */
 const NONE: ReadonlySet<string> = new Set()
@@ -34,24 +34,32 @@ export function Sections({
   engine,
   projects,
   look,
+  kept,
+  passing = false,
   children,
 }: {
   engine: Engine
   projects: ProjectSummary[]
   look: Settings
+  /** Its view, which its place keeps as the list comes and goes. */
+  kept: SidebarView
+  /** It is there while the pointer is: a tab asked for waits for the list
+   * that stays. */
+  passing?: boolean
   /** What its place stands between the Arcs' folder and the list. */
   children?: ReactNode
 }) {
   // No groups: each card names its Project.
   const settings: Settings = useMemo(() => ({ ...look, group: "none" }), [look])
-  const { view, state, scrollsIn } = useSidebarView(false, true)
+  const { view, state, scrollsIn } = useSidebarView(false, kept)
   const ordering = useOrdered(projects, settings, state, useOpenPanes())
   const isCurrent = useCurrent()
   const { aside, ...keys } = useSidebarKeys(
     ordering,
     view,
     isCurrent,
-    useContext(Dismiss)
+    useContext(Dismiss),
+    passing
   )
   const { items } = ordering.ordered
   const [arcs, rest] = useMemo(

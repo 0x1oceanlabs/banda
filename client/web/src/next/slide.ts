@@ -5,7 +5,8 @@
  * a moment after the pointer left them and the sidebar itself. It is no
  * choice of the Person's: nothing is kept, and the logo's click still
  * shows the sidebar for good. What they do in it holds it out, wherever
- * the pointer is: a title they write, or a menu or a question it opened.
+ * the pointer is: a title they write, the keys on its list, or a menu or
+ * a question it opened.
  */
 import { Store } from "@banda/core/react"
 import { FIELDS } from "@banda/ui/lib/keys"
@@ -60,18 +61,26 @@ const SIDE = "[data-side-edge], [data-slid]"
 /** An open menu or question, the list's while the sidebar is out. */
 const POPUP = "[data-open]:is([role=menu], [role=dialog], [role=alertdialog])"
 
-function heldOut(): boolean {
+/** What has the keys in it: a field, or the list as they walk it. */
+const KEYED = `${FIELDS}, [data-keyed]`
+
+const popups = () => [...document.querySelectorAll(POPUP)]
+
+/** Whether what the Person does in it holds the sidebar out. `others`
+ * were open before it came, and are no doing of its. */
+function heldOut(others: ReadonlySet<Element>): boolean {
   const at = document.activeElement
   return (
-    document.querySelector(POPUP) !== null ||
-    (at !== null && at.matches(FIELDS) && at.closest(SIDE) !== null)
+    popups().some((popup) => !others.has(popup)) ||
+    (at !== null && at.matches(KEYED) && at.closest(SIDE) !== null)
   )
 }
 
 /** The slide of the sidebar hidden just now, with what follows the
  * pointer for it and gives what stops that. */
 export function pointerSlide() {
-  const slide = newSlide(heldOut)
+  let others: ReadonlySet<Element> = new Set()
+  const slide = newSlide(() => heldOut(others))
   const follow = () => {
     const began = performance.now()
     let was: At
@@ -85,7 +94,9 @@ export function pointerSlide() {
       was = at || undefined
       // Hidden by its edge let go at the window's, the pointer is there
       // already: that asks for nothing.
-      if (performance.now() - began >= STAYS) slide.pointer(was)
+      if (performance.now() - began < STAYS) return
+      if (slide.slid.get() === "in") others = new Set(popups())
+      slide.pointer(was)
     }
     const over = (event: PointerEvent) => moved(event, event.target)
     const out = (event: PointerEvent) =>

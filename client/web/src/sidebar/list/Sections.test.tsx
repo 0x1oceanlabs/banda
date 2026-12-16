@@ -14,6 +14,7 @@ import { ThreadMenus } from "../../titles/ThreadMenu"
 import { Dismiss } from "./open"
 import { Sections } from "./Sections"
 import { askTab } from "./showing"
+import { sectionsView } from "./view"
 
 // The title reads the window's naming store, which a test has none of.
 vi.mock("@banda/ui/lib/naming", () => ({
@@ -89,7 +90,8 @@ async function draw(
   open: string,
   run: Run = () => undefined,
   held: Lists = lists,
-  dismiss?: () => void
+  dismiss?: () => void,
+  kept = sectionsView()
 ) {
   const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   flags.IS_REACT_ACT_ENVIRONMENT = true
@@ -126,6 +128,7 @@ async function draw(
                   <Sections
                     engine={engine}
                     projects={[work]}
+                    kept={kept}
                     look={{
                       ...DEFAULT_SIDEBAR,
                       // The list in sections shows them whatever these say.
@@ -185,6 +188,20 @@ test("the open Task's card is the one Here's Pane shows, and a click on another 
     project: WORK,
     pane: { kind: "agents.task", args: { thread: "Asks" } },
   })
+})
+
+test("what is folded stays so as its place takes the list away and draws it again (#3795)", async () => {
+  const kept = sectionsView()
+  await draw("Seen", undefined, lists, undefined, kept)
+  await act(async () => head("turn").click())
+  act(() => unmount?.())
+  await draw("Seen", undefined, lists, undefined, kept)
+  expect(heads()).toEqual([
+    "Your turn1, folded",
+    "Open1",
+    "Working1",
+    "Later1, folded",
+  ])
 })
 
 test("the Archive shows its last three, then all of them by All in the archive, and is cut again once folded", async () => {

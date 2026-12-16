@@ -114,8 +114,11 @@ export class SidebarView implements Readable<ViewState> {
     this.#held.set({ ...this.get(), ...change })
   }
 
-  /** Takes the element the list scrolls in, as it is drawn. */
+  /** Takes the element the list scrolls in, as it is drawn; as it goes,
+   * the view keeps where it was left, for the next list drawn of it. */
   readonly scrollsIn = (list: HTMLElement | null) => {
+    const left = list ? null : scrollerOf(this.#list)
+    if (left) this.#scrolls.set(this.get().tab, left.scrollTop)
     this.#list = list
   }
 
@@ -256,14 +259,20 @@ export const pickedOf = (view: ViewState) => view.picks[view.tab]
 
 const whole = (view: ViewState) => view
 
+/** A view of the list in sections, for its place to keep while the list
+ * comes and goes. */
+export const sectionsView = () => new SidebarView(false, true)
+
 /**
  * A list's view, made as the list is first drawn (`small` for the small
- * inbox's, `sections` for the list in sections), and how it stands now. The list scrolls in the element
- * `scrollsIn` takes, which keeps each tab where it was left: apart from
- * the view, else React's compiler reads the whole view as a ref.
+ * inbox's), or the one its place keeps (`kept`), and how it stands now.
+ * The list scrolls in the element `scrollsIn` takes, which keeps each tab
+ * where it was left: apart from the view, else React's compiler reads the
+ * whole view as a ref.
  */
-export function useSidebarView(small = false, sections = false) {
-  const [view] = useState(() => new SidebarView(small, sections))
+export function useSidebarView(small = false, kept?: SidebarView) {
+  const [own] = useState(() => kept ?? new SidebarView(small))
+  const view = kept ?? own
   const state = useStore(view, whole)
   useLayoutEffect(() => view.scrollBack(), [view, state.tab])
   useLayoutEffect(() => view.scrollTo(), [view, state.folded])
