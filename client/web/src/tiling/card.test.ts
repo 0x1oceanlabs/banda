@@ -10,6 +10,7 @@ import {
   pulledBy,
   shownFrom,
   sized,
+  splits,
   tabMoved,
 } from "./card"
 import {
@@ -408,6 +409,17 @@ test("the panel is one tile or two: the Group's first column beside the Agent, a
   ])
 })
 
+test("what stands stacked with the Agent's Thread is the upper tile's, and splits nothing", () => {
+  const { list, current } = split(1, ["a", "b"])
+  const [own, ...beside] = list[0].columns
+  const stacked = { ...own, entries: [...own.entries, entry("s")] }
+  const workspace = { ...list[current], columns: [stacked, ...beside] }
+  const tiles = cardOf(workspace, isThread)?.tiles
+  expect(tiles?.map(({ panes }) => panes.map(({ id }) => id))).toEqual([
+    ["s", "a", "b"],
+  ])
+})
+
 test("the panel whole is whole with the focus in either tile, and Alt+F there gives it back", () => {
   const whole = sideWhole(split(1, ["a"], ["b"]))
   const card = (state: Workspaces) => cardOf(state.list[0], isThread)?.whole
@@ -454,6 +466,11 @@ test("a tab is put before another, into the other tile or below, by the engine's
   expect(put(one, "b", "below")).toMatchObject({ pane: "a" })
   expect(put(two, "a", "below")).toBeUndefined()
   expect(put(split(1, ["a"]), "a", "below")).toBeUndefined()
+  // Nor is the place below offered where only a Thread beside would stay.
+  const card = (beside?: Entry) =>
+    cardOf(split(1, ["a"]).list[0], isThread, false, { beside })!
+  expect(splits(card(entry("u", "agents.thread")), "a")).toBe(false)
+  expect(splits(cardOf(one.list[0], isThread)!, "a")).toBe(true)
   // A lower tile of more columns: into the one its neighbour is in.
   const more = split(1, ["a"], ["b"], ["c", "d"])
   expect(put(more, "a", { tile: 1, at: 2 })).toEqual(stack("c2", 1))

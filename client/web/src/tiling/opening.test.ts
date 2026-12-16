@@ -136,6 +136,28 @@ test("in the card, the Diff this Task's Group has is the one, though another Tas
   expect(away && "list" in away && focused(away)?.id).toBe("d")
 })
 
+test("what a tab of the panel opens stands in its own tile, and from the Thread beside it, so a click splits nothing (#2742, row 40)", () => {
+  const placing = { flow: "row" as const, scratch: () => false }
+  const file = { kind: "files.file", args: { path: "a.ts" } } as PaneState
+  const state = workspaces(
+    [
+      column("a", [thread("t")], "g"),
+      column("b", [entry("x", "files.files"), entry("z", "git.diff")], "g"),
+    ],
+    []
+  )
+  const place = (from: string, at?: "group" | "below") => {
+    const step = openingHere(state, project, file, placing, from, at)
+    const command = step && "command" in step ? step.command : undefined
+    if (command?.method !== "workspaces.open") throw step
+    return command.params.place
+  }
+  for (const at of [undefined, "group", "below"] as const) {
+    expect(place("x", at)).toEqual({ to: "stack", column: "b", index: 1 })
+    expect(place("t", at)).toBeUndefined()
+  }
+})
+
 test("the lower tile's + opens under its last Pane, in this Task's Group, though another Task shows the same (#2742, row 40)", () => {
   const placing = { flow: "row" as const, scratch: () => false }
   const diff = { kind: "git.diff", args: { scope: "changes" } } as PaneState

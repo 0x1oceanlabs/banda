@@ -102,20 +102,24 @@ export function cardOf(
   const lead = at.group === undefined ? undefined : entries.find(leads)
   const thread = one ? undefined : lead
   const focus = on ? beside : at.entries[at.active]
+  const columnOf = (entry: Entry | undefined) =>
+    entry && run.find((column) => column.entries.includes(entry))
+  const agent = columnOf(thread)
+  // With the Thread at the left, the first column beside its own is the
+  // upper tile, with what may be stacked with the Thread, and every one
+  // after it the lower. A Group of the engine's own making has one column
+  // there, its Deck.
+  const [deck, ...below] = thread ? run.filter((one) => one !== agent) : []
   // In focus at the right, it is in front; with the focus on the Thread,
-  // the first column of the right shows the one it showed last. A Group
-  // of the engine's own making has one column there, its Deck.
-  const first = run.find((column) =>
-    column.entries.some((entry) => entry !== thread)
-  )
+  // the first column of the right shows the one it showed last.
+  const first =
+    deck ??
+    run.find((column) => column.entries.some((entry) => entry !== thread))
   const shows = focus !== thread ? focus : first?.entries[first.active]
   const others = (columns: readonly Column[]) =>
     columns.flatMap((column) =>
       column.entries.filter((entry) => entry !== thread)
     )
-  // With the Thread at the left, the first column at the right is the
-  // upper tile, and every one after it the lower.
-  const below = thread && first ? run.slice(run.indexOf(first) + 1) : []
   const upper = [
     ...others(run.filter((column) => !below.includes(column))),
     ...(beside ? [beside] : []),
@@ -129,20 +133,10 @@ export function cardOf(
   }
   const tiles = [
     ...(upper.length > 0 ? [tileOf(upper, first)] : []),
-    ...(lower.length > 0
-      ? [
-          tileOf(
-            lower,
-            below.find((column) => others([column]).length > 0)
-          ),
-        ]
-      : []),
+    ...(lower.length > 0 ? [tileOf(lower, below[0])] : []),
   ]
   const panes = [...upper, ...lower]
   const front = Math.max(0, panes.indexOf(shows as Entry))
-  const columnOf = (entry: Entry | undefined) =>
-    entry && run.find((column) => column.entries.includes(entry))
-  const agent = columnOf(thread)
   // The Thread beside stands in a Group of its own: in front, the panel
   // is the Group's own first column on the right, as wide.
   const panel = columnOf(panes[front]) ?? (beside && first)
@@ -296,9 +290,13 @@ export function paneOf({ kind, args }: Closed): PaneState {
 export type TabSpot = { tile: number; at: number } | "below"
 
 /** Whether the panel can split, by its tab `entry` put below: it is one
- * tile, and the tab leaves another there (row 39). */
-export const splits = (tiles: readonly CardTile[], entry: string): boolean =>
-  tiles.length === 1 && tiles[0].panes.some((one) => one.id !== entry)
+ * tile, and the tab leaves another of the Group's there (row 39). */
+export const splits = (
+  { tiles, beside }: Pick<InCard, "tiles" | "beside">,
+  entry: string
+): boolean =>
+  tiles.length === 1 &&
+  tiles[0].panes.some((one) => one.id !== entry && one !== beside)
 
 /**
  * The move that puts the panel's tab `entry` at `spot` (rows 39 to 41):
@@ -325,7 +323,7 @@ export function tabMoved(
   })
   if (spot === "below") {
     const last = card.tiles[0]?.panes.findLast(stays)
-    if (!last || !splits(card.tiles, entry)) return undefined
+    if (!last || !splits(card, entry)) return undefined
     return to({ to: "beside", pane: last.id, side: "right" })
   }
   const tile = card.tiles[spot.tile]

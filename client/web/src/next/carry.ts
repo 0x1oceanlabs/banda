@@ -11,6 +11,7 @@
  * as a row scrolls and would cut it; the others slide by `translate`.
  */
 import { THRESHOLD } from "@banda/ui/lib/borders"
+import { swallowClick } from "@banda/ui/lib/swallow-click"
 import { cn } from "@banda/ui/lib/utils"
 import {
   type PointerEvent as ReactPointerEvent,
@@ -22,8 +23,9 @@ import {
 } from "react"
 import type { TabSpot } from "../tiling/card"
 
-/** A tab as its row lays it out, from the row's left, in pixels. */
-export type TabBox = { id: string; left: number; width: number }
+/** A tab as its row lays it out, from the row's left, in pixels; `last`,
+ * it stands after every one put there, as a Thread beside. */
+export type TabBox = { id: string; left: number; width: number; last?: true }
 
 /** What the rows draw while a tab is carried. */
 export type Carry = {
@@ -49,8 +51,9 @@ export const placeIn = (
   entry: string,
   middle: number
 ): number =>
-  row.filter((one) => one.id !== entry && one.left + one.width / 2 < middle)
-    .length
+  row.filter(
+    (one) => one.id !== entry && !one.last && one.left + one.width / 2 < middle
+  ).length
 
 /**
  * How far each tab of row `tile` slides while one is carried, and the
@@ -89,9 +92,9 @@ const rowsIn = (card: HTMLElement) => [
   ...card.querySelectorAll<HTMLElement>("[data-tabs]"),
 ]
 
-/** The tabs of `row`, but the pinned one. */
+/** The tabs of `row` that make room, all but the details'. */
 const tabsIn = (row: HTMLElement) => [
-  ...row.querySelectorAll<HTMLElement>("[data-carries]"),
+  ...row.querySelectorAll<HTMLElement>("[data-carries], [data-last]"),
 ]
 
 export function useCarry(
@@ -149,6 +152,7 @@ export function useCarry(
         return { tile, at: placeIn(carried.rows[tile], entry, within) }
       }
       const move = (to: PointerEvent) => {
+        if (to.pointerId !== pointerId) return
         const [dx, dy] = [to.clientX - x0, to.clientY - y0]
         const first = !carried
         if (first && Math.hypot(dx, dy) < THRESHOLD) return
@@ -160,31 +164,37 @@ export function useCarry(
       }
       const finish = (keep: boolean, released = true) => {
         stop.current = undefined
-        handle.removeEventListener("pointermove", move)
-        handle.removeEventListener("pointerup", up)
-        handle.removeEventListener("pointercancel", lost)
-        handle.removeEventListener("lostpointercapture", lost)
+        window.removeEventListener("pointermove", move)
+        window.removeEventListener("pointerup", up)
+        window.removeEventListener("pointercancel", lost)
+        window.removeEventListener("lostpointercapture", lost)
         window.removeEventListener("keydown", onKey, true)
         if (!carried) return
         delete document.documentElement.dataset.drag
-        eatClick(released)
+        swallowClick(released)
         const to = keep ? carried.spot : undefined
         land(fly!, box, to === undefined ? undefined : landing(root, to))
         setCarry(undefined)
         if (to !== undefined) now.current.onDrop(entry, to)
       }
-      const up = () => finish(true)
-      const lost = () => finish(false)
+      const up = (to: PointerEvent) => {
+        if (to.pointerId === pointerId) finish(true)
+      }
+      const lost = (to: PointerEvent) => {
+        if (to.pointerId === pointerId) finish(false)
+      }
       const onKey = (key: KeyboardEvent) => {
         if (key.key !== "Escape" || !carried) return
         key.preventDefault()
         key.stopPropagation()
         finish(false, false)
       }
-      handle.addEventListener("pointermove", move)
-      handle.addEventListener("pointerup", up)
-      handle.addEventListener("pointercancel", lost)
-      handle.addEventListener("lostpointercapture", lost)
+      // The window's, as the tab may go while it is carried: its Pane
+      // closed by an Agent, or another Task in the card.
+      window.addEventListener("pointermove", move)
+      window.addEventListener("pointerup", up)
+      window.addEventListener("pointercancel", lost)
+      window.addEventListener("lostpointercapture", lost)
       window.addEventListener("keydown", onKey, true)
       stop.current = () => finish(false)
     },
@@ -202,9 +212,10 @@ const sameSpot = (a: TabSpot | undefined, b: TabSpot | undefined) =>
 
 const boxesOf = (row: HTMLElement): TabBox[] =>
   tabsIn(row).map((tab) => ({
-    id: tab.dataset.carries!,
+    id: tab.dataset.carries ?? tab.dataset.last!,
     left: tab.offsetLeft,
     width: tab.offsetWidth,
+    ...(tab.dataset.last !== undefined && { last: true }),
   }))
 
 /** The look of the copy: over everything, lifted and tilted, and flat
@@ -234,7 +245,9 @@ function flying(tab: HTMLElement, box: DOMRect): HTMLElement {
 /** Where the tab lands, drawn now: its cell, or the place below. */
 const landing = (card: HTMLElement, spot: TabSpot) =>
   card
-    .querySelector(spot === "below" ? "[data-splits]" : "[data-cell]")
+    .querySelector(
+      spot === "below" ? "[data-splits]" : "[data-tabs] > [data-cell]"
+    )
     ?.getBoundingClientRect()
 
 /** The copy flies to `to`, or back to `from`, and goes. */
@@ -244,20 +257,8 @@ function land(fly: HTMLElement, from: DOMRect, to: DOMRect = from) {
   const gone = () => fly.remove()
   // With no motion the copy has no transition to end.
   if (parseFloat(getComputedStyle(fly).transitionDuration) === 0) return gone()
-  fly.addEventListener("transitionend", gone, { once: true })
+  fly.addEventListener("transitionend", (event) => {
+    if (event.target === fly && event.propertyName === "translate") gone()
+  })
   setTimeout(gone, 400)
-}
-
-/** Takes the click the release makes, once: it ends the drag and picks
- * nothing. `released`, it comes at once; else once the Person lets go. */
-function eatClick(released: boolean) {
-  const eat = (event: Event) => {
-    event.stopPropagation()
-    event.preventDefault()
-  }
-  window.addEventListener("click", eat, true)
-  const end = () =>
-    setTimeout(() => window.removeEventListener("click", eat, true))
-  if (released) end()
-  else window.addEventListener("pointerup", end, { once: true, capture: true })
 }

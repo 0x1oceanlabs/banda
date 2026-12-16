@@ -47,6 +47,21 @@ test("along its row, the tabs it passes take its place, and its cell is where th
   })
 })
 
+test("a Thread beside makes room and stays the last", () => {
+  const rows: Carry["rows"] = [
+    [
+      { id: "a", left: 8, width: 100 },
+      { id: "u", left: 112, width: 60, last: true },
+    ],
+    ROWS[1],
+  ]
+  expect(placeIn(rows[0], "d", 999)).toBe(1)
+  expect(drawn({ ...carried("d", { tile: 0, at: 1 }), rows }, 0)).toEqual({
+    by: { a: 0, u: 94 },
+    cell: { left: 112, width: 90 },
+  })
+})
+
 test("over the other row its own closes up and that one makes room; below and past the panel only its own closes", () => {
   const over = carried("b", { tile: 1, at: 0 })
   expect(drawn(over, 0)).toEqual({ by: { a: 0, c: -64 }, cell: undefined })
