@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import { type Owner, withHost } from "@banda/core"
@@ -19,6 +20,7 @@ import {
 import { lookPlace, stepLook } from "@banda/ui/components/look-buttons"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { FIELDS } from "@banda/ui/lib/keys"
+import { cn } from "@banda/ui/lib/utils"
 import type { Args } from "@banda/ui/module"
 import { seenNamed, useModules } from "@banda/ui/hooks/use-status"
 import {
@@ -140,16 +142,30 @@ export function Peek({
   )
   const actions = (
     <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Open"
-        title="Open as a Pane · ↵"
-        className="shrink-0"
-        onClick={onOpen}
-      >
-        <SquareArrowOutUpRightIcon />
-      </Button>
+      {whole ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Open as Pane"
+          title="Open as Pane · ↵"
+          className="shrink-0 bg-muted"
+          onClick={onOpen}
+        >
+          <SquareArrowOutUpRightIcon />
+          <span className="hidden @4xl/look:inline">Open as Pane</span>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Open"
+          title="Open as a Pane · ↵"
+          className="shrink-0"
+          onClick={onOpen}
+        >
+          <SquareArrowOutUpRightIcon />
+        </Button>
+      )}
       {!whole && (
         <Button
           variant="ghost"
@@ -212,12 +228,14 @@ export function Peek({
       icon={Icon}
       onClose={onClose}
       closeTitle="Close · Space or Esc"
-      className={whole ? "rounded-card border-b-0 bg-popover" : undefined}
+      className={whole ? ON_SCRIM : undefined}
     >
       <h2 className="min-w-0 truncate font-medium">{title}</h2>
       {whole && place && (
-        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+        <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground tabular-nums">
+          <Step by={-1} from={from} place={place} inLine />
           {place.at} / {place.of}
+          <Step by={1} from={from} place={place} inLine />
         </span>
       )}
       {detail && (
@@ -236,25 +254,30 @@ export function Peek({
   }
   if (whole)
     // Over the whole window at once, the sidebar and the Bar too, on a
-    // backdrop with no tile (#3671): a click on the backdrop closes it.
+    // backdrop with no tile (#3671): its line lies on the backdrop, and so
+    // does a block that sits at its own size (`data-own-size`); anything
+    // else has a sheet. A click on the backdrop closes it.
     return (
       <div
-        className="fixed inset-0 z-peek flex animate-in flex-col bg-scrim/60 p-3 duration-150 fade-in-0 motion-reduce:animate-none"
+        className="@container/look fixed inset-0 z-peek flex animate-in flex-col bg-scrim/75 p-2 backdrop-blur-xs duration-150 fade-in-0 motion-reduce:animate-none"
         onPointerDown={(event) => {
-          if (event.target === event.currentTarget) onClose()
+          if (event.button === 0 && onBackdrop(event)) onClose()
         }}
       >
         <section
           {...shared}
           data-whole=""
-          className="group/tile pointer-events-none flex min-h-0 flex-1 flex-col gap-2 *:pointer-events-auto"
+          className="group/tile flex min-h-0 flex-1 flex-col gap-2"
         >
           <TileHeader value={{ actions }}>
             <HeaderSlot>
               {header}
-              <div className="pointer-events-none! flex min-h-0 flex-1 items-center gap-2 *:pointer-events-auto">
+              <div className="flex min-h-0 flex-1 items-center gap-3">
                 <Step by={-1} from={from} place={place} />
-                <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-popover shadow-lift">
+                <div
+                  data-sheet=""
+                  className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-popover shadow-lift has-data-own-size:bg-transparent has-data-own-size:shadow-none has-data-[slot=spinner]:bg-transparent has-data-[slot=spinner]:shadow-none"
+                >
                   {body}
                 </div>
                 <Step by={1} from={from} place={place} />
@@ -282,27 +305,48 @@ export function Peek({
   )
 }
 
+/** The line of Quick Look over the whole window lies on its backdrop,
+ * dark on every theme: its words and buttons are light. */
+const ON_SCRIM =
+  "border-b-0 text-foreground [--foreground:var(--color-paper)] [--muted-foreground:color-mix(in_srgb,var(--color-paper)_70%,transparent)] [--muted:color-mix(in_srgb,var(--color-paper)_14%,transparent)]"
+
+/** Whether a press is on the backdrop: on no button or line, no block that
+ * sits at its own size, and no sheet. */
+function onBackdrop({ target }: PointerEvent): boolean {
+  if (!(target instanceof Element)) return false
+  if (target.closest("button, header, [data-own-size]")) return false
+  const sheet = target.closest("[data-sheet]")
+  return !sheet || sheet.querySelector("[data-own-size]") !== null
+}
+
 /** A step of Quick Look over the whole window to the block before or
- * after, at its side, as ← and → step (`stepLook`); none when no block
+ * after, as ← and → step (`stepLook`): at its side, or `inLine`, beside
+ * its place, where the window is too narrow for sides. None when no block
  * opened what it shows. */
 function Step({
   by,
   from,
   place,
+  inLine = false,
 }: {
   by: 1 | -1
   from: HTMLElement | null
   place: ReturnType<typeof lookPlace>
+  inLine?: boolean
 }) {
   if (!place) return null
   const name = by < 0 ? "Previous" : "Next"
   return (
     <Button
-      variant="secondary"
-      size="icon"
+      variant="ghost"
+      size={inLine ? "icon-xs" : "icon"}
       aria-label={name}
       title={`${name} · ${by < 0 ? "←" : "→"}`}
-      className="shrink-0 rounded-full shadow-lift"
+      className={cn(
+        ON_SCRIM,
+        "shrink-0 bg-muted",
+        inLine ? "@4xl/look:hidden" : "hidden rounded-full @4xl/look:flex"
+      )}
       disabled={by < 0 ? place.at <= 1 : place.at >= place.of}
       // It takes no focus: the keys stay where they were, as ← and →.
       tabIndex={-1}

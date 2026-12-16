@@ -59,6 +59,14 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await expect(peek.getByRole("table")).toBeVisible()
   await expect(peek.getByText("2 / 3")).toBeVisible()
+  // The table is a sheet of its own size on the backdrop, not a card as
+  // wide as the window; each act is there once.
+  const sheet = (await peek.locator("[data-own-size]").boundingBox())!
+  expect(sheet.width).toBeLessThan(box.width / 2)
+  expect(sheet.height).toBeLessThan(box.height / 2)
+  for (const name of ["Previous", "Next", "Open as Pane", "Close Table"])
+    await expect(peek.getByRole("button", { name, exact: true })).toHaveCount(1)
+  await expect(peek.getByRole("button", { name: "Source" })).toHaveCount(0)
   await expect(looks.nth(1)).toBeFocused()
   await page.keyboard.press("ArrowRight")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Diagram")
@@ -88,6 +96,13 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await page.keyboard.press("Space")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   await expect(composer).toHaveText("a  b")
+
+  // A press on the backdrop beside the block closes it.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20)
+  await expect(peek).toBeHidden()
+  await looks.nth(1).focus()
+  await page.keyboard.press("Space")
+  await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
 
   // ↵ keeps what it shows as a Pane beside the Thread.
   await looks.nth(1).focus()

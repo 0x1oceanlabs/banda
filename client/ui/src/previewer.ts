@@ -62,7 +62,10 @@ export type PreviewProps = {
   /** Its bytes, all or a range of them, from the file host. */
   read: (range?: Bytes) => Promise<Uint8Array>
   /** In its Pane, or in Quick Look's tile over the desk, where the tree
-   * keeps the keys. */
+   * keeps the keys. Quick Look from a chat is over the whole window, in a
+   * frame marked `data-whole` (#3671): a view that sits there at its own
+   * size, on the backdrop, marks what it draws `data-own-size`; any other
+   * is given a sheet. */
   mode: "quick" | "pane"
   /** The line it opens at, centred and lit once; none for the top. */
   line: number | null
