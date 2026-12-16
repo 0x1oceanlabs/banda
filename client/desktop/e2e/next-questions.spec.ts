@@ -153,3 +153,26 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   // Past its turn, it stands on, in no fold.
   await expect(own).toBeVisible()
 })
+
+test("an answer stands once in the chat, where the Agent was told of it, and not as words of the Person's (#3439)", async () => {
+  const { task, card, chat, box, question } = await nextWindow("hello")
+  ask(task, "Which layout goes live?")
+  const own = question("Which layout goes live?")
+  await expect(own).toBeVisible()
+  // Something is said after it, so its answer is not where it was asked.
+  await box.fill("count my files")
+  await box.press("Enter")
+  const between = card.getByText("count my files", { exact: true })
+  await expect(between).toBeVisible()
+  await own.getByRole("button", { name: /^Submit/ }).click()
+  await expect(own).toHaveCount(0)
+  const line = card.getByText("Chose Keep both · Which layout goes live?")
+  // Its Agent read it, and says so; the Person's side has no word of it.
+  await expect(card.getByText(/^You said: Your Person answered/)).toBeVisible()
+  await expect(line).toHaveCount(1)
+  await expect(card.getByText(/^Your Person answered/)).toHaveCount(0)
+  await expect.poll(inView(chat, line)).toBe(true)
+  const top = async (part: Locator) => (await part.boundingBox())!.y
+  expect(await top(line)).toBeGreaterThan(await top(between))
+  await pictures(window, "next-answer-once")
+})

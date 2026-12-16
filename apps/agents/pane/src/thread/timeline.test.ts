@@ -882,6 +882,107 @@ test("in the chat a Question that outlives its turn stands out of its fold until
   )
 })
 
+test("in the chat an answered Question stands once, where its Agent was told, and the message that told it is not shown (#3439)", () => {
+  const told = (item: string, turn: string) =>
+    event(
+      "message.posted",
+      { item, turn, text: "Your Person answered …", question: "q" },
+      { author: person }
+    )
+  const answered = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which?",
+      app: "agents.asks",
+      choices: [{ id: "accept", name: "Submit", allows: true, always: false }],
+    }),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" }),
+    asked("v", "more"),
+    event("turn.started", { turn: "v" }),
+    reply("s", "v"),
+    event(
+      "question.answered",
+      { item: "q", choice: "accept" },
+      { author: person }
+    ),
+    told("t", "w")
+  )
+  const inChat = (state: typeof answered) =>
+    shape(timeline(state, "Claude", true))
+  const next = () => [
+    event("turn.ended", { turn: "v", state: "done" }),
+    event("turn.started", { turn: "w" }),
+    reply("x", "w"),
+    event("turn.ended", { turn: "w", state: "done" }),
+  ]
+  const went = next().reduce(apply, answered)
+  expect(inChat(went)).toEqual(["m", "r", "more", "s", "q", "x"])
+  // While it waits its turn, the Question stands where it was asked.
+  expect(inChat(answered).slice(0, 5)).toEqual(["m", "q", "r", "more", "s"])
+  expect(inChat(answered)).not.toContain("t")
+  // The old window shows both, as it did.
+  expect(shape(timeline(went, "Claude"))).toContain("t")
+  // With its Question on a page not read yet, the message stands.
+  const cut = { ...went, items: went.items.filter(({ id }) => id !== "q") }
+  expect(inChat(cut)).toEqual(["m", "r", "more", "s", "t", "x"])
+  // Its Person changed it while it waited: their words, and they show.
+  const edit = { item: "t", text: "Neither" }
+  const changed = [
+    event("message.edited", edit, { author: person }),
+    ...next(),
+  ].reduce(apply, answered)
+  expect(inChat(changed)).toEqual(expect.arrayContaining(["t", "x"]))
+})
+
+test("in the chat an answer sent into the turn that runs parts its fold, as the message it stands for (#3439)", () => {
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which?",
+      app: "agents.asks",
+      choices: [{ id: "accept", name: "Submit", allows: true, always: false }],
+    }),
+    tool("a"),
+    event(
+      "question.answered",
+      { item: "q", choice: "accept" },
+      { author: person }
+    ),
+    event(
+      "message.posted",
+      { item: "t", turn: "w", text: "Your Person …", question: "q" },
+      { author: person }
+    ),
+    event("turn.ended", { turn: "w", state: "withdrawn" }),
+    steer("t", 5),
+    tool("b"),
+    tool("c"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" })
+  )
+  const lines = timeline(state, "Claude", true)
+  expect(shape(lines)).toEqual([
+    "m",
+    { fold: ["a"] },
+    "q",
+    { fold: ["b", "c"] },
+    "r",
+  ])
+  // The very entry, so it is drawn again only when it changed (ADR 0088).
+  const question = state.items.find(({ id }) => id === "q")
+  const [line] = lines.filter(
+    (one) => one.kind === "item" && one.item === question
+  )
+  expect(line).toBe(lines[2])
+})
+
 test("consecutive sub-agents of one turn are one group, and a lone one is its row", () => {
   const state = play(
     asked(),

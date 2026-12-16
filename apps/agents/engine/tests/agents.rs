@@ -2971,6 +2971,8 @@ async fn an_app_asks_in_a_task_and_its_agent_hears_the_answer_once_the_app_acted
         .collect();
     assert_eq!(told.len(), 1, "{:?}", texts(&view));
     assert_eq!(told[0].author, world.person());
+    // Its App's words say what came of the answer: no Question stands for them.
+    assert!(answers_told(&view).is_empty());
     assert!(!texts(&view).contains(&"message: too early".to_owned()));
     // No Harness waited for the answer, so none failed to get it: the
     // Question keeps its answer.
@@ -13045,7 +13047,13 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
         let no = "message: Your Person said no: the Tasks stay where they are.";
         texts(v).iter().any(|t| t == no)
     };
-    world.until(&lead, said_no).await;
+    let view = world.until(&lead, said_no).await;
+    let named: Vec<_> = (answers_told(&view).iter()).map(|(_, of)| *of).collect();
+    assert_eq!(
+        named,
+        [again],
+        "a no says only the answer, a yes what moved"
+    );
     assert_eq!(world.thread(&lead).await.thread.harness, "claude-a");
 
     // Their Person moved the Task by hand while the Question waited: a yes
@@ -13064,6 +13072,75 @@ async fn an_agent_asks_to_move_tasks_and_its_persons_yes_moves_those_ticked() {
     };
     world.until(&lead, stayed).await;
     assert_eq!(world.thread(&lead).await.thread.harness, "claude-c");
+}
+
+/// What tells a Task's Agent an answer names the Question it answers
+/// (#3439): its copy in a fork names the fork's copy, and one its Person
+/// changed while it waited is their own words, and names none.
+#[tokio::test]
+async fn what_tells_an_answer_names_its_question_until_its_person_changes_it() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let asked = |title: &str| json!({ "title": title, "about": "Both are built.", "choices": [{ "name": "Two plans" }, { "name": "Three columns" }] });
+    let answer =
+        |item: ItemId| json!({ "item": item, "choice": "accept", "values": { "answer": "1" } });
+    let (task, view) = world.finish(None, "hi there").await;
+    (world
+        .call(agent_of(&view), "agents.ask", asked("Which layout?"))
+        .await)
+        .unwrap();
+    let view = world.until(&task, |v| own_asked(v).is_some()).await;
+    let (item, ..) = own_asked(&view).unwrap();
+    (world
+        .call(world.person(), "agents.answer", answer(item))
+        .await)
+        .unwrap();
+    let told =
+        |v: &ThreadView| v.turns.len() == 2 && v.turns.iter().all(|t| t.state == TurnState::Done);
+    let view = world.until(&task, told).await;
+    let says = "Your Person answered \"Which layout?\": Two plans.";
+    assert_eq!(answers_told(&view), [(says.to_owned(), item)]);
+    // A turn whose reply its Agent names, so a fork may start there.
+    let (_, view) = world.finish(Some(&task), "remember apples").await;
+    let fork = json!({ "turn": view.turns[2].id });
+    let forked = (world.call(world.person(), "agents.fork", fork).await).unwrap();
+    let copy = world.thread(&forked["thread"]).await;
+    let its = |item: &&Item| matches!(item.body, Body::Question { .. });
+    let question = copy.items.iter().find(its).unwrap().id;
+    assert_ne!(question, item);
+    assert_eq!(answers_told(&copy), [(says.to_owned(), question)]);
+
+    // It waits behind the turn that runs, and its Person changes it.
+    let (busy, agent) = world.at_work().await;
+    (world
+        .call(agent, "agents.ask", asked("Which colour?"))
+        .await)
+        .unwrap();
+    let view = world.until(&busy, |v| own_asked(v).is_some()).await;
+    let (item, ..) = own_asked(&view).unwrap();
+    (world
+        .call(world.person(), "agents.answer", answer(item))
+        .await)
+        .unwrap();
+    let view = world.until(&busy, |v| !answers_told(v).is_empty()).await;
+    let turn = view.turns.last().unwrap();
+    assert_eq!(turn.state, TurnState::Queued);
+    let changed = json!({ "turn": turn.id, "text": "Neither, a slider" });
+    (world.call(world.person(), "agents.edit", changed).await).unwrap();
+    let view = world.thread(&busy).await;
+    assert!(texts(&view).contains(&"message: Neither, a slider".to_owned()));
+    assert!(answers_told(&view).is_empty());
+}
+
+/// Each message of `view` that tells its Agent an answer: its words, and
+/// the Question it names.
+fn answers_told(view: &ThreadView) -> Vec<(String, ItemId)> {
+    (view.items.iter())
+        .filter_map(|item| match &item.body {
+            Body::Message { text, question, .. } => Some((text.clone(), (*question)?)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The open Question a Task asks that moves Tasks: its ID, title, form
@@ -13202,7 +13279,9 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
         let says = "message: Your Person answered \"Which layout goes live?\" in their own words: B, but keep the old copy";
         texts(v).iter().any(|t| t == says)
     };
-    world.until(&thread, heard).await;
+    let view = world.until(&thread, heard).await;
+    let named: Vec<_> = (answers_told(&view).iter()).map(|(_, of)| *of).collect();
+    assert_eq!(named, [item], "its message names its Question, no other");
     assert!(world.listed(&thread).await.asking.is_empty());
 
     // Asked again: own words that are blank answer nothing, and a skip

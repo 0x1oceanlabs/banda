@@ -91,6 +91,7 @@ impl Text {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             },
             Text::Thought => Body::Thought { text },

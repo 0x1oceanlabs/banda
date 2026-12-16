@@ -15,11 +15,13 @@
 //!   told, as their message, what moved and what stayed.
 
 use crate::asks::{self, Ask};
-use crate::model::{Body, Field, FieldValue, Input, OptionChoice, ThreadId, UNTITLED, Values};
+use crate::model::{
+    Body, Field, FieldValue, Input, ItemId, OptionChoice, ThreadId, UNTITLED, Values,
+};
 use crate::rules::title::a_line;
 use crate::{store, switching};
 use banda_harnesses::{Harness, Harnesses};
-use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -159,15 +161,15 @@ pub fn ask(
     )
 }
 
-/// The Person answered a Question of `asker`'s: when it asks to move
+/// The Person answered `item`, a Question of `asker`'s: when it asks to move
 /// Tasks, each they ticked moves to its account, as `switch` moves one,
 /// and its Agent is told, as their message, what moved, what they kept
 /// where it was, and what could move no more; or that they said no.
 pub fn decided(
     tx: &mut Tx<'_>,
     harnesses: &Harnesses,
-    fence: &Fence,
     author: Participant,
+    item: ItemId,
     (asker, body): (ThreadId, Body),
 ) -> Result<(), Error> {
     let Body::Question {
@@ -193,7 +195,9 @@ pub fn decided(
             Err(why) => format!("Your Person said yes, but nothing moved: {why}"),
         }
     };
-    asks::told(tx, fence, author, asker, says)
+    // A no says only the answer; a yes, what moved and what did not.
+    let answers = (answer != MOVE).then_some(item);
+    asks::told(tx, author, asker, answers, says)
 }
 
 /// Moves each Task of `form` its Person ticked in `values` to `to`, and

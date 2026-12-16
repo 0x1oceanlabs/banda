@@ -220,7 +220,13 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
     case "message.edited": {
       if (body.kind !== "message") return body
       const { text, edited_by } = fact.payload
-      return { ...body, text, ...(edited_by && { edited_by }) }
+      // No longer the engine's words for an answer (#3439).
+      return {
+        ...body,
+        text,
+        question: undefined,
+        ...(edited_by && { edited_by }),
+      }
     }
     // Given again, it says how it stands now, and whom it went to.
     case "message.sent": {

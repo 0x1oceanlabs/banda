@@ -27,7 +27,7 @@ use crate::questions;
 use crate::rules::message::own_thread;
 use crate::rules::title::a_line;
 use crate::store;
-use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -302,13 +302,13 @@ fn text(given: &str, most: usize, what: &str) -> Result<Option<String>, Refusal>
     Ok((!given.is_empty()).then(|| given.to_owned()))
 }
 
-/// The Person answered a Question of `asker`'s: when it is one its Agent
+/// The Person answered `item`, a Question of `asker`'s: when it is one its Agent
 /// asked with `ask`, the Agent is told, as their message, what they chose
 /// and what they wrote in their own words, or that they skipped it.
 pub fn decided(
     tx: &mut Tx<'_>,
-    fence: &Fence,
     author: Participant,
+    item: ItemId,
     (asker, body): &(ThreadId, Body),
 ) -> Result<(), Error> {
     let Body::Question {
@@ -326,7 +326,7 @@ pub fn decided(
         return Ok(());
     }
     let says = says(title, form, answer, values.as_ref());
-    asks::told(tx, fence, author, *asker, says)
+    asks::told(tx, author, *asker, Some(item), says)
 }
 
 /// What the Person answered such a Question: the answer they chose, by

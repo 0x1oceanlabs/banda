@@ -9,6 +9,7 @@ import type { Fit } from "./Fit";
 import type { FromTask } from "./FromTask";
 import type { Image } from "./Image";
 import type { IssueState } from "./IssueState";
+import type { ItemId } from "./ItemId";
 import type { Moved } from "./Moved";
 import type { Output } from "./Output";
 import type { PlanStep } from "./PlanStep";
@@ -39,6 +40,13 @@ tells?: boolean,
  * The Task of another Project whose Agent wrote it (ADR 0166).
  */
 from?: FromTask, 
+/**
+ * The Question whose answer is all it tells this Thread's Agent,
+ * in the words the engine wrote for the Person who answered
+ * (#3439); none where it says more, as what came of the answer, or
+ * once they changed it while it waited.
+ */
+question?: ItemId, 
 /**
  * Each other than its author who changed it while it waited: its
  * Task's Agent counts them among those who wrote to it (#3407).

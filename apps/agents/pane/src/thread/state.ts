@@ -414,6 +414,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             ...(fact.payload.answers && { answers: true }),
             ...(fact.payload.tells && { tells: true }),
             ...(fact.payload.from && { from: fact.payload.from }),
+            ...(fact.payload.question && { question: fact.payload.question }),
           }),
         ],
         turns: [

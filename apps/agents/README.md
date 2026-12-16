@@ -767,7 +767,12 @@ PR.
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
 - **In the new window a Question stands in the chat** (ADR 0199), where it
-  was asked, and is answered there; a sub-agent's too. A line over the
+  was asked, and is answered there; a sub-agent's too. One whose answer its
+  Agent is told by a message stands in that message's place once it is
+  read, and the message is not shown (#3439): it names the Question
+  (`question`, `asks::told`) where the answer is all it says, as for
+  `ask` and a no to `ask_switch`. One that says what came of the answer, or
+  that its Person changed while it waited, names none and shows. A line over the
   composer counts those open, and a row of it goes to its Question
   (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
   (`asking/in-view.ts`), and that one alone shows its keys. The old

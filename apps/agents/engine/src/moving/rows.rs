@@ -583,6 +583,7 @@ mod tests {
                 answers: false,
                 tells: false,
                 from: None,
+                question: None,
                 edited_by: Vec::new(),
             };
             Value::Text(json(&body).unwrap())

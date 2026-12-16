@@ -90,22 +90,34 @@ export type Line =
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
  * Harness's short name, "Claude", who goes on after its sub-agents. With
  * `inChat` each Question that waits stands where it was asked, to be
- * answered there (#3805): none in a fold, and a sub-agent's too. */
+ * answered there (#3805): none in a fold, and a sub-agent's too; and one
+ * whose answer the Agent was told stands there, once (#3439). */
 export function timeline(
   state: ThreadState,
   short: string,
   inChat = false
 ): Line[] {
   const turn = running(state)
+  const all = rows(state)
+  const told = inChat ? answersTold(all) : new Map<string, Item>()
+  const questions = new Set(told.values())
+  const read = all.filter(
+    (row) => row.kind !== "item" || !questions.has(row.item)
+  )
   const came = cameBack(
-    changed(fold(group(sentApart(rows(state))), state.turns, inChat), state),
+    changed(fold(group(sentApart(read)), state.turns, inChat), state),
     state,
     short
   )
   const lines = inChat ? withLanesAsks(came, state) : came
-  return turn
+  const done = turn
     ? working(lines, turn, doing(state, turn))
     : stillAtWork(lines, state, short)
+  // Last, so the rest reads the message: its turn, its time and its author.
+  return done.map((line) => {
+    const question = line.kind === "item" && told.get(line.item.id)
+    return question ? { kind: "item", item: question } : line
+  })
 }
 
 /**
@@ -126,6 +138,26 @@ export function laneTimeline(state: ThreadState): Line[] {
   )
   const turn = running(state)
   return turn ? callsLast(lines, turn.state) : lines
+}
+
+/** Each Question among `input` whose answer a message there tells its
+ * Agent, by that message: the Question stands in its place and the
+ * message is not shown, as it says no more than the Question's line
+ * (#3439). One on a page not read yet leaves its message as it is. */
+function answersTold(input: Row[]): Map<string, Item> {
+  const items = input.flatMap((row) => (row.kind === "item" ? [row.item] : []))
+  const asked = new Map(
+    items.flatMap((item) =>
+      item.body.kind === "question" ? [[item.id, item]] : []
+    )
+  )
+  const told = new Map<string, Item>()
+  for (const { id, body } of items) {
+    if (body.kind !== "message" || !body.question) continue
+    const question = asked.get(body.question)
+    if (question) told.set(id, question)
+  }
+  return told
 }
 
 /** `input` without the calls that sent another Task a message, done, as
