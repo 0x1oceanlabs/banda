@@ -26,7 +26,7 @@ import { useLookSidebar } from "../look"
 import { Dismiss, Edge, Sections, useOpen } from "../sidebar"
 import { AskedTrust } from "../trust/TrustCard"
 import type { Sides } from "./sides"
-import { newSlide } from "./slide"
+import { pointerSlide } from "./slide"
 
 /** What the Window keeps of its sidebar's width, this device's (the
  * Window's `useDocked`): how wide, and the narrowest column it leaves
@@ -81,49 +81,24 @@ export function Side({
   )
 }
 
-/** The bar's logo, as its Mark marks itself (`bar/mark/Mark.tsx`). */
-const LOGO = "[data-logo]"
-
 /** The sidebar hidden: nothing of it, but the window's left edge, which
  * pulls it out as the logo does. Out, it is the same list on a card of its
- * own over the one it hides nothing of for good. A menu it opened keeps it
- * out, as what a part draws elsewhere in the page is still under it to
- * React. */
+ * own, over the Window's, which keeps its width. */
 function Slides(list: { engine: Engine; projects: ProjectSummary[] }) {
-  const [slide] = useState(newSlide)
-  const slid = useStore(slide.slid, (now) => now)
-  useEffect(() => {
-    // The logo is the bar's: the pointer is read on it, not asked of it.
-    const on = (event: PointerEvent, then: () => void) => {
-      const logo = event.target instanceof Element && event.target.closest(LOGO)
-      const other = event.relatedTarget
-      if (!logo || (other instanceof Node && logo.contains(other))) return
-      if (event.pointerType !== "touch") then()
-    }
-    const over = (event: PointerEvent) => on(event, slide.logo)
-    const out = (event: PointerEvent) => on(event, slide.left)
-    document.addEventListener("pointerover", over)
-    document.addEventListener("pointerout", out)
-    return () => {
-      document.removeEventListener("pointerover", over)
-      document.removeEventListener("pointerout", out)
-      slide.stop()
-    }
-  }, [slide])
-  const pulls = { onPointerEnter: slide.over, onPointerLeave: slide.left }
+  const [{ slid, follow }] = useState(pointerSlide)
+  const now = useStore(slid, (slid) => slid)
+  useEffect(follow, [follow])
   return (
     <>
       <div
         aria-hidden
         data-side-edge=""
         className="absolute inset-y-0 left-0 z-sidebar w-2"
-        {...pulls}
       />
-      {slid !== "in" && (
+      {now !== "in" && (
         <div
-          data-slid={slid}
+          data-slid={now}
           className="absolute top-0 bottom-2 left-2 z-sidebar flex rounded-card bg-popover/95 pt-1 text-popover-foreground shadow-lift ring-1 ring-foreground/10 backdrop-blur-xl backdrop-saturate-150 transition-transform duration-(--dur) ease-(--ease) in-data-still:transition-none data-[slid=going]:-translate-x-[calc(100%+--spacing(4))] motion-reduce:transition-none starting:-translate-x-[calc(100%+--spacing(4))]"
-          {...pulls}
         >
           <List {...list} hiding={false} place="out" />
         </div>
