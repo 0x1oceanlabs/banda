@@ -69,8 +69,8 @@ use crate::kinds::Kind;
 #[ts(export_to = "harnesses/")]
 pub struct Warned {
     pub id: LimitId,
-    /// Which of its limits.
-    pub limit: WindowKind,
+    /// Which of its limits, as the Person reads it: `Weekly · Fable`.
+    pub limit: String,
     /// The share spent, from 0 to 100.
     pub used: f64,
     /// When the window starts again, in milliseconds since 1970.
@@ -378,7 +378,7 @@ fn windows_of(account: &str, windows: &[LimitWindow]) -> Vec<Warned> {
     (windows.iter())
         .map(|window| Warned {
             id: LimitId::of(account, &window.id, window.resets_at),
-            limit: window.kind,
+            limit: window.label.clone(),
             used: window.used,
             resets_at: window.resets_at,
         })

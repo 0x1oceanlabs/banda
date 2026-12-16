@@ -7,15 +7,15 @@
 //! that several Projects, entries or machines would wake for one window is
 //! told once, by the window's ID, the same from all of them.
 //!
-//! What is carried, `agents.warn_arc`, has no word in it, the account's
-//! name neither: the Arc reads that itself. There is no catch-up: an Arc
-//! no machine reached as it was said, or made since, is not told.
+//! What is carried, `agents.warn_arc`, has no word of a Task, and not the
+//! account's name, which the Arc reads itself: only the limit's, cut to
+//! one line here, as another engine carries it. There is no catch-up: an
+//! Arc no machine reached as it was said, or made since, is not told.
 
 use super::{Known, Once, Wake, to_arcs};
 use crate::model::ThreadId;
-use crate::{starters, times};
+use crate::{starters, times, waits};
 use banda_harnesses::Warned;
-use banda_harnesses::model::WindowKind;
 use banda_kernel::{
     AgentId, Effect, Error, Listener, ModuleProject, Outcome, PersonId, ProjectId, Tx,
 };
@@ -71,22 +71,24 @@ impl Wake for ArcWarning {
     }
 
     fn says(&self, from: ProjectId) -> String {
-        let limit = match self.warned.limit {
-            WindowKind::Session => "session",
-            WindowKind::Weekly => "weekly",
-            WindowKind::Monthly => "monthly",
-            WindowKind::Other => "usage",
-        };
-        let anew = (self.warned.resets_at)
+        let Warned {
+            limit,
+            used,
+            resets_at,
+            ..
+        } = &self.warned;
+        let anew = resets_at
             .map(|at| format!(", which starts anew {}", times::whole(at)))
             .unwrap_or_default();
         format!(
             "The account that the Task {} of your Person's Project {from} runs on has spent \
-             {}% of a {limit} limit{anew}. `limits` shows a machine's accounts, `tasks` with \
-             `scope: person` who runs on which, and `ask_switch` asks your Person to move Tasks \
-             of your own Project.",
+             {}% of its limit `{}`{anew}. Once it is spent, the Tasks that need it stop. `limits` shows \
+             a machine's accounts, and `tasks` with `scope: person` who runs on which: see whose \
+             work cannot wait. `ask_switch` asks your Person to move Tasks of your own Project; \
+             a Task of another asks for itself, once you tell it.",
             self.task,
-            self.warned.used.floor()
+            used.floor(),
+            waits::label_of(limit)
         )
     }
 }
@@ -112,8 +114,8 @@ pub(super) async fn watch(mut heard: Listener) {
 }
 
 /// Queues the wake, for each Person with a Task on `harness`, the entry
-/// `warned` is of, by the latest of theirs; none for a window that started anew
-/// while the engine was off.
+/// `warned` is of, by the latest of theirs, an Arc last; none for a window
+/// that started anew while the engine was off.
 fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
     if warned.resets_at.is_some_and(|at| at <= tx.now()) {
         return Ok(());
@@ -123,7 +125,7 @@ fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
         .prepare(
             "SELECT id, agent FROM agents_threads
              WHERE archived IS NULL AND harness = ?1
-             ORDER BY updated_at DESC, id DESC",
+             ORDER BY kind = 'arc', updated_at DESC, id DESC",
         )?
         .query_map(params![harness], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;

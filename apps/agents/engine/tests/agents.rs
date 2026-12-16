@@ -20537,6 +20537,7 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
     let (home, _) = work.beside("Home").await;
     let (a, _) = work.finish(None, "the word is heron").await;
     let (b, _) = third.finish(None, "hi there").await;
+    home.finish(None, "beside the arc").await;
     let (arc, _) = home.finish(None, "keep it all in view").await;
     make_arc(&home, &arc, None).await;
 
@@ -20544,12 +20545,14 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
     (work.on_machine(work.person(), "limits", read).await).unwrap();
     let warned = |v: &ThreadView| -> Vec<String> {
         (notices(v).into_iter())
-            .filter(|said| said.contains("has spent 90% of a weekly limit"))
+            .filter(|said| said.contains("has spent 90% of its limit `Weekly`"))
             .collect()
     };
     let view = home.until(&arc, |v| !warned(v).is_empty()).await;
     let said = warned(&view).remove(0);
     assert!(said.contains("which starts anew"), "{said}");
+    let itself = arc.as_str().unwrap();
+    assert!(!said.contains(itself), "a Task, not the Arc: {said}");
     assert!(
         !said.contains("heron") && !said.contains("Work account"),
         "{said}"
