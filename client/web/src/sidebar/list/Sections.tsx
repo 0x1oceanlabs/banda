@@ -74,7 +74,10 @@ export function Sections({
       <section
         ref={aside}
         onKeyDown={keys.onKeyDown}
-        className="flex min-h-0 flex-1 flex-col [contain:layout_paint_style]"
+        // Over the Arcs as over the list, the order keeps still.
+        {...ordering.list}
+        // The room above is for a ring, which `contain` would cut.
+        className="-mt-1 flex min-h-0 flex-1 flex-col pt-1 [contain:layout_paint_style]"
       >
         {/* A Project's menu archives its Threads by their rows. */}
         <ProjectRows value={ordering.ordered.rows}>
@@ -82,18 +85,14 @@ export function Sections({
             {arcs.length > 0 && (
               <div
                 data-arcs=""
-                className="inset-shadow-2xs mx-1.5 rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-shadow-background/25 inset-ring-foreground/12 dark:inset-shadow-foreground/25"
+                // More Arcs than half the place holds scroll in their card.
+                className="inset-shadow-2xs mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-shadow-background/25 inset-ring-foreground/12 dark:inset-shadow-foreground/25"
               >
                 {part(arcs)}
               </div>
             )}
             {children}
-            <ScrollArea
-              ref={scrollsIn}
-              stop={false}
-              {...ordering.list}
-              className="min-h-0 flex-1"
-            >
+            <ScrollArea ref={scrollsIn} stop={false} className="min-h-0 flex-1">
               <div className="px-1.5 pb-2">{part(rest)}</div>
             </ScrollArea>
           </PickList>
