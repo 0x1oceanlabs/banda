@@ -17498,7 +17498,7 @@ impl banda_agents::moving::Carrier for Given {
     async fn rest(
         &self,
         _: &banda_agents::moving::Carried,
-        _: Option<&str>,
+        _: uuid::Uuid,
         _: CommandId,
     ) -> Result<(), banda_kernel::Refusal> {
         unreachable!("no Task leaves by it")
@@ -17647,20 +17647,28 @@ struct Stepping {
     steps: tokio::sync::Semaphore,
     comes: tokio::sync::mpsc::UnboundedSender<&'static str>,
     heard: tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<&'static str>>,
-    /// The command of each try of a last word.
-    words: Mutex<Vec<CommandId>>,
+    /// Each try of a last word: its command, and the Project it was said in.
+    said: Mutex<Vec<(CommandId, ProjectId)>>,
+    /// The Person's words are refused for good, and what is said without
+    /// them is heard: else no last word is.
+    refuses_words: bool,
     /// Held weakly, as the kernel holds it.
     kernel: Mutex<Option<(std::sync::Weak<Kernel>, PersonId)>>,
 }
 
 impl Stepping {
     fn new() -> Arc<Stepping> {
+        Stepping::that(false)
+    }
+
+    fn that(refuses_words: bool) -> Arc<Stepping> {
         let (comes, heard) = tokio::sync::mpsc::unbounded_channel();
         Arc::new(Stepping {
             steps: tokio::sync::Semaphore::new(0),
             comes,
             heard: tokio::sync::Mutex::new(heard),
-            words: Mutex::default(),
+            said: Mutex::default(),
+            refuses_words,
             kernel: Mutex::default(),
         })
     }
@@ -17690,9 +17698,14 @@ impl Stepping {
 
     /// How often a last word was tried, always under one command.
     fn tries(&self) -> usize {
-        let words = self.words.lock().unwrap();
-        assert!(words.iter().all(|one| *one == words[0]), "{words:?}");
-        words.len()
+        let said = self.said.lock().unwrap();
+        assert!(said.iter().all(|one| one.0 == said[0].0), "{said:?}");
+        said.len()
+    }
+
+    /// The Project each try of a last word was said in.
+    fn told(&self) -> Vec<ProjectId> {
+        self.said.lock().unwrap().iter().map(|one| one.1).collect()
     }
 }
 
@@ -17720,13 +17733,19 @@ impl banda_agents::moving::Carrier for Stepping {
 
     async fn rest(
         &self,
-        _: &banda_agents::moving::Carried,
-        _: Option<&str>,
+        moved: &banda_agents::moving::Carried,
+        _: uuid::Uuid,
         command: CommandId,
     ) -> Result<(), banda_kernel::Refusal> {
-        self.words.lock().unwrap().push(command);
+        self.said.lock().unwrap().push((command, moved.project));
+        if self.refuses_words && moved.message.is_some() {
+            return Err(banda_kernel::Refusal::conflict("It may have run."));
+        }
         self.comes_to("rest").await;
-        Err(banda_kernel::Refusal::app_unavailable("It went away."))
+        match self.refuses_words {
+            true => Ok(()),
+            false => Err(banda_kernel::Refusal::app_unavailable("It went away.")),
+        }
     }
 
     async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
@@ -17853,6 +17872,165 @@ fn a_move_cut_short_goes_on_from_where_it_was_after_a_restart() {
             },
         );
     }
+}
+
+/// The Person's words for a move that are refused for good, as cut short
+/// while they were said, hold up no turn that waits: that the Task goes on
+/// is said without them, under a command of its own, and once (#3718).
+#[tokio::test]
+async fn a_moved_task_goes_on_without_words_that_are_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let carrier = Stepping::that(true);
+    let work = World::new_with(root.path(), carrier.agents()).await;
+    carrier.moves_in(&work);
+    let (home, _) = work.beside("Home").await;
+    let (thread, _) = work.finish(None, "hello").await;
+    carrier.steps.add_permits(8);
+    let ask = json!({ "thread": thread, "project": home.project, "message": "go on" });
+    let asked = work.call(work.person(), "agents.move_to", ask).await;
+    asked.unwrap();
+    for step in ["asked", "arriving", "rest"] {
+        assert_eq!(carrier.next().await, step);
+    }
+    work.until_moving(&[]).await;
+    let said = carrier.said.lock().unwrap().clone();
+    assert!(said.len() == 2 && said[0].0 != said[1].0, "{said:?}");
+}
+
+/// Opens a turn that waits in `thread`, at rest, of `world` beneath
+/// `root`, as one sent while the engine drained.
+fn waiting_turn(root: &Path, world: &World, thread: &Value) -> Value {
+    let (sql, _) = store_in(root, world.project);
+    let turn = TurnId::new();
+    let opened = sql.execute(
+        "INSERT INTO agents_turns
+             (id, thread, agent, author, message, state, created_at, opener)
+         SELECT ?1, thread, agent, author, message, 'queued', created_at, opener
+         FROM agents_turns WHERE thread = ?2 LIMIT 1",
+        rusqlite::params![turn, thread.as_str().unwrap()],
+    );
+    assert_eq!(opened.unwrap(), 1);
+    json!(turn)
+}
+
+/// A Task moved within the machine with no job, as a drag in the list
+/// does, whose turns wait: that they go on is said after a restart too
+/// (#3718). One with none has nothing to say.
+#[test]
+fn the_turns_that_wait_in_a_moved_task_are_let_go_after_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let carrier = Stepping::new();
+    across_a_restart(
+        root.path(),
+        || carrier.agents(),
+        async |work| {
+            let (home, _) = work.beside("Home").await;
+            let (idle, _) = work.finish(None, "hello").await;
+            let (thread, _) = work.finish(None, "hello").await;
+            waiting_turn(root.path(), work, &thread);
+            for one in [&idle, &thread] {
+                let moved = work.move_to(work.person(), one, home.project).await;
+                moved.unwrap();
+            }
+            assert_eq!(carrier.next().await, "rest");
+            assert!(home.thread(&thread).await.held, "until that is heard");
+            assert!(!home.thread(&idle).await.held);
+            (home.project, thread)
+        },
+        async |work, (home, thread)| {
+            assert_eq!(carrier.next().await, "rest", "said again");
+            assert_eq!(carrier.tries(), 2, "of the one whose turn waits");
+            assert_eq!(carrier.told(), [home, home]);
+            // Moved on before it was heard, its turns wait still, and the
+            // next Project is told so too, beside the tries of the first.
+            let home = work.of(home);
+            let moved = home.move_to(home.person(), &thread, work.project).await;
+            moved.unwrap();
+            carrier.steps.add_permits(8);
+            while !carrier.told().contains(&work.project) {
+                assert_eq!(carrier.next().await, "rest");
+            }
+        },
+    );
+}
+
+/// The Person's words for a move and the turns that waited go on in one
+/// write where the Task came (#3718): an engine that cannot write the
+/// words lets nothing go, and all of it goes when it is said again.
+#[tokio::test]
+async fn a_task_that_came_with_turns_and_words_goes_on_with_both_or_neither() {
+    let (mac, box_) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m1pro = World::new(mac.path()).await;
+    let devbox = World::new(box_.path()).await;
+    let (thread, _) = m1pro.finish(None, "hello").await;
+    let waits = waiting_turn(mac.path(), &m1pro, &thread);
+    let packed = move_across(&m1pro, &devbox, &thread).await.unwrap();
+    let moved_on = async || {
+        let words = json!({ "move": packed["move"], "text": "go on" });
+        devbox.call(devbox.person(), "agents.moved_on", words).await
+    };
+    let (store, _) = store_in(box_.path(), devbox.project);
+    store
+        .execute_batch(
+            "CREATE TRIGGER cut BEFORE INSERT ON agents_items
+             BEGIN SELECT RAISE(ABORT, 'cut'); END",
+        )
+        .unwrap();
+    moved_on().await.unwrap_err();
+    let view = devbox.thread(&thread).await;
+    assert!(view.held, "nothing went on");
+    assert_eq!(state(&view, &waits), Some(TurnState::Queued));
+
+    store.execute_batch("DROP TRIGGER cut").unwrap();
+    let sent = moved_on().await.unwrap();
+    let view = devbox.ended(&sent).await;
+    assert_eq!(state(&view, &waits), Some(TurnState::Done), "before it");
+    assert!(!view.held);
+}
+
+/// The word that a Task left where it was lets go of what its move held,
+/// and of nothing its Person held since (#3718).
+#[tokio::test]
+async fn the_word_that_a_task_goes_on_leaves_its_persons_own_hold() {
+    let (mac, box_) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m1pro = World::new(mac.path()).await;
+    let devbox = World::new(box_.path()).await;
+    let person = devbox.person();
+    let come = async || {
+        let (thread, _) = m1pro.finish(None, "hello").await;
+        let waits = waiting_turn(mac.path(), &m1pro, &thread);
+        let packed = move_across(&m1pro, &devbox, &thread).await.unwrap();
+        (
+            thread.clone(),
+            json!({ "task": thread, "turn": waits }),
+            packed["move"].clone(),
+        )
+    };
+
+    let (_, waits, moved) = come().await;
+    let on = json!({ "move": moved });
+    devbox.call(person, "agents.moved_on", on).await.unwrap();
+    assert!(!devbox.ended(&waits).await.held, "with no words");
+
+    // The Person lets it go before that word comes, and stops it again.
+    let (thread, _, moved) = come().await;
+    let on = json!({ "thread": thread });
+    devbox.call(person, "agents.resume", on).await.unwrap();
+    let slow = devbox.send(Some(&thread), "wait").await;
+    let behind = devbox.send(Some(&thread), "and then this").await;
+    devbox
+        .until(&thread, |v| {
+            state(v, &slow["turn"]) == Some(TurnState::Running)
+        })
+        .await;
+    let stop = json!({ "turn": slow["turn"] });
+    devbox.call(person, "agents.stop", stop).await.unwrap();
+    assert!(devbox.ended(&slow).await.held, "a stop holds the queue");
+    let late = json!({ "move": moved });
+    devbox.call(person, "agents.moved_on", late).await.unwrap();
+    let view = devbox.thread(&thread).await;
+    assert!(view.held, "its Person's own");
+    assert_eq!(state(&view, &behind["turn"]), Some(TurnState::Queued));
 }
 
 /// A Task deleted, or moved by another road, while its move looks for the

@@ -320,7 +320,21 @@ pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Er
         .optional()?)
 }
 
-/// Whether the Thread's queue waits for a Person.
+/// What a Thread's `held` is where nothing but its move holds its queue,
+/// until it left where it was: let go by the move's last word
+/// ([`crate::writer::arrived`]), and a Person's hold by them alone (#3718).
+pub const HELD_BY_MOVE: i64 = 2;
+
+/// Whether only its move holds the Thread's queue.
+pub fn held_by_move(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_threads WHERE id = ?1 AND held = ?2)",
+        params![thread, HELD_BY_MOVE],
+        |row| row.get(0),
+    )?)
+}
+
+/// Whether the Thread's queue waits for a Person, or for its move.
 pub fn held(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(sql
         .query_row(

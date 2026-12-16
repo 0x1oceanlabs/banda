@@ -36,6 +36,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio_rustls::rustls;
+use uuid::Uuid;
 
 /// How long a door on the tailnet has to take a connection.
 pub(crate) const CONNECTING: Duration = Duration::from_secs(10);
@@ -273,11 +274,10 @@ impl Roads {
         method: &str,
         words: Value,
     ) -> Result<(), Refusal> {
-        let told = match self.there(to).await {
+        match self.there(to).await {
             Ok(mut door) => door.call_as(command, method, words).await.map(drop),
             Err(unreached) => Err(unreached.into()),
-        };
-        told.or_else(heard)
+        }
     }
 
     fn named(&self) -> String {
@@ -291,22 +291,21 @@ impl Carrier for Reach {
         carry(self, moved, watch).await
     }
 
-    async fn rest(
-        &self,
-        moved: &Carried,
-        packed: Option<&str>,
-        command: CommandId,
-    ) -> Result<(), Refusal> {
-        let Some(to) = &moved.there else {
-            return said_here(self, moved, command).await;
-        };
-        // The messages that waited in it get their turns there now, and
-        // after them the Person's words for the move. Where this word never
-        // arrives, its queue waits there for its Person.
+    async fn rest(&self, moved: &Carried, packed: Uuid, command: CommandId) -> Result<(), Refusal> {
+        let method = "agents.moved_on";
         let words = json!({ "move": packed, "text": moved.message });
-        (self.roads)
-            .say(to, command, "agents.moved_on", words)
-            .await
+        if let Some(to) = &moved.there {
+            return self.roads.say(to, command, method, words).await;
+        }
+        // The words are who asked's; with none it is Banda's own work, so
+        // the machine's owner's: an Agent that asked reaches no Task there.
+        let by = match moved.message {
+            Some(_) => self.by(moved),
+            None => Caller::from(Participant::Person(self.owner)),
+        };
+        let there = (moved.project, None);
+        let said = self.here(by, there, command, method, words);
+        said.await.map(drop)
     }
 
     async fn leave(&self, there: &There) -> Result<(), Refusal> {
@@ -681,30 +680,6 @@ async fn carry(roads: &Reach, moved: &Carried, watch: &dyn Watch) -> Result<(), 
         }
     }
     Ok(())
-}
-
-/// Sends the Person's words for a move within this machine to the Task,
-/// where it is now, under `command`.
-async fn said_here(roads: &Reach, moved: &Carried, command: CommandId) -> Result<(), Refusal> {
-    let Some(text) = &moved.message else {
-        return Ok(());
-    };
-    let send = json!({ "thread": moved.thread, "text": text });
-    let there = (moved.project, None);
-    let sent = roads.here(roads.by(moved), there, command, "agents.send", send);
-    sent.await.map(drop).or_else(heard)
-}
-
-/// What becomes of a last word that was refused: where it may pass, it is
-/// answered, to be said again; one that stands, as of a Task deleted
-/// since, is the end of it. So is one that may have run: the words said
-/// twice would open two turns.
-fn heard(refusal: Refusal) -> Result<(), Refusal> {
-    if refusal.code.is_final() || refusal.code == Code::Revoked {
-        tracing::warn!(%refusal, "the last word of a move was not heard");
-        return Ok(());
-    }
-    Err(refusal)
 }
 
 #[cfg(test)]

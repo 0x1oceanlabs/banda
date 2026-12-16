@@ -50,9 +50,8 @@ use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
 use crate::store;
-use crate::to_machine::{made, moves};
+use crate::to_machine::{keep_came, made, moves};
 use crate::visuals::Visuals;
-use crate::writer;
 use banda_harnesses::claude_sessions;
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use banda_system::host::pieces;
@@ -104,7 +103,8 @@ pub async fn move_task(
     if let Some(earlier) = earlier {
         came = came.with_own("sessions", earlier);
     }
-    // The turns that wait in it start there once it left here.
+    // The turns that wait in it start there once it left here, as its
+    // last word says (`moving::left`).
     let (came, waits) = came.held_while_carried();
     // One there already is refused before anything of it is copied, as
     // what it says there would be lost.
@@ -112,15 +112,14 @@ pub async fn move_task(
     there.read(move |sql| already(sql, thread, &found)).await?;
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
     let arc = arc(thread, &rows);
+    let (home, id) = (here.id(), Uuid::new_v4());
     let copied = blocking(move || {
-        if arc.is_some() {
-            pieces::sweep(&moves(&to));
-        }
-        copy_all(&from, &to, &files, arc)
+        pieces::sweep(&moves(&to));
+        copy_all(&from, &to, &files, arc)?;
+        keep_came(&to, id, thread)
     });
     copied.await.map_err(apart)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
-    let home = here.id();
     let arrived = there
         .write(move |tx| arrive(tx, author, thread, &came, &images, (home, None), &said))
         .await?;
@@ -128,21 +127,13 @@ pub async fn move_task(
         .command(move |tx| {
             let how = format!("moved to the Project {project}");
             crate::waits::task_gone(tx, author, thread, &how)?;
-            crate::moving::left(tx, thread, project, None)?;
+            crate::moving::left(tx, thread, project, id, waits)?;
             leave(tx, author, thread, &rows, (project, None))
         })
         .await;
     match &left {
         // It is here no more, so nothing of it goes on here by itself.
-        Ok(()) => {
-            live.forget_thread(here.id(), thread).await;
-            if waits {
-                let gone_on = there.write(move |tx| writer::resume(tx, author, thread));
-                if let Err(error) = gone_on.await {
-                    tracing::warn!(%error, "a moved Task's queue waits for its Person");
-                }
-            }
-        }
+        Ok(()) => live.forget_thread(here.id(), thread).await,
         Err(_) => take_back(here, &there, author, thread, arrived).await,
     }
     left

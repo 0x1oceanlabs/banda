@@ -5,7 +5,7 @@
 //! [`THREAD_TABLES`], which deleting reads too.
 
 use crate::model::{Body, Image, ItemId, ThreadId, TurnState};
-use crate::store::{THREAD_TABLES, json, word};
+use crate::store::{self, THREAD_TABLES, json, word};
 use banda_kernel::{Error, Participant};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -295,11 +295,12 @@ impl ThreadRows {
             .find(|table| table.table == "agents_views")
     }
 
-    /// These rows with the Thread's queue held, when a turn waits in it
-    /// and nothing held it, and whether they changed so. A Thread arrives
-    /// so where it moves: the turns that wait start only once it left
-    /// where it was, as its queue is let go there, and a Person lets it
-    /// go when that word never came.
+    /// These rows with the Thread's queue held by its move
+    /// ([`store::HELD_BY_MOVE`]), when a turn waits in it and no one else
+    /// held it, and whether they are so. A Thread arrives so where it
+    /// moves: the turns that wait start only once it left where it was, as
+    /// its queue is let go there, and a Person lets it go when that word
+    /// never came. One that moves on before it came is held so still.
     pub fn held_while_carried(mut self) -> (ThreadRows, bool) {
         use rusqlite::types::Value;
         let queued = Value::Text(word(TurnState::Queued));
@@ -308,17 +309,18 @@ impl ThreadRows {
             table.table == "agents_turns"
                 && state.is_some_and(|at| table.rows.iter().any(|row| row[at] == queued))
         });
-        let mut changed = false;
+        let by_move = Value::Integer(store::HELD_BY_MOVE);
+        let mut held = false;
         if waits
             && let Some(own) = self.0.first_mut()
             && let Some(at) = own.columns.iter().position(|named| named == "held")
             && let Some(row) = own.rows.first_mut()
-            && row[at] == Value::Integer(0)
+            && (row[at] == Value::Integer(0) || row[at] == by_move)
         {
-            row[at] = Value::Integer(1);
-            changed = true;
+            row[at] = by_move;
+            held = true;
         }
-        (self, changed)
+        (self, held)
     }
 
     /// The text of the Thread's own row's `column`, if it has one.

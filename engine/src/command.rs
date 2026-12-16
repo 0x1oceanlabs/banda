@@ -432,7 +432,7 @@ mod tests {
         ("main.rs", 13),
         ("mcp.rs", 1),
         ("problems.rs", 3),
-        ("reach.rs", 18),
+        ("reach.rs", 17),
         ("status.rs", 2),
     ];
 

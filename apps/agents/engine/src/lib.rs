@@ -1063,11 +1063,12 @@ banda_kernel::methods! {
         /// between them only where both say the same, which the one it
         /// leaves asks before it packs (ADR 0125, decision 6).
         call keeps(Nothing) -> Keeps, Read, guest;
-        /// Says the Task a move brought here left its machine: the
-        /// messages that came waiting in it get their turns, and after
-        /// them `text`, the words its Person wrote as they asked for the
-        /// move (ADR 0125, decision 7), whose turn it answers. Only for a
-        /// Task that move unpacked here.
+        /// Says the Task a move brought here left where it was, on
+        /// another machine or in another Project of this one: the messages
+        /// that came waiting in it get their turns, and after them `text`,
+        /// the words its Person wrote as they asked for the move (ADR
+        /// 0125, decision 7), whose turn it answers. Only for a Task that
+        /// move brought here.
         command moved_on(MovedOn) -> Option<Sent>, Write, guest;
     }
 }
@@ -2538,8 +2539,12 @@ impl Agents {
         let MovedOn { id, text } = ask;
         let thread = to_machine::brought(&call, &id).await?;
         let Some(text) = text else {
-            return Ok(None);
+            let author = call.participant();
+            let goes_on = call.command(move |tx| writer::arrived(tx, author, thread));
+            return goes_on.await.map(|()| None);
         };
+        // The words let the queue go themselves, before they wait in it
+        // (`queue::post`): in one write, so a stop loses neither.
         let send = serde_json::json!({ "thread": thread, "text": text });
         let send = serde_json::from_value(send).map_err(|_| Refusal::internal())?;
         self.send(call, send).await.map(Some)
