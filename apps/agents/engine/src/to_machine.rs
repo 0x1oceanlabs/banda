@@ -42,12 +42,13 @@ use crate::{BASE64, emit};
 use banda_harnesses::{Harnesses, claude_sessions};
 use banda_kernel::{Call, Error, ProjectId, Refusal};
 use banda_system::host::pieces::{self, PIECE};
+use banda_system::host::refused_name;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -345,7 +346,8 @@ fn named(id: &str) -> Result<Uuid, Refusal> {
         .ok_or_else(|| Refusal::invalid("That is no move's ID."))
 }
 
-fn moves(data: &Path) -> PathBuf {
+/// Where the moves of the Project whose data is in `data` keep their files.
+pub(crate) fn moves(data: &Path) -> PathBuf {
     data.join("moves")
 }
 
@@ -369,6 +371,13 @@ fn carried_file(data: &Path, id: Uuid, part: Part) -> PathBuf {
 
 fn staging(data: &Path, id: Uuid) -> PathBuf {
     moves(data).join(id.to_string())
+}
+
+/// The folder `id` of its own beneath [`moves`], made.
+pub(crate) fn made(data: &Path, id: Uuid) -> io::Result<PathBuf> {
+    let folder = staging(data, id);
+    fs::create_dir_all(&folder)?;
+    Ok(folder)
 }
 
 fn no_move() -> Refusal {
@@ -605,7 +614,8 @@ fn write_artefact(
     pieces::sweep(&moves(data));
     let staged = staging(data, id);
     fs::create_dir_all(staged.join("data"))?;
-    to_project::copy_files(data, &staged.join("data"), &carried.files)?;
+    let arc = to_project::arc(carried.thread, &carried.rows);
+    to_project::copy_all(data, &staged.join("data"), &carried.files, arc)?;
     // Its journal, from its Harness's home, beside what the Project keeps.
     // One that cannot be read stays, and its history is handed there.
     if let (Some(file), Some(at)) = (journal, &carried.files.journal) {
@@ -743,6 +753,7 @@ pub async fn unpack(
         io::ErrorKind::InvalidData => {
             Refusal::conflict("The Task did not come whole: carry it again.")
         }
+        io::ErrorKind::InvalidFilename => Refusal::conflict(error.to_string()),
         _ => Error::from(error).into(),
     })?;
     let Carried {
@@ -826,12 +837,13 @@ pub async fn unpack(
             (came, pending) = settled(harnesses, came, ran, &carried, here)?;
         }
     }
+    let arc = to_project::arc(thread, &came);
     let found = came.clone();
     here.read(move |sql| to_project::already(sql, thread, &found))
         .await?;
     blocking(move || {
         if copied.is_dir() {
-            to_project::copy_files(&copied, &data, &files)?;
+            to_project::copy_all(&copied, &data, &files, arc)?;
         }
         Ok(())
     })
@@ -908,7 +920,7 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
     if fs::symlink_metadata(&staged).is_ok() {
         fs::remove_dir_all(&staged)?;
     }
-    fs::create_dir_all(&staged)?;
+    made(data, id)?;
     let mut tar = tar::Archive::new(File::open(&path)?);
     for entry in tar.entries()? {
         let mut entry = entry?;
@@ -920,14 +932,44 @@ fn open_artefact(data: &Path, id: Uuid, sha: &str) -> io::Result<Carried> {
         if !within || !ours || entry.header().entry_type() != tar::EntryType::Regular {
             return Err(bad("an entry no artefact has"));
         }
-        let to = staged.join(&name);
-        if let Some(folder) = to.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        io::copy(&mut entry, &mut File::create_new(&to)?)?;
+        put_entry(&staged, &name, &mut entry).map_err(|error| unheld(&name, error))?;
     }
     let said = fs::read(staged.join("thread.json")).map_err(|_| bad("no thread.json"))?;
     serde_json::from_slice(&said).map_err(|_| bad("thread.json of another shape"))
+}
+
+/// Writes the entry `name` of an artefact, which `from` reads, beneath
+/// `staged`.
+fn put_entry(staged: &Path, name: &Path, from: &mut impl Read) -> io::Result<()> {
+    let mut parts = name.iter().filter_map(|part| part.to_str());
+    if parts.any(|part| refused_name(part).is_some()) {
+        return Err(io::ErrorKind::InvalidFilename.into());
+    }
+    let to = staged.join(name);
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    io::copy(from, &mut File::create_new(&to)?).map(drop)
+}
+
+/// `error`, or where it says this machine's disk cannot hold the entry
+/// `name` by that name, the words its Person is told: as a Mac holds no two
+/// whose case alone differs, and Windows none with a `?`. An Agent names
+/// its Memory's files itself.
+fn unheld(name: &Path, error: io::Error) -> io::Error {
+    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
+    if !matches!(
+        error.kind(),
+        AlreadyExists | InvalidFilename | NotADirectory
+    ) {
+        return error;
+    }
+    let file = name.strip_prefix("data").unwrap_or(name).display();
+    let said = format!(
+        "This machine cannot hold the Task's file `{file}` by that name, or beside another \
+         so alike: rename it where the Task is, then move the Task again."
+    );
+    io::Error::new(InvalidFilename, said)
 }
 
 /// Takes the Thread packed as move `id` out of this Project, for the
@@ -1081,4 +1123,33 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
         tracing::warn!(%error, "a move's copy could not be tidied");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_this_machine_cannot_hold_is_refused_by_that_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (data, id) = (root.path(), Uuid::new_v4());
+        made(data, id).unwrap();
+        // The same name twice: what a Mac makes of two that differ in case.
+        let mut tar = tar::Builder::new(File::create_new(part(data, id)).unwrap());
+        for _ in 0..2 {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(1);
+            header.set_mode(0o600);
+            let name = "data/memory/arcs/a/Notes.md";
+            tar.append_data(&mut header, name, &b"x"[..]).unwrap();
+        }
+        tar.finish().unwrap();
+        drop(tar);
+        let sha = sha256(&part(data, id)).unwrap();
+        let Err(refused) = open_artefact(data, id, &sha) else {
+            panic!("refused");
+        };
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidFilename);
+        assert!(refused.to_string().contains("Notes.md"), "{refused}");
+    }
 }

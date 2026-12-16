@@ -23,7 +23,7 @@ use crate::rules::prompt::{self, quoted};
 use crate::rules::title;
 use crate::{notices, store};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
-use banda_system::host::{read_beneath, write_beneath};
+use banda_system::host::{copy_beneath, move_folder, read_beneath, remove_all, write_beneath};
 use chrono::TimeZone as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -51,11 +51,9 @@ pub fn hole(data: &Path) -> Option<PathBuf> {
     let mut path = data.to_owned();
     for part in ARCS {
         path.push(part);
-        match std::fs::symlink_metadata(&path) {
-            Ok(found) if found.file_type().is_symlink() => return None,
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return None,
+        match found(&path) {
+            Ok(at) if at.as_ref().is_none_or(|at| !at.file_type().is_symlink()) => {}
+            _ => return None,
         }
     }
     Some(path)
@@ -64,6 +62,95 @@ pub fn hole(data: &Path) -> Option<PathBuf> {
 /// `arc`'s own folder, beneath the Project's data.
 fn own(arc: ThreadId) -> PathBuf {
     ARCS.iter().collect::<PathBuf>().join(arc.to_string())
+}
+
+/// Takes `arc`'s Memory along as it moves, from the Project whose data is
+/// in `from` to the one whose is in `to` (#3627): whole, as far as
+/// [`copy_beneath`] goes, in place of what an earlier stay of its left
+/// there, which it wrote over since. That one goes into the folder `aside`
+/// makes, and comes back if the copy fails. With none in `from`, nothing
+/// changes; and where only Banda's log comes, what the Agent wrote in the
+/// earlier stay stays, and the log's days it lacks are added: an engine
+/// that carries no Memory left it there, and it is the last there is.
+pub fn take(
+    from: &Path,
+    to: &Path,
+    arc: ThreadId,
+    aside: impl FnOnce() -> io::Result<PathBuf>,
+) -> io::Result<()> {
+    let own = own(arc);
+    // A link in its place, or on the way to it, is none.
+    let here = from.join(&own);
+    let comes = std::fs::symlink_metadata(&here).is_ok_and(|found| found.is_dir());
+    if hole(from).is_none() || !comes {
+        return Ok(());
+    }
+    // `move_folder` is a plain rename, which follows a link on the way.
+    if hole(to).is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the Arcs' Memory there is behind a link",
+        ));
+    }
+    let place = to.join(&own);
+    let before = match found(&place)? {
+        Some(_) if !written(&here)? => return add_days(from, to, &own.join("log")),
+        Some(_) => {
+            let before = aside()?.join(arc.to_string());
+            move_folder(&place, &before)?;
+            Some(before)
+        }
+        None => None,
+    };
+    copy_beneath(from, to, &[own]).inspect_err(|_| {
+        if let Err(error) = put_back(&place, before.as_deref()) {
+            tracing::warn!(%error, "an Arc's Memory from before could not be put back");
+        }
+    })
+}
+
+/// Whether the Agent wrote anything in its Memory's `folder`: there is more
+/// than Banda's log, links aside.
+fn written(folder: &Path) -> io::Result<bool> {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_name() != "log" && !entry.file_type()?.is_symlink() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Adds the days of the `log` in `from` to the one in `to`: a day that went
+/// on another way there stays as it is there.
+fn add_days(from: &Path, to: &Path, log: &Path) -> io::Result<()> {
+    if found(&from.join(log))?.is_none_or(|found| !found.is_dir()) {
+        return Ok(());
+    }
+    for day in std::fs::read_dir(from.join(log))? {
+        match copy_beneath(from, to, &[log.join(day?.file_name())]) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            copied => copied?,
+        }
+    }
+    Ok(())
+}
+
+/// Takes away what came to `place` of a copy that failed, and puts back
+/// what was there `before` it.
+fn put_back(place: &Path, before: Option<&Path>) -> io::Result<()> {
+    if found(place)?.is_some() {
+        remove_all(place)?;
+    }
+    before.map_or(Ok(()), |before| move_folder(before, place))
+}
+
+/// What is at `path`, a link itself and not where it leads, if anything is.
+fn found(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        found => found.map(Some),
+    }
 }
 
 /// What `arc`'s session is told of its Memory as it opens, after where
@@ -436,5 +523,145 @@ mod tests {
         assert_eq!(by(Opener::Told, None), "Banda's news");
         assert_eq!(by(Opener::Requeue, None), "your Person");
         assert_eq!(by(Opener::Requeue, Some("Central")), "Task \"Central\"");
+    }
+
+    /// What is in `folder`'s file `name`, if it is there.
+    fn read(folder: &Path, name: &str) -> Option<String> {
+        std::fs::read_to_string(folder.join(name)).ok()
+    }
+
+    #[test]
+    fn a_memory_taken_along_takes_the_place_of_an_earlier_stays() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to, aside) = (
+            root.path().join("from"),
+            root.path().join("to"),
+            root.path().join("aside"),
+        );
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::create_dir_all(&aside).unwrap();
+        let arc = arc();
+        let (here, place) = (from.join(own(arc)), to.join(own(arc)));
+        // None to take: what is there stays, and nothing is made.
+        write(&place.join("MEMORY.md"), b"the index, long as it was\n");
+        write(&place.join("gone.md"), b"a topic it let go of since");
+        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        assert!(read(&place, "gone.md").is_some());
+        // Written over since, and shorter: it comes as it is, whole.
+        write(&here.join("MEMORY.md"), b"the index\n");
+        write(&here.join("log/2026-12-15.md"), b"- a line\n");
+        take(&from, &to, arc, || Ok(aside.clone())).unwrap();
+        assert_eq!(read(&place, "MEMORY.md").unwrap(), "the index\n");
+        assert_eq!(read(&place, "log/2026-12-15.md").unwrap(), "- a line\n");
+        assert_eq!(read(&place, "gone.md"), None);
+        // The earlier stay's is aside, and where it came from it is whole.
+        let before = aside.join(arc.to_string());
+        assert_eq!(
+            read(&before, "MEMORY.md").unwrap(),
+            "the index, long as it was\n"
+        );
+        assert_eq!(read(&here, "MEMORY.md").unwrap(), "the index\n");
+        // Another Arc's is not touched: there is nothing to set aside.
+        let other = self::arc();
+        write(&from.join(own(other)).join("MEMORY.md"), b"other\n");
+        take(&from, &to, other, || panic!("nothing to set aside")).unwrap();
+        assert_eq!(read(&to.join(own(other)), "MEMORY.md").unwrap(), "other\n");
+    }
+
+    #[test]
+    fn bandas_log_alone_takes_the_place_of_nothing_the_agent_wrote() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("from"), root.path().join("to"));
+        let arc = arc();
+        let (here, place) = (from.join(own(arc)), to.join(own(arc)));
+        write(&place.join("MEMORY.md"), b"all it knew\n");
+        write(&place.join("log/2026-12-14.md"), b"- there\n");
+        // An empty folder, as one its Agent took all from, changes nothing.
+        std::fs::create_dir_all(&here).unwrap();
+        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        write(&here.join("log/2026-12-14.md"), b"- here\n");
+        write(&here.join("log/2026-12-15.md"), b"- a new day\n");
+        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
+        assert_eq!(read(&place, "MEMORY.md").unwrap(), "all it knew\n");
+        assert_eq!(read(&place, "log/2026-12-14.md").unwrap(), "- there\n");
+        assert_eq!(read(&place, "log/2026-12-15.md").unwrap(), "- a new day\n");
+        // With none there, the log comes as it is.
+        let new = root.path().join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        take(&from, &new, arc, || panic!("nothing to set aside")).unwrap();
+        let came = new.join(own(arc));
+        assert_eq!(read(&came, "log/2026-12-14.md").unwrap(), "- here\n");
+    }
+
+    #[test]
+    fn what_stands_in_the_memorys_way_is_no_memory_and_fails_no_move() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("from"), root.path().join("to"));
+        write(&from.join("memory").join("arcs"), b"a file, not a folder");
+        std::fs::create_dir_all(&to).unwrap();
+        take(&from, &to, arc(), || panic!("nothing to set aside")).unwrap();
+        assert!(!to.join("memory").exists());
+    }
+
+    #[test]
+    fn what_a_failed_copy_left_goes_and_the_earlier_stays_is_back() {
+        let root = tempfile::tempdir().unwrap();
+        let (place, before) = (root.path().join("place"), root.path().join("before"));
+        write(&place.join("log/part.md"), b"cut");
+        write(&before.join("MEMORY.md"), b"whole");
+        put_back(&place, Some(&before)).unwrap();
+        assert_eq!(read(&place, "MEMORY.md").unwrap(), "whole");
+        assert!(!place.join("log").exists() && !before.exists());
+        // With none from before, nothing is left; nor when nothing came.
+        put_back(&place, None).unwrap();
+        assert!(!place.exists());
+        put_back(&place, None).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_fails_leaves_the_memory_there_as_it_was() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("from"), root.path().join("to"));
+        let (arc, aside) = (arc(), root.path().join("aside"));
+        std::fs::create_dir_all(&aside).unwrap();
+        let shut = from.join(own(arc)).join("shut.md");
+        write(&shut, b"no one reads it");
+        write(&to.join(own(arc)).join("MEMORY.md"), b"as it was");
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&shut).is_ok() {
+            return; // Root reads all.
+        }
+        take(&from, &to, arc, || Ok(aside.clone())).unwrap_err();
+        let place = to.join(own(arc));
+        assert_eq!(read(&place, "MEMORY.md").unwrap(), "as it was");
+        assert!(!place.join("shut.md").exists());
+        assert!(!aside.join(arc.to_string()).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_memory_goes_through_no_link_on_either_side() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let (from, to, out) = (
+            root.path().join("from"),
+            root.path().join("to"),
+            root.path().join("out"),
+        );
+        let arc = arc();
+        write(&from.join(own(arc)).join("MEMORY.md"), b"mine");
+        write(&out.join("arcs").join(arc.to_string()).join("x"), b"theirs");
+        std::fs::create_dir_all(&to).unwrap();
+        symlink(&out, to.join("memory")).unwrap();
+        let refused = take(&from, &to, arc, || panic!("nothing is set aside"));
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert!(out.join("arcs").join(arc.to_string()).join("x").is_file());
+        // A link where the Memory to take is, or on the way, is none.
+        let clean = root.path().join("clean");
+        std::fs::create_dir_all(&clean).unwrap();
+        take(&to, &clean, arc, || panic!("nothing is set aside")).unwrap();
+        assert!(!clean.join("memory").exists());
     }
 }

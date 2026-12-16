@@ -466,6 +466,7 @@ const EDGES: &[(&str, &str)] = &[
     ("later", "waits"),       // a wait's time comes as a Later's does
     ("live", "acp"),          // what a turn does now is read from what the Harness said
     ("moving", "acp"),        // a move carries the Harness's evidence of its session
+    ("moving", "arc"),        // a moved Arc takes its Memory
     ("moving", "between"),    // a move waits for what another Project still owes the Task
     ("moving", "search"),     // a moved Task is indexed where it lands
     ("moving", "visuals"),    // a moved Task takes its Visuals
