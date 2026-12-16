@@ -50,8 +50,11 @@ as now, three, or each Agent's own list): three
 - A Task moved from Auto-accept edits is freer on Claude Code and Codex:
   they decide themselves what to ask about, where they asked before each
   command.
+- A plan accepted with Claude Code's own "Yes, auto-accept edits" leaves
+  its Task in Auto. That turn asks before commands still; from the next
+  one Claude Code's own Auto decides.
 - A Task in Auto whose model has no Auto is told nothing, as it runs in
   Auto: ADR 0144 had its Task say that it ran in Auto-accept edits. Nor is
   a Task told when its Harness moves between the two by itself.
-- What Auto allows on a Harness with no modes of its own is not changed
-  here.
+- On a Harness with no modes of its own Auto never asks, as before this
+  ADR. A Task there that was in Auto-accept edits asked before a command.

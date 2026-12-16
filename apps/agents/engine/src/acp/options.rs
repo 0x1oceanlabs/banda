@@ -552,8 +552,9 @@ pub struct KeptModel {
     pub missing: Option<(String, String)>,
 }
 
-/// The next option to set for a session to run as `wanted`: the mode, the
-/// plan, the model, then the rest in the Harness's order. `tried` are the
+/// The next option to set for a session to run as `wanted`: the model,
+/// which says what modes there are, as one of Claude Code's has no Auto;
+/// the mode, the plan, then the rest in the Harness's order. `tried` are the
 /// options set already this time.
 pub(super) fn next_change(
     known: &Known,
@@ -562,11 +563,11 @@ pub(super) fn next_change(
 ) -> Option<(String, acp::SessionConfigOptionValue)> {
     let (native, options) = (known.native, &known.options);
     let order = |o: &acp::SessionConfigOption| {
-        if native && is_mode(o) {
+        if is_model(o) {
             0
-        } else if native && is_collaboration(o) {
+        } else if native && is_mode(o) {
             1
-        } else if is_model(o) {
+        } else if native && is_collaboration(o) {
             2
         } else {
             3
@@ -842,6 +843,32 @@ mod tests {
         let runs = running(&Known::new(claude("acceptEdits", &offers)));
         assert_eq!(runs.mode, Some(Mode::Auto));
         assert!(!runs.answers_by_mode(Mode::FullAccess), "it has its own");
+    }
+
+    #[test]
+    fn the_model_is_set_before_the_mode_as_it_says_which_modes_there_are() {
+        use acp::SessionConfigOptionCategory as Category;
+        let mut known = Known::new(vec![
+            select("mode", "default", &["default", "acceptEdits", "plan"]).category(Category::Mode),
+            select("model", "small", &["small", "big"]).category(Category::Model),
+        ]);
+        let mut wanted = Settings {
+            mode: Mode::Auto,
+            ..Settings::default()
+        };
+        (wanted.options).insert("model".into(), OptionValue::Choice("big".into()));
+        let (first, _) = next_change(&known, &wanted, &[]).unwrap();
+        assert_eq!(first, "model");
+        // The big one has an Auto of its own.
+        known.options[0] = select("mode", "default", &["default", "acceptEdits", "plan", "auto"])
+            .category(Category::Mode);
+        assert_eq!(
+            next_change(&known, &wanted, &[first]),
+            Some((
+                "mode".into(),
+                acp::SessionConfigOptionValue::value_id("auto".to_owned())
+            ))
+        );
     }
 
     #[test]
