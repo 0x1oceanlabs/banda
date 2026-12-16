@@ -2182,6 +2182,89 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     assert!(!read.to_string().contains("tell Roma"), "{read}");
 }
 
+/// A wait an App set, as on a pull request, takes its Agent's words by
+/// its name, `on` (#3446): they come back with each news of it while it
+/// goes on, in that Task alone, and go as `on` gives none. A name that is
+/// no wait of the Task's is refused with those it has, and one two waits
+/// share asks for the address.
+#[tokio::test]
+async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_news() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (a, va) = world.finish(None, "hello").await;
+    let (b, vb) = world.finish(None, "good day").await;
+    let wait = |view: &ThreadView, ask: Value| world.call(agent_of(view), "agents.wait", ask);
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    let pull = "https://github.com/acme/app/pull/7";
+    let to = "show Roma the pictures before it merges";
+    let meant = format!(" You meant to: {to}.");
+
+    let refused = wait(&va, json!({ "on": "#7", "to": to })).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound);
+    assert_eq!(refused.message, "Your Task waits on nothing.");
+
+    for thread in [&a, &b] {
+        let asked = json!({ "subject": pull, "thread": thread, "waits": true, "label": "#7" });
+        say(asked).await.unwrap();
+        world.until_waits(thread, 1).await;
+    }
+    let refused = wait(&va, json!({ "on": "#8", "to": to })).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.message.ends_with(": #7."), "{}", refused.message);
+    for wrong in [
+        json!({ "on": "#7", "after": "1h" }),
+        json!({ "on": "#7", "task": b }),
+        json!({ "on": "#7", "off": true }),
+    ] {
+        assert!(wait(&va, wrong.clone()).await.is_err(), "{wrong}");
+    }
+    let waits = wait(&va, json!({ "on": "#7", "to": to })).await.unwrap();
+    assert_eq!(waits["waits"][0]["on"], "#7");
+    assert_eq!(waits["waits"][0]["to"], to);
+
+    // Linked again, and told twice: the words stay until the watch ends.
+    let again = json!({ "subject": pull, "thread": a, "waits": true, "label": "#7" });
+    say(again).await.unwrap();
+    for (count, news) in [
+        (1, "Update on #7: every check passed."),
+        (2, "Update on #7: merged."),
+    ] {
+        let said = json!({ "subject": pull, "notice": news });
+        say(said).await.unwrap();
+        let view = world.until(&a, |view| notices(view).len() == count).await;
+        assert_eq!(notices(&view)[count - 1], format!("{news}{meant}"));
+        world.until(&a, settled(count + 1)).await;
+        let view = world.until(&b, |view| notices(view).len() == count).await;
+        assert_eq!(notices(&view)[count - 1], news, "none of the other's");
+        world.until(&b, settled(count + 1)).await;
+    }
+    for thread in [&a, &b] {
+        for kind in ["wait.set", "wait.ended", "notice.posted"] {
+            for said in world.events_of(thread, kind).await {
+                let own = thread == &a && kind == "notice.posted";
+                assert!(own || !said.to_string().contains(to), "{kind}: {said}");
+            }
+        }
+    }
+
+    // `on` with no words takes them off.
+    let waits = wait(&va, json!({ "on": "#7" })).await.unwrap();
+    assert_eq!(waits["waits"][0].get("to"), None, "{waits}");
+
+    // One more #7, of another repository.
+    let other = "https://github.com/acme/site/pull/7";
+    let asked = json!({ "subject": other, "thread": a, "waits": true, "label": "#7" });
+    say(asked).await.unwrap();
+    world.until_waits(&a, 2).await;
+    let refused = wait(&va, json!({ "on": "#7", "to": to })).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.message.contains("address"), "{}", refused.message);
+    let waits = wait(&va, json!({ "on": other, "to": to })).await.unwrap();
+    assert_eq!(waits["waits"][0].get("to"), None, "{waits}");
+    assert_eq!(waits["waits"][1]["to"], to);
+}
+
 /// A wait on a time that comes again says its period where it shows,
 /// "09:00 every day". Its Agent ends it with `off`; its Person's Stop of
 /// a turn a time opened ends it too, and the Stop of their own turn, or

@@ -654,10 +654,13 @@ PR.
   A wait asked again takes the words it gives, or none. Only that line,
   in that Task, carries them: no wait's fact, label, card, list entry,
   Arc's wake or other Task's news. `wait` with nothing asked reads the
-  Task's own
-  waits, each by its label, words, since and end (`waits::read`), as
-  its Agent does after a summary of its conversation. A pull request's
-  wait has no words yet: its link is `pulls`', whose fact others read.
+  Task's own waits, each by its label, words, since and end
+  (`waits::read`), as its Agent does after a summary of its
+  conversation. A wait the Task has already, as a linked pull request's,
+  takes its words by its name: `on: "#42"` with `to` (`waits::worded`),
+  or its address where two are called so. They never pass through
+  `pulls`, whose facts others read, and come back with each news of it
+  until its watch ends.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
