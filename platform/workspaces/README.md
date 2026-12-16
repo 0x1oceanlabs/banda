@@ -18,12 +18,14 @@ lets go of what a Pane shows (P1-8): `pane.shown` {device, pane, project,
 kind, args} as a Pane comes into a device's arrangement, shown or set
 aside, or its kind or args change, and `pane.left` with what it showed
 last as it goes from it: closed, its arrangement reset, its device
-removed. A move keeps the Pane, and says neither. The terminal hears
-them, and the browser's tabs may.
+removed. A move keeps the Pane, and says neither. One that shows another
+Project's now, as beside a Task that moved, says both: `pane.shown` of
+the Project it came to, then `pane.left` of the one it was of. The
+terminal hears them, and the browser's tabs.
 
 A Pane of another machine's Project is that machine's to hear too (ADR
 0182): each word is carried there in the outbox (`stood.carry`, in
-order per Pane, kept 7 days while that machine is away, and held until
+order per Pane and Project, kept 7 days while that machine is away, and held until
 it is updated where its Banda knows no `stood` yet: ADR 0183, decision
 5) as `stood`, the
 one method a machine says by its own key, marked `FromMachines` and
