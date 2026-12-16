@@ -5,7 +5,8 @@
 //! `questions.rs` and `asks.rs` write it.
 
 use crate::model::{Body, ItemId, QuestionState, ThreadId};
-use crate::{own_asks, store};
+use crate::own_asks::{self, Offered};
+use crate::store;
 use banda_kernel::{Error, Participant, Refusal};
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -118,9 +119,7 @@ fn read_most(
                 return None;
             };
             let form = form.unwrap_or_default();
-            let offered = own_asks::offered(app.as_deref(), &form)?;
-            let answers = offered.answers.iter().map(|&name| name.to_owned());
-            let (answers, pick) = (answers.collect(), offered.pick.map(str::to_owned));
+            let Offered { answers, pick } = own_asks::offered(app.as_deref(), &form)?;
             let (chosen, words) = match answer.as_deref() {
                 Some(answer) => own_asks::chosen(&form, answer, values.as_ref()),
                 None => (None, None),

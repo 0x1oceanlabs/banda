@@ -234,7 +234,7 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
     for (asking, _) in store::asking_rows(tx.sql(), thread)? {
         // One a Person asked for the Task is theirs.
         if matches!(
-            asked_by(tx.sql(), asking.item)?,
+            who_asked(tx.sql(), asking.item)?,
             Some(Participant::Agent(_))
         ) {
             open.push(asking);
@@ -269,7 +269,7 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
 }
 
 /// Who asked the Question `item` with `ask`; none for any other entry.
-fn asked_by(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Participant>, Error> {
+fn who_asked(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Participant>, Error> {
     Ok(store::item(sql, item)?.and_then(|(_, item)| {
         let ours = matches!(&item.body, Body::Question { app: Some(app), .. } if app == APP);
         ours.then_some(item.author)
@@ -285,7 +285,7 @@ pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bo
         if asking.held.is_some() {
             continue;
         }
-        if asked_by(sql, asking.item)?.is_none() {
+        if who_asked(sql, asking.item)?.is_none() {
             return Ok(true);
         }
     }
@@ -364,22 +364,22 @@ pub(crate) fn said(form: &[Field], answer: &str, values: Option<&Values>) -> Str
 
 /// What a Question asked with `ask` offers: each answer by its name, and
 /// the one its Agent would choose.
-pub(crate) struct Offered<'a> {
-    pub answers: Vec<&'a str>,
-    pub pick: Option<&'a str>,
+pub(crate) struct Offered {
+    pub answers: Vec<String>,
+    pub pick: Option<String>,
 }
 
 /// What the Question of `app` with this `form` offers; none for one that
 /// was not asked with `ask`.
-pub(crate) fn offered<'a>(app: Option<&str>, form: &'a [Field]) -> Option<Offered<'a>> {
+pub(crate) fn offered(app: Option<&str>, form: &[Field]) -> Option<Offered> {
     if app != Some(APP) {
         return None;
     }
     let (rows, pick) = rows(form)?;
     let pick = rows.iter().find(|row| Some(&row.value) == pick);
     Some(Offered {
-        answers: rows.iter().map(|row| row.name.as_str()).collect(),
-        pick: pick.map(|row| row.name.as_str()),
+        answers: rows.iter().map(|row| row.name.clone()).collect(),
+        pick: pick.map(|row| row.name.clone()),
     })
 }
 
