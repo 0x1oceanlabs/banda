@@ -270,6 +270,24 @@ impl World {
             .await
     }
 
+    /// `who` calls `method` by a pass that keeps it in the Project, as an
+    /// Agent's Harness does: what its Person's trust there opens to it.
+    async fn by_pass(
+        &self,
+        who: Participant,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, banda_kernel::Refusal> {
+        let passed = Caller {
+            only: Some(self.project),
+            ..Caller::from(who)
+        };
+        let command = Some(CommandId::new());
+        self.kernel
+            .call(passed, method, Some(self.project), command, params)
+            .await
+    }
+
     async fn send(&self, thread: Option<&Value>, text: &str) -> Value {
         let mut params = json!({ "text": text });
         match thread {
@@ -12231,6 +12249,57 @@ async fn an_agent_puts_off_only_its_own_thread() {
     assert_eq!(world.later_of(&mine).await.unwrap().by, agent);
 }
 
+/// An Agent of a trusted Project archives another Task as its Person does
+/// (ADR 0162), and a Later of it ends with that: but none that a Person
+/// put off Someday, which only a Person ends (#3582).
+#[tokio::test]
+async fn an_agent_archives_another_task_but_none_its_person_put_off_someday() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (_, view) = world.finish(None, "hello").await;
+    let person = world.person();
+    let agent = agent_of(&view);
+    let archives =
+        |thread: &Value| world.by_pass(agent, "agents.archive", json!({ "thread": thread }));
+    let (done, _) = world.finish(None, "hi there").await;
+    archives(&done).await.unwrap();
+    assert!(world.listed(&done).await.archived.is_some());
+
+    let (sleeps, _) = world.finish(None, "hi there").await;
+    let hour = Some(in_an_hour());
+    world.later(person, &sleeps, hour).await.unwrap();
+    archives(&sleeps).await.unwrap();
+    assert!(world.listed(&sleeps).await.archived.is_some());
+    assert!(world.later_of(&sleeps).await.unwrap().woke.is_some());
+
+    let (kept, _) = world.finish(None, "hi there").await;
+    let someday = json!({ "thread": kept, "someday": true });
+    world.call(person, "agents.later", someday).await.unwrap();
+    let refused = archives(&kept).await.unwrap_err();
+    assert!(refused.message.contains("Someday"), "{refused:?}");
+    // Nor one another Person of the Project put off so.
+    let (sql, _) = store_in(root.path(), world.project);
+    let theirs = sql.execute(
+        "UPDATE agents_views SET person = ?1 WHERE thread = ?2",
+        rusqlite::params![PersonId::new(), kept.as_str().unwrap()],
+    );
+    assert_eq!(theirs.unwrap(), 1);
+    assert!(world.later_of(&kept).await.is_none(), "not this Person's");
+    let refused = archives(&kept).await.unwrap_err();
+    assert!(refused.message.contains("Someday"), "{refused:?}");
+    assert!(world.listed(&kept).await.archived.is_none());
+    world.archive(person, &kept, true).await.unwrap();
+
+    // Nor one that goes on by itself as its time comes.
+    let (sent, _) = failing(&world, "flaky please").await;
+    let goes_on = &sent["task"];
+    let later = json!({ "thread": goes_on, "resume": true, "until": in_an_hour() });
+    world.call(person, "agents.later", later).await.unwrap();
+    let refused = archives(goes_on).await.unwrap_err();
+    assert!(refused.message.contains("by itself"), "{refused:?}");
+    assert!(world.later_of(goes_on).await.unwrap().woke.is_none());
+}
+
 #[tokio::test]
 async fn a_person_renames_a_thread_and_a_blank_title_brings_its_first_message_back() {
     let root = tempfile::tempdir().unwrap();
@@ -12282,19 +12351,8 @@ async fn a_person_renames_a_thread_and_a_blank_title_brings_its_first_message_ba
     let person = world.person();
     let agent = Participant::Agent(world.listed(&thread).await.agent);
     let as_agent = |title: &str| {
-        let passed = Caller {
-            only: Some(world.project),
-            ..Caller::from(agent)
-        };
         let params = json!({ "thread": thread, "title": title });
-        let command = Some(CommandId::new());
-        (world.kernel).call(
-            passed,
-            "agents.rename",
-            Some(world.project),
-            command,
-            params,
-        )
+        world.by_pass(agent, "agents.rename", params)
     };
     let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
     let untrusted = world.call_in(None, person, "projects.trust", trust(false));
@@ -13861,19 +13919,12 @@ async fn a_person_archives_a_thread_and_brings_it_back_and_nothing_moves_in_the_
     // trusts it, it archives a Thread and brings it back as its Person
     // does (ADR 0162); in one they do not trust, it does neither.
     let as_agent = |archived: bool| {
-        let passed = Caller {
-            only: Some(world.project),
-            ..Caller::from(agent)
-        };
         let method = if archived {
             "agents.archive"
         } else {
             "agents.unarchive"
         };
-        let (command, params) = (Some(CommandId::new()), json!({ "thread": thread }));
-        world
-            .kernel
-            .call(passed, method, Some(world.project), command, params)
+        world.by_pass(agent, method, json!({ "thread": thread }))
     };
     let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
     let untrusted = world.call_in(None, person, "projects.trust", trust(false));
@@ -13963,16 +14014,8 @@ async fn a_person_pins_a_task_archive_takes_the_pin_off_and_a_later_keeps_it() {
     // of one they do not, it is refused.
     let agent = agent_of(&view);
     let as_agent = |pinned: bool| {
-        let passed = Caller {
-            only: Some(world.project),
-            ..Caller::from(agent)
-        };
         let params = json!({ "thread": thread, "pinned": pinned });
-        let command = Some(CommandId::new());
-        let project = Some(world.project);
-        world
-            .kernel
-            .call(passed, "agents.pin", project, command, params)
+        world.by_pass(agent, "agents.pin", params)
     };
     let trust = |trusted: bool| json!({ "project": world.project, "trusted": trusted });
     let untrusted = world.call_in(None, person, "projects.trust", trust(false));
@@ -17388,19 +17431,8 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
     home.call_in(None, person, "projects.trust", trust(true))
         .await
         .unwrap();
-    let passed = Caller {
-        only: Some(home.project),
-        ..Caller::from(agent_of(&view))
-    };
     let params = json!({ "thread": thread, "project": work.project });
-    let command = Some(CommandId::new());
-    let moved = (home.kernel).call(
-        passed,
-        "agents.move_task",
-        Some(home.project),
-        command,
-        params,
-    );
+    let moved = home.by_pass(agent_of(&view), "agents.move_task", params);
     moved.await.unwrap();
     assert!(!home.lists(&thread).await && work.lists(&thread).await);
     let arrived = work.facts("thread.arrived").await;
@@ -17423,14 +17455,7 @@ async fn an_agent_asks_for_its_tasks_move_and_cancels_it_where_its_person_trusts
     })
     .await;
     let agent = Participant::Agent(work.listed(&thread).await.agent);
-    let as_agent = |method: &'static str, params: Value| {
-        let passed = Caller {
-            only: Some(work.project),
-            ..Caller::from(agent)
-        };
-        let command = Some(CommandId::new());
-        (work.kernel).call(passed, method, Some(work.project), command, params)
-    };
+    let as_agent = |method: &'static str, params: Value| work.by_pass(agent, method, params);
     let trust = async |trusted: bool| {
         let trust = json!({ "project": work.project, "trusted": trusted });
         let said = work.call_in(None, person, "projects.trust", trust);

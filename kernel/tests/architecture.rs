@@ -514,7 +514,7 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     // that goes on by itself, what they saw, how freely an Agent acts,
     // their words to every Agent, a switch of account.
     ("apps/agents/engine/src/elsewhere.rs", 2),
-    ("apps/agents/engine/src/laters.rs", 2),
+    ("apps/agents/engine/src/laters.rs", 1),
     // What only a Task's Agent does: it tells a Task, writes across
     // Projects, drafts an issue, tells its Person, keeps its Plan, waits
     // for a Task and shows a Visual; a Visual's token is a window's.

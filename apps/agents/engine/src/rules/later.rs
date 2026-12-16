@@ -9,22 +9,30 @@ use banda_look::later::LONGEST;
 /// may (ADR 0098, decision 11): its Agent waits, and it comes back with
 /// the same question; a new call still wakes it early. One put off until
 /// its turn ends needs a turn that `works`, and none sleeps longer than a
-/// year. Only a Person puts one off Someday (decision 12), or one that
-/// asks: its Agent would hide its own question.
+/// year. Only a Person puts one off Someday (decision 12), or so that it
+/// goes on by itself (`resumes`, decision 8), or one that asks: its Agent
+/// would hide its own question.
 pub fn may_put_off(
     by: Participant,
     asks: bool,
     works: bool,
+    resumes: bool,
     until: Until,
     now: i64,
 ) -> Result<(), Refusal> {
-    if asks && by.agent().is_some() {
+    let agent = by.agent().is_some();
+    if asks && agent {
         return Err(Refusal::conflict(
             "Your Person has yet to answer: a Task that asks is theirs to put off.",
         ));
     }
+    if resumes && agent {
+        return Err(Refusal::forbidden(
+            "An Agent's Later starts no turn: only its Person's goes on by itself.",
+        ));
+    }
     match until {
-        Until::Someday if by.agent().is_some() => {
+        Until::Someday if agent => {
             Err(Refusal::forbidden("Only a Person puts a Task off Someday."))
         }
         Until::At(at) if at <= now => Err(Refusal::invalid("That time has passed.")),
@@ -64,10 +72,22 @@ pub fn sees(later: &Later, seen: WokeSeen, now: i64) -> bool {
 /// Whether `later` is its Person's own while nothing woke it: one that
 /// goes on by itself (ADR 0074, decision 8) or Someday (ADR 0098,
 /// decision 12). While it is, only they change it or wake it.
-pub fn persons_own(later: &Later) -> bool {
+fn persons_own(later: &Later) -> bool {
     matches!(later.by, Participant::Person(_))
         && later.woke.is_none()
         && (later.resume.is_some() || later.someday)
+}
+
+/// Whether `author` may end `later`: an Agent, none that is its Person's
+/// own ([`persons_own`]).
+pub fn may_end(author: Participant, later: &Later) -> Result<(), Refusal> {
+    if author.agent().is_some() && persons_own(later) {
+        return Err(Refusal::forbidden(
+            "A Person put this Task off to go on by itself, or Someday: only a Person changes \
+             that Later, or archives the Task meanwhile.",
+        ));
+    }
+    Ok(())
 }
 
 /// What `fact`, by `author`, would wake a put-off Thread for: what
@@ -165,25 +185,27 @@ mod tests {
     fn a_time_gone_or_past_a_year_cannot_be_put_off_to_nor_by_an_agent_someday_or_asking() {
         let person = Participant::Person(PersonId::new());
         let agent = Participant::Agent(AgentId::new());
-        assert!(may_put_off(person, false, false, Until::At(NOW + 1), NOW).is_ok());
-        assert!(may_put_off(person, false, false, Until::At(NOW), NOW).is_err());
-        assert!(may_put_off(person, false, true, Until::Done, NOW).is_ok());
+        assert!(may_put_off(person, false, false, false, Until::At(NOW + 1), NOW).is_ok());
+        assert!(may_put_off(person, false, false, false, Until::At(NOW), NOW).is_err());
+        assert!(may_put_off(person, false, true, false, Until::Done, NOW).is_ok());
         assert!(
-            may_put_off(person, false, false, Until::Done, NOW).is_err(),
+            may_put_off(person, false, false, false, Until::Done, NOW).is_err(),
             "until done needs work"
         );
-        assert!(may_put_off(person, false, false, Until::Someday, NOW).is_ok());
-        assert!(may_put_off(agent, false, false, Until::Someday, NOW).is_err());
-        assert!(may_put_off(agent, false, false, Until::At(NOW + 1), NOW).is_ok());
+        assert!(may_put_off(person, false, false, false, Until::Someday, NOW).is_ok());
+        assert!(may_put_off(agent, false, false, false, Until::Someday, NOW).is_err());
+        assert!(may_put_off(agent, false, false, false, Until::At(NOW + 1), NOW).is_ok());
+        let goes_on = |by| may_put_off(by, false, false, true, Until::At(NOW + 1), NOW);
+        assert!(goes_on(person).is_ok() && goes_on(agent).is_err());
         assert!(
-            may_put_off(person, true, true, Until::Done, NOW).is_ok(),
+            may_put_off(person, true, true, false, Until::Done, NOW).is_ok(),
             "decision 11"
         );
-        assert!(may_put_off(agent, true, true, Until::Done, NOW).is_err());
-        assert!(may_put_off(person, false, false, Until::At(NOW + LONGEST), NOW).is_ok());
+        assert!(may_put_off(agent, true, true, false, Until::Done, NOW).is_err());
+        assert!(may_put_off(person, false, false, false, Until::At(NOW + LONGEST), NOW).is_ok());
         for later in [NOW + LONGEST + 1, i64::MAX] {
             assert!(
-                may_put_off(person, false, false, Until::At(later), NOW).is_err(),
+                may_put_off(person, false, false, false, Until::At(later), NOW).is_err(),
                 "a year at most"
             );
         }
@@ -224,6 +246,12 @@ mod tests {
             ..going
         };
         assert!(!persons_own(&agents), "an Agent's starts no turn");
+        let (person, agent) = (
+            Participant::Person(PersonId::new()),
+            Participant::Agent(AgentId::new()),
+        );
+        assert!(may_end(person, &someday()).is_ok() && may_end(agent, &someday()).is_err());
+        assert!(may_end(agent, &agents).is_ok());
     }
 
     #[test]

@@ -491,7 +491,8 @@ unread: CommandMethod<OneThread, null>,
  * list until something new happens in it, and wakes if it sleeps.
  * A Thread at work, or one that asks, is refused. The list says
  * when, as `archived`. A Person archives a Thread, and an Agent
- * of a trusted Project does as they do (ADR 0162).
+ * of a trusted Project does as they do (ADR 0162), but none a
+ * Person put off Someday or to go on by itself.
  */
 archive: CommandMethod<OneThread, null>, 
 /**

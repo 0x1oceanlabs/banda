@@ -14,7 +14,7 @@
 
 use crate::model::{Archived, Fact, Later, ThreadId, TurnId, Wake};
 use crate::rules::archive::{holds, may_archive, may_pin};
-use crate::rules::later::asleep;
+use crate::rules::later::{asleep, may_end};
 use crate::starters::{By, acts_for_each, whose};
 use crate::{emit, emit_in_project, laters, store};
 use banda_kernel::{Call, Error, Participant, PersonId, Refusal, Tx};
@@ -249,8 +249,9 @@ fn forward(
 /// at work, one that asks, or the Person's main Arc (ADR 0187), is
 /// refused. One archived already, with nothing new since, writes nothing.
 /// Archived, it loses every pin, as what is put away is not kept at hand
-/// (#3205).
-pub fn archive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
+/// (#3205). An Agent the kernel let through archives any Task but one a
+/// Person put off as only they end it ([`may_end`]).
+pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
@@ -258,8 +259,9 @@ pub fn archive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Resul
     if holds(store::archived(tx.sql(), thread)?, changed, works, asks) {
         return Ok(());
     }
-    let person = whose(tx.sql(), by, thread)?;
-    laters::may_touch(tx, author, person, thread)?;
+    for (_, later) in store::laters(tx.sql(), thread)? {
+        may_end(author, &later)?;
+    }
     put_away(tx, author, thread, tx.now())?;
     emit(tx, author, thread, &Fact::ThreadArchived { thread })
 }

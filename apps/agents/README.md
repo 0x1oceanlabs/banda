@@ -877,7 +877,9 @@ PR.
   time, an archive) walks every Person's, but a message wakes only its
   writer's and those an Agent set. The archive stays the Task's, shared
   by everyone in it: a window's archive moved to the host takes no Task
-  any Person took a mark off. A deleted Task's rows go with it
+  any Person took a mark off. As an archive ends every Later of the
+  Task, an Agent of a trusted Project archives none a Person put off
+  Someday or to go on by itself (`rules::later::may_end`). A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
   `woke_seen`) name whose they are (`person`); an older one names none.
