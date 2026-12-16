@@ -11,7 +11,8 @@ import { defineConfig } from "@playwright/test"
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
  *   they need a second machine over ssh;
  * - `themes`: the glass is the desktop's;
- * - `placing`: not run at a door yet.
+ * - `placing`: it tries `banda` itself, whose calls reach the owner's
+ *   arrangement, not the browser's (a spec's own go by `asWindow`).
  * `tiles`, `remote-files`, `remote-panes` and `remote-terminal` hold the
  * handle in some tests.
  */
