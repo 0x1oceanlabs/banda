@@ -121,8 +121,9 @@ The kernel holds only what every module needs, and it names no module.
   staying: `projects.keep_here` keeps it, removing it keeps the other.
   The same method lifts the fence of a Project handed to a machine that
   never answers (#3578): an admin's and a Person's alone, it asks the
-  other machine nothing, says first what follows (`check`), and takes the
-  Project back as `take_back` does, refused while a move runs. A move's
+  other machine nothing, says first what follows and the move's epoch
+  (`check`), and by that epoch takes the Project back as `take_back`
+  does, refused while that very move runs. A move's
   source asks its target `projects.landed {project, epoch}` (`Administer`):
   true where the Project is here at that epoch or past it, no answer
   where it is here and did not open. Not yet: the move that

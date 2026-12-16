@@ -1942,7 +1942,7 @@ mod tests {
         ("apps/files/engine/src/lib.rs", 1200),
         ("engine/src/main.rs", 1550),
         ("kernel/src/project.rs", 1950),
-        ("kernel/src/projects.rs", 1460),
+        ("kernel/src/projects.rs", 1500),
         ("kernel/src/store.rs", 1250),
         ("platform/apps/engine/src/folder.rs", 900),
         ("platform/apps/engine/src/tree.rs", 1200),

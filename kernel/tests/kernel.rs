@@ -1840,13 +1840,16 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     let other = keep(&here, person.into(), json!({ "epoch": 7 })).await;
     assert_eq!(other.unwrap_err().code, Code::Conflict, "not that move");
+    let unsaid = keep(&here, person.into(), json!({})).await;
+    assert_eq!(unsaid.unwrap_err().code, Code::Invalid, "no epoch said");
     let fenced = add(&here, person, &project, "late").await.unwrap_err();
     assert!(fenced.message.contains("moved to there"), "{fenced:?}");
 
-    keep(&here, person.into(), json!({ "epoch": 1 }))
-        .await
-        .unwrap();
+    let kept = keep(&here, person.into(), json!({ "epoch": 1 }));
+    assert_eq!(kept.await.unwrap(), said);
     add(&here, person, &project, "here alone").await.unwrap();
+    let again = keep(&here, person.into(), json!({ "epoch": 1 }));
+    assert_eq!(again.await.unwrap(), said, "its answer was lost");
 
     // It had arrived, and the machine is back: moved there again, the two
     // meet as changed apart. This one stays as it is, and that one is kept
@@ -1865,14 +1868,17 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     let said = keep(&there, person.into(), check).await.unwrap();
     let follows = said["follows"].as_str().unwrap();
     assert!(follows.starts_with("The one on another machine goes on there apart"));
-    keep(&there, person.into(), json!({})).await.unwrap();
+    let epoch = json!({ "epoch": said["epoch"] });
+    keep(&there, person.into(), epoch).await.unwrap();
     add(&there, person, &project, "kept").await.unwrap();
     let ours = json!(["first", "here alone", "on"]);
     assert_eq!(notes_of(&here, person, project.id).await, ours);
     let theirs = json!(["first", "there alone", "kept"]);
     assert_eq!(notes_of(&there, person, project.id).await, theirs);
 
-    // A move under way is not cut from under itself.
+    // A move under way is not cut from under itself, nor holds back
+    // another's.
+    let away = hand_on(&here, project.id, "elsewhere", "devbox", person).await;
     let other = create(&here, owner, "Borea").await;
     *cut.lock().unwrap() = Cut::Held;
     let carried = move_to(&here, person, other.id, b.path(), false);
@@ -1880,9 +1886,11 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
         while add(&here, person, &other, "waits").await.is_ok() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        let ask = json!({ "project": other.id });
+        let ask = json!({ "project": other.id, "epoch": 1 });
         let command = Some(CommandId::new());
         let busy = (here.call(person, "projects.keep_here", None, command, ask)).await;
+        let free = keep(&here, person.into(), json!({ "epoch": away })).await;
+        assert_eq!(free.unwrap()["epoch"], json!(away));
         *cut.lock().unwrap() = Cut::Silent;
         busy
     };

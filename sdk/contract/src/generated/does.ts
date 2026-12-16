@@ -33,6 +33,7 @@ export const DOES = {
   "projects.sealed_to": "read",
   "projects.landed": "read",
   "projects.move_to": "act",
+  "projects.keep_here": "act",
   "projects.take_piece": "act",
   "projects.arrive": "act",
   "window.requests": "read",

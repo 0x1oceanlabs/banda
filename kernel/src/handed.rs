@@ -7,7 +7,8 @@
 //!   went, and its outbox takes no effect to run.
 //! - `project.taken_back {epoch}`: the Project is here again at the next
 //!   epoch ([`back`]): its move did not happen, as the target itself
-//!   said, or the Person restored a backup of it made while it was fenced.
+//!   said, or the Person restored a backup of it made while it was fenced,
+//!   or keeps it here ([`Kernel::keep_here`]).
 //!   A copy of that move is the older wherever the two meet.
 //! - `project.arrived {epoch}`: written into the landed log before the
 //!   Project opens, on the target of a move's file or wherever a Person
@@ -112,6 +113,30 @@ pub(crate) fn fence_of(sql: &Connection) -> Result<Option<Handed>, Error> {
     }
 }
 
+/// The fence put up last in `sql`'s log, when, and whether it is up still;
+/// none where none was, or where the Project arrived here since.
+fn last_fence(sql: &Connection) -> Result<Option<(Handed, i64, bool)>, Error> {
+    let up = match last(sql)? {
+        Some((_, kind, _)) if kind != ARRIVED => kind != TAKEN_BACK,
+        _ => return Ok(None),
+    };
+    let row = |row: &rusqlite::Row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get(2)?,
+        ))
+    };
+    let fence = "SELECT kind, payload, at FROM kernel_events WHERE module = ?1 AND kind IN (?2, ?3) ORDER BY seq DESC LIMIT 1";
+    let found = sql.query_row(fence, [KERNEL, HANDED_OFF, DOUBLED], row);
+    let Some((kind, said, at)) = found.optional()? else {
+        return Ok(None);
+    };
+    let mut handed: Handed = serde_json::from_str(&said)?;
+    handed.doubled = kind == DOUBLED;
+    Ok(Some((handed, at, up)))
+}
+
 /// The last handing event of `sql`'s log: its id, kind and payload.
 pub(crate) fn last(sql: &Connection) -> Result<Option<(String, String, String)>, Error> {
     let row = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
@@ -160,8 +185,8 @@ pub(crate) struct LandedAsk {
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 pub(crate) struct KeepHere {
     project: ProjectId,
-    /// The epoch a check answered: no other move's fence is lifted. The
-    /// one there is now, where none is said.
+    /// The epoch a check answered, which lifting the fence takes: no
+    /// later move's is lifted by an ask sent again.
     #[serde(default)]
     #[ts(optional, type = "number")]
     epoch: Option<u64>,
@@ -192,37 +217,32 @@ pub(crate) struct KeptHere {
 impl Kernel {
     /// `projects.keep_here`: a Person lifts the fence of a Project here,
     /// and asks the other machine nothing: `projects.move_to` does that.
+    /// Asked again once it lifted it, it answers the same.
     pub(crate) async fn keep_here(
         &self,
         ask: Own<'_>,
         keep: KeepHere,
     ) -> Result<KeptHere, Refusal> {
         crate::access::within(ask.only, Some(keep.project))?;
-        // A move under way lifts its own fence, or leaves it up.
-        let Ok(_still) = self.moving.try_lock() else {
-            return Err(Refusal::new(
-                crate::Code::Busy,
-                "A Project is moving from this machine now: ask again once it ended.",
-            ));
-        };
         let project = self.project(keep.project).await?;
-        let fence = |sql: &Connection| -> Result<_, Error> {
-            let Some(handed) = fence_of(sql)? else {
-                return Ok(None);
-            };
-            let at = "SELECT at FROM kernel_events WHERE id = ?1";
-            let id = last(sql)?.map(|(id, ..)| id);
-            let at: i64 = sql.query_row(at, [id], |row| row.get(0))?;
-            Ok(Some((handed, at)))
-        };
-        let Some((handed, at)) = project.store().read(fence).await? else {
-            return Err(Refusal::conflict(
-                "This Project is on this machine already.",
-            ));
-        };
-        if keep.check != Some(true) {
-            let epoch = keep.epoch.unwrap_or(handed.epoch);
-            (self.take_back(keep.project, epoch, ask.participant)).await?;
+        let fence = project.store().read(last_fence).await?;
+        let (handed, at, up) = fence
+            .filter(|(handed, _, up)| *up || keep.epoch == Some(handed.epoch))
+            .ok_or_else(|| Refusal::conflict("This Project is on this machine already."))?;
+        if up && keep.check != Some(true) {
+            let epoch = keep.epoch.ok_or_else(|| {
+                Refusal::invalid(
+                    "Say the epoch of the move, as projects.keep_here's check answers it.",
+                )
+            })?;
+            // Read after the fence, which the move it is of put up under it.
+            if *self.under_way.lock().unwrap() == Some(keep.project) {
+                return Err(Refusal::new(
+                    crate::Code::Busy,
+                    "This Project is moving from this machine now: ask again once that ended.",
+                ));
+            }
+            self.take_back(keep.project, epoch, ask.participant).await?;
         }
         let there = there(&handed);
         let apart = match handed.doubled {
@@ -310,7 +330,8 @@ impl Kernel {
 
     /// Takes the Project `id` back from the move of `epoch`, as its target
     /// said it dropped what it was sent, or its Person keeps it here
-    /// ([`Kernel::keep_here`]): its store takes writes again.
+    /// ([`Kernel::keep_here`]): its store takes writes again. A landing
+    /// under way ends first: it replaces a Project it found handed on.
     /// Refused where the Project is not fenced by that move.
     pub async fn take_back(
         &self,
@@ -318,6 +339,7 @@ impl Kernel {
         epoch: u64,
         by: Participant,
     ) -> Result<(), Refusal> {
+        let _adding = self.adding.lock().await;
         let project = self.project(id).await?;
         (project.store())
             .hand(move |tx| {
