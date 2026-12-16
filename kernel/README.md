@@ -469,7 +469,11 @@ The kernel holds only what every module needs, and it names no module.
   the device as `Call::device`. Removing a device ends its sessions at
   once, each told `revoked`: the port says each removal
   (`Devices::removals`), and a session asks whether its own is still
-  paired.
+  paired. Taking a member out (`members.remove`) ends their devices'
+  sessions at once too, with every stream and subscription in them, and
+  those of the machines they expected, whatever the port does: a session
+  asks the rule of its `hello` (`kernel/src/devices/standing.rs`) each
+  time the devices or the members change (#3401).
   The door also serves the window's page to a browser that asks for
   one, from the page's build beside the engine's program
   (`engine/src/page.rs`; SE5): itself only, by a policy that lets it load

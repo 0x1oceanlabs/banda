@@ -1312,7 +1312,8 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     // Her device comes in as Ann, and reads; the machine's own is an
     // admin's.
     let (mut socket, challenge) = knock(world.address, Some(BROWSER)).await;
-    say(&mut socket, hello(device, &phone, &challenge, BROWSER)).await;
+    let came = hello(device, &phone, &challenge, BROWSER);
+    say(&mut socket, came.clone()).await;
     assert_eq!(next(&mut socket).await["type"], "welcome");
     let call = |method: &str| json!({ "type": "call", "method": method });
     let seen = asked(&mut socket, 1, call("seen.device")).await;
@@ -1347,21 +1348,89 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(refused["reason"]["code"], "forbidden", "{refused}");
     assert_eq!(members(&world).await.as_array().unwrap().len(), 2);
 
-    // Taken out, her device is refused on its next call, and is let in
-    // no more.
-    let owner = banda_kernel::Participant::Person(world.owner);
-    let command = Some(banda_kernel::CommandId::new());
-    let out = json!({ "person": ann });
-    let removed = (world.kernel).call(owner, "members.remove", None, command, out);
-    removed.await.unwrap();
-    let late = asked(&mut socket, 4, call("seen.device")).await;
-    assert_eq!(late["error"]["code"], "forbidden", "{late}");
+    // Taken out, her session ends at once, and what it heard with it: the
+    // machine says so itself, though its port here let go of no device.
+    // She comes in no more.
+    let road =
+        json!({ "type": "stream", "method": "window.requests", "params": { "can": ["act"] } });
+    let held = asked(&mut socket, 4, road).await;
+    assert_eq!(held["ok"]["stream"], 4, "{held}");
+    let work = project(&world, "Work").await;
+    let follow = json!({ "type": "subscribe", "project": work, "after": 0 });
+    let followed = asked(&mut socket, 5, follow).await;
+    assert_eq!(followed["ok"]["subscription"], 5, "{followed}");
+    take_out(&world, ann).await;
+    let goodbye = loop {
+        let heard = next(&mut socket).await;
+        if heard["type"] != "event" {
+            break heard;
+        }
+    };
+    assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
+    assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
+    let host = world.paired.host_key();
+    assert!(the_machine_s(host, &challenge, BROWSER, &came, &goodbye));
     let (mut again, challenge) = knock(world.address, Some(BROWSER)).await;
     say(&mut again, hello(device, &phone, &challenge, BROWSER)).await;
     let goodbye = next(&mut again).await;
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
     let words = goodbye["reason"]["message"].as_str().unwrap();
     assert!(words.contains("no member of this machine"), "{words}");
+}
+
+/// Takes the member `person` out, as `world`'s owner does.
+async fn take_out(world: &World, person: PersonId) {
+    let owner = banda_kernel::Participant::Person(world.owner);
+    let command = Some(banda_kernel::CommandId::new());
+    let out = json!({ "person": person });
+    (world.kernel)
+        .call(owner, "members.remove", None, command, out)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_machine_a_member_expected_is_expected_no_more_once_they_are_taken_out() {
+    use banda_kernel::access::Role;
+    let world = world().await;
+    let work = project(&world, "Work").await;
+    let (ann, bo) = (PersonId::new(), PersonId::new());
+    for (person, name) in [(ann, "Ann"), (bo, "Bo")] {
+        let member = NewMember {
+            person,
+            role: Role::Member,
+            by: world.owner,
+            name: Some(name.into()),
+        };
+        assert_eq!(invited(&world, &key(), member).await.1["type"], "paired");
+    }
+    let until = banda_kernel::now_ms() + 60_000;
+    let come = async |machine: &Ed25519KeyPair, guest| {
+        let (mut socket, challenge) = knock(world.address, None).await;
+        say(&mut socket, hello(guest, machine, &challenge, "")).await;
+        let first = next(&mut socket).await;
+        (socket, first)
+    };
+    let (hers, his) = (key(), key());
+    let of_ann = world.paired.expect(&hers, ann, work, until);
+    let of_bo = world.paired.expect(&his, bo, work, until);
+    let (mut anns, welcome) = come(&hers, of_ann).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let (mut bos, welcome) = come(&his, of_bo).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+
+    // Its session ends with her, before its time is out, and it comes in
+    // no more; another member's stays.
+    take_out(&world, ann).await;
+    for goodbye in [next(&mut anns).await, come(&hers, of_ann).await.1] {
+        assert_eq!(goodbye["type"], "goodbye", "{goodbye}");
+        assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+        let words = goodbye["reason"]["message"].as_str().unwrap();
+        assert!(words.contains("expects no Task"), "{words}");
+    }
+    let leave = json!({ "type": "call", "method": "seen.leave" });
+    let left = asked(&mut bos, 1, leave).await;
+    assert_eq!(left["ok"]["participant"]["id"], json!(bo), "{left}");
 }
 
 #[tokio::test]
