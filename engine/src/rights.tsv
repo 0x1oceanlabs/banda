@@ -43,10 +43,10 @@ agents.moved_on	write	act	command	-	-	yes	-
 agents.moving	read	read	stream	-	-	-	-
 agents.notify	write	act	command	notify	-	-	-
 agents.pack_task	write	act	command	-	-	-	-
-agents.packed	read	read	call	-	-	-	-
+agents.packed	write	read	call	-	-	-	-
 agents.pin	manage	act	command	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
-agents.preview_visual	read	read	call	preview_visual	-	-	-
+agents.preview_visual	write	read	call	preview_visual	-	-	-
 agents.read	write	act	command	-	-	-	-
 agents.rename	manage	act	command	-	-	-	-
 agents.resume	write	act	command	-	-	-	-
@@ -87,7 +87,7 @@ apps.describe	read	read	call	-	yes	-	-
 apps.export	administer	read	stream	-	-	-	-
 apps.install	write	act	command	-	yes	-	-
 apps.installed	read	read	call	-	yes	-	-
-apps.look	read	read	call	-	-	-	-
+apps.look	write	read	call	-	-	-	-
 apps.remove	write	act	command	-	yes	-	-
 apps.set	write	act	command	-	-	-	-
 browser.act	write	act	call	browser_act	-	-	-
@@ -102,15 +102,15 @@ browser.let_drive	decide	act	call	-	-	-	-
 browser.navigate	write	act	call	browser_navigate	-	-	-
 browser.open	write	act	call	browser_open	-	-	-
 browser.put_file	write	act	command	-	-	-	-
-browser.screenshot	read	read	call	browser_screenshot	-	-	-
+browser.screenshot	write	read	call	browser_screenshot	-	-	-
 browser.setup	read	read	call	-	-	-	-
 browser.setup_cancel	run	act	call	-	-	-	-
 browser.setup_start	run	act	call	-	-	-	-
 browser.setup_watch	read	read	stream	-	-	-	-
-browser.snapshot	read	read	call	browser_snapshot	-	-	-
+browser.snapshot	write	read	call	browser_snapshot	-	-	-
 browser.stop	decide	act	call	-	-	-	-
 browser.tabs	read	read	call	browser_tabs	-	-	-
-browser.wait_for	read	read	call	browser_wait_for	-	-	-
+browser.wait_for	write	read	call	browser_wait_for	-	-	-
 browser.watch	read	read	stream	-	-	-	-
 browser.watched	read	read	call	-	-	-	-
 bytes.issue	read	read	call	-	-	-	-
@@ -168,7 +168,7 @@ git.watch	read	read	stream	-	-	-	-
 git.written	read	read	call	-	-	-	-
 harnesses.account	administer	read	call	-	-	-	-
 harnesses.account_profiles	read	read	call	account_profiles	-	-	-
-harnesses.account_status	read	read	call	account_status	-	-	-
+harnesses.account_status	write	read	call	account_status	-	-	-
 harnesses.accounts	read	read	call	-	yes	-	-
 harnesses.add_gateway	administer	act	command	-	-	-	-
 harnesses.api_key	administer	act	command	-	-	-	-
@@ -180,8 +180,8 @@ harnesses.login_account	administer	act	call	login_account	-	-	-
 harnesses.login_cancel	administer	act	call	login_cancel	-	-	-
 harnesses.login_finish	administer	act	command	login_finish	-	-	-
 harnesses.login_input	administer	act	call	login_input	-	-	-
-harnesses.login_status	read	read	call	login_status	-	-	-
-harnesses.login_watch	read	read	stream	-	yes	-	-
+harnesses.login_status	administer	read	call	login_status	-	-	-
+harnesses.login_watch	administer	read	stream	-	yes	-	-
 harnesses.remove_account	administer	act	command	remove_account	-	-	-
 harnesses.secret	read	read	call	-	yes	-	-
 harnesses.set_key	administer	act	command	-	-	-	-
@@ -254,7 +254,7 @@ network.unite	administer	act	command	-	-	-	-
 network.unmet	read	read	stream	-	-	-	-
 notifications.pushes	read	read	call	-	-	-	-
 notifications.tells	read	read	stream	-	-	-	-
-problems.find_issues	read	read	call	find_issues	-	-	-
+problems.find_issues	write	read	call	find_issues	-	-	-
 problems.list	read	read	call	problems	-	-	-
 problems.problem	read	read	call	problem	-	-	-
 problems.record	write	act	command	-	-	-	-
@@ -300,7 +300,7 @@ pulls.tell	write	act	command	-	-	-	-
 pulls.unlink	write	act	command	unlink_pull_request	-	-	-
 pulls.watch	read	read	stream	-	-	-	-
 screen.shot	write	act	call	screen_shot	-	-	-
-screen.windows	read	read	call	screen_windows	-	-	-
+screen.windows	write	read	call	screen_windows	-	-	-
 settings.changed	read	read	stream	-	-	-	-
 settings.get	read	read	call	settings_get	-	-	-
 settings.read	read	read	call	-	-	-	-
@@ -309,7 +309,7 @@ settings.reset	write	act	command	settings_reset	-	-	-
 settings.set	write	act	command	settings_set	-	-	-
 sharing.example	read	read	call	-	-	-	-
 sharing.new_id	decide	act	command	-	-	-	-
-sharing.state	read	read	call	-	-	-	-
+sharing.state	write	read	call	-	-	-	-
 terminal.calls	run	read	stream	-	-	-	-
 terminal.close	run	act	call	-	-	-	-
 terminal.open	run	act	call	-	-	-	-

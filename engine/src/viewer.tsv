@@ -1,0 +1,130 @@
+# What a viewer is answered by each method whose line says `Read` (#3418, #3402).
+# Write a row with the method, once you read what its handler answers. Where a
+# part of it is not a viewer's, its handler asks for more: name the test that
+# holds it. One that answers a secret whole, or does work for its caller, is no
+# `Read`.
+method	answers	held by
+agents.accounts	which Accounts the Project's Tasks ran on, and how many turns	-
+agents.arcs	the caller's own Arcs	-
+agents.at_turn	the caller's own Tasks at a turn	-
+agents.cards	the cards of the Project's Tasks, with the caller's own marks	-
+agents.changes	the files a turn changed	-
+agents.crew	a Crew's entries, part of its Task	-
+agents.decisions	the Project's Questions, their answers and who gave them	-
+agents.defaults	what a new Task starts with on a Harness	-
+agents.doing	what the Project's Tasks do now	-
+agents.entries	a Task's messages, calls and their output	-
+agents.image	an image of a Task, or a token for its bytes	-
+agents.inbound	what other Projects' messages to this one say, and their names	-
+agents.keeps	what version of a Task this machine takes	-
+agents.may_move_here	whether a Task may move here	-
+agents.may_rewind	whether a turn may be rewound	-
+agents.moving	the Tasks on their way, without their moves' IDs	-
+agents.search	lines of the Project's Tasks	-
+agents.subagent	a sub-agent's entries, part of its Task	-
+agents.task	a Task whole	-
+agents.tasks	the Tasks of this machine's Projects, with the caller's own marks	-
+agents.told	the words a Task's session was told	-
+agents.touching	the files the Project's Tasks read and write now	-
+agents.visual	a Visual of a Task	-
+agents.visual_link	a token for a Visual's page	-
+apps.describe	the methods of this machine's Apps	-
+apps.installed	the Apps installed, without the values of their secret settings	-
+browser.following	the Project's tabs on this machine, by address and title	-
+browser.setup	how this machine's browser is set up	-
+browser.setup_watch	how this machine's browser is set up, as it changes	-
+browser.tabs	the Project's tabs on this machine, by address and title	-
+browser.watch	a tab of the Project as it looks, its secret fields masked	-
+browser.watched	nothing: it paces the caller's own watch	-
+bytes.issue	a token for a file of the Project	-
+files.archive	the names in an archive of the Project	-
+files.find	paths in the Project	-
+files.info	what a file of the Project is, and its last commit	-
+files.list	a folder of the Project	-
+files.locate	which paths are files of the Project	-
+files.piece	nothing to a Person: a piece of a file, to the Project it is brought to	-
+files.places	the Project's folder	-
+files.read	a file of the Project	-
+files.recent	the files opened in the Project, with no one named	-
+files.search	lines of the Project's files	-
+files.sheet	rows of a workbook of the Project	-
+files.size	how large a folder of the Project is	-
+files.stat	what paths of the Project are	-
+files.thumb	a small picture of a file of the Project	-
+files.trashed	what went to the trash from the Project	-
+files.watch	which folders of the Project changed	-
+git.commits	the repository's commits	-
+git.contents	a file of the repository before and after a change	-
+git.diff	a change of the repository	-
+git.folder_for	which commits a Task's folder stands on	-
+git.named	the addresses of commits	-
+git.prompt	the words a commit message would be asked with	-
+git.refs	the repository's branches	-
+git.repos	the repository's addresses, without credentials	-
+git.rewindable	how many files a rewind would change	-
+git.status	the repository's branch and changed files	-
+git.watch	the repository's status, as it changes	-
+git.written	the caller's own text as a commit message	-
+harnesses.account_profiles	where this machine's Accounts are kept	-
+harnesses.accounts	this machine's Accounts; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+harnesses.limits	how much of each Account's limits is spent, as last read	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
+harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member
+harnesses.setup	how a Harness is set up; what a step printed only to an admin	platform/harnesses/engine/tests/setup.rs::a_viewer_reads_where_a_setup_stands_and_not_what_its_step_printed
+harnesses.setup_watch	how a Harness is set up, as it changes; what a step printed only to an admin	platform/harnesses/engine/tests/setup.rs::a_viewer_reads_where_a_setup_stands_and_not_what_its_step_printed
+harnesses.sign_ins	who this machine's Accounts are signed in as	-
+harnesses.starts_on	the Account a new Task starts on	-
+harnesses.usage	tokens used on this machine and their price, as last collected	platform/harnesses/engine/tests/usage.rs::a_viewer_reads_the_usage_kept_and_starts_no_scan
+keys.list	this machine's keys of the keyboard	-
+look.changed	how the window looks, as it changes	-
+look.read	how the window looks, and the settings as they resolve	-
+look.themes	the themes there are	-
+machines.at_work	how many Agents work here	-
+machines.get	this machine's name, kind and power	-
+members.list	this machine's members and their roles	-
+network.elsewhere	whether the caller is at another device	-
+network.front	whether the caller's window is in front	-
+network.invitation	the link of an invitation the caller made	-
+network.invite	an invitation for a device of the caller's; one with a role only from an admin	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.leave	nothing: a guest machine ends its own stay	-
+network.machines	the machines the caller's device reaches	-
+network.members	the machines of the owner's network	-
+network.push_to	nothing: where the caller's own device is told	-
+network.push_try	whether a word reached the caller's own device	-
+network.quiet	the caller's own Quiet	-
+network.quieted	the caller's own Quiet	-
+network.seal_key	nothing: the key of a device of the owner's	-
+network.shown	this machine and the owner's others, by name	-
+network.uninvite	nothing: it drops the caller's own invitation; one with a role only an admin's	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.unmet	which of the owner's machines were not met	-
+notifications.pushes	which of the caller's own devices are told	-
+notifications.tells	the caller's own Tasks that call	-
+problems.list	what broke in Banda here	-
+problems.problem	one thing that broke; the logs and the folder only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+projects.copies	the Project's Copies	-
+projects.copy_lost	how much a Copy would lose	-
+projects.instructions	the Project's words to its Agents	-
+projects.landed	whether a Project landed here	-
+projects.list	this machine's Projects	-
+projects.listed	this machine's Projects, and whether all were read	-
+projects.may_copy	whether the Project may have Copies	-
+projects.sign	the Project's picture	-
+projects.tools	the tools an Agent has	-
+pulls.issue	an issue of the Project's repository	-
+pulls.list	the Project's pull requests	-
+pulls.list_task	a Task's pull requests	-
+pulls.named	the addresses of pull requests and issues	-
+pulls.page	a pull request, with its comments and checks	-
+pulls.refresh	nothing: the Project's pull requests are read again	-
+pulls.repository	the repository's page	-
+pulls.watch	the Project's pull requests, as they change	-
+settings.changed	which settings file changed	-
+settings.get	a settings file's keys; nothing of the Harness list's file, but to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+settings.read	a settings file's keys, and no value of the Harness list	-
+sharing.example	made-up examples of what Banda shares	-
+terminal.ports	the Project's servers: port and program	-
+terminal.running	how many terminals of the Project run	-
+terminal.servers	the Project's servers: port and program	-
+updates.state	this Banda's version and its update	-
+workspaces.list	the caller's own arrangement of Panes	-
+workspaces.panes	the caller's own Panes	-

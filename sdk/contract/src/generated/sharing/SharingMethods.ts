@@ -8,7 +8,8 @@ import type { Shared } from "./Shared";
 export type SharingMethods = { 
 /**
  * What Banda shares, the ID it sends with, why it never sends if
- * it does not, and each event of the last seven days, as it went.
+ * it does not, and each event of the last seven days, as it went:
+ * an issue's as its Person wrote it, so no viewer reads them.
  */
 state: CallMethod<Nothing, Shared>, 
 /**

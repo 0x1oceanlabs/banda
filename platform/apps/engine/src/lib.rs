@@ -449,7 +449,7 @@ banda_kernel::methods! {
         /// looked at, or is refused.
         /// Refused as an install would be, with what is wrong in its
         /// files. It installs nothing and runs none of its code.
-        call look(Look) -> Looked, Read;
+        call look(Look) -> Looked, Write, read;
         /// Installs the App in a folder on this machine, or installs it
         /// again after a change: reads its app.toml and, of an App with
         /// code, its methods.json, migrations and entry, tries its steps,

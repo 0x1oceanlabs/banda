@@ -7,7 +7,7 @@
 use crate::accounts::{Accounts, LoginAccount, LoginStatus};
 use crate::model::{AccountKind, SignInWay};
 use crate::{Harness, Harnesses};
-use banda_kernel::{ModuleProject, Participant, Refusal, Stream, WeakModuleProject};
+use banda_kernel::{Call, ModuleProject, Participant, Refusal, Stream, WeakModuleProject};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -169,6 +169,20 @@ impl Setup {
         let done = |at: usize| self.steps.get(at).map(|step| step.state) == Some(StepState::Done);
         self.ready |= self.steps.is_empty() || (done(INSTALL) && done(SIGN_IN));
     }
+
+    /// The setup as the caller of `call` reads it: what a step printed,
+    /// as a sign-in's link, why one failed, which may quote it, and the
+    /// sign-in itself are for the machine's admin, who alone runs one.
+    pub(crate) fn told_to(mut self, call: &Call) -> Setup {
+        if !call.reaches_whole() {
+            (self.output, self.login) = (String::new(), None);
+            let failed = |step: &&mut SetupStep| step.state == StepState::Failed;
+            for step in self.steps.iter_mut().filter(failed) {
+                step.note = None;
+            }
+        }
+        self
+    }
 }
 
 impl Setups {
@@ -324,12 +338,15 @@ impl Setups {
         &self,
         accounts: &Accounts,
         harnesses: &Harnesses,
-        project: &ModuleProject,
+        call: Call,
         harness: &str,
     ) -> Result<Stream, Refusal> {
-        self.now(accounts, harnesses, project, harness).await?;
-        Ok(banda_kernel::watching(
+        self.now(accounts, harnesses, call.project(), harness)
+            .await?;
+        // Asked at each change: a role lowered meanwhile reads no more.
+        Ok(banda_kernel::watching_as(
             self.run(harness, false).0.subscribe(),
+            move |now| serde_json::to_value(now.clone().told_to(&call)).ok(),
         ))
     }
 

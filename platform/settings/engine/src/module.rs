@@ -240,8 +240,13 @@ impl SettingsModule {
         Ok(format!("{key} is {to} in {file} now"))
     }
 
-    async fn get(&self, _: Call, get: GetSetting) -> Result<String, Refusal> {
+    async fn get(&self, call: Call, get: GetSetting) -> Result<String, Refusal> {
         let settings = self.settings;
+        // Given as it is written, with the keys its Harnesses start with;
+        // what is wrong in it quotes it too, for a key of its own.
+        if settings.file(&get.file).is_some_and(|file| file.lists()) {
+            call.allowed(Right::Write).await?;
+        }
         let places = self.places.clone();
         tokio::task::spawn_blocking(move || settings.get(&places, &get.file, get.key.as_deref()))
             .await

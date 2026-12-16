@@ -125,8 +125,8 @@ login_status: CallMethod<LoginId, LoginStatus>,
 /**
  * A sign-in's status as it changes, ending once it is done: the
  * engine runs it to its end and finishes it, so a watcher may go
- * (ADR 0108, decision 5). Any Agent's pass answers here, as
- * `banda account login` is theirs too.
+ * (ADR 0108, decision 5). For whoever may run it: the machine's
+ * admin, and their Agent as `banda account login` is theirs too.
  */
 login_watch: StreamMethod<LoginId, LoginStatus>, 
 /**
@@ -154,7 +154,8 @@ login_finish: CommandMethod<LoginId, null>,
  * How a Harness is set up, and where that stands (ADR 0140): its
  * steps in order, Git, install, then sign in, each done, waiting,
  * running, asking for the Person or failed. None for a Harness
- * Banda cannot set up.
+ * Banda cannot set up. What a step printed, as a sign-in's link,
+ * and the sign-in itself are the machine's admin's to read.
  */
 setup: CallMethod<OneHarness, Setup>, 
 /**
@@ -211,6 +212,7 @@ limits: CallMethod<AskLimits, LimitsNow>,
 /**
  * Local journal token usage and USD API estimates, including
  * sessions outside Banda. UTC daily rows for a bounded interval;
- * unpriced requests are explicit. `read` collects new records.
+ * unpriced requests are explicit. `read` collects new records,
+ * but for a viewer, who is answered what is kept.
  */
 usage: CallMethod<AskUsage, UsageNow>, };

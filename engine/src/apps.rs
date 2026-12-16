@@ -1115,6 +1115,7 @@ mod tests {
             "harnesses.keep_login",
             "harnesses.connect_account",
             "harnesses.login_account",
+            "harnesses.login_status",
             "harnesses.login_input",
             "harnesses.login_cancel",
             "harnesses.remove_account",
@@ -1140,6 +1141,9 @@ mod tests {
         // lifts that fence with nothing heard there is an admin's too, a
         // Person's alone (Roma's word on #3578, 2026-12-16).
         let moving = ["projects.move_to", "projects.keep_here"];
+        // A running sign-in is read by who may run it (#3418), by the pass
+        // of an Agent of theirs too.
+        let signing = "harnesses.login_watch";
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1152,7 +1156,7 @@ mod tests {
             .chain(members)
             .chain(sealing)
             .chain(moving)
-            .chain([pinged])
+            .chain([pinged, signing])
             .collect();
         let mut listed = listed;
         listed.sort();
@@ -1209,6 +1213,40 @@ mod tests {
         }
     }
 
+    /// `viewer.tsv` says what each `Read` method answers a viewer, and
+    /// which test holds a part that is not theirs (#3402).
+    #[test]
+    fn viewer_tsv_says_what_each_read_method_answers() {
+        let mut told = BTreeMap::new();
+        let rows = include_str!("viewer.tsv").lines();
+        for row in rows.filter(|line| !line.starts_with('#')).skip(1) {
+            let [method, answers, held_by] = row.split('\t').collect::<Vec<_>>()[..] else {
+                panic!("three columns: {row:?}");
+            };
+            assert!(!answers.is_empty(), "{method}: what it answers");
+            let twice = told.insert(method.to_owned(), held_by);
+            assert!(twice.is_none(), "{method} twice");
+        }
+        let reads: BTreeSet<String> = (every_method().into_iter())
+            .filter(|(_, method)| method.right == Right::Read)
+            .map(|(name, _)| name)
+            .collect();
+        let listed: BTreeSet<String> = told.keys().cloned().collect();
+        let untold: Vec<_> = reads.difference(&listed).collect();
+        assert!(
+            untold.is_empty(),
+            "a viewer may call these: do as the head of viewer.tsv says: {untold:?}"
+        );
+        let gone: Vec<_> = listed.difference(&reads).collect();
+        assert!(gone.is_empty(), "no `Read` method now: {gone:?}");
+        for (method, held_by) in told.iter().filter(|(_, held_by)| **held_by != "-") {
+            let held = held_by
+                .split_once("::")
+                .is_some_and(|(file, test)| read(file).contains(&format!("fn {test}(")));
+            assert!(held, "{method}: there is no test {held_by}");
+        }
+    }
+
     /// A method reads or acts by its kind and its right, and the mark
     /// `read` alone turns that (ADR 0106, law 4): a command acts, a call or
     /// a stream whose right is `Read` reads, and one with another right
@@ -1230,13 +1268,40 @@ mod tests {
                 "agents.upload",
                 "it gives a window a token to send bytes up by and keeps nothing: `attach` or `keep` acts as it takes them",
             ),
+            (
+                "agents.preview_visual",
+                "it lays a page out and keeps nothing: not for one who only reads, as it opens what the page names (#3418)",
+            ),
+            (
+                "agents.packed",
+                "it reads a Task as it was packed for another machine",
+            ),
+            ("browser.snapshot", "it says what a page shows an Agent"),
+            ("browser.screenshot", "it pictures what a page shows"),
+            ("browser.wait_for", "it waits for what a page shows"),
             ("terminal.watch", "it says what a terminal shows"),
             (
                 "terminal.calls",
                 "it says what a Project's terminals call for, in their programs' words",
             ),
+            (
+                "apps.look",
+                "it looks at an App before it is installed, and keeps nothing",
+            ),
             ("apps.export", "it reads what an App keeps in a Project"),
             ("harnesses.account", "it asks a Harness who is signed in"),
+            (
+                "harnesses.account_status",
+                "it asks a Harness who is signed in",
+            ),
+            (
+                "harnesses.login_status",
+                "it reads a sign-in's link and code, for who may run it",
+            ),
+            (
+                "harnesses.login_watch",
+                "it reads a sign-in's link and code, for who may run it",
+            ),
             (
                 "network.list",
                 "it lists the devices, which only the Person may see",
@@ -1264,6 +1329,18 @@ mod tests {
             (
                 "network.nearby",
                 "it says which machines of the tailnet answer as Banda, for the Person alone",
+            ),
+            (
+                "problems.find_issues",
+                "it asks GitHub for Banda's issues, with the machine's own token",
+            ),
+            (
+                "screen.windows",
+                "it lists the desktop's windows, past Banda's own",
+            ),
+            (
+                "sharing.state",
+                "it reads what was sent of an issue, as its Person wrote it",
             ),
         ];
         let mut read_by_mark = Vec::new();
@@ -1325,7 +1402,7 @@ mod tests {
             ),
             (
                 "harnesses.login_watch",
-                "an Agent's `banda account login` watches a sign-in by its ID, as the `login_status` tool reads one",
+                "an Agent's `banda account login` watches a sign-in by its ID, as the `login_status` tool reads one, where it may run it",
             ),
             (
                 "harnesses.secret",

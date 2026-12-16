@@ -179,7 +179,7 @@ banda_kernel::methods! {
         /// now and whether it has the focus. Name one to screen_shot as
         /// `window`, to take only it. Hyprland and sway name their
         /// windows; another desktop answers that it does not yet.
-        call windows(Nothing) -> Vec<windows::Window>, Read, tool "screen_windows";
+        call windows(Nothing) -> Vec<windows::Window>, Write, read, tool "screen_windows";
     }
 }
 

@@ -160,19 +160,20 @@ banda_kernel::methods! {
         call account(OneHarness) -> Accounted, Administer, read;
         /// Who is signed in, as the Harness says. No sign-in program,
         /// environment or credentials are returned.
-        // ADR 0104.
-        call account_status(OneHarness) -> AccountStatus, Read, tool "account_status", seldom;
+        // ADR 0104. It starts the Harness to ask it, so no viewer's.
+        call account_status(OneHarness) -> AccountStatus, Write, read, tool "account_status", seldom;
         /// Starts the Harness's own sign-in, or answers the one that runs
         /// for the Account already. The Person completes its browser or
         /// terminal step; poll login_status for its output.
         call login_account(LoginAccount) -> LoginStatus, Administer, tool "login_account", seldom;
         /// Reads a sign-in's bounded terminal output and whether it ended.
-        call login_status(LoginId) -> LoginStatus, Read, tool "login_status", seldom;
+        // Its link and its code are for whoever may run it (#3418).
+        call login_status(LoginId) -> LoginStatus, Administer, read, tool "login_status", seldom;
         /// A sign-in's status as it changes, ending once it is done: the
         /// engine runs it to its end and finishes it, so a watcher may go
-        /// (ADR 0108, decision 5). Any Agent's pass answers here, as
-        /// `banda account login` is theirs too.
-        stream login_watch(LoginId) -> LoginStatus, Read, pass;
+        /// (ADR 0108, decision 5). For whoever may run it: the machine's
+        /// admin, and their Agent as `banda account login` is theirs too.
+        stream login_watch(LoginId) -> LoginStatus, Administer, read, pass;
         /// Sends input to the running sign-in terminal, not to a shell.
         call login_input(LoginInput) -> (), Administer, tool "login_input", seldom;
         /// Stops a running sign-in; the engine reads the Account again as
@@ -189,7 +190,8 @@ banda_kernel::methods! {
         /// How a Harness is set up, and where that stands (ADR 0140): its
         /// steps in order, Git, install, then sign in, each done, waiting,
         /// running, asking for the Person or failed. None for a Harness
-        /// Banda cannot set up.
+        /// Banda cannot set up. What a step printed, as a sign-in's link,
+        /// and the sign-in itself are the machine's admin's to read.
         call setup(OneHarness) -> Setup, Read;
         /// Runs what is not done of a Harness's setup, in order, with its
         /// vendor's own installer, and answers at once; setup_watch says
@@ -221,10 +223,12 @@ banda_kernel::methods! {
         /// out of 100 and when it starts again, as last read. Before a long
         /// task, look how much is left. `read` reads them anew, at most
         /// once a minute; `limits_changed` says when that read is kept.
+        // A viewer is answered the last read, and starts none (#3418).
         call limits(AskLimits) -> LimitsNow, Read, tool "limits";
         /// Local journal token usage and USD API estimates, including
         /// sessions outside Banda. UTC daily rows for a bounded interval;
-        /// unpriced requests are explicit. `read` collects new records.
+        /// unpriced requests are explicit. `read` collects new records,
+        /// but for a viewer, who is answered what is kept.
         call usage(AskUsage) -> UsageNow, Read;
     }
 }
@@ -339,15 +343,28 @@ impl Module for HarnessesModule {
     }
 }
 
+/// `views` as the caller of `call` reads them: a program's arguments may
+/// hold a key, so they are for one who may read the file they stand in.
+async fn told_to(call: &Call, mut views: Vec<HarnessView>) -> Vec<HarnessView> {
+    if call.allowed(Right::Write).await.is_err() {
+        for view in &mut views {
+            view.command.truncate(1);
+        }
+    }
+    views
+}
+
 impl HarnessesModule {
-    async fn list(&self, _: Call, _: Nothing) -> Result<Vec<HarnessView>, Refusal> {
-        Ok(self.harnesses.views())
+    async fn list(&self, call: Call, _: Nothing) -> Result<Vec<HarnessView>, Refusal> {
+        Ok(told_to(&call, self.harnesses.views()).await)
     }
 
     async fn accounts(&self, call: Call, _: Nothing) -> Result<AccountList, Refusal> {
         // Where the log is first: a change after it is told after it.
         let at = call.project().at().await?;
-        Ok(self.accounts.list(at))
+        let mut list = self.accounts.list(at);
+        list.accounts = told_to(&call, list.accounts).await;
+        Ok(list)
     }
 
     async fn starts_on(&self, call: Call, _: Nothing) -> Result<StartsOnNow, Refusal> {
@@ -439,6 +456,7 @@ impl HarnessesModule {
         let project = call.project();
         // Read before the limits are: a read kept after it is a later event.
         let at = project.at().await?;
+        let read = read && call.allowed(Right::Write).await.is_ok();
         let (limits, settings) = self.limits.now(project, read).await?;
         let (warn, look) = (settings.warn, settings.look);
         Ok(LimitsNow {
@@ -463,7 +481,7 @@ impl HarnessesModule {
                 "Usage needs an interval of at most 90 days within the last 92 days.",
             ));
         }
-        if args.read {
+        if args.read && call.allowed(Right::Write).await.is_ok() {
             self.usage.scan(call.project()).await?;
         }
         self.usage
@@ -478,7 +496,8 @@ impl HarnessesModule {
         OneHarness { harness }: OneHarness,
     ) -> Result<Setup, Refusal> {
         let (accounts, list) = (&self.accounts, &self.harnesses);
-        (self.setups.now(accounts, list, call.project(), &harness)).await
+        let setup = (self.setups.now(accounts, list, call.project(), &harness)).await?;
+        Ok(setup.told_to(&call))
     }
     async fn setup_start(
         &self,
@@ -496,7 +515,7 @@ impl HarnessesModule {
         OneHarness { harness }: OneHarness,
     ) -> Result<Stream, Refusal> {
         let (accounts, list) = (&self.accounts, &self.harnesses);
-        (self.setups.watch(accounts, list, call.project(), &harness)).await
+        (self.setups.watch(accounts, list, call, &harness)).await
     }
     async fn setup_cancel(
         &self,

@@ -204,8 +204,9 @@ impl Ids {
 banda_kernel::methods! {
     Sharing(Call) as "SharingMethods" in "sharing/" {
         /// What Banda shares, the ID it sends with, why it never sends if
-        /// it does not, and each event of the last seven days, as it went.
-        call state(Nothing) -> Shared, Read;
+        /// it does not, and each event of the last seven days, as it went:
+        /// an issue's as its Person wrote it, so no viewer reads them.
+        call state(Nothing) -> Shared, Write, read;
         /// A new random ID, so that what goes from now on joins up with
         /// nothing sent before. Only while something is shared.
         command new_id(Nothing) -> Shared, Decide;
