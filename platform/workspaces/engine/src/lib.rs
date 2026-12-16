@@ -912,7 +912,8 @@ impl Module for Workspaces {
     }
 
     /// A word of where a Pane stands, carried to the machine of its
-    /// Project, 7 days at most (ADR 0106, decision 4), each Pane's in order for each Project.
+    /// Project, 7 days at most (ADR 0106, decision 4), each Pane's in
+    /// order for each Project.
     async fn run(
         &self,
         project: ModuleProject,
