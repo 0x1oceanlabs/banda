@@ -63,7 +63,12 @@ impl Paired {
         if self.find(live).is_none() {
             return Err(Refusal::not_found("This machine has no such device."));
         }
-        self.0.pushes.push(device, pushed).await
+        let sent = self.0.pushes.push(device, pushed).await;
+        // Its push service may say it is gone: it takes no more.
+        if !self.0.pushes.has(device) {
+            self.0.kept.send_modify(|kept| *kept += 1);
+        }
+        sent
     }
 }
 

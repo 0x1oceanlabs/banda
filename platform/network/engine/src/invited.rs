@@ -518,6 +518,7 @@ impl Paired {
             self.let_go(*device);
         }
         if gone.is_some() {
+            self.0.kept.send_modify(|kept| *kept += 1);
             self.0.removals.send_modify(|removed| *removed += 1);
         }
         Ok(())
@@ -537,6 +538,7 @@ impl Paired {
             return Ok(false);
         }
         self.let_go(device);
+        self.0.kept.send_modify(|kept| *kept += 1);
         self.0.removals.send_modify(|removed| *removed += 1);
         Ok(true)
     }
@@ -549,7 +551,6 @@ impl Paired {
         (self.0.invitations.lock().unwrap())
             .retain(|one| one.holds.by != Some(device) && one.device != Some(device));
         let _ = self.0.pushes.keep(device, None);
-        self.0.kept.send_modify(|kept| *kept += 1);
     }
 
     /// The owner's proof where `person` is this machine's owner, whose own
