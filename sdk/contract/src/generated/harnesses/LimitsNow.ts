@@ -13,7 +13,8 @@ export type LimitsNow = { at: number,
  */
 limits: Array<Limits>, 
 /**
- * The share spent from which the bar's widget warns: `[limits] warn`.
+ * The share spent from which the bar's widget warns and an Arc is
+ * woken: `[limits] warn`.
  */
 warn: number, 
 /**
