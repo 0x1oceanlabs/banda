@@ -144,9 +144,10 @@ PR.
   `wakes/limits.rs`): the listener `arc-limits` hears the machine's
   `limits.warned` in each Project; one with a Task on that account, not
   in the Archive, carries `agents.warn_arc` by the same rule, for each
-  Person who has one, and the Arc is told once for a window
-  (`LimitId`), however many Projects, entries or machines carry it. The line names a Task on the account, the limit, the
-  share and when it starts anew, not the account. An Arc's own
+  Person who has one, and the Arc is told once for a window. The line
+  names a Task on the account, the limit, the share and when it starts
+  anew, not the account. It has no catch-up: an Arc no machine reached
+  then, or made since, is not told. An Arc's own
   facts wake no Arc; an engine that knows no
   `wake_arc` is let be. As its engine opens its Project, each Arc catches
   up once (decision 9, effect `arc-catch-up`): after a second for the

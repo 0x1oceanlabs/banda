@@ -3434,11 +3434,16 @@ fn fake_cli(folder: &Path) -> PathBuf {
 
 #[cfg(unix)]
 fn install_cli(cli: &Path, version: &str) {
+    install_program(cli, &format!("#!/bin/sh\necho '{version} (Fake CLI)'\n"));
+}
+
+#[cfg(unix)]
+fn install_program(path: &Path, script: &str) {
     use std::os::unix::fs::PermissionsExt as _;
-    let next = cli.with_extension("new");
-    std::fs::write(&next, format!("#!/bin/sh\necho '{version} (Fake CLI)'\n")).unwrap();
+    let next = path.with_extension("new");
+    std::fs::write(&next, script).unwrap();
     std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::rename(next, cli).unwrap();
+    std::fs::rename(next, path).unwrap();
 }
 
 #[cfg(unix)]
@@ -20516,11 +20521,9 @@ lines.on("line", (line) => {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_on_it() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let codex = bin.path().join("codex");
-    std::fs::write(&codex, NEAR_ITS_END).unwrap();
-    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    install_program(&codex, NEAR_ITS_END);
     let mut account = harnesses().find("fake").unwrap();
     account.name = "Work account".into();
     account.cli = Some(Cli {
