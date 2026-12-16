@@ -39,7 +39,7 @@ import { type SidebarView, tabId, tabInView } from "./view"
 
 /** Gives the focus back to the Pane in focus (spec §2.7): never to the
  * page. */
-function toPane() {
+export function toPane() {
   focusedTile()?.focus({ preventScroll: true })
 }
 
