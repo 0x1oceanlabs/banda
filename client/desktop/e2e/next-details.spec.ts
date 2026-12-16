@@ -217,7 +217,7 @@ test("the pull requests a Task links are a section of its details, and a row ope
   await shoot("pull")
   link(42)
   link(43)
-  await expect(head).toHaveText("Pull requests2 open")
+  await expect(head).toHaveText("Pull requests2 open, #42 checks failed")
   const dots = (of: typeof head) =>
     of
       .locator("[data-pull]")
@@ -228,7 +228,7 @@ test("the pull requests a Task links are a section of its details, and a row ope
   await expect(beside.getByRole("button", { name: /^PR \d+/ })).toHaveText([
     /^PR 42 #42/,
     /^PR 41 #41/,
-    /^PR 43 #43/,
+    /^PR 43 #43.*merged$/,
   ])
   await shoot("pulls")
   await beside.getByRole("button", { name: /^PR 41/ }).click()

@@ -107,7 +107,7 @@ export function useDetailsSwitch(
   const rows = useSlot("thread.details")
   const next = useHere((here) => here.next === true)
   const drawn =
-    of !== null && hasCard(rows.length, of.plan, next ? undefined : of.told)
+    of !== null && hasCard(rows, of.plan, next ? undefined : of.told)
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -132,10 +132,17 @@ export type DetailsSwitch = {
   show: (shown: boolean) => void
 }
 
-/** Whether a Task has a details card to draw: a module's `rows`, a Plan,
- * or what its session read of Banda. */
-const hasCard = (rows: number, plan: TaskStep[], told?: SessionTold) =>
-  rows > 0 || progress(plan) !== null || told !== undefined
+/** Whether a Task has a details card to draw: a module's `rows`, but for
+ * one that draws nothing for many a Task (`maybe`), a Plan, or what its
+ * session read of Banda. */
+const hasCard = (
+  rows: readonly Filler<"thread.details">[],
+  plan: TaskStep[],
+  told?: SessionTold
+) =>
+  rows.some(({ maybe }) => !maybe) ||
+  progress(plan) !== null ||
+  told !== undefined
 
 /** The card and its button, where the switch says (`at.where`): in the
  * frame's place, at the Thread's top right, or in a popover; `shown` as
@@ -177,7 +184,7 @@ export function ThreadDetails({
   const sections = next
     ? "flex flex-col gap-0.5 pb-1 empty:hidden last:pb-0"
     : "flex flex-col gap-0.5 border-t pt-1 first:border-t-0 first:pt-0 empty:hidden [&+section]:mt-1"
-  const section = (id: string, label: string, holds: ReactNode) => (
+  const section = (id: string, label: string | undefined, holds: ReactNode) => (
     <section key={id} aria-label={label} className={sections}>
       <SectionFold
         value={
@@ -201,7 +208,10 @@ export function ThreadDetails({
           "Plan",
           <TaskPlan steps={plan} working={working} onGo={onGo} />
         )}
-      {details.map(({ id, Fill }) => section(id, id, <Fill {...props} />))}
+      {/* In the new window its own head names it. */}
+      {details.map(({ id, Fill }) =>
+        section(id, next ? undefined : id, <Fill {...props} />)
+      )}
       {told &&
         !next &&
         props.thread &&

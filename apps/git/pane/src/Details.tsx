@@ -135,9 +135,9 @@ function GitRows({
       {changed && (
         <DetailsRow
           icon={<FileDiffIcon />}
-          className="group/row"
           title="Open the Diff on what is not committed yet"
-          end={fold ? DIFF : counts}
+          leads={fold ? "Diff" : undefined}
+          end={fold ? undefined : counts}
           onClick={() => openPane(diffOn({ kind: "uncommitted" }, copy))}
         >
           {fold ? (
@@ -156,13 +156,6 @@ function GitRows({
     </DetailsSection>
   )
 }
-
-/** What the row of changes leads to, said under the pointer. */
-const DIFF = (
-  <span className="text-meta text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none">
-    Diff
-  </span>
-)
 
 /** The section's sum: `children`, or while it is folded over a run of
  * git's, that it runs or failed. */

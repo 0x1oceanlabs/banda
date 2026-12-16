@@ -31,6 +31,7 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
   )
   const fold = useContext(SectionFold)
   if (!fold || !pulls?.length) return null
+  const first = pullStateOf(pulls[0]!)
   const dotted = pulls.length > 1 ? pulls.filter(isOpen) : pulls
   return (
     <DetailsSection
@@ -42,7 +43,15 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
               <Dot key={pull.url} pull={pull} />
             ))}
           </span>
-          {sumOf(pulls)}
+          <span>
+            {sumOf(pulls)}
+            {/* The first most needs the Person (ADR 0076, decision 6). */}
+            {pulls.length > 1 && first && isOpen(pulls[0]!) && (
+              <span className="sr-only">
+                , #{pulls[0]!.number} {PULL_SAID[first]}
+              </span>
+            )}
+          </span>
         </>
       }
     >
@@ -52,15 +61,15 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
           <DetailsRow
             key={pull.url}
             icon={<GitPullRequestIcon />}
-            className="group/row"
             title={`Open #${pull.number} beside the Task${state ? ` · ${PULL_SAID[state]}` : ""}`}
+            leads="Open"
             end={
-              <>
-                <span className="hidden text-meta text-muted-foreground group-hover/row:inline group-focus-visible/row:inline">
-                  Open
-                </span>
-                {pulls.length > 1 && <Dot pull={pull} />}
-              </>
+              pulls.length > 1 &&
+              (isOpen(pull) ? (
+                <Dot pull={pull} />
+              ) : (
+                <span className="text-meta text-muted-foreground">{state}</span>
+              ))
             }
             onClick={() => open(paneOf(pullPane, { pull: pull.url }))}
           >
@@ -92,5 +101,6 @@ function Dot({ pull }: { pull: Pull }) {
 export const pullsDetails: Filler<"thread.details"> = {
   id: "pulls.linked",
   slot: "thread.details",
+  maybe: true,
   Fill: PullsDetails,
 }

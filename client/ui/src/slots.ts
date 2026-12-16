@@ -124,6 +124,10 @@ export type Filler<S extends Slot = Slot> = {
     id: string
     slot: K
     Fill: ComponentType<SlotProps[K]>
+    /** It draws nothing for many a thing it is asked about, as a Task
+     * that links no pull request: alone, it makes its owner show no
+     * place for it. */
+    maybe?: true
   }
 }[S]
 
