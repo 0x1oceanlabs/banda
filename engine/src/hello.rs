@@ -20,20 +20,18 @@ pub struct Lent;
 
 #[async_trait::async_trait]
 impl banda_network::Hello for Lent {
-    async fn tailnet(&self, door: &str) -> Option<Box<dyn banda_kernel::devices::Pipe>> {
+    async fn tailnet(&self, door: &str) -> Option<Box<dyn Pipe>> {
         // The go bounds the door on the tailnet, from the connection to
         // its answer.
-        Some(Box::new(crate::reach::tailnet(door).await?))
+        crate::reach::tailnet(door).await
     }
 
     async fn hello(
         &self,
-        pipe: Box<dyn banda_kernel::devices::Pipe>,
+        pipe: Box<dyn Pipe>,
         host_key: &str,
         coming: Coming,
     ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
-        // The kernel's pipe, as the client takes one.
-        let pipe: Box<dyn Pipe> = Box::new(pipe);
         let kept = Kept {
             host_key: host_key.to_owned(),
             device: coming.device,

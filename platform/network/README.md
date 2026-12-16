@@ -358,6 +358,16 @@ carries it), which a receipt would replay stale.
   for is not held by that wait. Two goes to one machine at once are one:
   the second hears `connecting`.
 
+The engine's program starts `ssh` in one place, `engine/src/ssh.rs`
+(#3380): for a row of `hosts.toml`, by its name, what a `banda` there
+says, and a pipe to its door. `banda pair` and `banda --host` go by it
+with the Person at a terminal, who may be asked; a Task's move by one that
+asks nothing, lent the session's ssh agent where the engine has none.
+Where ssh goes is read from that file alone, never from a call.
+`kernel/tests/architecture.rs` holds that no other file starts one. The
+window's main starts its own yet, with the same options and command, held
+by `engine/fixtures/ssh.json`.
+
 A machine says where its door is served in the network's log, an entry
 `doors` it signs (ADR 0164, decision 8): asked of Tailscale as the
 serving settles, written only where the log says otherwise, and said

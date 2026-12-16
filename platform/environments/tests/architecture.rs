@@ -107,7 +107,7 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // the engine that brings a Task there as a guest: no Project's program,
     // and never under an Agent's pass (ADR 0124, decision 6; ADR 0125,
     // decision 5).
-    ("engine/src/there.rs", 2),
+    ("platform/network/engine/src/ssh.rs", 2),
     // Banda's own git bookkeeping, which runs no program a repository names
     // (ADR 0083, decision 5), behind the fence where it holds: asks git
     // whether it takes GIT_NO_LAZY_FETCH and reads the repository's config

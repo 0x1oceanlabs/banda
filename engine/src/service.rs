@@ -557,6 +557,16 @@ pub fn lent() -> Vec<(String, String)> {
     lent_by(&own, session_now)
 }
 
+/// The session's ssh agent, as the user manager says it, where this
+/// engine has none of its own: for an ssh the engine starts itself.
+pub fn agent() -> Option<String> {
+    let own = std::env::var(banda_kernel::SSH_AGENT).is_ok_and(|at| !at.is_empty());
+    if own {
+        return None;
+    }
+    given(&session_now(), banda_kernel::SSH_AGENT)
+}
+
 /// The session's variables ([`SESSION`]) as the user manager says them
 /// now: for the screen, where the engine's own do not answer, as they do
 /// not once the desktop started again (ADR 0155). Only on Linux, and none

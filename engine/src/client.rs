@@ -26,10 +26,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tokio_tungstenite::tungstenite::Message;
 
-/// What a connection's bytes go over: a socket of this machine, or the
-/// pipes of an ssh that carries another machine's door (`there.rs`).
-pub trait Pipe: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
-impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Pipe for T {}
+// What a connection's bytes go over: a socket of this machine, or an
+// ssh's pipes to another machine's door (`banda_network::ssh`).
+pub use banda_kernel::devices::Pipe;
 
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn Pipe>>;
 
