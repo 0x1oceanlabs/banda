@@ -20,7 +20,7 @@
  * is, "2/5", in the attention's colour while a step waits for the Person.
  *
  * In the new window each section has a head that folds it
- * (`DetailsSection`; #2742, rows 45, 47 and 48), which `details-folds.ts`
+ * (`DetailsSection`; #2742, rows 45, 47 and 48), which `folds`
  * keeps; the card beside the messages looks as the composer does and grows
  * down to its bottom line; and what the session read is not in it.
  */
@@ -50,12 +50,19 @@ import {
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
+import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
 import { TaskPlan } from "./TaskPlan"
 import { Told } from "./Told"
-import { turnSection, useFolded } from "./details-folds"
 import { progress } from "./plan"
+
+/** The sections the Person folded, by the id of what fills each, the same
+ * for every Task on this device: one not here is open. */
+const folds = kept(
+  "banda.agents.details-folded",
+  (value): value is true => value === true
+)
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
@@ -163,7 +170,7 @@ export function ThreadDetails({
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
   const next = useHere((here) => here.next === true)
-  const folded = useFolded()
+  const folded = folds.use()
   if (!drawn) return null
   const far = progress(plan)
 
@@ -176,8 +183,8 @@ export function ThreadDetails({
         value={
           next
             ? {
-                open: !folded.has(id),
-                turn: (open) => turnSection(id, open),
+                open: !folded[id],
+                turn: (open) => (open ? folds.drop(id) : folds.put(id, true)),
               }
             : null
         }
