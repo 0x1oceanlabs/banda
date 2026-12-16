@@ -100,7 +100,7 @@ pub fn take(
     }
     let place = to.join(&own);
     let before = match found(&place)? {
-        Some(_) if !written(&here)? => return add_days(from, to, &own.join("log")),
+        Some(at) if at.is_dir() && !written(&here)? => return add_days(from, to, &own.join("log")),
         Some(_) => {
             let before = aside()?.join(arc.to_string());
             move_folder(&place, &before)?;
@@ -115,12 +115,17 @@ pub fn take(
     })
 }
 
-/// Whether the Agent wrote anything in its Memory's `folder`: there is more
-/// than Banda's log, links aside.
+/// Whether the Agent wrote anything in its Memory's `folder`: there is a
+/// file, or a folder with something in it, besides Banda's log and what a
+/// system hides there, as a Mac's `.DS_Store`.
 fn written(folder: &Path) -> io::Result<bool> {
     for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        if entry.file_name() != "log" && !entry.file_type()?.is_symlink() {
+        let (entry, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
+        if name == "log" || name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let at = std::fs::symlink_metadata(&entry)?;
+        if at.is_file() || at.is_dir() && std::fs::read_dir(&entry)?.next().is_some() {
             return Ok(true);
         }
     }
@@ -582,8 +587,10 @@ mod tests {
         let (here, place) = (from.join(own(arc)), to.join(own(arc)));
         write(&place.join("MEMORY.md"), b"all it knew\n");
         write(&place.join("log/2026-12-14.md"), b"- there\n");
-        // An empty folder, as one its Agent took all from, changes nothing.
-        std::fs::create_dir_all(&here).unwrap();
+        // An empty folder, as one its Agent took all from, changes nothing;
+        // nor does one in it, or what a Mac puts there.
+        std::fs::create_dir_all(here.join("topics")).unwrap();
+        write(&here.join(".DS_Store"), b"a Mac's");
         take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
         write(&here.join("log/2026-12-14.md"), b"- here\n");
         write(&here.join("log/2026-12-15.md"), b"- a new day\n");
@@ -591,6 +598,14 @@ mod tests {
         assert_eq!(read(&place, "MEMORY.md").unwrap(), "all it knew\n");
         assert_eq!(read(&place, "log/2026-12-14.md").unwrap(), "- there\n");
         assert_eq!(read(&place, "log/2026-12-15.md").unwrap(), "- a new day\n");
+        // A file where that Memory would be is no Memory: it goes aside.
+        let (odd, aside) = (root.path().join("odd"), root.path().join("aside"));
+        write(&odd.join(own(arc)), b"a file");
+        std::fs::create_dir_all(&aside).unwrap();
+        take(&from, &odd, arc, || Ok(aside.clone())).unwrap();
+        let came = odd.join(own(arc));
+        assert_eq!(read(&came, "log/2026-12-14.md").unwrap(), "- here\n");
+        assert!(aside.join(arc.to_string()).is_file());
         // With none there, the log comes as it is.
         let new = root.path().join("new");
         std::fs::create_dir_all(&new).unwrap();
