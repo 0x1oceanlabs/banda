@@ -19,7 +19,6 @@ import {
   useState,
 } from "react"
 import { AGENTS_FILE, type DetailsLayout } from "@banda/contract/agents"
-
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
