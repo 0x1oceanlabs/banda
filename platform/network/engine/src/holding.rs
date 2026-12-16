@@ -110,7 +110,7 @@ impl crate::NetworkModule {
     /// reach.
     pub(crate) async fn hold(&self, call: Call, hold: Hold) -> Result<Stream, Refusal> {
         let paired = &self.paired;
-        let (device, _) = paired.going_as(call.device(), &hold.host_key, &hold.seed)?;
+        paired.going_as(call.device(), &hold.host_key, &hold.seed)?;
         let doors = paired.doors()?;
         let at = (
             hold.seed.secret().public(),
@@ -122,7 +122,6 @@ impl crate::NetworkModule {
             at,
             host_key: hold.host_key,
             seed: hold.seed,
-            device,
             said,
             asks,
             door_wait: DOOR_FIRST,
@@ -137,8 +136,6 @@ impl crate::NetworkModule {
 /// A hold as the engine keeps it: what it says, and where what is asked
 /// on the session it keeps goes.
 pub(crate) struct KeptHold {
-    /// The device it holds there, as this machine knows it.
-    device: DeviceId,
     said: watch::Sender<Held>,
     asks: mpsc::Sender<AskedThere>,
 }
@@ -167,8 +164,7 @@ impl Paired {
         let (said, hears) = watch::channel(Held::of(Reach::Connecting));
         let (asks, asked) = mpsc::channel(ASKS_MOST);
         let holding = holding(said.clone(), asked);
-        let device = holding.device;
-        holds.insert(at, KeptHold { device, said, asks });
+        holds.insert(at, KeptHold { said, asks });
         tokio::spawn(holding.run());
         hears
     }
@@ -182,9 +178,13 @@ impl Paired {
         device: Option<DeviceId>,
         host: crate::going::PublicKey,
     ) -> Option<(mpsc::Sender<AskedThere>, watch::Receiver<Held>)> {
+        let key = match device {
+            Some(id) => Some(self.key_of(id)?),
+            None => None,
+        };
         let holds = self.0.holds.lock().unwrap();
         let there = (holds.iter())
-            .filter(|((_, at), kept)| *at == host && device.is_none_or(|one| one == kept.device))
+            .filter(|((by, at), _)| *at == host && key.is_none_or(|key| key == *by))
             .map(|(_, kept)| kept);
         let live = |kept: &&KeptHold| matches!(kept.said.borrow().reach, Reach::Live { .. });
         (there.clone().find(live).or_else(|| there.clone().next()))
@@ -199,7 +199,6 @@ struct Holding {
     at: At,
     host_key: String,
     seed: Seed,
-    device: DeviceId,
     said: watch::Sender<Held>,
     /// What is asked on its session, asked there while it is live.
     asks: mpsc::Receiver<AskedThere>,
@@ -319,10 +318,10 @@ impl Holding {
         }
     }
 
-    /// The machine as this device's record has it now.
+    /// The machine as this device's record has it now, by its key: a join
+    /// may give it another id here, and the road stays.
     fn machine(&self) -> Option<Machine> {
-        (self.paired.reached(Some(self.device)).into_iter())
-            .find(|one| one.host_key == self.host_key)
+        (self.paired.reached_by(&self.at.0).into_iter()).find(|one| one.host_key == self.host_key)
     }
 
     /// Ends the hold where nobody hears it any more; else, as one came to
@@ -715,6 +714,7 @@ fn socket(door: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PairedDevice;
     use crate::going::{Coming, WAITS_FIRST};
     use async_trait::async_trait;
     use banda_kernel::Code;
@@ -841,7 +841,6 @@ mod tests {
 
     fn holding(
         paired: &Paired,
-        device: DeviceId,
         said: watch::Sender<Held>,
         asks: mpsc::Receiver<AskedThere>,
     ) -> Holding {
@@ -851,7 +850,6 @@ mod tests {
             at: at(),
             host_key: host(),
             seed: Seed([1; 32]),
-            device,
             said,
             asks,
             door_wait: DOOR_FIRST,
@@ -861,11 +859,10 @@ mod tests {
         }
     }
 
-    /// A hold of `device` that nobody hears, to drive by hand.
-    fn unheard(paired: &Paired, device: DeviceId) -> Holding {
+    /// A hold that nobody hears, to drive by hand.
+    fn unheard(paired: &Paired) -> Holding {
         holding(
             paired,
-            device,
             watch::channel(Held::of(Reach::Connecting)).0,
             mpsc::channel(1).1,
         )
@@ -882,9 +879,9 @@ mod tests {
     async fn through_the_relay_a_hold_moves_to_the_door_once_it_says_welcome_and_says_why() {
         let roads = Arc::new(Roads::default());
         roads.up.lock().unwrap().push_back(false);
-        let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let (_dir, paired, _, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
         let (said, mut hears) = watch::channel(Held::of(Reach::Connecting));
-        let mut held = holding(&paired, device, said, mpsc::channel(1).1);
+        let mut held = holding(&paired, said, mpsc::channel(1).1);
         let started = Instant::now();
         // Live through the relay, at this machine's port on its connection.
         let address = held.address(Road::Relay, &machine).await.unwrap();
@@ -944,7 +941,7 @@ mod tests {
         let mut held = Holding {
             host_key: host_key.clone(),
             seed: seed.clone(),
-            ..unheard(&here, DeviceId::new())
+            ..unheard(&here)
         };
         let dialler = &here.0.dialler;
         let open = || async {
@@ -996,8 +993,8 @@ mod tests {
         let roads = Arc::new(Roads::default());
         let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
         roads.hellos.lock().unwrap().push_back(Err(Some(removed)));
-        let (_dir, paired, device, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
-        let mut held = unheard(&paired, device);
+        let (_dir, paired, _, machine) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut held = unheard(&paired);
         let address = "ws://127.0.0.1:1/ws".to_owned();
         let record = &mut held.record();
         let ended = held
@@ -1024,8 +1021,8 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_road_ends_as_its_session_closes_or_answers_no_ping_twice_never_on_one() {
-        let (_dir, paired, device, machine) = here(Arc::default(), None);
-        let mut held = unheard(&paired, device);
+        let (_dir, paired, _, machine) = here(Arc::default(), None);
+        let mut held = unheard(&paired);
         let address = || "wss://arc.example.ts.net/ws".to_owned();
         // One ping unanswered, then answered, then two: it ends at the
         // second of those, some four pings on.
@@ -1069,8 +1066,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_door_that_held_less_than_a_minute_waits_twice_as_long_and_one_that_held_starts_anew()
     {
-        let (_dir, paired, device, _) = here(Arc::default(), None);
-        let mut held = unheard(&paired, device);
+        let (_dir, paired, _, _) = here(Arc::default(), None);
+        let mut held = unheard(&paired);
         let now = Instant::now();
         held.ended(Road::Door, now, "gone");
         assert_eq!(held.door_wait, DOOR_FIRST * 2);
@@ -1092,8 +1089,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn two_who_hear_one_machine_share_one_hold_which_ends_with_the_last() {
         let roads = Arc::new(Roads::default());
-        let (_dir, paired, device, _) = here(roads.clone(), None);
-        let start = |said, asks| holding(&paired, device, said, asks);
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let start = |said, asks| holding(&paired, said, asks);
         let mut one = paired.held(at(), start);
         let two = paired.held(at(), |_, _| {
             unreachable!("one hold for a device at a machine")
@@ -1126,8 +1123,8 @@ mod tests {
         let roads = Arc::new(Roads::default());
         let removed = Refusal::new(Code::Revoked, "This device was removed from this machine.");
         roads.hellos.lock().unwrap().push_back(Err(Some(removed)));
-        let (_dir, paired, device, _) = here(roads.clone(), None);
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         heard(&mut hears, |held| {
             matches!(held.reach, Reach::Refused { .. })
         })
@@ -1149,8 +1146,8 @@ mod tests {
     async fn a_door_s_session_that_ends_makes_a_go_anew_said_with_its_why() {
         let roads = Arc::new(Roads::default());
         roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
-        let (_dir, paired, device, _) = here(roads.clone(), None);
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(live.why, None);
         let started = Instant::now();
@@ -1177,8 +1174,8 @@ mod tests {
     async fn a_door_that_ends_where_a_relay_is_there_goes_to_it_at_once_with_no_away_said() {
         let roads = Arc::new(Roads::default());
         roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
-        let (_dir, paired, device, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(live.reach, Reach::Live { road: Road::Door });
         // Its door's session closes: the relay is gone to at once, the
@@ -1199,8 +1196,8 @@ mod tests {
         for _ in 0..4 {
             roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
         }
-        let (_dir, paired, device, _) = here(roads.clone(), None);
-        let _hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let _hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         // Each session closes at its first ping, 5 s on: the waits after
         // double, 1 s, 2 s, 4 s, 8 s, as it never held a minute. Goes at
         // 0 s, 6 s, 13 s, 22 s and 35 s, never one each ping.
@@ -1217,7 +1214,7 @@ mod tests {
     async fn a_hold_comes_to_a_machine_as_the_device_that_machine_paired() {
         let roads = Arc::new(Roads::default());
         let (_dir, paired, device, machine) = here(roads.clone(), None);
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         // Handed, not of this machine's network: its id there is not the
         // one this engine knows the window by.
@@ -1225,6 +1222,78 @@ mod tests {
         assert_eq!(*roads.comers.lock().unwrap(), [machine.device]);
         // The page is told it, to come there as the same device (#3352).
         assert_eq!(live.device, Some(machine.device));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_join_that_gives_the_device_another_id_moves_neither_its_hold_nor_its_list() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, device, machine) = here(roads.clone(), None);
+        let mut says = paired.machines_of(Some(device));
+        assert_eq!(says.recv().await.unwrap()[0]["name"], "arc");
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
+        heard(&mut hears, |held| held.address.is_some()).await;
+        // The network it joins knows the window's key by an id of its own.
+        let (_there, there) = crate::joining::tests::machine();
+        let key = URL_SAFE_NO_PAD.encode(at().0.as_bytes());
+        let added = there.add_as(crate::tests::add(&key, "window"), None, there.0.owner);
+        let now = added.unwrap().id;
+        assert_ne!(now, device);
+        hears.mark_unchanged();
+        crate::joining::tests::pair(&there, &paired);
+        assert!(
+            paired.paired_now(device).is_none(),
+            "known by the other id now"
+        );
+        tokio::time::sleep(PINGS_EVERY * 3).await;
+        assert!(!hears.has_changed().unwrap(), "the road stayed as it was");
+        assert_eq!(*roads.comers.lock().unwrap(), [machine.device], "one go");
+        assert!(
+            paired.asks(Some(now), at().1).is_some(),
+            "asked by its id now"
+        );
+        assert!(
+            paired.asks(Some(device), at().1).is_none(),
+            "not by the old"
+        );
+        // The list named it each time it was said, and says what changes yet.
+        let mut said = Vec::new();
+        while let Ok(Some(one)) = tokio::time::timeout(PINGS_EVERY, says.recv()).await {
+            said.push(one);
+        }
+        assert!(said.iter().all(|one| one[0]["name"] == "arc"), "{said:?}");
+        paired
+            .unhand(crate::invited::Owner::machine(), now, &host())
+            .unwrap();
+        let left = tokio::time::timeout(WAITS_LONG, says.recv()).await;
+        assert_eq!(left.expect("said in time").unwrap(), json!([]));
+        heard(&mut hears, |held| matches!(held.reach, Reach::Away { .. })).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_list_says_a_device_s_machines_once_the_log_says_it_and_never_a_member_s() {
+        let owner = crate::invited::Owner::machine;
+        let (_there, there) = crate::joining::tests::machine();
+        let (_dir, paired, _, machine) = here(Arc::default(), None);
+        crate::joining::tests::pair(&there, &paired);
+        let key = URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[3; 32]).public().as_bytes());
+        let tab = there.add_as(crate::tests::add(&key, "tab"), None, there.0.owner);
+        let tab = tab.unwrap();
+        // Asked before this machine took the log that says it.
+        let mut says = paired.machines_of(Some(tab.id));
+        assert_eq!(says.recv().await.unwrap(), json!([]));
+        paired.take(owner(), there.entries()).unwrap();
+        paired.hand(owner(), tab.id, vec![machine]).unwrap();
+        let said = tokio::time::timeout(WAITS_LONG, says.recv()).await;
+        assert_eq!(said.expect("said in time").unwrap()[0]["name"], "arc");
+        // A member's device of the same key is another: told none of them.
+        let hers = PairedDevice {
+            id: DeviceId::new(),
+            ..tab
+        };
+        let id = hers.id;
+        paired.0.members_devices.lock().unwrap().push(hers);
+        let mut says = paired.machines_of(Some(id));
+        assert_eq!(says.recv().await.unwrap(), json!([]));
     }
 
     #[tokio::test(start_paused = true)]
@@ -1239,7 +1308,7 @@ mod tests {
         }));
         // Handed at its door alone, as a window that never learned its relay.
         let (dir, paired, device, machine) = here(roads.clone(), None);
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let roads_of = |paired: &Paired| {
             let mut reached = paired.reached(Some(device)).into_iter();
             let arc = reached.find(|one| one.host_key == host()).unwrap();
@@ -1276,7 +1345,7 @@ mod tests {
         let (_dir, paired, device, _) = here(roads.clone(), None);
         let asks = |paired: &Paired| paired.asks(Some(device), at().1);
         assert!(asks(&paired).is_none(), "no hold, nowhere to ask");
-        let _hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let _hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let (answer, answered) = oneshot::channel();
         let asked = AskedThere {
             method: "network.list",
@@ -1296,8 +1365,8 @@ mod tests {
         let roads = Arc::new(Roads::default());
         let pongs = (0..13).map(|_| Pong::Answers).chain([Pong::Closed]);
         roads.sessions.lock().unwrap().push_back(pongs.collect());
-        let (_dir, paired, device, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
-        let mut hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), Some("http://127.0.0.1:9"));
+        let mut hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         let live = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(live.reach, Reach::Live { road: Road::Door });
         // It held more than a minute, then its session closes: the relay
@@ -1316,8 +1385,8 @@ mod tests {
         for _ in 0..6 {
             roads.sessions.lock().unwrap().push_back(vec![Pong::Closed]);
         }
-        let (_dir, paired, device, _) = here(roads.clone(), None);
-        let _hears = paired.held(at(), |said, asks| holding(&paired, device, said, asks));
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let _hears = paired.held(at(), |said, asks| holding(&paired, said, asks));
         // Goes at 0 s, 6 s, 13 s, 22 s and 35 s, as the waits double; the
         // sixth, whose wait is 16 s, 10 s after the fifth ended: at 50 s.
         tokio::time::sleep(Duration::from_secs(49)).await;

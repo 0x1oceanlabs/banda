@@ -305,10 +305,12 @@ fn heard(told: Told, went: impl Future<Output = Result<Road, Gone>> + Send + 'st
 impl Paired {
     /// The machines `device` reaches, each with where it stands there, by
     /// its key: none before a go of its own. Said again as what it was
-    /// handed changes, and as its state somewhere does.
+    /// handed changes, and as its state somewhere does. The device is
+    /// followed by its key: a join may give it another id here.
     pub(crate) fn machines_of(&self, device: Option<DeviceId>) -> Stream {
         let paired = self.clone();
-        let (said, says) = watch::channel(self.reached_with_reach(device));
+        let mut key = device.and_then(|id| self.key_of(id));
+        let (said, says) = watch::channel(self.reached_with_reach(key.as_ref()));
         let (mut kept, mut reaches) = (self.0.kept.subscribe(), self.0.dialler.reaches.changes());
         let mut members = self.0.members.subscribe();
         tokio::spawn(async move {
@@ -322,23 +324,25 @@ impl Paired {
                 }
                 // Said again only where it changed: another device's go,
                 // or a change of the record that is not its machines,
-                // says nothing here.
-                let now = paired.reached_with_reach(device);
+                // says nothing here. One the log did not say yet is
+                // followed from when it does.
+                key = key.or_else(|| paired.key_of(device?));
+                let now = paired.reached_with_reach(key.as_ref());
                 said.send_if_modified(|was| (*was != now).then(|| *was = now).is_some());
             }
         });
         watching_as(says, |now| serde_json::to_value(now).ok())
     }
 
-    fn reached_with_reach(&self, device: Option<DeviceId>) -> Vec<Reached> {
-        let key = device
-            .and_then(|id| self.device(id))
-            .and_then(|one| PublicKey::from_bytes(&one.key).ok());
+    fn reached_with_reach(&self, key: Option<&PublicKey>) -> Vec<Reached> {
+        let Some(key) = key else {
+            return Vec::new();
+        };
         let reaches = &self.0.dialler.reaches;
-        (self.reached(device).into_iter())
+        (self.reached_by(key).into_iter())
             .map(|machine| {
                 let host = crate::dialled::host_of(&machine.host_key).ok();
-                let reach = key.zip(host).and_then(|at| reaches.of(&at));
+                let reach = host.and_then(|host| reaches.of(&(*key, host)));
                 Reached { machine, reach }
             })
             .collect()
@@ -350,25 +354,25 @@ impl Paired {
             .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))
     }
 
-    /// The device of `seed`'s key, the calling one where a device calls,
-    /// and the machine of `host_key` it reaches: what its go starts
-    /// from, or why it may not go.
+    /// The machine of `host_key` the device of `seed`'s key reaches, the
+    /// calling one where a device calls: what its go starts from, or why
+    /// it may not go.
     pub(crate) fn going_as(
         &self,
         caller: Option<DeviceId>,
         host_key: &str,
         seed: &Seed,
-    ) -> Result<(DeviceId, Machine), Refusal> {
-        let key = URL_SAFE_NO_PAD.encode(seed.secret().public().as_bytes());
-        let device = (self.paired_as(&key, None))
+    ) -> Result<Machine, Refusal> {
+        let by = seed.secret().public();
+        let key = URL_SAFE_NO_PAD.encode(by.as_bytes());
+        (self.paired_as(&key, None))
             .filter(|device| caller.is_none_or(|caller| caller == *device))
             .ok_or_else(|| {
                 Refusal::forbidden("That seed is not the key of a device paired here.")
             })?;
-        let machine = (self.reached(Some(device)).into_iter())
+        (self.reached_by(&by).into_iter())
             .find(|one| one.host_key == host_key)
-            .ok_or_else(|| Refusal::not_found("This device reaches no such machine."))?;
-        Ok((device, machine))
+            .ok_or_else(|| Refusal::not_found("This device reaches no such machine."))
     }
 
     /// The go, by `seed`'s key, to `machine` as the device it knows there
@@ -440,7 +444,7 @@ impl Paired {
         seed: Seed,
         retry: bool,
     ) -> Result<Dialled, Refusal> {
-        let (_, machine) = self.going_as(caller, &host_key, &seed)?;
+        let machine = self.going_as(caller, &host_key, &seed)?;
         let doors = self.doors()?;
         // The session its hello made is no one's here: it closes.
         let went = self.go_as(doors.as_ref(), &machine, &seed, true, retry);
@@ -1361,10 +1365,11 @@ mod tests {
         let other = URL_SAFE_NO_PAD.encode(SecretKey::from_bytes(&[9; 32]).public().as_bytes());
         assert_eq!(go(1, other).await.unwrap_err().code, Code::NotFound);
         // Each device reads its own state there, and none before a go.
-        let reach = |device| paired.reached_with_reach(Some(device))[0].reach.clone();
+        let reached = |device| paired.reached_with_reach(paired.key_of(device).as_ref());
+        let reach = |device| reached(device)[0].reach.clone();
         assert_eq!(reach(window), Some(Reach::Live { road: Road::Door }));
         assert_eq!(reach(tab), None);
-        let read = serde_json::to_value(paired.reached_with_reach(Some(tab))).unwrap();
+        let read = serde_json::to_value(reached(tab)).unwrap();
         assert!(read[0].get("reach").is_none(), "{read}");
         assert_eq!(read[0]["door"], "https://arc.example.ts.net");
         // A removed device's seed proves no one any more.
