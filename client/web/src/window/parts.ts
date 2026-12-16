@@ -141,6 +141,7 @@ export function useParts({
       stores,
       home,
       placing,
+      card: () => here.get().next === true,
     }),
     here,
     beside: (agent) => {
@@ -222,6 +223,7 @@ export function useParts({
               fill: was?.fill ?? false,
               whole: how?.whole === true,
               from,
+              tile: how?.from,
             }
           : null
       )

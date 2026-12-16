@@ -3,7 +3,7 @@ import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import type { Stores } from "../calls/stores"
 import type { Plan } from "../tiling/arrange"
-import { start, type Workspaces } from "../tiling/model"
+import { focused, start, type Workspaces } from "../tiling/model"
 import type { Placing } from "../tiling/opening"
 import { openerOf } from "./opening"
 
@@ -17,6 +17,18 @@ const terminal: PaneState = { kind: "terminal.terminal", args: {} }
 /** The args a Pane is asked of the engine with, as the Window opens it
  * with `how`, the drawer showing a Task in Copy c1. */
 function askedWith(how: { from?: string }) {
+  const plan = stepOf(terminal, how) as Plan
+  return (plan.command?.params as { args: unknown }).args
+}
+
+/** What the Window's `open` makes of `state`, in the new window's `card`
+ * or the old one. */
+function stepOf(
+  pane: PaneState,
+  how: Parameters<ReturnType<typeof openerOf>>[2],
+  state = start(),
+  card = false
+) {
   let step: ((w: Workspaces) => unknown) | undefined
   const open = openerOf({
     drawer: {
@@ -32,10 +44,10 @@ function askedWith(how: { from?: string }) {
     stores: {} as Stores,
     home: P,
     placing: { scratch: () => false } as unknown as Placing,
+    card: () => card,
   })
-  open(terminal, P, how)
-  const plan = step?.(start()) as Plan
-  return (plan.command?.params as { args: unknown }).args
+  open(pane, P, how)
+  return step?.(state)
 }
 
 test("what a Pane in the drawer runs opens in its Copy (ADR 0145, decision 10)", () => {
@@ -44,4 +56,45 @@ test("what a Pane in the drawer runs opens in its Copy (ADR 0145, decision 10)",
   expect(askedWith({})).toEqual({})
   // From a Pane gone since, no Copy.
   expect(askedWith({ from: "gone" })).toEqual({})
+})
+
+test("in the card, what a click in a Task opens stands in that Task, though another Task shows the same; a Task is gone to where it stands", () => {
+  const table: PaneState = {
+    kind: "agents.table",
+    args: { thread: "t1", entry: "e", nth: 0 },
+  }
+  const other: PaneState = { kind: "agents.task", args: { thread: "t2" } }
+  const column = (id: string, pane: PaneState, group: string) => ({
+    id: `c-${id}`,
+    entries: [{ id, project: P, pane }],
+    active: 0,
+    group,
+  })
+  const state = {
+    list: [
+      {
+        id: "w",
+        columns: [
+          column("a", task, "g"),
+          column("b", other, "h"),
+          column("x", table, "h"),
+        ],
+        focus: 0,
+      },
+    ],
+    current: 0,
+  } as unknown as Workspaces
+  const how = { from: "a", via: "click", again: false, update: true } as const
+  expect(stepOf(table, how, state, true)).toMatchObject({
+    command: {
+      method: "workspaces.open",
+      params: { kind: "agents.table", from: "a", via: "click" },
+    },
+  })
+  // The old window goes to the one there is, and a Task is never twice.
+  const focus = (step: unknown) => focused(step as Workspaces)?.id
+  expect(focus(stepOf(table, how, state))).toBe("x")
+  expect(focus(stepOf(other, { ...how, update: undefined }, state, true))).toBe(
+    "b"
+  )
 })

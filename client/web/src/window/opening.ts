@@ -19,7 +19,7 @@ import {
   type Workspaces,
 } from "../tiling/model"
 import { inCard } from "../tiling/tiles"
-import { closing, placed, type Placing } from "../tiling/opening"
+import { closing, openingHere, placed, type Placing } from "../tiling/opening"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
 import type { useDrawer } from "./Drawer"
@@ -39,6 +39,7 @@ export function openerOf({
   stores,
   home,
   placing,
+  card,
 }: {
   drawer: Pick<ReturnType<typeof useDrawer>, "into" | "drawn">
   sheet: Pick<ReturnType<typeof useSheet>, "show">
@@ -47,6 +48,9 @@ export function openerOf({
   stores: Stores
   home: ProjectId
   placing: Placing
+  /** Whether the new window's card shows, which keeps the Person in its
+   * Task. */
+  card: () => boolean
 }): Shell["open"] {
   return (
     asked,
@@ -88,6 +92,12 @@ export function openerOf({
       const entry = toggle && focused(w)
       if (entry && samePane(entry, { project: into, pane }, identityOf))
         return closing(entry.id)
+      // A click in the card's Task for what may be shown already: the one
+      // in this Task, as the card's + opens it, never another Task's. One
+      // that is to leave the focus where it is goes the road below.
+      const here = !again && !at && how.focus !== false && card()
+      if (here && how.via === "click" && how.from !== undefined)
+        return openingHere(w, into, pane, placing, how.from)
       // Not again: the one shown, as its kind names it, keeps what it
       // shows, or takes these args when asked to update it. Beside its
       // Agent's Thread, where a workspace shows it, in its Group; else

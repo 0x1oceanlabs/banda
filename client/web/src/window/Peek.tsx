@@ -48,13 +48,15 @@ import { useTop } from "./top"
 /** What peeks over the desk: a Pane of a Project, whether it fills the
  * desk, whether it shows over the whole window, as a chat's blocks open
  * (`whole`, #3671), which has no fill of its own, and the Quick Look
- * button of the block that asked for it, if one did (`from`, #3654). */
+ * button of the block that asked for it, if one did (`from`, #3654), with
+ * the tile it was asked in, whose Group it joins once kept (`tile`). */
 export type Peeked = {
   project: ProjectId
   pane: PaneState
   fill: boolean
   whole: boolean
   from: HTMLElement | null
+  tile?: string
 }
 
 /** Quick Look's tile over the desk (ADR 0073, decision 7): one Pane, in
@@ -118,7 +120,12 @@ export function Peek({
   const open = (project: ProjectId, pane: PaneState, place?: Place) =>
     shell.change((w) => opening(w, project, pane, { place }))
   const onOpen = () =>
-    shell.open(peek.pane, peek.project, { again: false, update: true })
+    shell.open(peek.pane, peek.project, {
+      again: false,
+      update: true,
+      // As its block's own button opens it: a click in that tile.
+      ...(peek.tile !== undefined && { from: peek.tile, via: "click" }),
+    })
   const keyFor = useKeyLabel()
   const { project, pane, fill, whole, from } = peek
   // A press that began on the backdrop: its click closes Quick Look, and a
