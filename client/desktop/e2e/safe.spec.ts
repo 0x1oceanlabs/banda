@@ -30,10 +30,9 @@ test("after two starts that broke, the window opens without the workspaces, whic
     .filter({ hasText: "Workspaces set aside" })
   await expect(pill).toContainText("1 workspace, 1 Pane")
   await expect(thread).toBeHidden()
-  const listed = JSON.parse(window.banda("call", "workspaces.list")) as {
-    ok: { aside: unknown }
-  }
-  expect(listed.ok.aside).toEqual({ workspaces: 1, panes: 1 })
+  const listed = await window.asWindow("workspaces.list")
+  const { aside } = listed as { aside: unknown }
+  expect(aside).toEqual({ workspaces: 1, panes: 1 })
 
   // They come back.
   await pill.getByRole("button", { name: "Bring them back" }).click()

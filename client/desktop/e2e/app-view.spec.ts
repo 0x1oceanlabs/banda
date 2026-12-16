@@ -36,12 +36,8 @@ test("an App an Agent wrote has a screen: the window draws its Tree, its form ad
   // Opened by a program, as an Agent's `open_pane` does.
   const work = projectId(window, "Work")
   const shows = { app: "clients", view: "home" }
-  window.banda(
-    "call",
-    "workspaces.open",
-    "--params",
-    JSON.stringify({ project: work, kind: "apps.view", args: shows })
-  )
+  const opens = { project: work, kind: "apps.view", args: shows }
+  await window.asWindow("workspaces.open", opens)
   const pane = page.getByRole("region", { name: "Clients" })
   await expect(pane.getByText("The people I work with:")).toBeVisible()
   const rows = pane.getByRole("row")
@@ -105,16 +101,11 @@ test("an App's screen of every node: numbers, tabs, a table found and ordered, a
   deal("Dana & Co", 8000, "lost", "2026-09-01", 0)
 
   const work = projectId(window, "Work")
-  window.banda(
-    "call",
-    "workspaces.open",
-    "--params",
-    JSON.stringify({
-      project: work,
-      kind: "apps.view",
-      args: { app: "deals", view: "home" },
-    })
-  )
+  await window.asWindow("workspaces.open", {
+    project: work,
+    kind: "apps.view",
+    args: { app: "deals", view: "home" },
+  })
   const pane = page.getByRole("region", { name: "Deals" })
   // What is past due is said first, and the numbers stand large.
   await expect(pane.getByRole("alert")).toContainText("1 open deal is past due")

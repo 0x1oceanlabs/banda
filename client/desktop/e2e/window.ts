@@ -105,6 +105,10 @@ export type Window = {
   engine: () => number | undefined
   /** Runs the `banda` CLI on this window's folders; what it printed. */
   banda: (...args: string[]) => string
+  /** Calls `method` as this window itself, and gives its answer: the
+   * workspaces' methods read and change its own arrangement, which at a
+   * door no program on the machine names (ADR 0127, decision 3; #2747). */
+  asWindow: (method: string, params?: object) => Promise<unknown>
   close: () => Promise<void>
 }
 
@@ -334,6 +338,10 @@ export async function startWindow({
         encoding: "utf8",
       })
     },
+    async asWindow(this: Window, method, params = {}) {
+      const asked = ["--params", JSON.stringify(params)]
+      return JSON.parse(this.banda("call", method, ...asked)).ok
+    },
     engine: () => {
       const main = String(app.process().pid)
       try {
@@ -430,9 +438,44 @@ async function atTheDoor(
     await stop()
     rmSync(dir, { recursive: true, force: true })
   }
-  const page = await browser
-    .newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor })
-    .then((context) => context.newPage())
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor,
+  })
+  // The sockets the page opens, for `asWindow`.
+  await context.addInitScript(() => {
+    const sockets: WebSocket[] = []
+    Object.assign(globalThis, { sockets })
+    globalThis.WebSocket = class extends WebSocket {
+      constructor(...args: ConstructorParameters<typeof WebSocket>) {
+        super(...args)
+        sockets.push(this)
+      }
+    }
+  })
+  const page = await context.newPage()
+  // Far past the page's own numbers, so neither takes the other's answer.
+  let asked = 2 ** 40
+  const asWindow = (method: string, params: object = {}) =>
+    page.evaluate(
+      (call) =>
+        new Promise<unknown>((answered, failed) => {
+          const { sockets } = globalThis as unknown as { sockets: WebSocket[] }
+          const socket = sockets.findLast((one) => one.readyState === 1)
+          if (!socket) return failed(new Error("the page has no session"))
+          const hear = ({ data }: MessageEvent) => {
+            const said = JSON.parse(data as string)
+            if (said.type !== "result" || said.id !== call.id) return
+            socket.removeEventListener("message", hear)
+            if (said.error) failed(new Error(JSON.stringify(said.error)))
+            else answered(said.ok)
+          }
+          socket.addEventListener("message", hear)
+          const command = crypto.randomUUID()
+          socket.send(JSON.stringify({ type: "call", command, ...call }))
+        }),
+      { id: asked++, method, params }
+    )
   // A start that went wrong leaves no engine or browser behind: the test
   // has no Window to close.
   try {
@@ -456,6 +499,7 @@ async function atTheDoor(
     page,
     dir,
     banda,
+    asWindow,
     engine: () => engine.pid,
     close,
   }
