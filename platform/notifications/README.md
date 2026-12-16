@@ -19,7 +19,7 @@ Each machine tells of its own Tasks, each Person of what calls them ([ADR
   of the archive or is marked unread, or as its Project comes back or comes
   here from another machine; a new Project's first call is.
 - Each Question of a Task is told of as it is asked, also while another
-  waits (#3760): the engine names each (`Tell.by`), and each has a push, a
+  waits (ADR 0197): the engine names each (`Tell.by`), and each has a push, a
   toast and a notice of its own, which the window takes back as that one is
   answered (`eachOf`). Its row and its count stay one. A turn that failed
   behind a Question is told of once that is answered.

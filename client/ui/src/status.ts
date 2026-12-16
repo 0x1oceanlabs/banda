@@ -390,7 +390,7 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
         answers,
         by,
       }: Omit<ListedAsk, "by"> & { by?: string }) => ({
-        ...(calls ? { detail: calls } : {}),
+        ...(calls || thing.said ? { detail: calls || thing.said } : {}),
         ...(asker ? { asker } : {}),
         ...(heldMessage ? { heldMessage } : {}),
         ...(answers?.length ? { answers } : {}),
@@ -404,11 +404,7 @@ export function callsOf(lists: Lists, now = Date.now()): Call[] {
       return [
         {
           ...itself,
-          ...says({
-            ...thing,
-            calls: thing.calls ?? thing.said,
-            by: thing.stands?.by,
-          }),
+          ...says({ ...thing, by: thing.stands?.by }),
           ...(asks && {
             asks: asks.map((one) => ({ ...itself, ...says(one) })),
           }),

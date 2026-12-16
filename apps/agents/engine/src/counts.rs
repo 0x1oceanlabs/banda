@@ -13,7 +13,7 @@ use crate::model::{Asking, ListedThread, ThreadId, UNTITLED};
 pub use crate::model::{Calls, Stand, Stands};
 use crate::rules::later::asleep;
 use crate::rules::title::{one_line, start};
-use crate::standing::{stands, woke_at};
+use crate::standing::{asked_since, stands, woke_at};
 use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -236,7 +236,7 @@ impl AgentCounts {
                         Some(Calls::Asking) => (thread.asking.iter().skip(1))
                             .map(|asks| Behind {
                                 by: asks.item.into(),
-                                since: asks.asked,
+                                since: asked_since(thread, asks, now),
                                 calls: words(asks).and_then(brief),
                                 call: asks_or_held(asks.held.is_some()),
                             })
@@ -582,6 +582,27 @@ mod tests {
         assert_eq!((counts.asking, counts.threads.len()), (1, 1));
         assert_eq!(counts.threads[0].calls.as_deref(), Some("Which?"));
         assert_eq!(counts.threads[0].behind, meant);
+        // One that comes back from Later asks each anew.
+        let woke = [ListedThread {
+            later: Some(Later {
+                at: 20,
+                by: banda_kernel::Participant::Agent(AgentId::new()),
+                until: Some(50),
+                someday: false,
+                woke: None,
+                woke_seen: None,
+            }),
+            ..threads[0].clone()
+        }];
+        let project = ProjectThreads {
+            project: ProjectId::new(),
+            name: "banda",
+            threads: &woke,
+        };
+        let counts = AgentCounts::of([project], 100, true);
+        let since = counts.threads[0].behind.iter().map(|asks| asks.since);
+        assert_eq!(counts.threads[0].stands.since, Some(50));
+        assert!(since.eq([Some(50); 2]));
         // It is the machine's own, for who tells: a bar draws the row.
         assert!(json!(counts.threads[0]).get("behind").is_none());
     }

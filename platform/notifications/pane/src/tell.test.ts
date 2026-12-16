@@ -2,7 +2,8 @@ import type { Call } from "@banda/ui/pane"
 import { type Chime, DEFAULT_SOUND } from "@banda/ui/sound"
 import type { Notify } from "@banda/contract/look"
 import { expect, test } from "vitest"
-import { lookedAt, newsOf, placeOf, silentWith, tell } from "./tell"
+import { lookedAt, newsOf, overWith, placeOf, silentWith, tell } from "./tell"
+import { withNewest } from "./recent"
 
 const NOTIFY: Notify = {
   system: "away",
@@ -43,6 +44,28 @@ test("the first list is what already was: no news", () => {
     fresh: [],
     gone: [],
   })
+})
+
+test("a Task's newer notice takes the place of its older ones in the bell, but of a Question that waits still (#3760)", () => {
+  const one = (about: string, by?: string) => ({
+    ...call(about, "asking"),
+    key: by ? `s:${about}:${by}` : `s:${about}`,
+  })
+  const told = (keys: string[], newest: Call, calling: Call[]) =>
+    withNewest(
+      keys.map((key) => ({ key, kind: "asking", title: key, buttons: [] })),
+      { key: newest.key, kind: "done", title: "", buttons: [] },
+      overWith(newest, calling)
+    ).map(({ key }) => key)
+  const [second, third] = [one("t1", "q2"), one("t1", "q3")]
+  expect(
+    told(["s:t1", "s:t1:q1", "s:t1:q2", "s:t10"], third, [second, third])
+  ).toEqual(["s:t1:q2", "s:t10", "s:t1:q3"])
+  const done = one("t1")
+  expect(told(["s:t1:q2", "s:t1:q3", "s:t10"], done, [done])).toEqual([
+    "s:t10",
+    "s:t1",
+  ])
 })
 
 test("the Person looks at the thing the Pane in focus shows, the Window in front", () => {

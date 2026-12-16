@@ -2,7 +2,7 @@
  * The last notices, which the bell shows again (ADR 0048, decision 2;
  * ADR 0056, decision 2): plain data, so they are kept across a restart,
  * in the window's own storage. A thing's newer notice takes its older's
- * place.
+ * place, but that of a Question which still waits.
  */
 import { type Told, toldOf } from "./told"
 
@@ -12,10 +12,16 @@ export const LAST = 5
 /** Where the window keeps them. */
 const KEPT = "banda.notifications.recent"
 
-/** `kept` with `told` the newest, a thing's older one gone, `LAST` at
- * most, the oldest first. Pure, so plain tests cover it. */
-export function withNewest(kept: readonly Told[], told: Told): Told[] {
-  return [...kept.filter((one) => one.key !== told.key), told].slice(-LAST)
+/** `kept` with `told` the newest, `LAST` at most, the oldest first: its
+ * older one is gone, and each that `over` says is. Pure, so plain tests
+ * cover it. */
+export function withNewest(
+  kept: readonly Told[],
+  told: Told,
+  over: (key: string) => boolean = () => false
+): Told[] {
+  const stays = kept.filter(({ key }) => key !== told.key && !over(key))
+  return [...stays, told].slice(-LAST)
 }
 
 function read(): Told[] {
@@ -39,9 +45,9 @@ export function recentNow(): readonly Told[] {
   return recent
 }
 
-/** Keeps `told` as the newest. */
-export function keep(told: Told): void {
-  recent = withNewest(recentNow(), told)
+/** Keeps `told` as the newest, and those no more that `over` says. */
+export function keep(told: Told, over?: (key: string) => boolean): void {
+  recent = withNewest(recentNow(), told, over)
   try {
     localStorage.setItem(KEPT, JSON.stringify(recent))
   } catch {

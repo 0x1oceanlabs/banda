@@ -87,11 +87,11 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
     if thread.is_archived() {
         return Stands::at(Stand::Archived);
     }
-    let woke = woke(thread, now);
     if let Some(first) = thread.asking.first()
         && thread.rung.rings()
     {
-        return Stands::turn(Calls::Asking).from(Some(first.item.into()), first.asked.max(woke));
+        return Stands::turn(Calls::Asking)
+            .from(Some(first.item.into()), asked_since(thread, first, now));
     }
     // A sub-agent at work after its turn ended keeps the Task at work
     // (ADR 0103, decision 19).
@@ -110,8 +110,17 @@ pub fn stands(thread: &ListedThread, now: i64, holds: bool) -> Stands {
         .map_or(Stands::at(quiet), |calls| {
             let latest = thread.latest.as_ref();
             let rested = latest.and_then(|latest| latest.rested);
-            Stands::turn(calls).from(latest.map(|latest| latest.turn.into()), rested.max(woke))
+            Stands::turn(calls).from(
+                latest.map(|latest| latest.turn.into()),
+                rested.max(woke(thread, now)),
+            )
         })
+}
+
+/// Since when `asks`, which `thread` asks, calls its Person: anew from when
+/// the Task woke by itself, whichever of its Questions it is.
+pub fn asked_since(thread: &ListedThread, asks: &Asking, now: i64) -> Option<i64> {
+    asks.asked.max(woke(thread, now))
 }
 
 /// What `thread`'s latest turn that ended calls its Person for, while

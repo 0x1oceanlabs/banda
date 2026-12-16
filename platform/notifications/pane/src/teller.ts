@@ -31,6 +31,7 @@ import {
 import {
   eachOf,
   lookedAt,
+  overWith,
   placeOf,
   type Quiet,
   silentWith,
@@ -192,7 +193,7 @@ export function startTelling(
       else traced(`no toast, ${sight}, quiet ${JSON.stringify(why)}`, call.key)
       if (telling.sound) chimes.push(call.chime)
       const told = toldOfCall(call, notify.detail, projectNameOf(call.project))
-      if (telling.toast || telling.system) keep(told)
+      if (telling.toast || telling.system) keep(told, overWith(call, calling()))
       if (telling.toast) {
         toasted.add(call.key)
         if (call.chime === "done") toastDone(call, told, notify.detail)

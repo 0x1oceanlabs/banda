@@ -19,14 +19,32 @@ self.addEventListener("push", (event) => {
     // A push that does not read still shows: the browser asks for one.
   }
   event.waitUntil(
-    self.registration.showNotification(said.title ?? "Banda", {
-      body: said.body,
-      tag: said.tag,
-      icon: "./icon-192.png",
-      data: { to: said.to },
-    })
+    (async () => {
+      await overWith(said.tag)
+      await self.registration.showNotification(said.title ?? "Banda", {
+        body: said.body,
+        tag: said.tag,
+        icon: "./icon-192.png",
+        data: { to: said.to, at: Date.now() },
+      })
+    })()
   )
 })
+
+// Takes back what a Task asked behind another Question, each under
+// `<Task>:<Question>`, as the Task itself calls again under `tag`: it is
+// answered. One shown this moment came with that call, as two asked at once.
+const AT_ONCE = 10_000
+async function overWith(tag) {
+  if (!tag) return
+  const shown = await self.registration.getNotifications()
+  for (const one of shown)
+    if (
+      one.tag.startsWith(`${tag}:`) &&
+      Date.now() - (one.data?.at ?? 0) > AT_ONCE
+    )
+      one.close()
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()

@@ -12,7 +12,9 @@ import type { Chime } from "@banda/ui/sound"
 export type Button = { label: string; action: string; args?: Args }
 
 export type Told = {
-  /** One per thing: what it tells next replaces this. */
+  /** One per thing: what it tells next replaces this. Of a thing that tells
+   * several at once, each has the thing's and a name after it, `:` between
+   * (`eachOf`). */
   key: string
   /** Its kind, which colours its edge and picks its Mark. */
   kind: Chime
