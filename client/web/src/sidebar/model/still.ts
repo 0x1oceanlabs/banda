@@ -7,8 +7,8 @@
  * decides the list (`sidebarOf`), the window keeps it still under the
  * hand. Pure, so plain tests cover it.
  */
-import { closes, type Item } from "./flat"
-import type { PaneRow } from "./panes"
+import { closes, inBlock, type Item } from "./flat"
+import { type PaneRow, rowsUnder } from "./panes"
 
 /** Whether `item` draws a card: a Thread's, or a Project's that waits. */
 const card = (item: Item) =>
@@ -18,8 +18,9 @@ const card = (item: Item) =>
  * `fresh` in the order `drawn` drew it: each item of `drawn` where it
  * was, saying what `fresh` says of it now; a card in the part it was
  * drawn in. An item `fresh` has nowhere is dropped; one only `fresh` has
- * is not added. With no card left, `fresh` as it is, so inbox zero and a
- * tab's empty words show at once.
+ * is not added, but the open Task's Panes, which are one block with its
+ * card wherever that is drawn. With no card left, `fresh` as it is, so
+ * inbox zero and a tab's empty words show at once.
  */
 export function stillOf(
   drawn: readonly Item[],
@@ -35,18 +36,26 @@ export function stillOf(
   let above: string | undefined
   for (const item of fresh) {
     if (item.kind === "card") above = item.key
-    else if (item.piece.kind !== "pane" || !item.piece.under) above = undefined
+    else if (item.piece.kind !== "pane" || item.piece.under !== true)
+      above = undefined
     else if (above !== undefined && !had.has(item.key))
       waiting.set(above, [...(waiting.get(above) ?? []), item.piece.pane])
   }
+  const block = fresh.flatMap((item) =>
+    inBlock(item) && item.kind === "piece" && item.piece.kind === "pane"
+      ? [item.piece.pane]
+      : []
+  )
   // The Panes, which close the list, come and go at once: none of them
   // is above a card, so none moves one.
   const still = drawn.flatMap((item): Item[] => {
     if (closes(item)) return []
     const latest = byKey.get(item.key)
-    // Not one that left for the closing section, which has it already.
+    // Not one that left for the closing section, which has it already, nor
+    // one of the block, which its card brings.
+    if (inBlock(item) && item.kind === "piece") return []
     if (latest?.kind === "piece" && item.kind === "piece")
-      return closes(latest) ? [] : [latest]
+      return closes(latest) || inBlock(latest) ? [] : [latest]
     if (latest?.kind === "card" && item.kind === "card") {
       // Its Group's Panes that would come as rows under it wait on it as
       // icons: no row comes in above a card under the pointer.
@@ -64,6 +73,7 @@ export function stillOf(
           ...(panes ? { panes } : {}),
           ...(latest.open ? { open: latest.open } : {}),
         },
+        ...(latest.open ? rowsUnder(item, block, "block") : []),
       ]
     }
     return []

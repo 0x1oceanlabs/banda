@@ -59,6 +59,11 @@ const isCard = (stop: Element) => stop.hasAttribute("data-card")
 const unfolded = (stop: Element) =>
   stop.getAttribute("aria-expanded") === "true"
 
+/** What the open Task's Panes are folded by, where `stop` is its card and
+ * they show, or do not, as `shown`. */
+const blockOf = (stop: Element, shown: boolean) =>
+  unfolded(stop) === shown ? stop.getAttribute("data-fold") : null
+
 /** How many stops a page moves: those whole in `view`, less one. */
 function pageOf(view: Element | null, stops: readonly Element[]): number {
   if (!view) return 1
@@ -75,7 +80,8 @@ function pageOf(view: Element | null, stops: readonly Element[]): number {
  * kept in the list's view, which the keys act on; the DOM focus stays on the list, which names it
  * by `aria-activedescendant`. The arrows, Home, End and the pages move it
  * from stop to stop, never round the ends; `←` folds the picked card's
- * group and picks its header, or the header picked; `→` unfolds a folded
+ * group and picks its header, or the header picked, and on the open
+ * Task's card first folds its Panes, which `→` shows; `→` unfolds a folded
  * group, or shows the rest of a cut list, and picks its first card
  * (`expand`), and from an unfolded header goes on to it. Coming in, a pick no
  * longer drawn gives way to the open Thread's card, `open`, else the
@@ -221,11 +227,13 @@ export function usePick({
         to(-page())
         break
       case "ArrowLeft":
-        if (at && isCard(at)) fold(at)
+        if (at && blockOf(at, true)) toggle(blockOf(at, true)!)
+        else if (at && isCard(at)) fold(at)
         else if (at && unfolded(at)) shut(at)
         break
       case "ArrowRight":
-        if (at && unfolded(at)) to(1)
+        if (at && blockOf(at, false)) toggle(blockOf(at, false)!)
+        else if (at && unfolded(at)) to(1)
         else if (at && !isCard(at) && !isRow(at)) expand(at)
         break
       default:
