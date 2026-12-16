@@ -10,7 +10,7 @@ mod common;
 
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::{Harnesses, HarnessesModule};
-use banda_kernel::{Holes, Kernel, Participant, PersonId, Whose};
+use banda_kernel::{EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -252,6 +252,59 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, format!("{text}\n[limits]\nread = false\n")).unwrap();
     assert_eq!(limits(&kernel, owner, true).await["limits"], json!([]));
+}
+
+/// An account past `[limits] warn` is said once for its window (#3449),
+/// whatever is read after, and the account signed in next by its own read
+/// alone: one that failed as it came keeps none of the one before.
+#[tokio::test]
+async fn an_account_past_warn_is_said_once_and_the_next_one_by_its_own_read() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let anthropic = Anthropic::start().await;
+    let week =
+        |used: f64, at: &str| json!({ "seven_day": { "utilization": used, "resets_at": at } });
+    // Each run of the engine reads once, as `who` is signed in, and says
+    // what the log has of it by then.
+    let run = async |who: &str, status: u16, answer: Value| {
+        let (kernel, _) = open(root.path(), owner, &anthropic).await;
+        let account = json!({ "oauthAccount": { "emailAddress": who } });
+        std::fs::write(root.path().join("claude/.claude.json"), account.to_string()).unwrap();
+        anthropic.answers(status, answer);
+        let started = banda_kernel::now_ms() - 1;
+        limits(&kernel, owner, true).await;
+        let read = read_since(&kernel, owner, started).await;
+        let machine = kernel.machine().unwrap();
+        let person = Participant::Person(owner);
+        let log = kernel.follow(person, machine).await.unwrap();
+        let warned = EventFilter {
+            module: Some("harnesses".into()),
+            subject: Some("claude".into()),
+            kinds: Some(vec!["limits.warned".into()]),
+        };
+        let said = log.events_after(0, warned, 100).await.unwrap();
+        let said: Vec<Value> = said.into_iter().map(|event| event.payload).collect();
+        (read["limits"][0].clone(), said)
+    };
+
+    let (_, said) = run("p@example.com", 200, week(79.0, "2099-01-01T00:00:00Z")).await;
+    assert!(said.is_empty(), "{said:?}");
+    let (_, said) = run("p@example.com", 200, week(81.0, "2099-01-01T00:00:00Z")).await;
+    assert_eq!(said.len(), 1);
+    assert_eq!(
+        (&said[0]["limit"], &said[0]["used"]),
+        (&json!("weekly"), &json!(81.0))
+    );
+    let (_, said) = run("p@example.com", 200, week(95.0, "2099-01-01T00:00:00.4Z")).await;
+    assert_eq!(said.len(), 1, "once for a window");
+
+    let (read, said) = run("w@example.com", 429, json!({})).await;
+    assert_eq!(read["email"], "w@example.com");
+    assert_eq!(read["windows"], json!([]), "not the other account's");
+    assert_eq!(said.len(), 1);
+    let (_, said) = run("w@example.com", 200, week(85.0, "2099-01-01T00:00:00Z")).await;
+    assert_eq!(said.len(), 2, "the next account's own");
+    assert_ne!(said[0]["id"], said[1]["id"]);
 }
 
 #[tokio::test]

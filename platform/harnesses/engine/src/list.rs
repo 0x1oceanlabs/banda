@@ -649,7 +649,8 @@ struct LimitsEntry {
     #[schemars(extend("default" = "15m"))]
     #[schemars(with = "Option<String>")]
     every: Option<toml::Spanned<String>>,
-    /// The share spent, out of 100, from which the bar's widget warns.
+    /// The share spent, out of 100, from which the bar's widget warns and
+    /// an Arc is woken.
     #[schemars(extend("default" = 80), range(min = 1, max = 100))]
     warn: Option<u8>,
     /// How the bar's widget shows the room left.

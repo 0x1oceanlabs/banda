@@ -680,6 +680,7 @@ fn each_word_another_project_carries_here_has_its_door() {
             "answers.rs",
             "sent.rs",
             "wakes.rs",
+            "limits.rs",
             "cards.rs",
             "queued.rs",
         ]
