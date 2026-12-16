@@ -1657,6 +1657,7 @@ pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     for each in [
         "DELETE FROM agents_notices WHERE thread = ?1",
         "DELETE FROM agents_waits WHERE thread = ?1",
+        "DELETE FROM agents_moves WHERE thread = ?1", // its move ends with it (#3700)
         "DELETE FROM agents_told WHERE thread = ?1",
         "DELETE FROM agents_items WHERE thread = ?1",
         "DELETE FROM agents_subagents WHERE thread = ?1",
