@@ -47,7 +47,10 @@ test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, w
   }
 
   const table = await offered("table.csv")
-  await looks.nth(0).click()
+  // By the keys: the window's first diagram is drawn up to a second after
+  // its words and moves the reply, so a press on the button may end on the
+  // table, and is no click.
+  await looks.nth(0).press("Enter")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
   const save = peek.getByRole("button", { name: "Save", exact: true })
   await expect(save).toBeVisible()
