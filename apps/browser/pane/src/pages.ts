@@ -478,9 +478,14 @@ export class Page {
         errorCode: number
         errorDescription: string
         isMainFrame: boolean
+        validatedURL: string
       }
       if (failed.isMainFrame && failed.errorCode !== ABORTED) {
-        this.set({ failed: failed.errorDescription || "It did not load." })
+        this.set({
+          // The address asked for, which a link's is not yet here.
+          url: failed.validatedURL || this.state.url,
+          failed: failed.errorDescription || "It did not load.",
+        })
       }
     })
     view.addEventListener("render-process-gone", () =>

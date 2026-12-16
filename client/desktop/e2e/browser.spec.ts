@@ -16,6 +16,7 @@ import {
   agentSays,
   asItIs,
   bandaMenu,
+  deadPort,
   firstThread,
   FREE,
   GLASS,
@@ -249,6 +250,25 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await pressInPage(app, "W", ["alt"])
   await expect(alpha).toBeHidden()
   await expect.poll(() => inPages(app, "1")).toEqual([])
+})
+
+test("a link to an address this device cannot open says why in plain words, and names that address (#2023)", async () => {
+  const port = await deadPort()
+  const address = await serve({
+    "/": `<title>Alpha</title><a href="http://127.0.0.1:${port}/app">App</a>`,
+  })
+  window = await startWindow({ files: FREE })
+  const { app, page } = window
+  await expect((await firstThread(page)).thread).toBeVisible()
+  const bar = await openBrowser(page)
+  await bar.fill(address)
+  await bar.press("Enter")
+  await expect(page.getByTitle("Alpha").first()).toBeVisible()
+  await inPages(app, "document.querySelector('a').click()")
+  await expect(
+    page.getByText(`Nothing answers at 127.0.0.1:${port} on this device.`)
+  ).toBeVisible()
+  await expect(bar).toHaveValue(`127.0.0.1:${port}`)
 })
 
 test("a sideways swipe over a browser's page is the page's while it can scroll that way, and the Strip's otherwise", async () => {

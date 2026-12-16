@@ -15,6 +15,8 @@ import {
   writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { availableParallelism, loadavg, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -1389,6 +1391,14 @@ export async function bandaMenu(page: Page, mod = "Alt"): Promise<Locator> {
 /** The Later picker, Alt+Z's. */
 export const pickerOf = (page: Page) =>
   page.getByRole("dialog").filter({ hasText: "Later ·" })
+/** A port of this machine nobody listens on. */
+export async function deadPort(): Promise<number> {
+  const gone = createServer()
+  await new Promise<void>((done) => gone.listen(0, "127.0.0.1", done))
+  const { port } = gone.address() as AddressInfo
+  await new Promise((done) => gone.close(done))
+  return port
+}
 export const toastsOf = (page: Page) =>
   page.getByRole("region", { name: "Notifications" })
 

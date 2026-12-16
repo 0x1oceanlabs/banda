@@ -59,7 +59,8 @@ const same = (one: Place, other: Place) =>
   one.url === other.url &&
   one.title === other.title &&
   one.back === other.back &&
-  one.forward === other.forward
+  one.forward === other.forward &&
+  one.failed === other.failed
 
 /** The least side a watcher lays a page out at. The longest is `EDGE`,
  * the picture's: a longer Pane has its page laid out smaller, in the
@@ -172,6 +173,9 @@ export type Watched = {
    * still page again then, and its watchers would keep the old one: so
    * its screencast starts again, which pictures the page at once. */
   again(): void
+  /** The page went to another address, or its load failed: where it is
+   * is read again, as the browser may have said it before why. */
+  landed(): void
   /** Who drives the tab now. */
   drive(driver: Driving | null): void
   /** Whether the page's focus is where one types now. */
@@ -181,14 +185,16 @@ export type Watched = {
 }
 
 /** Starts watching a tab over `session`, its own CDP session: `say`
- * tells one watcher something, and `typing` whether the page's focus is
- * where one types. */
+ * tells one watcher something, `typing` whether the page's focus is
+ * where one types, and `failed` why the page at an address did not
+ * open. */
 export async function watched(
   session: CDPSession,
   dialogs: Heard,
   driver: () => Driving | null,
   say: (watch: number, event: Watching) => void,
-  typing: () => boolean = () => false
+  typing: () => boolean = () => false,
+  failed: (url: string) => string | undefined = () => undefined
 ): Promise<Watched> {
   const watchers = new Map<number, Watcher>()
   const all = (event: Watching) => {
@@ -304,13 +310,15 @@ export async function watched(
   const rest = () => {
     clearTimeout(resting)
     resting = setTimeout(() => {
-      session.send("Target.getTargetInfo").then(
-        ({ targetInfo }) => over || placed(targetInfo),
-        () => {}
-      )
+      landed()
       void sharpened()
     }, STILL)
   }
+  const landed = () =>
+    void session.send("Target.getTargetInfo").then(
+      ({ targetInfo }) => over || placed(targetInfo),
+      () => {}
+    )
 
   type Cast = Parameters<
     Parameters<typeof session.on<"Page.screencastFrame">>[1]
@@ -355,11 +363,12 @@ export async function watched(
   let reading = Promise.resolve()
   const placed = (info: { url: string; title: string }) => {
     // The address at once, in its order with the rest of the news, and
-    // where the history goes once Chromium answered: only a new address
-    // moves in it, not a new title or a still page read again.
+    // where the history goes once Chromium answered: read again for a new
+    // address or a load that failed, not a new title or a still page.
     const title = info.title === "about:blank" ? "" : info.title
-    const moved = info.url !== at.url
-    tell({ ...at, url: info.url, title })
+    const why = failed(info.url)
+    const moved = info.url !== at.url || why !== at.failed
+    tell({ ...at, url: info.url, title, failed: why })
     if (moved)
       reading = reading
         .then(async () => {
@@ -439,6 +448,7 @@ export async function watched(
       rest()
     },
     again: recast,
+    landed,
     drive: (driver) => all(stated(driver)),
     typing: (on) => all({ kind: "typing", on }),
     end: () => {

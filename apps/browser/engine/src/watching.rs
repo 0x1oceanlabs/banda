@@ -93,6 +93,12 @@ pub enum Watched {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         forward: Option<bool>,
+        /// Why the page shows nothing, when its load failed (#2023):
+        /// Chromium's name of the error, as `ERR_CONNECTION_REFUSED`.
+        /// `url` is then the address that did not open.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        failed: Option<String>,
     },
     /// Who drives the tab: first and as it changes.
     State {

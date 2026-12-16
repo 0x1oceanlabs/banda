@@ -10,7 +10,7 @@ import type { Navigate, ReadTab, Shown } from "@banda/contract/browser"
 import type { Frame, Page } from "playwright-core"
 import type { Dialogs } from "./dialogs"
 import { hidden, secrets, timedOut } from "./hands"
-import { Refusal } from "./refusal"
+import { messageOf, Refusal } from "./refusal"
 
 /** How long an address has to answer, and its page then to load: the
  * engine waits 40 s for both (ADR 0029, decision 2). */
@@ -50,6 +50,28 @@ export type History = {
 const nowhere = (tab: number, to: string) =>
   new Refusal({ message: `Tab ${tab} has nowhere to go ${to}.` })
 
+/** Chromium's name of the error in `said`, as `ERR_CONNECTION_REFUSED`,
+ * if it has one. */
+export const errorIn = (said: string) => /net::(ERR_\w+)/.exec(said)?.[1]
+
+/** Chromium's name of a load that was stopped, or became a download: the
+ * page stays where it was. */
+export const STOPPED = "ERR_ABORTED"
+
+/** An address that did not open, in one sentence: Chromium's name of the
+ * error, or the first line Playwright says, without how it tried. */
+export class Unopened extends Refusal {
+  /** Whether the page shows that it did not open. */
+  readonly shows: boolean
+  constructor(error: unknown) {
+    const said = messageOf(error)
+    const name = errorIn(said)
+    const why = name ?? said.split("\n")[0]!.replace(/^page\.\w+: /, "")
+    super({ message: `The address did not open: ${why}.` })
+    this.shows = name !== undefined && name !== STOPPED
+  }
+}
+
 /** Takes `page` where `to` says, once its address answered. */
 export async function go(page: Page, { tab, to }: Navigate, history: History) {
   const options = { waitUntil: "commit", timeout: ANSWERING } as const
@@ -63,7 +85,8 @@ export async function go(page: Page, { tab, to }: Navigate, history: History) {
     } else if (to === "reload") await page.reload(options)
     else await page.goto(to, options)
   } catch (error) {
-    if (!timedOut(error)) throw error
+    if (error instanceof Refusal) throw error
+    if (!timedOut(error)) throw new Unopened(error)
     throw new Refusal({
       code: "may_have_run",
       message: `Tab ${tab}'s address did not answer within ${ANSWERING / 1000} s, and may still.`,

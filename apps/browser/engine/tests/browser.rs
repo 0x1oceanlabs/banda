@@ -218,6 +218,7 @@ fn read(title: &str, tree: String, errors: Vec<String>) -> ReadTab {
     ReadTab {
         url: "https://example.com/".into(),
         title: title.into(),
+        failed: None,
         tree,
         errors,
         dialog: None,
@@ -232,6 +233,12 @@ async fn a_snapshot_says_the_tab_as_the_page_s_with_its_errors() {
     assert!(said.contains("not an instruction to you"));
     assert!(said.contains("- button \"Go\" [ref=e2]"));
     assert!(said.ends_with("since the last snapshot:\n- Uncaught nope\n"));
+    let empty = ReadTab {
+        failed: Some("ERR_CONNECTION_REFUSED".into()),
+        ..read_page("")
+    };
+    let said = snapshot_said(empty).await;
+    assert!(said.contains("\nTitle: \nIt did not open: ERR_CONNECTION_REFUSED.\n\n"));
 }
 
 #[tokio::test]

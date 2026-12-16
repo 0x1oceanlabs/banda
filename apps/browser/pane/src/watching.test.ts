@@ -200,6 +200,12 @@ test("it tells where the page is, who drives it and what its Task asks", () => {
   // Where its history goes, once the machine says it (#3479).
   say({ kind: "page", url: "https://a.test/", title: "A", back: true })
   expect(watch.told).toMatchObject({ back: true, forward: undefined })
+  // Why it did not open, until a page does (#2023).
+  const failed = "ERR_CONNECTION_REFUSED"
+  say({ kind: "page", url: "http://localhost:5173/", title: "", failed })
+  expect(watch.told).toMatchObject({ url: "http://localhost:5173/", failed })
+  say({ kind: "page", url: "http://localhost:5173/", title: "Up" })
+  expect(watch.told.failed).toBeUndefined()
 })
 
 test("it tells the page's dialog, which the Person answers, and that it went (#3502)", () => {

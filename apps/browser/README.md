@@ -194,7 +194,11 @@ PR.
     then they stay lit), the Agent that drives it with its step and its
     cursor, the site its Task asks for, the page's dialog, which the
     Pane draws over the picture and the Person answers with a
-    `browser.input` of its own (#3502), and JPEG frames from
+    `browser.input` of its own (#3502), why the page did not open when
+    its load failed, with the address asked for (`failed`, by
+    Chromium's name of the error; `apps/browser/driver/src/loads.ts`),
+    which the Pane says in words in place of the picture, as it does for
+    the window's own tabs (`Unopened.tsx`, #2023), and JPEG frames from
     Chromium's screencast
     (`apps/browser/engine/src/watching.rs`,
     `apps/browser/driver/src/watch.ts`). The Pane acks each frame with
