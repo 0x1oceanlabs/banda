@@ -928,30 +928,22 @@ export function maximize(state: Workspaces): Workspaces {
 }
 
 /**
- * Gives the focused column its Group's card whole, or takes it back
- * beside the Group's other side (the new window's card, ADR 0188): the
- * view's alone, as the focus is, and the model's rule keeps it only
- * while the focus stays there (`look`). The Group's first column is one
- * side, and those after it, the side panel's tiles, the other (#2742, row
- * 39). Nothing where its Group has no
- * other column: a side alone has none to hide; nor where the card draws
- * no two `sides` (#3315), though a side whole is given back there too.
+ * Gives the focused column its Group's card whole, or takes it back (ADR
+ * 0188): the view's alone, kept while the focus stays there (`look`). A
+ * side is the Group's first column, or those after it, the panel's tiles.
+ * Where the card draws no two `sides` (#3315), it is only given back.
  */
 export function sideWhole(state: Workspaces, sides = true): Workspaces {
   const { workspace, c, column } = focusedColumn(state)
   const { start, end } = runOf(workspace.columns, c)
   if (column?.group === undefined || end - start < 2) return state
-  const onSide = (at: number) =>
-    at >= start && at < end && (at === start) === (c === start)
-  const { columns } = workspace
-  if (!columns.some((one, at) => onSide(at) && one.whole))
-    return sides ? withFocused(state, { ...column, whole: true }) : state
-  return setWorkspace(state, state.current, {
-    ...workspace,
-    columns: columns.map((one, at) =>
-      onSide(at) && one.whole ? { ...one, whole: undefined } : one
-    ),
-  })
+  const here = (at: number) => (c === start ? at === c : at > start && at < end)
+  const given = workspace.columns.some((one, at) => here(at) && one.whole)
+  if (!given && !sides) return state
+  const columns = workspace.columns.map<Column>((one, at) =>
+    here(at) ? { ...one, whole: given || at !== c ? undefined : true } : one
+  )
+  return setWorkspace(state, state.current, { ...workspace, columns })
 }
 
 /**
