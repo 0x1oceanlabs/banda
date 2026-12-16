@@ -53,7 +53,7 @@ test("it stays out as the pointer goes from one to another, comes back while it 
 })
 
 test("the pointer is followed on the page: not a drag, not a finger, not where it was as the sidebar hid; a field or a menu holds it out", () => {
-  document.body.innerHTML = `<main></main><div data-side-edge></div>
+  document.body.innerHTML = `<i data-logo></i><main></main><div data-side-edge></div>
     <div data-slid><input /></div><div role="menu"></div>`
   const on = (selector: string) => document.querySelector(selector)!
   const move = (selector: string, init: PointerEventInit = {}) =>
@@ -73,6 +73,11 @@ test("the pointer is followed on the page: not a drag, not a finger, not where i
   move("main")
   move("[data-side-edge]", { buttons: 1 })
   move("[data-side-edge]", { pointerType: "touch" })
+  expect(slid.get()).toBe("in")
+  // Pressed and dragged off the logo, it comes to nothing.
+  move("[data-logo]")
+  move("main", { buttons: 1 })
+  vi.advanceTimersByTime(2 * RESTS)
   expect(slid.get()).toBe("in")
   move("[data-side-edge]")
   expect(slid.get()).toBe("out")
