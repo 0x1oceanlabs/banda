@@ -513,7 +513,9 @@ test("a group's header is a stop of the pick: picked, it shows ⋯, and Shift+F1
   ])
   await expect(menu).toContainText("Work")
   await shots(window, "group-menu", { step: "s11" })
-  await expect(menu).toBeVisible()
+  // It takes the keys a moment after it shows: an Escape before then is
+  // the list's (#2690).
+  await expect(menu).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   await expect(list).toBeFocused()
@@ -530,7 +532,7 @@ test("a group's header is a stop of the pick: picked, it shows ⋯, and Shift+F1
   await page.keyboard.press("ArrowUp")
   await expect(header).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("ContextMenu")
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   await expect(list).toBeFocused()

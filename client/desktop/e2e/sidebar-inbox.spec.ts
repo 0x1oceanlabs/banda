@@ -704,7 +704,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   )
   const review = (await cardOf(list, "Review the sidebar spec").boundingBox())!
   await page.keyboard.press("Shift+F10")
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeFocused()
   const keyed = (await menu.boundingBox())!
   expect(keyed.x).toBeGreaterThanOrEqual(review.x)
   expect(keyed.x).toBeLessThanOrEqual(review.x + 24)
@@ -714,7 +714,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   await expect(list).toBeFocused()
   // And the Menu key; its rows are the pick's.
   await page.keyboard.press("ContextMenu")
-  await expect(menu).toBeVisible()
+  await expect(menu).toBeFocused()
   await expect(menu.getByRole("menuitem").first()).toHaveText(/^Open/)
   await page.keyboard.press("Escape")
   await expect(list).toBeFocused()
