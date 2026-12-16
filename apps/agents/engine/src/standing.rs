@@ -22,7 +22,7 @@ use crate::{counts, listing, plans, sending, store, write_fact};
 use banda_kernel::{AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, now_ms};
 use banda_system::Watch;
 use rusqlite::{Connection, params};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use uuid::Uuid;
@@ -235,6 +235,13 @@ const ANSWERED: [&str; 5] = [
     "thread.later",
 ];
 
+/// Whether the `last` word said of `task` comes after the mark at `seq` in
+/// the log, and so answers it: the facts of one change may be heard apart,
+/// a mark after the word that knew of it (#3204).
+fn answered(last: &HashMap<ThreadId, i64>, task: ThreadId, seq: i64) -> bool {
+    last.get(&task).is_some_and(|word| *word > seq)
+}
+
 /// Says where the Project's Tasks stand as they move (ADR 0169, decision
 /// 2). After each change that may move one, once it is kept, it works out
 /// where the Tasks that change was about stand, and says those that moved
@@ -257,6 +264,8 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
     let mut chosen = chosen_now();
     let mut which = Which::All;
     let mut again: Vec<ThreadId> = Vec::new();
+    // Each Task's last word, by its place in the log.
+    let mut last: HashMap<ThreadId, i64> = HashMap::new();
     let mut through: Option<i64> = None;
     loop {
         let Some(project) = heard.project() else {
@@ -265,7 +274,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
         // Read first: most changes move no Task, and then nothing is
         // written; and with no Task to look at, nothing is read.
         let said = if which == Which::Some(Vec::new()) {
-            Ok(())
+            Ok(Vec::new())
         } else {
             let (now, look, marked) = (now_ms(), which.clone(), again.clone());
             // No one calls here: each Task's Person's marks (#3425).
@@ -275,7 +284,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
             };
             let read = move |sql: &Connection| moved(sql, &look, &marked, (now, chosen), by);
             match project.read(read).await {
-                Ok(moved) if moved.is_empty() => Ok(()),
+                Ok(moved) if moved.is_empty() => Ok(Vec::new()),
                 Ok(_) => {
                     let (which, again) = (which.clone(), again.clone());
                     let say = move |tx: &mut Tx<'_>| say(tx, &which, &again, chosen, by);
@@ -287,10 +296,13 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
         drop(project);
         // Not said: the same Tasks are looked at again, and the facts
         // that moved them are not acked, so none stays said wrongly.
-        if let Err(error) = said {
-            tracing::warn!(%error, "where the Tasks stand was not said");
-            tokio::time::sleep(AGAIN).await;
-            continue;
+        match said {
+            Ok(said) => last.extend(said),
+            Err(error) => {
+                tracing::warn!(%error, "where the Tasks stand was not said");
+                tokio::time::sleep(AGAIN).await;
+                continue;
+            }
         }
         if let Some(seq) = through.take()
             && let Err(error) = heard.ack_through(seq).await
@@ -322,6 +334,7 @@ pub async fn watch(mut heard: Listener, config: Option<PathBuf>) {
                     if ANSWERED.contains(&event.kind.as_str())
                         && let Some(task) = event.subject.as_deref()
                         && let Ok(task) = task.parse()
+                        && !answered(&last, task, event.seq)
                     {
                         again.push(task);
                     }
@@ -380,14 +393,16 @@ fn moved(
 }
 
 /// Says each Task of `which` that moved, and each of `again`, and keeps
-/// what it said, naming whose marks it was read with.
+/// what it said, naming whose marks it was read with. It answers each
+/// Task it said, with that word's place in the log.
 fn say(
     tx: &mut Tx<'_>,
     which: &Which,
     again: &[ThreadId],
     chosen: (bool, Rings),
     by: By,
-) -> Result<(), Error> {
+) -> Result<Vec<(ThreadId, i64)>, Error> {
+    let mut said = Vec::new();
     for (thread, agent, stands) in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
@@ -399,9 +414,10 @@ fn say(
             stands,
             person,
         };
-        write_fact(tx, Participant::Agent(agent), Some(thread), &fact)?;
+        let at = write_fact(tx, Participant::Agent(agent), Some(thread), &fact)?;
+        said.push((thread, at));
     }
-    Ok(())
+    Ok(said)
 }
 
 /// Where `thread` stands as last said; none for one none was said of, or
@@ -413,4 +429,18 @@ fn said(sql: &Connection, thread: ThreadId) -> Result<Option<Stands>, Error> {
         |row| row.get(0),
     )?;
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_answers_the_marks_before_it_and_none_after() {
+        let (one, other) = (ThreadId::new(), ThreadId::new());
+        let last = HashMap::from([(one, 12)]);
+        assert!(answered(&last, one, 11), "of the change it was said of");
+        assert!(!answered(&last, one, 13), "a mark since");
+        assert!(!answered(&last, other, 11));
+    }
 }

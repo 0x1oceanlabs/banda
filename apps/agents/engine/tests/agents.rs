@@ -19772,9 +19772,13 @@ async fn where_a_task_stands_is_said_after_each_change() {
     }
     let walk = [done, stands("open"), stands("later"), stands("archived")];
     assert_eq!(walked, walk);
+    // Another Task's word comes once all of this one's facts are heard.
+    let (control, _) = world.finish(None, "and another").await;
+    stands_said(&world, &control).await;
     // At work, its turn, open, Later, archived: once each, and the wake
     // the archive made is not said apart.
-    let said = world.facts("thread.stands").await;
+    let mut said = world.facts("thread.stands").await;
+    said.retain(|fact| fact.subject.as_deref() == thread.as_str());
     assert_eq!(said.len(), 5, "{said:?}");
 }
 
