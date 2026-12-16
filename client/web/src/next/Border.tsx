@@ -18,12 +18,12 @@ import {
   useRef,
   useState,
 } from "react"
+import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
+import { THRESHOLD } from "@banda/ui/lib/borders"
 import { columnsOf } from "../look"
-import type { CardRoom } from "../tiling/card"
+import { type CardRoom, pulledBy, setWidths } from "../tiling/card"
 import { free, share as shareOf, type Width } from "../tiling/model"
-import { fitting, magnetOf, THRESHOLD, widthFor } from "../tiling/sizing"
 import { cardRoom } from "../tiling/tiles"
-import { type Marks, WidthMarks } from "../tiling/WidthMarks"
 
 /** The custom property the card's first column is as wide as. */
 export const AGENT_WIDTH = "--agent-width"
@@ -49,14 +49,12 @@ const FLASH = 900
 function marksOf(width: Width, room?: CardRoom): Marks | undefined {
   const at = shareOf(width)
   if (!room || at === undefined) return undefined
-  const dots = fitting(columnsOf().presets, room.least, room.most).map(
-    (step) => {
-      const stands = shareOf(step) ?? 0
-      // A share is kept to three places (`free`).
-      const held = step === width || free(stands) === free(at)
-      return { step, held, at: `${stands * 100}%` }
-    }
-  )
+  const dots = setWidths(room, columnsOf()).map((step) => {
+    const stands = shareOf(step) ?? 0
+    // A share is kept to three places (`free`).
+    const held = step === width || free(stands) === free(at)
+    return { step, held, at: `${stands * 100}%` }
+  })
   return {
     dots,
     at: STANDS,
@@ -111,9 +109,7 @@ export function Border({
     const root = document.documentElement
     root.dataset.drag = "width"
     const x0 = event.clientX
-    const { presets: steps, snap } = columnsOf()
-    const { share: from, least, most, scale } = room
-    const held = { steps, snap: magnetOf(snap), scale }
+    const look = columnsOf()
     let width: Width | undefined
 
     // A move comes once a frame, and draws the card straight: the line
@@ -122,9 +118,8 @@ export function Border({
     const move = (to: PointerEvent) => {
       const by = to.clientX - x0
       if (width === undefined && Math.abs(by) < THRESHOLD) return
-      const at = from + by / scale
-      width = widthFor(at, held, least, most)
-      element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? at))
+      width = pulledBy(room, by, look)
+      element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? room.share))
       setMarks(marksOf(width, room))
     }
     const finish = (keep: boolean) => {

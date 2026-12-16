@@ -18,11 +18,12 @@
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { magnetOf } from "@banda/ui/lib/borders"
 import { cn } from "@banda/ui/lib/utils"
 import { PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { useStore } from "@banda/core/react"
-import { useLookSidebar } from "../look"
+import { useLookColumns, useLookSidebar } from "../look"
 import {
   Dismiss,
   Edge,
@@ -68,6 +69,7 @@ export function Side({
 }) {
   // Folded and scrolled as it was left, wherever it is drawn next.
   const [kept] = useState(sectionsView)
+  const { snap } = useLookColumns()
   const list = { ...shown, kept }
   if (sides.slides) return <Slides {...list} />
   if (!sides.shown) return null
@@ -87,6 +89,7 @@ export function Side({
         onHide={docked.hideSidebar}
         onHiding={docked.setHiding}
         flush
+        magnet={magnetOf(snap)}
       />
     </>
   )

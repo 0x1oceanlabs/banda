@@ -23,9 +23,7 @@ export type Grab =
   | { kind: "width"; column: string }
   | { kind: "height"; column: string; pane: number }
 
-/** How far, in pixels, the pointer goes before a press drags anything:
- * a click alone moves and sizes nothing. */
-export const THRESHOLD = 4
+export { THRESHOLD } from "@banda/ui/lib/borders"
 
 /** How wide a gap is to the hand, in pixels, however thin the look draws
  * it: half of it on each side of the gap's middle. */
@@ -104,10 +102,6 @@ function held(
 export function widthFor(at: number, steps: Steps, floor = 0, most = 1): Width {
   return held(at, steps, floor, most)
 }
-
-/** How near a set width a border of the new window holds at it, in pixels
- * (#2742, row 53); not at all where the look's `snap` is 0. */
-export const magnetOf = (snap: number) => (snap > 0 ? 14 : 0)
 
 /** A column's Panes as they stand: each one's share as drawn, and its own
  * height, if it has one. */

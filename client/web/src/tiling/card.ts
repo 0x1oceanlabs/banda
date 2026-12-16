@@ -7,7 +7,9 @@
  * the Tiling's workspace: it places nothing, and keeps nothing. The card
  * draws by it (`next/Card.tsx`).
  */
+import type { Columns } from "@banda/contract/look"
 import type { Closed } from "@banda/contract/workspaces"
+import { magnetOf } from "@banda/ui/lib/borders"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
@@ -25,7 +27,7 @@ import {
   share,
   type Width,
 } from "./model"
-import { fitting } from "./sizing"
+import { fitting, widthFor } from "./sizing"
 
 /** The Agent's column at its least, in rem, as `--agent-width` has it
  * (`next/Card.test.ts` holds the two together). */
@@ -269,9 +271,27 @@ export type CardRoom = {
   scale: number
 }
 
+/** The look's set widths the card has room for, between its two sides'
+ * leasts. */
+export const setWidths = (
+  { least, most }: CardRoom,
+  { presets }: Pick<Columns, "presets">
+): Width[] => fitting(presets, least, most)
+
+/** The width the Agent's column takes dragged `by` pixels from where the
+ * card drew it: held at a set width when near one. */
+export function pulledBy(
+  { share, least, most, scale }: CardRoom,
+  by: number,
+  { presets: steps, snap }: Pick<Columns, "presets" | "snap">
+): Width {
+  const held = { steps, snap: magnetOf(snap), scale }
+  return widthFor(share + by / scale, held, least, most)
+}
+
 /**
  * The Agent's column one set width on, or back, round (#2742, row 53):
- * of `steps`, the look's, only those the card has room for. From a width
+ * of the look's, only those the card has room for. From a width
  * between two, the next past it. None where the card shows no Thread
  * beside a panel, as with one side whole: the Person would not see it.
  */
@@ -279,7 +299,7 @@ export function agentStep(
   state: Workspaces,
   leads: (entry: Entry) => boolean,
   room: CardRoom | undefined,
-  steps: readonly Width[],
+  look: Pick<Columns, "presets">,
   by: 1 | -1,
   wrap: boolean
 ): Plan | undefined {
@@ -290,7 +310,7 @@ export function agentStep(
   // What the column keeps goes before what is drawn: a second press may
   // come before the first one's drawing.
   const now = Math.min(most, Math.max(least, shown.width ?? room.share))
-  const fit = fitting(steps, least, most)
+  const fit = setWidths(room, look)
   // Within a pixel of a set width it is at it, however it got there.
   const at = fit
     .map((step) => share(step) ?? 0)
