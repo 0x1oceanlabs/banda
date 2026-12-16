@@ -72,8 +72,8 @@ pub struct WakeAsk {
 /// Puts off `thread` for `by`'s Person ([`whose`]), in place of a Later
 /// they had, even while it asks (ADR 0098, decision 11), as `author`
 /// says. An Agent puts off only its own
-/// Thread, never Someday or so that it goes on by itself, and not while
-/// its Person's goes on.
+/// Thread, never Someday or so that it goes on by itself, nor one
+/// its Person put off so.
 pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(), Error> {
     let thread = thread_of(tx, author, ask.thread)?;
     let person = whose(tx.sql(), by, thread)?;
@@ -177,7 +177,7 @@ pub(crate) fn while_of(field: &str, text: &str) -> Result<i64, Refusal> {
 /// Wakes `thread` now for `by`'s Person, if it sleeps under their
 /// Later; one awake stays so, and nothing is written, as `mkdir -p`
 /// answers. An Agent wakes only its own Thread, its default, and not
-/// while its Person's Later goes on.
+/// while its Person's Later is Someday or goes on by itself.
 pub fn wake(tx: &mut Tx<'_>, (author, by): Caller, thread: Option<ThreadId>) -> Result<(), Error> {
     let thread = thread_of(tx, author, thread)?;
     let person = whose(tx.sql(), by, thread)?;
@@ -278,8 +278,8 @@ pub(crate) fn woke(
 
 /// Whether `author` may put off or wake `thread` for `person`: a Thread
 /// there is, and, for an Agent, its own, with no Later of its Person's
-/// that goes on by itself ([`may_end`]): put off again or woken, it would
-/// not go on (decision 8).
+/// that only they end, Someday or one that goes on by itself
+/// ([`may_end`]).
 fn may_touch(
     tx: &Tx<'_>,
     author: Participant,

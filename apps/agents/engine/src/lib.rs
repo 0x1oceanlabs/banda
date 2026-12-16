@@ -864,14 +864,14 @@ banda_kernel::methods! {
         /// `after` (a year at most) or until `until`; with neither, until
         /// this turn ends. What needs your Person wakes it early, and so
         /// does their message. It starts no turn: `wait` with a time does.
-        /// For something slow, with nothing for your Person meanwhile. A
-        /// Task that asks may be put off: it comes back with its question.
-        /// One your Person put off to go on by itself cannot be.
+        /// For something slow, with nothing for your Person meanwhile. Not
+        /// one that asks, nor one your Person put off Someday or to go on
+        /// by itself.
         // ADR 0074; ADR 0098, decisions 11 and 12.
         command later(LaterAsk) -> (), Write, tool "later";
         /// Brings your own put-off Task back to your Person's list now,
-        /// as when what you waited on came early. One awake stays so. A
-        /// Person wakes any Task.
+        /// as when what you waited on came early. One awake stays so; you
+        /// wake none your Person put off Someday or to go on by itself.
         // ADR 0074.
         command wake(WakeAsk) -> (), Write, tool "wake";
         /// Waits for another Task, of this Project or, with `project`,

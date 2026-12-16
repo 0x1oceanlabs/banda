@@ -281,6 +281,17 @@ test("a Thread's Questions ask until they are answered or closed", () => {
   ])
 })
 
+test("a Thread that asks moves to the top, as the engine moves it (#3772)", () => {
+  const asked = event(
+    "question.asked",
+    { item: "q1", turn: "u1", title: "Which?", choices: [], asker: "Reviewer" },
+    { subject: "t1" }
+  )
+  const moved = applyThreads(two, asked)
+  expect(moved.tasks.map((t) => t.id)).toEqual(["t1", "t2"])
+  expect(moved.tasks[0].updated_at).toBe(asked.at)
+})
+
 test("a fact about a Thread the list does not have changes nothing", () => {
   const started = event("turn.started", { turn: "u" }, { subject: "t9" })
   expect(applyThreads(one, started)).toBe(one)
