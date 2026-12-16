@@ -14,6 +14,7 @@ use banda_terminal::model::TerminalId;
 use banda_workspaces::Workspaces;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The network, as much of it as the workspaces hear: `removed` says in
@@ -146,6 +147,30 @@ impl Machine {
         self.call(device, "workspaces.open", None, pane).await["pane"].clone()
     }
 
+    /// Places a Task's Pane of `kind`, and one of `terminal` in its Group.
+    async fn beside(&self, kind: &str, terminal: TerminalId) -> [Value; 2] {
+        let thread = json!({ "project": self.project, "kind": kind,
+            "args": { "thread": "one" }, "grouped": true });
+        let thread = self.call(None, "workspaces.open", None, thread).await["pane"].clone();
+        let shell = json!({ "project": self.project, "kind": "terminal.terminal",
+            "args": { "terminal": terminal }, "place": { "to": "group", "pane": thread } });
+        let shell = self.call(None, "workspaces.open", None, shell).await["pane"].clone();
+        [thread, shell]
+    }
+
+    /// Reaches `to`'s machine from now on, while the flag this answers is
+    /// not set.
+    fn reaches(&self, to: &Machine) -> Arc<AtomicBool> {
+        let away = Arc::new(AtomicBool::new(false));
+        self.kernel.reaches(Arc::new(Road {
+            to: to.kernel.clone(),
+            owner: to.owner,
+            as_device: DeviceId::new(),
+            away: away.clone(),
+        }));
+        away
+    }
+
     /// Whether `terminal` still runs.
     async fn runs(&self, terminal: TerminalId) -> bool {
         let person = Participant::Person(self.owner);
@@ -251,12 +276,7 @@ async fn a_device_removed_takes_its_panes_and_a_shell_no_pane_showed_runs_on() {
 async fn a_task_deleted_closes_its_thread_s_pane_and_a_terminal_its_group_shows_runs_on() {
     let machine = Machine::new().await;
     let terminal = machine.terminal().await;
-    let thread = json!({ "project": machine.project, "kind": "agents.thread",
-        "args": { "thread": TerminalId::new() }, "grouped": true });
-    let thread = machine.call(None, "workspaces.open", None, thread).await["pane"].clone();
-    let shell = json!({ "project": machine.project, "kind": "terminal.terminal",
-        "args": { "terminal": terminal }, "place": { "to": "group", "pane": thread } });
-    let shell = machine.call(None, "workspaces.open", None, shell).await["pane"].clone();
+    let [thread, shell] = machine.beside("agents.thread", terminal).await;
 
     // A Task deleted puts away the Panes that show it (`pane.put-away`):
     // its Thread's, and not the terminal beside it in its Group, which
@@ -278,13 +298,7 @@ async fn a_task_deleted_closes_its_thread_s_pane_and_a_terminal_its_group_shows_
 async fn a_pane_that_goes_to_another_project_lets_its_shell_go() {
     let machine = Machine::new().await;
     let terminal = machine.terminal().await;
-    let thread = json!({ "project": machine.project, "kind": "agents.task",
-        "args": { "thread": "one" }, "grouped": true });
-    let thread = machine.call(None, "workspaces.open", None, thread).await["pane"].clone();
-    let shell = json!({ "project": machine.project, "kind": "terminal.terminal",
-        "args": { "terminal": terminal }, "place": { "to": "group", "pane": thread } });
-    let shell = machine.call(None, "workspaces.open", None, shell).await["pane"].clone();
-    machine.still_runs(terminal).await;
+    let [_, shell] = machine.beside("agents.task", terminal).await;
 
     // The Project it goes to is another machine's: known by its ID alone.
     let to = ProjectId::new();
@@ -304,13 +318,13 @@ struct Road {
     to: Arc<Kernel>,
     owner: PersonId,
     as_device: DeviceId,
-    away: Arc<std::sync::atomic::AtomicBool>,
+    away: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
 impl banda_kernel::Machines for Road {
     async fn bring(&self, bring: banda_kernel::Bring) -> Result<Value, banda_kernel::NotBrought> {
-        if self.away.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.away.load(Ordering::SeqCst) {
             return Err(banda_kernel::machine_away().into());
         }
         let caller = Caller {
@@ -343,13 +357,7 @@ impl banda_kernel::Machines for Road {
 #[tokio::test]
 async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_while_it_is_away() {
     let (arc, mac) = (Machine::new().await, Machine::new().await);
-    let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    mac.kernel.reaches(Arc::new(Road {
-        to: arc.kernel.clone(),
-        owner: arc.owner,
-        as_device: DeviceId::new(),
-        away: away.clone(),
-    }));
+    let away = mac.reaches(&arc);
     let terminal = arc.terminal().await;
     let on_arc = arc.show(None, terminal).await;
     let on_mac = mac.show_of(None, arc.project, terminal).await;
@@ -364,11 +372,11 @@ async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_whi
 
     // Closed on the Mac while arc is away: it waits, and once arc is
     // back, the shell stops.
-    away.store(true, std::sync::atomic::Ordering::SeqCst);
+    away.store(true, Ordering::SeqCst);
     mac.call(None, "workspaces.close", None, close(&on_mac))
         .await;
     arc.still_runs(terminal).await;
-    away.store(false, std::sync::atomic::Ordering::SeqCst);
+    away.store(false, Ordering::SeqCst);
     for _ in 0..600 {
         if !arc.runs(terminal).await {
             return;
@@ -384,12 +392,7 @@ async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_whi
 #[tokio::test]
 async fn a_pane_gone_to_a_machine_away_lets_its_shell_on_another_go() {
     let (arc, mac) = (Machine::new().await, Machine::new().await);
-    mac.kernel.reaches(Arc::new(Road {
-        to: arc.kernel.clone(),
-        owner: arc.owner,
-        as_device: DeviceId::new(),
-        away: Arc::default(),
-    }));
+    mac.reaches(&arc);
     let terminal = arc.terminal().await;
     let pane = json!({ "project": arc.project, "kind": "terminal.terminal",
         "args": { "terminal": terminal, "thread": "one" } });
