@@ -135,7 +135,7 @@ pub fn say(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(),
         now,
         turns: changed,
     };
-    crate::write_fact(tx, author, Some(thread), &can)
+    crate::write_fact(tx, author, Some(thread), &can).map(drop)
 }
 
 /// What was last said of `thread`: nothing yet, for one none was said of

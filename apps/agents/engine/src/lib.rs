@@ -1547,21 +1547,22 @@ fn emit(tx: &mut Tx<'_>, author: Participant, thread: ThreadId, fact: &Fact) -> 
 /// Writes one of the module's facts about the Project's Threads together:
 /// no one Thread is its subject.
 fn emit_in_project(tx: &mut Tx<'_>, author: Participant, fact: &Fact) -> Result<(), Error> {
-    write_fact(tx, author, None, fact)
+    write_fact(tx, author, None, fact).map(drop)
 }
 
+/// Writes `fact`, and answers its place in the log.
 fn write_fact(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: Option<ThreadId>,
     fact: &Fact,
-) -> Result<(), Error> {
+) -> Result<i64, Error> {
     let mut both = serde_json::to_value(fact)?;
     let kind = both["kind"].as_str().unwrap_or_default().to_owned();
     let payload = both["payload"].take();
     let subject = thread.map(|thread| thread.to_string());
-    tx.emit(&kind, VERSION, subject.as_deref(), author, &payload)?;
-    Ok(())
+    let written = tx.emit(&kind, VERSION, subject.as_deref(), author, &payload)?;
+    Ok(written.seq)
 }
 
 /// The handlers of the module's methods, one each (ADR 0014).
