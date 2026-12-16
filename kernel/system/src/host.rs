@@ -2,8 +2,9 @@
 //! 0090, decision 3): the PATH a program is found on and how it is found,
 //! how a program the engine runs for itself starts, how two paths compare,
 //! which paths are on this machine's own disks, which names a file cannot
-//! have, how a file written whole is put in place, and how one is copied
-//! where a fenced Agent may write (`host/beneath.rs`). Unix's ways are the
+//! have, how a file written whole is put in place, how one that comes in
+//! pieces is kept ([`pieces`]), and how one is copied where a fenced Agent
+//! may write (`host/beneath.rs`). Unix's ways are the
 //! plain ones; Windows' differ, and are in `host/windows.rs`.
 //!
 //! On Windows each program the engine starts, on its own or through a
@@ -21,6 +22,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) mod beneath;
+pub mod pieces;
 #[cfg(windows)]
 mod windows;
 
@@ -207,7 +209,7 @@ pub fn system(name: &str) -> Option<PathBuf> {
 }
 
 /// [`system`], on `path`.
-pub fn system_on(name: &str, path: &OsStr) -> Option<PathBuf> {
+fn system_on(name: &str, path: &OsStr) -> Option<PathBuf> {
     programs(Path::new(name), path).find(|found| only_root_changes(found))
 }
 
@@ -513,8 +515,7 @@ fn windows_refuses(name: &str) -> Option<&'static str> {
 }
 
 /// Whether `path` names a file on this machine's own disks, so that a look
-/// at it stays on this machine (ADR 0090, decision 7): see
-/// [`on_this_machine_on`].
+/// at it stays on this machine (ADR 0090, decision 7).
 pub fn on_this_machine(path: &Path) -> bool {
     on_this_machine_on(cfg!(windows), path.as_os_str().as_encoded_bytes())
 }
@@ -524,7 +525,7 @@ pub fn on_this_machine(path: &Path) -> bool {
 /// `\??\…`), as a look at a share sends the Person's NTLM hash to its
 /// host, nor a file's stream (`x.bat::$DATA`), which opens as another kind
 /// of file. Elsewhere it starts at the root, and never at `//`.
-pub fn on_this_machine_on(windows: bool, path: &[u8]) -> bool {
+fn on_this_machine_on(windows: bool, path: &[u8]) -> bool {
     if path.contains(&0) {
         return false;
     }

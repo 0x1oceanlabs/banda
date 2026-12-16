@@ -23,7 +23,7 @@ const STARTS: [&str; 4] = ["com", "exe", "bat", "cmd"];
 /// lacks, as the registry holds them now, each `%VARIABLE%` in them
 /// expanded: what a fresh sign-in would have, after what the engine was
 /// started with.
-pub fn with_registry(own: OsString) -> OsString {
+pub(super) fn with_registry(own: OsString) -> OsString {
     with_keys(own, USER)
 }
 
@@ -101,7 +101,7 @@ fn merged(own: OsString, more: impl Iterator<Item = String>) -> OsString {
 /// The files `program` may be: itself, when its extension is one the
 /// engine starts; else it with each of `PATHEXT`'s the engine starts, in
 /// its order, as a shell tries them.
-pub fn names(program: PathBuf) -> Vec<PathBuf> {
+pub(super) fn names(program: PathBuf) -> Vec<PathBuf> {
     if program.extension().is_some_and(starts) {
         return vec![program];
     }
@@ -151,15 +151,15 @@ pub fn runnable(path: &Path) -> bool {
 
 /// How many times a file is tried while another program holds it: for
 /// 0.6 s in all.
-pub const FILE: u32 = 6;
+pub(super) const FILE: u32 = 6;
 /// How many times a folder is: for 5 s in all, as a program stopped just
 /// before may still work in it.
-pub const FOLDER: u32 = 9;
+pub(super) const FOLDER: u32 = 9;
 
 /// `act`, done again up to `tries` times, each twice as long after the
 /// last, starting 20 ms apart, while it fails as Windows fails on a file
 /// another program holds ([`held`]).
-pub fn tried<T>(tries: u32, mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(super) fn tried<T>(tries: u32, mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut wait = Duration::from_millis(20);
     for _ in 1..tries {
         match act() {

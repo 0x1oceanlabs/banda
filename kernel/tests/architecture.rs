@@ -1516,7 +1516,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
 // list: system-pub-items
 const SYSTEM_PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/system/src/gh", 5),
-    ("kernel/system/src/host", 67),
+    ("kernel/system/src/host", 66),
     ("kernel/system/src/https", 2),
     ("kernel/system/src/lib", 14),
     ("kernel/system/src/processes", 6),
@@ -1640,7 +1640,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/agents/engine/src/offers.rs", 2),
     ("apps/agents/engine/src/standing.rs", 1),
     ("apps/agents/engine/src/titles.rs", 1),
-    ("apps/agents/engine/src/to_machine.rs", 22),
+    ("apps/agents/engine/src/to_machine.rs", 18),
     // The browser module: the Chromium it downloads and unpacks.
     ("apps/browser/engine/src/chromium.rs", 10),
     // And the files of the Person's device given a tab, in its data, gone
@@ -1649,7 +1649,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // The files module: the Person's own files, as they ask, written whole
     // or not at all, and to the Trash and back, what is carried from
     // another machine, and its small pictures.
-    ("apps/files/engine/src/carried.rs", 5),
+    ("apps/files/engine/src/carried.rs", 3),
     ("apps/files/engine/src/lib.rs", 1),
     ("apps/files/engine/src/ops.rs", 11),
     ("apps/files/engine/src/thumb.rs", 4),
@@ -1686,10 +1686,11 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // data moved once, a store as it was before an update's steps
     // (#3215), and the host's writes the rest take.
     ("kernel/src/backup.rs", 2),
-    // The pieces of a Project's file another machine moves here (#3064).
-    ("kernel/src/moves.rs", 1),
     ("kernel/system/src/host.rs", 9),
     ("kernel/system/src/host/beneath.rs", 5),
+    // The pieces of a file another machine sends here: a Project's move, a
+    // Task's carry, a file's copy (#3597).
+    ("kernel/system/src/host/pieces.rs", 1),
     ("kernel/src/old.rs", 9),
     ("kernel/src/passes.rs", 4),
     ("kernel/src/project.rs", 10),
