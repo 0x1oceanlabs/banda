@@ -25,6 +25,9 @@ use crate::{notices, store};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Tx, hidden};
 use banda_system::host::{copy_beneath, move_folder, read_beneath, remove_all, write_beneath};
 use chrono::TimeZone as _;
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -75,14 +78,29 @@ pub fn holds(path: &Path) -> bool {
     path.starts_with(arcs())
 }
 
+/// The file of a Memory that says which states of it were carried: the
+/// [`digest`] of each, a line each. It goes along with the Memory, so what
+/// an earlier stay left is known there for one of them, or for none.
+const CARRIED: &str = ".carried";
+
+/// What the name of a folder beside the Arcs' own holds between the Arc's
+/// ID and one of its own: the Memory of an earlier stay of that Arc, which
+/// was carried nowhere.
+const EARLIER: &str = ".earlier-";
+
 /// Takes `arc`'s Memory along as it moves, from the Project whose data is
 /// in `from` to the one whose is in `to` (#3627): whole, as far as
 /// [`copy_beneath`] goes, in place of what an earlier stay of its left
-/// there, which it wrote over since. That one goes into the folder `aside`
-/// makes, and comes back if the copy fails. With none in `from`, nothing
-/// changes; and where only Banda's log comes, what the Agent wrote in the
-/// earlier stay stays, and the log's days it lacks are added: an engine
-/// that carries no Memory left it there, and it is the last there is.
+/// there. That one comes back if the copy fails; else:
+///
+/// - it was carried on from there ([`CARRIED`]), so what comes is that one
+///   gone on: it stays in the folder `aside` makes, which is swept;
+/// - it was not, as an engine from before this left it: it is the only one
+///   there is, so it is kept beside its place ([`EARLIER`]) and the Arc is
+///   told of it ([`told`]). Banda never removes it.
+///
+/// With none in `from`, nothing changes. Where only Banda's log comes, what
+/// was not carried stays in its place, and gets the log's days it lacks.
 pub fn take(
     from: &Path,
     to: &Path,
@@ -104,20 +122,107 @@ pub fn take(
         ));
     }
     let place = to.join(&own);
+    let carried = carried(from, &own);
     let before = match found(&place)? {
-        Some(at) if at.is_dir() && !written(&here)? => return add_days(from, to, &own.join("log")),
-        Some(_) => {
-            let before = aside()?.join(arc.to_string());
-            move_folder(&place, &before)?;
-            Some(before)
-        }
         None => None,
+        Some(at) if at.is_dir() && !went_on(&place, &here, &carried) => {
+            if !written(&here)? {
+                return add_days(from, to, &own.join("log"));
+            }
+            let name = format!("{arc}{EARLIER}{}", uuid::Uuid::now_v7());
+            Some(place.with_file_name(name))
+        }
+        Some(_) => Some(aside()?.join(arc.to_string())),
     };
-    copy_beneath(from, to, &[own]).inspect_err(|_| {
+    if let Some(before) = &before {
+        move_folder(&place, before)?;
+    }
+    copy_beneath(from, to, std::slice::from_ref(&own)).inspect_err(|_| {
         if let Err(error) = put_back(&place, before.as_deref()) {
             tracing::warn!(%error, "an Arc's Memory from before could not be put back");
         }
-    })
+    })?;
+    // The Memory is there. Unmarked, it is only kept where it need not be.
+    if let Err(error) = mark(from, to, &own, carried) {
+        tracing::warn!(%error, "an Arc's Memory could not be marked as carried");
+    }
+    Ok(())
+}
+
+/// The states of the Memory `own` in `from` that were carried, as it says.
+fn carried(from: &Path, own: &Path) -> Vec<String> {
+    let said = read_beneath(from, &own.join(CARRIED), LOG_MOST)
+        .ok()
+        .flatten();
+    let said = String::from_utf8(said.unwrap_or_default()).unwrap_or_default();
+    said.lines().map(str::to_owned).collect()
+}
+
+/// Whether the Memory in `folder` went on as the one in `here`: it is as it
+/// was in one of the states `carried`, and its log has no day that `here`
+/// lacks. One that cannot be read did not.
+fn went_on(folder: &Path, here: &Path, carried: &[String]) -> bool {
+    let days = |folder: &Path| -> io::Result<HashSet<OsString>> {
+        match std::fs::read_dir(folder.join("log")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(HashSet::new()),
+            days => days?.map(|day| Ok(day?.file_name())).collect(),
+        }
+    };
+    let logged = || Ok::<_, io::Error>(days(folder)?.is_subset(&days(here)?));
+    digest(folder).is_ok_and(|now| carried.contains(&now)) && logged().unwrap_or(false)
+}
+
+/// Marks the Memory `own` as carried as it is now, beside what was
+/// `carried` before, in `from` too, where a move that is refused yet
+/// leaves the Arc. One the copy left a part of behind is not marked.
+fn mark(from: &Path, to: &Path, own: &Path, mut carried: Vec<String>) -> io::Result<()> {
+    let now = digest(&from.join(own))?;
+    if now != digest(&to.join(own))? {
+        return Ok(());
+    }
+    if !carried.contains(&now) {
+        carried.push(now);
+    }
+    let said = carried.join("\n");
+    write_beneath(to, &own.join(CARRIED), said.as_bytes())?;
+    write_beneath(from, &own.join(CARRIED), said.as_bytes())
+}
+
+/// What tells one state of the Memory in `folder` from another: a hash of
+/// each of its files' path and bytes, in order, and of what is there and is
+/// no file. Not of [`CARRIED`], nor of Banda's log, whose last line may
+/// come after the Memory went.
+fn digest(folder: &Path) -> io::Result<String> {
+    let mut all = Sha256::new();
+    let mut left = vec![(folder.to_owned(), String::new())];
+    while let Some((folder, within)) = left.pop() {
+        let mut entries = std::fs::read_dir(&folder)?.collect::<io::Result<Vec<_>>>()?;
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let name = entry.file_name();
+            if within.is_empty() && (name == "log" || name == CARRIED) {
+                continue;
+            }
+            let path = format!("{within}/{}", name.to_string_lossy());
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                left.push((entry.path(), path));
+                continue;
+            }
+            let mut file = match kind.is_file() {
+                true => Some(std::fs::File::open(entry.path())?),
+                false => None,
+            };
+            let size = file.as_ref().map(std::fs::File::metadata).transpose()?;
+            let size = size.map(|found| found.len());
+            all.update(format!("{} {path} {size:?}\n", path.len()));
+            if let Some(file) = &mut file {
+                io::copy(file, &mut all)?;
+            }
+        }
+    }
+    let hash = all.finalize();
+    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Whether the Agent wrote anything in its Memory's `folder`: there is a
@@ -174,7 +279,30 @@ fn found(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
 /// are, then its `MEMORY.md` as it is now, up to [`INDEX_MOST`].
 /// It reads as the session opens, and only then: a few kilobytes at most.
 pub fn told(data: &Path, arc: ThreadId) -> String {
-    section(&data.join(own(arc)), &index(data, arc))
+    let mut said = section(&data.join(own(arc)), &index(data, arc));
+    if let Some(earlier) = earlier(data, arc).first() {
+        said.push_str(&format!(
+            "\nThe folder `{}` is the Memory of an earlier stay of yours in this Project, which \
+             did not come along when you left. Take into yours what still holds, then delete \
+             that folder, as Banda never does.\n",
+            earlier.display()
+        ));
+    }
+    said
+}
+
+/// The Memories of earlier stays of `arc`'s kept in `data` ([`take`]),
+/// the oldest first.
+fn earlier(data: &Path, arc: ThreadId) -> Vec<PathBuf> {
+    let entries = hole(data).and_then(|arcs| std::fs::read_dir(arcs).ok());
+    let start = format!("{arc}{EARLIER}");
+    let mut kept: Vec<PathBuf> = (entries.into_iter().flatten().flatten())
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&start))
+        .map(|entry| entry.path())
+        .collect();
+    kept.sort();
+    kept
 }
 
 /// Tells the Agent of `arc`, a Task that became an Arc now, before its next
@@ -547,41 +675,129 @@ mod tests {
     }
 
     #[test]
-    fn a_memory_taken_along_takes_the_place_of_an_earlier_stays() {
+    fn a_memory_that_went_on_takes_the_place_of_what_it_was() {
         let root = tempfile::tempdir().unwrap();
-        let (from, to, aside) = (
-            root.path().join("from"),
-            root.path().join("to"),
-            root.path().join("aside"),
-        );
-        std::fs::create_dir_all(&to).unwrap();
+        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
+        std::fs::create_dir_all(&b).unwrap();
         std::fs::create_dir_all(&aside).unwrap();
         let arc = arc();
-        let (here, place) = (from.join(own(arc)), to.join(own(arc)));
-        // None to take: what is there stays, and nothing is made.
-        write(&place.join("MEMORY.md"), b"the index, long as it was\n");
-        write(&place.join("gone.md"), b"a topic it let go of since");
-        take(&from, &to, arc, || panic!("nothing to set aside")).unwrap();
-        assert!(read(&place, "gone.md").is_some());
-        // Written over since, and shorter: it comes as it is, whole.
-        write(&here.join("MEMORY.md"), b"the index\n");
-        write(&here.join("log/2026-12-15.md"), b"- a line\n");
-        take(&from, &to, arc, || Ok(aside.clone())).unwrap();
-        assert_eq!(read(&place, "MEMORY.md").unwrap(), "the index\n");
-        assert_eq!(read(&place, "log/2026-12-15.md").unwrap(), "- a line\n");
-        assert_eq!(read(&place, "gone.md"), None);
-        // The earlier stay's is aside, and where it came from it is whole.
+        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        // None to take: nothing is made.
+        std::fs::create_dir_all(&a).unwrap();
+        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        assert!(!b.join("memory").exists());
+        write(&in_a.join("MEMORY.md"), b"the index, long as it was\n");
+        write(&in_a.join("gone.md"), b"a topic it let go of since");
+        write(&in_a.join("log/2026-12-15.md"), b"- a line\n");
+        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        assert_eq!(read(&in_b, "log/2026-12-15.md").unwrap(), "- a line\n");
+        // The last turn's line came after the Memory went; and there it is
+        // written over, shorter.
+        write(&in_a.join("log/2026-12-15.md"), b"- a line\n- late\n");
+        write(&in_b.join("MEMORY.md"), b"the index\n");
+        std::fs::remove_file(in_b.join("gone.md")).unwrap();
+        take(&b, &a, arc, || Ok(aside.clone())).unwrap();
+        assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "the index\n");
+        assert_eq!(read(&in_a, "gone.md"), None);
+        assert!(earlier(&a, arc).is_empty());
         let before = aside.join(arc.to_string());
-        assert_eq!(
-            read(&before, "MEMORY.md").unwrap(),
-            "the index, long as it was\n"
-        );
-        assert_eq!(read(&here, "MEMORY.md").unwrap(), "the index\n");
-        // Another Arc's is not touched: there is nothing to set aside.
-        let other = self::arc();
-        write(&from.join(own(other)).join("MEMORY.md"), b"other\n");
-        take(&from, &to, other, || panic!("nothing to set aside")).unwrap();
-        assert_eq!(read(&to.join(own(other)), "MEMORY.md").unwrap(), "other\n");
+        assert!(read(&before, "gone.md").is_some(), "aside, and whole");
+        // Where it came from it is whole too.
+        assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "the index\n");
+        // All it wrote is gone there: so it is here, as it comes back.
+        std::fs::remove_dir_all(&aside).unwrap();
+        std::fs::create_dir_all(&aside).unwrap();
+        take(&a, &b, arc, || Ok(aside.clone())).unwrap();
+        std::fs::remove_file(in_b.join("MEMORY.md")).unwrap();
+        let aside = root.path().join("another");
+        std::fs::create_dir_all(&aside).unwrap();
+        take(&b, &a, arc, || Ok(aside.clone())).unwrap();
+        assert_eq!(read(&in_a, "MEMORY.md"), None);
+    }
+
+    /// The move there by an engine from before #3627, which left the
+    /// Memory where it was, and back by this one.
+    #[test]
+    fn a_memory_that_was_carried_nowhere_is_kept_beside_the_one_that_comes() {
+        let root = tempfile::tempdir().unwrap();
+        let [a, b] = ["a", "b"].map(|name| root.path().join(name));
+        let arc = arc();
+        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        write(&in_a.join("MEMORY.md"), b"all it knew\n");
+        write(&in_a.join("topics/heron.md"), b"a bird\n");
+        write(&in_a.join("log/2026-12-14.md"), b"- there\n");
+        write(&in_b.join("MEMORY.md"), b"a new, thin one\n");
+        let swept = || -> io::Result<PathBuf> { panic!("nothing goes where a sweep comes") };
+        take(&b, &a, arc, swept).unwrap();
+        assert_eq!(read(&in_a, "MEMORY.md").unwrap(), "a new, thin one\n");
+        let [kept] = &earlier(&a, arc)[..] else {
+            panic!("one is kept");
+        };
+        assert_eq!(read(kept, "MEMORY.md").unwrap(), "all it knew\n");
+        assert_eq!(read(kept, "topics/heron.md").unwrap(), "a bird\n");
+        assert_eq!(read(kept, "log/2026-12-14.md").unwrap(), "- there\n");
+        let said = told(&a, arc);
+        assert!(said.contains(&format!(
+            "`{}` is the Memory of an earlier stay",
+            kept.display()
+        )));
+        assert!(!told(&b, arc).contains("earlier stay of yours"));
+        // There and back by this engine, it is there still.
+        std::fs::remove_dir_all(&in_b).unwrap();
+        take(&a, &b, arc, swept).unwrap();
+        let aside = root.path().join("aside");
+        std::fs::create_dir_all(&aside).unwrap();
+        take(&b, &a, arc, || Ok(aside)).unwrap();
+        assert_eq!(earlier(&a, arc), std::slice::from_ref(kept));
+        assert_eq!(read(kept, "MEMORY.md").unwrap(), "all it knew\n");
+    }
+
+    /// A move refused once the Memory came leaves the Arc where it was,
+    /// where it goes on; the next one there finds what it left.
+    #[test]
+    fn a_memory_a_refused_move_left_is_known_for_what_it_was() {
+        let root = tempfile::tempdir().unwrap();
+        let [a, b, aside] = ["a", "b", "aside"].map(|name| root.path().join(name));
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::create_dir_all(&aside).unwrap();
+        let arc = arc();
+        let (in_a, in_b) = (a.join(own(arc)), b.join(own(arc)));
+        write(&in_a.join("MEMORY.md"), b"one\n");
+        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        write(&in_a.join("MEMORY.md"), b"two\n");
+        take(&a, &b, arc, || Ok(aside.clone())).unwrap();
+        assert_eq!(read(&in_b, "MEMORY.md").unwrap(), "two\n");
+        assert!(earlier(&b, arc).is_empty());
+        // A day only its log has was carried nowhere either.
+        write(&in_b.join("log/2026-12-16.md"), b"- there\n");
+        take(&a, &b, arc, || panic!("it is kept")).unwrap();
+        let [kept] = &earlier(&b, arc)[..] else {
+            panic!("one is kept");
+        };
+        assert_eq!(read(kept, "log/2026-12-16.md").unwrap(), "- there\n");
+        std::fs::remove_dir_all(kept).unwrap();
+        // Written there by one that then left its Memory behind: unknown.
+        write(&in_b.join("MEMORY.md"), b"three\n");
+        take(&a, &b, arc, || panic!("it is kept")).unwrap();
+        let [kept] = &earlier(&b, arc)[..] else {
+            panic!("one is kept");
+        };
+        assert_eq!(read(kept, "MEMORY.md").unwrap(), "three\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_memory_not_copied_whole_is_not_marked_as_carried() {
+        let root = tempfile::tempdir().unwrap();
+        let [a, b] = ["a", "b"].map(|name| root.path().join(name));
+        std::fs::create_dir_all(&b).unwrap();
+        let arc = arc();
+        let in_a = a.join(own(arc));
+        write(&in_a.join("MEMORY.md"), b"one\n");
+        std::os::unix::fs::symlink(root.path(), in_a.join("a link")).unwrap();
+        take(&a, &b, arc, || panic!("nothing to set aside")).unwrap();
+        assert_eq!(read(&b.join(own(arc)), "MEMORY.md").unwrap(), "one\n");
+        assert!(!in_a.join(CARRIED).exists() && !b.join(own(arc)).join(CARRIED).exists());
     }
 
     #[test]
