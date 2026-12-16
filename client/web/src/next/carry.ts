@@ -121,8 +121,10 @@ export function useCarry(
       let carried: Carry | undefined
       let fly: HTMLElement | undefined
 
+      // From the press on: a quick one's first move is past the tab, which
+      // would not hear it.
+      handle.setPointerCapture(pointerId)
       const start = () => {
-        handle.setPointerCapture(pointerId)
         fly = flying(tab, box)
         document.documentElement.dataset.drag = "move"
         carried = {
@@ -156,7 +158,7 @@ export function useCarry(
         if (carried && (first || !sameSpot(spot, carried.spot)))
           setCarry((carried = { ...carried, spot }))
       }
-      const finish = (keep: boolean) => {
+      const finish = (keep: boolean, released = true) => {
         stop.current = undefined
         handle.removeEventListener("pointermove", move)
         handle.removeEventListener("pointerup", up)
@@ -165,7 +167,7 @@ export function useCarry(
         window.removeEventListener("keydown", onKey, true)
         if (!carried) return
         delete document.documentElement.dataset.drag
-        eatClick()
+        eatClick(released)
         const to = keep ? carried.spot : undefined
         land(fly!, box, to === undefined ? undefined : landing(root, to))
         setCarry(undefined)
@@ -177,7 +179,7 @@ export function useCarry(
         if (key.key !== "Escape" || !carried) return
         key.preventDefault()
         key.stopPropagation()
-        finish(false)
+        finish(false, false)
       }
       handle.addEventListener("pointermove", move)
       handle.addEventListener("pointerup", up)
@@ -246,13 +248,16 @@ function land(fly: HTMLElement, from: DOMRect, to: DOMRect = from) {
   setTimeout(gone, 400)
 }
 
-/** Takes the click a release makes, once: it ends the drag and picks
- * nothing. */
-function eatClick() {
+/** Takes the click the release makes, once: it ends the drag and picks
+ * nothing. `released`, it comes at once; else once the Person lets go. */
+function eatClick(released: boolean) {
   const eat = (event: Event) => {
     event.stopPropagation()
     event.preventDefault()
   }
   window.addEventListener("click", eat, true)
-  setTimeout(() => window.removeEventListener("click", eat, true))
+  const end = () =>
+    setTimeout(() => window.removeEventListener("click", eat, true))
+  if (released) end()
+  else window.addEventListener("pointerup", end, { once: true, capture: true })
 }

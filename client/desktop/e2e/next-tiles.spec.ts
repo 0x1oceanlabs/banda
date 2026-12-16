@@ -90,10 +90,16 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   // Esc puts it back, and a press that does not move is a click.
   const floor = (await card.boundingBox())!
   const below = { x: floor.x + floor.width - 200, y: floor.y + 700 }
+  await tab(upper, shell).click()
+  await expect(tab(upper, shell)).toHaveAttribute("aria-selected", "true")
   await carry(tab(upper, web), below)
+  await expect(card.locator("[data-splits=over]")).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(page.locator("[data-carried]")).toHaveCount(0)
   await page.mouse.up()
   await expect(lower).toHaveCount(0)
+  // The release picked nothing.
+  await expect(tab(upper, shell)).toHaveAttribute("aria-selected", "true")
   await expect.poll(() => names(upper)).toEqual([shell, files, web])
   await tab(upper, files).click()
   await expect(tab(upper, files)).toHaveAttribute("aria-selected", "true")
