@@ -1,10 +1,11 @@
 //! An account near its end wakes an Arc (#3449; ADR 0185, decision 6), so
 //! the one who leads asks its Person to move Tasks (`switch_asks.rs`)
 //! before a limit stops them. `harnesses` says `limits.warned` on the
-//! machine's log, once for a window. Each Project hears it; one that has a
-//! Task on that account, not in the Archive, wakes the Arcs of that Task's
-//! Person by the rule every wake has ([`super::to_arcs`]), and an Arc that
-//! several Projects would wake is told once, by the fact's ID.
+//! machine's log as an account passes it. Each Project hears it; one that
+//! has a Task on that account, not in the Archive, wakes the Arcs of that
+//! Task's Person by the rule every wake has ([`super::to_arcs`]). An Arc
+//! that several Projects, entries or machines would wake for one window is
+//! told once, by the window's ID, the same from all of them.
 //!
 //! What is carried, `agents.warn_arc`, has no word in it, the account's
 //! name neither: the Arc reads that itself.
@@ -13,10 +14,8 @@ use super::{Known, Wake, to_arcs};
 use crate::model::ThreadId;
 use crate::{starters, store, times};
 use banda_harnesses::Warned;
-use banda_harnesses::model::WindowKind;
-use banda_kernel::{
-    AgentId, Effect, Error, EventId, Listener, ModuleProject, Outcome, ProjectId, Tx,
-};
+use banda_harnesses::model::{LimitId, WindowKind};
+use banda_kernel::{AgentId, Effect, Error, Listener, ModuleProject, Outcome, ProjectId, Tx};
 use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -35,9 +34,8 @@ pub const WARN: &str = "warn-arcs";
 pub struct NearEnd {
     /// A Task of the Project it comes from that runs on the account.
     pub task: ThreadId,
-    /// The fact that said it, by which an Arc is told once.
-    #[ts(type = "string")]
-    pub fact: EventId,
+    /// The account's window, by which an Arc is told once.
+    pub id: LimitId,
     pub limit: WindowKind,
     /// The share spent, out of 100.
     pub used: u8,
@@ -69,10 +67,10 @@ impl Wake for ArcWarning {
         self.arc
     }
 
-    /// By the fact alone: several Projects carry one, each its own Task.
+    /// By the window alone: several Projects carry one, each its own Task.
     fn once(&self) -> (String, String, String) {
-        let fact = self.near.fact.to_string();
-        (String::new(), "limit".to_owned(), fact)
+        let window = self.near.id.to_string();
+        (String::new(), "limit".to_owned(), window)
     }
 
     fn says(&self, from: ProjectId) -> String {
@@ -102,39 +100,40 @@ impl Wake for ArcWarning {
 }
 
 /// Hears the accounts of this machine that near their end, and queues a
-/// wake for each Person who has a Task here on one, once.
+/// wake for each Person who has a Task here on one, once. One it could not
+/// queue is heard again at the next start, as no later one is taken first.
 pub(super) async fn watch(mut heard: Listener) {
     while let Ok(Some(event)) = heard.next().await {
-        let fact = event.id;
-        let written = match Warned::deserialize(&event.payload) {
-            Ok(warned) => {
-                let write = move |tx: &mut Tx<'_>| queue(tx, fact, &warned);
+        let warned = Warned::deserialize(&event.payload).ok();
+        let written = match event.subject.clone().zip(warned) {
+            Some((harness, warned)) => {
+                let write = move |tx: &mut Tx<'_>| queue(tx, &harness, &warned);
                 heard.once(&event, write).await.map(drop)
             }
-            Err(_) => heard.ack_through(event.seq).await,
+            None => heard.ack_through(event.seq).await,
         };
         if let Err(error) = written {
             tracing::warn!(%error, "an account near its end woke no Arc");
+            return;
         }
     }
 }
 
-/// Queues the wake, for each Person with a Task on one of `warned`'s
-/// entries, by the latest of theirs; none for a window that started anew
+/// Queues the wake, for each Person with a Task on `harness`, the entry
+/// `warned` is of, by the latest of theirs; none for a window that started anew
 /// while the engine was off.
-fn queue(tx: &mut Tx<'_>, fact: EventId, warned: &Warned) -> Result<(), Error> {
+fn queue(tx: &mut Tx<'_>, harness: &str, warned: &Warned) -> Result<(), Error> {
     if warned.resets_at.is_some_and(|at| at <= tx.now()) {
         return Ok(());
     }
-    let on = serde_json::to_string(&warned.harnesses)?;
     let tasks = tx
         .sql()
         .prepare(
             "SELECT id, agent FROM agents_threads
-             WHERE archived IS NULL AND harness IN (SELECT value FROM json_each(?1))
+             WHERE archived IS NULL AND harness = ?1
              ORDER BY updated_at DESC, id DESC",
         )?
-        .query_map(params![on], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .query_map(params![harness], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
     let ids: Vec<ThreadId> = tasks.iter().map(|(task, _)| *task).collect();
     let persons = starters::acts_for_each(tx.sql(), &ids)?;
@@ -146,12 +145,16 @@ fn queue(tx: &mut Tx<'_>, fact: EventId, warned: &Warned) -> Result<(), Error> {
         if told.insert(person) {
             let near = NearEnd {
                 task,
-                fact,
+                id: warned.id,
                 limit: warned.limit,
                 used: warned.used as u8,
                 resets_at: warned.resets_at,
             };
-            tx.enqueue(WARN, &format!("warn:{fact}:{task}"), &Near { agent, near })?;
+            tx.enqueue(
+                WARN,
+                &format!("warn:{}:{task}", warned.id),
+                &Near { agent, near },
+            )?;
         }
     }
     Ok(())
