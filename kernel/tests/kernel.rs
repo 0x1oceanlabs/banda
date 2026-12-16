@@ -2209,7 +2209,7 @@ async fn a_passing_refusal_is_not_kept_and_a_final_one_is() {
         Refusal::may_have_run("no answer in time"),
         Refusal::conflict("already there"),
     ] {
-        let (command, code) = (CommandId::new(), refusal.code);
+        let (command, code) = (CommandId::new(), refusal.code.clone());
         refuse(refusal);
         for _ in 0..2 {
             let refused = stamp(&kernel, owner, &project, command, Value::Null).await;
