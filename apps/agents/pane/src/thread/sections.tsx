@@ -124,13 +124,16 @@ export function DetailsSections({
     (id) => arranged || !hidden.has(id) || id === opening
   )
 
+  // The card holds the focus, so Esc ends it, and stops no turn; and after,
+  // as the button that ended it has gone.
+  const hold = () => card.current?.focus({ preventScroll: true })
   const arrange = () => {
     setArranged(true)
-    // Esc ends it from here, and stops no turn.
-    card.current?.focus({ preventScroll: true })
+    hold()
   }
   const done = () => {
     setArranged(false)
+    hold()
     setHeld(null)
     pressed.current = null
   }
@@ -361,6 +364,8 @@ function More({
   onEdit: () => void
 }) {
   const [stands, setStands] = useState({ at: 0, of: 1 })
+  // ⋯ goes as Edit details starts, so the focus is not to go back to it.
+  const edits = useRef(false)
   return (
     <DropdownMenu onOpenChange={(open) => open && setStands(around())}>
       <DropdownMenuTrigger
@@ -376,7 +381,12 @@ function More({
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label={name} className="min-w-44">
+      <DropdownMenuContent
+        align="end"
+        aria-label={name}
+        className="min-w-44"
+        finalFocus={() => !edits.current}
+      >
         <DropdownMenuItem onClick={onHide}>
           <EyeOffIcon />
           Hide {name}
@@ -393,7 +403,12 @@ function More({
           Move down
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onEdit}>
+        <DropdownMenuItem
+          onClick={() => {
+            edits.current = true
+            onEdit()
+          }}
+        >
           <Settings2Icon />
           Edit details…
         </DropdownMenuItem>
