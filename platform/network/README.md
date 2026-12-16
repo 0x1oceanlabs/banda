@@ -277,7 +277,9 @@ machine's word at a stale name. Every go goes by it: a device's, the
 Quiet's carry, and this machine's own (`Paired::as_machine`, 3b-2), by its
 host key, to the machines of its network (`engine/src/meet.rs`,
 `peers.rs`) and to a Task's move (`reach.rs`), the one go that takes ssh
-(`ssh::BySsh`) until the window's does (#3380). This machine's go keeps no state; where no road after a door's refusal
+(`ssh::BySsh`) until the window's does (#3380). A move that came by no
+road is tried again while one may come yet (`Roads::there`, #3185). This
+machine's go keeps no state; where no road after a door's refusal
 answered, that door's word stands, as a move and the meeting read it. A
 machine's hello takes an unsigned goodbye as the door's word, as engines
 to Stable 0.2697 sign none; a device's takes only a signed one. The
