@@ -6,8 +6,8 @@ import type { ProjectId } from "./ProjectId";
  */
 export type KeepHere = { project: ProjectId, 
 /**
- * The epoch a check answered: no other move's fence is lifted. The
- * one there is now, where none is said.
+ * The epoch a check answered, which lifting the fence takes: no
+ * later move's is lifted by an ask sent again.
  */
 epoch?: number, 
 /**
