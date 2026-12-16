@@ -50,8 +50,8 @@ pub enum Wants {
 }
 
 /// Why a call was not done. A caller decides what to do by this alone. A
-/// newer Banda may say a code that is not here: whoever reads one takes it
-/// as `may_have_run`, and shows the message (#3588).
+/// newer Banda may say a code that is not here (#3588): what was asked may
+/// have been done, and the message says why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
