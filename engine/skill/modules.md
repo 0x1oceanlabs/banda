@@ -64,7 +64,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 - `later`: Puts off your own Task: it leaves your Person's list for `after` (a year at most) or until `until`; with neither, until this turn ends. What needs your Person wakes it early, and so does their message. It starts no turn: `wait` with a time does. For something slow, with nothing for your Person meanwhile. Not one that asks, nor one your Person put off Someday or to go on by itself.
 - `wake`: Brings your own put-off Task back to your Person's list now, as when what you waited on came early. One awake stays so; you wake none your Person put off Someday or to go on by itself.
 - `wait`: Waits for another Task, of this Project or, with `project`, another of your Person's on any machine: as its turn ends or it goes, Banda tells you in a turn of yours, once, with its last reply's start if your Person trusted its Project; call again for the next. End your turn; never poll. `goes_on`: its turn goes on now. Or a time (`at`, `after`, `every`). Nothing asked: your waits.
-- `ask_switch`: Asks your Person to move your Task and those you started to another account of their Harness, as `limits` shows yours near its end. Their answer comes as a message.
+- `ask_switch`: Asks your Person to move Tasks of your Project to another account of their Harness, as `limits` shows one near its end. Their answer comes as a message.
 - `ask`: Asks your Person to decide, when the choice is theirs. It shows in your Task and stays open past your turn: end the turn, and their answer comes as a message.
 
 What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:

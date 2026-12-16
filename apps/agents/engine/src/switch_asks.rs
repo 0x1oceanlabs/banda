@@ -84,7 +84,10 @@ pub fn ask(
     for thread in ask.tasks {
         let (task, ..) = (store::thread_rows(tx.sql(), Some(thread), None, None)?)
             .pop()
-            .ok_or_else(|| Refusal::not_found(format!("There is no Task {thread}.")))?;
+            .ok_or_else(|| {
+                let none = format!("Your Project has no Task {thread}: ask only for its Tasks.");
+                Refusal::not_found(none)
+            })?;
         let title = if task.title.is_empty() {
             UNTITLED
         } else {
@@ -226,11 +229,15 @@ fn moved(
             continue;
         };
         match store::thread(tx.sql(), thread)? {
-            Some(task) if switching::same_harness(harnesses, &task.harness, &to.id) => {
+            // From the account its row said, and no other.
+            Some(task)
+                if row.description.as_ref() == Some(&task.harness)
+                    && switching::same_harness(harnesses, &task.harness, &to.id) =>
+            {
                 switching::switch(tx, author, thread, task.harness, to.id.clone(), None)?;
                 moved.push(name);
             }
-            // Deleted since, or on another Harness by now.
+            // Deleted since, or moved from there by their Person's hand.
             _ => gone.push(name),
         }
     }
@@ -247,7 +254,7 @@ fn moved(
     }
     if !gone.is_empty() {
         says.push(format!(
-            "These were gone or on another Agent by then, and did not move: {}.",
+            "These were gone or on another account by then, and did not move: {}.",
             gone.join(", ")
         ));
     }
