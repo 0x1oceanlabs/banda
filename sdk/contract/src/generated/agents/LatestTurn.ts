@@ -13,6 +13,13 @@ export type LatestTurn = { turn: TurnId, state: TurnState,
  */
 began: number, 
 /**
+ * When its Task came to rest after it, in ms since the epoch: as it
+ * ended, or as the last sub-agent or Crew that worked on after it did
+ * (ADR 0103, decision 19), or the wait it went into, with no turn after
+ * (ADR 0168). None while it runs.
+ */
+rested?: number, 
+/**
  * Why it ended as it did, when the Harness or the engine said.
  */
 reason?: string, 

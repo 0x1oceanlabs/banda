@@ -13,14 +13,19 @@ Each machine tells of its own Tasks, each Person of what calls them ([ADR
   its window tells them and the machine pushes nothing to them.
 - While they look at none, it pushes to each of their devices that takes
   pushes, unless their Quiet holds. A call held so is told of no more.
-- What calls in a Project as it comes back, from the archive or with its
-  folder, is pushed no more; a new Project's first call is.
+- A Task that begins to call is told of if that call began since the last
+  reading of its Person's Tasks, by what calls and the time the agents
+  module says (`Stands.by`, `Stands.since`). So an old one is told of no more as its Task comes out
+  of the archive or is marked unread, or as its Project comes back or comes
+  here from another machine; a new Project's first call is.
+- What calls behind something else, a second Question or a turn that failed
+  behind one, is told of once it comes to the front.
 - Where another Person of the machine looks, and their Quiet, change none
   of it.
 
 The engine part decides this in one place (`Pushes::now`), which the
 pusher asks before each push and `banda call notifications.pushes` answers
-its caller. It names no App: how a Person's Tasks stand is handed to it
+its caller. It names no App: what calls a Person, since when, is handed to it
 (`tell.rs`'s `Teller`, by `engine/src/calling.rs`, from the agents module's
 counts), and the facts of their devices are the network module's. Each
 Person's Tasks, the owner's and a member's alike, are read in the engine's

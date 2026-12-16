@@ -1707,6 +1707,10 @@ pub const LISTED_MESSAGE: usize = 200;
 #[ts(export, export_to = "agents/")]
 pub struct Asking {
     pub item: ItemId,
+    /// When it was asked, in ms since the epoch.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<i64>,
     pub title: String,
     /// Its choices, when a click on one answers it: no form to fill in
     /// and no plan to read (ADR 0056, decision 3).
@@ -1735,6 +1739,13 @@ pub struct LatestTurn {
     /// When it began to run, in milliseconds since the epoch.
     #[ts(type = "number")]
     pub began: i64,
+    /// When its Task came to rest after it, in ms since the epoch: as it
+    /// ended, or as the last sub-agent or Crew that worked on after it did
+    /// (ADR 0103, decision 19), or the wait it went into, with no turn after
+    /// (ADR 0168). None while it runs.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rested: Option<i64>,
     /// Why it ended as it did, when the Harness or the engine said.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

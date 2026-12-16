@@ -838,7 +838,14 @@ PR.
   setting changes. A Task none was ever said of is open; a
   moved Task carries no `stands`, and is said again where it comes. One
   put off says what it does all the same (`Stands.does`, working or
-  asking), as a Later outranks both; and after a mark of its Person's
+  asking), as a Later outranks both. What calls says which it is
+  (`Stands.by`), the Question asked first or the latest turn, and since
+  when (`Stands.since`): since that was asked, or since the Task came to
+  rest after that turn, with the sub-agents and Crews that worked on and
+  the wait it went into, and no earlier than a wake by itself. It comes of what is
+  kept, so it stays as it was after the Archive, a mark unread and a
+  move, where another machine's clock wrote it: the notifications tell an
+  old call from a new one by it (#3715). And after a mark of its Person's
   the window draws ahead (seen, unseen, archived, unarchived, Later) the Task is
   said even where it stood, so the word always answers the mark. The
   window keeps the answer in its list, makes the Task's mark of it

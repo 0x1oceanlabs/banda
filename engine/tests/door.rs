@@ -2246,6 +2246,33 @@ fn pushes_nowhere() -> Value {
     } })
 }
 
+/// The owner's phone comes in and takes pushes, which go nowhere.
+#[cfg(unix)]
+async fn a_phone_takes_pushes(engine: &Engine) -> Socket {
+    let key = key();
+    let made = engine.banda(&["call", "network.invite", "--params", "{}"]);
+    let phone = invited_in(engine, &secret_of(engine, &made), &key, "The phone").await;
+    let (mut owner, _) = come_in_from(engine.door(), &phone, &key, Some(BROWSER)).await;
+    let said = commanded(&mut owner, "network.push_to", None, pushes_nowhere()).await;
+    assert!(said["error"].is_null(), "{said}");
+    owner
+}
+
+/// What the engine wrote in its log.
+#[cfg(unix)]
+fn logged(engine: &Engine) -> String {
+    std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log")).unwrap_or_default()
+}
+
+/// How many calls the engine tried to push in vain, to `device` or to any.
+#[cfg(unix)]
+fn not_pushed(engine: &Engine, device: Option<&Value>) -> usize {
+    let device = device.map_or("", |device| device.as_str().unwrap());
+    (logged(engine).lines())
+        .filter(|line| line.contains("a call was not pushed") && line.contains(device))
+        .count()
+}
+
 /// A call in a Project made a moment ago is told at once, as in any other:
 /// the engine hears that the Project came, and reads them by no clock
 /// (#3733). By one of 2 s, five of them came 9 s late in all.
@@ -2253,15 +2280,8 @@ fn pushes_nowhere() -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_in_a_project_made_just_now_is_told_at_once() {
     let engine = start_with_an_agent();
-    let key = key();
-    let made = engine.banda(&["call", "network.invite", "--params", "{}"]);
-    let phone = invited_in(&engine, &secret_of(&engine, &made), &key, "The phone").await;
-    let (mut owner, _) = come_in_from(engine.door(), &phone, &key, Some(BROWSER)).await;
-    let said = commanded(&mut owner, "network.push_to", None, pushes_nowhere()).await;
-    assert!(said["error"].is_null(), "{said}");
-
-    let log = || std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log"));
-    let tried = || (log().unwrap_or_default().matches("a call was not pushed")).count();
+    let mut owner = a_phone_takes_pushes(&engine).await;
+    let tried = || not_pushed(&engine, None);
     let mut made_already = 0;
     // Makes a Project, whose one Task is done: how long after that it is
     // told of, if it is.
@@ -2298,13 +2318,63 @@ async fn a_call_in_a_project_made_just_now_is_told_at_once() {
             break;
         }
     }
-    first.unwrap_or_else(|| panic!("the phone was not pushed to: {:?}", log()));
+    first.unwrap_or_else(|| panic!("the phone was not pushed to: {:?}", logged(&engine)));
     let mut late = Vec::new();
     for _ in 0..5 {
         late.push(told().await.expect("a call in a new Project is told"));
     }
     let all: Duration = late.iter().sum();
     assert!(all < Duration::from_millis(2500), "told late: {late:?}");
+}
+
+/// A Task that is done and unseen, put in the archive and taken out, calls
+/// as it did, and is pushed no more (#3715). What is done next is.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_out_of_the_archive_is_not_pushed_again() {
+    let engine = start_with_an_agent();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let mut owner = a_phone_takes_pushes(&engine).await;
+    let tried = || not_pushed(&engine, None);
+    let mut told = async |task: Option<&Value>| {
+        let before = tried();
+        let hello = json!({ "harness": "fake", "text": "hello", "task": task });
+        let sent = commanded(&mut owner, "agents.send", Some(&work), hello).await;
+        assert!(sent["error"].is_null(), "{sent}");
+        let pushed = common::wait_for(Duration::from_secs(10), || (tried() > before).then_some(()));
+        pushed.map(|()| sent["ok"]["task"].clone())
+    };
+    // The Tasks are read once before one is news.
+    let mut task = None;
+    for _ in 0..4 {
+        task = told(None).await;
+        if task.is_some() {
+            break;
+        }
+    }
+    let task = task.unwrap_or_else(|| panic!("the phone was not pushed to: {:?}", logged(&engine)));
+    // Longer than a call may come late to a reading (`LATE` in the
+    // notifications' tell.rs): its own time says that it is old.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    let before = tried();
+    for mark in ["agents.archive", "agents.unarchive"] {
+        let one = json!({ "task": task });
+        let said = engine.banda(&[
+            "call",
+            mark,
+            "--project",
+            &work,
+            "--params",
+            &one.to_string(),
+        ]);
+        assert!(said["error"].is_null(), "{said}");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert_eq!(tried(), before, "pushed again: {:?}", logged(&engine));
+    told(Some(&task))
+        .await
+        .expect("what is done next is pushed");
 }
 
 /// ADR 0196, decision 7, on a machine of two Persons: each one's devices
@@ -2362,14 +2432,7 @@ async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
 
     // A Task of Ann's is done: her phone is pushed to, though the owner
     // looks, and the owner's is not.
-    let log = || std::fs::read_to_string(engine.dir.path().join("state/logs/engine.log"));
-    let tried = |device: &Value| {
-        let device = device.as_str().unwrap();
-        let log = log().unwrap_or_default();
-        (log.lines())
-            .filter(|line| line.contains("a call was not pushed") && line.contains(device))
-            .count()
-    };
+    let tried = |device: &Value| not_pushed(&engine, Some(device));
     // Her Tasks are read once before one is news, so on a slow machine it
     // may be a later one.
     let mut pushed = None;
@@ -2384,8 +2447,8 @@ async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
             break;
         }
     }
-    pushed.unwrap_or_else(|| panic!("her phone was not pushed to: {:?}", log()));
-    assert_eq!(tried(&my_phone), 0, "{:?}", log());
+    pushed.unwrap_or_else(|| panic!("her phone was not pushed to: {:?}", logged(&engine)));
+    assert_eq!(tried(&my_phone), 0, "{:?}", logged(&engine));
 
     // The owner's window goes, and Ann looks at hers: a Task of the
     // owner's is pushed to theirs alone.
@@ -2408,8 +2471,8 @@ async fn a_call_is_pushed_to_its_own_persons_devices_and_held_by_them_alone() {
     let pushed = common::wait_for(Duration::from_secs(30), || {
         (tried(&my_phone) > 0).then_some(())
     });
-    pushed.unwrap_or_else(|| panic!("the owner's phone was not pushed to: {:?}", log()));
-    assert_eq!(tried(&her_phone), hers_before, "{:?}", log());
+    pushed.unwrap_or_else(|| panic!("the owner's phone was not pushed to: {:?}", logged(&engine)));
+    assert_eq!(tried(&her_phone), hers_before, "{:?}", logged(&engine));
 
     // Ann's own Quiet holds hers, and not the owner's.
     drop(window_of_hers);

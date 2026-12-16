@@ -8,47 +8,45 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 use ts_rs::TS;
 
-/// A Task as it stands for its reader.
-pub struct Standing {
-    /// Which it is: a later push of the same takes the place of this one.
-    pub task: String,
-    /// How it stands, which this part only compares.
-    pub stands: Value,
-    /// What it calls them for; none while it calls them for nothing.
-    pub call: Option<Called>,
-}
-
-impl Standing {
-    /// Its call, as a window hears it.
-    fn tell(&self) -> Option<Tell> {
-        Some(Tell {
-            task: self.task.clone(),
-            chime: self.call.as_ref()?.chime,
-        })
-    }
-}
-
-/// The Projects of a Person's that were read now, each with its Tasks as
-/// they stand.
-pub type Read = HashMap<ProjectId, Vec<Standing>>;
+/// The Projects of a Person's that were read now, each with its Tasks that
+/// call them.
+pub type Read = HashMap<ProjectId, Vec<Called>>;
 
 /// A Task's call, in its App's words.
 pub struct Called {
+    /// Which it is: a later push of the same takes the place of this one.
+    pub task: String,
+    pub chime: Chime,
+    /// What calls, which tells one call of the Task from its next: a
+    /// Question, or a turn that ended.
+    pub by: String,
+    /// When it began to call, in ms since the epoch.
+    pub since: i64,
     pub title: String,
     pub project: String,
-    pub chime: Chime,
     /// What it calls for, in a word: `Asks`, `Done`.
     pub what: &'static str,
     /// What it tells them as it calls.
     pub words: Option<String>,
     /// What a tap on it opens, as the page's `pane.pick` takes it.
     pub opens: Value,
+}
+
+impl Called {
+    /// The call, as a window hears it.
+    fn tell(&self) -> Tell {
+        Tell {
+            task: self.task.clone(),
+            chime: self.chime,
+        }
+    }
 }
 
 /// How a Task calls its Person, as `[notify]` and `[sound]` name it.
@@ -177,14 +175,19 @@ impl Teller {
     /// devices that takes pushes, and to each window that is to tell it
     /// ([`tells_on`]). What is held then is told of no more. A window
     /// that came since the last time hears instead what calls them now:
-    /// before that it does not leave it to this machine. `away` are
-    /// their Projects in the archive, or whose folder is missing; one that
-    /// could not be read this time is in neither.
-    pub fn take(&mut self, read: Read, away: &[ProjectId], machine: Option<&str>) {
-        let calling: Vec<_> = (read.values().flatten())
-            .filter_map(Standing::tell)
-            .collect();
-        let began = self.news.began(read, away, machine);
+    /// before that it does not leave it to this machine. The reading began
+    /// and ended at `times`, in ms since the epoch. `away` are their
+    /// Projects in the archive, or whose folder is missing; one that could
+    /// not be read this time is in neither.
+    pub fn take(
+        &mut self,
+        read: Read,
+        times: Range<i64>,
+        away: &[ProjectId],
+        machine: Option<&str>,
+    ) {
+        let calling = read.values().flatten().map(Called::tell).collect();
+        let began = self.news.began(&read, times, away, machine);
         let (tells, pushes): (Vec<_>, Vec<_>) = began.into_iter().unzip();
         let goes = |device| tells_on(&self.paired, self.person, device);
         self.changes.mark_unchanged();
@@ -217,60 +220,115 @@ impl Drop for Teller {
     }
 }
 
+/// How long after a call began a reading may not have it yet, in ms: the
+/// call's time is its write's, which is kept, and heard of, a moment later.
+const LATE: i64 = 5_000;
+
 /// What was known the last time; none before the first, which tells of
 /// nothing: those called already.
 struct News(Option<Known>);
 
 #[derive(Default)]
 struct Known {
-    /// Where each Task stood, by its tag, and the Project it was in.
-    stood: HashMap<String, (ProjectId, Value)>,
-    /// The Projects that were away.
-    away: HashSet<ProjectId>,
+    /// When the last reading began, and the last that read each Project, or
+    /// found it away.
+    at: i64,
+    read: HashMap<ProjectId, i64>,
+    /// The last call of each Task, by its tag.
+    calls: HashMap<String, Last>,
+}
+
+/// The last call known of a Task.
+struct Last {
+    by: String,
+    since: i64,
+    /// The Project it calls in still, as that was read last.
+    calls_in: Option<ProjectId>,
+}
+
+impl Known {
+    /// Whether `call`, of a Task of `project` read by `now`, is none it
+    /// knew.
+    ///
+    /// A Task that called already calls anew by something else, however
+    /// long ago that began: a Question behind the one answered now, or a
+    /// turn that failed behind a Question. One that did not calls anew if
+    /// that began since the last reading, so not as it comes out of the
+    /// archive or is marked unread, nor as its Project comes back or comes
+    /// here (#3705, #3715); a time to come is another machine's, which the
+    /// Task came from.
+    fn is_new(&self, project: ProjectId, call: &Called, now: i64) -> bool {
+        let last = self.calls.get(&call.task);
+        if let Some(last) = last
+            && last.calls_in.is_some()
+        {
+            return call.by != last.by && call.since >= last.since;
+        }
+        let read = self.read.get(&project).unwrap_or(&self.at);
+        (read - LATE..=now).contains(&call.since) && last.is_none_or(|last| call.since > last.since)
+    }
+
+    /// The clock was set back to `at`: what was known at a later time was
+    /// known before now.
+    fn set_back(&mut self, at: i64) {
+        self.at = at;
+        (self.read.values_mut()).for_each(|read| *read = at.min(*read));
+        (self.calls.values_mut()).for_each(|last| last.since = last.since.min(at - LATE));
+    }
 }
 
 impl News {
-    /// What a window and a push say of each Task in `read` that calls and stands
-    /// elsewhere than before, on the machine called `machine`. One in a
-    /// Project that was `away` called already, as those did before the
-    /// first time (#3705).
+    /// What a window and a push say of each call in `read`, a reading that
+    /// began `at` and ended by `now`, that is none known before, on the
+    /// machine called `machine`.
     fn began(
         &mut self,
-        read: Read,
+        read: &Read,
+        Range {
+            start: at,
+            end: now,
+        }: Range<i64>,
         away: &[ProjectId],
         machine: Option<&str>,
     ) -> Vec<(Tell, Pushed)> {
         let first = self.0.is_none();
-        let Known { stood, away: were } = self.0.get_or_insert_default();
+        let known = self.0.get_or_insert_default();
+        if at < known.at {
+            known.set_back(at);
+        }
         let began = (read.iter())
-            .filter(|(project, _)| !first && !were.contains(project))
-            .flat_map(|(_, tasks)| tasks)
-            .filter(|task| stood.get(&task.task).map(|(_, stands)| stands) != Some(&task.stands))
-            .filter_map(|task| {
-                let said = said(&task.task, task.call.as_ref()?, machine);
-                Some((task.tell()?, said))
-            })
+            .flat_map(|(project, calls)| calls.iter().map(|call| (*project, call)))
+            .filter(|(project, call)| !first && known.is_new(*project, call, now))
+            .map(|(_, call)| (call.tell(), said(call, machine)))
             .collect();
         // What is not read now stays as it was known: a Task may move out.
-        stood.retain(|_, (project, _)| !read.contains_key(project));
-        were.retain(|project| !read.contains_key(project));
-        were.extend(away);
-        for (project, tasks) in read {
-            stood.extend((tasks.into_iter()).map(|task| (task.task, (project, task.stands))));
+        for last in known.calls.values_mut() {
+            (last.calls_in).take_if(|project| read.contains_key(project) || away.contains(project));
+        }
+        known.at = at;
+        (known.read).extend(read.keys().chain(away).map(|&project| (project, at)));
+        for (&project, calls) in read {
+            known.calls.extend(calls.iter().map(|call| {
+                let last = Last {
+                    by: call.by.clone(),
+                    since: call.since.min(now),
+                    calls_in: Some(project),
+                };
+                (call.task.clone(), last)
+            }));
         }
         began
     }
 }
 
-/// What a push says of `task`, which makes `call` on the machine called
-/// `machine`.
-fn said(task: &str, call: &Called, machine: Option<&str>) -> Pushed {
+/// What a push says of `call`, on the machine called `machine`.
+fn said(call: &Called, machine: Option<&str>) -> Pushed {
     let at = machine.map_or(String::new(), |machine| format!(" on {machine}"));
     let words = (call.words.as_deref()).map_or(String::new(), |words| format!(": {words}"));
     Pushed {
         title: format!("{} · {}", call.title, call.project),
         body: format!("{}{at}{words}", call.what),
-        tag: task.to_owned(),
+        tag: call.task.clone(),
         // In base64url, as the page's `PushTap.tsx` reads it.
         to: Some(format!(
             "./#go/{}",
@@ -288,28 +346,28 @@ mod tests {
     use tokio::sync::oneshot::error::TryRecvError;
     use tokio::sync::{mpsc, oneshot};
 
-    /// A Task that stands at `stands`, and calls for `what` with `words`.
-    fn task(task: &str, stands: u8, call: Option<(&'static str, Option<&str>)>) -> Standing {
-        Standing {
+    /// `task`'s call for `what` with `words`, which began at `since`.
+    fn call(task: &str, since: i64, what: &'static str, words: Option<&str>) -> Called {
+        Called {
             task: task.to_owned(),
-            stands: json!(stands),
-            call: call.map(|(what, words)| Called {
-                title: "Deploy docs".to_owned(),
-                project: "banda".to_owned(),
-                chime: Chime::Done,
-                what,
-                words: words.map(str::to_owned),
-                opens: json!({ "project": "01", "pane": { "kind": "a.pane" } }),
-            }),
+            chime: match what {
+                "Asks" => Chime::Asking,
+                "Failed" => Chime::Failed,
+                _ => Chime::Done,
+            },
+            by: format!("{what} {since}"),
+            since,
+            title: "Deploy docs".to_owned(),
+            project: "banda".to_owned(),
+            what,
+            words: words.map(str::to_owned),
+            opens: json!({ "project": "01", "pane": { "kind": "a.pane" } }),
         }
     }
 
     #[test]
     fn a_push_says_the_task_what_happened_and_where() {
-        let says = |what, words, machine| {
-            let one = task("one", 1, Some((what, words)));
-            said(&one.task, &one.call.unwrap(), machine)
-        };
+        let says = |what, words, machine| said(&call("one", 1, what, words), machine);
         let asks = says(
             "Asks",
             Some("Keep the old rows, or drop them?"),
@@ -334,68 +392,226 @@ mod tests {
         assert_eq!(failed.body, "Failed: Out of credit");
     }
 
+    /// A minute, in ms: readings so far apart that [`LATE`] tells nothing.
+    const MINUTE: i64 = 60_000;
+
+    /// The Projects read in one reading, each with its calls: the Task,
+    /// when it began to call, and what for.
+    type Calls<'a> = [(ProjectId, &'a [(&'a str, i64, &'static str)])];
+
+    /// What `news` finds in `read`, a reading at `at`: each Task told of.
+    fn told(news: &mut News, at: i64, read: &Calls<'_>, away: &[ProjectId]) -> Vec<String> {
+        let read = (read.iter())
+            .map(|(project, calls)| {
+                let calls =
+                    (calls.iter()).map(|&(task, since, what)| call(task, since, what, None));
+                (*project, calls.collect())
+            })
+            .collect();
+        (news.began(&read, at..at, away, None).into_iter())
+            .map(|(tell, pushed)| {
+                assert_eq!(tell.task, pushed.tag);
+                format!("{}: {}", tell.task, pushed.body)
+            })
+            .collect()
+    }
+
+    const NONE: [String; 0] = [];
+
     #[test]
     fn a_task_is_told_of_as_it_begins_to_call_and_not_while_it_goes_on() {
         let (mut news, docs) = (News(None), ProjectId::new());
-        let asks = || task("asks", 2, Some(("Asks", Some("Yes?"))));
-        let mut told = |tasks: Vec<Standing>| -> Vec<String> {
-            let read = HashMap::from([(docs, tasks)]);
-            (news.began(read, &[], None).into_iter())
-                .map(|(_, pushed)| format!("{}: {}", pushed.tag, pushed.body))
-                .collect()
-        };
+        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
+        let asks = ("asks", 10, "Asks");
         // The first time tells of none: what called already.
-        assert!(told(vec![task("works", 1, None), asks()]).is_empty());
+        assert_eq!(told(MINUTE, &[asks]), NONE);
         // Nothing changed: nothing began.
-        assert!(told(vec![task("works", 1, None), asks()]).is_empty());
-        // The one at work is done, and a new one fails; the one that asked
-        // goes on asking.
-        let now = || {
-            let done = task("works", 3, Some(("Done", None)));
-            vec![done, asks(), task("new", 4, Some(("Failed", None)))]
-        };
-        assert_eq!(told(now()), ["works: Done", "new: Failed"]);
-        assert!(told(now()).is_empty());
-        // One that stands elsewhere and calls for nothing is no news; it is
-        // once it calls again.
-        assert!(told(vec![task("works", 1, None)]).is_empty());
+        assert_eq!(told(2 * MINUTE, &[asks]), NONE);
+        // One is done, and a new one fails; the one that asked goes on
+        // asking. Once each, however soon it is read again.
+        let done = ("works", 2 * MINUTE + 10, "Done");
+        let now = [done, asks, ("new", 2 * MINUTE + 20, "Failed")];
+        let at = 2 * MINUTE + 30;
+        assert_eq!(told(at, &now), ["works: Done", "new: Failed"]);
+        assert_eq!(told(at + 10, &now), NONE);
+        // One that works again is done again, as soon as it may be.
+        assert_eq!(told(at + 20, &[asks]), NONE);
         assert_eq!(
-            told(now()),
-            ["works: Done", "asks: Asks: Yes?", "new: Failed"]
+            told(at + 30, &[("works", at + 25, "Done")]),
+            ["works: Done"]
         );
+        // One read a moment after its call was written, as the reading
+        // before it began already, is told of all the same.
+        let late = ("late", 3 * MINUTE - 100, "Done");
+        assert_eq!(told(3 * MINUTE, &[asks]), NONE);
+        assert_eq!(told(3 * MINUTE + 50, &[asks, late]), ["late: Done"]);
     }
 
-    /// What calls in a Project as it comes back called already, though it
-    /// was away from the start; a new Project's first call is news, and so
-    /// is what begins to call once it is back.
+    /// Out of the archive, or marked unread, a Task calls as it did: not
+    /// anew (#3715).
+    #[test]
+    fn a_call_that_comes_back_is_no_news() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
+        assert_eq!(told(MINUTE, &[]), NONE);
+        let done = ("done", MINUTE + 10, "Done");
+        assert_eq!(told(MINUTE + 20, &[done]), ["done: Done"]);
+        // At once, and long after.
+        assert_eq!(told(MINUTE + 30, &[]), NONE);
+        assert_eq!(told(MINUTE + 40, &[done]), NONE);
+        assert_eq!(told(9 * MINUTE, &[]), NONE);
+        assert_eq!(told(10 * MINUTE, &[done]), NONE);
+    }
+
+    /// A Question asked while another waits is silent until that one is
+    /// answered, and is told of then.
+    #[test]
+    fn a_question_behind_another_is_told_of_once_that_is_answered() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
+        assert_eq!(told(MINUTE, &[]), NONE);
+        let first = ("one", MINUTE + 10, "Asks");
+        assert_eq!(told(MINUTE + 20, &[first]), ["one: Asks"]);
+        // The second is asked at 2 min; the Task calls for the first still.
+        assert_eq!(told(2 * MINUTE + 10, &[first]), NONE);
+        let second = ("one", 2 * MINUTE, "Asks");
+        assert_eq!(told(9 * MINUTE, &[second]), ["one: Asks"]);
+        assert_eq!(told(10 * MINUTE, &[second]), NONE);
+    }
+
+    /// What calls behind something else is told of as it comes to the
+    /// front, if it began no earlier: at the same time too.
+    #[test]
+    fn a_turn_that_failed_behind_a_question_is_told_of_once_that_goes() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
+        assert_eq!(told(MINUTE, &[]), NONE);
+        let asks = ("one", MINUTE + 10, "Asks");
+        assert_eq!(told(MINUTE + 20, &[asks]), ["one: Asks"]);
+        let failed = ("one", MINUTE + 10, "Failed");
+        assert_eq!(told(9 * MINUTE, &[failed]), ["one: Failed"]);
+        // A Question taken back shows the failure told of already.
+        let asks = ("one", 10 * MINUTE, "Asks");
+        assert_eq!(told(10 * MINUTE + 10, &[asks]), ["one: Asks"]);
+        assert_eq!(told(11 * MINUTE, &[failed]), NONE);
+    }
+
+    /// A turn's call that goes on is one call, though a sub-agent of it
+    /// ends once more and its time moves.
+    #[test]
+    fn a_call_that_goes_on_from_a_later_time_is_no_news() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |at, since: Option<i64>| {
+            let calls = since.map(|since| Called {
+                by: "its turn".to_owned(),
+                ..call("one", since, "Done", None)
+            });
+            let read = HashMap::from([(docs, calls.into_iter().collect())]);
+            news.began(&read, at..at, &[], None).len()
+        };
+        assert_eq!(told(MINUTE, None), 0);
+        assert_eq!(told(MINUTE + 20, Some(MINUTE + 10)), 1);
+        assert_eq!(told(2 * MINUTE + 20, Some(2 * MINUTE + 10)), 0);
+        // It works on after its turn, and is done once more.
+        assert_eq!(told(3 * MINUTE, None), 0);
+        assert_eq!(told(4 * MINUTE + 20, Some(4 * MINUTE + 10)), 1);
+    }
+
+    /// A call that begins while the Tasks are read, however long that
+    /// takes, is told of.
+    #[test]
+    fn a_call_made_in_a_long_reading_is_told_of() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |times, calls| {
+            let read = HashMap::from([(docs, calls)]);
+            news.began(&read, times, &[], None).len()
+        };
+        assert_eq!(told(0..10, Vec::new()), 0);
+        let done = vec![call("one", MINUTE, "Done", None)];
+        assert_eq!(told(20..2 * MINUTE, done), 1);
+    }
+
+    /// The clock was an hour ahead, and is set right: what calls from then
+    /// on is told of.
+    #[test]
+    fn a_clock_set_back_loses_no_call() {
+        let (mut news, docs) = (News(None), ProjectId::new());
+        let mut told = |at, calls: &[_]| told(&mut news, at, &[(docs, calls)], &[]);
+        let hour = 60 * MINUTE;
+        assert_eq!(told(hour, &[]), NONE);
+        let asks = ("one", hour + 10, "Asks");
+        assert_eq!(told(hour + 20, &[asks]), ["one: Asks"]);
+        let (next, done) = (("one", MINUTE, "Asks"), ("two", MINUTE, "Done"));
+        assert_eq!(told(MINUTE + 10, &[next, done]), ["one: Asks", "two: Done"]);
+        // So is what calls after one asked by the clock as it was, which a
+        // reading by the right one found still there.
+        let ahead = ("three", hour, "Asks");
+        assert_eq!(told(MINUTE + 20, &[ahead]), NONE);
+        let next = ("three", MINUTE + 30, "Asks");
+        assert_eq!(told(MINUTE + 40, &[next]), ["three: Asks"]);
+    }
+
+    /// What calls in a Project as it comes back, or comes here, called
+    /// already; what begins to call just as it does is news, and so is a
+    /// new Project's first call.
     #[test]
     fn a_project_that_comes_back_tells_its_old_calls_no_more() {
         let (docs, site) = (ProjectId::new(), ProjectId::new());
         let mut news = News(None);
-        let mut told = |read: &[(ProjectId, &[&str])], away: &[ProjectId]| -> Vec<String> {
-            let done = |tag: &&str| task(tag, 3, Some(("Done", None)));
-            let read = (read.iter())
-                .map(|(project, tags)| (*project, tags.iter().map(done).collect()))
-                .collect();
-            (news.began(read, away, None).into_iter())
-                .map(|(tell, _)| tell.task)
-                .collect()
-        };
-        let none: [String; 0] = [];
-        assert_eq!(told(&[(docs, &["old"])], &[site]), none);
-        assert_eq!(told(&[], &[docs, site]), none);
-        assert_eq!(told(&[(docs, &["old"]), (site, &["was"])], &[]), none);
-        // `site` could not be read this time: nothing of it is news after.
-        assert_eq!(told(&[(docs, &["old", "new"])], &[]), ["new"]);
-        assert_eq!(told(&[(site, &["was"])], &[]), none);
-        // A Task that moves to another Project does not call anew there,
-        // nor does one that moves out of a Project that is away.
+        let mut told = |at, read: &Calls<'_>, away: &[ProjectId]| told(&mut news, at, read, away);
+        let old = ("old", 10, "Done");
+        let was = ("was", 20, "Done");
+        assert_eq!(told(MINUTE, &[(docs, &[old])], &[site]), NONE);
+        // What was done while its Project was away is old as it comes back.
+        let away = ("away", MINUTE + 10, "Done");
+        assert_eq!(told(2 * MINUTE, &[], &[docs, site]), NONE);
+        let (all, sites) = ([old, away], [was, ("just", 3 * MINUTE - 10, "Asks")]);
         assert_eq!(
-            told(&[(docs, &["new"]), (site, &["was", "old"])], &[]),
-            none
+            told(3 * MINUTE, &[(docs, &all), (site, &sites)], &[]),
+            ["just: Asks"]
         );
-        assert_eq!(told(&[(site, &["was", "old", "new"])], &[docs]), none);
-        assert_eq!(told(&[(ProjectId::new(), &["first"])], &[docs]), ["first"]);
+        // `site` could not be read this time: what it told is old, and what
+        // began meanwhile is news as it is read.
+        assert_eq!(told(4 * MINUTE, &[(docs, &all)], &[]), NONE);
+        let meanwhile = ("meanwhile", 3 * MINUTE + 30_000, "Failed");
+        let sites = [was, sites[1], meanwhile];
+        assert_eq!(
+            told(5 * MINUTE, &[(docs, &all), (site, &sites)], &[]),
+            ["meanwhile: Failed"]
+        );
+        // One told of, and in the archive since its Project could not be
+        // read, is old as both are back.
+        let told_of = ("brief", 5 * MINUTE + 10, "Done");
+        assert_eq!(
+            told(5 * MINUTE + 20, &[(site, &[told_of])], &[]),
+            ["brief: Done"]
+        );
+        assert_eq!(told(5 * MINUTE + 30, &[(site, &[])], &[]), NONE);
+        assert_eq!(told(5 * MINUTE + 50_000, &[(docs, &all)], &[]), NONE);
+        assert_eq!(told(5 * MINUTE + 55_000, &[(site, &[told_of])], &[]), NONE);
+        // A Task that moves to another Project does not call anew there.
+        assert_eq!(told(6 * MINUTE, &[(docs, &[]), (site, &[old])], &[]), NONE);
+        // One that lands here with its past tells none of it.
+        let new = ProjectId::new();
+        assert_eq!(
+            told(7 * MINUTE, &[(new, &[("past", 30, "Done")])], &[]),
+            NONE
+        );
+        // Nor does one from a machine whose clock is ahead; its next call is
+        // told of all the same.
+        let from = ProjectId::new();
+        let ahead = [("ahead", 9 * MINUTE, "Done")];
+        assert_eq!(told(7 * MINUTE, &[(from, &ahead)], &[]), NONE);
+        let next = [("ahead", 7 * MINUTE + 10, "Asks")];
+        assert_eq!(
+            told(7 * MINUTE + 20, &[(from, &next)], &[]),
+            ["ahead: Asks"]
+        );
+        let first = [("first", 8 * MINUTE - 10, "Done")];
+        assert_eq!(
+            told(8 * MINUTE, &[(ProjectId::new(), &first)], &[]),
+            ["first: Done"]
+        );
     }
 
     /// One whose reading broke is read again, and one who takes no more

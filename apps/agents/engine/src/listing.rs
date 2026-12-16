@@ -62,6 +62,10 @@ pub fn listed(
             let mut latest = store::last_begun(sql, thread.id)?;
             if let Some(latest) = latest.as_mut() {
                 (latest.into_wait, latest.quiet) = crate::waits::of_latest(sql, latest.turn)?;
+                if latest.rested.is_some() {
+                    let after = store::outlasted(sql, thread.id, latest.turn)?;
+                    latest.rested = latest.rested.max(after);
+                }
             }
             let now = latest.as_ref().and_then(|latest| {
                 let (turn, now) = doing.get(&thread.id)?;

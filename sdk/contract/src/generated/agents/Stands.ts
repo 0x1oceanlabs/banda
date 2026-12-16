@@ -8,6 +8,17 @@ import type { Stand } from "./Stand";
  */
 export type Stands = { stand: Stand, calls?: Calls, 
 /**
+ * When what calls began to, in ms since the epoch, by what is kept: an
+ * old call is as old after the Archive or a mark unread. None where
+ * nothing calls, and from an engine before it said so.
+ */
+since?: number, 
+/**
+ * What calls: the Question asked first, else the latest turn. It tells
+ * a Task's next call from one that goes on, whose time may move.
+ */
+by?: string, 
+/**
  * What one put off does all the same: a Later outranks its work and
  * its Question, so `stand` says neither, and its Mark and what may
  * be done with it need them, as "When it's done" and quitting.
