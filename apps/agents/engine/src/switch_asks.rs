@@ -82,12 +82,10 @@ pub fn ask(
     let mut rows: Vec<OptionChoice> = Vec::new();
     let mut from: Vec<String> = Vec::new();
     for thread in ask.tasks {
-        let (task, ..) = (store::thread_rows(tx.sql(), Some(thread), None, None)?)
-            .pop()
-            .ok_or_else(|| {
-                let none = format!("Your Project has no Task {thread}: ask only for its Tasks.");
-                Refusal::not_found(none)
-            })?;
+        let task = store::thread(tx.sql(), thread)?.ok_or_else(|| {
+            let none = format!("Your Project has no Task {thread}: ask only for its Tasks.");
+            Refusal::not_found(none)
+        })?;
         let title = if task.title.is_empty() {
             UNTITLED
         } else {
@@ -229,7 +227,8 @@ fn moved(
             continue;
         };
         match store::thread(tx.sql(), thread)? {
-            // From the account its row said, and no other.
+            // From the account its row said, and no other; and of one
+            // Harness still, as the list of accounts may have changed.
             Some(task)
                 if row.description.as_ref() == Some(&task.harness)
                     && switching::same_harness(harnesses, &task.harness, &to.id) =>
@@ -237,7 +236,7 @@ fn moved(
                 switching::switch(tx, author, thread, task.harness, to.id.clone(), None)?;
                 moved.push(name);
             }
-            // Deleted since, or moved from there by their Person's hand.
+            // Deleted since, or moved from there meanwhile.
             _ => gone.push(name),
         }
     }
