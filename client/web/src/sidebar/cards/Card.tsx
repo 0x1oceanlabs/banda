@@ -67,8 +67,9 @@ export type Drawn = {
   current?: boolean
   /** It stands in the open Task's block, which draws the fill: it has
    * none of its own. Where the block has Panes, whether they are
-   * `folded`, and what a press on the card does then, instead of `press`. */
-  block?: { folded?: boolean; fold?: () => void }
+   * `folded`, by which `key` the list's ← and → fold them, and what a
+   * press on the card does then, instead of `press`. */
+  block?: { key: string; folded?: boolean; fold?: () => void }
   /** Its machine is out of reach: it dims where it stands. */
   away?: boolean
   /** A child under its parent: ↳ first, its lines in by as much. */
@@ -111,7 +112,9 @@ export function Card({ card }: { card: Drawn }) {
       data-row={row && bare ? "" : undefined}
       {...pickProps(card.stop, card.picked)}
       aria-current={card.current ? "true" : undefined}
-      aria-expanded={block?.folded === undefined ? undefined : !block.folded}
+      {...(block?.folded === undefined
+        ? {}
+        : { "aria-expanded": !block.folded, "data-fold": block.key })}
       aria-label={card.name}
       aria-description={card.description}
       data-tone={card.tone}

@@ -202,7 +202,7 @@ export function ThreadCard({
         // One being named has none, and opens nothing.
         acts: field ? [] : acts.map(shownAct),
         // One being named folds nothing: its clicks are the field's.
-        block: block && field ? { folded: block.folded } : block,
+        block: block && field ? { ...block, fold: undefined } : block,
         ...(field
           ? {}
           : {

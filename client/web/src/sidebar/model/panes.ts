@@ -132,7 +132,7 @@ export function withPanes(
 }
 
 /** `panes` as rows under the card `item`, in its region. */
-function rowsUnder(
+export function rowsUnder(
   { region, place, host }: Item,
   panes: readonly PaneRow[],
   under: true | "block"

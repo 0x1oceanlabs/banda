@@ -25,6 +25,7 @@ import { PaneRow } from "./PaneRow"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
 import { ArcRow } from "./ArcRow"
+import { Dismiss } from "./open"
 import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
@@ -91,13 +92,16 @@ const CardRow = memo(function CardRow({
   const keyFor = useKeyLabel()
   const actOn = useActs()
   const sidebar = useContext(ViewContext)
+  const over = useContext(Dismiss) !== undefined
   const { row, child } = item.entry
   // A click on the open Task's card folds its Panes, and the next shows
   // them (#2742, row 8). From a Pane beside its Agent it goes to the
-  // Agent first, as a click on any card does.
+  // Agent first, as a click on any card does. Over the card, in a narrow
+  // window, it only gives the card back.
+  const key = blockKey(rowKey(row))
   const fold =
-    placed.current && item.open?.folded !== undefined
-      ? () => sidebar?.toggle(blockKey(rowKey(row)))
+    placed.current && item.open?.folded !== undefined && !over
+      ? () => sidebar?.toggle(key)
       : undefined
   const acts: CardAct[] = actsOf(row.stand, row.listed).map((act) => ({
     act,
@@ -122,7 +126,7 @@ const CardRow = memo(function CardRow({
       {...(child ? { child } : {})}
       {...(item.panes ? { panes: item.panes } : {})}
       acts={acts}
-      {...(item.open ? { block: { ...item.open, fold } } : {})}
+      {...(item.open ? { block: { ...item.open, key, fold } } : {})}
     />
   )
 }, sameCard)

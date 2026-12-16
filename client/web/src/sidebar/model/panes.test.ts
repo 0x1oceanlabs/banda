@@ -265,6 +265,17 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
   expect(lines(drawn("p:t2"))[3]).toBe("[t2] 2")
   expect(opened(drawn("p:t2"))).toEqual([{}])
   expect(drawn().some(inBlock)).toBe(false)
-  // Under the pointer the block goes with the focus.
-  expect(stillOf(drawn("p:t1"), drawn("p:t2")).filter(inBlock)).toHaveLength(1)
+  // Under the pointer the block is whole wherever its card is drawn, and
+  // goes with the focus, while the cards keep their order.
+  expect(lines(stillOf(drawn("p:t2"), drawn("p:t1")))).toEqual(
+    lines(drawn("p:t1"))
+  )
+  expect(lines(stillOf(drawn("p:t1"), drawn("p:t2")))).toEqual(
+    lines(drawn("p:t2"))
+  )
+  // So it is as its Task goes to another section, and its card waits.
+  const ended = drawn("p:t1").map((item) => ({ ...item, region: "elsewhere" }))
+  const waits = stillOf(drawn("p:t1"), ended)
+  expect(lines(waits)).toEqual(lines(drawn("p:t1")))
+  expect(new Set(waits.filter(inBlock).map((item) => item.region)).size).toBe(1)
 })
