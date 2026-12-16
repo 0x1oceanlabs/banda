@@ -81,7 +81,7 @@ impl Wake for ArcWarning {
         };
         // Which models, `limits` says: no word of theirs is carried.
         let whose = match warned.some_models {
-            true => " for some models, perhaps not this Task's",
+            true => " for some models, maybe not this Task's",
             false => "",
         };
         let anew = (warned.resets_at)
@@ -89,8 +89,8 @@ impl Wake for ArcWarning {
             .unwrap_or_default();
         format!(
             "The account of the Task {} of the Project {from} has spent {}% of its {limit} \
-             limit{whose}{anew}. By `limits` and `tasks` with `scope: person`, see now \
-             whose work cannot wait: `ask_switch` asks your Person to move your Project's Tasks; \
+             limit{whose}{anew}. See by `limits` and `tasks` (`scope: person`) whose work \
+             cannot wait: `ask_switch` asks your Person to move your Project's Tasks; \
              tell a Task of another to ask itself.",
             self.task,
             warned.used.floor()
