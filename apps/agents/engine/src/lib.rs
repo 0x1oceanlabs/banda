@@ -902,7 +902,8 @@ banda_kernel::methods! {
         /// list until something new happens in it, and wakes if it sleeps.
         /// A Thread at work, or one that asks, is refused. The list says
         /// when, as `archived`. A Person archives a Thread, and an Agent
-        /// of a trusted Project does as they do (ADR 0162).
+        /// of a trusted Project does as they do (ADR 0162), but none a
+        /// Person put off Someday or to go on by itself.
         command archive(OneThread) -> (), Manage;
         /// Brings an archived Thread back to its Person's list. One not
         /// archived stays as it is. A Person does, and an Agent of a
@@ -2331,8 +2332,8 @@ impl Agents {
 
     async fn archive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
-        let caller = marks::caller(&call);
-        call.command(move |tx| marks::archive(tx, caller, thread))
+        let author = call.participant();
+        call.command(move |tx| marks::archive(tx, author, thread))
             .await
     }
 

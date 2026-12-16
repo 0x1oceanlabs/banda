@@ -9,7 +9,7 @@
 //! takes it as awake already. What wakes a Later walks every Person's.
 use crate::marks::{Caller, set_later};
 use crate::model::{Fact, Later, ThreadId, TurnId, TurnState, Until, Wake, Woke, WokeSeen};
-use crate::rules::later::{asleep, may_put_off, persons_own, sees, wake_of, wakes};
+use crate::rules::later::{asleep, may_end, may_put_off, sees, wake_of, wakes};
 use crate::starters::whose;
 use crate::{emit, store};
 use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
@@ -82,10 +82,10 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
     let ends = until_of(at, &ask)?;
     let works = store::running(tx.sql(), thread)?.is_some();
     let asks = store::asks(tx.sql(), thread)?;
-    may_put_off(author, asks, works, ends, at)?;
+    may_put_off(author, asks, works, ask.resume, ends, at)?;
     let resume = match ask.resume {
         false => None,
-        true => Some(resumed(tx, author, thread, ends)?),
+        true => Some(resumed(tx, thread, ends)?),
     };
     // Put off, an archived Thread leaves Archive, whoever put it off (ADR
     // 0074, decision 4).
@@ -129,20 +129,9 @@ fn until_of(now: i64, ask: &LaterAsk) -> Result<Until, Refusal> {
 }
 
 /// The turn of `thread` that goes on by itself as `until` comes: the one
-/// that failed last, now. Only a Person's Later goes on, at a time
-/// (decisions 8 and 10).
-fn resumed(
-    tx: &Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    until: Until,
-) -> Result<TurnId, Error> {
-    if author.agent().is_some() {
-        return Err(Refusal::forbidden(
-            "An Agent's Later starts no turn: only its Person's goes on by itself.",
-        )
-        .into());
-    }
+/// that failed last, now. A Later goes on at a time alone (decisions 8 and
+/// 10).
+fn resumed(tx: &Tx<'_>, thread: ThreadId, until: Until) -> Result<TurnId, Error> {
     if !matches!(until, Until::At(_)) {
         return Err(Refusal::invalid("A turn goes on by itself at a time: give `until`.").into());
     }
@@ -289,9 +278,9 @@ pub(crate) fn woke(
 
 /// Whether `author` may put off or wake `thread` for `person`: a Thread
 /// there is, and, for an Agent, its own, with no Later of its Person's
-/// that goes on by itself: put off again or woken, it would not go on
-/// (decision 8).
-pub(crate) fn may_touch(
+/// that goes on by itself ([`may_end`]): put off again or woken, it would
+/// not go on (decision 8).
+fn may_touch(
     tx: &Tx<'_>,
     author: Participant,
     person: PersonId,
@@ -305,11 +294,8 @@ pub(crate) fn may_touch(
     if agent != its {
         return Err(Refusal::forbidden("An Agent puts off or wakes only its own Task.").into());
     }
-    if store::later(tx.sql(), thread, person)?.is_some_and(|later| persons_own(&later)) {
-        return Err(Refusal::forbidden(
-            "Your Person put this Task off to go on by itself, or Someday: only they change that Later.",
-        )
-        .into());
+    if let Some(later) = store::later(tx.sql(), thread, person)? {
+        may_end(author, &later)?;
     }
     Ok(())
 }
