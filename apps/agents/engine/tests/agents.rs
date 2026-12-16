@@ -17560,6 +17560,7 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         .query_row("SELECT asked FROM agents_moves", [], |row| row.get(0))
         .unwrap();
     sql.execute("DELETE FROM agents_moves", []).unwrap();
+    drop(sql);
     std::fs::create_dir_all(data.join("moves")).unwrap();
     let asked: Value = serde_json::from_str(&asked).unwrap();
     let mut ended = asked.clone();
@@ -17579,12 +17580,12 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         assert_eq!(next_carried(&mut heard).await, thread);
         assert!(!file.exists());
         work.until_moving(&[]).await;
-        let left = "SELECT COUNT(*) FROM agents_moves";
-        let left = sql.query_row(left, [], |row| row.get::<_, i64>(0));
-        assert_eq!(left.unwrap(), 0);
         assert!(heard.try_recv().is_err(), "once, and never the other");
-        work.ask_move(&over, home).await.unwrap();
-        assert_eq!(next_carried(&mut heard).await, over);
+        // Neither ask is left: each may be asked for anew.
+        for thread in [&over, &thread] {
+            work.ask_move(thread, home).await.unwrap();
+            assert_eq!(next_carried(&mut heard).await, *thread);
+        }
     });
 }
 
