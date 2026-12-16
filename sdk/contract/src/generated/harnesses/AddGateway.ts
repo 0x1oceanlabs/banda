@@ -13,9 +13,9 @@ export type AddGateway = {
 harness: string, 
 /**
  * Stable Account ID: lowercase letters, digits and hyphens. When
- * omitted, the first of its name's, `openrouter`, `openrouter-2`…,
- * that no entry has, a removed one's too. Only ASCII letters and
- * digits are kept of the name, and one with none gives `gateway`.
+ * omitted, the first free of its name's, `openrouter`,
+ * `openrouter-2`… Only ASCII letters and digits are kept of the
+ * name, and one with none gives `gateway`.
  */
 id?: string, name?: string, colour?: number, icon?: Icon, 
 /**

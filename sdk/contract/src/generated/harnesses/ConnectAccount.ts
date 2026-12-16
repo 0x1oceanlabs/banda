@@ -33,7 +33,8 @@ icon?: Icon,
  */
 kind?: AccountKind, 
 /**
- * Adopt an existing folder. Omitted: create an empty private folder.
+ * Adopt an existing folder; one Banda made gives its own name as the
+ * ID. Omitted: create an empty private folder.
  */
 folder?: string, 
 /**

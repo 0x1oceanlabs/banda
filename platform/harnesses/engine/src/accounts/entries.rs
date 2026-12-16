@@ -8,6 +8,7 @@ use super::Omarchy;
 use crate::kinds::Kind;
 use crate::list::{Harness, Harnesses, known};
 use crate::model::{AccountKind, HarnessView, Icon};
+use banda_kernel::Refusal;
 use std::path::{Path, PathBuf};
 
 /// How many colours the accounts take in turn, after their Harness's own
@@ -177,21 +178,23 @@ pub(crate) fn resolved(
         .collect()
 }
 
+/// `folder`, resolved, where the engine made it for an Account: it is
+/// exactly the child of `root`, one of the engine's own folders, so that a
+/// symlink elsewhere opens no hole. Its name is its Account's ID.
+pub(crate) fn made_in(folder: &Path, root: &Path) -> Option<PathBuf> {
+    let folder = dunce::canonicalize(folder).ok()?;
+    let root = dunce::canonicalize(root).ok()?;
+    (folder.parent() == Some(&*root)).then_some(folder)
+}
+
 /// The folder Banda made for `harness` under `root`, the engine's own
 /// Account folders: its process writes there behind the fence.
 pub(crate) fn own_folder(harness: &Harness, root: &Path) -> Option<PathBuf> {
     let variable = (harness.of.as_deref())
         .and_then(Kind::named)
         .and_then(|kind| kind.row().home)?;
-    let home = dunce::canonicalize(harness.env.get(variable)?).ok()?;
-    let root = dunce::canonicalize(root).ok()?;
-    // Exactly this Account's direct child of the engine's folder: a
-    // symlink elsewhere opens no hole.
-    let own = home.parent() == Some(root.as_path())
-        && home
-            .file_name()
-            .is_some_and(|name| name == harness.id.as_str());
-    own.then_some(home)
+    made_in(Path::new(harness.env.get(variable)?), root)
+        .filter(|own| own.file_name().is_some_and(|name| name == &*harness.id))
 }
 
 /// The vendor's ID of the login `harness` was signed in as, where Banda
@@ -364,12 +367,44 @@ impl Harnesses {
     }
 }
 
-/// The first of `base`, `base-2`, `base-3`… that no entry of `list` has, a
-/// removed Account's too: the list holds it still, so its ID is taken.
-pub(super) fn free_id(list: &[Harness], base: &str) -> String {
+/// Whether a new Account can be `id`, or why none can: it is a Harness's
+/// own, which its entry may come to have; an entry of `list` has it, a
+/// removed Account's too, as the list holds it still; or something of that
+/// name is in `owned`, where Banda makes an Account's folder: one left with
+/// no entry may hold a login (#3789).
+fn may_take(list: &[Harness], owned: Option<&Path>, id: &str) -> Result<(), String> {
+    let programs = super::omarchy::PROGRAMS;
+    if Kind::named(id).is_some() || programs.iter().any(|(own, ..)| *own == id) {
+        return Err(format!("The ID {id} is a Harness's own."));
+    }
+    if list.iter().any(|one| one.id == id) {
+        return Err("That Account ID is already registered.".into());
+    }
+    match owned.map(|owned| owned.join(id)) {
+        Some(folder) if folder.symlink_metadata().is_ok() => Err(format!(
+            "{} is there already: take another ID.",
+            folder.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
+impl Harnesses {
+    /// Refuses `id` for a new Account where none [`may_take`] it, and any
+    /// while `harnesses.toml` does not read: which IDs it has is not known
+    /// then, and what is added would not show.
+    pub(super) fn check_free(&self, owned: Option<&Path>, id: &str) -> Result<(), Refusal> {
+        let list = (self.read())
+            .map_err(|error| Refusal::conflict(format!("Correct harnesses.toml first: {error}")))?;
+        may_take(&list, owned, id).map_err(Refusal::conflict)
+    }
+}
+
+/// The first of `base`, `base-2`, `base-3`… that an Account [`may_take`].
+pub(super) fn free_id(list: &[Harness], owned: Option<&Path>, base: &str) -> String {
     (std::iter::once(base.to_owned()))
         .chain((2..).map(|n| format!("{base}-{n}")))
-        .find(|id| !list.iter().any(|one| one.id == *id))
+        .find(|id| may_take(list, owned, id).is_ok())
         .expect("the numbers do not run out")
 }
 
@@ -391,9 +426,13 @@ mod tests {
             to: "claude".into(),
             by: banda_kernel::Participant::Person(banda_kernel::PersonId::new()),
         });
-        assert_eq!(free_id(&list, "z-ai"), "z-ai");
-        assert_eq!(free_id(&list, "codex"), "codex-2");
-        assert_eq!(free_id(&list, "claude"), "claude-3");
+        let free = |base| free_id(&list, None, base);
+        assert_eq!(free("z-ai"), "z-ai");
+        assert_eq!(free("codex"), "codex-2");
+        assert_eq!(free("claude"), "claude-3");
+        // A Harness's own, though the list has no entry of it.
+        assert_eq!(free_id(&[], None, "codex"), "codex-2");
+        assert_eq!(free_id(&[], None, "opencode"), "opencode-2");
     }
 
     /// The border ADR 0167 draws: `list.rs` is what a Harness is and how it
@@ -443,6 +482,7 @@ mod tests {
             "fn keeping",
             "fn retired",
             "fn free_id",
+            "fn may_take",
             "fn replacement",
             "fn from_omarchy",
             "fn discovered",

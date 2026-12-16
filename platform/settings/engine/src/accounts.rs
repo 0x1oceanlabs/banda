@@ -449,6 +449,7 @@ mod tests {
         std::fs::create_dir_all(&config).unwrap();
         let harnesses = Harnesses::load(&config.join("harnesses.toml")).unwrap();
         let owned = root.path().join("accounts");
+        harnesses.accounts_in(vec![owned.clone()]);
         let accounts = Accounts::new(harnesses.clone()).with_store(
             owned.clone(),
             Arc::new(Store::new(crate::whole::WHOLE, config.clone())),
@@ -508,8 +509,9 @@ mod tests {
         );
         let mut reconnected = add("spare-again", None);
         reconnected.folder = Some(owned.join("spare").to_string_lossy().into_owned());
-        assert!(
-            accounts.connect(reconnected).is_ok(),
+        assert_eq!(
+            accounts.connect(reconnected).unwrap().id,
+            "spare-again",
             "a retired folder can be adopted under a new ID"
         );
     }

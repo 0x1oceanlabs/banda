@@ -498,6 +498,9 @@ pub(crate) struct List {
     /// it was not there. The text, not its time and size, tells a change,
     /// as the look's files do: two quick saves of one length share both.
     file: Option<(PathBuf, Option<String>)>,
+    /// Why the file does not read, while it does not: the list is then the
+    /// one before it.
+    unread: Option<String>,
     /// Where this host keeps the adapters Banda carries and their Node,
     /// as the engine found them.
     carried: Option<Carried>,
@@ -1013,26 +1016,25 @@ impl Harnesses {
     pub(crate) fn followed(&self) -> (Arc<[Harness]>, LimitsSettings) {
         let mut list = self.0.lock().unwrap();
         if let Some((path, was)) = list.file.take() {
-            let now = match read(&path) {
-                Ok(text) if text != was => {
-                    match listed(&path, text.as_deref()) {
-                        Ok(read) => {
-                            list.limits = read.limits;
-                            list.usage = read.usage;
-                            list.discover_omarchy = read.omarchy.enabled;
-                            list.excluded_omarchy = read.omarchy.excluded;
-                            list.list(read.harnesses);
-                        }
-                        Err(error) => tracing::warn!(%error, "the Harness list does not read"),
+            let (now, unread) = match read(&path) {
+                Ok(text) if text == was && list.unread.is_none() => (was, None),
+                Ok(text) => match listed(&path, text.as_deref()) {
+                    Ok(read) => {
+                        list.limits = read.limits;
+                        list.usage = read.usage;
+                        list.discover_omarchy = read.omarchy.enabled;
+                        list.excluded_omarchy = read.omarchy.excluded;
+                        list.list(read.harnesses);
+                        (text, None)
                     }
-                    text
-                }
-                Ok(_) => was,
-                Err(error) => {
-                    tracing::warn!(%error, "the Harness list cannot be read");
-                    was
-                }
+                    Err(error) => (text, Some(error)),
+                },
+                Err(error) => (was, Some(error)),
             };
+            if let Some(error) = unread.as_ref().filter(|_| unread != list.unread) {
+                tracing::warn!(%error, "the Harness list does not read");
+            }
+            list.unread = unread;
             list.file = Some((path, now));
         }
         if list.omarchy.is_some() {
@@ -1040,6 +1042,20 @@ impl Harnesses {
             list.list(listed);
         }
         (list.harnesses.clone(), list.limits)
+    }
+
+    /// The list as its file says now, or why the file does not read.
+    pub(crate) fn read(&self) -> Result<Arc<[Harness]>, String> {
+        let now = self.now();
+        self.0.lock().unwrap().unread.clone().map_or(Ok(now), Err)
+    }
+
+    /// The ID of the Account `folder` was made for, where the engine made
+    /// it ([`Harnesses::accounts_in`]).
+    pub(crate) fn made_for(&self, folder: &Path) -> Option<String> {
+        let list = self.0.lock().unwrap();
+        let made = (list.accounts.iter()).find_map(|root| entries::made_in(folder, root))?;
+        made.file_name()?.to_str().map(str::to_owned)
     }
 
     pub(crate) fn usage(&self) -> (Arc<[Harness]>, UsageSettings) {
