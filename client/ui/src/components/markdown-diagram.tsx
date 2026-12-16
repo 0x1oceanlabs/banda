@@ -170,6 +170,34 @@ function base64(bytes: ArrayBuffer): string {
  * names Inter Variable. */
 export const familyOf = (font: string) => unquoted(font.split(",")[0] ?? "")
 
+/** The air round a diagram's picture, in its own px: Mermaid ends it at
+ * its lines. */
+const AIR = 24
+
+/** `svg` at its own size, with air round it. Mermaid's is as wide as what
+ * holds it, so a picture of it, held by nothing, has no size to show. */
+export function sized(svg: string): string {
+  const end = svg.indexOf(">")
+  const root = svg.slice(0, end)
+  const box = /\sviewBox="([^"]*)"/.exec(root)
+  const [x, y, w, h] =
+    box?.[1]
+      ?.trim()
+      .split(/[\s,]+/)
+      .map(Number) ?? []
+  if (!box || x === undefined || y === undefined || !w || !h) return svg
+  const [wide, high] = [w + 2 * AIR, h + 2 * AIR]
+  return (
+    root
+      .replace(/\s(width|height)="[^"]*"/g, "")
+      .replace(/max-width:[^;"]*;?\s*/, "")
+      .replace(
+        box[0],
+        ` width="${wide}" height="${high}" viewBox="${x - AIR} ${y - AIR} ${wide} ${high}"`
+      ) + svg.slice(end)
+  )
+}
+
 /** `svg` on `ground`, as the Thread's card lays it, with `fonts`, the
  * CSS of the faces its words are in: a picture has neither of its own. */
 export function grounded(svg: string, ground: string, fonts = ""): string {
@@ -201,7 +229,9 @@ export function useDiagramSvg(source: string): Drawn {
           .getMermaid(config as MermaidConfig)
           .render(id, source)
         const fonts = await facesOf(familyOf(config.fontFamily))
-        return { svg: grounded(svg, config.themeVariables.background, fonts) }
+        return {
+          svg: grounded(sized(svg), config.themeVariables.background, fonts),
+        }
       } catch (error) {
         return {
           failed: error instanceof Error ? error.message : String(error),

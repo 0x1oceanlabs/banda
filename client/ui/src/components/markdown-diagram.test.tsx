@@ -8,6 +8,7 @@ import {
   DIAGRAM_MOST,
   familyOf,
   grounded,
+  sized,
   MarkdownDiagram,
   MarkdownDiagrams,
   type ShowDiagram,
@@ -110,4 +111,16 @@ test("a diagram's picture carries the faces of its font, which a picture cannot 
     "Inter Variable"
   )
   expect(familyOf("system-ui")).toBe("system-ui")
+})
+
+test("a diagram's picture has the size of its drawing, with air round it, so a large one is not drawn small", () => {
+  expect(
+    sized(
+      '<svg id="d" width="100%" style="max-width: 900.5px;" viewBox="-8 0 900.5 70" role="img"><g stroke-width="1"/></svg>'
+    )
+  ).toBe(
+    '<svg id="d" style="" width="948.5" height="118" viewBox="-32 -24 948.5 118" role="img"><g stroke-width="1"/></svg>'
+  )
+  // One with no box of its own stays as it is.
+  expect(sized('<svg id="d"><g/></svg>')).toBe('<svg id="d"><g/></svg>')
 })

@@ -23,10 +23,6 @@ const STEP = 1.25
 const CHECKS =
   "repeating-conic-gradient(color-mix(in srgb, var(--foreground) 6%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px"
 
-/** The air round a drawing over the whole window, in px: an SVG ends at its
- * lines, and a photo or a screenshot at its own edge, with none. */
-const AIR = 48
-
 export default function ImageView({ file }: PreviewProps) {
   // The URL that could not be drawn, if any.
   const [broken, setBroken] = useState<string | null>(null)
@@ -38,7 +34,6 @@ export default function ImageView({ file }: PreviewProps) {
       key={file.path}
       url={file.url}
       name={file.name}
-      air={file.mime === "image/svg+xml" ? AIR : 0}
       onBroken={() => setBroken(file.url ?? null)}
     />
   )
@@ -47,12 +42,10 @@ export default function ImageView({ file }: PreviewProps) {
 function Picture({
   url,
   name,
-  air,
   onBroken,
 }: {
   url: string | undefined
   name: string
-  air: number
   onBroken: () => void
 }) {
   const stage = useRef<HTMLDivElement>(null)
@@ -147,11 +140,10 @@ function Picture({
             imageRendering: real > 2 ? "pixelated" : undefined,
             // How wide it is over the whole window.
             ...(own && {
-              "--air": `${air}px`,
-              "--fitted": `min(100cqw, ${2 * own.w + 2 * air}px, (100cqh - ${2 * air}px) * ${own.w / own.h} + ${2 * air}px)`,
+              "--fitted": `min(100cqw, ${2 * own.w}px, ${(100 * own.w) / own.h}cqh)`,
             }),
           }}
-          className="max-h-full max-w-full object-contain in-data-whole:w-(--fitted) in-data-whole:rounded-small in-data-whole:border-(length:--air) in-data-whole:border-transparent"
+          className="max-h-full max-w-full object-contain in-data-whole:w-(--fitted) in-data-whole:rounded-small"
         />
       )}
       {fit !== null && (
@@ -168,10 +160,10 @@ function Picture({
   )
 }
 
-/** How big `image` is drawn whole, against its own pixels, the air round it
- * left out; none before it loads. */
+/** How big `image` is drawn whole, against its own pixels; none before
+ * it loads. */
 function fitOf(image: HTMLImageElement | null): number | null {
-  return image?.naturalWidth ? image.clientWidth / image.naturalWidth : null
+  return image?.naturalWidth ? image.offsetWidth / image.naturalWidth : null
 }
 
 /** Where the pointer at `x`, `y` is in `element`, from its middle. */

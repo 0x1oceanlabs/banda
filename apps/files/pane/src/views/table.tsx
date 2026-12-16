@@ -59,6 +59,9 @@ const KEPT = 64
 const HEIGHT = 26
 /** The most columns drawn. */
 const MOST_COLUMNS = 500
+/** The least width of a table over the whole window, in its own px, which
+ * are drawn larger there: its columns share what they do not need. */
+const WHOLE_LEAST = 608
 /** The room a sort's arrow takes beside a header's name, in px. */
 const ARROW = 18
 /** The largest table sorted, in bytes: it is read and sorted whole. */
@@ -438,7 +441,7 @@ export function Table({
           title={text.length > 24 || text.includes("\n") ? text : undefined}
           style={{ width }}
           className={cn(
-            "shrink-0 truncate border-r border-border/50 px-2",
+            "shrink-0 truncate border-r border-border/50 px-2 in-data-whole:grow in-data-whole:border-r-0",
             numeric[column] && "text-right",
             numeric[column] && !head && "tabular-nums",
             sorts && "self-stretch p-0"
@@ -470,7 +473,7 @@ export function Table({
         role="row"
         aria-rowindex={index + 2}
         style={{ ...style, width }}
-        className="flex items-center border-b border-border/40 hover:bg-muted/40"
+        className="flex items-center border-b border-border/40 hover:bg-muted/40 in-data-whole:min-w-full"
       >
         <div
           role="rowheader"
@@ -491,10 +494,15 @@ export function Table({
   return (
     <div
       data-own-size=""
-      // Over the whole window, a sheet as wide and tall as the table, read
-      // larger than in the reply, with no row numbers and no count.
-      style={{ "--numbers": `${numbers}px` } as CSSProperties}
-      className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px]! in-data-whole:[zoom:1.25]"
+      // Over the whole window, a sheet as tall as the table, and as wide or
+      // wider, read larger than in the reply, with no row numbers and no count.
+      style={
+        {
+          "--numbers": `${numbers}px`,
+          "--wide": `max(${WHOLE_LEAST}px, ${width})`,
+        } as CSSProperties
+      }
+      className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:w-(--wide) in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px]! in-data-whole:[zoom:1.25]"
     >
       <VirtualList
         role="table"
@@ -511,7 +519,7 @@ export function Table({
             role="row"
             aria-rowindex={1}
             style={{ width }}
-            className="flex h-7 items-center border-b bg-background font-medium"
+            className="flex h-7 items-center border-b bg-background font-medium in-data-whole:min-w-full"
           >
             <div className="sticky left-0 w-(--numbers) shrink-0 self-stretch bg-background in-data-whole:hidden" />
             {cells(header, true)}

@@ -317,7 +317,11 @@ function onBackdrop({ target, currentTarget }: MouseEvent): boolean {
   if (target.closest("button, header, [data-look-step], [data-own-size]"))
     return false
   const sheet = target.closest("[data-look-sheet]")
-  return !sheet || sheet.querySelector("[data-own-size]") !== null
+  // While it loads, its spinner is on the backdrop too.
+  return (
+    !sheet ||
+    sheet.querySelector("[data-own-size], [data-slot=spinner]") !== null
+  )
 }
 
 /** A step of Quick Look over the whole window to the block before or
