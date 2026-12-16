@@ -19,6 +19,7 @@ import {
   useState,
 } from "react"
 import { columnsOf } from "../look"
+import type { CardRoom } from "../tiling/card"
 import { free, share as shareOf, type Width } from "../tiling/model"
 import { fitting, magnetOf, THRESHOLD, widthFor } from "../tiling/sizing"
 import { cardRoom } from "../tiling/tiles"
@@ -44,9 +45,8 @@ const STEP = 0.02
 const FLASH = 900
 
 /** The column's `width` as its marks say it: the set widths the card has
- * room for now, the one it is at, and its name, else its share. */
-function marksOf(width: Width): Marks | undefined {
-  const room = cardRoom()
+ * `room` for, the one it is at, and its name, else its share. */
+function marksOf(width: Width, room?: CardRoom): Marks | undefined {
   const at = shareOf(width)
   if (!room || at === undefined) return undefined
   const dots = fitting(columnsOf().presets, room.least, room.most).map(
@@ -92,7 +92,7 @@ export function Border({
     const own = dragged.current === share
     dragged.current = undefined
     if (own || share === undefined) return setFlash(undefined)
-    setFlash(marksOf(free(share)))
+    setFlash(marksOf(free(share), cardRoom()))
     const timer = setTimeout(() => setFlash(undefined), FLASH)
     return () => clearTimeout(timer)
   }, [share])
@@ -125,7 +125,7 @@ export function Border({
       const at = from + by / scale
       width = widthFor(at, held, least, most)
       element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? at))
-      setMarks(marksOf(width))
+      setMarks(marksOf(width, room))
     }
     const finish = (keep: boolean) => {
       stop.current = undefined
