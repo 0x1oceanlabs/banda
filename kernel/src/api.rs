@@ -90,7 +90,7 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use hearing::{follow, hear, once_let, while_held};
+use hearing::{follow, once_let, opened, while_held};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -847,22 +847,21 @@ pub(crate) async fn session(
                     let (caller, params) = (caller.clone(), params.clone());
                     (kernel.stream_in(caller, &method, project, copy.as_deref(), params)).await
                 };
-                let hearing = match (SESSION.scope(this, opens()).await, stands) {
-                    (Ok((pieces, held)), _) => {
-                        // The answer goes out before the first piece.
-                        let ok = serde_json::json!({ "stream": id });
-                        let _ = out.send(result(id, Ok(ok))).await;
-                        let hears = hear(id, pieces, out.clone());
-                        tokio::spawn(while_held(id, held, out.clone(), hears))
-                    }
-                    (Err(refusal), Some(stands)) if refusal.code == Code::Forbidden => {
+                let hearing = match SESSION.scope(this, opens()).await {
+                    Ok(stream) => tokio::spawn(opened(id, stream, out.clone()).await),
+                    Err(refusal) => {
+                        let kept = stands.filter(|_| refusal.code == Code::Forbidden);
                         let _ = out.send(result(id, Err(refusal))).await;
-                        let waits = once_let(id, opens, stands, out.clone());
-                        tokio::spawn(SESSION.scope(this, waits))
-                    }
-                    (Err(refusal), _) => {
-                        let _ = out.send(result(id, Err(refusal))).await;
-                        continue;
+                        let Some(stands) = kept else { continue };
+                        let out = out.clone();
+                        tokio::spawn(SESSION.scope(this, async move {
+                            match once_let(opens, stands).await {
+                                Ok(stream) => opened(id, stream, out).await.await,
+                                Err(refusal) => {
+                                    let _ = out.send(result(id, Err(refusal))).await;
+                                }
+                            }
+                        }))
                     }
                 };
                 if let Some(old) = subscriptions.insert(id, hearing) {

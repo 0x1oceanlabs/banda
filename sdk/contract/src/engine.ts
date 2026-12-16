@@ -1289,6 +1289,8 @@ export class Engine {
   }
 
   #hear(id: number, hearing: Hearing): void {
+    hearing.sent = true
+    hearing.opened = false
     this.#send(asked(id, hearing))
   }
 

@@ -31,6 +31,10 @@ class Socket {
     this.onopen?.()
     this.say({ type: "welcome", engine: "test", modules: ["agents"] })
   }
+  /** The streams the client asked for. */
+  streams() {
+    return this.sent.filter((frame) => frame.type === "stream")
+  }
   say(frame: Frame) {
     this.onmessage?.({ data: JSON.stringify(frame) })
   }
@@ -281,6 +285,8 @@ test("a subscription follows on after a reconnect from the last event it heard",
   engine.close()
 })
 
+const forbidden = { code: "forbidden", message: "A viewer reads." }
+
 test("a stream the engine ends later, as a role no more reaches it, says why; one that acts may have run", async () => {
   const engine = new Engine(address)
   await flush()
@@ -288,7 +294,7 @@ test("a stream the engine ends later, as a role no more reaches it, says why; on
   socket.welcome()
   const ends: unknown[] = []
   const end = (refusal: unknown) => ends.push(refusal)
-  const error = { code: "forbidden", message: "A viewer reads." }
+  const error = forbidden
   const ended = async (method: "terminal.calls" | "files.move") => {
     engine.stream("project", method, {} as never, () => {}, end)
     await flush()
@@ -306,8 +312,6 @@ test("a stream the engine ends later, as a role no more reaches it, says why; on
   engine.close()
 })
 
-const forbidden = { code: "forbidden", message: "A viewer reads." }
-
 test("a stream a role refused is kept, and heard once the engine opens it; its caller hears why once", async () => {
   const engine = new Engine(address)
   await flush()
@@ -321,13 +325,12 @@ test("a stream a role refused is kept, and heard once the engine opens it; its c
     (piece) => heard.push(piece),
     (refusal) => heard.push(refusal)
   )
-  const asked = () => socket.sent.filter((frame) => frame.type === "stream")
-  const { id } = asked()[0]
-  expect(asked()[0]).toMatchObject({ again: true })
+  const { id } = socket.streams()[0]
+  expect(socket.streams()[0]).toMatchObject({ again: true })
   socket.say({ type: "result", id, error: forbidden })
   // Raised twice, and cut between: asked again only as it was heard.
   for (const one of [1, 2]) {
-    expect(asked()).toHaveLength(one)
+    expect(socket.streams()).toHaveLength(one)
     expect(heard.splice(0)).toEqual([forbidden])
     socket.say({ type: "result", id, ok: { stream: id } })
     socket.say({ type: "piece", stream: id, data: one })
@@ -335,7 +338,7 @@ test("a stream a role refused is kept, and heard once the engine opens it; its c
     socket.say({ type: "result", id, error: forbidden })
     socket.say({ type: "result", id, error: forbidden })
   }
-  expect(asked().map((frame) => frame.id)).toEqual([id, id, id])
+  expect(socket.streams().map((frame) => frame.id)).toEqual([id, id, id])
   expect(heard.splice(0)).toEqual([forbidden])
   // Refused for another reason, it is over.
   const gone = { code: "not_found", message: "It is gone." }
@@ -363,7 +366,7 @@ test("a stream a role refused is let go by its caller, and asked again by the ne
       (refusal) => heard.push(refusal)
     )
   const [stop] = [hear(), hear()]
-  const [one, two] = first.sent.filter((frame) => frame.type === "stream")
+  const [one, two] = first.streams()
   for (const { id } of [one, two])
     first.say({ type: "result", id, error: forbidden })
   stop()
@@ -376,7 +379,7 @@ test("a stream a role refused is let go by its caller, and asked again by the ne
   await vi.advanceTimersByTimeAsync(250)
   const second = Socket.made[1]
   second.welcome()
-  const asked = second.sent.filter((frame) => frame.type === "stream")
+  const asked = second.streams()
   expect(asked.map((frame) => frame.id)).toEqual([two.id])
   // Refused still, it is not said a second time; let in, it is heard.
   second.say({ type: "result", id: two.id, error: forbidden })
@@ -400,12 +403,11 @@ test("a stream cut as it is heard is asked again from what it heard", async () =
     () => at++,
     () => {}
   )
-  const asked = () => socket.sent.filter((frame) => frame.type === "stream")
-  const { id } = asked()[0]
+  const { id } = socket.streams()[0]
   socket.say({ type: "result", id, ok: { stream: id } })
   socket.say({ type: "piece", stream: id, data: "a" })
   socket.say({ type: "result", id, error: forbidden })
-  expect(asked().map((frame) => frame.params)).toMatchObject([
+  expect(socket.streams().map((frame) => frame.params)).toMatchObject([
     { after: 0 },
     { after: 1 },
   ])
@@ -421,10 +423,9 @@ test("a stream that acts, or is heard once, is never kept nor asked again", asyn
   engine.stream("project", "files.move", {} as never, () => {}, ends)
   engine.stream("project", "terminal.calls", {}, () => {}, ends, { once: true })
   await flush()
-  const asked = () => socket.sent.filter((frame) => frame.type === "stream")
-  expect(asked()).toHaveLength(2)
+  expect(socket.streams()).toHaveLength(2)
   // Refused as it is asked, and cut once it opened.
-  for (const { id, ...frame } of asked()) {
+  for (const { id, ...frame } of socket.streams()) {
     expect(frame).not.toHaveProperty("again")
     if (frame.method === "files.move")
       socket.say({ type: "result", id, ok: { stream: id } })
@@ -433,7 +434,7 @@ test("a stream that acts, or is heard once, is never kept nor asked again", asyn
     socket.say({ type: "result", id, error: forbidden })
   }
   expect(ends).toHaveBeenCalledTimes(2)
-  expect(asked()).toHaveLength(2)
+  expect(socket.streams()).toHaveLength(2)
   socket.close()
   await vi.advanceTimersByTimeAsync(250)
   Socket.made[1].welcome()
