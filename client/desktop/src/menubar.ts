@@ -149,12 +149,18 @@ function wordOf({ stand, calls }: Stands, heldMessage?: boolean): string {
   return calls ? callWords(calls, heldMessage) : STAND_WORDS[stand]
 }
 
-/** The longest title a row shows whole. */
+/** The longest title a row shows whole, in letters as they are read: an
+ * emoji is one. */
 const LONGEST = 44
+
+const letters = new Intl.Segmenter()
 
 /** A title cut to `LONGEST`, so the menu stays narrow. */
 function cut(title: string): string {
-  return title.length > LONGEST ? `${title.slice(0, LONGEST - 1)}…` : title
+  const read = Array.from(letters.segment(title), ({ segment }) => segment)
+  return read.length > LONGEST
+    ? `${read.slice(0, LONGEST - 1).join("")}…`
+    : title
 }
 
 /**

@@ -320,6 +320,18 @@ describe("its menu", () => {
     expect(row?.kind === "thread" && row.label).toBe(`${"A".repeat(43)}…`)
   })
 
+  it("cuts no emoji in two", () => {
+    const family = "👩‍👩‍👧"
+    const cut = (title: string) => {
+      const status = running(thread(title, "banda", "working"))
+      return menuOf(status, "Banda", "0.4.0", "darwin")[1]
+    }
+    expect(cut(family.repeat(44))).toMatchObject({ label: family.repeat(44) })
+    expect(cut(family.repeat(45))).toMatchObject({
+      label: `${family.repeat(43)}…`,
+    })
+  })
+
   it("says the engine does not answer, and the app's own version, while it does not run", () => {
     for (const status of [notRunning, null])
       expect(labels(status)).toEqual([
