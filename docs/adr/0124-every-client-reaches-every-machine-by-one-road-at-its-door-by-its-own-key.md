@@ -380,9 +380,10 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
   window goes behind another, the page is put away or the connection
   goes, with no clock between. The engine reads who calls where
   everything outside a window does, in this machine's line as `banda
-status --follow` works it out (the `notifications` engine part since
-  ADR 0196), and a Thread that begins to ask, fails or is done is pushed
-  to every device that takes pushes, while no device holds the stream:
+status --follow` works it out, and a Thread that begins to ask, fails or is done is pushed
+  to every device that takes pushes, while no device holds the stream
+  (since ADR 0196 the `notifications` engine part decides it for each
+  Person, by their own devices and their own Tasks, read in the engine):
   "Deploy docs · banda", "Asks on arc: Keep the old rows, or drop them?".
   While one holds it, that device's window tells its Person, as ever. A
   Thread that called before the machine started is told of no more. The

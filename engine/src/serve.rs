@@ -468,8 +468,12 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     tracing::info!(port = running.port, root = %places.root.display(), "the engine serves");
     // What calls a Person while they look at no device of theirs is
     // pushed to each that takes pushes (ADR 0196).
-    let calling = crate::calling::Counted::new(places.clone(), kernel.clone());
-    let telling = banda_notifications::start(paired.clone(), calling);
+    let telling = {
+        let (places, kernel) = (places.clone(), kernel.clone());
+        banda_notifications::start(paired.clone(), move |person, teller| {
+            crate::calling::follow(places.clone(), kernel.clone(), person, teller)
+        })
+    };
     let keeping = to_keep.map(|app| tokio::spawn(app::keep_open(app::Mac::of(&places), app)));
     let keeps = keeping.as_ref().map(tokio::task::JoinHandle::abort_handle);
 

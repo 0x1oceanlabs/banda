@@ -26,15 +26,14 @@ use crate::{Failure, parent};
 use banda_agents::counts::{self, AgentCounts, ProjectThreads};
 use banda_agents::model::{ListedThread, ThreadList};
 use banda_kernel::api::EngineFrame;
-use banda_kernel::{
-    App, Code, CommandId, EventFilter, Fence, Named, ProjectId, ProjectSummary, Refusal,
-};
+use banda_kernel::{App, Code, CommandId, Fence, Named, ProjectId, ProjectSummary, Refusal};
 use banda_machines::Machine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::time::Duration;
+use tokio::time::Instant;
 use ts_rs::TS;
 
 /// What `banda status` prints, one JSON object a line. Each field but
@@ -415,10 +414,18 @@ impl Lists {
         self.projects.remove(&project);
     }
 
-    pub(crate) fn threads(&self) -> impl Iterator<Item = &ListedThread> {
+    fn threads(&self) -> impl Iterator<Item = &ListedThread> {
         (self.projects.values())
             .filter_map(|counted| counted.list.as_ref())
             .flat_map(|list| &list.threads)
+    }
+
+    /// When to count them again though no fact comes, at `now`, which is
+    /// `ms`: as a Later's time comes, or as the Projects are read again.
+    pub(crate) fn looks_next(&self, now: Instant, ms: i64) -> Instant {
+        counts::wakes_next(self.threads(), ms).map_or(now + PROJECTS_EVERY, |at| {
+            now + Duration::from_millis((at - ms).unsigned_abs()) + GATHER
+        })
     }
 
     /// Who works and who waits at `now`, a Task whose Plan waits for its
@@ -633,9 +640,9 @@ async fn follow_engine(
     };
     let mut lists = Lists::default();
     let mut dirty = Vec::new();
-    let mut projects_at = tokio::time::Instant::now();
+    let mut projects_at = Instant::now();
     loop {
-        let now = tokio::time::Instant::now();
+        let now = Instant::now();
         let read = async {
             if now >= projects_at {
                 projects_at = now + PROJECTS_EVERY;
@@ -656,10 +663,7 @@ async fn follow_engine(
             ..this_machine(line.clone(), system.clone(), named.clone())
         };
         lines.print(&status)?;
-        // A Later's time comes with no fact to say so.
-        let wakes = counts::wakes_next(lists.threads(), ms)
-            .map(|at| now + Duration::from_millis((at - ms).unsigned_abs()) + GATHER);
-        let next = wakes.map_or(projects_at, |wakes| wakes.min(projects_at));
+        let next = lists.looks_next(now, ms).min(projects_at);
         tokio::select! {
             frame = events.heard() => {
                 let Ok(frame) = frame else { return Ok(()) };
@@ -667,7 +671,7 @@ async fn follow_engine(
                     continue;
                 }
                 // Let the facts that come with it come too.
-                let gathered = tokio::time::Instant::now() + GATHER;
+                let gathered = Instant::now() + GATHER;
                 loop {
                     tokio::select! {
                         frame = events.heard() => {
@@ -699,12 +703,7 @@ async fn followed(events: &mut Client, heard: &mut Heard, lists: &Lists) -> Resu
         if heard.projects.values().any(|followed| *followed == project) {
             continue;
         }
-        let filter = EventFilter {
-            module: Some("agents".to_owned()),
-            subject: None,
-            kinds: Some(counts::KINDS.map(str::to_owned).to_vec()),
-        };
-        let subscription = events.subscribe(project, at, filter).await?;
+        let subscription = events.subscribe(project, at, counts::heard()).await?;
         heard.projects.insert(subscription, project);
     }
     Ok(())
