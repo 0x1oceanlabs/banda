@@ -906,7 +906,7 @@ pub(crate) async fn session(
 /// What ends once `project`, whose log closed, is open again: as a backup of
 /// it landed over it, under its own id.
 fn open_again(kernel: &Kernel, project: ProjectId) -> impl Future<Output = ()> + use<> {
-    // Weak, as it holds no Project while it waits.
+    // Weak, so a follower its session left behind keeps no Projects.
     let (projects, mut opened) = (Arc::downgrade(&kernel.projects), kernel.opened.subscribe());
     async move {
         while let Some(projects) = projects.upgrade()

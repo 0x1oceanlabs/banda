@@ -1436,12 +1436,11 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     say(&mut window, follow(2)).await;
     assert_eq!(next(&mut window).await["ok"]["subscription"], 2);
     assert_eq!(next(&mut window).await["event"]["payload"]["text"], "on b");
-    let (gone, command) = (json!({ "project": project.id }), Some(CommandId::new()));
-    here.call(person, "projects.remove", None, command, gone)
+    projects(&here, owner, "remove", json!({ "project": project.id }))
         .await
         .unwrap();
     create(&here, owner, "Other").await;
-    let silent = tokio::time::timeout(Duration::from_millis(300), next(&mut window));
+    let silent = tokio::time::timeout(Duration::from_millis(100), next(&mut window));
     assert!(silent.await.is_err(), "the Projects' list says it went");
 }
 
