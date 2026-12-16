@@ -1,0 +1,117 @@
+/**
+ * What is news among what calls, each call once: what its machine says to
+ * tell of (`words.ts`; ADR 0196, decision 3), and what no machine says,
+ * which the window finds out by itself (decisions 4 and 8). That is
+ *
+ * - a terminal's call, and a browser's tab that waits for the Person,
+ *   which the window alone knows of, and what a Task calls for once such a
+ *   tab waits no more;
+ * - every call of a machine that does not say, as one of an older build,
+ *   or while the window does not hear it;
+ * - what called already as the window came to hear its machine, as a Task
+ *   that failed while the engine started again.
+ */
+import type { Said } from "@banda/contract/notifications"
+import type { WindowApi } from "@banda/ui/module"
+import type { Call } from "@banda/ui/pane"
+import { hostsAway } from "@banda/ui/status"
+import { newsOf } from "./tell"
+import { Words } from "./words"
+
+export class News {
+  readonly #window: WindowApi
+  /** Hears what was done with a call, by its key, and why. */
+  readonly #traced: (what: string, key: string) => void
+  readonly #words = new Words()
+  #calling: readonly Call[] = []
+  // The Projects already listed: a Project's first list is what already was.
+  #known = new Set<string>()
+  // The other machines out of reach as they last listed: what they did
+  // meanwhile comes in one list as they are heard again, and their cards
+  // update silently (ADR 0098, decision 18).
+  #away: ReadonlySet<string> = new Set()
+  /** The calls, by key, that are news no more while they call so: told
+   * of, or never to be; and whether a machine said to tell of each. */
+  readonly #settled = new Map<string, boolean>()
+
+  constructor(window: WindowApi, traced: (what: string, key: string) => void) {
+    this.#window = window
+    this.#traced = traced
+  }
+
+  /** What is news as the lists say now, and what stopped calling. */
+  listed(): { news: Call[]; gone: Call[] } {
+    const before = new Map(this.#calling.map((call) => [call.key, call]))
+    const { fresh, gone } = newsOf(this.#calling, this.#window.calls.get())
+    this.#calling = this.#window.calls.get()
+    for (const { key } of [...gone, ...fresh]) this.#settled.delete(key)
+    const lists = this.#window.items.get()
+    // While Quiet is on, nothing is news, so none is told as it ends
+    // either (ADR 0098, decision 21).
+    const quiet = this.#window.quiet()
+    for (const call of fresh) {
+      const never = quiet
+        ? "Quiet"
+        : !this.#known.has(call.project)
+          ? "its Project's first list"
+          : call.host !== undefined && this.#away.has(call.host)
+            ? `${call.host} was away`
+            : undefined
+      if (never === undefined) continue
+      this.#traced(`not told, ${never}`, call.key)
+      this.#settled.set(call.key, false)
+    }
+    this.#known = new Set(Object.keys(lists))
+    this.#away = hostsAway(lists)
+    const said = this.#said()
+    const own = fresh.filter((call) => {
+      if (this.#settled.has(call.key)) return false
+      const its = this.#itsMachines(call, before.get(call.key))
+      if (its) this.#traced("its machine says whether to tell of", call.key)
+      return !its && this.#settle(call)
+    })
+    return { news: [...said, ...own], gone }
+  }
+
+  /** What is news as a machine says `said`. */
+  heard(said: Said): Call[] {
+    this.#words.hear(said)
+    return this.#said()
+  }
+
+  /** Whether the Person looks at Banda on another device, which tells
+   * them: of `call`, or with none of what a module tells. A machine that
+   * says to tell of a call knows where they look. */
+  elsewhere(call?: Call): boolean {
+    const said = call !== undefined && this.#settled.get(call.key)
+    return !said && this.#window.elsewhere()
+  }
+
+  /** The calls a machine said to tell of. */
+  #said(): Call[] {
+    return this.#words.take(
+      this.#calling,
+      (call) => this.#settle(call, true),
+      (task) => this.#traced("a machine's word found no new call of", task)
+    )
+  }
+
+  /** Whether the machine of `call`, which was `before`, says whether to
+   * tell of it. */
+  #itsMachines(call: Call, before: Call | undefined): boolean {
+    return (
+      call.byEngine === true &&
+      this.#window.telling.decides(call.host) &&
+      !this.#words.left(call) &&
+      // It said so while the window showed a tab that waited in its place.
+      (before === undefined || before.byEngine === true)
+    )
+  }
+
+  /** Settles `call`, unless it is. */
+  #settle(call: Call, said = false): boolean {
+    if (this.#settled.has(call.key)) return false
+    this.#settled.set(call.key, said)
+    return true
+  }
+}

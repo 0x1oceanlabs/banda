@@ -710,6 +710,28 @@ test("only the files listed ask the Window where the Person looks", () => {
 })
 
 /**
+ * Whether a call is news, and whether the Person is told of it on another
+ * device, each machine says of its Tasks (ADR 0196, decision 3). One file
+ * of the notifications part still works them out, for what no machine
+ * says: a terminal's call, a browser's tab that waits, a machine of an
+ * older build, and what a module tells. Who asks either is listed here; one
+ * that stops leaves the list, and none joins it.
+ */
+// list: web-telling-itself
+const TELLING_ITSELF = ["platform/notifications/pane/src/itself.ts"]
+
+test("only the files listed work out by themselves whether to tell the Person", () => {
+  const asking = drawing
+    .filter((file) =>
+      /\bimport \{[^}]*\bnewsOf\b|\bwindow\.elsewhere\(/.test(
+        readFileSync(file, "utf8")
+      )
+    )
+    .map((file) => relative(root, file))
+  expect(asking).toEqual(TELLING_ITSELF)
+})
+
+/**
  * One action goes to an Agent, `pane.pick` (ADR 0087, decision 7): a
  * sidebar row, a card of the small inbox, a toast's button and Alt+U run
  * it. It is the Tiling's, and the Window answers its change in one place

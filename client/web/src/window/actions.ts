@@ -150,6 +150,7 @@ export function windowApiOf(shell: Shell): WindowApi {
     top: shell.top,
     look: shell.look,
     quiet: shell.quiet,
+    telling: shell.telling,
     elsewhere: shell.elsewhere,
     writeSetting: shell.writeSetting,
     attach: shell.attach,

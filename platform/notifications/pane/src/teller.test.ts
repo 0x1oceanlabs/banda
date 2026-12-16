@@ -1,4 +1,5 @@
 import type { Notify } from "@banda/contract/look"
+import type { Said, Tell } from "@banda/contract/notifications"
 import { toast } from "@banda/ui/components/sonner"
 import { type Here, Store } from "@banda/core/react"
 import type { Thing, WindowApi } from "@banda/ui/module"
@@ -6,8 +7,10 @@ import type { Call, Listed, Lists } from "@banda/ui/pane"
 import { DEFAULT_SOUND } from "@banda/ui/sound"
 import { callsOf } from "@banda/ui/status"
 import { afterEach, expect, test, vi } from "vitest"
+import type { Desktop } from "./desktop"
 import { GATHER } from "./sound"
 import { startTelling } from "./teller"
+import { WAITS } from "./words"
 
 const NOTIFY: Notify = {
   system: "away",
@@ -64,6 +67,7 @@ function fakeWindow(first: Lists = { p: [] }, over: object = {}) {
     sight,
     look: () => ({ notify: NOTIFY, sound: DEFAULT_SOUND }),
     quiet: () => false,
+    telling: { decides: () => false, hear: () => () => {} },
     elsewhere: () => false,
     projects: () => [],
     run: () => {},
@@ -221,4 +225,223 @@ test("a machine back from away updates its calls silently, and what comes after 
   ])
   teller.stop()
   toast.dismiss()
+})
+
+/** Machines that say what to tell of, those of `hosts`, and what says
+ * something as one does. */
+function fakeTelling(...hosts: (string | undefined)[]) {
+  const heard = new Set<(said: Said) => void>()
+  const says = (said: Said) => {
+    for (const one of heard) one(said)
+  }
+  return {
+    hosts,
+    telling: {
+      decides: (host?: string) => hosts.includes(host),
+      hear: (one: (said: Said) => void) => {
+        heard.add(one)
+        return () => void heard.delete(one)
+      },
+    },
+    says,
+    word: (task: string, chime: Tell["chime"] = "done") =>
+      says({ tell: [{ task, chime }] }),
+  }
+}
+
+/** A Task that is done, as its engine says it stands. */
+const stood = (id: string, over: Partial<Listed> = {}): Listed => ({
+  ...done(id),
+  stands: { stand: "turn", calls: "done" },
+  ...over,
+})
+
+// ADR 0196, decision 3.
+test("a Task of a machine that decides is told on its word alone, once, whichever of the word and the list comes first", async () => {
+  const { telling, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+
+  // Listed, with no word: not told, as while another device tells it.
+  say({ p: [stood("t1")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  // Its word comes after.
+  word("t1")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1"])
+  toast.dismiss()
+
+  // The word first: it waits for the list. A list of another call of the
+  // Task is an older one, and not what it tells of.
+  word("t2", "failed")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  say({ p: [stood("t1"), stood("t2")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  const failed = stood("t2", {
+    mark: "failed",
+    stands: { stand: "turn", calls: "failed" },
+  })
+  say({ p: [stood("t1"), failed] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t2"])
+  toast.dismiss()
+  // Told once: the list again says nothing.
+  say({ p: [stood("t1"), { ...failed, title: "Renamed" }] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+
+  // It is done again, and the word comes while the list has the call
+  // before: it waits for the new one.
+  word("t1")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  say({ p: [stood("t1", { mark: "working", stands: undefined }), failed] })
+  say({ p: [stood("t1"), failed] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1"])
+  toast.dismiss()
+  teller.stop()
+})
+
+test("a word whose call does not come in time is dropped", async () => {
+  const { telling, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+  word("t1")
+  await vi.advanceTimersByTimeAsync(WAITS)
+  say({ p: [stood("t1")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  teller.stop()
+})
+
+test("a Task that fails while the engine starts again is told once, whichever of its list and its machine comes first", async () => {
+  const { hosts, telling, says, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+  const failed = (id: string) =>
+    stood(id, { mark: "failed", stands: { stand: "turn", calls: "failed" } })
+
+  // The machine first: it called already as the window came, so the
+  // machine says no word of it.
+  hosts.length = 0
+  hosts.push(undefined)
+  says({ calling: [{ task: "t1", chime: "failed" }] })
+  say({ p: [failed("t1")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1"])
+  toast.dismiss()
+
+  // The list first, with the machine not heard yet. A word of it all the
+  // same tells nothing twice.
+  hosts.length = 0
+  say({ p: [failed("t1"), failed("t2")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t2"])
+  toast.dismiss()
+  hosts.push(undefined)
+  says({
+    calling: ["t1", "t2"].map((task) => ({ task, chime: "failed" })),
+  })
+  word("t2", "failed")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  teller.stop()
+})
+
+test("a Project's first list is what already was, whatever its machine says", async () => {
+  const { telling, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+  say({ p: [], moved: [stood("t1")] })
+  word("t1")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+  // It calls anew.
+  say({ p: [], moved: [] })
+  say({ p: [], moved: [stood("t1")] })
+  word("t1")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["moved:t1"])
+  teller.stop()
+  toast.dismiss()
+})
+
+test("a Task done while its tab waits is told of as the tab waits no more", async () => {
+  const { telling, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [] }, { telling })
+  const teller = startTelling(window)
+  // `folded` lets go of where its engine says it stands.
+  say({ p: [stood("t1", { mark: "asking", stands: undefined })] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1"])
+  toast.dismiss()
+  word("t1")
+  await vi.advanceTimersByTimeAsync(WAITS)
+  expect(toasts()).toEqual([])
+  say({ p: [stood("t1")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["p:t1"])
+  teller.stop()
+  toast.dismiss()
+})
+
+// Decision 4, and decision 8 with what it says of a tab that waits.
+test("an older machine's Task, a terminal and a Task by its tab that waits are told by the window itself", async () => {
+  const { telling } = fakeTelling(undefined)
+  const { window, say } = fakeWindow({ p: [], r: [] }, { telling })
+  const teller = startTelling(window)
+  const terminal = { ...done("term"), task: false as const }
+  say(
+    {
+      // `folded` lets go of where its engine says it stands.
+      p: [stood("t1"), stood("tab", { mark: "asking", stands: undefined })],
+      r: [stood("old", { mark: "failed", host: "arc" })],
+    },
+    { p: [terminal] }
+  )
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(new Set(toasts())).toEqual(new Set(["p:tab", "r:old", "p:term"]))
+  teller.stop()
+  toast.dismiss()
+})
+
+test("where the Person looks elsewhere silences what the window decides, and no word of a machine's; Quiet silences both", async () => {
+  let quiet = false
+  const shown: string[] = []
+  const { telling, word } = fakeTelling(undefined)
+  const { window, say } = fakeWindow(
+    { p: [] },
+    {
+      telling,
+      elsewhere: () => true,
+      quiet: () => quiet,
+      sight: () => "away",
+    }
+  )
+  // The notice's icon is drawn in the look's colours.
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "" }))
+  const desktop = {
+    show: ({ key }: { key: string }) => void shown.push(key),
+    withdraw: () => {},
+    sounds: async () => false,
+    quiet: async () => false,
+    listen: () => () => {},
+  } as unknown as Desktop
+  const teller = startTelling(window, desktop)
+  const rang: Lists = { p: [{ ...done("term"), task: false }] }
+  say({ p: [stood("t1")] }, rang)
+  word("t1")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  await vi.waitFor(() => expect(shown).toEqual(["p:t1"]))
+
+  // A machine that did not take the Person's Quiet says a word in it.
+  quiet = true
+  say({ p: [stood("t1"), stood("t2")] }, rang)
+  word("t2")
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(shown).toEqual(["p:t1"])
+  teller.stop()
 })

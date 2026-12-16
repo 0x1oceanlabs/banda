@@ -21,6 +21,7 @@ import { quiet } from "../calls/quiet"
 import { besideOf, callAfter } from "../calls/sight"
 import { callingOf, itemsOf, type Stores } from "../calls/stores"
 import { elsewhere } from "../devices/elsewhere"
+import { telling } from "../devices/telling"
 import type { useLookDrawer } from "../look"
 import { lookingInto } from "../problems/look"
 import { showsOf } from "../registry"
@@ -169,6 +170,7 @@ export function useParts({
     uncover: () => closeTop("sheet") || (over && (hideOver(), true)),
     look: () => told,
     quiet: quiet.on,
+    telling,
     elsewhere: elsewhere.is,
     projects: () => open,
     projectOf,

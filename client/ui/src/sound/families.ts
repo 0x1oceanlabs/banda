@@ -2,10 +2,11 @@
  * Banda's families of sounds (ADR 0009, decision 1): each plays the three
  * calls, done, asking and failed, its own way. `banda` is the default.
  */
+import type { Chime } from "@banda/contract/notifications"
 import { glass, pluck, pop, type Voice, wood } from "./instruments"
 
 /** What calls for the Person, as the Mark shows it. */
-export type Chime = "done" | "asking" | "failed"
+export type { Chime }
 
 export const CHIMES: readonly Chime[] = ["done", "asking", "failed"]
 

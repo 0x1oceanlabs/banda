@@ -61,9 +61,9 @@ const CONTRACT: Record<string, string[]> = {
   apps: ["apps", "settings"],
   // The limits and usage it shows, its look written as TOML.
   harnesses: ["harnesses", "settings"],
-  // How the Person is told, a setting of the look, and the desktop's own
-  // notice (ADR 0028).
-  notifications: ["look", "bridge"],
+  // What a machine says to tell of (ADR 0196). How the Person is told, a
+  // setting of the look, and the desktop's own notice (ADR 0028).
+  notifications: ["notifications", "look", "bridge"],
 }
 
 /**
