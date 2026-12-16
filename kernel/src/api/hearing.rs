@@ -4,7 +4,7 @@
 use super::{EngineFrame, Outgoing, result};
 use crate::access::{Held, Stands};
 use crate::cursors::Heard;
-use crate::events::EventFilter;
+use crate::events::{self, EventFilter};
 use crate::module::Stream;
 use crate::{Code, Refusal};
 use std::sync::Arc;
@@ -84,8 +84,15 @@ pub(super) async fn follow(
     out: mpsc::Sender<Outgoing>,
 ) {
     let mut heard = Heard::new(&project, after, filter);
+    let head = project.store().read(|sql| Ok(events::head(sql)?)).await;
     // It holds the Project only while it reads the log.
     drop(project);
+    // A place past the head is of the log that was here before: a backup
+    // landed over it while the client was away.
+    if !head.is_ok_and(|head| after <= head) {
+        let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
+        return;
+    }
     loop {
         let event = match heard.next().await {
             Ok(Some(event)) => event,

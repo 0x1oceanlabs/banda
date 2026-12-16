@@ -45,7 +45,8 @@
 //!    decision 5). The log is replayed a page at a time, then live events
 //!    follow; a subscriber that falls behind catches up from the log.
 //!    `resync` ends a subscription the engine cannot go on with, or whose
-//!    Project opened anew with another log: read the view again.
+//!    Project has another log now: as it opened anew, or where `after` is
+//!    past the log's head. Read the view again.
 //! 4. `stream` hears what a module says now and keeps nowhere, such as a
 //!    terminal's output: `piece` after `piece`, until `ended` says the
 //!    module ended it. Heard again after a reconnect, it starts again. One

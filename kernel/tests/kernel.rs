@@ -1436,6 +1436,16 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     say(&mut window, follow(2)).await;
     assert_eq!(next(&mut window).await["ok"]["subscription"], 2);
     assert_eq!(next(&mut window).await["event"]["payload"]["text"], "on b");
+    // One that was away meanwhile comes back with its place in the log that
+    // was here, which this one has not come to (#3783).
+    let mut away = follow(3);
+    away["after"] = json!(1_000);
+    say(&mut window, away).await;
+    assert_eq!(next(&mut window).await["ok"]["subscription"], 3);
+    assert_eq!(
+        next(&mut window).await,
+        json!({ "type": "resync", "subscription": 3 })
+    );
     projects(&here, owner, "remove", json!({ "project": project.id }))
         .await
         .unwrap();
