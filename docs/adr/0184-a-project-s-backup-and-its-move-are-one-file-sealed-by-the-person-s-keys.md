@@ -194,6 +194,10 @@ other form or key, on the same day.
        epoch, as taking it back does, so a copy of the move is the older
        wherever the two meet.
      - The epoch is the highest any of them says.
+     - _Added on 2026-12-16 (#3578, Roma's word):_ where the target never
+       answers, a Person who is an admin of this machine lifts the fence
+       by `projects.keep_here`, and no Agent does. The target is not
+       asked: a copy that arrived there goes on apart.
    - **The right.** A backup is `Manage` on the Project: it copies, and
      takes nothing away. A move is `Administer` on this machine and on the
      target: it takes a Project off one machine and puts it on another,
