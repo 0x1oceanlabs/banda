@@ -73,7 +73,7 @@
 mod hearing;
 mod origin;
 
-use crate::access::{Caller, Carried, Right};
+use crate::access::{Caller, Carried};
 use crate::devices::{Protocols, Proved, pick};
 use crate::events::{Event, EventFilter};
 use crate::router::Queue;
@@ -810,9 +810,7 @@ pub(crate) async fn session(
                 after,
                 filter,
             } => {
-                let followed = kernel.follow(caller.clone(), project).await;
-                let hold = || (kernel.members).hold(&caller.participant, Right::Read, false);
-                match followed.and_then(|project| Ok((project, hold()?))) {
+                match kernel.follow_held(caller.clone(), project).await {
                     Ok((project, held)) => {
                         // The answer goes out before the first event.
                         let ok = serde_json::json!({ "subscription": id });

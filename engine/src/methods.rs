@@ -73,16 +73,15 @@ pub fn keeps_receipt(method: &str, installed: Option<&Path>) -> bool {
 /// What `refusal` says where it ended a stream of `method` the engine had
 /// opened: one that acts may have run, as the window's client says it too
 /// (`sdk/contract/src/engine.ts`).
-pub fn cut_off(method: &str, refusal: Refusal) -> Refusal {
-    let acts =
-        (known(None).iter()).any(|known| known.method == method && known.line.does == Does::Act);
-    if !acts {
-        return refusal;
+pub fn cut_off(method: &str, refusal: Refusal, installed: Option<&Path>) -> Refusal {
+    let acts = |known: &Known| known.method == method && known.line.does == Does::Act;
+    match known(installed).iter().any(acts) {
+        true => Refusal::may_have_run(format!(
+            "{} What was asked may have been done.",
+            refusal.message
+        )),
+        false => refusal,
     }
-    Refusal::may_have_run(format!(
-        "{} What was asked may have been done.",
-        refusal.message
-    ))
 }
 
 /// A word of the contract as it is written in JSON: `command`, `read`.
@@ -367,8 +366,8 @@ mod tests {
     #[test]
     fn a_stream_cut_off_may_have_run_where_it_acts() {
         let why = || Refusal::forbidden("A viewer reads.");
-        assert_eq!(cut_off("terminal.watch", why()), why());
-        let cut = cut_off("files.move", why());
+        assert_eq!(cut_off("terminal.watch", why(), None), why());
+        let cut = cut_off("files.move", why(), None);
         assert_eq!(cut.code, banda_kernel::Code::MayHaveRun);
         assert_eq!(
             cut.message,

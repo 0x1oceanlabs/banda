@@ -1459,14 +1459,14 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
     // piece of it after. What a viewer reads is heard still, and her
     // session goes on.
     role("viewer").await;
-    let mut lost = HashMap::new();
+    let mut lost = std::collections::BTreeSet::new();
     let by = std::time::Instant::now() + Duration::from_secs(5);
     while lost.len() < 2 {
         assert!(std::time::Instant::now() < by, "only {lost:?} ended");
         let frame = next(&mut socket).await;
         if frame["type"] == "piece" {
             let of = frame["stream"].as_u64().unwrap();
-            assert!(!lost.contains_key(&of), "{frame}");
+            assert!(!lost.contains(&of), "{frame}");
             continue;
         }
         assert_eq!(frame["error"]["code"], "forbidden", "{frame}");
@@ -1474,9 +1474,9 @@ async fn a_member_made_a_viewer_hears_no_more_what_a_viewer_may_not_open() {
             frame["error"]["message"],
             "A viewer of this machine reads, and changes nothing."
         );
-        lost.insert(frame["id"].as_u64().unwrap(), frame);
+        lost.insert(frame["id"].as_u64().unwrap());
     }
-    assert!(lost.contains_key(&2) && lost.contains_key(&3), "{lost:?}");
+    assert_eq!(lost, [2, 3].into());
     let late = json!({ "type": "call", "id": 6, "method": "seen.late" });
     say(&mut socket, late).await;
     let (late, heard) = until(&mut socket, 6).await;

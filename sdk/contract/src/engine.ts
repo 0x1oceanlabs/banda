@@ -119,10 +119,6 @@ export class Refused extends Error {
  * the connection broke before the engine answered. */
 const LOST = "The engine went away before it answered."
 
-/** What a stream that acts says after why the engine ended it, once it
- * had begun; `banda call` says the same. */
-const MAY_HAVE = "What was asked may have been done."
-
 /** The connection broke before the engine answered, or the client was
  * closed. */
 export class Lost extends Error {
@@ -348,7 +344,7 @@ type Hearing = {
   /** The engine was asked for it on this connection. */
   sent: boolean
   /** The engine opened it. */
-  opened?: boolean
+  opened: boolean
 }
 
 /** A command breaks off at most this often before its caller hears why;
@@ -902,8 +898,8 @@ export class Engine {
    * place, as `terminal.watch {after}`, goes on from what its caller
    * heard. `onEnd` hears when the module ends it, or refuses it, and why
    * the engine ends it later, as the Person's role no more reaches it.
-   * Returns how to stop. A stream of this machine's, `window.requests`, has no
-   * Project.
+   * Returns how to stop. A stream of this machine's, `window.requests`,
+   * has no Project.
    *
    * A stream that does something, as a commit, is heard `once`, whether it
    * is asked so or the contract says it acts: asked again it would do it
@@ -911,10 +907,10 @@ export class Engine {
    * reach, or its engine is stale, it is not sent and ends at once,
    * refused, as it does when that machine goes before it was sent; when
    * the connection breaks after it was asked, or the engine goes stale, it
-   * ends with `may_have_run`, and the caller checks, as when the engine
-   * ends it after it began. Where the client ends it, `onEnd` hears its
-   * error too, in its machine's words (`Unreachable`),
-   * or `Lost`, for the caller to say what was not done.
+   * ends with `may_have_run`, and the caller checks. Either way `onEnd`
+   * hears the client's error too, in its machine's words (`Unreachable`),
+   * or `Lost`, for the caller to say what was not done. One the engine
+   * ends after it opened it ends with `may_have_run` and why, and no error.
    */
   stream<M extends MethodOf<"stream">>(
     project: ProjectId | undefined,
@@ -934,6 +930,7 @@ export class Engine {
       onEnd,
       once: once || acts(method),
       sent: false,
+      opened: false,
     }
     let stopped = false
     if (!hearing.once) {
@@ -1151,6 +1148,14 @@ export class Engine {
           ? { code: "may_have_run", message: LOST }
           : { code: "conflict", message: error.message }
     hearing.onEnd(refusal, error)
+  }
+
+  /** Ends `hearing` as the engine refused it. One heard `once` that the
+   * engine had opened may have run by then, as `banda call` says too. */
+  #refused(hearing: Hearing, refusal: Refusal): void {
+    const cut = hearing.once && hearing.opened
+    const message = `${refusal.message} What was asked may have been done.`
+    hearing.onEnd(cut ? { code: "may_have_run", message } : refusal)
   }
 
   /** Whether the engine said nothing for `ping.quiet` ms, or never did. */
@@ -1402,14 +1407,7 @@ export class Engine {
         const hearing = this.#hearing.get(frame.id)
         if (hearing && frame.error) {
           this.#hearing.delete(frame.id)
-          // One that acts and began: what it did by now is done.
-          const cut = hearing.once && hearing.opened
-          const { message } = frame.error
-          hearing.onEnd(
-            cut
-              ? { code: "may_have_run", message: `${message} ${MAY_HAVE}` }
-              : frame.error
-          )
+          this.#refused(hearing, frame.error)
         } else if (hearing) hearing.opened = true
         break
       }

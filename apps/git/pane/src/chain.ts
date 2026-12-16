@@ -308,8 +308,7 @@ function endWords(
   error: Error | undefined
 ): string {
   if (error) return problem(error, NAMES[action])
-  if (!refusal) return UNSAID
-  return refusal.message
+  return refusal?.message ?? UNSAID
 }
 
 /**

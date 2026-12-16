@@ -7595,6 +7595,52 @@ async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_tas
     assert_eq!(next(&mut owners).await["ok"], "shown");
 }
 
+#[tokio::test]
+async fn an_agent_hears_its_project_no_more_once_its_person_is_taken_out() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let notes = Notes::default();
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(notes.clone())
+            .module(Desk)
+            .starters(notes.clone())
+            .machine(&machine)
+            .open()
+    };
+    let kernel = open().await.unwrap();
+    let work = create(&kernel, owner, "Work").await;
+    let_go(kernel, &data, &[&machine]).await;
+    let max = PersonId::new();
+    write_role(&machine, owner, max, json!("member"));
+    let kernel = open().await.unwrap();
+    let address = serve(&kernel, owner).await;
+    let task = Uuid::now_v7();
+    notes.started.lock().unwrap().insert(task, max);
+    let ask = json!({ "agent": AgentId::new(), "thread": task });
+    let pass = kernel.call(person, "notes.pass", Some(work.id), None, ask);
+    let hello = json!({ "type": "hello", "protocol": 1, "token": pass.await.unwrap() });
+    let (mut maxs, _) = connect(address, hello).await;
+    let follow = json!({ "type": "subscribe", "id": 1, "project": work.id, "after": 0 });
+    maxs.send(Message::text(follow.to_string())).await.unwrap();
+    assert_eq!(next(&mut maxs).await["ok"]["subscription"], 1);
+
+    let out = json!({ "person": max });
+    let command = Some(CommandId::new());
+    let removed = kernel.call(person, "members.remove", None, command, out);
+    removed.await.unwrap();
+    let ended = loop {
+        let frame = next(&mut maxs).await;
+        if frame["type"] != "event" {
+            break frame;
+        }
+    };
+    assert_eq!(ended["id"], 1, "{ended}");
+    assert_eq!(ended["error"]["code"], "forbidden", "{ended}");
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Starters for Notes {
     fn module(&self) -> &'static str {
