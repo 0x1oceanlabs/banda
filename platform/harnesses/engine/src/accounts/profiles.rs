@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 pub(super) struct Profiles {
     store: Arc<dyn AccountStore>,
-    owned: PathBuf,
+    pub(super) owned: PathBuf,
     harnesses: Harnesses,
     home: Option<PathBuf>,
     state_home: Option<PathBuf>,
@@ -409,16 +409,33 @@ impl Profiles {
                 "A gateway needs its key: the Person adds it in Settings → Agents.",
             ));
         }
-        self.connect_as(account, None)
+        self.saved(&self.enter(account, None)?)
     }
 
-    /// Connects `account`, at `url` when it is a gateway's.
-    pub fn connect_as(
+    /// The Account [`Profiles::enter`] kept as `id`, read back.
+    pub(super) fn saved(&self, id: &str) -> Result<HarnessView, Refusal> {
+        self.listed(id).map_err(|_| {
+            Refusal::conflict("The Account was saved but could not be read. Check harnesses.toml.")
+        })
+    }
+
+    /// Keeps `account`, at `url` when it is a gateway's, and answers its ID.
+    /// Refused, it has no entry.
+    pub(super) fn enter(
         &self,
-        account: ConnectAccount,
+        mut account: ConnectAccount,
         url: Option<String>,
-    ) -> Result<HarnessView, Refusal> {
+    ) -> Result<String, Refusal> {
         let _writing = self.lock()?;
+        // A folder Banda made and left with no entry is taken again by
+        // naming it, as the Account it is called after, whatever ID came
+        // with it: no other may write in it (`entries::own_folder`). A
+        // removed Account's keeps its ID, so its folder takes a new one.
+        let left = (account.folder.as_deref())
+            .and_then(|folder| self.harnesses.made_for(Path::new(folder)))
+            .filter(|id| self.harnesses.find(id).is_none());
+        let owned = left.is_none().then_some(&*self.owned);
+        account.id = left.unwrap_or(account.id);
         check_id(&account.id)?;
         let variable = crate::kinds::Kind::named(&account.harness).and_then(|kind| kind.row().home);
         let variable = variable.ok_or_else(|| {
@@ -428,9 +445,7 @@ impl Profiles {
             .harnesses
             .get(&account.harness)
             .map_err(Refusal::invalid)?;
-        if self.harnesses.find(&account.id).is_some() {
-            return Err(Refusal::conflict("That Account ID is already registered."));
-        }
+        self.harnesses.check_free(owned, &account.id)?;
         let views = self.harnesses.views();
         let theirs: Vec<_> = (views.iter()).filter(|h| h.harness == harness.id).collect();
         let (default_name, default_colour) = fresh(&title(&views, &harness.id), &theirs);
@@ -460,7 +475,9 @@ impl Profiles {
             };
             #[cfg(not(unix))]
             let made = std::fs::create_dir(&folder);
-            made.map_err(|e| Refusal::conflict(format!("This Account's folder could not be created: {e}. Connect it explicitly if it already exists.")))?;
+            made.map_err(|e| {
+                Refusal::conflict(format!("This Account's folder could not be created: {e}."))
+            })?;
             dunce::canonicalize(folder).map_err(|e| Refusal::invalid(e.to_string()))?
         };
         if !folder.is_dir() {
@@ -508,15 +525,7 @@ impl Profiles {
             undo();
             return Err(error);
         }
-        self.harnesses
-            .views()
-            .into_iter()
-            .find(|h| h.id == account.id)
-            .ok_or_else(|| {
-                Refusal::conflict(
-                    "The Account was saved but could not be read. Check harnesses.toml.",
-                )
-            })
+        Ok(account.id)
     }
 }
 
@@ -693,6 +702,28 @@ pub(super) mod tests {
         );
         assert!(accounts.connect(add("work", None)).is_err());
         assert!(accounts.connect(add("alias", Some(&folder))).is_err());
+    }
+
+    /// A folder left with no entry, which may hold a login, is taken again
+    /// by naming it, and no other Account takes its ID (#3789).
+    #[test]
+    fn a_folder_left_under_an_id_is_connected_by_its_name_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let accounts = accounts(root.path());
+        let owned = accounts.owned.clone();
+        let left = owned.join("work");
+        accounts.harnesses.accounts_in(vec![owned]);
+        std::fs::create_dir_all(&left).unwrap();
+        let other = root.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        for folder in [None, Some(&*other)] {
+            let refused = accounts.connect(add("work", folder)).err().unwrap();
+            let message = refused.message;
+            assert!(message.contains("is there already"), "{message}");
+        }
+        // Settings sends the ID it offers, which is another by then.
+        let again = accounts.connect(add("claude-2", Some(&left))).unwrap();
+        assert_eq!(again.id, "work");
     }
 
     #[test]

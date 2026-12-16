@@ -39,7 +39,9 @@ asked, and a refused one does not stop the rest.
 The folder is on the engine's machine. Discovery includes Omarchy's
 profiles, and does not prove they are signed in. Connecting preserves the
 existing credentials; Add creates a private, empty profile. IDs stay;
-names can change. The same folder cannot be connected twice.
+names can change. The same folder cannot be connected twice. One Banda
+made and left with no Account takes its own name as the ID, not yours:
+read the ID in the answer.
 
 For sign-in, use `banda account login ID --way WAY`, with the way from
 `account status` (omit it if there is only one). It is one process: it

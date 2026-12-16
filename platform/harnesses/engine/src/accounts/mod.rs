@@ -152,18 +152,15 @@ impl Accounts {
         // To the end: the key is kept before its entry is, so another add
         // would take the same ID, and forget this one's key once refused.
         let _adding = self.adding.lock().await;
-        let id = match args.id {
-            Some(id) if self.harnesses.find(&id).is_some() => {
-                return Err(Refusal::conflict("That Account ID is already registered."));
-            }
-            Some(id) => id,
-            None => entries::free_id(
-                &self.harnesses.now(),
-                &id_of(args.name.as_deref().unwrap_or_default()),
-            ),
-        };
-        // It names a file where there is no keyring.
+        let owned = Some(&*profiles.owned);
+        let id = args.id.unwrap_or_else(|| {
+            let base = id_of(args.name.as_deref().unwrap_or_default());
+            entries::free_id(&self.harnesses.now(), owned, &base)
+        });
+        // Both before the key is kept: the ID names its file where there is
+        // no keyring, and a taken one's key would be written over.
         profiles::check_id(&id)?;
+        self.harnesses.check_free(owned, &id)?;
         let kept = self.secrets()?.put(&id, &args.key).await?;
         let account = ConnectAccount {
             harness: args.harness,
@@ -175,13 +172,12 @@ impl Accounts {
             folder: None,
             login: None,
         };
-        let account = match profiles.connect_as(account, Some(url)) {
-            Ok(account) => account,
-            Err(refused) => {
-                let _ = self.secrets()?.forget(&id).await;
-                return Err(refused);
-            }
-        };
+        if let Err(refused) = profiles.enter(account, Some(url)) {
+            let _ = self.secrets()?.forget(&id).await;
+            return Err(refused);
+        }
+        // From here its key stays, though it may not be read back.
+        let account = profiles.saved(&id)?;
         Ok(GatewayAdded { account, kept })
     }
 
@@ -286,13 +282,16 @@ impl Accounts {
     fn reader(&self) -> impl Fn(i64) -> AccountList + Clone + Send + 'static {
         let harnesses = self.harnesses.clone();
         let store = self.profiles.as_ref().map(|profiles| profiles.store());
+        let owned = (self.profiles.as_ref()).map(|profiles| profiles.owned.clone());
         let network = self.network.clone();
         let mine = self.mine.subscribe();
         move |at| {
             let (start, models) =
                 (store.as_ref()).map_or_else(Default::default, |store| store.agents());
             let views = harnesses.views();
-            let mut list = answer::answer(at, views, &harnesses.now(), start, models);
+            let listed = harnesses.now();
+            let free = |base: &str| entries::free_id(&listed, owned.as_deref(), base);
+            let mut list = answer::answer(at, views, free, start, models);
             if let Some(network) = &network {
                 let held = network.logins();
                 let held = held.borrow();
@@ -1424,6 +1423,75 @@ mod tests {
         let profiles = accounts.owning().unwrap();
         profiles.remove("claude-2", None, person).unwrap();
         assert_eq!(add(next()).unwrap().id, "claude-3");
+        // One whose folder is left with no entry is stepped over (#3789).
+        std::fs::create_dir(root.path().join("accounts/claude-4")).unwrap();
+        assert_eq!(add(next()).unwrap().id, "claude-5");
+    }
+
+    /// No Account takes a Harness's own ID, though `harnesses.toml` lists
+    /// no entry of it: a Codex added later would find it there (#3789).
+    #[tokio::test]
+    async fn a_gateway_never_takes_a_harnesss_own_id() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("harnesses.toml"),
+            "[omarchy]\nenabled = false\n[[harness]]\nid = \"claude\"\n",
+        )
+        .unwrap();
+        let (accounts, secrets) = saving(root.path());
+        let refused = accounts.add_gateway(gateway(Some("codex"), "key")).await;
+        assert!(refused.err().unwrap().message.contains("a Harness's own"));
+        assert!(!secrets.has("codex").await);
+        let mut named = gateway(None, "key");
+        named.name = Some("Codex".into());
+        let added = accounts.add_gateway(named).await.unwrap();
+        assert_eq!(added.account.id, "codex-2");
+    }
+
+    /// While `harnesses.toml` does not read, nothing is added to it: it
+    /// would not show, and each try would add one more (#3789).
+    #[tokio::test]
+    async fn nothing_is_added_while_the_list_does_not_read() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, secrets) = saving(root.path());
+        std::fs::write(root.path().join("harnesses.toml"), "[[harness").unwrap();
+        let refused = [
+            accounts.add_gateway(gateway(None, "key")).await.err(),
+            accounts.connect(profiles::tests::add("work", None)).err(),
+        ];
+        for refused in refused {
+            let refused = refused.unwrap().message;
+            assert!(refused.starts_with("Correct harnesses.toml"), "{refused}");
+        }
+        assert!(!secrets.has("z-ai").await);
+        assert!(!root.path().join("accounts").exists());
+    }
+
+    /// A gateway kept but not read back, as `harnesses.toml` is changed by
+    /// hand at that moment, keeps its key (#3789).
+    #[tokio::test]
+    async fn a_gateway_kept_but_not_read_back_keeps_its_key() {
+        /// Keeps nothing, and says it did.
+        struct Says;
+        impl AccountStore for Says {
+            fn set(&self, _: AccountFile, _: &str, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let secrets = Secrets::with_keyring("banda-test", root.path().join("secrets"), None);
+        let accounts = Accounts::new(Harnesses::known()).with_store(
+            root.path().join("accounts"),
+            Arc::new(Says),
+            secrets.clone(),
+        );
+        let refused = accounts.add_gateway(gateway(Some("or"), "key")).await;
+        let refused = refused.err().unwrap().message;
+        assert!(refused.contains("saved but could not be read"), "{refused}");
+        // Asked again, it is refused before the key it has is touched.
+        let again = accounts.add_gateway(gateway(Some("or"), "other")).await;
+        assert!(again.err().unwrap().message.contains("is there already"));
+        assert_eq!(secrets.get("or").await.unwrap(), "key");
     }
 
     /// A key is kept by its Account's ID, a file's name where there is no

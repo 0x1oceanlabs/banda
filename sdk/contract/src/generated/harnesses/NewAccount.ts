@@ -6,7 +6,7 @@
  */
 export type NewAccount = { 
 /**
- * The first of `claude`, `claude-2`, `claude-3`… that no entry has.
+ * The first free of `claude`, `claude-2`, `claude-3`…
  */
 id: string, name: string, 
 /**

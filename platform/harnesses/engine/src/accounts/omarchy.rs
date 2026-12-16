@@ -7,6 +7,25 @@ use banda_system::host;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+/// The ACP programs Omarchy installs, each a Harness where it is there: its
+/// ID, its name, where mise puts it, and its command. No Account takes
+/// their IDs, installed or not (`entries::may_take`).
+pub(super) const PROGRAMS: [(&str, &str, &str, &str); 3] = [
+    (
+        "opencode",
+        "OpenCode",
+        "opencode/latest/node_modules/.bin/opencode",
+        "opencode",
+    ),
+    ("oh-my-pi", "Oh My Pi", "oh-my-pi/latest/omp", "omp"),
+    (
+        "pi",
+        "Pi",
+        "pi-acp/latest/node_modules/.bin/pi-acp",
+        "pi-acp",
+    ),
+];
+
 #[derive(Debug)]
 pub(crate) struct Omarchy {
     home: PathBuf,
@@ -51,35 +70,21 @@ impl Omarchy {
         let state_home = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
         let state = super::profiles::omarchy_root(&home, state_home.as_deref());
         let mise = home.join(".local/share/mise/installs");
-        let programs = [
-            (
-                "opencode",
-                "OpenCode",
-                "opencode/latest/node_modules/.bin/opencode",
-                "opencode",
-            ),
-            ("oh-my-pi", "Oh My Pi", "oh-my-pi/latest/omp", "omp"),
-            (
-                "pi",
-                "Pi",
-                "pi-acp/latest/node_modules/.bin/pi-acp",
-                "pi-acp",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(id, name, installed, command)| {
-            let installed = mise.join(installed);
-            let path = if host::runnable(&installed) {
-                Some(installed)
-            } else {
-                host::find(command, &host::path()).filter(|p| {
-                    // A mise lazy shim does not mean its agent is installed.
-                    !p.starts_with(home.join(".local/share/mise/shims"))
-                })
-            }?;
-            Some((id.to_owned(), name.to_owned(), path))
-        })
-        .collect();
+        let programs = PROGRAMS
+            .into_iter()
+            .filter_map(|(id, name, installed, command)| {
+                let installed = mise.join(installed);
+                let path = if host::runnable(&installed) {
+                    Some(installed)
+                } else {
+                    host::find(command, &host::path()).filter(|p| {
+                        // A mise lazy shim does not mean its agent is installed.
+                        !p.starts_with(home.join(".local/share/mise/shims"))
+                    })
+                }?;
+                Some((id.to_owned(), name.to_owned(), path))
+            })
+            .collect();
         Some(Self {
             home,
             state,

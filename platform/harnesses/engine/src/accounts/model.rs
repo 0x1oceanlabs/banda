@@ -38,7 +38,8 @@ pub struct ConnectAccount {
     /// (`add_gateway`).
     #[ts(optional)]
     pub kind: Option<crate::model::AccountKind>,
-    /// Adopt an existing folder. Omitted: create an empty private folder.
+    /// Adopt an existing folder; one Banda made gives its own name as the
+    /// ID. Omitted: create an empty private folder.
     #[ts(optional)]
     pub folder: Option<String>,
     /// The login it is for, held on another machine or in Omarchy: its
@@ -215,9 +216,9 @@ pub struct AddGateway {
     /// The registered Harness: claude or codex.
     pub harness: String,
     /// Stable Account ID: lowercase letters, digits and hyphens. When
-    /// omitted, the first of its name's, `openrouter`, `openrouter-2`…,
-    /// that no entry has, a removed one's too. Only ASCII letters and
-    /// digits are kept of the name, and one with none gives `gateway`.
+    /// omitted, the first free of its name's, `openrouter`,
+    /// `openrouter-2`… Only ASCII letters and digits are kept of the
+    /// name, and one with none gives `gateway`.
     #[ts(optional)]
     #[serde(default)]
     pub id: Option<String>,
