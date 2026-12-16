@@ -21,7 +21,9 @@ last as it goes from it: closed, its arrangement reset, its device
 removed. A move keeps the Pane, and says neither. One that shows another
 Project's now, as beside a Task that moved, says both: `pane.shown` of
 the Project it came to, then `pane.left` of the one it was of. The
-terminal hears them, and the browser's tabs.
+terminal hears them, and the browser's tabs. One who only reads the
+machine is told of it the facts of their own device's arrangement and
+`pane.asked` (`app.toml`, `[readers]`).
 
 A Pane of another machine's Project is that machine's to hear too (ADR
 0182): each word is carried there in the outbox (`stood.carry`, in order

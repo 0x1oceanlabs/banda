@@ -74,13 +74,16 @@ pub(super) async fn hear(stream: u64, mut pieces: Stream, out: mpsc::Sender<Outg
 /// Replays the stored events after `after`, then forwards live ones, with no
 /// gap and no repeat (see `cursors::Heard`). A log that closed says nothing
 /// while its Project is gone, as the Projects' list says that; `again` ends
-/// once it is open anew, with another log, and the view is read again.
+/// once it is open anew, with another log, and the view is read again. An
+/// event `told` does not give its caller is passed over, and not said later,
+/// when their role is another: what they read then, they read anew.
 pub(super) async fn follow(
     project: Arc<crate::Project>,
     again: impl Future<Output = ()>,
     subscription: u64,
     after: i64,
     filter: EventFilter,
+    told: crate::router::Told,
     out: mpsc::Sender<Outgoing>,
 ) {
     let mut heard = Heard::new(&project, after, filter);
@@ -96,7 +99,8 @@ pub(super) async fn follow(
     }
     loop {
         let event = match heard.next().await {
-            Ok(Some(event)) => event,
+            Ok(Some(event)) if told.is_told(&event) => event,
+            Ok(Some(_)) => continue,
             Ok(None) => {
                 // The closed log's buffer goes before the wait, not after.
                 drop(heard);

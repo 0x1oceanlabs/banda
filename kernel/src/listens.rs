@@ -13,11 +13,25 @@
 //! through a listener its manifest declares, and no more of them than it
 //! declares, so who hears whom is read in the manifests, and no module's
 //! code names another for it.
+//!
+//! And what one who only reads hears of a module of the machine, in the
+//! machine's log, which holds every Person's and every Project's: the
+//! facts its `[readers]` names by their kinds, or those that name the
+//! reader's own device in the field `whose` says. With no such table,
+//! none (#3418).
+//!
+//! ```toml
+//! [readers]
+//! kinds = ["changed"]
+//! whose = "device"
+//! ```
 
 use crate::module::Module;
-use crate::{EventFilter, Refusal};
+use crate::projects::{PROJECT_CHANGED, PROJECTS};
+use crate::{DeviceId, Event, EventFilter, Refusal};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 #[derive(Deserialize, Default)]
 struct Manifest {
@@ -27,6 +41,27 @@ struct Manifest {
     /// name: out of the Project's file (ADR 0184, decision 2).
     #[serde(default)]
     stays: Vec<String>,
+    #[serde(default)]
+    readers: Readers,
+}
+
+/// What one who only reads hears of a module of the machine in its log.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Readers {
+    #[serde(default)]
+    kinds: Vec<String>,
+    whose: Option<String>,
+}
+
+impl Readers {
+    /// Whether one whose session came by `device` hears `event`.
+    pub(crate) fn hear(&self, event: &Event, device: Option<DeviceId>) -> bool {
+        let own = |(whose, device): (&String, DeviceId)| {
+            event.payload[whose.as_str()] == device.to_string()
+        };
+        self.kinds.contains(&event.kind) || self.whose.as_ref().zip(device).is_some_and(own)
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -59,6 +94,24 @@ fn read(module: &dyn Module) -> Result<BTreeMap<String, Listens>, Refusal> {
 /// machine alone, by name: its `stays`.
 pub(crate) fn stays(module: &dyn Module) -> Result<Vec<String>, Refusal> {
     Ok(manifest(module)?.stays)
+}
+
+/// What one who only reads hears of the machine's log, by the part that
+/// wrote it: what each of `modules`, the machine's, gives in its manifest,
+/// and of the kernel's own that a Project changed, as `projects.list` says
+/// it. Refused for a manifest that is not read.
+pub(crate) fn readers(
+    modules: &[Arc<dyn Module>],
+) -> Result<HashMap<&'static str, Readers>, Refusal> {
+    let projects = Readers {
+        kinds: vec![PROJECT_CHANGED.to_owned()],
+        whose: None,
+    };
+    let mut given = HashMap::from([(PROJECTS, projects)]);
+    for module in modules {
+        given.insert(module.name(), manifest(&**module)?.readers);
+    }
+    Ok(given)
 }
 
 /// The facts `module`'s listener `name` hears of another part, as its

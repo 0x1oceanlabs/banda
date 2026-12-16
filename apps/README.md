@@ -50,7 +50,12 @@ its kind updates it rather than drawing it anew.
 `app.toml` holds only what no code says. Its `kind` is `app` in
 `apps/` and `platform` in `platform/`; `api` is the major of the App
 API it is written to, a whole number; `[needs]` stays empty until what
-an App needs (ADR 0082, decision 2) is built. The window's own part
+an App needs (ADR 0082, decision 2) is built. A platform part that writes
+in the machine's log says in `[readers]` which of its facts one who only
+reads the machine is told: `kinds`, the facts by their kinds, and `whose`,
+the field of a fact that names the reader's own device. With no such
+table, none; the kernel reads it as it opens
+(`kernel/src/listens.rs`). The window's own part
 declares itself in `client/web/app.toml` too, with no `kind`, `api` or
 `[needs]`, as it is neither an App nor a platform part (ADR 0087,
 decision 1).

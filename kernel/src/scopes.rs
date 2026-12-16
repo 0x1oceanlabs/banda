@@ -198,6 +198,7 @@ impl KernelBuilder {
             .filter(|module| module.scope() == Scope::Machine)
             .cloned()
             .collect();
+        let readers = Arc::new(crate::listens::readers(&of_machine)?);
         let boot = Boot::new();
         let passes_file = (self.passes.clone()).unwrap_or_else(|| self.data.join(PASSES));
         let term = self.pass_term;
@@ -272,6 +273,7 @@ impl KernelBuilder {
             opened: watch::Sender::new(()),
             told: Default::default(),
             machine,
+            readers,
             passes,
             window,
             environment: self.environment,

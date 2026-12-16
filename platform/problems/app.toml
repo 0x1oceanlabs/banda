@@ -13,3 +13,8 @@ settings = []
 # What it needs of Banda (ADR 0082, decision 2): it hears no other part,
 # and the rest it could declare here is not built yet.
 [needs]
+
+# What one who only reads this machine hears of its facts (#3418): a
+# Problem, as `problems.list` answers it.
+[readers]
+kinds = ["recorded"]

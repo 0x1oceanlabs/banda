@@ -362,7 +362,7 @@ pub struct ProjectList {
 
 /// What the kernel writes its facts of the Projects as, in this machine's
 /// log: the prefix of its own methods, which no module takes.
-const PROJECTS: &str = "projects";
+pub(crate) const PROJECTS: &str = "projects";
 
 /// How often a missing Project's folder is looked for again.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);

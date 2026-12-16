@@ -79,6 +79,10 @@ struct Manifest {
     /// window's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     needs: Option<Needs>,
+    /// What one who only reads the machine hears of its facts (#3418):
+    /// the kernel, which holds it, reads and checks the table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    readers: BTreeMap<String, Value>,
     /// The paths it takes that the contract lacks yet, each with why.
     #[serde(default)]
     unstable: BTreeMap<String, String>,
@@ -226,6 +230,7 @@ pub fn installed(apps: &std::path::Path) -> Vec<Offer> {
             was: Vec::new(),
             was_methods: Vec::new(),
             needs: Some(Needs::default()),
+            readers: BTreeMap::new(),
             unstable: BTreeMap::new(),
         },
     };
@@ -618,8 +623,10 @@ mod tests {
     }
 
     /// The manifest an engine part hands the kernel, which reads in it
-    /// what the part may hear of another (ADR 0082, decision 2), is its
-    /// `app.toml` and no other text; one that hears none may hand none.
+    /// what the part may hear of another (ADR 0082, decision 2) and what it
+    /// gives readers of the machine's log, is its `app.toml` and no other
+    /// text; one that says neither may hand none. Only a part of the machine
+    /// writes in that log.
     #[test]
     fn the_manifest_an_engine_part_hands_the_kernel_is_its_app_toml() {
         let parts = crate::apps::on_a_test_host(crate::apps::scanned::parts);
@@ -629,11 +636,14 @@ mod tests {
                 continue;
             };
             let hears = (offer.manifest.needs.as_ref()).is_some_and(|n| !n.listens.is_empty());
+            let gives = !offer.manifest.readers.is_empty();
             let handed = part.manifest();
             assert!(
-                handed == listed.manifest || (handed.is_empty() && !hears),
+                handed == listed.manifest || (handed.is_empty() && !hears && !gives),
                 "{id}'s Module::manifest is its {MANIFEST}"
             );
+            let machines = part.scope() == banda_kernel::Scope::Machine;
+            assert!(machines || !gives, "{id} has no facts in the machine's log");
         }
     }
 

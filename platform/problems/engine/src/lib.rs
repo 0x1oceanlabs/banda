@@ -146,6 +146,10 @@ impl Module for Problems {
         "problems"
     }
 
+    fn manifest(&self) -> &'static str {
+        include_str!("../../app.toml")
+    }
+
     fn scope(&self) -> Scope {
         Scope::Machine
     }
