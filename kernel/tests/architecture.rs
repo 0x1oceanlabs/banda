@@ -1636,7 +1636,6 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // modes and titles, and a Task carried to another machine.
     ("apps/agents/engine/src/chosen_modes.rs", 2),
     ("apps/agents/engine/src/images.rs", 3),
-    ("apps/agents/engine/src/moving.rs", 1),
     ("apps/agents/engine/src/offers.rs", 2),
     ("apps/agents/engine/src/standing.rs", 1),
     ("apps/agents/engine/src/titles.rs", 1),

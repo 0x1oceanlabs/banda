@@ -6,10 +6,12 @@
 //! - **The wait is the outbox's.** The job is an effect under the Task's
 //!   key, so it runs after the turn that runs now ([`MOVE`]): with every
 //!   window closed, and after a restart, as the outbox replays it.
-//! - **The ask is kept on disk**, in the Project's data,
-//!   `moves/asked.json`: where the Task goes, and the message that goes
-//!   with it. The effect only names it. Cancelled, the ask is gone, and
-//!   the effect finds nothing to do.
+//! - **The ask is a row of the Project's store**, `agents_moves`: where
+//!   the Task goes, and the message that goes with it. It is written with
+//!   its job, which only names it, and goes with the job's end, however
+//!   it ends. Cancelled, it is gone, and the job finds nothing to do. No
+//!   age ends one (#3700): the other machine's door refuses a guest it
+//!   expects no more, and the job says so in the Task.
 //! - **The carry is the one ADR 0116 says**, step for step, through the
 //!   methods a window called. The engine's binary takes them
 //!   ([`Carrier`]): it knows every App a move takes a step of, and has
@@ -24,7 +26,6 @@
 
 pub(crate) mod rows;
 
-use crate::images::blocking;
 use crate::model::ThreadId;
 use crate::store;
 use crate::transcript::notice;
@@ -32,9 +33,10 @@ use banda_kernel::{
     Call, DeviceId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId, Refusal, Stream,
     now_ms, watching_as,
 };
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
 use ts_rs::TS;
@@ -42,10 +44,6 @@ use uuid::Uuid;
 
 /// The effect that moves a Task, under the Task's key.
 pub const MOVE: &str = "task.move";
-
-/// How long an ask is kept: a day, as the other machine expects its
-/// guest. One older is let go of as the next is asked.
-const KEPT: i64 = 24 * 60 * 60 * 1000;
 
 /// The other machine a Task moves to, as the device that asks learned it
 /// from that machine's `network.expect`.
@@ -277,28 +275,41 @@ impl Carries {
 /// runs: what `agents.moving` says, and where a cancel reaches a job.
 #[derive(Default)]
 pub struct Moves {
-    said: watch::Sender<Vec<(ProjectId, Moving)>>,
-    /// Held across a read and a write of a Project's asks.
-    file: Mutex<()>,
+    /// Each by the Project it leaves and its ask.
+    said: watch::Sender<Vec<(ProjectId, Uuid, Moving)>>,
 }
 
-fn file(data: &Path) -> PathBuf {
+/// Keeps `asked`; false, writing nothing, where its Task's move was asked
+/// already and has not ended.
+fn keep(sql: &Connection, asked: &Asked) -> Result<bool, Error> {
+    let kept = sql.execute(
+        "INSERT INTO agents_moves (thread, id, asked) VALUES (?1, ?2, ?3)
+         ON CONFLICT (thread) DO NOTHING",
+        params![asked.thread, asked.id.to_string(), store::json(asked)?],
+    )?;
+    Ok(kept == 1)
+}
+
+/// The ask of `thread`'s move that has not ended.
+fn kept(sql: &Connection, thread: ThreadId) -> Result<Option<Asked>, Error> {
+    let found = sql.query_row(
+        "SELECT asked FROM agents_moves WHERE thread = ?1",
+        params![thread],
+        |row| store::column(row, 0),
+    );
+    Ok(found.optional()?)
+}
+
+/// Lets go of the ask `id`, and of no later one of its Task.
+fn let_go(sql: &Connection, id: Uuid) -> Result<(), Error> {
+    let id = id.to_string();
+    sql.execute("DELETE FROM agents_moves WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+/// Where an engine before #3700 kept a Project's asks.
+fn before(data: &Path) -> PathBuf {
     data.join("moves").join("asked.json")
-}
-
-fn read(data: &Path) -> Vec<Asked> {
-    (std::fs::read(file(data)).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
-}
-
-fn write(data: &Path, asked: &[Asked]) -> std::io::Result<()> {
-    let path = file(data);
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let bytes = serde_json::to_vec_pretty(asked).map_err(std::io::Error::other)?;
-    banda_system::host::write_private(&path, &bytes)
 }
 
 impl Asked {
@@ -326,86 +337,65 @@ impl Asked {
 }
 
 impl Moves {
-    /// Changes the asks kept in `data`, and answers what `change` does.
-    fn change<T>(
-        &self,
-        data: &Path,
-        change: impl FnOnce(&mut Vec<Asked>) -> T,
-    ) -> Result<T, Error> {
-        let _held = self.file.lock().unwrap();
-        let mut asked = read(data);
-        let now = now_ms();
-        asked.retain(|one| now - one.asked_at < KEPT);
-        let answer = change(&mut asked);
-        write(data, &asked)?;
-        Ok(answer)
+    /// Says `asked`, of `project`, from now on.
+    fn say(&self, project: ProjectId, asked: &Asked) {
+        let one = (project, asked.id, asked.moving());
+        self.said.send_modify(|said| said.push(one));
     }
 
-    /// What `agents.moving` says of `project` from now on is `change`d.
-    fn say(&self, project: ProjectId, change: impl FnOnce(&mut Vec<Moving>)) {
+    /// Says the ask `id` no more.
+    fn forget(&self, id: Uuid) {
+        (self.said).send_modify(|said| said.retain(|(_, ask, _)| *ask != id));
+    }
+
+    fn step(&self, id: Uuid, change: impl FnOnce(&mut Moving)) {
         self.said.send_modify(|said| {
-            let (mut ours, others): (Vec<_>, Vec<_>) =
-                said.drain(..).partition(|(of, _)| *of == project);
-            let mut moving: Vec<Moving> = ours.drain(..).map(|(_, one)| one).collect();
-            change(&mut moving);
-            *said = others;
-            said.extend(moving.into_iter().map(|one| (project, one)));
-        });
-    }
-
-    fn forget(&self, project: ProjectId, thread: ThreadId) {
-        self.say(project, |moving| moving.retain(|one| one.thread != thread));
-    }
-
-    fn step(&self, project: ProjectId, thread: ThreadId, change: impl FnOnce(&mut Moving)) {
-        self.say(project, |moving| {
-            if let Some(one) = moving.iter_mut().find(|one| one.thread == thread) {
+            if let Some((_, _, one)) = said.iter_mut().find(|(_, ask, _)| *ask == id) {
                 change(one);
             }
         });
     }
 
     /// The asks a Project kept, said again as it opens: each waits, or is
-    /// carried again from the start, as the outbox replays its job.
-    pub fn opened(&self, project: &ModuleProject) {
-        let asked = read(project.data());
-        self.say(project.id(), |moving| {
-            *moving = asked.iter().map(Asked::moving).collect();
+    /// carried again from the start, as the outbox replays its job. Those
+    /// an engine before kept in a file become rows first, once.
+    pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
+        let file = before(project.data());
+        let was: Option<Vec<Asked>> = (std::fs::read(&file).ok())
+            .map(|bytes| serde_json::from_slice(&bytes).unwrap_or_default());
+        let moved_in = was.is_some();
+        let asked: Vec<Asked> = project
+            .write(move |tx| {
+                for asked in was.into_iter().flatten() {
+                    keep(tx.sql(), &asked)?;
+                }
+                let mut all = tx.sql().prepare("SELECT asked FROM agents_moves")?;
+                let all = all.query_map([], |row| store::column(row, 0))?;
+                // One this engine cannot read keeps no Project shut: its
+                // job says why it did not go.
+                Ok(all.filter_map(Result::ok).collect())
+            })
+            .await?;
+        if moved_in && let Err(error) = banda_system::host::remove_left(&file) {
+            tracing::warn!(%error, "the moves an engine before kept could not be removed");
+        }
+        let of = project.id();
+        self.said.send_modify(|said| {
+            said.retain(|(project, _, _)| *project != of);
+            said.extend(asked.iter().map(|asked| (of, asked.id, asked.moving())));
         });
+        Ok(())
     }
 
     /// The moves of a Project, now and as each changes.
     pub fn moving(&self, project: ProjectId) -> Stream {
         watching_as(self.said.subscribe(), move |said| {
             let ours: Vec<&Moving> = (said.iter())
-                .filter(|(of, _)| *of == project)
-                .map(|(_, one)| one)
+                .filter(|(of, _, _)| *of == project)
+                .map(|(_, _, one)| one)
                 .collect();
             serde_json::to_value(ours).ok()
         })
-    }
-
-    /// Ends the ask `id` of `thread`: kept no more, and said no more.
-    async fn ended(self: &Arc<Self>, project: &ModuleProject, id: Uuid, thread: ThreadId) {
-        let (moves, data) = (self.clone(), project.data().to_owned());
-        let gone = blocking(move || {
-            (moves.change(&data, |asked| asked.retain(|one| one.id != id)))
-                .map_err(std::io::Error::other)
-        });
-        if let Err(error) = gone.await {
-            tracing::warn!(%error, "a move's ask could not be let go of");
-        }
-        self.forget(project.id(), thread);
-    }
-
-    /// Whether the ask `id` is still kept: not cancelled.
-    async fn asked(self: &Arc<Self>, project: &ModuleProject, id: Uuid) -> Option<Asked> {
-        let (moves, data) = (self.clone(), project.data().to_owned());
-        let found = blocking(move || {
-            let _held = moves.file.lock().unwrap();
-            Ok(read(&data).into_iter().find(|one| one.id == id))
-        });
-        found.await.ok().flatten()
     }
 }
 
@@ -471,37 +461,31 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
         asked_at: now_ms(),
         by: Some(call.participant()),
     };
-    let (id, said) = (asked.id, asked.moving());
-    let (kept, data) = (moves.clone(), here.data().to_owned());
-    let taken = blocking(move || {
-        let taken = kept.change(&data, |all| {
-            let moves_already = all.iter().any(|one| one.thread == thread);
-            if !moves_already {
-                all.push(asked);
-            }
-            !moves_already
-        });
-        taken.map_err(std::io::Error::other)
-    });
-    if !taken.await.map_err(Error::from)? {
-        return Err(Refusal::conflict(
-            "This Task waits to move already. Cancel that move first.",
-        ));
-    }
-    moves.say(here.id(), |moving| moving.push(said));
+    let (id, here, said) = (asked.id, here.id(), moves.clone());
     let author = call.participant();
-    let queued = call
-        .command(move |tx| {
-            if stop && let Some(running) = store::running(tx.sql(), thread)? {
-                crate::stop(tx, author, running.id)?;
-            }
-            tx.enqueue(MOVE, &thread.to_string(), &Job { ask: id, thread })
-        })
-        .await;
-    if queued.is_err() {
-        moves.ended(here, id, thread).await;
+    let queued = call.command(move |tx| {
+        if !keep(tx.sql(), &asked)? {
+            return Ok(false);
+        }
+        if stop && let Some(running) = store::running(tx.sql(), thread)? {
+            crate::stop(tx, author, running.id)?;
+        }
+        let job = Job { ask: id, thread };
+        tx.enqueue(MOVE, &thread.to_string(), &job)?;
+        // Said before the job can run, so its end is never said first.
+        said.say(here, &asked);
+        Ok(true)
+    });
+    match queued.await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Refusal::conflict(
+            "This Task waits to move already. Cancel that move first.",
+        )),
+        Err(refusal) => {
+            moves.forget(id);
+            Err(refusal)
+        }
     }
-    queued
 }
 
 /// `agents.cancel_move`: the Task stays, while the other machine has not
@@ -509,25 +493,23 @@ pub async fn ask(moves: &Arc<Moves>, call: &Call, ask: MoveTo) -> Result<(), Ref
 pub async fn cancel(moves: &Arc<Moves>, call: &Call, thread: ThreadId) -> Result<(), Refusal> {
     let here = call.project();
     let arriving = (moves.said.borrow().iter())
-        .any(|(of, one)| *of == here.id() && one.thread == thread && one.step == Step::Arriving);
+        .any(|(of, _, one)| *of == here.id() && one.thread == thread && one.step == Step::Arriving);
     if arriving {
         return Err(Refusal::conflict(
             "The other machine unpacks this Task now: its move goes through.",
         ));
     }
-    let (kept, data) = (moves.clone(), here.data().to_owned());
-    let found = blocking(move || {
-        let found = kept.change(&data, |all| {
-            let before = all.len();
-            all.retain(|one| one.thread != thread);
-            all.len() < before
-        });
-        found.map_err(std::io::Error::other)
+    let found = call.command(move |tx| {
+        let found = kept(tx.sql(), thread)?;
+        if let Some(asked) = &found {
+            let_go(tx.sql(), asked.id)?;
+        }
+        Ok(found.map(|asked| asked.id))
     });
-    if !found.await.map_err(Error::from)? {
+    let Some(id) = found.await? else {
         return Err(Refusal::not_found("This Task waits for no move."));
-    }
-    moves.forget(here.id(), thread);
+    };
+    moves.forget(id);
     Ok(())
 }
 
@@ -541,16 +523,18 @@ struct Watching<'a> {
 
 impl Watching<'_> {
     fn step(&self, change: impl FnOnce(&mut Moving)) {
-        self.moves.step(self.project.id(), self.thread, change);
+        self.moves.step(self.ask, change);
     }
 }
 
 #[async_trait::async_trait]
 impl Watch for Watching<'_> {
     async fn goes_on(&self) -> Result<(), Stayed> {
-        match self.moves.asked(self.project, self.ask).await {
-            Some(_) => Ok(()),
-            None => Err(Stayed::Cancelled),
+        let thread = self.thread;
+        let found = self.project.read(move |sql| kept(sql, thread)).await;
+        match found.map_err(Refusal::from)? {
+            Some(asked) if asked.id == self.ask => Ok(()),
+            _ => Err(Stayed::Cancelled),
         }
     }
 
@@ -578,9 +562,15 @@ pub async fn run(
     let Ok(Job { ask, thread }) = serde_json::from_value(effect.payload.clone()) else {
         return Outcome::Fail("The move could not be read.".to_owned());
     };
-    // Cancelled while it waited.
-    let Some(asked) = moves.asked(&project, ask).await else {
-        return Outcome::Done;
+    let asked = match project.read(move |sql| kept(sql, thread)).await {
+        Ok(Some(asked)) if asked.id == ask => asked,
+        // Cancelled while it waited, maybe asked again since, which has a
+        // job of its own; or its Task is gone, and what was said of it goes.
+        Ok(_) => {
+            moves.forget(ask);
+            return Outcome::Done;
+        }
+        Err(error) => return Outcome::Retry(error.to_string()),
     };
     let moved = Carried {
         thread,
@@ -601,28 +591,35 @@ pub async fn run(
         Ok(carrier) => carrier.carry(&moved, &watch).await,
         Err(refusal) => Err(refusal.into()),
     };
-    moves.ended(&project, ask, thread).await;
-    match carried {
-        Ok(()) | Err(Stayed::Cancelled) => Outcome::Done,
+    let line = match carried {
+        // Its ask is gone, and what was said of it.
+        Err(Stayed::Cancelled) => return Outcome::Done,
+        Ok(()) => None,
         Err(Stayed::Cannot(why)) => {
-            let line = format!("This Task did not move to {}. {why}", asked.to());
-            Outcome::done_writing(move |tx| {
-                // Gone meanwhile, as one deleted, it takes no line.
-                if let Some(agent) = store::agent_of(tx.sql(), thread)? {
-                    notice(tx, Participant::Agent(agent), thread, None, line.clone())?;
-                }
-                Ok(())
-            })
+            Some(format!("This Task did not move to {}. {why}", asked.to()))
         }
-    }
+    };
+    moves.forget(ask);
+    Outcome::done_writing(move |tx| {
+        let_go(tx.sql(), ask)?;
+        // Gone meanwhile, as one deleted, it takes no line.
+        if let Some(line) = &line
+            && let Some(agent) = store::agent_of(tx.sql(), thread)?
+        {
+            notice(tx, Participant::Agent(agent), thread, None, line.clone())?;
+        }
+        Ok(())
+    })
 }
 
-/// The line of a job the outbox gave up on, as one a restart cut short
-/// too often.
-pub fn settle(tx: &mut banda_kernel::Tx<'_>, effect: &Effect) -> Result<(), Error> {
-    let Ok(Job { thread, .. }) = serde_json::from_value(effect.payload.clone()) else {
+/// Ends a job the outbox gave up on, as one a restart cut short too often:
+/// its ask goes, so the Task can be asked for again, as its line says.
+pub fn settle(moves: &Moves, tx: &mut banda_kernel::Tx<'_>, effect: &Effect) -> Result<(), Error> {
+    let Ok(Job { ask, thread }) = serde_json::from_value(effect.payload.clone()) else {
         return Ok(());
     };
+    let_go(tx.sql(), ask)?;
+    moves.forget(ask);
     if let Some(agent) = store::agent_of(tx.sql(), thread)? {
         let banda = Participant::Agent(agent);
         let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
@@ -667,31 +664,5 @@ mod tests {
             none.message,
             "This Banda carries no Task: its engine gave it no carrier."
         );
-    }
-
-    #[test]
-    fn asks_are_kept_until_they_end_and_one_older_than_a_day_is_let_go_of() {
-        let data = tempfile::tempdir().unwrap();
-        let moves = Moves::default();
-        let ask = |at: i64| Asked {
-            id: Uuid::new_v4(),
-            thread: ThreadId::new(),
-            project: ProjectId::new(),
-            name: Some("Work".to_owned()),
-            there: None,
-            message: None,
-            asked_at: at,
-            by: None,
-        };
-        let (old, new) = (ask(now_ms() - KEPT - 1), ask(now_ms()));
-        write(data.path(), &[old]).unwrap();
-        (moves.change(data.path(), |all| all.push(new.clone()))).unwrap();
-        // A new engine reads what the last kept, without the old one.
-        let kept = read(data.path());
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].id, new.id);
-        assert_eq!(new.to(), "Work");
-        (moves.change(data.path(), |all| all.retain(|one| one.id != new.id))).unwrap();
-        assert!(read(data.path()).is_empty());
     }
 }

@@ -518,4 +518,13 @@ CREATE TABLE agents_views (
     // so `agents_items_by_writer` stays beside it.
     "CREATE INDEX agents_items_by_writer_at ON agents_items (thread, author, at) WHERE json_extract(body, '$.kind') = 'message';",
     "ALTER TABLE agents_waits ADD COLUMN words TEXT;", // what the Agent meant to do as its wait ends, its own words, said back in its Task alone; NULL where it said none (#3446; `waits.rs`)
+    r#"
+-- A Task's move that was asked and has not ended (#3700; `moving.rs`, its
+-- one writer): its ask, written with its job, whose payload names it.
+CREATE TABLE agents_moves (
+    thread TEXT PRIMARY KEY,
+    id TEXT NOT NULL,
+    asked TEXT NOT NULL
+);
+"#,
 ];
