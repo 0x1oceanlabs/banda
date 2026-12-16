@@ -450,8 +450,8 @@ function useQuickLookKeys(
 const CENTRED =
   "pointer-events-none absolute inset-0 flex items-center justify-center py-(--gap-outer) pr-(--gap-outer) pl-[calc(var(--gap-outer)+var(--sidebar-inset))]"
 
-/** The card what floats over the desk is drawn on, Quick Look's tile and
- * the Sheet: as the window's menus, their fill and hairline, a deep
+/** The card what floats over the desk is drawn on, Quick Look's tile, the
+ * Sheet and the new window's sidebar as it slides out: as the window's menus, their fill and hairline, a deep
  * shadow, and a blur of what is under it. */
 export const FLOATING =
   "rounded-card bg-popover/95 text-popover-foreground shadow-lift ring-1 ring-foreground/10 backdrop-blur-xl backdrop-saturate-150"
