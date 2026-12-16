@@ -35,6 +35,9 @@ export type PaneRow = Pick<Open, "id" | "project" | "pane" | "task"> & {
   summary?: ProjectSummary
 }
 
+/** What the open Task's Panes are folded by, in the list's view. */
+export const blockKey = (task: string): string => `open:${task}`
+
 /** The key of a Pane's row among the list's stops. */
 export const paneKey = (id: string): string => `pane:${id}`
 
@@ -65,12 +68,16 @@ export function panesOf(
  * `items` with the Panes of each Task's Group at its card: under the card
  * of `focus`, the Task in focus, as stops of their own; on any other, for
  * the card to draw as icons. `loose` are the rest, a Task's Panes whose
- * card the tab does not draw among them: the section "Panes".
+ * card the tab does not draw among them: the section "Panes". In
+ * sections, where the list gives what it has `folded`, that Task is open:
+ * its Panes stand at once under its card, one block with it, unless the
+ * Person folded them, and no child at work comes between.
  */
 export function withPanes(
   items: readonly Item[],
   rows: readonly PaneRow[],
-  focus: string | undefined
+  focus: string | undefined,
+  folded?: ReadonlySet<string>
 ): { items: Item[]; loose: PaneRow[] } {
   const owned = new Map<string, PaneRow[]>()
   for (const row of rows)
@@ -91,6 +98,19 @@ export function withPanes(
     }
     const key = item.kind === "card" ? rowKey(item.entry.row) : undefined
     const panes = key === undefined ? undefined : owned.get(key)
+    if (
+      folded &&
+      item.kind === "card" &&
+      key !== undefined &&
+      key === focus &&
+      !drawn.has(key)
+    ) {
+      drawn.add(key)
+      const shut = folded.has(blockKey(key))
+      placed.push({ ...item, open: panes ? { folded: shut } : {} })
+      if (panes && !shut) placed.push(...rowsUnder(item, panes, "block"))
+      continue
+    }
     // Once: a Task drawn twice keeps its Panes at its first card.
     if (key === undefined || !panes || drawn.has(key)) {
       placed.push(item)
@@ -102,19 +122,27 @@ export function withPanes(
       continue
     }
     placed.push(item)
-    const { region, place, host } = item
-    under = panes.map((pane): Item => ({
-      kind: "piece",
-      key: paneKey(pane.id),
-      region,
-      ...(place === undefined ? {} : { place }),
-      ...(host === undefined ? {} : { host }),
-      piece: { kind: "pane", key: paneKey(pane.id), pane, under: true },
-    }))
+    under = rowsUnder(item, panes, true)
   }
   placed.push(...under)
   return {
     items: placed,
     loose: rows.filter((row) => !row.task || !drawn.has(row.task)),
   }
+}
+
+/** `panes` as rows under the card `item`, in its region. */
+function rowsUnder(
+  { region, place, host }: Item,
+  panes: readonly PaneRow[],
+  under: true | "block"
+): Item[] {
+  return panes.map((pane): Item => ({
+    kind: "piece",
+    key: paneKey(pane.id),
+    region,
+    ...(place === undefined ? {} : { place }),
+    ...(host === undefined ? {} : { host }),
+    piece: { kind: "pane", key: paneKey(pane.id), pane, under },
+  }))
 }

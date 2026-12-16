@@ -32,7 +32,7 @@ import type { Act } from "../model/acts"
 import { awayShort, unfitSaid, unfitShort } from "../../machines/words"
 import { MachineCard } from "../list/MachineCard"
 import { keyOf, type Row } from "../model/rows"
-import { Card, type CardLine, type ShownAct } from "./Card"
+import { Card, type CardLine, type Drawn, type ShownAct } from "./Card"
 import {
   type CardModel,
   saysWords,
@@ -126,6 +126,7 @@ export function ThreadCard({
   current,
   picked = false,
   acts = NO_ACTS,
+  block,
   field,
   harnesses = NO_HARNESSES,
 }: {
@@ -139,6 +140,9 @@ export function ThreadCard({
   picked?: boolean
   /** What it offers under the pointer, Later first. */
   acts?: readonly CardAct[]
+  /** It stands in the open Task's block: its title is the open one's,
+   * never grey, and the fill the block's (`Drawn.block`). */
+  block?: Drawn["block"]
   /** The field that names it, in its title's place (ADR 0077): a click
    * on the card then opens nothing. */
   field?: ReactNode
@@ -160,6 +164,7 @@ export function ThreadCard({
           card={card}
           row={row}
           current={current}
+          open={block !== undefined}
           now={now}
           unfit={unfit}
           harnesses={harnesses}
@@ -196,6 +201,8 @@ export function ThreadCard({
         row: true,
         // One being named has none, and opens nothing.
         acts: field ? [] : acts.map(shownAct),
+        // One being named folds nothing: its clicks are the field's.
+        block: block && field ? { folded: block.folded } : block,
         ...(field
           ? {}
           : {
@@ -249,6 +256,7 @@ function Piece({
   card,
   row,
   current,
+  open,
   now,
   unfit,
   harnesses,
@@ -257,6 +265,8 @@ function Piece({
   card: CardModel
   row: Row
   current: boolean
+  /** It stands in the open Task's block. */
+  open: boolean
   now: number
   /** Its machine's Bandas, where this window cannot read it (#2026). */
   unfit?: string
@@ -283,7 +293,7 @@ function Piece({
         </MarkCell>
       )
     case "title":
-      return <Title row={row} card={card} />
+      return <Title row={row} card={card} open={open} />
     case "time":
       return <CardTime time={timeShown(card)} now={at} quiet={card.quiet} />
     case "says":
@@ -347,16 +357,24 @@ function Piece({
   }
 }
 
-/** The card's title, at 500 in Your turn, grey at work and dimmer put
- * away; while a model writes one, it shimmers (ADR 0077, decision 3). */
-function Title({ row, card }: { row: Row; card: CardModel }) {
+/** The card's title, at 500 in Your turn and in the open Task's block,
+ * grey at work and dimmer put away, but in that block; while a model writes one, it shimmers (ADR 0077, decision 3). */
+function Title({
+  row,
+  card,
+  open,
+}: {
+  row: Row
+  card: CardModel
+  open: boolean
+}) {
   const thinking = useThinking(row.project.id, row.listed.id)
   return (
     <CardTitle
       title={thinking ? THINKING : card.title}
       tip={thinking ? undefined : card.title}
-      strong={card.place === "turn"}
-      quiet={card.quiet}
+      strong={open || card.place === "turn"}
+      quiet={open ? undefined : card.quiet}
       shimmer={thinking}
     />
   )

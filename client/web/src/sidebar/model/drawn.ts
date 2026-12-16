@@ -36,6 +36,8 @@ import type { Settings } from "./settings"
 /** The key of the Panes' head, where the list is in sections. */
 const PANES_HEAD = sectionKey("panes")
 
+const NONE: ReadonlySet<string> = new Set()
+
 /** What the sidebar is given. */
 export type SidebarInput = {
   /** What every App lists, by Project, this machine's and the others'. */
@@ -163,7 +165,12 @@ export function sidebarOf({
   const listed = (items: Item[]): Item[] => {
     const panes = view.tab === "inbox" && open.length > 0
     const placed = panes
-      ? withPanes(items, panesOf(open, lists, projects), focus)
+      ? withPanes(
+          items,
+          panesOf(open, lists, projects),
+          focus,
+          view.sections ? (view.folded ?? NONE) : undefined
+        )
       : { items, loose: [] }
     if (!view.sections)
       return panes ? [...placed.items, ...panesSection(placed.loose)] : items

@@ -65,6 +65,10 @@ export type Drawn = {
   tone?: string
   /** It stands for the open Pane: a fill, with no shadow and no border. */
   current?: boolean
+  /** It stands in the open Task's block, which draws the fill: it has
+   * none of its own. Where the block has Panes, whether they are
+   * `folded`, and what a press on the card does then, instead of `press`. */
+  block?: { folded?: boolean; fold?: () => void }
   /** Its machine is out of reach: it dims where it stands. */
   away?: boolean
   /** A child under its parent: ↳ first, its lines in by as much. */
@@ -94,7 +98,7 @@ const NO_ACTS: readonly ShownAct[] = []
  * place (decision 10): no Tab stops, as keys and menu rows do the same.
  */
 export function Card({ card }: { card: Drawn }) {
-  const { lines, acts = NO_ACTS, row = false, press } = card
+  const { lines, acts = NO_ACTS, row = false, press, block } = card
   // A press opens what the card stands for: the Sidebar over the Strip
   // lets itself go first (`useOpen`).
   const open = useOpen()
@@ -107,6 +111,7 @@ export function Card({ card }: { card: Drawn }) {
       data-row={row && bare ? "" : undefined}
       {...pickProps(card.stop, card.picked)}
       aria-current={card.current ? "true" : undefined}
+      aria-expanded={block?.folded === undefined ? undefined : !block.folded}
       aria-label={card.name}
       aria-description={card.description}
       data-tone={card.tone}
@@ -123,9 +128,9 @@ export function Card({ card }: { card: Drawn }) {
         HOVER_FILL,
         one ? "py-1" : "py-1.5",
         // The open Thread's card: a fill, with no shadow and no border.
-        card.current && "bg-foreground/8 before:hidden"
+        card.current && !block && "bg-foreground/8 before:hidden"
       )}
-      onClick={press && (() => open(press.action, press.args))}
+      onClick={block?.fold ?? (press && (() => open(press.action, press.args)))}
     >
       {lines.map((line, index) => (
         <Line

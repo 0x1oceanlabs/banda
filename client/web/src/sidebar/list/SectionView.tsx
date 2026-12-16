@@ -13,9 +13,11 @@ import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { closes, gapAbove, inArcs, type Item } from "../model/flat"
+import { closes, gapAbove, inArcs, inBlock, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
+import { blockKey } from "../model/panes"
+import { rowKey } from "../model/rows"
 import { EDGE } from "./MachineCard"
 import { HerePart } from "./HostPart"
 import { GroupHeader } from "./GroupHeader"
@@ -88,7 +90,15 @@ const CardRow = memo(function CardRow({
 }: CardRowProps) {
   const keyFor = useKeyLabel()
   const actOn = useActs()
+  const sidebar = useContext(ViewContext)
   const { row, child } = item.entry
+  // A click on the open Task's card folds its Panes, and the next shows
+  // them (#2742, row 8). From a Pane beside its Agent it goes to the
+  // Agent first, as a click on any card does.
+  const fold =
+    placed.current && item.open?.folded !== undefined
+      ? () => sidebar?.toggle(blockKey(rowKey(row)))
+      : undefined
   const acts: CardAct[] = actsOf(row.stand, row.listed).map((act) => ({
     act,
     key: keyFor(
@@ -112,6 +122,7 @@ const CardRow = memo(function CardRow({
       {...(child ? { child } : {})}
       {...(item.panes ? { panes: item.panes } : {})}
       acts={acts}
+      {...(item.open ? { block: { ...item.open, fold } } : {})}
     />
   )
 }, sameCard)
@@ -349,6 +360,7 @@ export function SectionView({
             key={item.key}
             data-key={item.key}
             data-place={item.place}
+            data-open-task={inBlock(item) ? "" : undefined}
             style={gap > 0 ? { marginTop: gap } : undefined}
             // One that comes fades in; one that goes is gone.
             className={cn(
@@ -361,6 +373,12 @@ export function SectionView({
                 "border-x border-foreground/10 bg-foreground/5 px-1",
                 !inArcs(items[i - 1]) && "rounded-t-card border-t pt-1",
                 !inArcs(items[i + 1]) && "rounded-b-card border-b pb-1",
+              ],
+              // So is the open Task with its Panes (#2742, row 8).
+              inBlock(item) && [
+                "bg-foreground/8",
+                !inBlock(items[i - 1]) && "rounded-t-card",
+                !inBlock(items[i + 1]) && "rounded-b-card",
               ]
             )}
           >

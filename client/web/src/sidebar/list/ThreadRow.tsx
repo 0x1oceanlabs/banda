@@ -17,7 +17,10 @@ import { inSections, useView } from "./view"
  * drawn. */
 type Placed = Omit<CardOf, "row" | "machine" | "away" | "stopped"> & {
   row: Row
-} & Pick<ComponentProps<typeof ThreadCard>, "current" | "picked" | "acts">
+} & Pick<
+    ComponentProps<typeof ThreadCard>,
+    "current" | "picked" | "acts" | "block"
+  >
 
 /**
  * A Thread's card, the same on every machine (ADR 0098, decision 18),
@@ -36,6 +39,7 @@ export function ThreadRow({
   named,
   machines,
   acts,
+  block,
   ...placed
 }: Placed & {
   /** This machine's engine. */
@@ -65,6 +69,7 @@ export function ThreadRow({
       current={placed.current}
       picked={placed.picked}
       acts={acts}
+      block={block}
       harnesses={harnesses}
       field={field}
     />
