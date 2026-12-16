@@ -121,13 +121,12 @@ export type Listed = HostEntry & { readonly handed?: Door }
  * address, or its door where it has none. */
 export const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
 
-/** What this device keeps of `host`'s door: what it was handed, or what
- * it keeps under what the host goes by, or under its door, as it was
- * joined there before it got an ssh address. */
+/** What this device keeps of `host`'s door, a row of `hosts.toml`: under
+ * what it goes by, or under its door, as it was joined there before it
+ * got an ssh address. */
 export const doorKept = (host: Listed, run: Run): Door | undefined => {
   const kept = doorsKept(run)
   return (
-    host.handed ??
     kept[whereOf(host)] ??
     (host.door === undefined ? undefined : kept[host.door]) ??
     // One joined through its relay is kept by its name.
@@ -206,17 +205,20 @@ export const doorAnswers = (url: string, hostKey: string, within: number) =>
   })
 
 /** What this machine's engine is to hold of `host`, as this device keeps
- * it there: the door to hold it by, or why there is none. Handed to it
- * first, with the roads main keeps of it, a machine of this machine's
- * network too: one an engine from before joined keeps no road there of
- * its own, and the road handed stands (#3045; 4c takes main's
- * `host-doors.json` out). One the engine would not take stays on the
- * roads it had, and says why: refused where the network removed it for
- * good, else away for now. */
+ * it there: the door to hold it by, or why there is none. One the engine
+ * handed is its own word, and is not handed back: a road that machine
+ * says, itself or in the network's log, would stand as handed once it
+ * says another. One main keeps is handed to the engine first, with the
+ * roads main keeps of it, a machine of this machine's network too: one an
+ * engine from before joined keeps no road there of its own, and the road
+ * handed stands (#3045; 4c takes main's `host-doors.json` out). One the
+ * engine would not take stays on the roads it had, and says why: refused
+ * where the network removed it for good, else away for now. */
 export const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
     if (run.key === undefined)
       return refused("a window served for development pairs with no machine")
+    if (host.handed !== undefined) return host.handed
     const kept = doorKept(host, run)
     if (kept === undefined)
       return refused(

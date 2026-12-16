@@ -6,8 +6,8 @@
  * (`rewrite`). It applies as it changes (ADR 0095, decision 9): a host
  * that comes is reached, one that goes has its ssh ended, and one whose
  * `ssh` or `banda` changed is reached again. Beside the file's are the
- * machines this device was handed (`hand`), reached at their doors and
- * not written there.
+ * machines this device was handed (`hand`), reached at their doors or
+ * relays and not written there.
  *
  * How each is reached, at its door on the tailnet or over ssh, and said
  * live or away, is routes.ts's: this keeps which hosts there are, their
@@ -190,9 +190,15 @@ function textOf(file: string): { text: string } | { why: string } {
   }
 }
 
+/** Whether `one` is reached as this machine's engine holds it and by no
+ * ssh: that hold moves to a road the machine says anew by itself. */
+const heldAlone = (one: Listed) =>
+  one.handed !== undefined && one.ssh === undefined
+
 /** What changes from hosts `before` to hosts `after`, by name: the hosts
  * that come, those that go, and those whose `ssh`, `door` or `banda`
- * changed, which are reached again. */
+ * changed, which are reached again: a road alone, of one its engine holds
+ * (`heldAlone`), changes nothing here. */
 export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
   const was = new Map(before.map((one) => [one.name, one]))
   const now = new Set(after.map(({ name }) => name))
@@ -206,9 +212,9 @@ export function diffOf(before: readonly Listed[], after: readonly Listed[]) {
         return (
           old &&
           (old.ssh !== one.ssh ||
-            old.door !== one.door ||
             old.banda !== one.banda ||
-            old.relay !== one.relay ||
+            (!heldAlone(one) &&
+              (old.door !== one.door || old.relay !== one.relay)) ||
             old.handed?.hostKey !== one.handed?.hostKey ||
             old.handed?.device !== one.handed?.device)
         )
@@ -685,15 +691,16 @@ export class Hosts extends Context.Service<
     ) => Effect.Effect<HostEntry, Refused>
     /** Takes the machines this device's own machine says it was handed
      * (`network.machines`; ADR 0152, decision 6; handed.ts), as a browser
-     * does, and checks each as another machine's word: each
-     * reached at its door as the device it is there, beside the hosts of
-     * `hosts.toml`, which win where both name one machine. They are not
-     * written to the file: handed none, they go. */
+     * does, and checks each as another machine's word: each reached at
+     * its door, or through its relay where it was handed no door, as the
+     * device it is there, beside the hosts of `hosts.toml`, which win
+     * where both name one machine. They are not written to the file:
+     * handed none, they go. */
     readonly hand: (machines: readonly Machine[]) => Effect.Effect<void>
     /** Changes host `name`'s `ssh` or `banda` in `hosts.toml`, in place,
      * the rest as it was, and reaches it again; an empty `banda` is none.
      * One handed gets a row by its door that keeps them, its pairing
-     * kept beside.
+     * kept beside; one with no door keeps none, and is refused.
      * The entry written; it fails for a host not there, an address
      * refused, or one of a machine another host reaches. */
     readonly set: (
@@ -803,9 +810,8 @@ export class Hosts extends Context.Service<
           key: key?.public,
           proved,
           provedHere: {},
-          reached: Effect.map(SubscriptionRef.get(all), (list) =>
-            list.map(whereOf)
-          ),
+          // One handed claims no key (`provedBy`): the file's alone.
+          reached: Effect.sync(() => fileHosts.map(whereOf)),
           dial: engine.dial,
           hold: engine.hold,
           again: engine.again,
@@ -936,7 +942,7 @@ export class Hosts extends Context.Service<
               hosts.map(({ name, ssh, door, banda, relay }): Kept => {
                 const was = before.find((one) => one.name === name)
                 return was && reached.has(name)
-                  ? was
+                  ? { ...was, door, relay }
                   : {
                       name,
                       ssh,
@@ -1023,6 +1029,11 @@ export class Hosts extends Context.Service<
         /** What host `name` was handed by, where its machine's engine
          * hands it: a row of the file or none. */
         const handedOf = (name: string) => handedAs.get(name)
+        /** As `handedOf`, where host `name` has no row in the file. With no
+         * `door`, it can get none to keep ssh settings: a row is told to
+         * be its by its door, until 4c-2 of #3045. */
+        const handedOnly = (name: string) =>
+          inFile(name) ? undefined : handedOf(name)
 
         const seen = (list: readonly Kept[]): HostState[] => {
           // The host key each proved, by what it goes by.
@@ -1032,6 +1043,7 @@ export class Hosts extends Context.Service<
           return list.map((kept) => {
             const { name, ssh, door, banda, relay, link } = kept
             const by = handedOf(name)
+            const only = handedOnly(name)
             const hostKey = by?.hostKey ?? proved[whereOf(kept)]
             return {
               name,
@@ -1041,6 +1053,7 @@ export class Hosts extends Context.Service<
               ...(relay !== undefined && { relay }),
               ...(hostKey !== undefined && { hostKey }),
               ...(by !== undefined && { handed: true as const }),
+              ...(only && !only.door && { relayAlone: true as const }),
               ...link,
             }
           })
@@ -1270,10 +1283,17 @@ export class Hosts extends Context.Service<
             }),
           set: (name, to) =>
             Effect.suspend(() => {
-              const at = handedOf(name)
-              const door = at?.door
-              if (inFile(name) || at === undefined || door === undefined)
+              const at = handedOnly(name)
+              if (at === undefined)
                 return change((text) => setOf(text, name, to))
+              const { door } = at
+              if (door === undefined)
+                return Effect.fail(
+                  new Refused({
+                    message:
+                      "This machine is reached through its relay alone: Banda keeps ssh settings only for a machine with a door.",
+                  })
+                )
               // One handed keeps its ssh settings in a row of the file, by
               // its door, and its pairing with it, so the row is reached
               // before its engine hands it, and after.
@@ -1290,7 +1310,7 @@ export class Hosts extends Context.Service<
           remove: (name, unhand) =>
             Effect.gen(function* () {
               const by = handedOf(name)
-              if (!by || inFile(name))
+              if (!handedOnly(name))
                 yield* change((text) => {
                   const removed = removedFrom(text, name)
                   return "why" in removed

@@ -17,6 +17,7 @@ import {
   type Listed,
   isDoor,
   provedKept,
+  RELAY,
   type Run,
   whereOf,
 } from "./routes"
@@ -59,28 +60,34 @@ export function nameFrom(
   return named
 }
 
+/** A name for a machine handed as `name`, at `door` or at its relay alone,
+ * past the names `taken`: its door's, or where it has none its own. */
+const nameOf = (
+  name: string,
+  door: string | undefined,
+  taken: readonly { name?: unknown }[]
+) => nameFrom(door === undefined ? name : doorWords(door), taken)
+
 /** The machines handed, as hosts: only what Banda takes of another
  * machine's word, and one machine once, by its host key, as a browser
- * takes it; by the name its machine says, where it is one a host takes. */
+ * takes it; by the name its machine says, where it is one a host takes.
+ * One is at its door, or, as one of the file's joined through its relay,
+ * at that relay alone. */
 export function handedFrom(machines: readonly Machine[]): Listed[] {
   const now: Listed[] = []
-  for (const { name, door, host_key, device } of machines) {
-    // One reached by its relay alone is no host here until main reads
-    // the engine's roads (#3045, PR 4).
+  for (const { name, host_key, device, ...said } of machines) {
+    const door = said.door && isDoor(said.door) ? said.door : undefined
+    const relay = said.relay && RELAY.test(said.relay) ? said.relay : undefined
     if (
-      door === undefined ||
-      !isDoor(door) ||
+      (door === undefined && relay === undefined) ||
       !HOST_KEY.test(host_key) ||
       !DEVICE.test(device) ||
       now.some((one) => one.handed?.hostKey === host_key)
     )
       continue
     now.push({
-      name:
-        NAME.test(name) && !KEPT.has(name)
-          ? name
-          : nameFrom(doorWords(door), []),
-      door,
+      name: NAME.test(name) && !KEPT.has(name) ? name : nameOf(name, door, []),
+      ...(door === undefined ? { relay } : { door }),
       handed: { hostKey: host_key, device, build: null, version: null, door },
     })
   }
@@ -120,14 +127,14 @@ export function joinedOf(
   const proved = provedKept(run)
   const taken: { name?: unknown }[] = [...file]
   const more = handed.flatMap((one) => {
-    const { name, door = "", handed: at } = one
-    const row = addedAs(file, door, at?.hostKey ?? "", run, proved)
+    const { name, door, handed: at } = one
+    const row = addedAs(file, door ?? "", at?.hostKey ?? "", run, proved)
     if (row !== undefined) {
       if (at) handedAs.set(row, at)
       return []
     }
     const free = !taken.some((other) => other.name === name)
-    const as = free ? name : nameFrom(doorWords(door), taken)
+    const as = free ? name : nameOf(name, door, taken)
     taken.push({ name: as })
     if (at) handedAs.set(as, at)
     return [{ ...one, name: as }]

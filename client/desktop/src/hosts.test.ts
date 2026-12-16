@@ -3383,6 +3383,7 @@ it.live(
       // Its ssh, once it has an address, reaches nothing.
       const fake = fakeSsh({ engines: [[{ out: "", exit: 255 }]] })
       const proved = join(fake.dir, "host-keys.json")
+      const roads: Roads = new Map([[key, { door: at }]])
       const file = join(fake.dir, "hosts.toml")
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
@@ -3496,7 +3497,16 @@ it.live(
       }).pipe(
         Effect.scoped,
         Effect.provide(
-          hostsOn(fake, { first: 50, door: 200 }, "", undefined, KEY, proved)
+          hostsOn(
+            fake,
+            { first: 50, door: 200 },
+            "",
+            undefined,
+            KEY,
+            proved,
+            undefined,
+            roads
+          )
         )
       )
     }).pipe(Effect.scoped),
@@ -3564,7 +3574,85 @@ it.live(
             "",
             undefined,
             KEY,
-            join(fake.dir, "host-keys.json")
+            join(fake.dir, "host-keys.json"),
+            undefined,
+            new Map([[key, { door: at }]])
+          )
+        )
+      )
+    }).pipe(Effect.scoped),
+  30_000
+)
+
+it.live(
+  "a machine handed by its relay alone is reached there, and what its engine handed is never handed back to it; ssh settings are refused, with nothing written; and once it says a door it moves there, live all the while (#3045)",
+  () =>
+    Effect.gen(function* () {
+      const key = "r".repeat(43)
+      const door = yield* doorOf(key)
+      const { port } = door.address() as AddressInfo
+      const relay = "https://relay.example.net"
+      const roads: Roads = new Map([[key, { relay }]])
+      const fake = fakeSsh({})
+      const file = join(fake.dir, "hosts.toml")
+      const handed = { name: "away", host_key: key, relay, device: "d-1" }
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.hand([handed])
+        const live = yield* reaches((host) => host.state === "live")
+        expect(live).toMatchObject({
+          name: "away",
+          relay,
+          route: "relay",
+          handed: true,
+          relayAlone: true,
+        })
+        expect(yield* hosts.address("away")).toMatchObject({
+          door: { device: "d-1", hostKey: key },
+        })
+        const refused = yield* Effect.flip(hosts.set("away", { ssh: "away" }))
+        expect(refused.message).toContain("through its relay alone")
+        expect(readFileSync(file, "utf8")).toBe("")
+        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
+        // It says a door: its hold moves there, live all the while.
+        const seen = yield* watched
+        const at = `http://127.0.0.1:${port}`
+        const says = { door: at }
+        roads.set(key, { relay, says })
+        yield* hosts.hand([{ ...handed, door: at }])
+        const moved = yield* reaches(
+          (host) => host.state === "live" && host.route === "tailnet"
+        )
+        expect(moved).toMatchObject({ name: "away", door: at })
+        expect(moved.relay).toBeUndefined()
+        expect(moved.relayAlone).toBeUndefined()
+        expect(new Set(seen.map(({ state }) => state))).toEqual(
+          new Set(["live"])
+        )
+        // Its door stays its own word: none was handed.
+        expect(roads.get(key)).toEqual({ relay, says })
+        // Removed, it is let go of on its own machine too.
+        const let_go: string[] = []
+        yield* hosts.remove("away", (hostKey) =>
+          Effect.andThen(
+            Effect.sync(() => void let_go.push(hostKey)),
+            hosts.hand([])
+          )
+        )
+        expect(let_go).toEqual([key])
+        expect(yield* hosts.current).toEqual([])
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(
+            fake,
+            { first: 50, door: 200 },
+            "",
+            undefined,
+            KEY,
+            join(fake.dir, "host-keys.json"),
+            () => Effect.succeed({ port }),
+            roads
           )
         )
       )
