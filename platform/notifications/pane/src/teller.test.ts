@@ -256,6 +256,10 @@ const stood = (id: string, over: Partial<Listed> = {}): Listed => ({
   ...over,
 })
 
+/** A Task at work, as its engine says it stands. */
+const atWork = (id: string, over: Partial<Listed> = {}) =>
+  stood(id, { mark: "working", stands: { stand: "working" }, ...over })
+
 // ADR 0196, decision 3.
 test("a Task of a machine that decides is told on its word alone, once, whichever of the word and the list comes first", async () => {
   const { telling, word } = fakeTelling(undefined)
@@ -319,7 +323,11 @@ test("a word whose call does not come in time is dropped", async () => {
 
 test("a Task that fails while the engine starts again is told once, whichever of its list and its machine comes first", async () => {
   const { hosts, telling, says, word } = fakeTelling(undefined)
-  const { window, say } = fakeWindow({ p: [] }, { telling })
+  // Both at work as it stops.
+  const { window, say } = fakeWindow(
+    { p: [atWork("t1"), atWork("t2")] },
+    { telling }
+  )
   const teller = startTelling(window)
   const failed = (id: string) =>
     stood(id, { mark: "failed", stands: { stand: "turn", calls: "failed" } })
@@ -329,7 +337,7 @@ test("a Task that fails while the engine starts again is told once, whichever of
   hosts.length = 0
   hosts.push(undefined)
   says({ calling: [{ task: "t1", chime: "failed" }] })
-  say({ p: [failed("t1")] })
+  say({ p: [failed("t1"), atWork("t2")] })
   await vi.advanceTimersByTimeAsync(GATHER)
   expect(toasts()).toEqual(["p:t1"])
   toast.dismiss()
@@ -351,20 +359,38 @@ test("a Task that fails while the engine starts again is told once, whichever of
   teller.stop()
 })
 
-test("a Project's first list is what already was, whatever its machine says", async () => {
-  const { telling, word } = fakeTelling(undefined)
-  const { window, say } = fakeWindow({ p: [] }, { telling })
+// #3728: the first App to list a Project listed no Task, so the Agents'
+// list, which comes next, was not the Project's first.
+test("on a device that opens Banda for the first time, what called already is told of nowhere, whichever of the list and its machine comes first", async () => {
+  const { hosts, telling, says, word } = fakeTelling()
+  const { window, say } = fakeWindow({}, { telling })
   const teller = startTelling(window)
-  say({ p: [], moved: [stood("t1")] })
-  word("t1")
+
+  // The list first. What calls next is told of, though its machine is not
+  // heard yet and the Task is new.
+  say({ p: [] })
+  say({ p: [stood("t1")] })
   await vi.advanceTimersByTimeAsync(GATHER)
   expect(toasts()).toEqual([])
-  // It calls anew.
-  say({ p: [], moved: [] })
-  say({ p: [], moved: [stood("t1")] })
-  word("t1")
+  const p = [stood("t1"), stood("t2")]
+  say({ p })
   await vi.advanceTimersByTimeAsync(GATHER)
-  expect(toasts()).toEqual(["moved:t1"])
+  expect(toasts()).toEqual(["p:t2"])
+  toast.dismiss()
+
+  // The machine first, in a Project listed later.
+  hosts.push(undefined)
+  says({ calling: [{ task: "t3", chime: "done" }] })
+  say({ p, q: [] })
+  say({ p, q: [stood("t3")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual([])
+
+  // A new Project's first call is news, as its machine says it is.
+  word("t4")
+  say({ p, q: [stood("t3")], new: [stood("t4")] })
+  await vi.advanceTimersByTimeAsync(GATHER)
+  expect(toasts()).toEqual(["new:t4"])
   teller.stop()
   toast.dismiss()
 })
@@ -391,7 +417,10 @@ test("a Task done while its tab waits is told of as the tab waits no more", asyn
 // Decision 4, and decision 8 with what it says of a tab that waits.
 test("an older machine's Task, a terminal and a Task by its tab that waits are told by the window itself", async () => {
   const { telling } = fakeTelling(undefined)
-  const { window, say } = fakeWindow({ p: [], r: [] }, { telling })
+  const { window, say } = fakeWindow(
+    { p: [], r: [atWork("old", { host: "arc" })] },
+    { telling }
+  )
   const teller = startTelling(window)
   const terminal = { ...done("term"), task: false as const }
   say(

@@ -56,6 +56,8 @@ import {
   widths,
   type Window,
   workspaceNames,
+  send,
+  toastsOf,
 } from "./window"
 import { newArc } from "./arc"
 
@@ -5598,6 +5600,26 @@ test("a Thread that finishes out of sight shows a toast, and it goes there", asy
       name: "Done",
     })
   ).toBeHidden()
+})
+
+test("a Task at work as this machine's engine dies is told of once it is back, and one done before is not told again (#3728)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await sendAndGoBelow(page, composer, "wait here")
+  await send(window, "hello")
+  const toast = (title: string) =>
+    toastsOf(page).getByRole("listitem").filter({ hasText: title })
+  await expect(toast("hello")).toBeVisible()
+  await expect(toast("hello")).toHaveCount(0, { timeout: 30_000 })
+
+  const first = window.engine()!
+  process.kill(first, "SIGKILL")
+  await expect(toast("wait here")).toBeVisible({ timeout: 30_000 })
+  // Nor with what the engine says next.
+  await send(window, "another")
+  await expect(toast("another")).toBeVisible()
+  await expect(toast("hello")).toHaveCount(0)
 })
 
 test("a click anywhere on a toast does what its button does (ADR 0056)", async () => {
