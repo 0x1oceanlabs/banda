@@ -231,7 +231,8 @@ export function useTiling({
         // As the engine gives a new column one, which `take` does not.
         width: widthIn(facts.current, first.kind),
         grouped: groupedOf(first),
-      }
+      },
+      () => store.get().view
     )
       .then((taken) => {
         if (taken) store.set(look(store.get(), taken.view))
