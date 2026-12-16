@@ -96,6 +96,23 @@ test("in the Archive: Unarchive, and Delete… last, on its own", () => {
     )
 })
 
+test("Pin, or Unpin on one pinned, on its own after its acts, where the list has Pinned alone; none in the Archive (#3773)", () => {
+  const pins = { ...MOVES, pins: true }
+  const pinned = { mark: "done", seen: true, pinned: 1 } as const
+  expect(entriesOf("open", { mark: "done", seen: true }, pins)).toEqual([
+    ["open", "beside"],
+    ["archive", "later", "unread"],
+    ["pin"],
+    ["rename", "fork", "move"],
+    ["copy", "folder"],
+  ])
+  for (const stand of ["turn", "open", "working", "later"] as const)
+    expect(entriesOf(stand, pinned, pins)[2]).toEqual(["unpin"])
+  expect(entriesOf("archived", pinned, pins).flat()).not.toContain("unpin")
+  // The old window's list has no section for it.
+  expect(entriesOf("open", pinned, MOVES).flat()).not.toContain("unpin")
+})
+
 test("in No Project: Make a Project from it…, last of its names, whatever it does (ADR 0046)", () => {
   const scratch = { moves: true, scratch: true }
   expect(entriesOf("open", { mark: "done", seen: true }, scratch)[2]).toEqual([

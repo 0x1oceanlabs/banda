@@ -1003,6 +1003,77 @@ test("a section with nothing in it is not drawn, and a Project that waits is fir
   ])
 })
 
+test("what the Person pinned stands in Pinned alone, above Your turn, the first pinned first, each as its own place draws it; its counts, Alt+U and inbox zero are as with no pin (#3773)", () => {
+  const PINS = ["trip", "build", "asks", "old", "seen"]
+  const pin = (lists: Lists): Lists =>
+    Object.fromEntries(
+      Object.entries(lists).map(([id, held]) => [
+        id,
+        held.map((one) =>
+          PINS.includes(one.id)
+            ? { ...one, pinned: PINS.indexOf(one.id) + 1 }
+            : one
+        ),
+      ])
+    )
+  const drawn = of(pin(LISTS), SECTIONS)
+  expect(shape(drawn)).toEqual([
+    "## Pinned",
+    "later: trip build asks seen",
+    "## Your turn · 5",
+    "turn: jot done ship woke invoices",
+    "## Open · 1",
+    "open: font",
+    "## Working · 2",
+    "working: lint tests",
+    "## Later · 4, folded",
+    // Archived, it is put away as any other.
+    "## Archive, folded",
+  ])
+  expect(
+    drawn.items.flatMap((item) =>
+      item.kind === "card" && item.block === "pinned" ? [item.stand] : []
+    )
+  ).toEqual(["later", "working", "turn", "open"])
+  const { tabs, yours, zero, keys, counts, calm } = of(LISTS, SECTIONS)
+  expect(drawn).toMatchObject({ tabs, yours, keys, counts, calm })
+  expect(drawn.zero).toEqual(zero)
+  // Its head folds it, as any section's does.
+  expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 2)).toEqual([
+    "## Pinned, folded",
+    "## Your turn · 5",
+  ])
+  // The old window's list has no such section: there it stands in its own.
+  const inbox = { tab: "inbox" } as const
+  expect(shape(of(pin(LISTS), inbox))).toEqual(shape(of(LISTS, inbox)))
+})
+
+test("a section whose every Task is pinned is not drawn, and a child of a pinned Task at work stands by itself in Working", () => {
+  const lists = {
+    p1: [
+      listed("lead", "working", ago(MINUTE), {
+        began: ago(HOUR),
+        pinned: 1,
+      }),
+      listed("child", "working", ago(MINUTE), {
+        began: ago(MINUTE),
+        parent: "lead",
+      }),
+      listed("nap", "rest", ago(HOUR), {
+        later: { at: ago(HOUR), someday: true },
+        pinned: 2,
+      }),
+    ],
+  }
+  expect(shape(of(lists, SECTIONS))).toEqual([
+    "zero: 2 at work, 1 someday",
+    "## Pinned",
+    "working: lead nap",
+    "## Working · 1",
+    "working: child",
+  ])
+})
+
 test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
   const lists = {
     p1: Array.from({ length: ARCHIVE_FIRST + 2 }, (_, i) =>

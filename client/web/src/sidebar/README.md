@@ -37,7 +37,7 @@ it; `client/web/README.md` says what it shows.
 ## The list in sections
 
 The new window (ADR 0188) shows the same list with no tabs: every place
-under one another, Your turn, Open, Working, the open Panes, then Later
+under one another, Pinned, Your turn, Open, Working, the open Panes, then Later
 and the Archive, each under a head that folds it, and none drawn with
 nothing in it. It is one more field of the view, `sections`, which
 `sidebarOf` answers with a `section` block for each place, and one more
@@ -53,6 +53,15 @@ unfolded, its head at the list's top (`SidebarView.show`).
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.
+
+What the Person pinned stands in Pinned, above Your turn and under the
+Arcs' folder (#3773): drawn while something is pinned, the first pinned
+first, with no number at its head. A pinned Task is drawn there alone,
+even while it calls, with the look of the place it stands in, and the
+other sections hold and count the rest. A pin moves a card and changes
+nothing it says: the tabs' and the bar's counts, inbox zero and Alt+U
+are as with no pin. The host keeps it (`Listed.pinned`) until the Task
+is archived; Pin and Unpin are in a card's menu in this list alone.
 
 The Arcs' folder stands above every place there (ADR 0187, decision 6;
 #2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
