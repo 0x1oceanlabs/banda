@@ -2,9 +2,10 @@
 //! facts after each change (P1-8 of the refactoring plan): what lets go
 //! of what a Pane shows hears them, as the terminal does of its shell.
 //! A device removed takes its arrangement, and its Panes leave with it;
-//! so do those another machine said stand here, as that machine goes.
+//! so do those another machine said stand here, as that machine goes. A
+//! device known by another ID now takes its arrangement to that one.
 
-use super::{Done, Whose, load, load_aside};
+use super::{Aside, Change, Changed, Done, VERSION, Whose, load, load_aside};
 use banda_kernel::{
     Call, CommandId, DeviceId, Error, Listener, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx, Undelivered,
@@ -233,53 +234,133 @@ fn leave(tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), 
     Ok(())
 }
 
-/// Lets go of what is kept for each device removed, as the devices say it
-/// (ADR 0127, decision 3): its arrangement, with its Undo and what is set
-/// aside, and what it placed through. Each once, acked in the change
-/// that lets go. This machine's own window's is kept under no device's
-/// ID, so it never goes. No page is left to follow a removed device's,
-/// but each of its Panes is said to leave (`pane.left`), for whoever
-/// keeps what they show, as the terminal does. A machine removed is said
-/// as a device is, and takes the Panes it said stand here.
-pub(crate) async fn forget(mut heard: Listener) {
+/// The IDs a device stands by no more, as it is known by another one. A
+/// session it opened under such an ID may outlive the word of it by a
+/// moment, and no command of it makes an arrangement there again
+/// ([`stands`]). One goes as the device is removed.
+pub(crate) const WAS: &str = "CREATE TABLE workspaces_was (device TEXT PRIMARY KEY)";
+
+/// The network's fact of a device known by another ID now: its subject is
+/// the ID before, and its payload's `now` the one it stands by.
+const ID_CHANGED: &str = "id_changed";
+
+/// Keeps what is kept for each device with the device, as the network says
+/// of them (ADR 0127, decision 3): its arrangement, with its Undo and what
+/// is set aside, and what it placed through go as it is removed, and go
+/// with it to another ID. Each once, acked in the change itself. This
+/// machine's own window's is kept under no device's ID, so it never goes.
+/// A machine removed is said as a device is, and takes the Panes it said
+/// stand here.
+pub(crate) async fn follow(mut heard: Listener) {
     loop {
-        let removed = match heard.next().await {
-            Ok(Some(removed)) => removed,
+        let said = match heard.next().await {
+            Ok(Some(said)) => said,
             Ok(None) => return,
             Err(error) => {
-                tracing::warn!(%error, "the workspaces stopped hearing the devices removed");
+                tracing::warn!(%error, "the workspaces stopped hearing what became of the devices");
                 return;
             }
         };
         let Some(project) = heard.project() else {
             return;
         };
-        let ack = heard.ack(&removed);
-        let device =
-            (removed.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
-        let by = removed.author;
-        let gone = project.write(move |tx| {
-            if let Some(device) = device {
-                let whose = Whose(Some(device));
-                let before = [load(tx.sql(), whose)?, load_aside(tx.sql(), whose)?];
-                say(
-                    tx,
-                    whose.0,
-                    by,
-                    [&before[0], &before[1]],
-                    [&vec![], &vec![]],
-                )?;
-                let row = whose.row();
-                for kept in ["workspaces_arrangements", "workspaces_placed"] {
-                    let gone = format!("DELETE FROM {kept} WHERE device = ?1");
-                    tx.sql().execute(&gone, [&row])?;
-                }
-                leave(tx, device, by)?;
+        let ack = heard.ack(&said);
+        let device = (said.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
+        let now = (said.payload["now"].as_str()).and_then(|now| now.parse::<DeviceId>().ok());
+        let (by, changed) = (said.author, said.kind == ID_CHANGED);
+        let kept = project.write(move |tx| {
+            match (device, now) {
+                (Some(was), Some(now)) if changed => go_with(tx, was, now, by)?,
+                (Some(device), _) if !changed => let_go(tx, device, by)?,
+                _ => {}
             }
             tx.ack(&ack)
         });
-        if let Err(error) = gone.await {
-            tracing::warn!(%error, "a removed device's arrangement was not let go");
+        if let Err(error) = kept.await {
+            tracing::warn!(%error, "an arrangement did not follow its device");
         }
     }
+}
+
+/// Lets go of all that is kept for `device`, removed. No page is left to
+/// follow its arrangement, but each of its Panes is said to leave
+/// (`pane.left`), for whoever keeps what they show, as the terminal does.
+fn let_go(tx: &mut Tx<'_>, device: DeviceId, by: Participant) -> Result<(), Error> {
+    let whose = Whose(Some(device));
+    let before = [load(tx.sql(), whose)?, load_aside(tx.sql(), whose)?];
+    say(
+        tx,
+        whose.0,
+        by,
+        [&before[0], &before[1]],
+        [&vec![], &vec![]],
+    )?;
+    let row = whose.row();
+    for kept in [
+        "workspaces_arrangements",
+        "workspaces_placed",
+        "workspaces_was",
+    ] {
+        let gone = format!("DELETE FROM {kept} WHERE device = ?1");
+        tx.sql().execute(&gone, [&row])?;
+    }
+    leave(tx, device, by)
+}
+
+/// Takes what is kept for the device that was `was` to the ID it stands by
+/// `now`. Where Panes stand under that one already, they stay, and those
+/// of the ID before are let go of. Each Pane taken is said to stand under
+/// the new ID before it leaves the one before, so what it shows always has
+/// a Pane.
+fn go_with(tx: &mut Tx<'_>, was: DeviceId, now: DeviceId, by: Participant) -> Result<(), Error> {
+    let (from, to) = (Whose(Some(was)), Whose(Some(now)));
+    let list = load(tx.sql(), from)?;
+    let aside = load_aside(tx.sql(), from)?;
+    let there = [load(tx.sql(), to)?, load_aside(tx.sql(), to)?];
+    let there = [&there[0], &there[1]];
+    let rows = [from.row(), to.row()];
+    if standing(there).is_empty() && !standing([&list, &aside]).is_empty() {
+        say(tx, to.0, by, there, [&list, &aside])?;
+        tx.sql().execute(
+            "INSERT OR REPLACE INTO workspaces_arrangements
+               (device, workspaces, taken, aside, arranged)
+             SELECT ?2, workspaces, taken, aside, arranged
+             FROM workspaces_arrangements WHERE device = ?1",
+            rows.clone(),
+        )?;
+        let change = Change::Aside {
+            aside: Aside::of(&aside),
+            workspaces: list,
+        };
+        let device = to.0;
+        tx.emit("came", VERSION, None, by, &Changed { change, device })?;
+    }
+    tx.sql().execute(
+        "INSERT INTO workspaces_placed (device, machine, at)
+         SELECT ?2, machine, at FROM workspaces_placed WHERE device = ?1
+         ON CONFLICT (device, machine) DO UPDATE SET at = max(at, excluded.at)",
+        rows,
+    )?;
+    let_go(tx, was, by)?;
+    tx.sql().execute(
+        "INSERT OR IGNORE INTO workspaces_was (device) VALUES (?1)",
+        [from.row()],
+    )?;
+    let back = "DELETE FROM workspaces_was WHERE device = ?1";
+    tx.sql().execute(back, [to.row()])?;
+    Ok(())
+}
+
+/// Refuses a command of a device that stands by another ID now than the
+/// one its session came in by: the session ends in a moment, and the
+/// device comes back by its own.
+pub(crate) fn stands(tx: &Tx<'_>, whose: Whose) -> Result<(), Error> {
+    let was = "SELECT EXISTS (SELECT 1 FROM workspaces_was WHERE device = ?1)";
+    if (tx.sql()).query_row(was, [whose.row()], |row| row.get(0))? {
+        return Err(Refusal::conflict(
+            "This device is known by another ID here now. Connect again to go on.",
+        )
+        .into());
+    }
+    Ok(())
 }

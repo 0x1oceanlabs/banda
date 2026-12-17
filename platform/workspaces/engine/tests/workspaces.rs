@@ -66,9 +66,10 @@ fn own_tabs(args: &Value, project: ProjectId) -> Value {
     json!({ "tabs": own.collect::<Vec<_>>() })
 }
 
-/// The devices, as much of them as the workspaces hear: any command says
-/// in the machine's log that the device it names was removed. The module
-/// itself is in its crate, with its tests.
+/// The devices, as much of them as the workspaces hear: `id_changed` says
+/// in the machine's log that the device it names is known by another ID
+/// `now`, any other command that it was removed. The module itself is in
+/// its crate, with its tests.
 struct Devices;
 
 #[async_trait::async_trait]
@@ -93,10 +94,14 @@ impl Module for Devices {
         Some(Kind::Command)
     }
 
-    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+    async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
         let by = call.participant();
+        let (kind, said) = match method {
+            "id_changed" => ("id_changed", json!({ "now": params["now"] })),
+            _ => ("removed", Value::Null),
+        };
         call.command(move |tx| {
-            tx.emit("removed", 1, params["device"].as_str(), by, &Value::Null)?;
+            tx.emit(kind, 1, params["device"].as_str(), by, &said)?;
             Ok(Value::Null)
         })
         .await
@@ -327,14 +332,21 @@ impl Machine {
     /// The module's own facts in the machine's log, which holds the
     /// kernel's of the Projects too.
     async fn events(&self) -> Vec<(String, Value)> {
+        // Where each Pane stands is said beside the changes, for what
+        // lets go of what a Pane shows (P1-8): no change of its own.
+        let said = self.said().await.into_iter();
+        said.filter(|(kind, _)| !STOOD.contains(&kind.as_str()))
+            .collect()
+    }
+
+    /// As `events`, with where each Pane stands.
+    async fn said(&self) -> Vec<(String, Value)> {
         let machine = self.kernel.machine().unwrap();
         let person = Participant::Person(self.owner);
         let log = self.kernel.follow(person, machine).await.unwrap();
         let events = log.events_after(0, Default::default(), 100).await.unwrap();
         (events.into_iter())
-            // Where each Pane stands is said beside the changes, for what
-            // lets go of what a Pane shows (P1-8): no change of its own.
-            .filter(|e| e.module == "workspaces" && !STOOD.contains(&e.kind.as_str()))
+            .filter(|e| e.module == "workspaces")
             .map(|e| (e.kind, e.payload))
             .collect()
     }
@@ -2773,10 +2785,25 @@ async fn an_arrangement_that_cannot_be_read_keeps_no_agents_pane_from_the_rest()
 }
 
 /// Removes `device`, as the devices say it, and waits until the
-/// workspaces heard: a device removed after it, they hear after it.
+/// workspaces heard.
 async fn removed(machine: &Machine, device: &Value) {
+    let remove = machine.command("network.remove", json!({ "device": device }));
+    remove.await.unwrap();
+    heard(machine).await;
+}
+
+/// Says that `was` is known by the ID `now`, as the devices say it, and
+/// waits until the workspaces heard.
+async fn id_changed(machine: &Machine, was: DeviceId, now: DeviceId) {
+    let change = json!({ "device": was, "now": now });
+    let change = machine.command("network.id_changed", change);
+    change.await.unwrap();
+    heard(machine).await;
+}
+
+/// Waits until the workspaces heard all the devices said.
+async fn heard(machine: &Machine) {
     let remove = |device: &Value| machine.command("network.remove", json!({ "device": device }));
-    remove(device).await.unwrap();
     // The workspaces hear in the log's order, so once a device with an
     // arrangement, removed after it, has none, they heard this one too.
     let last = machine.at(DeviceId::new());
@@ -2865,6 +2892,122 @@ async fn a_removed_device_takes_its_arrangement_with_it() {
     machine.at(tab).open("c").await;
     removed(&machine, &json!(DeviceId::new())).await;
     assert_eq!(ids(&machine.at(tab).list().await).len(), 1);
+}
+
+#[tokio::test]
+async fn a_device_known_by_another_id_has_its_arrangement_there_and_none_by_the_one_before() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let machine = Machine::open(root.path(), owner).await;
+    let (was, now) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    // One Pane set aside, one that stands, and one another machine's Agent
+    // asked for, placed beside its Task.
+    was.open("a").await;
+    was.command("workspaces.set_aside", json!({}))
+        .await
+        .unwrap();
+    let thread = Uuid::now_v7();
+    let there = ProjectId::new();
+    let task = json!({ "project": there, "kind": "agents.task", "args": { "thread": thread } });
+    was.command("workspaces.open", task).await.unwrap();
+    let asked = |at: i64| {
+        json!({ "from": there, "at": at, "by": AgentId::new(), "thread": thread,
+            "project": there, "kind": "git.diff", "args": { "scope": { "kind": "changes" } } })
+    };
+    let placed = was.command("workspaces.place_asked", asked(5)).await;
+    assert_eq!(placed.unwrap()["new"], true);
+    let kept = was.list().await;
+    assert_eq!(ids(&kept).len(), 2);
+    let before = machine.said().await.len();
+
+    id_changed(&machine, was.device, now.device).await;
+
+    // All of it stands by the new ID, and a window there is told so.
+    let list = now.list().await;
+    assert_eq!(list["workspaces"], kept["workspaces"]);
+    assert_eq!(list["aside"], kept["aside"]);
+    assert_ne!(list["aside"], Value::Null);
+    let said = machine.said().await.split_off(before);
+    let said: Vec<_> = (said.iter())
+        .filter(|(_, said)| [json!(was.device), json!(now.device)].contains(&said["device"]))
+        .collect();
+    let kinds: Vec<_> = (said.iter())
+        .map(|(kind, said)| (kind.as_str(), &said["device"]))
+        .collect();
+    let (from, to) = (json!(was.device), json!(now.device));
+    // Each Pane stands there before it leaves here, so what it shows has
+    // one at each moment.
+    let mut each = vec![("pane.shown", &to); 3];
+    each.push(("came", &to));
+    each.extend([("pane.left", &from); 3]);
+    assert_eq!(kinds, each);
+    assert_eq!(said[3].1["workspaces"], kept["workspaces"]);
+    assert_eq!(said[3].1["aside"], kept["aside"]);
+
+    // A session still in by the ID before makes no arrangement there
+    // again, whatever it asks, nor once its device's ID before goes.
+    let before = machine.said().await.len();
+    let pane = json!({ "project": there, "kind": "browser.browser", "args": { "url": "late" } });
+    for (method, params) in [
+        ("workspaces.open", pane),
+        ("workspaces.place_asked", asked(6)),
+        ("workspaces.set_aside", json!({})),
+        ("workspaces.tidy", json!({ "projects": [] })),
+    ] {
+        let refused = was.command(method, params).await.unwrap_err();
+        assert_eq!(refused.code, Code::Conflict, "{method}");
+    }
+    assert_eq!(machine.said().await.len(), before);
+    assert_eq!(ids(&was.list().await), [] as [Value; 0]);
+
+    // What was placed here already is not placed anew there.
+    let again = now.command("workspaces.place_asked", asked(5)).await;
+    assert_eq!(again.unwrap()["new"], false);
+    assert_eq!(now.list().await["workspaces"], kept["workspaces"]);
+
+    let (was, now) = (was.device, now.device);
+    removed(&machine, &json!(was)).await;
+    assert_eq!(
+        machine.at(now).list().await["workspaces"],
+        kept["workspaces"]
+    );
+    machine.close(root.path()).await;
+    for table in [
+        "workspaces_arrangements",
+        "workspaces_placed",
+        "workspaces_was",
+    ] {
+        assert_eq!(rows_of(root.path(), table, &was.to_string()), 0, "{table}");
+    }
+}
+
+#[tokio::test]
+async fn an_id_with_panes_already_keeps_them_and_one_come_back_to_takes_its_own() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let (was, now) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    let left = was.open("a").await["pane"].clone();
+    now.open("b").await;
+    let kept = now.list().await;
+    let before = machine.said().await.len();
+
+    id_changed(&machine, was.device, now.device).await;
+    assert_eq!(now.list().await["workspaces"], kept["workspaces"]);
+    assert_eq!(ids(&was.list().await), [] as [Value; 0]);
+    let said = machine.said().await.split_off(before);
+    let (kind, said) = &said[0];
+    assert_eq!((kind.as_str(), &said["pane"]), ("pane.left", &left));
+    assert_eq!(said["device"], json!(was.device));
+
+    // Known by the first ID again, it goes on there.
+    id_changed(&machine, now.device, was.device).await;
+    assert_eq!(was.list().await["workspaces"], kept["workspaces"]);
+    was.open("c").await;
+    assert_eq!(ids(&was.list().await).len(), 2);
+    let pane = json!({ "project": ProjectId::new(), "kind": "browser.browser",
+        "args": { "url": "late" } });
+    let refused = now.command("workspaces.open", pane).await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict);
 }
 
 #[tokio::test]

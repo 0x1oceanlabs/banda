@@ -8,7 +8,12 @@ caller's, and a change's event names its device, so a window follows its
 own. This machine's own window's is the one a program on the machine
 reaches too, the CLI and an Agent under its pass. A device new to the
 engine starts with one empty workspace, and a device removed takes its
-arrangement with it: the part hears the devices say `removed`. What an
+arrangement with it: the part hears the devices say `removed`. One the
+network knows by another ID now (`id_changed`) has its arrangement under
+that one from then on, unless Panes stand there already: those stay, and
+the ones before are let go of. A session still in by the ID before
+changes nothing more here (`workspaces_was`): the device comes in again
+by its own. What an
 Agent opens is placed in each arrangement that shows its Task, under one
 ID, the one it has where a device shows it already: its tools open, move
 and close the Pane in every one that has it, and list them together.
@@ -18,7 +23,8 @@ lets go of what a Pane shows (P1-8): `pane.shown` {device, pane, project,
 kind, args} as a Pane comes into a device's arrangement, shown or set
 aside, or its kind or args change, and `pane.left` with what it showed
 last as it goes from it: closed, its arrangement reset, its device
-removed. A move keeps the Pane, and says neither. One that shows another
+removed. A device known by another ID has its Panes shown there first,
+then left here, so what they show always has one. A move keeps the Pane, and says neither. One that shows another
 Project's now, as beside a Task that moved, says both: `pane.shown` of
 the Project it came to, then `pane.left` of the one it was of. The
 terminal hears them, and the browser's tabs. One who only reads the

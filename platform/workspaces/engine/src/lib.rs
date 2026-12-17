@@ -28,8 +28,9 @@
 //! This machine's own window's is the one a program on the machine
 //! reaches too, the CLI and an Agent under its pass, which have no
 //! device. A device new here starts with one empty workspace, and one
-//! removed takes its arrangement with it: the workspaces hear the devices
-//! say so (`removed-devices` in `app.toml`).
+//! removed takes its arrangement with it, and one known by another ID now
+//! takes it there: the workspaces hear the devices say so
+//! (`removed-devices` in `app.toml`).
 //!
 //! What an Agent opens shows beside its Thread on every device that shows
 //! that Thread: `open_pane` places the Pane in this machine's own
@@ -100,7 +101,7 @@ use uuid::Uuid;
 /// The version of every event this module writes.
 pub const VERSION: u32 = 1;
 
-/// The name of the listener of the devices removed, which the kernel
+/// The name of the listener of what becomes of the devices, which the kernel
 /// keeps its place in the log by, and `app.toml` declares what it hears
 /// by.
 const REMOVED: &str = "removed-devices";
@@ -872,6 +873,7 @@ impl Module for Workspaces {
            INSERT INTO workspaces_placed SELECT 'here', machine, at FROM workspaces_asked;
            DELETE FROM workspaces_asked;",
             stood::THEIRS,
+            stood::WAS,
         ]
     }
 
@@ -881,8 +883,8 @@ impl Module for Workspaces {
 
     /// The first arrangement of this machine's own window, one empty
     /// workspace, made once, so its ID holds from the first read. And it
-    /// hears the devices and machines removed from here on, from where it
-    /// last heard.
+    /// hears what becomes of the devices and machines from here on, from
+    /// where it last heard.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         project
             .write(|tx| {
@@ -898,7 +900,7 @@ impl Module for Workspaces {
             })
             .await?;
         let heard = project.listen(REMOVED, project.hears(REMOVED)?).await?;
-        tokio::spawn(stood::forget(heard));
+        tokio::spawn(stood::follow(heard));
         Ok(())
     }
 
@@ -1845,8 +1847,10 @@ impl Changing {
 }
 
 /// The arrangement of `whose` as a command finds it. A device's first
-/// command here makes its row, for what is kept beside the arrangement.
+/// command here makes its row, for what is kept beside the arrangement;
+/// one known by another ID now makes none ([`stood::stands`]).
 fn begun(tx: &mut Tx<'_>, whose: Whose) -> Result<Arrangement, Error> {
+    stood::stands(tx, whose)?;
     let before = load(tx.sql(), whose)?;
     tx.sql().execute(
         "INSERT OR IGNORE INTO workspaces_arrangements (device, workspaces)

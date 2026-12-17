@@ -519,3 +519,32 @@ async fn a_pane_gone_to_a_machine_away_lets_its_shell_on_another_go() {
     mac.call(None, "workspaces.follow", None, follow).await;
     arc.stops(terminal).await;
 }
+
+/// A device paired here before this machine joined a network that has it
+/// by another ID keeps what its Panes show through the join, and lets go
+/// of it as the device is removed (#3972).
+#[tokio::test]
+async fn a_device_known_by_another_id_after_a_join_keeps_its_shell_until_it_is_removed() {
+    let (arc, mac) = (Machine::in_a_network().await, Machine::in_a_network().await);
+    // One phone, by one key, paired on both while they were apart.
+    let phone = json!({ "name": "phone", "kind": "browser",
+        "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" });
+    let id = |paired: Value| serde_json::from_value::<DeviceId>(paired["id"].clone()).unwrap();
+    let now = id(mac.call(None, "network.add", None, phone.clone()).await);
+    let was = id(arc.call(None, "network.add", None, phone).await);
+    assert_ne!(was, now);
+    let terminal = arc.terminal().await;
+    let pane = arc.show(Some(was), terminal).await;
+
+    arc.joins(&mac).await;
+    arc.still_runs(terminal).await;
+    let list = arc
+        .call(Some(now), "workspaces.list", None, json!({}))
+        .await;
+    assert_eq!(list["workspaces"][0]["columns"][0]["panes"][0]["id"], pane);
+
+    let gone = json!({ "device": now });
+    mac.call(None, "network.remove", None, gone).await;
+    arc.takes(&mac.takes(&json!([])).await).await;
+    arc.stops(terminal).await;
+}

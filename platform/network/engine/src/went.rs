@@ -1,16 +1,17 @@
-//! Who went from here: the module's one fact, [`REMOVED`], said once for
-//! each device and each other machine of the network that is here no more,
-//! whichever road it went by. A removal on another machine, which the
-//! network's log brings, is said as one made here is.
+//! Who went from here: the fact [`REMOVED`], said once for each device and
+//! each other machine of the network that is here no more, whichever road
+//! it went by. A removal on another machine, which the network's log
+//! brings, is said as one made here is. A device known by another ID now
+//! has not gone: that is the fact [`ID_CHANGED`], said once too.
 //!
 //! Who was here is kept in the machine's store and compared with who is at
 //! each change: the fact and what it is read from change in one
 //! transaction, so a stop between the two neither loses it nor says it
 //! twice. `network.remove` says it itself, in its own change, by its caller.
 
-use crate::{Paired, REMOVED, VERSION};
+use crate::{ID_CHANGED, Paired, REMOVED, VERSION};
 use banda_kernel::{DeviceId, Error, Participant, Tx, WeakModuleProject};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -74,14 +75,16 @@ pub(crate) fn say(tx: &mut Tx<'_>, id: &str, by: Participant) -> Result<(), Erro
 
 /// Says each device and machine that went since the last look, and keeps
 /// who is here for the next. A device known by another ID now has not
-/// gone, and what it shows runs on: its ID before goes as the device does.
-/// They are said by the machine's owner, whose network it is.
+/// gone, and what it shows runs on: the new ID is said, and the one before
+/// goes as the device does. They are said by the machine's owner, whose
+/// network it is.
 fn look(tx: &mut Tx<'_>, paired: &Paired) -> Result<(), Error> {
     let was: Vec<[String; 3]> = (tx.sql())
         .prepare("SELECT id, key, stands FROM network_here")?
         .query_map([], |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]))?
         .collect::<Result<_, _>>()?;
     let here = paired.here_now();
+    let owner = Participant::Person(paired.0.owner);
     for [id, key, stood] in &was {
         if here.contains_key(stood) {
             continue;
@@ -90,8 +93,14 @@ fn look(tx: &mut Tx<'_>, paired: &Paired) -> Result<(), Error> {
             Some(now) => {
                 let stands = "UPDATE network_here SET stands = ?2 WHERE id = ?1";
                 tx.sql().execute(stands, [id, &now])?;
+                // Each ID the device had before keeps its row: only the
+                // one it stood by itself says that it changed.
+                if id == stood {
+                    let now = json!({ "now": now });
+                    tx.emit(ID_CHANGED, VERSION, Some(id), owner, &now)?;
+                }
             }
-            None => say(tx, id, Participant::Person(paired.0.owner))?,
+            None => say(tx, id, owner)?,
         }
     }
     for (id, key) in here {
@@ -132,7 +141,6 @@ mod tests {
     use crate::tests::{add, kernel};
     use banda_kernel::{Kernel, PersonId};
     use base64::Engine as _;
-    use serde_json::json;
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -171,16 +179,28 @@ mod tests {
         }
     }
 
-    /// Who the machine's log says went, and by whom, once it says `many`,
-    /// and a moment after, so one said twice is seen.
+    /// Who the machine's log says went, and by whom, once it says `many`.
     async fn went(kernel: &Kernel, paired: &Paired, many: usize) -> Vec<(String, Participant)> {
+        let said = said(kernel, paired, REMOVED, many).await;
+        (said.into_iter().map(|(id, by, _)| (id, by))).collect()
+    }
+
+    /// Each fact of `kind` the machine's log says, by its subject, its
+    /// author and what it holds, once it says `many`, and a moment after,
+    /// so one said twice is seen.
+    async fn said(
+        kernel: &Kernel,
+        paired: &Paired,
+        kind: &str,
+        many: usize,
+    ) -> Vec<(String, Participant, Value)> {
         let person = Participant::Person(paired.0.owner);
         let said = async || {
             let log = kernel.follow(person, kernel.machine().unwrap()).await;
             let events = log.unwrap().events_after(0, Default::default(), 100).await;
             (events.unwrap().into_iter())
-                .filter(|event| event.module == "network" && event.kind == REMOVED)
-                .map(|event| (event.subject.unwrap(), event.author))
+                .filter(|event| event.module == "network" && event.kind == kind)
+                .map(|event| (event.subject.unwrap(), event.author, event.payload))
                 .collect::<Vec<_>>()
         };
         for _ in 0..500 {
@@ -277,6 +297,12 @@ mod tests {
             (said.into_iter().map(|(id, _)| id)).collect::<Vec<_>>()
         };
         assert_eq!(ids(1).await, [lost.to_string()]);
+        let owner = Participant::Person(mac.0.owner);
+        let now = json!({ "now": on_arc });
+        assert_eq!(
+            said(&there, &mac, ID_CHANGED, 1).await,
+            [(on_mac.to_string(), owner, now)]
+        );
 
         // Once it goes, so does the ID it had here before, though its key
         // was paired again by the time this machine hears of it.
@@ -287,6 +313,48 @@ mod tests {
         let said: BTreeSet<String> = ids(3).await.into_iter().collect();
         let all = [on_arc, on_mac, lost].map(|id| id.to_string());
         assert_eq!(said, BTreeSet::from(all));
+    }
+
+    #[tokio::test]
+    async fn each_id_a_device_is_known_by_is_said_once_as_it_changes_and_goes_with_it() {
+        let ((_at_arc, arc), (at_mac, mac)) = (machine(), machine());
+        let (_at_tab, tab) = machine();
+        joins(&arc, &mac);
+        joins(&arc, &tab);
+        // Three machines pair one phone while apart: the network has it by
+        // the ID of the one that paired it first.
+        let mut ids = Vec::new();
+        for paired in [&tab, &arc, &mac] {
+            ids.push(pair(paired, 1, paired.0.owner).to_string());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let [on_tab, on_arc, on_mac] = &ids[..] else {
+            unreachable!()
+        };
+        let there = kernel(at_mac.path(), &mac).await;
+        seen(at_mac.path(), on_mac).await;
+
+        // The mac hears of the one machine, then of the other.
+        let owner = Participant::Person(mac.0.owner);
+        let mut changes = vec![(on_mac.clone(), owner, json!({ "now": on_arc }))];
+        shares(&arc, &mac);
+        assert_eq!(said(&there, &mac, ID_CHANGED, 1).await, changes);
+        changes.push((on_arc.clone(), owner, json!({ "now": on_tab })));
+        shares(&tab, &mac);
+        assert_eq!(said(&there, &mac, ID_CHANGED, 2).await, changes);
+        assert_eq!(went(&there, &mac, 0).await, []);
+
+        // It goes by every ID it had here, and none of them changes again.
+        let on = mac
+            .listed()
+            .into_iter()
+            .find(|one| one.id.to_string() == *on_tab);
+        mac.remove(Owner::machine(), on.unwrap().id, None).unwrap();
+        let gone: BTreeSet<_> = (went(&there, &mac, 3).await.into_iter())
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(gone, ids.iter().cloned().collect());
+        assert_eq!(said(&there, &mac, ID_CHANGED, 2).await, changes);
     }
 
     #[tokio::test]
