@@ -6,6 +6,7 @@ mod divider;
 mod form;
 mod later;
 mod list;
+mod modes;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
@@ -14,6 +15,7 @@ pub use divider::*;
 pub use form::*;
 pub use later::*;
 pub use list::*;
+pub use modes::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -139,6 +141,11 @@ pub struct Settings {
     /// The Harness's options by their IDs, such as its model.
     #[serde(default)]
     pub options: BTreeMap<String, OptionValue>,
+    /// The Agent's own mode chosen, by its id (ADR 0200); `mode` is its
+    /// shield, as Banda's word, where Banda knows it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_mode: Option<String>,
 }
 
 /// One of the Harness's options for a session, such as its model or
@@ -180,6 +187,11 @@ pub struct Offer {
     /// them out of this list: the Thread's mode and plan stand for them.
     #[serde(default)]
     pub options: Vec<HarnessOption>,
+    /// Its own modes, in its order, but the one it plans in (ADR 0200);
+    /// none from an engine older than that.
+    #[ts(optional, as = "Option<Vec<OwnMode>>")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<OwnMode>,
     /// The Harness can plan before it changes anything.
     #[serde(default)]
     pub plans: bool,

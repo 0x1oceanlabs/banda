@@ -82,6 +82,7 @@ pub(crate) fn configure(
     why: Option<WhySupervised>,
 ) -> Result<(), Error> {
     let before = store::settings(tx.sql(), thread)?;
+    let settings = own_mode_kept(&before, settings);
     if before == settings {
         return Ok(());
     }
@@ -96,6 +97,21 @@ pub(crate) fn configure(
         supervised: why,
     };
     emit(tx, author, thread, &configured)
+}
+
+/// `settings` with its mode and the Agent's own one agreeing (ADR 0200):
+/// an own mode newly chosen sets the mode to its shield, where Banda knows
+/// it; a mode set by Banda's word alone, as an older window does, lets the
+/// own one go.
+pub(crate) fn own_mode_kept(before: &Settings, mut settings: Settings) -> Settings {
+    if settings.own_mode != before.own_mode {
+        if let Some(shield) = settings.own_mode.as_deref().and_then(crate::acp::mode_of) {
+            settings.mode = shield;
+        }
+    } else if settings.mode != before.mode {
+        settings.own_mode = None;
+    }
+    settings
 }
 
 /// Keeps a Thread in Full access Supervised from its turn that starts
@@ -120,6 +136,30 @@ pub(crate) fn supervised(
 mod tests {
     use super::*;
     use banda_kernel::{FenceLayer, FenceWhy};
+
+    /// ADR 0200: an own mode chosen sets the mode to its shield, where
+    /// Banda knows it; a mode set alone, as an older window sets it, lets
+    /// the own one go; anything else leaves both.
+    #[test]
+    fn a_threads_mode_and_its_agents_own_one_agree() {
+        let at = |mode, own: Option<&str>| Settings {
+            mode,
+            own_mode: own.map(str::to_owned),
+            ..Settings::default()
+        };
+        let before = at(Mode::Auto, Some("auto"));
+        let picked = own_mode_kept(&before, at(Mode::Auto, Some("acceptEdits")));
+        assert_eq!(picked, at(Mode::AcceptEdits, Some("acceptEdits")));
+        let unknown = own_mode_kept(&before, at(Mode::Auto, Some("dontAsk")));
+        assert_eq!(unknown, at(Mode::Auto, Some("dontAsk")));
+        let older = own_mode_kept(&before, at(Mode::Supervised, Some("auto")));
+        assert_eq!(older, at(Mode::Supervised, None));
+        let planned = Settings {
+            plan: true,
+            ..before.clone()
+        };
+        assert_eq!(own_mode_kept(&before, planned.clone()), planned);
+    }
 
     fn holds() -> Fence {
         Fence::holds(vec![FenceLayer::Namespaces, FenceLayer::Landlock], false)

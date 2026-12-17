@@ -90,6 +90,7 @@ async fn run(
         mode: Mode::Supervised,
         plan: true,
         options,
+        own_mode: None,
     };
     // The model set first, as the levels it offers may be its own.
     let settled = async {
