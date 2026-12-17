@@ -6,14 +6,51 @@
 
 use banda_bytes::{Bytes, Dress, HOUR, Issued, PAGE_CSP};
 use banda_kernel::api::{self, OwnerSecret};
-use banda_kernel::{AgentId, Caller, Code, CommandId, Kernel, Participant, PersonId, ProjectId};
+use banda_kernel::{
+    AgentId, Call, Caller, Code, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
+    Refusal, Right,
+};
 use reqwest::StatusCode;
 use reqwest::header::{self, HeaderMap};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+
+/// A module that keeps a page, as agents keeps a Visual's: `keeper.page`
+/// asks the bytes module for its token, for who called.
+struct Keeper(Bytes);
+
+const DRESS: Dress = Dress {
+    put: |page| format!("<i>dress</i>{page}"),
+    policy: "sandbox allow-scripts",
+};
+
+#[async_trait::async_trait]
+impl Module for Keeper {
+    fn name(&self) -> &'static str {
+        "keeper"
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        Some(Right::Read)
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        Some(Kind::Call)
+    }
+
+    async fn call(&self, call: Call, _: &str, params: Value) -> Result<Value, Refusal> {
+        let path = params["path"].as_str().unwrap().into();
+        let dress = (params["dressed"] == true).then_some(DRESS);
+        Ok(json!(self.0.page(&call, path, dress).await?))
+    }
+}
 
 /// A kernel with the bytes module, a Project in a throwaway folder, and
 /// the engine's routes served on a free port of this machine.
@@ -27,8 +64,6 @@ struct World {
     at: Arc<AtomicI64>,
     http: reqwest::Client,
     root: tempfile::TempDir,
-    /// The module itself, as another module holds it.
-    bytes: Bytes,
 }
 
 impl World {
@@ -43,6 +78,7 @@ impl World {
         }));
         let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
             .module(bytes.clone())
+            .module(Keeper(bytes.clone()))
             .open()
             .await
             .unwrap();
@@ -77,7 +113,6 @@ impl World {
             at,
             http,
             root,
-            bytes,
         }
     }
 
@@ -108,6 +143,20 @@ impl World {
         let params = json!({ "path": path.as_ref(), "use": used });
         let issued = (self.kernel)
             .call(person, "bytes.issue", Some(self.project), None, params)
+            .await?;
+        Ok(serde_json::from_value(issued).unwrap())
+    }
+
+    /// The token of the page a module keeps at `path`, asked by `caller`.
+    async fn kept(
+        &self,
+        caller: impl Into<Caller>,
+        path: &Path,
+        dressed: bool,
+    ) -> Result<Issued, Refusal> {
+        let params = json!({ "path": path, "dressed": dressed });
+        let issued = (self.kernel)
+            .call(caller, "keeper.page", Some(self.project), None, params)
             .await?;
         Ok(serde_json::from_value(issued).unwrap())
     }
@@ -659,7 +708,8 @@ async fn a_modules_own_page_is_given_a_token_and_served_as_a_page_alone() {
     let kept = world.outside().join("visual.html");
     std::fs::write(&kept, "<p>shown</p>").unwrap();
     let before = banda_kernel::now_ms();
-    let issued = world.bytes.page(kept.clone(), None).await.unwrap();
+    let person = Participant::Person(world.owner);
+    let issued = world.kept(person, &kept, false).await.unwrap();
     assert_eq!(issued.token.len(), 64);
     assert!(issued.until >= before + HOUR, "an hour");
     let page = world.page(&issued.token).await;
@@ -681,11 +731,25 @@ async fn a_modules_own_page_is_given_a_token_and_served_as_a_page_alone() {
 
     // No page: a file that is none, and one not there.
     let secret = world.outside().join("secret.png");
-    let refused = world.bytes.page(secret, None).await.unwrap_err();
+    let refused = world.kept(person, &secret, false).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
     let gone = world.outside().join("gone.html");
-    let refused = world.bytes.page(gone, None).await.unwrap_err();
+    let refused = world.kept(person, &gone, false).await.unwrap_err();
     assert_eq!(refused.code, Code::NotFound);
+}
+
+#[tokio::test]
+async fn an_agent_is_given_no_token_for_a_page_a_module_keeps() {
+    let world = World::new().await;
+    // One there and one not: refused the same, before either is looked at.
+    let kept = world.write("visual.html", "<p>shown</p>");
+    for page in [kept, world.folder.join("gone.html")] {
+        for dressed in [false, true] {
+            let agent = Caller::agent(AgentId::new(), world.project);
+            let refused = world.kept(agent, &page, dressed).await.unwrap_err();
+            assert_eq!(refused.code, Code::Forbidden, "{}", page.display());
+        }
+    }
 }
 
 #[tokio::test]
@@ -693,11 +757,8 @@ async fn a_modules_page_given_a_dress_is_served_in_it_under_its_policy() {
     let world = World::new().await;
     let kept = world.outside().join("visual.html");
     std::fs::write(&kept, "<p>shown</p>").unwrap();
-    let dress = Dress {
-        put: |page| format!("<i>dress</i>{page}"),
-        policy: "sandbox allow-scripts",
-    };
-    let issued = world.bytes.page(kept.clone(), Some(dress)).await.unwrap();
+    let person = Participant::Person(world.owner);
+    let issued = world.kept(person, &kept, true).await.unwrap();
     let page = world.page(&issued.token).await;
     assert_eq!(page.status, StatusCode::OK);
     assert_eq!(page.body, "<i>dress</i><p>shown</p>");

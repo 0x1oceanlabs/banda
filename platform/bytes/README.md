@@ -14,7 +14,8 @@ The bytes behind those URLs are the engine's (`platform/bytes`; ADR
 asks: held to the Project's folder unless its caller reaches the
 machine's own, by the kernel's one rule (`Reach`,
 `Call::reaches_whole`). A module's own file (`Bytes::page`,
-`Bytes::file`) is its own to give, and asks no wall. One function in
+`Bytes::file`) is its own to give, and asks no wall. None of them gives
+an Agent a token (`for_a_window`). One function in
 `@banda/ui/hooks/use-file-url` makes the URL that names it, as the
 device port says (`Device.bytes`, P1-3): on the
 desktop `app://files/<token>`, or `app://preview/<token>` for a page; in
@@ -88,8 +89,7 @@ with no range, the dress put in, and served under the module's policy in
 place of the page's own, so a page kept long ago wears today's dress.
 A module's own file it keeps with no extension, as agents keeps a
 message's image, is given with the kind the module says it is
-(`Bytes::file`: a picture, a video or a sound, at `/b/` for an hour, and
-never to an Agent).
+(`Bytes::file`: a picture, a video or a sound, at `/b/` for an hour).
 
 Bytes go up the same way, beside the API rather than through it, so a
 picture or a file is never base64 in a call (P4-2, #3135). The module
