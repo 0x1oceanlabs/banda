@@ -240,7 +240,7 @@ function PointedCard({
   const { id, at } = question
   useEffect(() => {
     if (!says || !waits) return
-    says(entry, { entry, question: `${project}/${id}`, who: title, words, at })
+    says(entry, { question: `${project}/${id}`, who: title, words, at })
     return () => says(entry, undefined)
   }, [says, waits, entry, project, id, title, words, at])
   const keyed = points?.keyed === entry

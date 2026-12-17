@@ -5,7 +5,7 @@
  * decision 6). The Pane puts them in their places and hands on its keys,
  * which answer too another Task's Question an entry points at (#4099).
  */
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item } from "@banda/contract/agents"
@@ -68,10 +68,14 @@ export function useThreadAsks({
   const own = inChat ? open.find(({ id }) => id === keyed) : docked
   const its = inChat ? keyed : docked?.id
   // One the Agent asked with `ask` holds no turn (ADR 0191), as each one
-  // pointed at was (`points.rs` points at no other): while a turn runs beside it, Esc is that turn's Stop,
-  // and not the Question's no.
+  // pointed at was (`points.rs` points at no other): while a turn runs
+  // beside it, Esc is that turn's Stop, and not the Question's no.
   const stops = its !== undefined && (!own || kept(own.body)) && running
   const keys = useRef<AnswerKeys>(null)
+  const points = useMemo(
+    () => (inChat ? { stands, says, keyed, keys } : undefined),
+    [inChat, stands, says, keyed]
+  )
 
   // What names the sub-agent or the Crew's agent that asks.
   const askerIn = ({ body }: Asked) =>
@@ -111,7 +115,7 @@ export function useThreadAsks({
           )
         )
       },
-      points: inChat ? { stands, says, keyed: its, keys } : undefined,
+      points,
     },
     /** The line over the composer that counts those in the chat. */
     line: (open.length > 0 || pointed.length > 0) && (
@@ -124,13 +128,7 @@ export function useThreadAsks({
             words: waitsFor(ask.body),
             at: ask.at,
           })),
-          ...pointed.map(({ entry, who, words, at }) => ({
-            id: entry,
-            who,
-            other: true,
-            words,
-            at,
-          })),
+          ...pointed.map((one) => ({ ...one, other: true })),
         ]}
         onGo={onGo}
       />
@@ -143,7 +141,7 @@ export function useThreadAsks({
       const answer = press && keyAnswer(press)
       if (!answer || (answer === "decline" && stops)) return false
       // With none in sight, Enter shows the first, and answers nothing.
-      const first = open[0]?.id ?? pointed[0]?.entry
+      const first = open[0]?.id ?? pointed[0]?.id
       if (answer === "main" && !its && first !== undefined) {
         onGo(first)
         return true

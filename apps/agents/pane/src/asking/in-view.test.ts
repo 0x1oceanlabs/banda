@@ -37,21 +37,21 @@ test("the keys answer the focused Question in sight, or else the first", () => {
 
 test("those pointed at wait in the order of their entries, and count each Question once", () => {
   const items = [{ id: "e1" }, { id: "q" }, { id: "e2" }, { id: "e3" }]
-  const at = (entry: string, question: string) => ({
-    entry,
+  const at = (question: string) => ({
     question,
     who: "Release 2.4",
     words: "Ship it?",
     at: 1,
   })
   const pointing = new Map([
-    ["e3", at("e3", "p/b")],
-    ["e1", at("e1", "p/a")],
-    ["e2", at("e2", "p/a")],
+    ["e3", at("p/b")],
+    ["e1", at("p/a")],
+    ["e2", at("p/a")],
     // An entry the Thread no longer holds.
-    ["gone", at("gone", "p/c")],
+    ["gone", at("p/c")],
   ])
   const pointed = pointedIn(items, pointing)
-  expect(pointed.map(({ entry }) => entry)).toEqual(["e1", "e2", "e3"])
-  expect(onceEach(pointed).map(({ entry }) => entry)).toEqual(["e1", "e3"])
+  expect(pointed.map(({ id }) => id)).toEqual(["e1", "e2", "e3"])
+  expect(onceEach(pointed).map(({ id }) => id)).toEqual(["e1", "e3"])
+  expect(pointedIn(items, new Map())).toEqual([])
 })
