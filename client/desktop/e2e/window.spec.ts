@@ -8689,9 +8689,9 @@ test("No Project creates a folder only on the first message", async () => {
 })
 
 test("a No Project Thread starts in the mode the engine gives its Harness there, not the Pane's, unless its Person picked one (ADR 0083)", async () => {
-  // Other AI's new Threads start Auto, as agents.toml says; a No Project
-  // draft shows its mode as another Project reads it, and one its Person
-  // left as shown is the engine's.
+  // Other AI's new Threads start Auto, as agents.toml says. A No Project
+  // draft shows its mode as another Project reads it, and none where
+  // there is none, as here: one its Person left is the engine's.
   window = await startWindow({
     other: true,
     files: { "config/agents.toml": '[start.other]\nmode = "auto"\n' },
@@ -8701,7 +8701,7 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
   await expect(
     draft.getByRole("textbox", { name: "Message to Fake AI" })
   ).toBeVisible()
-  await expect(draft.getByRole("button", { name: /^Mode:/ })).toBeVisible()
+  await expect(draft.getByRole("button", { name: /^Mode:/ })).toHaveCount(0)
   await draft.getByRole("button", { name: "Account: Fake AI" }).click()
   await page.getByRole("button", { name: /^Other AI/ }).click()
   const toOther = draft.getByRole("textbox", { name: "Message to Other AI" })
@@ -8714,9 +8714,19 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
 test("a mode picked in a No Project draft is the one its Thread starts in", async () => {
   window = await startWindow()
   const { page } = window
+  // Its mode shows as Work reads it, once there is a Work.
+  await firstThread(page)
   const draft = page.getByRole("region", { name: "New Task" })
+  await draft.getByRole("button", { name: "Project: Work" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemradio", { name: /^No Project/ })
+    .first()
+    .click()
+  await expect(
+    draft.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
   const composer = draft.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(composer).toBeVisible()
   await draft.getByRole("button", { name: "Mode: Supervised" }).click()
   await page.getByRole("menuitemradio", { name: /^Auto/ }).click()
   await expect(draft.getByRole("button", { name: "Mode: Auto" })).toBeVisible()
