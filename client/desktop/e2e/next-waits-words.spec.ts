@@ -48,9 +48,10 @@ test("a Task whose Agent said what it does as its wait ends says Waits: and thos
   await expect(ship).toContainText("Waits:")
   await expect(ship).toContainText("merge it and tell you")
   await expect(ship).toHaveAccessibleDescription(/Waits: merge it and tell you/)
+  // With no words, one line as before, heard as waiting on.
   await expect(
-    sidebar.getByRole("option", { name: /^Tidy the docs/ })
-  ).toContainText("Waits on")
+    sidebar.getByRole("option", { name: /^Tidy the docs, Waits on/ })
+  ).not.toContainText("Waits:")
   await leaveSidebar(page)
   await pictures(shown, "next-waits-words")
 })

@@ -284,8 +284,11 @@ export function cardOf(input: CardOf): CardModel {
   ]
   const quiet = stand === "turn" || stand === "open" ? undefined : stand
   // In sections its place says how many lines it has, and its time is
-  // grey: the call's colour is its mark's alone.
-  const two = view.sections ? place === "turn" : view.lines > 1
+  // grey: the call's colour is its mark's alone. One that waits with its
+  // Agent's words has line 2 for them, wherever it stands (#3446).
+  const two = view.sections
+    ? place === "turn" || (stand === "waits_on" && meant(listed) !== "")
+    : view.lines > 1
   return {
     stand,
     place,
