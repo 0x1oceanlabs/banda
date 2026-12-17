@@ -21,7 +21,11 @@ Each machine tells of its own Tasks, each Person of what calls them ([ADR
 - Each Question of a Task is told of as it is asked, also while another
   waits (ADR 0198): the engine names each (`Tell.by`), and each has a push, a
   toast and a notice of its own, which the window takes back as that one is
-  answered (`eachOf`). Its row and its count stay one. A turn that failed
+  answered (`eachOf`). A phone's notice goes with the Task's next push,
+  which says what of the Task calls by then and when that was
+  (`Pushed.calls`, `Pushed.at`; `client/web/public/sw.js`): the phone shows
+  only what is pushed to it, so one answered meanwhile stays until then.
+  Its row and its count stay one. A turn that failed
   behind a Question is told of once that is answered.
 - Where another Person of the machine looks, and their Quiet, change none
   of it.

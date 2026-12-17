@@ -1,7 +1,7 @@
 // The page's worker (`public/sw.js`), which no bundle holds, run as it is.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { expect, test } from "vitest"
 
 type Shown = { tag: string; title: string; data: unknown; close: () => void }
 
@@ -26,10 +26,10 @@ function started() {
     },
   }
   new Function("self", SOURCE)(self)
-  const push = async (tag: string) => {
+  const push = async (tag: string, at?: number, calls?: string[]) => {
     let done: unknown
     hears.get("push")!({
-      data: { json: () => ({ title: tag, tag }) },
+      data: { json: () => ({ title: tag, tag, at, calls }) },
       waitUntil: (until: unknown) => (done = until),
     })
     await done
@@ -37,21 +37,35 @@ function started() {
   return { push, tags: () => [...shown.keys()] }
 }
 
-beforeEach(() => void vi.useFakeTimers())
-afterEach(() => void vi.useRealTimers())
-
-test("a Task that calls anew takes back what it asked behind another Question, and none asked with it (#3760)", async () => {
+test("a push takes back what its Task asked that calls no more, as the machine says, whatever it shows under (#3776)", async () => {
   const { push, tags } = started()
   // Two asked at once may come in either order.
+  await push("one:q2", 10, ["q2", "q1"])
+  await push("one", 10, ["q1", "q2"])
+  await push("two:q9", 10, ["q9", "q8"])
+  expect(tags()).toEqual(["one:q2", "one", "two:q9"])
+  // The first is answered, and the second stands in front: a third asked
+  // then takes back the first's notice alone.
+  await push("one:q3", 20, ["q3", "q2"])
+  expect(tags()).toEqual(["one:q2", "two:q9", "one:q3"])
+  // All come in one burst to a device that was away: what is over goes.
+  await push("one", 21, ["turn"])
+  expect(tags()).toEqual(["two:q9", "one"])
+})
+
+test("a push that comes late takes back nothing that began since (#3776)", async () => {
+  const { push, tags } = started()
+  await push("one:q2", 20, ["q2", "q1"])
+  await push("one", 10, ["q1"])
+  expect(tags()).toEqual(["one:q2", "one"])
+})
+
+test("a push of a machine that does not say what calls shows, and takes back nothing", async () => {
+  const { push, tags } = started()
   await push("one:q2")
   await push("one")
-  await push("two:q9")
-  expect(tags()).toEqual(["one:q2", "one", "two:q9"])
-  vi.advanceTimersByTime(60_000)
-  // Another Question behind it leaves them.
-  await push("one:q3")
-  expect(tags()).toEqual(["one:q2", "one", "two:q9", "one:q3"])
-  vi.advanceTimersByTime(60_000)
-  await push("one")
-  expect(tags()).toEqual(["one", "two:q9"])
+  expect(tags()).toEqual(["one:q2", "one"])
+  // Nor does one that says it take back what that machine's showed.
+  await push("one:q3", 30, ["q3"])
+  expect(tags()).toEqual(["one:q2", "one", "one:q3"])
 })

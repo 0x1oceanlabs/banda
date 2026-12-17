@@ -82,6 +82,18 @@ pub struct Pushed {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub to: Option<String>,
+    /// What calls for the same thing as this is sent, as a Task's
+    /// Questions do, each by its ID, what this tells of first: the device
+    /// takes back what it shows of the others. None said, it takes back
+    /// none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub calls: Option<Vec<String>>,
+    /// When `calls` was so, in ms since the epoch by this machine's clock:
+    /// what came later than that stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub at: Option<i64>,
 }
 
 /// The devices' subscriptions.
@@ -504,6 +516,8 @@ pub(crate) mod tests {
             body: String::new(),
             tag: "task".to_owned(),
             to: None,
+            calls: None,
+            at: None,
         };
         let sent = tokio::time::timeout(ANSWERS_WITHIN * 2, pushes.push(device, &pushed)).await;
         let refused = sent.expect("it was given up").unwrap_err();
