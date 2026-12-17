@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 import { expect, test } from "vitest"
-import type { Calls, Said } from "./browsers"
+import type { Calls, Kept, Said } from "./browsers"
 import { serve } from "./lines"
 import { noTab, Refusal } from "./refusal"
 
@@ -21,7 +21,8 @@ function lines(calls: Partial<Calls>) {
     for (const line of parts) answers.push(JSON.parse(line))
   })
   let say: Said = () => {}
-  let changed: (closed: boolean) => void = () => {}
+  let changed = () => {}
+  let keeper: (line: Kept) => void = () => {}
   const served = serve(
     input,
     output,
@@ -30,6 +31,7 @@ function lines(calls: Partial<Calls>) {
       close: async () => void closed++,
       hears: (heard) => void (say = heard),
       follows: (heard) => void (changed = heard),
+      keeps: (heard) => void (keeper = heard),
       ...calls,
     },
     (message) => said.push(message)
@@ -46,7 +48,8 @@ function lines(calls: Partial<Calls>) {
       return served
     },
     tell: (...told: Parameters<Said>) => say(...told),
-    changed: (closed = false) => changed(closed),
+    changed: () => changed(),
+    kept: (line: Kept) => keeper(line),
     answers,
     said,
     closed: () => closed,
@@ -212,10 +215,15 @@ test("what a watch is told is a line with no id, by the watch's own", async () =
   ])
 })
 
-test("that something of its tabs changed is a line of its own, which names no watch, and says when a tab closed", async () => {
+test("that something of its tabs changed is a line of its own, which names no watch; so is each tab that opened or closed (#2023)", async () => {
   const driver = lines({})
   driver.changed()
-  driver.changed(true)
+  driver.kept({ opened: 7, project: "p" })
+  driver.kept({ closed: 7 })
   await driver.end()
-  expect(driver.answers).toEqual([{ changed: "tabs" }, { changed: "closed" }])
+  expect(driver.answers).toEqual([
+    { changed: "tabs" },
+    { opened: 7, project: "p" },
+    { closed: 7 },
+  ])
 })

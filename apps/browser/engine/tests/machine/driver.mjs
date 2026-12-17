@@ -49,8 +49,19 @@ const tell = (id, event) => {
 }
 /** Tells the engine that something of the tabs changed. */
 const changed = () => say({ changed: "tabs" })
-/** Tells the engine that a tab closed, which changed the tabs too. */
-const closed = () => say({ changed: "closed" })
+/** Keeps the tab `id`: the engine hears it opened, in its Project. */
+const opens = (id, tab) => {
+  tabs.set(id, tab)
+  say({ opened: id, project: tab.project })
+  changed()
+}
+/** The tab `id` closed: the engine and its watches hear so. */
+const closes = (id) => {
+  if (!tabs.delete(id)) return
+  say({ closed: id })
+  tell(id, { kind: "ended", why: "closed" })
+  changed()
+}
 const placed = (id) => ({ kind: "page", url: tabs.get(id).url, title: "Page" })
 /** An Agent's call takes the tab `id` for `step`. */
 const drive = (id, params, step) => {
@@ -78,13 +89,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     })
   if (method === "open") {
     const tab = next++
-    tabs.set(tab, {
+    opens(tab, {
       url: redirected(params.url) ?? "about:blank",
       profile: params.profile,
+      project: params.project,
       driver: null,
     })
     drive(tab, params, "Opening a new tab")
-    changed()
     return ok(shown(tab))
   }
   // A Visual's page laid out: half as tall as each width.
@@ -173,9 +184,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       return ok(null)
     }
     case "close":
-      tabs.delete(params.tab)
-      tell(params.tab, { kind: "ended", why: "closed" })
-      changed()
+      closes(params.tab)
       return ok(null)
     case "where":
       return ok({ url: tab.url, profile: tab.profile })
@@ -211,33 +220,30 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       // A key that ends the Chromium under the call: its tabs go with
       // it, and the driver runs on.
       if (params.key === "Crash") {
-        tabs.clear()
-        closed()
+        for (const id of [...tabs.keys()]) closes(id)
         return none()
       }
       // A key that closes its tab under the call.
       if (params.key === "Gone") {
-        tabs.delete(params.tab)
-        tell(params.tab, { kind: "ended", why: "closed" })
-        closed()
+        closes(params.tab)
         return none()
       }
       // A key whose page closes its tab a moment after: the call
       // answers, and the tab goes by itself.
       if (params.key === "Closes") {
-        setTimeout(() => {
-          tabs.delete(params.tab)
-          tell(params.tab, { kind: "ended", why: "closed" })
-          closed()
-        }, 50)
+        setTimeout(() => closes(params.tab), 50)
         return ok(shown(params.tab))
       }
       // A link that opens a tab of its own.
       if (params.ref === "popup") {
         const opened = next++
-        tabs.set(opened, { url: "https://popup.test/", profile: tab.profile })
+        opens(opened, {
+          url: "https://popup.test/",
+          profile: tab.profile,
+          project: tab.project,
+          driver: null,
+        })
         const seen = { id: opened, url: "https://popup.test/", title: "" }
-        changed()
         return ok(
           shown(params.tab, {
             opened: [{ ...seen, driven: false, lent: false }],

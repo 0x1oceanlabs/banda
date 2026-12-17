@@ -1,20 +1,23 @@
 //! Which tabs are the machine's, each one's Project, owner and waits for
 //! the Person, and how far their ids went: what the engine keeps of them
-//! beside the driver, which knows their pages. A watch reads their waits
+//! beside the driver, which knows their pages. Which tabs there are, the
+//! driver's lines alone write ([`Keeps`], #2023); the engine's calls
+//! write the rest of a tab it has. A watch reads their waits
 //! (`watching.rs`), and those who follow a Project's tabs list them
 //! (`following.rs`).
 
-use super::{FIRST_TAB, Listed};
+use super::{FIRST_TAB, LISTING, Listed, decoded};
 use crate::acting::Handed;
 use crate::asks::Asks;
-use crate::driver::Driver;
+use crate::driver::{Driver, Keeps};
 use crate::watching::{self, Driving};
 use crate::{SeenTab, TabPlace};
 use banda_kernel::{AgentId, ProjectId, Refusal};
 use banda_system::host::write_private;
+use serde_json::json;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -82,6 +85,9 @@ pub(super) struct State {
     /// (`life.rs`), but not one that never had any, as one that lays out
     /// a Visual.
     pub(super) tabbed: bool,
+    /// Which start of the driver is the one that runs, or the last to
+    /// begin: what another said of its tabs changes nothing.
+    pub(super) run: u64,
 }
 
 /// Whose a tab is: the Agent that opened it, and that Agent's Task.
@@ -99,9 +105,9 @@ pub(crate) struct Tabs {
     /// before, for those who follow them: a tab kept or let go, an
     /// Agent's call that came to one, a wait that began or ended, the
     /// driver starting or ending, and what the driver says changed.
-    pub(super) listed: watch::Sender<u64>,
-    /// Counts each time the driver says a tab closed, or it ended: those
-    /// who keep the tabs look for what went (`life.rs`).
+    listed: watch::Sender<u64>,
+    /// Counts each time the driver says a tab closed, or it ended: a
+    /// site's Question asked on one is taken back (`life.rs`).
     pub(super) closed: watch::Sender<u64>,
     /// The file that keeps how far the ids went, across the engine's
     /// runs: none in a test that keeps nothing.
@@ -184,34 +190,23 @@ impl Tabs {
         Some(changed)
     }
 
-    /// Keeps `tabs` as machine's tabs of `project`, each `owner`'s, an
-    /// Agent's and its Task's, when it has none yet.
-    pub(super) fn keep(
-        &self,
-        project: ProjectId,
-        owner: Option<Owner>,
-        tabs: impl IntoIterator<Item = u32>,
-    ) {
+    /// Keeps `tab` as a machine's tab of `project`: the driver of `run`
+    /// said it opened there.
+    fn keep(&self, run: u64, project: ProjectId, tab: u32) {
         let mut new = false;
         {
             let mut state = self.state();
-            // Only of a driver that runs: one that ended took them with it.
-            if state.driver.is_none() {
+            // Only of the driver that runs: one that ended took them with it.
+            if state.driver.is_none() || state.run != run {
                 return;
             }
             let was = state.given;
-            for tab in tabs {
-                let kept = state.tabs.entry(tab).or_insert_with(|| {
-                    new = true;
-                    Kept::of(project)
-                });
-                if let Some((agent, task)) = owner {
-                    kept.opened.get_or_insert(agent);
-                    kept.task = kept.task.or(task);
-                }
-                state.tabbed = true;
-                state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
-            }
+            state.tabs.entry(tab).or_insert_with(|| {
+                new = true;
+                Kept::of(project)
+            });
+            state.tabbed = true;
+            state.given = state.given.max(tab.saturating_sub(FIRST_TAB) + 1);
             // Written under the lock, so a count never goes back.
             if state.given > was
                 && let Some(counted) = &self.counted
@@ -227,33 +222,68 @@ impl Tabs {
         }
     }
 
-    /// Lets go of `tab`: it is no machine's tab any more.
-    pub(super) fn forget(&self, tab: u32) {
-        if self.state().tabs.remove(&tab).is_some() {
-            self.relisted();
+    /// Says `tabs` are `owner`'s, an Agent's and its Task's, of those kept
+    /// that have none yet: they close with them.
+    pub(super) fn own(&self, (agent, task): Owner, tabs: impl IntoIterator<Item = u32>) {
+        for tab in tabs {
+            self.change(tab, false, |kept| {
+                kept.opened.get_or_insert(agent);
+                kept.task = kept.task.or(task);
+            });
         }
-        self.files.forget([tab]);
     }
 
-    /// The machine's tabs of `project`, whose profile is in `profile`, as
-    /// the driver lists them. None while no driver runs: it starts for no
+    /// Lets go of `tab`: the driver of `run` said it closed.
+    fn forget(&self, run: u64, tab: u32) {
+        let forgot = {
+            let mut state = self.state();
+            state.run == run && state.tabs.remove(&tab).is_some()
+        };
+        if forgot {
+            self.went();
+            self.files.forget([tab]);
+        }
+    }
+
+    /// A tab went, or every tab with the driver: a list may say another
+    /// thing, and a site's Question on one is taken back (`life.rs`).
+    fn went(&self) {
+        self.closed.send_modify(|closes| *closes += 1);
+        self.relisted();
+    }
+
+    /// Begins a start of the driver, which writes the map in place of any
+    /// before it: the id its first tab gets, and what it says its tabs
+    /// to.
+    pub(super) fn begin(self: &Arc<Self>) -> (u32, Arc<Run>) {
+        let mut state = self.state();
+        state.run += 1;
+        let first = FIRST_TAB.saturating_add(state.given);
+        let tabs = Arc::downgrade(self);
+        (
+            first,
+            Arc::new(Run {
+                tabs,
+                run: state.run,
+            }),
+        )
+    }
+
+    /// The machine's tabs whose profile is in `profile`, as the driver
+    /// lists them. None while no driver runs: it starts for no
     /// list. With `asks`, the list is the Person's, and says of each tab
     /// what a watch of it says of who drives it and who waits there
     /// (`watching.rs`): an Agent's list says none of that.
     pub(crate) async fn list(
         &self,
-        project: ProjectId,
         profile: &Path,
         asks: Option<&Asks>,
     ) -> Result<Vec<SeenTab>, Refusal> {
-        // A list asked before a tab closed may come after the engine
-        // forgot it: one that crossed a close keeps nothing, and the next
-        // keeps what the driver opened by itself meanwhile.
-        let closes = *self.closed.borrow();
-        let listed = self.listing(profile).await?;
-        if *self.closed.borrow() == closes {
-            self.keep(project, None, listed.iter().map(|tab| tab.id));
-        }
+        let Some(driver) = self.state().driver.clone() else {
+            return Ok(Vec::new());
+        };
+        let params = json!({ "profile": profile.to_string_lossy() });
+        let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
         let seen = |tab: Listed| {
             let mut seen = SeenTab {
                 id: tab.id,
@@ -282,5 +312,39 @@ impl Tabs {
             seen
         };
         Ok(listed.into_iter().map(seen).collect())
+    }
+}
+
+/// What one start of the driver says of its tabs, to the map: it writes
+/// it only while it is the driver that runs, so what an old one said late
+/// changes nothing of the next one's.
+pub(super) struct Run {
+    tabs: Weak<Tabs>,
+    run: u64,
+}
+
+impl Keeps for Run {
+    fn changed(&self) {
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.relisted();
+        }
+    }
+
+    fn opened(&self, tab: u32, project: ProjectId) {
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.keep(self.run, project, tab);
+        }
+    }
+
+    fn closed(&self, tab: u32) {
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.forget(self.run, tab);
+        }
+    }
+
+    fn ended(&self) {
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.went();
+        }
     }
 }

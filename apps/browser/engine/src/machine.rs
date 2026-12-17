@@ -182,8 +182,8 @@ impl Machine {
     }
 
     /// Asks `driver` `method` of the machine's tab `tab`, and decodes its
-    /// answer. A tab the driver has not is no machine's tab any more, and
-    /// a question that waits on it in `project` is taken back.
+    /// answer. A question that waits in `project` on a tab the driver has
+    /// not is taken back; that it is no machine's tab, the driver says.
     #[expect(clippy::too_many_arguments)]
     async fn asked<T: DeserializeOwned>(
         &self,
@@ -196,19 +196,12 @@ impl Machine {
         writes: bool,
     ) -> Result<T, Refusal> {
         let answer = driver.ask(method, params, within, writes).await;
-        if matches!(&answer, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.gone(project, tab).await;
-        }
-        decoded(answer?)
-    }
-
-    /// The machine's tab `tab` is gone: it is no machine's tab any more,
-    /// and a question that waits on it in `project` is taken back.
-    async fn gone(&self, project: Option<&ModuleProject>, tab: u32) {
-        self.tabs.forget(tab);
-        if let Some(project) = project {
+        if matches!(&answer, Err(refused) if refused.code == banda_kernel::Code::NotFound)
+            && let Some(project) = project
+        {
             self.asks.closed(project, tab).await;
         }
+        decoded(answer?)
     }
 
     /// Whether the machine's browser runs a page now, with nothing to
@@ -281,14 +274,12 @@ impl Machine {
             return Err(self.asks.ask_setup(call, thread, &setups).await?);
         }
         let chromium = chromium.ready()?;
-        let first = FIRST_TAB.saturating_add(self.tabs.state().given);
-        let (listed, closed) = (self.tabs.listed.clone(), self.tabs.closed.clone());
-        let driver =
-            Driver::start(node, &program, &chromium, first, listed, closed).map_err(|error| {
-                Refusal::app_unavailable(format!(
-                    "Banda's browser for Agents did not start: {error}."
-                ))
-            })?;
+        let (first, keeps) = self.tabs.begin();
+        let driver = Driver::start(node, &program, &chromium, first, keeps).map_err(|error| {
+            Refusal::app_unavailable(format!(
+                "Banda's browser for Agents did not start: {error}."
+            ))
+        })?;
         let driver = Arc::new(driver);
         {
             let mut state = self.state();
@@ -372,13 +363,14 @@ impl Machine {
         let mut params = json!({
             "profile": profile_of(call.project()).to_string_lossy(),
             "downloads": downloads_of(call).to_string_lossy(),
+            "project": call.project().id().to_string(),
         });
         named(&mut params, by);
         if let (Some(url), None) = (&open.url, &unsaid) {
             params["url"] = json!(url);
         }
         let answer = driver.ask("open", params, within, true).await?;
-        let opened = self.keep_named(call, &answer, true);
+        let opened = self.own_named(call, &answer, true);
         if let (Some(agent), Some(tab)) = (by.agent(), opened) {
             self.tabs.change(tab, false, |kept| kept.called(agent));
         }
@@ -393,21 +385,18 @@ impl Machine {
         decoded(answer)
     }
 
-    /// Keeps the tabs `answer` names as machine's tabs of `call`'s
-    /// Project, and answers the tab it names: a page opens its tabs in
-    /// its own profile. One a page of an Agent's call opened is that
-    /// Agent's, and its Task's, as the tab it opened from is: it closes
-    /// with them. The tab named is theirs only where the call `opens` it.
-    fn keep_named(&self, call: &Call, answer: &Value, opens: bool) -> Option<u32> {
+    /// Answers the tab `answer` names, and says whose the tabs it opened
+    /// are, which the driver said it keeps before it answered: one a page
+    /// of an Agent's call opened is that Agent's, and its Task's, as the
+    /// tab it opened from is, and closes with them. The tab named is
+    /// theirs only where the call `opens` it.
+    fn own_named(&self, call: &Call, answer: &Value, opens: bool) -> Option<u32> {
         let named = Named::deserialize(answer).ok()?;
-        let project = call.project().id();
-        let owner = call
-            .participant()
-            .agent()
-            .map(|agent| (agent, call.thread()));
-        self.tabs.keep(project, owner.filter(|_| opens), named.tab);
-        self.tabs
-            .keep(project, owner, named.opened.iter().map(|tab| tab.id));
+        if let Some(agent) = call.participant().agent() {
+            let opened = named.opened.iter().map(|tab| tab.id);
+            let tabs = named.tab.filter(|_| opens).into_iter().chain(opened);
+            self.tabs.own((agent, call.thread()), tabs);
+        }
         named.tab
     }
 
@@ -505,7 +494,7 @@ impl Machine {
             self.gated(driver, call, tab, Some(at.unwrap_or_default()))
                 .await?;
         }
-        self.keep_named(call, &answer, false);
+        self.own_named(call, &answer, false);
         decoded(answer)
     }
 
@@ -517,9 +506,7 @@ impl Machine {
         let by = call.participant();
         self.access(by, false)?;
         let asks = by.agent().is_none().then_some(&*self.asks);
-        let project = call.project();
-        let (project, profile) = (project.id(), profile_of(project));
-        let tabs = self.tabs.list(project, &profile, asks).await?;
+        let tabs = self.tabs.list(&profile_of(call.project()), asks).await?;
         Ok(readers::shown(call, tabs).await)
     }
 
@@ -685,7 +672,7 @@ impl Machine {
                 true,
             )
             .await?;
-        self.gone(Some(call.project()), tab).await;
+        self.asks.closed(call.project(), tab).await;
         Ok(())
     }
 
@@ -733,7 +720,7 @@ impl Machine {
         });
         let began = began.await.map_err(|_| Refusal::internal())?;
         if matches!(&began, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.gone(Some(&project), tab).await;
+            self.asks.closed(&project, tab).await;
         }
         began.map(|()| stream)
     }

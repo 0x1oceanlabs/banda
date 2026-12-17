@@ -23,7 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { DRESS } from "@banda/contract/visual"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
-import { browsers, type Calls, type Options } from "./browsers"
+import { browsers, type Calls, type Kept, type Options } from "./browsers"
 import type { Fields } from "./decode"
 import { UNPASTED } from "./input"
 import type { Watching } from "./watch"
@@ -175,6 +175,7 @@ const driver = (options: Partial<Options> = {}) => {
 const profile = (name = "p") => ({
   profile: join(folder, name),
   downloads: join(folder, `${name}-downloads`),
+  project: `project-${name}`,
 })
 
 /** The processes of the Chromium of the profile in `folder`. */
@@ -642,17 +643,15 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(running(where.profile)).toEqual([])
   })
 
-  test("it says its tabs changed as one opens, takes a step, goes elsewhere and closes, and seldom", async () => {
+  test("it says its tabs changed as one opens, takes a step, goes elsewhere and closes, and seldom; and which opened and closed, at once (#2023)", async () => {
     fresh()
     const calls = driver()
     /** When it said so, each time. */
     const said: number[] = []
-    /** Whether a tab closed, each time. */
-    const closed: boolean[] = []
-    calls.follows((was) => {
-      said.push(Date.now())
-      closed.push(was)
-    })
+    /** Which tabs opened and closed, in order. */
+    const kept: Kept[] = []
+    calls.follows(() => void said.push(Date.now()))
+    calls.keeps((line) => void kept.push(line))
     /** How often it said so, once it says no more. */
     const settled = async () => {
       await sleep(300)
@@ -667,6 +666,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       ...agent,
     })) as Shown
     const { tab } = opened
+    // Said before the answer that names it.
+    expect(kept).toEqual([{ opened: tab, project: where.project }])
     await until(() => said.length > 0)
     const step = `Opening 127.0.0.1:${new URL(origin).port}`
     await until(async () => {
@@ -712,13 +713,14 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const burst = (await settled()) - before
     expect(burst).toBeGreaterThan(0)
     expect((await list()) as unknown[]).toHaveLength(4)
-    // A tab that closes is a change, which says so; none before did.
-    expect(closed).not.toContain(true)
+    // A tab that closes is a change, and says it closed before its
+    // close answers.
+    expect(kept).toHaveLength(4)
     before = said.length
     await calls.call("close", { tab })
+    expect(kept.at(-1)).toEqual({ closed: tab })
     await until(() => said.length > before)
     expect((await list()) as unknown[]).toHaveLength(3)
-    expect(closed.at(-1)).toBe(true)
     // Never sooner than 100 ms after the last time.
     const apart = said.slice(1).map((at, n) => at - said[n]!)
     expect(Math.min(...apart)).toBeGreaterThanOrEqual(95)
