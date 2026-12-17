@@ -13971,9 +13971,9 @@ async fn a_pointed_question_of_another_machine_is_read_where_it_is() {
         .unwrap();
     let pointed = read(json!({ "entry": entry })).await.unwrap();
     assert_eq!(pointed["question"]["body"]["state"], "answered");
-    // What they filled in stays on its machine.
-    assert!(
-        pointed["question"]["body"].get("values").is_none(),
+    // What they chose comes with it, for the card to say.
+    assert_eq!(
+        pointed["question"]["body"]["values"]["answer"], "1",
         "{pointed}"
     );
     let again = on_mac.call(on_mac.person(), "agents.answer", answer).await;

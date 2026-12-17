@@ -25,7 +25,7 @@
 //!   Project, by its own `ask`, as the Agent that pointed, from a Project
 //!   trusted. There it answers for a Question asked with `ask` alone, not
 //!   to a Project its Person holds out by name, and without what the
-//!   Person filled in.
+//!   Person typed in a secret field.
 
 use crate::cards::{self, CardsOf};
 use crate::model::{
@@ -257,11 +257,20 @@ pub async fn pointed(
         (Some(task), Some(_)) => {
             crate::elsewhere::reads_cards(call).await?;
             let (asker, mut question) = read(task, ask.entry).await?;
-            // What the Person filled in stays in its Project, and what was
-            // decided before on its page is read there: the card says the
-            // answer they chose.
-            if let Body::Question { values, on, .. } = &mut question.body {
-                (*values, *on) = (None, None);
+            // What the Person typed in a secret field stays in its
+            // Project, as no window shows it, and what was decided before
+            // on its page is read there: the card says the answer chosen.
+            if let Body::Question {
+                values, on, form, ..
+            } = &mut question.body
+            {
+                let secret = |id: &String| {
+                    (form.iter().flatten()).any(|field| field.secret && field.id == *id)
+                };
+                if let Some(values) = values {
+                    values.retain(|id, _| !secret(id));
+                }
+                *on = None;
             }
             (asker, question)
         }
