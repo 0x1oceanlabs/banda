@@ -19,7 +19,7 @@ PR.
   workspaces keep them, each Pane with its Project.
 - **A Project removed takes its Panes with it** (`window/removed.ts`,
   #3970), whoever removed it: a machine's engine said it and then no more
-  (`KeptHosts.said`). A Pane that alone holds words its Person typed
+  (`KeptHosts.removed`). A Pane that alone holds words its Person typed
   stays: a file not saved, or one whose kind says so (`PaneKind.unsent`).
 - **A Pane reads a view, then follows.** `useLive` reads the view once,
   applies each event after its `at`, and reads again when the engine says

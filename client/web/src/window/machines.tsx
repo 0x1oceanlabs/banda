@@ -61,9 +61,9 @@ export function useListedOn(hosts: KeptHosts, name: string): Engine {
 }
 
 /** Tells `hosts` the Projects a machine's engine `said`, so they know one
- * removed (`KeptHosts.said`). */
+ * removed (`KeptHosts.removed`). */
 export function useSaidProjects(hosts: KeptHosts, said?: SaidProjects): void {
   useEffect(() => {
-    if (said) hosts.said(said.machine, said.projects)
+    if (said) hosts.removed.said(said.machine, said.projects)
   }, [hosts, said])
 }

@@ -41,6 +41,7 @@ import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
 import { openProjects, shownProjects } from "./projects"
 import { inMemory, Waiting, type WaitingStorage } from "./queue"
+import { RemovedProjects } from "./removed"
 import { type Readable, sameData, sameEach, Store } from "./store"
 
 /** How the Window reaches the desktop's hosts: `device.hosts`. */
@@ -397,10 +398,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #relay: (engine: Engine, name: string) => void
   /** Each host's Projects as its engine listed them last. */
   readonly #listed = new Map<string, readonly ProjectSummary[]>()
-  /** The Projects each machine's engine said last, by the machine's ID
-   * (`said`), and those that ever went from such a list. */
-  readonly #saidLast = new Map<ProjectId, readonly ProjectId[]>()
-  readonly #gone = new Store<ReadonlySet<ProjectId>>(new Set())
+  /** The Projects removed while this window is open, as the machines' own
+   * engines say their lists. */
+  readonly removed = new RemovedProjects()
   #ourIds: ReadonlySet<ProjectId> = new Set()
   /** This machine's Projects and Host scope, beside their IDs in `#ourIds`. */
   #ours: Ours = { projects: NONE }
@@ -764,27 +764,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     if (!host || !holds(host)) return
     this.#listed.set(name, listed)
     this.#shown.set(this.#placed(this.get()))
-  }
-
-  /** Takes the Projects the engine of `machine`, a host or this one, says
-   * it has, as it said them: none put ahead of it or kept from before. One
-   * it said and says no more was removed there (`removed`), also while the
-   * host was away in between. */
-  said(machine: ProjectId, projects: readonly ProjectSummary[]): void {
-    const ids = projects.map((one) => one.id)
-    const went = this.#saidLast.get(machine)?.filter((id) => !ids.includes(id))
-    this.#saidLast.set(machine, ids)
-    if (went?.length) this.#gone.set(new Set([...this.#gone.get(), ...went]))
-  }
-
-  /** Whether a Project was removed while this window is open: its machine
-   * said it and then no more (`said`), and none says it now. Told again as
-   * one goes. */
-  readonly removed: Readable<(project: ProjectId) => boolean> = {
-    get: () => (project) =>
-      this.#gone.get().has(project) &&
-      ![...this.#saidLast.values()].some((ids) => ids.includes(project)),
-    subscribe: this.#gone.subscribe,
   }
 
   /** Takes this machine's Projects, which win an ID a host has too, and

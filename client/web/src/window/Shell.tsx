@@ -37,29 +37,16 @@ import { Asked } from "../tiling/AskedPanes"
 import type { Reveal } from "../tiling/layout"
 import { useTiling } from "../tiling/useTiling"
 import { useListedMenus } from "../tiling/PaneFrame"
-import {
-  across,
-  entries,
-  type Entry,
-  focused,
-  focusEntry,
-  projectIn,
-} from "../tiling/model"
+import { focused, across, focusEntry, projectIn } from "../tiling/model"
 import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { usePanesFollow } from "./moved"
-import { useRemovedClose } from "./removed"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import { Workspaces } from "../tiling/Workspaces"
-import {
-  closing as closingPane,
-  focusedIn,
-  placed,
-  strayedIn,
-} from "../tiling/opening"
+import { focusedIn, placed, strayedIn } from "../tiling/opening"
 import { useWindowApi } from "./actions"
 import { useAsked } from "./asked"
 import { useFrame } from "./frame"
@@ -157,14 +144,12 @@ export function Shell({
   // Alt+C's column to the middle, and a Pane picked, from a row, a call
   // or Alt+U, to the left (ADR 0065, decision 8): once each.
   const [reveal, setReveal] = useState<Reveal>()
-  usePanesFollow(projects, stores, placing, change, ready)
   // What worked as the Person asked to quit, while Banda asks whether to
   // stop it (ADR 0086, decision 3; ADR 0175, decision 9).
   const [quitting, setQuitting] = useState<AtWork | null>(null)
   // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()
-  useRemovedClose(kept, drawer.drawn, drawer.close)
   // Quick Look's tile over the desk (ADR 0073, decision 7).
   const { peek, setPeek, peekNow, closePeek, fillPeek } = usePeek()
   // The Pane zoomed over the whole window (zoom.ts).
@@ -183,20 +168,7 @@ export function Shell({
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
   // which, and their places here keep stand-ins.
   const { away, awayNow, popOut, togglePopOut } = usePoppedOut(drawnNow)
-  // A popped-out Pane is its own window's to close (`Popped`).
-  const closes = useCallback(
-    (entry: Entry) => change(() => closingPane(entry.id)),
-    [change]
-  )
-  useRemovedClose(
-    kept,
-    useMemo(
-      () =>
-        ready ? entries(workspaces).filter(({ id }) => !away.has(id)) : [],
-      [ready, workspaces, away]
-    ),
-    closes
-  )
+  usePanesFollow(projects, stores, placing, tiling, away, drawer)
   const { goTo, stepBy } = useGoes(change)
   // The actions with the keys in force (keys.ts).
   const { mod, binds, keyed, keys, own } = useKeys(next)
