@@ -180,26 +180,42 @@ function Elsewhere() {
   // A machine low on battery while its Agents work there warns once
   // (ADR 0097, decision 8).
   useLowBattery(hosts, stores)
-  const builds = useHostsBy(buildsIn, sameEach)
-  return live.map((name, at) => (
+  return live.map((name) => (
+    <There key={name} hosts={hosts} stores={stores} name={name} />
+  ))
+}
+
+/** A live host's Watches, kept from the rest of the window. */
+function There({
+  hosts,
+  stores,
+  name,
+}: {
+  hosts: KeptHosts
+  stores: Stores
+  name: string
+}) {
+  const select = useCallback(
+    (all: readonly Shown[]) => {
+      const state = all.find((one) => one.name === name)?.state
+      return state?.state === "live"
+        ? `${state.version} ${state.build}`
+        : undefined
+    },
+    [name]
+  )
+  return (
     <Fits
-      key={name}
       stores={stores}
       name={name}
-      build={builds[at]}
+      build={useHostsBy(select)}
       said={() => unfitWords(hosts, name)}
       bandas={() => bandasOf(hosts, name)}
     >
       <Remote hosts={hosts} name={name} />
     </Fits>
-  ))
-}
-
-/** Each live host's build and version, in `liveIn`'s order. */
-const buildsIn = (all: readonly Shown[]): string[] =>
-  all.flatMap(({ state }) =>
-    state.state === "live" ? `${state.version} ${state.build}` : []
   )
+}
 
 /** What the window says of host `name` whose engine said what its
  * Watches could not read: its card's tooltip says the same (#2026). */
@@ -237,11 +253,18 @@ export class Fits
       bandas: () => Bandas | undefined
       children: ReactNode
     },
-    { broke: boolean }
+    { broke: boolean; build?: string }
   >
   implements Telling
 {
-  state = { broke: false }
+  state: { broke: boolean; build?: string } = { broke: false }
+
+  static getDerivedStateFromProps(
+    { build }: { build: string | undefined },
+    was: { build?: string }
+  ) {
+    return build === was.build ? null : { build, broke: false }
+  }
 
   static getDerivedStateFromError() {
     return { broke: true }
@@ -251,11 +274,6 @@ export class Fits
     const { stores, name, said } = this.props
     markAway(stores, [name], { unfit: true })
     toast.error(said(), { id: `unfit ${name}` })
-  }
-
-  componentDidUpdate({ build }: { build: string | undefined }) {
-    if (this.state.broke && build !== this.props.build)
-      this.setState({ broke: false })
   }
 
   told() {
