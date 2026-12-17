@@ -1,15 +1,16 @@
 /**
- * A file as `files.file` shows it: what `files.stat` says it is, and the
- * Project's folder it is named from; and, for a view that draws text,
- * its text from `files.read`. Both follow the disk: the file is looked at
- * again as `files.watch` hears its folder change, and its text read again
- * as it changed. What was shown stays until the next is read, so a Pane
- * that goes to another file, as Quick Look's does under the arrows, keeps
- * its view.
+ * A file as `files.file` shows it: what `files.stat` says it is, the Copy
+ * it is in, and the folder it is named from, that Copy's or the Project's;
+ * and, for a view that draws text, its text from `files.read`. Both follow
+ * the disk: the file is looked at again as `files.watch` hears its folder
+ * change, and its text read again as it changed. What was shown stays until
+ * the next is read, so a Pane that goes to another file, as Quick Look's
+ * does under the arrows, keeps its view.
  */
 import { useEffect, useRef, useState } from "react"
 import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Locked, Stat } from "@banda/contract/files"
+import { copyHolding } from "@banda/ui/lib/copies"
 import { nameAndFolder } from "@banda/ui/lib/paths"
 import { problem } from "@banda/ui/lib/words"
 import { lineCount, startOf } from "./lines"
@@ -35,11 +36,15 @@ export type Shown =
   | { state: "loading" }
   | { state: "refused"; message: string }
   /** No file is there: never was, or went. */
-  | { state: "gone" }
+  | { state: "gone"; copy?: string }
   | {
       state: "file"
       stat: Stat
-      /** The Project's folder, whole; none where it has none. */
+      /** The Copy it is in, by its name: what is asked of the file is
+       * asked there (`Engine.in`). None for one in no Copy. */
+      copy?: string
+      /** The folder of that Copy, or of the Project, whole; none where it
+       * has none. */
       root: string | null
     }
 
@@ -58,15 +63,16 @@ async function statNow(
   path: string,
   held: Shown | undefined
 ): Promise<Shown> {
-  // "" is the Project's folder, from which a relative path is named.
-  const [stat, root] = await engine.call(
-    "files.stat",
-    { paths: [path, ""] },
-    { project }
-  )
-  if (!stat) return { state: "gone" }
-  if (held?.state === "file" && same(held.stat, stat)) return held
-  return { state: "file", stat, root: root?.path ?? null }
+  // Asked each time: a Copy goes with its Task, and its files are gone then.
+  const copy = await copyHolding(engine, project, path)
+  // "" is the folder a relative path is named from.
+  const [stat, root] = await engine
+    .in(copy)
+    .call("files.stat", { paths: [path, ""] }, { project })
+  if (!stat) return { state: "gone", copy }
+  if (held?.state === "file" && held.copy === copy && same(held.stat, stat))
+    return held
+  return { state: "file", stat, copy, root: root?.path ?? null }
 }
 
 /** Whether two looks at a file found it as it was. */
@@ -128,12 +134,14 @@ export function useFile(
       : shown.state === "gone"
         ? (nameAndFolder(path).folder ?? "")
         : null
+  const copy =
+    shown.state === "file" || shown.state === "gone" ? shown.copy : undefined
 
   useEffect(() => {
     if (dir === null) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let watching = false
-    const stop = engine.stream(
+    const stop = engine.in(copy).stream(
       project,
       "files.watch",
       { dirs: [dir] },
@@ -154,7 +162,7 @@ export function useFile(
       clearTimeout(timer)
       stop()
     }
-  }, [engine, project, dir])
+  }, [engine, copy, project, dir])
 
   return shown
 }
