@@ -118,6 +118,9 @@ export type Block =
       partial?: true
       folds?: boolean
     }
+  /** "New Arc", the last line of the Arcs' folder (#2742, row 73): the
+   * id of the Pane that holds its `draft`, while one is open. */
+  | { kind: "new-arc"; key: string; draft?: string }
   /** A section's head, where every place stands in one list (ADR 0188):
    * its word, how many it holds where it says so, and whether it is
    * folded; unless it is, what it holds follows it. */
@@ -216,12 +219,17 @@ export type Section =
 const SHUT: ReadonlySet<Section> = new Set(["arcs", "later", "archive"])
 
 /** The Arcs' folder as the sidebar is given it: its sum, the lists'
- * added where they are joined (`ArcsSum` of the stores), and the Task in
- * focus by its `project:thing` key. */
+ * added where they are joined (`ArcsSum` of the stores), the Task in
+ * focus by its `project:thing` key, and the Pane that holds the `draft`
+ * of a new Arc, by its id, while one is open. */
 export type ArcsHeard = {
   sum?: { unread: number; partial: boolean }
   focus?: string
+  draft?: string
 }
+
+/** The key of "New Arc" among the list's stops. */
+const NEW_ARC = "arcs:new"
 
 /** A section's key, its head's and its fold's. */
 export const sectionKey = (section: Section): string => `section:${section}`
@@ -488,12 +496,16 @@ export function inboxOf(
  * lists have them. Each says its own card's count, and none while its
  * machine is out of reach. Folded, the first line stands for the folder,
  * with the sum the lists said, and under it only the Arc that is open.
- * It counts no message: a count is a card's, the sum the stores'.
+ * "New Arc" is its last line, and while one is a draft it stands in the
+ * folded folder too. A Person with no main Arc listed is offered none
+ * here: their first Arc is their main one and hears every Project,
+ * whatever it was asked to hear (#3892). It counts no message: a count is
+ * a card's, the sum the stores'.
  */
 function folderOf(
   arcs: readonly Row[],
   turned: ReadonlySet<string>,
-  { sum, focus }: ArcsHeard
+  { sum, focus, draft }: ArcsHeard
 ): Block[] {
   const main = arcs.find((row) => row.listed.arc?.main)
   const [head, ...under] = main
@@ -508,18 +520,22 @@ function folderOf(
   })
   const own = (row: Row) =>
     line(row, row.listed.away ? undefined : row.listed.arc?.unread)
-  // One Arc alone is no folder to fold: its line says its own count.
-  const folds = under.length > 0
-  if (!folds) return [own(head)]
+  const made: Block[] = main
+    ? [{ kind: "new-arc", key: NEW_ARC, ...(draft ? { draft } : {}) }]
+    : []
+  // One Arc alone with nothing under it is no folder to fold.
+  if (under.length + made.length === 0) return [own(head)]
   if (!sectionFolded("arcs", turned))
-    return [{ ...own(head), folds: false }, ...under.map(own)]
+    return [{ ...own(head), folds: false }, ...under.map(own), ...made]
   return [
     {
-      ...line(head, sum?.unread),
-      ...(sum?.partial && { partial: true as const }),
+      // One Arc alone says its own count, folded too.
+      ...(under.length === 0 ? own(head) : line(head, sum?.unread)),
+      ...(under.length > 0 && sum?.partial && { partial: true as const }),
       folds: true,
     },
     ...under.filter((row) => rowKey(row) === focus).map((row) => line(row)),
+    ...(draft ? made : []),
   ]
 }
 

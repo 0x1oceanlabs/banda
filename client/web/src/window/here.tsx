@@ -26,7 +26,7 @@ import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
-import { copyOf, nameOf, showsOf, useLabel } from "../registry"
+import { copyOf, draftOf, nameOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   FlowContext,
@@ -183,6 +183,7 @@ export function useKeptHere(
  * else its kind's name, with its kind's icon. */
 const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
+  draft: draftOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
   useNamed: ({ id, pane }) => {
     const said = useLabel(id)

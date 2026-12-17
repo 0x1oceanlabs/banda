@@ -62,6 +62,7 @@ import { visualOpener } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
+import { ARC_HELD } from "./new-arc"
 import { Start } from "./Start"
 import { stepped } from "./moves"
 import { ModeMenu, modeAsks } from "../settings/ThreadSettings"
@@ -86,7 +87,7 @@ import {
   waitedName,
 } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import { movedArgs, NewThreadBar } from "../composer/NewThread"
+import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
@@ -126,8 +127,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const on = useSeenNamed(host)?.name
   const at = useMachineOf(project, host)
   const { state: status } = useStatus(engine)
-  // On this machine too, while its own engine is out of reach (ADR 0124).
-  const held = at && heldWords(at.key, at.shown, status, seenNamed)
   // What its waiting messages say they wait for.
   const waited = at && waitedName(at.key, on ?? at.key)
   const {
@@ -178,7 +177,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     whenBack,
     waitsHere,
     whenBackActions,
+    newArc,
   } = useThreadSession(props)
+  // On this machine too, while its own engine is out of reach (ADR 0124);
+  // and a new Arc's, till it has a Project to hear.
+  const held =
+    (at && heldWords(at.key, at.shown, status, seenNamed)) ??
+    (newArc && !newArc.hears ? ARC_HELD : undefined)
   // Who it writes to and how (ADR 0114), in one place.
   const choice = useChoice({
     engine,
@@ -646,32 +651,24 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           {thread === null ? (
             <Start
               instead={props.instead}
+              arc={newArc}
               now={choice.start.now}
               groups={choice.start.groups}
               engine={engine}
-              // Its Project, and the machine it starts on: another
-              // machine's opens it there, on its engine (ADR 0095,
-              // decision 7). A Project is added on this machine only.
-              where={
-                <NewThreadBar
-                  engine={engine}
-                  project={project}
-                  host={host}
-                  disabled={sending}
-                  phrase
-                  onProject={(other, same) =>
-                    open(
-                      paneOf(threadPane, movedArgs(args, harness, same)),
-                      "instead",
-                      other
-                    )
-                  }
-                  onAddProject={
-                    // On its Project's machine: the menu asks no more
-                    // (ADR 0120, decision 1).
-                    run ? () => run("project.add", { project }) : undefined
-                  }
-                />
+              host={host}
+              // Another machine's Project opens it there, on its engine
+              // (ADR 0095, decision 7).
+              onProject={(other, same) =>
+                open(
+                  paneOf(threadPane, movedArgs(args, harness, same)),
+                  "instead",
+                  other
+                )
+              }
+              // On its Project's machine: the menu asks no more (ADR
+              // 0120, decision 1).
+              onAddProject={
+                run ? () => run("project.add", { project }) : undefined
               }
               works={
                 works && (
@@ -895,6 +892,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
             planned: planned !== undefined,
             next,
+            arc: newArc !== undefined,
           })}
           arc={ofArc ? writers.own?.title : undefined}
           plan={plan}

@@ -11,16 +11,19 @@ import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
+import { NEW_ARC } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
 export const threadPane = definePane<ThreadArgs>({
   kind: "agents.task",
   name: "Task",
-  title: (args) => args.title || "New Task",
+  title: (args) => args.title || (args.arc ? NEW_ARC : "New Task"),
   // The Copy it works in, after its title (ADR 0145, decision 10).
   detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
+  // A new Arc's draft stands in the Arcs' folder (#3842).
+  draft: (args) => (args.arc && !args.thread ? "arc" : null),
   // A started Task is the same Pane whatever its header says now, as a
   // Show or an App's draft finds it; a new one is its args.
   identity: (args) => args.thread ?? args,

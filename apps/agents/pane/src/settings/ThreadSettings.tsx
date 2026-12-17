@@ -139,8 +139,8 @@ function choicesOf(option: HarnessOption): Choice[] {
 }
 
 /** The name of the choice `value` is, or `value` if none is. */
-function nameOf(choices: Choice[], value: string): string {
-  return choices.find((choice) => choice.id === value)?.name ?? value
+function nameOf(choices: Choice[], value: string, none = value): string {
+  return choices.find((choice) => choice.id === value)?.name ?? none
 }
 
 /**
@@ -276,6 +276,7 @@ export function Pick({
   what,
   icon,
   value,
+  none,
   choices,
   groups = [],
   after,
@@ -287,6 +288,8 @@ export function Pick({
   what: string
   icon?: React.ReactNode
   value: string
+  /** What it says while `value` is none of the choices. */
+  none?: string
   choices: Choice[]
   /** More choices after `choices`, each group under its label. */
   groups?: readonly ChoiceGroup[]
@@ -303,7 +306,8 @@ export function Pick({
 }) {
   const now = nameOf(
     [...choices, ...groups.flatMap((group) => group.choices)],
-    value
+    value,
+    none
   )
   return (
     <DropdownMenu>

@@ -51,9 +51,11 @@ function stopsIn(list: Element): HTMLElement[] {
 
 const keyOf = (stop: Element) => stop.getAttribute(PICK)!
 /** Whether `stop` is a row a click goes to, with nothing to show or
- * hide: an open Pane's, or an Arc's line in its folder. */
+ * hide: an open Pane's, or a line of the Arcs' folder. */
 export const isRow = (stop: Element) =>
-  stop.hasAttribute("data-pane") || stop.hasAttribute("data-arc")
+  stop.hasAttribute("data-pane") ||
+  stop.hasAttribute("data-arc") ||
+  stop.hasAttribute("data-new-arc")
 const isCard = (stop: Element) => stop.hasAttribute("data-card")
 /** Whether `stop` is a group's header that shows what it holds. */
 const unfolded = (stop: Element) =>

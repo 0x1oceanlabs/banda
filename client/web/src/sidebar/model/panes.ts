@@ -8,7 +8,7 @@
  * Window's to say, where its row is drawn (`Named`).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import type { Lists, PaneState } from "@banda/ui/pane"
+import type { Draft, Lists, PaneState } from "@banda/ui/pane"
 import type { Item } from "./flat"
 import { rowKey } from "./rows"
 
@@ -23,6 +23,8 @@ export type Open = {
   shows: string | null
   /** The Task its Group is, as that Task's `project:thing` key. */
   task?: string
+  /** What it is a draft of, where the list has a line for it. */
+  draft?: Draft
 }
 
 /** The open Panes, and the Task in focus: the one whose Pane, or whose

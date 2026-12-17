@@ -75,6 +75,33 @@ const newThread: Action = {
 }
 
 /**
+ * A new Arc's page, its draft (#3842; #2742, row 73): the Project it
+ * hears, its name and its first message, which starts it. "New Arc" in
+ * the Arcs' folder asks it. Nothing for a Person with no main Arc listed:
+ * their first Arc is their main one and hears every Project, which this
+ * page does not say (#3892).
+ */
+const newArc: Action = {
+  id: "agents.arc.new",
+  answers: "new.arc@1",
+  args: INTENTS["new.arc@1"].args,
+  title: "New Arc",
+  section: "Tasks",
+  unlisted: true,
+  run: (window, args) => {
+    const main = Object.values(window.items.get()).some((items) =>
+      items?.some((one) => one.arc?.main)
+    )
+    if (!main) return
+    window.open(
+      paneOf(threadPane, { ...NEW_THREAD, arc: true }),
+      (textOf(args, "project") as ProjectId | undefined) ??
+        window.here.get().starts
+    )
+  },
+}
+
+/**
  * Words written into a Task's composer and shown there, never sent: the
  * Person reads them and sends, as an App's "Fix with the Agent" asks
  * (ADR 0154, decision 5). With no `task`, into a New Task's.
@@ -165,6 +192,7 @@ export const agents = defineModule({
   watches: [threadsWatch],
   actions: [
     newThread,
+    newArc,
     draftMessage,
     ...answering,
     openBeside,

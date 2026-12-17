@@ -239,6 +239,9 @@ export type PaneProps<A> = {
   instead?: ReactNode
 }
 
+/** What a Pane may be a draft of that a list has a line for: an Arc. */
+export type Draft = "arc"
+
 export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /** Unique, with its module's id first: `agents.task`. The window
    * hides it while the engine does not run that module (`Module`). */
@@ -301,6 +304,13 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * one thing, as a list, or of one not yet made.
    */
   shows?: (args: A) => string | null
+  /**
+   * What the Pane makes once the Person sends its first words, where a
+   * list has a line of its own for that draft: an Arc's, which stands in
+   * the Arcs' folder and not among the open Panes (#3842). None for any
+   * other Pane.
+   */
+  draft?: (args: A) => Draft | null
   /**
    * The Copy of its Project's folder it works in, by its name (ADR 0145,
    * decision 10), as a Task's that started in one: a Pane opened beside

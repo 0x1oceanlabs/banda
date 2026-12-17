@@ -5,7 +5,9 @@
  * whether it asks; what the Window offers in its place,
  * where it is a new tile's screen (ADR 0143, decision 2); then the
  * Project's latest Threads.
- * The Message box stays at the foot. While no Harness on the machine is
+ * The Message box stays at the foot. A new Arc's is the same page, asked
+ * as an Arc (#2742, row 73): "New Arc that hears [where]", and under it
+ * how it will be named. While no Harness on the machine is
  * ready, the phrase gives way to "Connect an Agent" (ADR 0140, decision
  * 6).
  */
@@ -24,6 +26,7 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import type { PaneState } from "@banda/ui/pane"
 import { ChevronDownIcon, MessageSquareIcon } from "lucide-react"
 import { ago } from "@banda/ui/lib/words"
+import { NewThreadBar } from "../composer/NewThread"
 import { WhoMenu } from "../composer/WhoPicker"
 import type { WhoGroup } from "../composer/who"
 import { PHRASE_WORD } from "../settings/ThreadSettings"
@@ -31,16 +34,23 @@ import type { HarnessView } from "@banda/contract/harnesses"
 import { useAccounts } from "../harnesses"
 import { ConnectAgent } from "../setup/SetupRow"
 import { useConnect } from "../setup/use-setup"
+import type { NewArc } from "./new-arc"
 import { threadsSource } from "../list/list"
 import { threadPaneOf } from "../list/rows"
 
 /** How many of the Project's Threads the start shows. */
 const RECENT = 3
 
+/** The phrase's line: what starts, and the words that pick. */
+const PHRASE =
+  "flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-heading font-medium text-muted-foreground"
+
 export function Start({
   now,
   groups,
-  where,
+  host,
+  onProject,
+  onAddProject,
   works,
   why,
   asks,
@@ -50,7 +60,10 @@ export function Start({
   onWho,
   onOpen,
   instead,
+  arc,
 }: {
+  /** It starts an Arc, as this asks; none for a Task. */
+  arc?: NewArc
   /** What the Window offers in its place, as a new tile's first screen
    * (`PaneProps.instead`): drawn under the phrase. */
   instead?: React.ReactNode
@@ -58,8 +71,13 @@ export function Start({
   now: HarnessView | undefined
   /** Whom it may start on, each Harness's accounts under its title. */
   groups: readonly WhoGroup[]
-  /** The "where", as `NewThreadBar` draws it in the phrase. */
-  where: React.ReactNode
+  /** The other machine its Pane is on, by its key; none for this one. */
+  host: string | undefined
+  /** Moves it to `project`, on the `same` machine as its Pane or
+   * another. */
+  onProject: (project: ProjectId, same: boolean) => void
+  /** Opens "Add Project" in the Banda menu. */
+  onAddProject?: () => void
   /** Where it will work, its Project's folder or a Copy of its own, as
    * `WorksIn` draws it (ADR 0145): the quiet line's start. */
   works?: React.ReactNode
@@ -90,9 +108,36 @@ export function Start({
         />
       </div>
     )
+  // Its Project, and the machine it starts on.
+  const where = (
+    <NewThreadBar
+      engine={engine}
+      project={project}
+      host={host}
+      disabled={disabled}
+      phrase
+      placed={arc !== undefined}
+      onProject={onProject}
+      onAddProject={onAddProject}
+    />
+  )
+  if (arc)
+    return (
+      <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
+        <div className={PHRASE}>
+          <span>New Arc that hears</span>
+          {where}
+        </div>
+        {why && <Why>{why}</Why>}
+        <p className="-mt-2 text-center text-meta text-muted-foreground">
+          {arc.title && `Named “${arc.title}” · `}
+          {arc.title ? "leads" : "Leads"} the Tasks it starts
+        </p>
+      </div>
+    )
   return (
     <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
-      <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-heading font-medium text-muted-foreground">
+      <div className={PHRASE}>
         <span>Write to</span>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
@@ -122,11 +167,7 @@ export function Start({
         <span>in</span>
         {where}
       </div>
-      {why && (
-        <p className="-mt-2 max-w-md text-center text-meta text-warning">
-          {why}
-        </p>
-      )}
+      {why && <Why>{why}</Why>}
       {(works || asks) && (
         <div className="-mt-2 flex flex-wrap items-center justify-center text-meta text-muted-foreground">
           {works}
@@ -144,6 +185,15 @@ export function Start({
         <Recent threads={recent.shown} count={recent.count} onOpen={onOpen} />
       )}
     </div>
+  )
+}
+
+/** Why it starts on the account it does, under the phrase. */
+function Why({ children }: { children: string }) {
+  return (
+    <p className="-mt-2 max-w-md text-center text-meta text-warning">
+      {children}
+    </p>
   )
 }
 

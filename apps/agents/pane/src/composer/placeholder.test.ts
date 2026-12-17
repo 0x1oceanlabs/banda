@@ -39,6 +39,13 @@ test("to an Arc it says what one is for, by its name and its machine, and at wor
 test("what waits says its own: the machine in the new window, a Question, a plan", () => {
   const waits = { planned: false, next: true }
   expect(whileWaiting("Fake AI", waits)).toBeUndefined()
+  // A new Arc's says what its first message is for, and no Project why
+  // Send waits (#3842).
+  const arc = { ...waits, arc: true }
+  expect(whileWaiting("Fake AI", arc)).toBe("What should it watch and lead?")
+  expect(whileWaiting("Fake AI", { ...arc, held: "Choose one" })).toBe(
+    "Choose one"
+  )
   expect(
     whileWaiting("Fake AI", {
       ...waits,

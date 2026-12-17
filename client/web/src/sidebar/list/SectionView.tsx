@@ -25,7 +25,7 @@ import { PaneRow } from "./PaneRow"
 import { toPane } from "./PickList"
 import { ProjectCard } from "../cards/ProjectCard"
 import { ProjectMenu } from "./ProjectMenu"
-import { ArcRow } from "./ArcRow"
+import { ArcRow, NewArcRow } from "./ArcRow"
 import { Dismiss } from "./open"
 import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
@@ -275,6 +275,12 @@ export function SectionView({
             picked={stop === picked}
             current={isCurrent(row.project.id, row.listed.pane)}
           />
+        )
+      }
+      case "new-arc": {
+        const stop = pieceKey(host, item.key)
+        return (
+          <NewArcRow draft={block.draft} stop={stop} picked={stop === picked} />
         )
       }
       case "more": {
