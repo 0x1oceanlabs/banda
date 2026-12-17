@@ -9,6 +9,7 @@ use banda_kernel::{
     Call, Caller, CommandId, DeviceId, Kernel, Kind, Module, Participant, PersonId, ProjectId,
     Refusal, Right, Scope,
 };
+use banda_network::{NetworkModule, Paired};
 use banda_terminal::Terminals;
 use banda_terminal::model::TerminalId;
 use banda_workspaces::Workspaces;
@@ -60,13 +61,33 @@ struct Machine {
     project: ProjectId,
     /// The ID its words arrive by at another machine's door.
     key: DeviceId,
+    /// The network it is in, of one that has the real one.
+    network: Option<Paired>,
     _root: tempfile::TempDir,
 }
 
 impl Machine {
     async fn new() -> Machine {
         let root = tempfile::tempdir().unwrap();
-        let owner = PersonId::new();
+        Machine::with(root, PersonId::new(), DeviceId::new(), Network, None).await
+    }
+
+    /// One with the network as it is, its words arriving by its host key.
+    async fn in_a_network() -> Machine {
+        let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
+        let paired = Paired::open(&root.path().join("network"), owner).unwrap();
+        let key = DeviceId::of_machine(&paired.host_key_text());
+        let network = NetworkModule::new(paired.clone(), 0);
+        Machine::with(root, owner, key, network, Some(paired)).await
+    }
+
+    async fn with(
+        root: tempfile::TempDir,
+        owner: PersonId,
+        key: DeviceId,
+        module: impl Module,
+        network: Option<Paired>,
+    ) -> Machine {
         let kernel = Kernel::builder(
             root.path().join("projects"),
             root.path().join("data"),
@@ -76,7 +97,7 @@ impl Machine {
         .environment(Recorded::new(Local))
         .module(Terminals::new())
         .module(Workspaces::new())
-        .module(Network)
+        .module(module)
         .open()
         .await
         .unwrap();
@@ -93,9 +114,29 @@ impl Machine {
             kernel,
             owner,
             project,
-            key: DeviceId::new(),
+            key,
+            network,
             _root: root,
         }
+    }
+
+    fn host_key(&self) -> String {
+        self.network.as_ref().unwrap().host_key_text()
+    }
+
+    /// Takes in what the network's log says elsewhere; answers its own.
+    async fn takes(&self, entries: &Value) -> Value {
+        let entries = json!({ "entries": entries });
+        self.call(None, "network.take", None, entries).await
+    }
+
+    /// Joins the network of `to`; answers its log.
+    async fn joins(&self, to: &Machine) -> Value {
+        let admit = json!({ "host_key": self.host_key(), "name": "another" });
+        let log = to.call(None, "network.admit", None, admit).await;
+        let join = json!({ "entries": log });
+        let joined = self.call(None, "network.join", None, join).await;
+        to.takes(&joined["entries"]).await
     }
 
     /// The Person, on `device`; with none, on this machine's own window.
@@ -426,6 +467,34 @@ async fn a_machine_removed_lets_go_of_the_shells_its_panes_showed() {
     arc.call(None, "network.removed", None, json!({ "device": pc.key }))
         .await;
     arc.stops(others).await;
+}
+
+/// So does one removed on another machine, which the network's log says
+/// here, with no one asking this machine to remove it (#2897).
+#[tokio::test]
+async fn a_machine_removed_on_another_lets_go_here_once_the_log_says_so() {
+    let (arc, mac, pc) = (
+        Machine::in_a_network().await,
+        Machine::in_a_network().await,
+        Machine::in_a_network().await,
+    );
+    pc.joins(&arc).await;
+    pc.takes(&mac.joins(&arc).await).await;
+    mac.reaches(&arc);
+    pc.reaches(&arc);
+    let (its, others) = (arc.terminal().await, arc.terminal().await);
+    mac.show_of(None, arc.project, its).await;
+    mac.show_of(None, arc.project, others).await;
+    pc.show_of(None, arc.project, others).await;
+    // Their words go from the outbox, a moment after.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    let gone = json!({ "host_key": mac.host_key() });
+    pc.call(None, "network.remove_machine", None, gone).await;
+    arc.still_runs(its).await;
+    arc.takes(&pc.takes(&json!([])).await).await;
+    arc.stops(its).await;
+    arc.still_runs(others).await;
 }
 
 /// A Pane that goes from arc's Project to one of a machine that is away
