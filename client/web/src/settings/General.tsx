@@ -97,8 +97,8 @@ export function General({ engine, there, lit, run }: SectionProps) {
         <ItemContent>
           <ItemTitle>The new window {ours}</ItemTitle>
           <ItemDescription className="text-meta">
-            Banda's window redesigned, while it is built: one sidebar and one
-            card. This device alone draws it; switch back here at any time.
+            Banda's window, redesigned: one sidebar and one card. It is the
+            default now; off, this device alone draws the window you knew.
           </ItemDescription>
         </ItemContent>
         {run && (

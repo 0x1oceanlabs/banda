@@ -177,8 +177,11 @@ export function lendChromium(data: string): void {
  * `stuck` is after how many ms of nothing said the engine says an Agent
  * stuck, instead of three minutes (`BANDA_TEST_STUCK`).
  * `env` is more of the window's environment; `dir`, the throwaway folder
- * of a window before, to open again on what it left. */
+ * of a window before, to open again on what it left. Unless `next`, a
+ * device that never chose draws the old window, as before the new one
+ * became the default (#4057): the tests name it once, here. */
 export async function startWindow({
+  next = false,
   account = false,
   oldCli = false,
   other = false,
@@ -264,6 +267,7 @@ export async function startWindow({
     // host far away (`Address.latency`).
     ...(latency > 0 && { BANDA_TEST_LATENCY: String(latency) }),
     ...(stuck > 0 && { BANDA_TEST_STUCK: String(stuck) }),
+    ...(!next && { BANDA_WINDOW: "old" }),
     ...more,
   }
   if (test.info().project.metadata.door === true)
@@ -500,7 +504,9 @@ async function atTheDoor(
   // A start that went wrong leaves no engine or browser behind: the test
   // has no Window to close.
   try {
-    await page.goto(`http://127.0.0.1:${door}/`)
+    await page.goto(
+      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? "?window=old" : ""}`
+    )
     const card = page.locator('[data-pairing="asked"]')
     const code = (await card.getByLabel("Code").textContent())!
     banda("call", "network.allow", "--params", JSON.stringify({ code }))
