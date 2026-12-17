@@ -1,14 +1,13 @@
 //! The agents module's tables. Only this module writes them, and only
 //! through these functions.
 
-use crate::elsewhere::{Asker, Inbound, Place};
 use crate::full_access::Chosen;
 use crate::model::{
     AccountUse, Archived, Asking, Body, ChangedLines, Crew, CrewEnded, CrewId, CrewState, Failure,
     Image, Item, ItemId, LISTED_MESSAGE, Lanes, Later, LatestTurn, Offer, Opener, PlanStep,
     QuestionState, SessionTold, Settings, Subagent, SubagentId, SubagentState, TaskKind, TaskStep,
-    ThreadId, ThreadSummary, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId, WaitsOn,
-    Went, WrittenFrom,
+    ThreadId, ThreadSummary, ToolStatus, TurnId, TurnState, TurnView, Usage, VisualId, Went,
+    WrittenFrom,
 };
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, PersonId, ProjectId, Refusal};
@@ -17,15 +16,22 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 
+mod elsewhere;
 mod images;
 mod latest;
 mod migrations;
+mod waits;
+pub use elsewhere::{
+    asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds, keep_answer, keep_asker,
+    keep_watcher, set_inbound, take_watchers,
+};
 pub use images::{
     attach_image, carry_images, drop_unsent_images, image_ids, image_kind, tool_images,
     unsent_images, visual_ids,
 };
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
+pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
 
 /// How many Tasks that left a Project it remembers, the newest: a window
 /// asks only for the Tasks its Panes still show.
@@ -906,7 +912,7 @@ pub fn last_changed_lines(
         .flatten())
 }
 
-/// What `waits::into_wait` reads of `turn`: its Task, who opened it,
+/// What `crate::waits::into_wait` reads of `turn`: its Task, who opened it,
 /// whether what its Task waits on was set since it began, and whether
 /// its Task waits on anything.
 pub fn turn_waits(sql: &Connection, turn: TurnId) -> Result<(ThreadId, Opener, bool, bool), Error> {
@@ -1956,67 +1962,6 @@ pub fn title(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
     Ok(title_and_agent(sql, thread)?.map(|(title, _)| title))
 }
 
-/// Keeps who of another Project wrote `turn`'s message (ADR 0166).
-pub fn keep_asker(sql: &Connection, turn: TurnId, asker: &Asker) -> Result<(), Error> {
-    sql.execute(
-        "INSERT OR REPLACE INTO agents_askers (turn, asker, answers) VALUES (?1, ?2, ?3)",
-        params![turn, json(asker)?, asker.answers],
-    )?;
-    Ok(())
-}
-
-/// Who of another Project wrote `turn`'s message, if one did.
-pub fn asker_of_turn(sql: &Connection, turn: TurnId) -> Result<Option<Asker>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT asker FROM agents_askers WHERE turn = ?1",
-            params![turn],
-            |row| column(row, 0),
-        )
-        .optional()?)
-}
-
-/// Who of another Project wrote the message `item` of `thread`, if one did.
-pub fn asker_of_item(
-    sql: &Connection,
-    thread: ThreadId,
-    item: ItemId,
-) -> Result<Option<Asker>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT a.asker FROM agents_turns t JOIN agents_askers a ON a.turn = t.id
-             WHERE t.thread = ?1 AND t.message = ?2 LIMIT 1",
-            params![thread, item],
-            |row| column(row, 0),
-        )
-        .optional()?)
-}
-
-/// Those of other Projects whose asked turns of `thread` go on.
-pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker>, Error> {
-    let mut statement = sql.prepare_cached(
-        "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
-         WHERE t.thread = ?1 AND t.opener NOT IN (?2, ?3) AND t.state IN (?4, ?5)",
-    )?;
-    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    let [answered, tell] = Opener::NO_REPLY.map(word);
-    let rows = statement.query_map(
-        params![thread, answered, tell, ongoing[0], ongoing[1]],
-        |row| column(row, 0),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Keeps that the answer of `turn`, a turn of another Project, came for
-/// `thread`, one held or not let in too. Whether it came now first.
-pub fn keep_answer(sql: &Connection, turn: TurnId, thread: ThreadId) -> Result<bool, Error> {
-    let kept = sql.execute(
-        "INSERT OR IGNORE INTO agents_answers (turn, thread) VALUES (?1, ?2)",
-        params![turn, thread],
-    )?;
-    Ok(kept == 1)
-}
-
 /// Where `thread` went, if it left this Project for another.
 pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<Went>, Error> {
     let left = "SELECT thread, project, machine FROM agents_left WHERE thread = ?1";
@@ -2772,72 +2717,6 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
-/// Keeps that `thread` waits on `subject` of `source`'s facts, called
-/// `label` where it shows, from `now`, for `lasts` milliseconds with no
-/// news and until `until` by now, or, with no `ends`, that it no longer
-/// does. Says whether that changed. A wait asked for again keeps when it
-/// was set, takes the label given now, and its time starts again.
-pub fn keep_wait(
-    sql: &Connection,
-    thread: ThreadId,
-    (source, subject, label): (&str, &str, Option<&str>),
-    ends: Option<(i64, i64)>,
-    now: i64,
-) -> Result<bool, Error> {
-    let changed = if let Some((lasts, until)) = ends {
-        sql.execute(
-            "INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT (thread, source, subject)
-             DO UPDATE SET label = COALESCE(excluded.label, label),
-                 lasts = excluded.lasts, until = excluded.until",
-            params![thread, source, subject, now, label, lasts, until],
-        )?
-    } else {
-        sql.execute(
-            "DELETE FROM agents_waits WHERE thread = ?1 AND source = ?2 AND subject = ?3",
-            params![thread, source, subject],
-        )?
-    };
-    Ok(changed > 0)
-}
-
-/// Keeps what `thread`'s Agent means to do as its wait on `subject` of
-/// `source`'s facts ends, its own words (#3446): said back to it then,
-/// in that Task alone, and read by its Person in their list. None leaves
-/// it none.
-pub fn keep_words(
-    sql: &Connection,
-    thread: ThreadId,
-    (source, subject): (&str, &str),
-    words: Option<&str>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_waits SET words = ?4 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
-        params![thread, source, subject, words],
-    )?;
-    Ok(())
-}
-
-/// News of `subject` of `source`'s facts came at `now`: the time of each
-/// wait on it starts again.
-pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_waits SET until = ?3 + lasts WHERE source = ?1 AND subject = ?2",
-        params![source, subject, now],
-    )?;
-    Ok(())
-}
-
-/// Each Task that waits, and when the first of its waits ends with no
-/// news, in milliseconds since the epoch.
-pub fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
-    let mut statement =
-        sql.prepare_cached("SELECT thread, MIN(until) FROM agents_waits GROUP BY thread")?;
-    let ends = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(ends.collect::<Result<_, _>>()?)
-}
-
 /// Whether a turn of `thread` runs or waits to.
 pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let ongoing = [TurnState::Queued, TurnState::Running].map(word);
@@ -2846,135 +2725,6 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
         params![thread, ongoing[0], ongoing[1]],
         |row| row.get(0),
     )?)
-}
-
-/// What `thread` waits on, the first set first: each by its label, a
-/// Task of this Project by its title, or by its subject where it has
-/// neither.
-pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
-    let all = waits_up(sql, thread, i64::MAX)?;
-    Ok(all.into_iter().map(|(on, ..)| on).collect())
-}
-
-/// One of a Task's waits: what it is on, and how long it lasts and until
-/// when, in milliseconds.
-pub type Wait = (WaitsOn, i64, i64);
-
-/// The waits of `thread` whose time is up at `now`, as [`waits`] says
-/// them, each with how long it lasted and when it was up.
-pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait>, Error> {
-    let mut statement = sql.prepare_cached(
-        "SELECT w.source, w.subject,
-            COALESCE(w.label, NULLIF(t.title, ''),
-                CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
-            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words
-         FROM agents_waits w
-         LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
-         WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
-    )?;
-    let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
-    let waits = statement.query_map(
-        params![thread, task, crate::model::UNTITLED, elsewhere, now],
-        |row| {
-            let on = WaitsOn {
-                source: row.get(0)?,
-                subject: row.get(1)?,
-                label: row.get(2)?,
-                since: row.get(3)?,
-                words: row.get(6)?,
-            };
-            Ok((on, row.get(4)?, row.get(5)?))
-        },
-    )?;
-    Ok(waits.collect::<Result<_, _>>()?)
-}
-
-pub type Waiter = (ThreadId, Option<String>, Option<String>);
-/// The Tasks that wait on `subject` of `source`'s facts, the first to
-/// wait first, each with its wait's label, if its App gave one, and what
-/// its Agent meant to do as it ends, if it said.
-pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT thread, label, words FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
-    )?;
-    let threads = statement.query_map(params![source, subject], |row| row.try_into())?;
-    Ok(threads.collect::<Result<_, _>>()?)
-}
-
-/// What this Project says of a message from `project`, one its Person
-/// has not trusted, or of every such Project with none; if it says.
-pub fn inbound(sql: &Connection, project: Option<ProjectId>) -> Result<Option<Inbound>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT says FROM agents_inbound WHERE project = ?1",
-            params![inbound_of(project)],
-            |row| column(row, 0),
-        )
-        .optional()?)
-}
-
-/// The row of `agents_inbound` that speaks of `project`, or of every
-/// Project not trusted with none.
-fn inbound_of(project: Option<ProjectId>) -> String {
-    project
-        .map(|project| project.to_string())
-        .unwrap_or_default()
-}
-
-/// Keeps what this Project `says` of a message from `project`, or of
-/// every Project not trusted with none; nothing said forgets it.
-pub fn set_inbound(
-    sql: &Connection,
-    project: Option<ProjectId>,
-    says: Option<Inbound>,
-) -> Result<(), Error> {
-    let project = inbound_of(project);
-    match says {
-        Some(says) => sql.execute(
-            "INSERT INTO agents_inbound (project, says) VALUES (?1, ?2)
-             ON CONFLICT (project) DO UPDATE SET says = excluded.says",
-            params![project, json(&says)?],
-        )?,
-        None => sql.execute(
-            "DELETE FROM agents_inbound WHERE project = ?1",
-            params![project],
-        )?,
-    };
-    Ok(())
-}
-
-/// What this Project says of each Project it says something of.
-pub fn inbounds(sql: &Connection) -> Result<Vec<(ProjectId, Inbound)>, Error> {
-    let mut statement = sql.prepare_cached(
-        "SELECT project, says FROM agents_inbound WHERE project != '' ORDER BY project",
-    )?;
-    let said = statement.query_map([], |row| Ok((row.get(0)?, column(row, 1)?)))?;
-    Ok(said.collect::<Result<_, _>>()?)
-}
-
-/// Keeps that `watcher`, a Task of another Project, waits for a turn of
-/// `thread` to end.
-pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
-    sql.execute(
-        "INSERT OR IGNORE INTO agents_watchers (thread, project, watcher) VALUES (?1, ?2, ?3)",
-        params![thread, watcher.project, watcher.thread],
-    )?;
-    Ok(())
-}
-
-/// The Tasks of other Projects that wait for a turn of `thread` to end,
-/// which are kept no longer.
-pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, Error> {
-    let mut statement = sql.prepare_cached(
-        "DELETE FROM agents_watchers WHERE thread = ?1 RETURNING project, watcher",
-    )?;
-    let places = statement.query_map(params![thread], |row| {
-        Ok(Place {
-            project: row.get(0)?,
-            thread: row.get(1)?,
-        })
-    })?;
-    Ok(places.collect::<Result<_, _>>()?)
 }
 
 /// Each table that holds a Thread's rows, its own first, and which of
@@ -2997,7 +2747,7 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
     // Its times alone (ADR 0159): what else it waits on is not where it
-    // goes, and ends as it leaves (`waits::task_gone`, #2297).
+    // goes, and ends as it leaves (`crate::waits::task_gone`, #2297).
     ("agents_waits", "thread = ?1 AND source = 'agents.time'"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
@@ -5205,7 +4955,7 @@ mod tests {
     fn a_thread_gone_leaves_no_row_in_a_table_that_names_it() {
         const STAYS: [&str; 2] = [
             "agents_left",     // where it went
-            "agents_watchers", // let go before it, each told (`waits::task_gone`)
+            "agents_watchers", // let go before it, each told (`crate::waits::task_gone`)
         ];
         let sql = migrated();
         let named = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
@@ -5396,7 +5146,7 @@ mod tests {
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
         // And who of another Project waits for a turn of it to end: let
-        // go as it leaves (`waits::task_gone`).
+        // go as it leaves (`crate::waits::task_gone`).
         // And what the Project does with messages from Projects not
         // trusted: the Project's own word, of no Task.
         // And what its session read as it opened (ADR 0165): where it

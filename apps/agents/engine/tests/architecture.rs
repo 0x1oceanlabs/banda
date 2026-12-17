@@ -356,15 +356,35 @@ fn named(code: &str) -> Vec<Vec<String>> {
 #[test]
 fn the_store_and_the_model_call_no_rule() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for (file, may) in [
-        ("store.rs", &["model", "search"][..]),
-        ("store/migrations.rs", &[][..]),
-        ("model.rs", &[][..]),
-        ("model/list.rs", &[][..]),
-        ("model/later.rs", &[][..]),
-        ("model/arcs.rs", &[][..]),
-    ] {
-        let code = shipped(&std::fs::read_to_string(src.join(file)).unwrap());
+    // The store and each file it is split into by its tables' owners, then
+    // the model.
+    let store = code().into_iter().filter_map(|(path, code)| {
+        let file = path
+            .strip_prefix(&src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        (file == "store.rs" || file.starts_with("store/")).then_some((file, code))
+    });
+    let model = [
+        "model.rs",
+        "model/list.rs",
+        "model/later.rs",
+        "model/arcs.rs",
+        "model/crews.rs",
+    ]
+    .map(|file| {
+        (
+            file.to_owned(),
+            std::fs::read_to_string(src.join(file)).unwrap(),
+        )
+    });
+    for (file, code) in store.chain(model) {
+        let may: &[&str] = match file.as_str() {
+            "store.rs" => &["model", "search"],
+            _ => &[],
+        };
+        let code = shipped(&code);
         for path in named(&code) {
             // A module itself, or a function of one: a name in lower case
             // after the first; a type or a constant is no call.

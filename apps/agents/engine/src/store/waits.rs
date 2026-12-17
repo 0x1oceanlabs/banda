@@ -1,0 +1,126 @@
+//! What a Task waits on (ADR 0159): `agents_waits`, the rows of the
+//! context `crate::waits`.
+
+use crate::model::{ThreadId, WaitsOn};
+use banda_kernel::Error;
+use rusqlite::{Connection, params};
+
+/// Keeps that `thread` waits on `subject` of `source`'s facts, called
+/// `label` where it shows, from `now`, for `lasts` milliseconds with no
+/// news and until `until` by now, or, with no `ends`, that it no longer
+/// does. Says whether that changed. A wait asked for again keeps when it
+/// was set, takes the label given now, and its time starts again.
+pub fn keep_wait(
+    sql: &Connection,
+    thread: ThreadId,
+    (source, subject, label): (&str, &str, Option<&str>),
+    ends: Option<(i64, i64)>,
+    now: i64,
+) -> Result<bool, Error> {
+    let changed = if let Some((lasts, until)) = ends {
+        sql.execute(
+            "INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (thread, source, subject)
+             DO UPDATE SET label = COALESCE(excluded.label, label),
+                 lasts = excluded.lasts, until = excluded.until",
+            params![thread, source, subject, now, label, lasts, until],
+        )?
+    } else {
+        sql.execute(
+            "DELETE FROM agents_waits WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+            params![thread, source, subject],
+        )?
+    };
+    Ok(changed > 0)
+}
+
+/// Keeps what `thread`'s Agent means to do as its wait on `subject` of
+/// `source`'s facts ends, its own words (#3446): said back to it then,
+/// in that Task alone, and read by its Person in their list. None leaves
+/// it none.
+pub fn keep_words(
+    sql: &Connection,
+    thread: ThreadId,
+    (source, subject): (&str, &str),
+    words: Option<&str>,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET words = ?4 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, source, subject, words],
+    )?;
+    Ok(())
+}
+
+/// News of `subject` of `source`'s facts came at `now`: the time of each
+/// wait on it starts again.
+pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET until = ?3 + lasts WHERE source = ?1 AND subject = ?2",
+        params![source, subject, now],
+    )?;
+    Ok(())
+}
+
+/// Each Task that waits, and when the first of its waits ends with no
+/// news, in milliseconds since the epoch.
+pub fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
+    let mut statement =
+        sql.prepare_cached("SELECT thread, MIN(until) FROM agents_waits GROUP BY thread")?;
+    let ends = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(ends.collect::<Result<_, _>>()?)
+}
+
+/// What `thread` waits on, the first set first: each by its label, a
+/// Task of this Project by its title, or by its subject where it has
+/// neither.
+pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
+    let all = waits_up(sql, thread, i64::MAX)?;
+    Ok(all.into_iter().map(|(on, ..)| on).collect())
+}
+
+/// One of a Task's waits: what it is on, and how long it lasts and until
+/// when, in milliseconds.
+pub type Wait = (WaitsOn, i64, i64);
+
+/// The waits of `thread` whose time is up at `now`, as [`waits`] says
+/// them, each with how long it lasted and when it was up.
+pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT w.source, w.subject,
+            COALESCE(w.label, NULLIF(t.title, ''),
+                CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
+            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words
+         FROM agents_waits w
+         LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
+         WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
+    )?;
+    let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
+    let waits = statement.query_map(
+        params![thread, task, crate::model::UNTITLED, elsewhere, now],
+        |row| {
+            let on = WaitsOn {
+                source: row.get(0)?,
+                subject: row.get(1)?,
+                label: row.get(2)?,
+                since: row.get(3)?,
+                words: row.get(6)?,
+            };
+            Ok((on, row.get(4)?, row.get(5)?))
+        },
+    )?;
+    Ok(waits.collect::<Result<_, _>>()?)
+}
+
+pub type Waiter = (ThreadId, Option<String>, Option<String>);
+
+/// The Tasks that wait on `subject` of `source`'s facts, the first to
+/// wait first, each with its wait's label, if its App gave one, and what
+/// its Agent meant to do as it ends, if it said.
+pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT thread, label, words FROM agents_waits WHERE source = ?1 AND subject = ?2 ORDER BY set_at, rowid",
+    )?;
+    let threads = statement.query_map(params![source, subject], |row| row.try_into())?;
+    Ok(threads.collect::<Result<_, _>>()?)
+}

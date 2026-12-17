@@ -1,0 +1,149 @@
+//! The rows of the context `crate::elsewhere` (ADR 0166): who of another
+//! Project wrote a turn's message, `agents_askers`, which its answer goes
+//! back to; the answers that came, `agents_answers`; what this Project
+//! says of a message from one not trusted, `agents_inbound`; and which
+//! Tasks of other Projects wait for a turn of one of this Project's to
+//! end, `agents_watchers` (decision 5).
+
+use super::{column, json, word};
+use crate::elsewhere::{Asker, Inbound, Place};
+use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
+use banda_kernel::{Error, ProjectId};
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// Keeps who of another Project wrote `turn`'s message (ADR 0166).
+pub fn keep_asker(sql: &Connection, turn: TurnId, asker: &Asker) -> Result<(), Error> {
+    sql.execute(
+        "INSERT OR REPLACE INTO agents_askers (turn, asker, answers) VALUES (?1, ?2, ?3)",
+        params![turn, json(asker)?, asker.answers],
+    )?;
+    Ok(())
+}
+
+/// Who of another Project wrote `turn`'s message, if one did.
+pub fn asker_of_turn(sql: &Connection, turn: TurnId) -> Result<Option<Asker>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT asker FROM agents_askers WHERE turn = ?1",
+            params![turn],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// Who of another Project wrote the message `item` of `thread`, if one did.
+pub fn asker_of_item(
+    sql: &Connection,
+    thread: ThreadId,
+    item: ItemId,
+) -> Result<Option<Asker>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT a.asker FROM agents_turns t JOIN agents_askers a ON a.turn = t.id
+             WHERE t.thread = ?1 AND t.message = ?2 LIMIT 1",
+            params![thread, item],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// Those of other Projects whose asked turns of `thread` go on.
+pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT a.asker FROM agents_askers a JOIN agents_turns t ON t.id = a.turn
+         WHERE t.thread = ?1 AND t.opener NOT IN (?2, ?3) AND t.state IN (?4, ?5)",
+    )?;
+    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
+    let [answered, tell] = Opener::NO_REPLY.map(word);
+    let rows = statement.query_map(
+        params![thread, answered, tell, ongoing[0], ongoing[1]],
+        |row| column(row, 0),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Keeps that `watcher`, a Task of another Project, waits for a turn of
+/// `thread` to end.
+pub fn keep_watcher(sql: &Connection, thread: ThreadId, watcher: Place) -> Result<(), Error> {
+    sql.execute(
+        "INSERT OR IGNORE INTO agents_watchers (thread, project, watcher) VALUES (?1, ?2, ?3)",
+        params![thread, watcher.project, watcher.thread],
+    )?;
+    Ok(())
+}
+
+/// The Tasks of other Projects that wait for a turn of `thread` to end,
+/// which are kept no longer.
+pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, Error> {
+    let mut statement = sql.prepare_cached(
+        "DELETE FROM agents_watchers WHERE thread = ?1 RETURNING project, watcher",
+    )?;
+    let places = statement.query_map(params![thread], |row| {
+        Ok(Place {
+            project: row.get(0)?,
+            thread: row.get(1)?,
+        })
+    })?;
+    Ok(places.collect::<Result<_, _>>()?)
+}
+
+/// Keeps that the answer of `turn`, a turn of another Project, came for
+/// `thread`, one held or not let in too. Whether it came now first.
+pub fn keep_answer(sql: &Connection, turn: TurnId, thread: ThreadId) -> Result<bool, Error> {
+    let kept = sql.execute(
+        "INSERT OR IGNORE INTO agents_answers (turn, thread) VALUES (?1, ?2)",
+        params![turn, thread],
+    )?;
+    Ok(kept == 1)
+}
+
+/// What this Project says of a message from `project`, one its Person
+/// has not trusted, or of every such Project with none; if it says.
+pub fn inbound(sql: &Connection, project: Option<ProjectId>) -> Result<Option<Inbound>, Error> {
+    Ok(sql
+        .query_row(
+            "SELECT says FROM agents_inbound WHERE project = ?1",
+            params![inbound_of(project)],
+            |row| column(row, 0),
+        )
+        .optional()?)
+}
+
+/// The row of `agents_inbound` that speaks of `project`, or of every
+/// Project not trusted with none.
+fn inbound_of(project: Option<ProjectId>) -> String {
+    project
+        .map(|project| project.to_string())
+        .unwrap_or_default()
+}
+
+/// Keeps what this Project `says` of a message from `project`, or of
+/// every Project not trusted with none; nothing said forgets it.
+pub fn set_inbound(
+    sql: &Connection,
+    project: Option<ProjectId>,
+    says: Option<Inbound>,
+) -> Result<(), Error> {
+    let project = inbound_of(project);
+    match says {
+        Some(says) => sql.execute(
+            "INSERT INTO agents_inbound (project, says) VALUES (?1, ?2)
+             ON CONFLICT (project) DO UPDATE SET says = excluded.says",
+            params![project, json(&says)?],
+        )?,
+        None => sql.execute(
+            "DELETE FROM agents_inbound WHERE project = ?1",
+            params![project],
+        )?,
+    };
+    Ok(())
+}
+
+/// What this Project says of each Project it says something of.
+pub fn inbounds(sql: &Connection) -> Result<Vec<(ProjectId, Inbound)>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT project, says FROM agents_inbound WHERE project != '' ORDER BY project",
+    )?;
+    let said = statement.query_map([], |row| Ok((row.get(0)?, column(row, 1)?)))?;
+    Ok(said.collect::<Result<_, _>>()?)
+}
