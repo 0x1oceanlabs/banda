@@ -76,7 +76,7 @@ pub fn notice_for(
         at: tx.now(),
         body: Body::Notice {
             text: text.clone(),
-            agent: to_agent,
+            agent: to_agent.clone(),
         },
     };
     store::put(tx.sql(), thread, &item, None, None)?;
@@ -85,6 +85,7 @@ pub fn notice_for(
         turn,
         text,
         sub: None,
+        agent: to_agent,
     };
     emit(tx, agent, thread, &fact)?;
     Ok(item.id)
@@ -681,6 +682,7 @@ impl Transcript {
                     turn: Some(self.turn),
                     text: text.clone(),
                     sub: self.sub,
+                    agent: None,
                 };
                 let body = Body::Notice { text, agent: None };
                 self.put(id, body, posted, None).await

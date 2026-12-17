@@ -406,6 +406,7 @@ fn open(
         turn: Some(turn.id),
         text,
         sub: None,
+        agent: None,
     };
     emit(tx, by, thread, &posted)?;
     let (settings, step) = writer::make(tx, by, &turn, Event::Open, None)?;
