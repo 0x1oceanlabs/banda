@@ -133,6 +133,11 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
     "aria-placeholder",
     "Yours goes when it is back."
   )
+  // Said once (#3911): the pill keeps the machine, and leaves the count,
+  // all the Arc's, to the line.
+  const pill = page.locator("[data-machine-pill]:visible")
+  await expect(pill.first()).toContainText("away")
+  await expect(pill.first()).not.toContainText("waiting")
   const said = card.getByText("back again")
   expect((await line.boundingBox())!.y).toBeLessThan(
     (await said.boundingBox())!.y
