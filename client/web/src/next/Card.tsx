@@ -38,7 +38,7 @@ import {
   useState,
 } from "react"
 import { useItems } from "../calls/stores"
-import { draftOf, identityOf, leads, showsOf } from "../registry"
+import { draftOf, identityOf, leads, showsOf, unsentIn } from "../registry"
 import {
   AGENT_LEAST,
   besideIn,
@@ -86,10 +86,6 @@ const answered = (machines: readonly Machine[]) =>
  * gives its side the focus, then asks what Mod+F asks with the focus
  * there, the side in focus whole or back (`column.maximize`, as the new
  * window runs it). */
-/** A Pane that shows no Task and is no draft: a New Task not started. */
-const unstarted = ({ pane }: Entry) =>
-  showsOf(pane) === null && draftOf(pane) === null
-
 async function fill(frame: Frame, entry: string | undefined) {
   if (entry) await frame.focus(entry)
   frame.run("column.maximize")
@@ -106,6 +102,14 @@ export const detailsFront = (
   beside: boolean,
   inAgent: boolean
 ): boolean => asked && beside && inAgent
+
+/** A Group's lead that shows no Task, is no draft, and keeps no words
+ * its Person did not send: a New Task not started. */
+const unstarted = (entry: Entry) =>
+  leads(entry) &&
+  showsOf(entry.pane) === null &&
+  draftOf(entry.pane) === null &&
+  !unsentIn(entry.pane)
 
 export const Card = memo(function Card({
   modules,
@@ -178,21 +182,28 @@ export const Card = memo(function Card({
   const offered = useRef(false)
   const none = useItems(noArcYet)
   const here = useStore(useContext(HostsContext).machines, answered)
-  const starts = useMemo(
-    () => every.filter((entry) => leads(entry) && unstarted(entry)),
-    [every]
-  )
+  const starts = useMemo(() => every.filter(unstarted), [every])
   const empty =
     first &&
     none &&
     here &&
     (shown === undefined || starts.length === every.length)
+  // Those it gives way to go once the draft is there, not before.
+  const replaced = useRef<readonly string[]>([])
   useEffect(() => {
     if (!empty || offered.current) return
     offered.current = true
+    replaced.current = starts.map((entry) => entry.id)
     run("new.arc@1")
-    for (const { id } of starts) frame.run("pane.close", { entry: id })
-  }, [empty, run, starts, frame])
+  }, [empty, run, starts])
+  const drafted = every.some((entry) => draftOf(entry.pane) === "arc")
+  useEffect(() => {
+    if (!drafted || replaced.current.length === 0) return
+    const going = new Set(replaced.current)
+    replaced.current = []
+    for (const { id } of starts)
+      if (going.has(id)) frame.run("pane.close", { entry: id })
+  }, [drafted, starts, frame])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
