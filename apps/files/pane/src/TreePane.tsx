@@ -334,9 +334,9 @@ function TreePane(props: PaneProps<TreeArgs>) {
     (whole: string, on: boolean) => {
       const dir = tilded(whole, home)
       if (here) props.run?.("files.pin", { dir, pin: on })
-      else void pinThere(engine, theirs, dir, on).catch(() => undefined)
+      else void pinThere(engine, dir, on).catch(() => undefined)
     },
-    [props, home, here, engine, theirs]
+    [props, home, here, engine]
   )
   const pinned = useMemo(
     () =>
