@@ -154,8 +154,11 @@ PR.
   in its own tile (`openingHere`). A tab is carried (`next/carry.ts`, rows
   41 and 51) along its row, to the other, or below to split the panel, and
   dropped it is a `workspaces.move_pane`, which `tabMoved` of
-  `tiling/card.ts` words. The border between the two sides is dragged
-  (`next/Border.tsx`, row 52): the Agent's column is as
+  `tiling/card.ts` words. Tabs get narrower together, down to a few
+  letters of their names; then the row scrolls (#3883), under a tab
+  carried near its end too (the kit's `edge-scroll`, which the Tiling's
+  drags ask as well), and keeps the one in front in sight. The border
+  between the two sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
   the card (`workspaces.size`), drawn between the two sides' leasts; a
   double-click gives the look's back. Within 14 px of a set width, one

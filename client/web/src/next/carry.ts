@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { nudge, pushed } from "@banda/ui/lib/edge-scroll"
+import { EDGE, nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { cancelFrame, onMove } from "@banda/ui/lib/frames"
 import type { TabSpot } from "../tiling/card"
 import { carried } from "./lifted"
@@ -42,7 +42,8 @@ export type Carry = {
 
 /** The room between two tabs (`gap-1`), in pixels. */
 const GAP = 4
-/** How far past the panel's sides it still holds a tab, in pixels. */
+/** How far past the panel's sides it still holds a tab, and past a row it
+ * still scrolls it, in pixels. */
 const PAST = 40
 
 /** Where a tab whose middle is at `middle` stands in `row`: after every
@@ -142,14 +143,19 @@ export function useCarry(
         if (!sameSpot(spot, held.spot)) setCarry((held = { ...held, spot }))
       }
       let frame = 0
+      let scrolled: number[]
       /** Each move of the window's clock: a pointer held still near the
-       * row's end scrolls it too, and the tab goes on along it. */
+       * row's end scrolls it too, and the tab goes on along it. Never from
+       * the Pane under the row, nor from a narrow row's middle. */
       const follow = () => {
         frame = onMove(follow)
         if (typeof held.spot !== "object") return
         const row = rows[held.spot.tile]
-        const { left, width } = row.getBoundingClientRect()
-        if (nudge(row, "scrollLeft", pushed(at.clientX, left, width))) place()
+        const { left, width, top, bottom } = row.getBoundingClientRect()
+        const { clientX: x, clientY: y } = at
+        if (y < top - PAST || y > bottom + PAST) return
+        const by = pushed(x, left, width, Math.min(EDGE, width / 4))
+        if (nudge(row, "scrollLeft", by)) place()
       }
       // From the press on: a quick one's first move is past the tab, which
       // would not hear it.
@@ -163,6 +169,7 @@ export function useCarry(
             splits: now.current.splits(entry),
           }
           setCarry(held)
+          scrolled = rows.map((row) => row.scrollLeft)
           frame = onMove(follow)
         },
         over: (to) => {
@@ -175,6 +182,8 @@ export function useCarry(
           const cell = to && landing(root, to)
           setCarry(undefined)
           if (to) now.current.onDrop(entry, to)
+          // Put back, it flies to where it was lifted from.
+          else rows.forEach((row, i) => (row.scrollLeft = scrolled[i]))
           return cell
         },
       })
