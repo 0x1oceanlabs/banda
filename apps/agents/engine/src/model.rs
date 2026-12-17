@@ -192,6 +192,10 @@ pub struct Offer {
     #[ts(optional, as = "Option<Vec<OwnMode>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<OwnMode>,
+    /// The one of its own modes it runs now, as it last said.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<String>,
     /// The Harness can plan before it changes anything.
     #[serde(default)]
     pub plans: bool,

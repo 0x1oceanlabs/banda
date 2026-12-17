@@ -36,18 +36,24 @@ pub struct Running {
 impl Running {
     /// Whether Banda should answer permission requests on the Harness's
     /// behalf for `wanted` (non-native Harnesses, or a native Harness that
-    /// bridges `FullAccess` outside plan mode).
-    pub(crate) fn answers_by_mode(&self, wanted: Mode) -> bool {
-        !self.native || (wanted == Mode::FullAccess && !self.plan && self.bridges_full_access)
+    /// bridges `FullAccess` outside plan mode). A mode of the Harness's
+    /// own Banda does not know, the Thread's `own`, the Harness enforces,
+    /// and Banda answers nothing for it (ADR 0200, decision 2).
+    pub(crate) fn answers_by_mode(&self, wanted: Mode, own: Option<&str>) -> bool {
+        let unknown =
+            |own: &str| (self.offer.modes.iter()).any(|m| m.id == own && m.shield.is_none());
+        (!self.native && !own.is_some_and(unknown))
+            || (wanted == Mode::FullAccess && !self.plan && self.bridges_full_access)
     }
 
-    /// The mode it runs in, the Thread's being `wanted`: Full access
-    /// Banda bridges is Full access.
-    pub(crate) fn in_effect(&self, wanted: Mode) -> Option<Mode> {
-        match self.native && !self.answers_by_mode(wanted) {
-            true => self.mode,
-            false => Some(wanted),
-        }
+    /// The mode it runs in, the Thread's settings being `wanted`: Full
+    /// access Banda bridges is Full access, and a mode of its own Banda
+    /// does not know is none of Banda's.
+    pub(crate) fn in_effect(&self, wanted: &Settings) -> Option<Mode> {
+        let (mode, own) = (wanted.mode, wanted.own_mode.as_deref());
+        self.answers_by_mode(mode, own)
+            .then_some(mode)
+            .or(self.mode)
     }
 }
 
@@ -361,14 +367,14 @@ pub(super) fn running(known: &Known) -> Running {
         _ => None,
     };
     let (mode_now, planning_now) = (now(modes), now(collaboration));
-    let own = (mode_now.clone()).filter(|now| native && now != PLAN);
+    let own = (mode_now.clone()).filter(|now| now != PLAN);
     let plans = [modes, collaboration]
         .into_iter()
         .flatten()
         .any(|o| values(o).contains(&PLAN));
     let mut offered: Vec<HarnessOption> = options
         .iter()
-        .filter(|o| !(native && (is_mode(o) || is_collaboration(o))))
+        .filter(|o| !is_mode(o) && !(native && is_collaboration(o)))
         .filter_map(harness_option)
         .collect();
     let rank = |o: &HarnessOption| match o.category.as_deref() {
@@ -378,7 +384,9 @@ pub(super) fn running(known: &Known) -> Running {
         _ => 3,
     };
     offered.sort_by_key(rank);
-    let mode = mode_now.as_deref().and_then(mode_of);
+    // Banda's word for it, where Banda knows its modes: Gemini's `default`
+    // is none of Claude Code's.
+    let mode = mode_now.as_deref().and_then(mode_of).filter(|_| native);
     let offers_auto_or_full = modes.is_some_and(|m| {
         values(m)
             .into_iter()
@@ -399,23 +407,24 @@ pub(super) fn running(known: &Known) -> Running {
     let listed = match modes {
         // Where Banda bridges Full access, its own row stands for it (ADR
         // 0200, decision 6).
-        Some(modes) if native => {
-            let mut listed = own_modes(modes);
-            if !offers_auto_or_full {
+        // Modes Banda does not know are listed by their names, with no
+        // shield.
+        Some(modes) => {
+            let mut listed = own_modes(modes, native);
+            if native && !offers_auto_or_full {
                 listed.extend(banda(&BANDA_ROWS[2..]));
             }
             listed
         }
         // A Harness with no modes: Banda's rows, by which it answers.
         None if !native => banda(&BANDA_ROWS),
-        // Modes Banda does not know: none yet (#3818); and a Harness of
-        // known modes that said none this time.
-        _ => Vec::new(),
+        // A Harness of known modes that said none this time.
+        None => Vec::new(),
     };
     Running {
         native,
         mode,
-        own,
+        own: own.clone(),
         bridges_full_access,
         plan: native
             && [mode_now, planning_now]
@@ -424,6 +433,7 @@ pub(super) fn running(known: &Known) -> Running {
         offer: Offer {
             options: offered,
             modes: listed,
+            own,
             plans: native && plans,
             slash_commands: Vec::new(),
             skills: Vec::new(),
@@ -477,14 +487,14 @@ fn slash_command(command: &acp::AvailableCommand) -> SlashCommand {
 /// The Agent's own modes in its mode option, in its order, each with the
 /// shield Banda knows it by; not the one it plans in, which Banda's Plan
 /// stands for (ADR 0200, decision 7).
-fn own_modes(option: &acp::SessionConfigOption) -> Vec<OwnMode> {
+fn own_modes(option: &acp::SessionConfigOption, known: bool) -> Vec<OwnMode> {
     (choices(option).into_iter())
         .filter(|c| &*c.value.0 != PLAN)
         .map(|c| OwnMode {
             id: c.value.0.to_string(),
             name: c.name.clone(),
             about: c.description.clone(),
-            shield: mode_of(&c.value.0).map(Shield::from),
+            shield: (mode_of(&c.value.0).filter(|_| known)).map(Shield::from),
         })
         .collect()
 }
@@ -597,6 +607,17 @@ fn wanted_value(
     }
     if native && is_collaboration(option) {
         return choice(if wanted.plan { PLAN } else { WORKING });
+    }
+    // A mode of its own Banda does not know, picked; or else the Task's
+    // value of the option, as an older Task keeps it; or else its first,
+    // so one let go of runs no more.
+    if is_mode(option) {
+        if let Some(own) = wanted.own_mode.as_deref().and_then(choice) {
+            return Some(own);
+        }
+        if !wanted.options.contains_key(&*option.id.0) {
+            return offers.first().and_then(|first| choice(first));
+        }
     }
     match (wanted.options.get(&*option.id.0)?, &option.kind) {
         (OptionValue::Choice(value), acp::SessionConfigKind::Select(_)) if is_model(option) => {
@@ -927,10 +948,6 @@ mod tests {
         assert_eq!(settle(claude.clone(), &since), ["mode=auto"]);
         // One it no longer offers falls to the Thread's mode.
         assert_eq!(settle(claude, &own("gone", Mode::Auto)), ["mode=auto"]);
-        // A Harness whose modes Banda does not know lists none yet.
-        let other =
-            select("mode", "x", &["x", "y"]).category(acp::SessionConfigOptionCategory::Mode);
-        assert!(running(&Known::new(vec![other])).offer.modes.is_empty());
     }
 
     #[test]
@@ -1132,26 +1149,65 @@ mod tests {
         assert_eq!(now.options.len(), 1);
     }
 
+    /// Modes Banda does not know are the menu's, by their own names and
+    /// with no shield, Gemini's `default` none of Claude Code's: the one
+    /// picked runs, and Banda answers nothing for it (ADR 0200, decision
+    /// 2). An older Task's value of the option still runs.
     #[test]
-    fn modes_banda_does_not_know_are_options_like_any_other() {
-        let other = vec![
-            select("mode", "ask", &["ask", "code"])
+    fn modes_banda_does_not_know_are_listed_with_no_shield() {
+        let gemini = vec![
+            select("mode", "default", &["default", "autoEdit", "yolo"])
                 .category(acp::SessionConfigOptionCategory::Mode),
         ];
-        let running = running(&Known::new(other.clone()));
+        let running = running(&Known::new(gemini.clone()));
         assert!(!running.native && !running.offer.plans);
-        assert_eq!(running.offer.options[0].id, "mode");
-        let mut wanted = Settings::default();
-        wanted
+        assert!(running.offer.options.is_empty(), "the mode is the menu's");
+        let listed: Vec<_> = (running.offer.modes.iter())
+            .map(|m| (&*m.id, m.shield))
+            .collect();
+        assert_eq!(
+            listed,
+            [("default", None), ("autoEdit", None), ("yolo", None)]
+        );
+        assert_eq!(running.own.as_deref(), Some("default"));
+
+        let mut older = Settings::default();
+        older
             .options
-            .insert("mode".into(), OptionValue::Choice("code".into()));
-        assert_eq!(settle(other.clone(), &wanted), ["mode=code"]);
-        wanted
+            .insert("mode".into(), OptionValue::Choice("autoEdit".into()));
+        assert_eq!(settle(gemini.clone(), &older), ["mode=autoEdit"]);
+        let picked = Settings {
+            own_mode: Some("yolo".into()),
+            ..older.clone()
+        };
+        assert_eq!(settle(gemini.clone(), &picked), ["mode=yolo"]);
+        older
             .options
             .insert("mode".into(), OptionValue::Choice("gone".into()));
         assert!(
-            settle(other, &wanted).is_empty(),
+            settle(gemini.clone(), &older).is_empty(),
             "a value it no longer offers"
+        );
+
+        let full = Mode::FullAccess;
+        assert!(running.answers_by_mode(full, None), "an older Task's");
+        assert!(!running.answers_by_mode(full, Some("yolo")));
+        let yolo_settings = Settings {
+            mode: full,
+            own_mode: Some("yolo".into()),
+            ..Settings::default()
+        };
+        assert_eq!(running.in_effect(&yolo_settings), None);
+        let let_go = Settings {
+            own_mode: None,
+            ..Settings::default()
+        };
+        let mut yolo = Known::new(gemini);
+        settle_known(&mut yolo, &picked);
+        assert_eq!(
+            settle_known(&mut yolo, &let_go),
+            ["mode=default"],
+            "one let go of runs no more"
         );
     }
 

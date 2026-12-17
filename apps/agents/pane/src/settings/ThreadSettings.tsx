@@ -134,9 +134,10 @@ function modeOf(mode: Mode) {
  * the Agent's own whose shield Banda does not know. */
 export function modeAsks(
   settings: Settings,
-  modes?: readonly OwnMode[]
+  modes?: readonly OwnMode[],
+  runs?: string
 ): string | undefined {
-  const own = modes && ownOf(settings, modes)
+  const own = modes && ownOf(settings, modes, runs)
   if (own && !own.shield) return undefined
   return modeOf(own?.shield ? SHIELDS[own.shield] : settings.mode).asks
 }
@@ -167,14 +168,20 @@ const ownChoice = (mode: OwnMode): Choice => ({
 })
 
 /** The mode in force among the Agent's own: the one the Task chose, else
- * the first of the shield its Banda word says, as an old value reads. */
+ * the first of the shield its Banda word says, as an old value reads,
+ * else the one the Agent `runs`, as its engine says, which is how one of
+ * modes Banda does not know, as Gemini's, reads. */
 export function ownOf(
   settings: Settings,
-  modes: readonly OwnMode[]
+  modes: readonly OwnMode[],
+  runs?: string
 ): OwnMode | undefined {
   return (
     modes.find((mode) => mode.id === settings.own_mode) ??
-    modes.find((mode) => mode.shield && SHIELDS[mode.shield] === settings.mode)
+    modes.find(
+      (mode) => mode.shield && SHIELDS[mode.shield] === settings.mode
+    ) ??
+    modes.find((mode) => mode.id === runs)
   )
 }
 
@@ -309,7 +316,7 @@ function nameOf(choices: Choice[], value: string, none = value): string {
  */
 export function ModeMenu({
   settings,
-  offer: { options, modes, plans },
+  offer: { options, modes, own: runs, plans },
   disabled,
   onChange,
   fence,
@@ -321,6 +328,7 @@ export function ModeMenu({
   offer: {
     options: HarnessOption[]
     modes?: readonly OwnMode[]
+    own?: string
     plans?: boolean
   }
   disabled: boolean
@@ -332,7 +340,7 @@ export function ModeMenu({
 }) {
   // The Agent's own modes where its engine sends them and one is in
   // force, else Banda's, so the button and the menu say the same.
-  const ownNow = modes && ownOf(settings, modes)
+  const ownNow = modes && ownOf(settings, modes, runs)
   const own = ownNow ? modes : undefined
   const mode = ownNow
     ? { name: ownNow.name, short: undefined, icon: ownIcon(ownNow) }
@@ -392,6 +400,7 @@ export function ModeMenu({
         <ModeItems
           settings={settings}
           own={own}
+          runs={runs}
           onChange={onChange}
           fence={fence}
         />
@@ -616,12 +625,15 @@ export function Pick({
 function ModeItems({
   settings,
   own,
+  runs,
   onChange,
   fence: { fence, onLearn },
 }: {
   settings: Settings
   /** The Agent's own modes, drawn instead of Banda's (ADR 0200). */
   own: readonly OwnMode[] | undefined
+  /** The one the Agent runs now, as its engine says. */
+  runs?: string
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
@@ -645,7 +657,7 @@ function ModeItems({
       <DropdownMenuGroup>
         <DropdownMenuLabel>How freely it acts</DropdownMenuLabel>
         <ChoiceItems
-          value={own ? (ownOf(settings, own)?.id ?? "") : settings.mode}
+          value={own ? (ownOf(settings, own, runs)?.id ?? "") : settings.mode}
           choices={choices}
           onChange={(id) =>
             onChange(

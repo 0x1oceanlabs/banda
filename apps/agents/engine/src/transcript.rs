@@ -159,7 +159,7 @@ fn switched(
     if now.own != ran.own && now.own.is_some() {
         settings.own_mode = now.own.clone();
     }
-    let settings = crate::full_access::own_mode_kept(&before, settings);
+    let settings = crate::full_access::own_mode_kept(&before, settings, &now.offer.modes);
     if settings == before {
         return Ok(false);
     }
@@ -599,14 +599,14 @@ impl Transcript {
                     // The Agent's own keep their turn's mode.
                     (None, None) => self
                         .running
-                        .answers_by_mode(self.settings.mode)
+                        .answers_by_mode(self.settings.mode, self.settings.own_mode.as_deref())
                         .then_some(self.settings.mode),
                     // A sub-agent, or a Crew's agent, may ask after its turn
                     // ended: by the Thread's mode as it asks (ADR 0103,
                     // decision 28).
                     _ => {
-                        let now = self.mode_now().await?;
-                        self.running.answers_by_mode(now).then_some(now)
+                        let (now, own) = self.mode_now().await?;
+                        (self.running.answers_by_mode(now, own.as_deref())).then_some(now)
                     }
                 };
                 let tool = tool.unwrap_or(ToolKind::Other);
@@ -774,18 +774,18 @@ impl Transcript {
             .await
     }
 
-    /// The mode a sub-agent's Question is answered by as it asks: the
-    /// Thread's now, Supervised where the fence does not keep its Full
-    /// access, as a turn's start makes it.
-    async fn mode_now(&self) -> Result<Mode, String> {
+    /// The mode a sub-agent's Question is answered by as it asks, and the
+    /// Agent's own one: the Thread's now, Supervised and none where the
+    /// fence does not keep its Full access, as a turn's start makes it.
+    async fn mode_now(&self) -> Result<(Mode, Option<String>), String> {
         let (thread, fence) = (self.thread, self.project.environment().fence());
         self.project
             .read(move |sql| {
-                let mode = store::settings(sql, thread)?.mode;
+                let Settings { mode, own_mode, .. } = store::settings(sql, thread)?;
                 let chosen = store::full_access(sql, thread)?;
                 Ok(match runs_supervised(mode, chosen, &fence) {
-                    Some(_) => Mode::Supervised,
-                    None => mode,
+                    Some(_) => (Mode::Supervised, None),
+                    None => (mode, own_mode),
                 })
             })
             .await

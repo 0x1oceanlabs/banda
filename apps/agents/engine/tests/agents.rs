@@ -3879,6 +3879,60 @@ async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Running));
 }
 
+/// An Agent whose modes Banda does not know lists them by their own
+/// names, with no shield; the one picked runs, its Task's mode stays, and
+/// Banda answers none of its Questions (ADR 0200, decision 2).
+#[tokio::test]
+async fn an_agents_modes_banda_does_not_know_are_its_own_to_keep() {
+    let root = tempfile::tempdir().unwrap();
+    let agents = Agents::new(harnesses_with(&[("FAKE_AGENT_OTHER_MODES", "1")]));
+    let world = World::new_with(root.path(), agents).await;
+    let (thread, view) = world.finish(None, "which settings").await;
+    let listed: Vec<_> = (view.offer.modes.iter())
+        .map(|mode| (mode.id.as_str(), mode.shield))
+        .collect();
+    assert_eq!(
+        listed,
+        [("default", None), ("autoEdit", None), ("yolo", None)]
+    );
+    assert!(view.offer.options.iter().all(|o| o.id != "mode"));
+    let mode = view.settings.mode;
+
+    world
+        .configure(&thread, json!({ "mode": mode, "own_mode": "yolo" }))
+        .await;
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    assert_eq!(view.settings.mode, mode, "its mode stays as it was");
+    assert!(
+        last_reply(&view).starts_with("message: Mode yolo,"),
+        "{}",
+        last_reply(&view)
+    );
+    // Gemini's `default` is none of Claude Code's, and sets no mode.
+    world
+        .configure(&thread, json!({ "mode": mode, "own_mode": "default" }))
+        .await;
+    world
+        .configure(&thread, json!({ "mode": mode, "own_mode": "yolo" }))
+        .await;
+    let sent = world.send(Some(&thread), "please ask first").await;
+    let view = world
+        .until(&thread, |v| {
+            v.items.iter().any(|i| {
+                matches!(
+                    i.body,
+                    Body::Question {
+                        state: QuestionState::Open,
+                        ..
+                    }
+                )
+            })
+        })
+        .await;
+    assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Running));
+    assert_eq!(view.settings.mode, mode);
+}
+
 /// A model its Harness offers not here: the divider says so, and what the
 /// Task runs on in its place (#3529).
 #[tokio::test]

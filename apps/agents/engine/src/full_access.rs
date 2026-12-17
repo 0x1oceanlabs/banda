@@ -18,7 +18,7 @@
 //!   ([`WhySupervised`]), and whether its Full access was from before the
 //!   fence.
 
-use crate::model::{Fact, Mode, Settings, ThreadId, WhySupervised};
+use crate::model::{Fact, Mode, OwnMode, Settings, ThreadId, WhySupervised};
 use crate::{emit, store};
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
 use serde::{Deserialize, Serialize};
@@ -85,14 +85,18 @@ pub(crate) fn configure(
     let before = store::settings(tx.sql(), thread)?;
     // An own mode newly picked is one its Agent offers (ADR 0200,
     // decision 5); Banda's writers keep the one there is.
-    if let Some(own) = settings.own_mode.as_deref()
-        && settings.own_mode != before.own_mode
-        && !(store::offer(tx.sql(), thread)?.modes.iter()).any(|mode| mode.id == own)
-    {
-        let refused = format!("The Agent offers no mode {own} here.");
-        return Err(Refusal::invalid(refused).into());
-    }
-    let settings = own_mode_kept(&before, settings);
+    let modes = match settings.own_mode.as_deref() {
+        Some(own) if settings.own_mode != before.own_mode => {
+            let modes = store::offer(tx.sql(), thread)?.modes;
+            if !modes.iter().any(|mode| mode.id == own) {
+                let refused = format!("The Agent offers no mode {own} here.");
+                return Err(Refusal::invalid(refused).into());
+            }
+            modes
+        }
+        _ => Vec::new(),
+    };
+    let settings = own_mode_kept(&before, settings, &modes);
     if before == settings {
         return Ok(());
     }
@@ -110,12 +114,20 @@ pub(crate) fn configure(
 }
 
 /// `settings` with its mode and the Agent's own one agreeing (ADR 0200):
-/// an own mode newly chosen sets the mode to its shield, where Banda knows
-/// it; a mode set by Banda's word alone, as an older window does, lets the
-/// own one go.
-pub(crate) fn own_mode_kept(before: &Settings, mut settings: Settings) -> Settings {
+/// an own mode newly chosen sets the mode to its shield, as the Agent's
+/// `modes` give it, else where Banda knows its id; a mode set by Banda's
+/// word alone, as an older window does, lets the own one go.
+pub(crate) fn own_mode_kept(
+    before: &Settings,
+    mut settings: Settings,
+    modes: &[OwnMode],
+) -> Settings {
+    let shield = |own: &str| match modes.iter().find(|mode| mode.id == own) {
+        Some(listed) => listed.shield.map(Mode::from),
+        None => crate::acp::mode_of(own),
+    };
     if settings.own_mode != before.own_mode {
-        if let Some(shield) = settings.own_mode.as_deref().and_then(crate::acp::mode_of) {
+        if let Some(shield) = settings.own_mode.as_deref().and_then(shield) {
             settings.mode = shield;
         }
     } else if settings.mode != before.mode {
@@ -147,6 +159,10 @@ mod tests {
     use super::*;
     use banda_kernel::{FenceLayer, FenceWhy};
 
+    fn own_mode_kept_of(before: &Settings, settings: Settings) -> Settings {
+        own_mode_kept(before, settings, &[])
+    }
+
     /// ADR 0200: an own mode chosen sets the mode to its shield, where
     /// Banda knows it; a mode set alone, as an older window sets it, lets
     /// the own one go; anything else leaves both.
@@ -158,17 +174,17 @@ mod tests {
             ..Settings::default()
         };
         let before = at(Mode::Auto, Some("auto"));
-        let picked = own_mode_kept(&before, at(Mode::Auto, Some("acceptEdits")));
+        let picked = own_mode_kept_of(&before, at(Mode::Auto, Some("acceptEdits")));
         assert_eq!(picked, at(Mode::AcceptEdits, Some("acceptEdits")));
-        let unknown = own_mode_kept(&before, at(Mode::Auto, Some("dontAsk")));
+        let unknown = own_mode_kept_of(&before, at(Mode::Auto, Some("dontAsk")));
         assert_eq!(unknown, at(Mode::Auto, Some("dontAsk")));
-        let older = own_mode_kept(&before, at(Mode::Supervised, Some("auto")));
+        let older = own_mode_kept_of(&before, at(Mode::Supervised, Some("auto")));
         assert_eq!(older, at(Mode::Supervised, None));
         let planned = Settings {
             plan: true,
             ..before.clone()
         };
-        assert_eq!(own_mode_kept(&before, planned.clone()), planned);
+        assert_eq!(own_mode_kept_of(&before, planned.clone()), planned);
     }
 
     fn holds() -> Fence {

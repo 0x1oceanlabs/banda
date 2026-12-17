@@ -38,6 +38,17 @@ pub enum Shield {
     Full,
 }
 
+impl From<Shield> for Mode {
+    fn from(shield: Shield) -> Mode {
+        match shield {
+            Shield::Asks => Mode::Supervised,
+            Shield::Edits => Mode::AcceptEdits,
+            Shield::Decides => Mode::Auto,
+            Shield::Full => Mode::FullAccess,
+        }
+    }
+}
+
 impl From<Mode> for Shield {
     fn from(mode: Mode) -> Shield {
         match mode {
