@@ -173,7 +173,8 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
   await page.keyboard.press("Escape")
 
   // Started again, it is still off, and the other two still on.
-  await window.close()
+  // The app alone: its folder stays, as the Person's does.
+  await window.app.close()
   window = await startWindow({ dir })
   const again = window.page
   const banner = again.getByRole("banner")
