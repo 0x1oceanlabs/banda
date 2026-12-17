@@ -29,13 +29,18 @@ PR.
   of the limits (ADR 0043) that finds a window at `[limits] warn` or over
   it says `limits.warned` on the machine's log, and keeps that it did.
   Each entry says its own; `LimitId` is the same from all that are signed
-  in to one account. It is said by the reads there are: with no window
-  open, only as an account changes or somebody asks. A read that failed as
+  in to one account. It is said by the reads there are. A read that failed as
   another account had signed in keeps none of the windows before it.
 - **One who only reads, a viewer, is told an Account by its name**
   (#3418): `sign_ins`, `limits`, `list` and `accounts` answer them no
   address, no program's arguments and no other machine's logins, and
   start no read.
+- **The limits are read with no window open too** (ADR 0043, decision 4,
+  amended 2026-12-17): only for an entry whose Agents worked since its
+  last read, said by a turn's `Harnesses::at_work`, at most each 15
+  minutes, and after failures each 15, 30, then 60 minutes, saying
+  nothing. A good read is kept for every entry signed in to its account,
+  so one account is read once.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

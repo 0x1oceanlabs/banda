@@ -642,6 +642,9 @@ async fn work(
         id => harnesses.get(id),
     }
     .map_err(unplanned)?;
+    // While it works, and once after, its account's limits are read with
+    // no window open too (ADR 0043, decision 4).
+    let _at_work = harnesses.at_work(&harness.id);
     // The Agent has no name of its own: its Harness's is the one to show.
     let name = harness.name.clone();
     let connection = live

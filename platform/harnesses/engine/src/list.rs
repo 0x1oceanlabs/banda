@@ -5,6 +5,7 @@
 
 use crate::accounts::entries;
 use crate::carried::Carried;
+use crate::hosts::{Activity, Held};
 use crate::kinds::{ANTIGRAVITY, CLAUDE, CODEX, Kind};
 use crate::model::{AccountKind, Icon, LimitsLook};
 use crate::shadow;
@@ -15,7 +16,7 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The folder of a Project's Claude Code sessions in its `data`, which
 /// every Claude account's process reads and writes (ADR 0078, decision 3),
@@ -512,6 +513,9 @@ pub(crate) struct List {
     pub(crate) excluded_omarchy: Vec<String>,
     /// Whether Omarchy's Accounts are only offered, adopted by now.
     pub(crate) omarchy_offered: bool,
+    /// When each entry's Agents last worked, in this run of the engine
+    /// ([`Harnesses::at_work`]).
+    pub(crate) work: HashMap<String, Activity>,
 }
 
 impl List {
@@ -645,7 +649,8 @@ struct LimitsEntry {
     #[schemars(extend("default" = true))]
     read: Option<bool>,
     /// How often it reads them while a window is open, such as `"15m"` or
-    /// `"1h"`: 5 minutes or more.
+    /// `"1h"`: 5 minutes or more. With none, 15 minutes or more, and only
+    /// while Agents work.
     #[schemars(extend("default" = "15m"))]
     #[schemars(with = "Option<String>")]
     every: Option<toml::Spanned<String>>,
@@ -1062,6 +1067,26 @@ impl Harnesses {
     pub(crate) fn usage(&self) -> (Arc<[Harness]>, UsageSettings) {
         let (harnesses, _) = self.followed();
         (harnesses, self.0.lock().unwrap().usage)
+    }
+
+    /// Entry `id`'s Agents work from now until the returned guard is let
+    /// go: its limits are read with no window open too, while they work
+    /// and once after (ADR 0043, decision 4, amended 2026-12-17).
+    pub fn at_work(&self, id: &str) -> Held {
+        let mut list = self.0.lock().unwrap();
+        list.work.entry(id.to_owned()).or_default().hold()
+    }
+
+    /// Whether entry `id`'s Agents work now, or worked since `at`; with no
+    /// `at`, whether they did in this run of the engine.
+    pub(crate) fn worked_since(&self, id: &str, at: Option<Instant>) -> bool {
+        let list = self.0.lock().unwrap();
+        let since = list.work.get(id).map(Activity::idle_since);
+        match (since, at) {
+            (None, _) => false,
+            (Some(None), _) | (Some(Some(_)), None) => true,
+            (Some(Some(last)), Some(at)) => last > at,
+        }
     }
 
     pub fn find(&self, id: &str) -> Option<Harness> {
