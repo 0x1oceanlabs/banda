@@ -778,7 +778,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     // so it writes no file. No key of its own while the new one is built.
     id: "window.next",
     section: "Banda",
-    title: "Switch to the new window, or back",
+    title: "Switch between the new window and the old one",
     run: (shell) => shell.switchWindow(),
   },
   {
