@@ -120,6 +120,7 @@ import {
   nearOffered,
   servedWords,
   Told,
+  unwritten,
   type Wrote,
 } from "./machines"
 import { bringIn } from "../devices/asking"
@@ -1364,7 +1365,8 @@ async function settleAdded(
     if (heard) stop()
   })
   if (!said) return undefined
-  const settled = settle(cleanNamed(said, key), shown())
+  const found = cleanNamed(said, key)
+  const settled = settle(found, shown())
   try {
     if (settled.sameName !== undefined)
       await writeMachine(engine, "name", settled.named.name)
@@ -1372,7 +1374,7 @@ async function settleAdded(
       await writeMachine(engine, "icon", settled.named.icon)
     return { settled }
   } catch (error) {
-    return { settled, failed: failedWords(error) }
+    return unwritten(found, settled, error)
   }
 }
 

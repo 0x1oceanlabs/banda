@@ -8,6 +8,7 @@
  * is are the Window's words (`../machines/words`). Pure, so plain tests
  * cover it.
  */
+import { Refused } from "@banda/contract"
 import type { Awake, MachineIcon, Named, Power } from "@banda/contract/machines"
 import { type Row, rowsOf, type Setting } from "@banda/contract/settings"
 import { cleanNamed } from "@banda/ui/hooks/use-status"
@@ -127,6 +128,23 @@ export function settle(found: Named, shown: readonly Named[]): Settled {
     ...(name !== found.name && { sameName: found.name }),
     ...(icon !== found.icon && holder && { sameIcon: holder.name }),
   }
+}
+
+/** What Add has settled of the machine that names itself `found` where
+ * `error` kept it from writing `settled` on it, and why (`failed`). An
+ * icon alone that the Person may not change there, as a member, stays the
+ * machine's own and is no failure (#4078); a name two machines share is
+ * said. */
+export function unwritten(
+  found: Named,
+  settled: Settled,
+  error: unknown
+): { settled: Settled; failed?: string } {
+  const forbidden =
+    error instanceof Refused && error.refusal.code === "forbidden"
+  return forbidden && settled.sameName === undefined
+    ? { settled: { named: found } }
+    : { settled, failed: failedWords(error) }
 }
 
 /** What Add's Connect says it will write on the new machine, a line for
