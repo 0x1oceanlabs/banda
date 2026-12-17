@@ -453,14 +453,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       }),
     fork,
     rewind: (turn, message, files) =>
-      void rewind(
-        turn,
-        () => {
-          if (message.body.kind === "message")
-            composer.current?.putBack(message.body.text, message.body.images)
-        },
-        files
-      ),
+      void rewind(turn, message, files).then((back) => {
+        if (back && message.body.kind === "message")
+          composer.current?.putBack(message.body.text, message.body.images)
+      }),
     ...(rewindable && { rewindable }),
     retry,
     retryOn,

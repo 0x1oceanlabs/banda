@@ -7686,13 +7686,19 @@ test("an Edit whose answer is lost puts the message back in the composer once th
 
   // It never reached the engine: the message stays in the Task alone.
   await edit()
+  await composer.fill("remember plums")
+  await composer.press("Enter")
+  const plums = thread.getByText("I will remember plums.")
+  await expect(plums).toBeVisible()
   await expect(pears).toBeVisible()
   await expect(composer).toHaveText("")
 
+  // It did: the message is in the draft, and the keys stay where they are.
   reaches = true
   await edit()
-  await expect(pears).toBeHidden()
-  await expect(composer).toHaveText("remember pears")
+  await expect(plums).toBeHidden()
+  await expect(composer).toHaveText("remember plums")
+  await expect(composer).not.toBeFocused()
 })
 
 test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", async () => {

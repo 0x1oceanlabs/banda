@@ -234,7 +234,7 @@ PR.
   Thread may go back (`agents.may_rewind`), then git for the
   files (`git.rewind`), then the rewind itself; git's two are asked in
   the Copy. A Thread in its Project's folder is asked as before. Where
-  the rewind's answer is lost, the message goes to the composer once its
+  the rewind's answer is lost, the message goes to the draft once its
   turn leaves the Thread (`becameOf`, `thread/session.ts`).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
