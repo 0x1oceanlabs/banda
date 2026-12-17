@@ -12,7 +12,11 @@ import type { FootnoteDefinition } from "mdast"
 import { gfmToMarkdown } from "mdast-util-gfm"
 import { type InlineMath, type Math, mathToMarkdown } from "mdast-util-math"
 import { toHast } from "mdast-util-to-hast"
-import { type Options, toMarkdown } from "mdast-util-to-markdown"
+import {
+  defaultHandlers as written,
+  type Options,
+  toMarkdown,
+} from "mdast-util-to-markdown"
 import type { Copied } from "./clipboard"
 import { FIELDS } from "./keys"
 
@@ -23,10 +27,23 @@ const REPLY = "[data-slot=markdown]"
  * its table, a note its notes. */
 const SHELLS = "ul, ol, table, thead, tbody, tfoot, tr, section[data-footnotes]"
 
+/** What a copy holds is pasted in a shell as in Markdown: one `$` is not
+ * escaped, as it opens a formula only where it reads as one
+ * (`markdown-dollars`), and a line ends with no `\\`. */
 const MARKDOWN: Options = {
   bullet: "-",
   rule: "-",
-  extensions: [gfmToMarkdown(), mathToMarkdown()],
+  extensions: [
+    gfmToMarkdown(),
+    {
+      ...mathToMarkdown(),
+      unsafe: mathToMarkdown({ singleDollarTextMath: false }).unsafe,
+    },
+  ],
+  handlers: {
+    break: (...args: Parameters<typeof written.break>) =>
+      written.break(...args).replace("\\", ""),
+  },
 }
 
 /**

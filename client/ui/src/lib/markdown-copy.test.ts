@@ -80,6 +80,12 @@ describe("copying a reply", () => {
     ).toBe("Merged #12.")
   })
 
+  it("writes lines and the dollars of shell text as they read", () => {
+    expect(markdown("<p>Set $HOME and $PATH<br>then pay $5, not $10</p>")).toBe(
+      "Set $HOME and $PATH\nthen pay $5, not $10"
+    )
+  })
+
   it("is nothing where nothing is written", () => {
     expect(copied(`<div><button>Copy</button><svg></svg></div>`)).toBeNull()
   })
