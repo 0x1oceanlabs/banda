@@ -900,8 +900,15 @@ fn a_port_there_opens_here_at_its_own_number_or_the_next_free_one_while_it_is_he
         json!({ "state": "taken" })
     );
     drop(held);
-    let own = opens(&mut brings, 3, "arc", port, true);
-    assert_eq!(own, json!({ "state": "open", "port": port }));
+    // Let go of, it may be held a moment more: by another test's
+    // connection given it meanwhile, or by a child just forked, which has
+    // the listener until its program starts (#3945).
+    let mut asks = 100..;
+    let own = common::wait_for(LONG, || {
+        let own = opens(&mut brings, asks.next().unwrap(), "arc", port, true);
+        (own["state"] != "taken").then_some(own)
+    });
+    assert_eq!(own, Some(json!({ "state": "open", "port": port })));
     let ends = opens(&mut brings, 4, "ends", port, false);
     let why = format!("ssh to ends did not open its port {port}.");
     assert_eq!(ends, json!({ "state": "refused", "why": why }));
