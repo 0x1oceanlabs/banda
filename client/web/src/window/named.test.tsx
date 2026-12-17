@@ -264,23 +264,30 @@ test("the pill counts every message this device has waiting for its machine, fro
       pane: { kind: "agents.task", args: { thread: item, host } },
       at: Date.now(),
     })
-  const words = (count = true) =>
+  const words = (lined?: string) =>
     read(
       renderToStaticMarkup(
         <HostsContext value={kept}>
-          <MachinePill shown={arc} onStart={() => {}} count={count} />
+          <MachinePill
+            shown={arc}
+            onStart={() => {}}
+            {...(lined ? { lined } : {})}
+          />
         </HostsContext>
       )
     )
   expect(words()).toBe("arc is away · 2 min")
   wait("t1")
   expect(words()).toBe("arc is away · 2 min · 1 waiting")
+  // Over the chat of the Arc t1, whose line counts its own, none while
+  // all are its; over another's, they count (#3911).
+  expect(words("t1")).toBe("arc is away · 2 min")
+  expect(words("t2")).toBe("arc is away · 2 min · 1 waiting")
   wait("t2")
   // Another machine's does not count here.
   wait("t3", "mini")
   expect(words()).toBe("arc is away · 2 min · 2 waiting")
-  // Over an Arc's chat, whose line says how many wait, it counts none
-  // (#3911).
-  expect(words(false)).toBe("arc is away · 2 min")
+  // Another Task's waits too: the Arc's line does not say it.
+  expect(words("t1")).toBe("arc is away · 2 min · 2 waiting")
   kept.waiting.close()
 })

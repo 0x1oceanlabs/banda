@@ -54,25 +54,33 @@ function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
  * so no Agent reaches it. Away, it has Try again, which starts the next
  * go at that machine at once. It takes the pointer only while it has one,
  * so it never blocks the Pane under it otherwise. It counts what waits
- * for that machine on this device, from every Thread (ADR 0105, Q3),
- * unless it does not `count`: over an Arc's chat, whose line where it
- * stopped says it (#3911).
+ * for that machine on this device, from every Thread (ADR 0105, Q3);
+ * over the chat of an Arc, `lined`, none while the line where its chat
+ * stopped says them all: away or stopped, and every one is that Arc's
+ * (#3911).
  */
 export function MachinePill({
   shown,
   onStart,
-  count = true,
+  lined,
 }: {
   shown: Shown
   onStart: () => void
-  count?: boolean
+  lined?: string
 }) {
   const long = useAwayFor(shown)
-  const waiting = useWaitingFor(shown.name).length
+  const waits = useWaitingFor(shown.name)
   const words = reachWords(shown.name, shown, seenNamed)
   if (!words) return null
   const stopped = shown.state.state === "stopped"
   const away = shown.state.state === "away"
+  // As the Arc's line is drawn (`useAway` in the agents App).
+  const said =
+    lined !== undefined &&
+    (stopped ||
+      (shown.state.state === "away" && shown.state.notLetIn === undefined)) &&
+    waits.every(({ item }) => item === lined)
+  const waiting = said ? 0 : waits.length
   return (
     <p
       data-machine-pill={shown.name}
@@ -82,7 +90,7 @@ export function MachinePill({
       <span className="min-w-0 truncate">
         <span role="status">{words}</span>
         {long && ` · ${long}`}
-        {count && waiting > 0 && (
+        {waiting > 0 && (
           <>
             {" · "}
             <span className="text-foreground">{waiting} waiting</span>
@@ -121,7 +129,8 @@ export function MachinePill({
 function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
   const kept = useContext(HostsContext)
   // An Arc's chat says what waits for it where it stopped (row 67).
-  const arc = useItem(project, showsOf(pane))?.arc !== undefined
+  const shows = showsOf(pane)
+  const arc = useItem(project, shows)?.arc !== undefined
   const shown = useMachineOf(project, paneHost(pane))?.shown
   const update = useUpdateThere(shown?.name)
   if (!shown) return null
@@ -145,7 +154,7 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
     <MachinePill
       shown={shown}
       onStart={() => kept.start(shown.name)}
-      count={!arc}
+      {...(arc && shows ? { lined: shows } : {})}
     />
   )
 }

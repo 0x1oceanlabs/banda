@@ -53,6 +53,15 @@ test("what waits says its own: the machine in the new window, a Question, a plan
       comesBack: true,
       asking: "own",
     })
+  ).toBe("devbox is away. Yours goes when it is back.")
+  // Under an Arc's line, which names the machine, the second alone.
+  expect(
+    whileWaiting("Fake AI", {
+      ...waits,
+      unreached: "devbox is away",
+      comesBack: true,
+      lined: true,
+    })
   ).toBe("Yours goes when it is back.")
   // Stopped or on another build, it does not come back by itself.
   expect(

@@ -30,10 +30,11 @@ export function placeholder(
 
 /**
  * What it says before all that while something waits: the Thread's machine
- * out of reach, so the message waits for it (ADR 0105), said in the new
- * window alone: that it goes once the machine is back, where it
- * `comesBack` by itself, the pill over the Pane saying why (#3911); else,
- * stopped or on another build, `unreached` why, and that it waits; or
+ * out of reach, `unreached` why, so the message waits for it (ADR 0105),
+ * said in the new window alone, and that it goes once the machine is back
+ * only where it `comesBack` by itself, not stopped or on another build;
+ * where its chat's line says why already, an Arc's (`lined`, #3911), the
+ * second alone; or
  * Send `held` with nothing to wait in, as while it connects, why; a
  * Question, the Agent's own, which a message declines, or another's; or a
  * plan; and to a new `arc`, what its first message is for. None while
@@ -44,6 +45,7 @@ export function whileWaiting(
   {
     unreached,
     comesBack = false,
+    lined = false,
     held,
     asking,
     planned,
@@ -52,6 +54,8 @@ export function whileWaiting(
   }: {
     unreached?: string
     comesBack?: boolean
+    /** Its chat's line says why it waits, as an Arc's does. */
+    lined?: boolean
     held?: string
     asking?: "own" | "other"
     planned: boolean
@@ -61,9 +65,9 @@ export function whileWaiting(
   }
 ): string | undefined {
   if (next && unreached !== undefined)
-    return comesBack
+    return comesBack && lined
       ? "Yours goes when it is back."
-      : `${unreached.replace(/\.$/, "")}. Yours waits for it.`
+      : `${unreached.replace(/\.$/, "")}. Yours ${comesBack ? "goes when it is back" : "waits for it"}.`
   if (next && held !== undefined) return held
   if (asking === "other") return `Answer above, or write to ${name}`
   if (asking === "own")
