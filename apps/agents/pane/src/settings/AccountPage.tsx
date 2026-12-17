@@ -608,7 +608,7 @@ function NewThreads({
     >
       <ModeMenu
         settings={settings}
-        options={picked.rest}
+        offer={{ options: picked.rest, modes: offer?.modes }}
         plans={offer?.plans}
         named
         disabled={false}

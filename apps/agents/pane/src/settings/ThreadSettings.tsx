@@ -1,5 +1,11 @@
 import type { Fence, ProjectId } from "@banda/contract"
-import type { HarnessOption, Mode, Settings } from "@banda/contract/agents"
+import type {
+  HarnessOption,
+  Mode,
+  OwnMode,
+  Settings,
+  Shield,
+} from "@banda/contract/agents"
 import { useHere, useMachines, useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -19,6 +25,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import {
   ChevronDownIcon,
+  CircleDashedIcon,
   CircleAlertIcon,
   InfoIcon,
   ShieldAlertIcon,
@@ -124,6 +131,49 @@ function modeOf(mode: Mode) {
  * quiet line; none for Full access, which never asks. */
 export function modeAsks(settings: Settings): string | undefined {
   return modeOf(settings.mode).asks
+}
+
+/** Each shield's Banda word (ADR 0200): a mode of the Agent's own is
+ * drawn by the icon of the one that lets it act as freely, and a pick of
+ * it says that word too, which an older engine runs. */
+const SHIELDS: Record<Shield, Mode> = {
+  asks: "supervised",
+  edits: "accept_edits",
+  decides: "auto",
+  full: "full_access",
+}
+
+/** A mode of the Agent's own as a choice of the menu: its name and line,
+ * and its shield's icon, or a mark that claims nothing where Banda does
+ * not know how freely it acts (ADR 0200, decision 2). */
+const ownChoice = (mode: OwnMode): Choice => ({
+  id: mode.id,
+  name: mode.name,
+  ...(mode.about && { about: mode.about }),
+  icon: mode.shield ? modeOf(SHIELDS[mode.shield]).icon : CircleDashedIcon,
+})
+
+/** The mode in force among the Agent's own: the one the Task chose, else
+ * the first of the shield its Banda word says, as an old value reads. */
+export function ownOf(
+  settings: Settings,
+  modes: readonly OwnMode[]
+): OwnMode | undefined {
+  return (
+    modes.find((mode) => mode.id === settings.own_mode) ??
+    modes.find((mode) => mode.shield && SHIELDS[mode.shield] === settings.mode)
+  )
+}
+
+/** `settings` with the Agent's own mode `id` picked, and its shield's
+ * Banda word beside it. */
+export function pickOwn(
+  settings: Settings,
+  modes: readonly OwnMode[],
+  id: string
+): Settings {
+  const shield = modes.find((mode) => mode.id === id)?.shield
+  return { ...settings, own_mode: id, ...(shield && { mode: SHIELDS[shield] }) }
 }
 
 /** A mode's name, as its menu says it. */
@@ -245,7 +295,7 @@ function nameOf(choices: Choice[], value: string, none = value): string {
  */
 export function ModeMenu({
   settings,
-  options,
+  offer: { options, modes },
   disabled,
   onChange,
   fence,
@@ -253,8 +303,9 @@ export function ModeMenu({
   plans,
 }: {
   settings: Settings
-  /** The Harness's options the model picker leaves out. */
-  options: HarnessOption[]
+  /** The Harness's options the model picker leaves out, and its own
+   * modes, which an older engine does not send (ADR 0200). */
+  offer: { options: HarnessOption[]; modes?: readonly OwnMode[] }
   disabled: boolean
   /** Its word shows however wide, where it is outside a Thread. */
   named?: boolean
@@ -264,7 +315,13 @@ export function ModeMenu({
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  const mode = modeOf(settings.mode)
+  // The Agent's own modes where its engine sends them, else Banda's.
+  const own = modes?.length ? modes : undefined
+  const ownNow = own && ownOf(settings, own)
+  const banda = modeOf(settings.mode)
+  const mode = ownNow
+    ? { name: ownNow.name, short: undefined, icon: ownChoice(ownNow).icon! }
+    : banda
   const untrusted = useUntrusted(fence.project)
   // Once its line is put off, a dot on the mode says it (#4008).
   const dot = untrusted?.putOff === true
@@ -316,7 +373,12 @@ export function ModeMenu({
             onTrust={() => (asked.current = true)}
           />
         )}
-        <ModeItems settings={settings} onChange={onChange} fence={fence} />
+        <ModeItems
+          settings={settings}
+          own={own}
+          onChange={onChange}
+          fence={fence}
+        />
         {(options.length > 0 || plans) && <DropdownMenuSeparator />}
         {plans && (
           <DropdownMenuCheckboxItem
@@ -534,18 +596,23 @@ export function Pick({
  */
 function ModeItems({
   settings,
+  own,
   onChange,
   fence: { fence, onLearn },
 }: {
   settings: Settings
+  /** The Agent's own modes, drawn instead of Banda's (ADR 0200). */
+  own: readonly OwnMode[] | undefined
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  const choices = MODES.map((mode) =>
-    mode.id === "full_access"
-      ? { ...mode, about: fullAccessAbout(fence) }
-      : mode
-  )
+  const choices = own
+    ? own.map(ownChoice)
+    : MODES.map((mode) =>
+        mode.id === "full_access"
+          ? { ...mode, about: fullAccessAbout(fence) }
+          : mode
+      )
   const reason = reasonOf(fence)
   const Icon = warns(fence) ? CircleAlertIcon : InfoIcon
   return (
@@ -553,9 +620,15 @@ function ModeItems({
       <DropdownMenuGroup>
         <DropdownMenuLabel>How freely it acts</DropdownMenuLabel>
         <ChoiceItems
-          value={settings.mode}
+          value={own ? (ownOf(settings, own)?.id ?? "") : settings.mode}
           choices={choices}
-          onChange={(mode) => onChange({ ...settings, mode: mode as Mode })}
+          onChange={(id) =>
+            onChange(
+              own
+                ? pickOwn(settings, own, id)
+                : { ...settings, mode: id as Mode }
+            )
+          }
         />
       </DropdownMenuGroup>
       {reason && (
