@@ -1016,7 +1016,7 @@ pub struct ThreadView {
     #[serde(default)]
     pub held: bool,
     /// What a message sent now does (ADR 0170). An engine from before
-    /// says none, and its window works it out.
+    /// says none, and its window then offers nothing of the queue.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<Now>,

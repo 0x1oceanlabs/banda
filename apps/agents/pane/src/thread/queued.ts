@@ -14,7 +14,7 @@ import type {
   ThreadId,
   TurnView,
 } from "@banda/contract/agents"
-import { running, type ThreadState } from "./state"
+import type { ThreadState } from "./state"
 
 /** A message that waits for its turn: shown after the Thread, where a
  * Person can change it, take it back or send it now. */
@@ -34,12 +34,11 @@ export function waiting(state: ThreadState): Waiting[] {
   })
 }
 
-/** Whether a message sent now reaches the Agent as it works: as the
- * engine's `now` says, or `Can.steer` for an engine from before it. */
+/** Whether a message sent now reaches the Agent as it works, as the
+ * engine's `now` says: the window keeps no rule of it (ADR 0170,
+ * decision 3). */
 export function steerable(state: ThreadState): boolean {
-  if (state.now !== undefined)
-    return state.now === "joins" || state.now === "takes_over"
-  return running(state)?.can.steer ?? false
+  return state.now === "joins" || state.now === "takes_over"
 }
 
 /** Why a message that waits cannot go now, when more than its place in

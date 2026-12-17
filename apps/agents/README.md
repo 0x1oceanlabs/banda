@@ -409,8 +409,9 @@ PR.
   `message.posted` and `turn.queued`; #2285): only such a turn is gone
   back to. The Pane reads its message's author only where an engine from
   before says none. The
-  Pane applies the fact and works out nothing else, but for a Task whose
-  engine is from before and says none (decision 4). In the Pane the queue is
+  Pane applies the fact and works out nothing else (decision 3); where an
+  engine from before says no `now`, it offers nothing of the queue. In the
+  Pane the queue is
   one module, `thread/queued.ts`: which messages wait, whether one sent
   now reaches the Agent, and the commands on one that waits.
 - **The Agent can go on by itself between turns**, as Claude Code does
