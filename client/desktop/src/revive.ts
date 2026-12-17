@@ -58,32 +58,41 @@ export function revive(window: BrowserWindow, now = Date.now): void {
     console.error(`banda: the page ${why}; loading it again`)
     load()
   }
-  // The one question the page has not answered yet: a load or a process
-  // gone drops it, and its late answer with it.
-  let asked: object | null = null
+  // The one question the page has not answered yet, and its deadline: a
+  // load or a process gone drops it, and its late answer with it. A page
+  // DevTools holds at a breakpoint answers nothing, and is not asked.
+  let asked: ReturnType<typeof setTimeout> | null = null
+  const drop = () => {
+    if (asked) clearTimeout(asked)
+    asked = null
+  }
   const ask = () => {
-    if (asked || contents.isDestroyed() || contents.isLoading()) return
-    const mine = (asked = {})
-    const late = setTimeout(() => {
-      if (asked !== mine || contents.isDestroyed()) return
+    if (
+      asked ||
+      contents.isDestroyed() ||
+      contents.isCrashed() ||
+      contents.isLoadingMainFrame() ||
+      contents.isDevToolsOpened()
+    )
+      return
+    const mine = (asked = setTimeout(() => {
       asked = null
       console.error(
         `banda: the page answered nothing in ${ANSWER_WITHIN / 1000} s as its window came in front; its process is ended`
       )
-      contents.forcefullyCrashRenderer()
-    }, ANSWER_WITHIN)
+      if (!contents.isDestroyed()) contents.forcefullyCrashRenderer()
+    }, ANSWER_WITHIN))
     const answered = () => {
-      if (asked !== mine) return
-      asked = null
-      clearTimeout(late)
+      if (asked === mine) drop()
     }
     contents.executeJavaScript("0").then(answered, answered)
   }
-  const drop = () => (asked = null)
   window.on("show", ask)
   window.on("restore", ask)
   window.on("focus", ask)
-  contents.on("did-start-loading", drop)
+  contents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) drop()
+  })
   contents.on("render-process-gone", (_event, { reason }) => {
     drop()
     // A page that closed went on purpose. Why one ended is in the log

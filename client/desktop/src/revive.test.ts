@@ -40,7 +40,9 @@ describe("a page of Banda's that stopped loads again (#4050)", () => {
         return this.stopped ? new Promise(() => {}) : Promise.resolve(0)
       },
       isDestroyed: () => false,
-      isLoading() {
+      isCrashed: () => false,
+      isDevToolsOpened: () => false,
+      isLoadingMainFrame() {
         return this.loading
       },
       forcefullyCrashRenderer() {
@@ -80,7 +82,10 @@ describe("a page of Banda's that stopped loads again (#4050)", () => {
 
     contents.loading = false
     window.emit("focus")
-    contents.emit("did-start-loading")
+    contents.emit("did-start-navigation", {
+      isMainFrame: true,
+      isSameDocument: false,
+    })
     window.emit("focus")
     contents.emit("render-process-gone", {}, { reason: "clean-exit" })
     await vi.advanceTimersByTimeAsync(ANSWER_WITHIN)
