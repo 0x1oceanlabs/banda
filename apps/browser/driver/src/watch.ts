@@ -174,7 +174,8 @@ export type Watched = {
    * its screencast starts again, which pictures the page at once. */
   again(): void
   /** The page went to another address, or its load failed: where it is
-   * is read again, as the browser may have said it before why. */
+   * and where its history goes are read again, as the browser may have
+   * said the address before the page was there, or before why. */
   landed(): void
   /** Who drives the tab now. */
   drive(driver: Driving | null): void
@@ -365,9 +366,10 @@ export async function watched(
   const placed = (info: { url: string; title: string }) => {
     // The address at once, in its order with the rest of the news, and
     // where the history goes once Chromium answered: read again for a new
-    // address or a load that failed, not a new title or a still page.
-    // Chromium says the address before the page is there: till it landed,
-    // the history is the last page's, or none can be read (#3954).
+    // address, a load that failed, a page that landed, or where the last
+    // reading failed, not for a new title or a still page alone. Chromium
+    // says the address before the page is there: till it landed, the
+    // history is the last page's, or none can be read (#3954).
     const title = info.title === "about:blank" ? "" : info.title
     const why = failed(info.url)
     if (info.url !== at.url || why !== at.failed) unread = true
@@ -405,6 +407,8 @@ export async function watched(
   // The page's dialog, as it opens and is answered: the Person answers
   // it over the picture, which shows none (#3502).
   const unhear = dialogs.changed(() => all(stated(driver())))
+  // A page that landed while this started had no one to say so to.
+  landed()
 
   /** Starts the screencast again, which pictures the page at once. */
   function recast() {
