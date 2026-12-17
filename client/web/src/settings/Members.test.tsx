@@ -8,13 +8,20 @@
 import { type Engine, type Member, Refused } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { act } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { Members, useMembers } from "./Members"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-afterEach(() => document.body.replaceChildren())
+/** What a test drew: unmounted after it, as a timer left by one would
+ * fire with the test's page gone (#3915). */
+const roots: Root[] = []
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
+  document.body.replaceChildren()
+})
 
 const OWNER: Member = { person: "p-roma", role: "admin", owner: true }
 const ANN: Member = {
@@ -72,7 +79,8 @@ function Shown({ engine }: { engine: Engine }) {
 async function shown(engine: Engine) {
   const root = document.createElement("div")
   document.body.append(root)
-  await act(async () => createRoot(root).render(<Shown engine={engine} />))
+  roots.push(createRoot(root))
+  await act(async () => roots.at(-1)!.render(<Shown engine={engine} />))
   await act(async () => {})
   return root
 }
