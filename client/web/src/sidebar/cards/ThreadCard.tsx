@@ -302,6 +302,7 @@ function Piece({
         <Says
           word={slot.word}
           text={saysWords(slot, (when) => short(when, at))}
+          {...(slot.tip ? { tip: slot.tip } : {})}
           quiet={card.quiet !== undefined}
         />
       )
