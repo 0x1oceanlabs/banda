@@ -4,6 +4,7 @@
  * look reads it, so what another window or the file itself says shows
  * here too, and a time that ends shows as off.
  */
+import type { Setting } from "@banda/contract/settings"
 import {
   Select,
   SelectContent,
@@ -13,58 +14,76 @@ import {
 } from "@banda/ui/components/select"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { useMinute } from "@banda/ui/hooks/use-now"
+import { useState } from "react"
 import {
   AWAKE_UNTIL,
+  type ByHand,
   byHandChoices,
   byHandOf,
+  byHandPicked,
   byHandValue,
-  byHandWords,
 } from "../machines/by-hand"
 import { withRefused } from "./machine-settings"
 
-const OFF = { words: "Off", by: "off" } as const
-
 export function KeepAwakeRow({
   name,
-  said,
+  system,
+  setting,
   busy,
   refused,
   onPick,
 }: {
   /** The machine's. */
   name: string
+  /** As its engine says it: "Windows 11 Pro". */
+  system?: string
   /** The key as the look reads it. */
-  said: unknown
+  setting: Setting | undefined
   busy: boolean
   /** Why the Person may not change it, as its engine says. */
   refused?: string
-  /** What the key takes; none takes its line out. */
-  onPick: (value: string | null) => void
+  /** Writes what the key takes; none takes its line out. Whether it was
+   * written. */
+  onPick: (value: string | null) => Promise<boolean | undefined>
 }) {
   const now = useMinute()
+  // What the Person last picked, over the look's line it was picked
+  // against: the look heard again says the file afresh.
+  const [picked, setPicked] = useState<{ to: unknown; by: ByHand }>()
+  const said =
+    picked && picked.to === setting ? byHandValue(picked.by) : setting?.value
   const by = byHandOf(said, now)
-  const words = byHandWords(by, now)
+  const choices = byHandChoices(by, now)
+  const stands = choices.find((one) => one.by === by)!
+  const held = !/^Windows\b/.test(system ?? "")
   return (
     <RowFrame
       dataKey={AWAKE_UNTIL}
       title="Keep awake"
       about={withRefused(
-        `By hand, ${name} does not sleep by itself until then, Agents or none. Its screen sleeps as usual.`,
+        held
+          ? `By hand, ${name} does not sleep by itself until then, Agents or none. Its screen sleeps as usual.`
+          : "Not on Windows yet.",
         refused
       )}
     >
       {refused ? (
-        <span className="text-meta text-muted-foreground">{words}</span>
+        <span className="text-meta text-muted-foreground">{stands.words}</span>
       ) : (
         <Select
-          value={words}
-          disabled={busy}
-          onValueChange={(picked) => {
-            // From the moment it is picked.
-            const choice = [OFF, ...byHandChoices(Date.now())].find(
-              (one) => one.words === picked
+          value={stands.id}
+          disabled={!held}
+          // Not disabled while it is written, which would lose the focus.
+          readOnly={busy}
+          onValueChange={(id, { reason }) => {
+            // An item gone from the list, as a time's once it is past, is
+            // no pick of the Person's: the select says it all the same.
+            if (reason === "none") return
+            const to = byHandPicked(id, by)
+            if (to === undefined) return
+            void onPick(byHandValue(to)).then(
+              (done) => done && setPicked({ to: setting, by: to })
             )
-            if (choice) onPick(byHandValue(choice.by))
           }}
         >
           <SelectTrigger
@@ -72,11 +91,11 @@ export function KeepAwakeRow({
             aria-label={`Keep ${name} awake`}
             className="min-w-28"
           >
-            <SelectValue>{words}</SelectValue>
+            <SelectValue>{stands.words}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {[OFF, ...byHandChoices(now)].map((one) => (
-              <SelectItem key={one.words} value={one.words}>
+            {choices.map((one) => (
+              <SelectItem key={one.id} value={one.id}>
                 {one.words}
               </SelectItem>
             ))}
