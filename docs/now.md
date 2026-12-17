@@ -29,7 +29,7 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 | **`cloud`** | full strength | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
 | **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
-| **`ux`** | full strength, since 2026-12-13: the new window is built beside the old one, behind a switch ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)); the narrow first slice is merged, and now the whole chosen mock is carried into it, then the old window goes, with no date yet (Roma, 2026-12-16); what is not chosen yet still comes by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
+| **`ux`** | full strength, since 2026-12-13: the new window is built beside the old one, behind a switch ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)); it is the window drawn by default since #4082 (Roma, 2026-12-17), and the old one stays a switch in Settings; the rest of the chosen mock is carried into it, then the old window goes, with no date yet (Roma, 2026-12-16), and what draws is revised after that ([#4085](https://github.com/0x1oceanlabs/banda/issues/4085)); what is not chosen yet still comes by mocks | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
 | **`phone`** | no code but a spike: how a client with no UDP reaches a machine, and what the first version holds | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
 | **`arc`** | Arc Main, by Roma's choice of 2026-12-12, in three slices: it answers what waits, then it hears, then its place in the window; each with its note first, the second with its ADR, the third with its mock | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
 | **`browser`** | beside 1.0: one slice at a time, bugs first | [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
@@ -71,8 +71,8 @@ Everything else. No session starts it without Roma's word.
   ([ADR 0123](adr/0123-the-door-comes-with-the-session-that-follows-the-person-and-isolating-agents-waits.md)).
 - A finding that blocks no slice is an issue with its track's label, not
   a step.
-- Something new in today's window: it is frozen, fixes of bugs only. What
-  is new for the window is built in the new one, beside it behind a switch
+- Something new in the old window: it is frozen, fixes of bugs only. What
+  is new for the window is built in the new one, the default since #4082
   ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md)).
 
 ## Waits for Roma
