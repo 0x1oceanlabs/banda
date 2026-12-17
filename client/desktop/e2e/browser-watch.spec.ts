@@ -40,6 +40,7 @@ import {
   startWindow,
   toastsOf,
   type Window,
+  OLD_WINDOW,
 } from "./window"
 
 let window: Window | undefined
@@ -852,7 +853,7 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
     hasTouch: true,
     colorScheme: "dark",
   })
-  await phone.goto(`http://127.0.0.1:${arc!.ports().to}/`)
+  await phone.goto(`http://127.0.0.1:${arc!.ports().to}/${OLD_WINDOW}`)
   const pairing = phone.locator('[data-pairing="asked"]')
   await expect(pairing).toBeAttached()
   const code = (await pairing.getByLabel("Code").textContent())!

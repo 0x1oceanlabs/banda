@@ -47,7 +47,8 @@ window puts aside: "оставить, пока мы его не переосмы
 
    _Roma said it on 2026-12-17 ([#4057](https://github.com/0x1oceanlabs/banda/issues/4057)):
    a device that never chose draws the new window; one that chose keeps
-   its choice, the old window too, and the switch stays._
+   its choice, the old window too, and the switch stays. One that switched
+   back before kept nothing then, so it comes to the new window once._
 
 3. **The ADRs of today's window bind the old window until it goes.** The
    new one follows this ADR, ADR 0187 and the ADRs its slices write. Where

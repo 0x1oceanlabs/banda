@@ -29,6 +29,7 @@ import {
   type Window,
   workspaceNames,
   widths,
+  doorOf,
 } from "./window"
 
 let window: Window
@@ -277,7 +278,7 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
       }
     ).banda.engine()
   )
-  const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+  const door = doorOf(url)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
