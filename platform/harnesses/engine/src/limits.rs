@@ -4,9 +4,14 @@
 //! ([`claude`]); Codex's from its app-server, which reads its own
 //! ([`codex`]). Neither needs a window.
 //!
-//! The engine reads them every `[limits] every` while a window is open,
-//! and, window or not, after an account changed and when a client or an
-//! Agent asks, at most once a minute for each Harness. The last read is
+//! The engine reads them every `[limits] every` while a window is open.
+//! With none, it reads an entry whose Agents worked since its last read
+//! ([`Harnesses::at_work`]), never more often than each 15 minutes, and
+//! after a failure waits longer, up to an hour (ADR 0043, decision 4,
+//! amended 2026-12-17). Entries signed in to one account are read once,
+//! the read kept for each. Window or not, it reads after an account
+//! changed and when a client or an Agent asks, at most once a minute for
+//! each Harness. The last read is
 //! kept in the machine's store, with when; one that failed keeps the read
 //! before it, and says why. Each kept read says `limits_changed`, whose
 //! subject is the Harness's ID; one that finds an account past `[limits]
@@ -54,6 +59,12 @@ const ASKED: Duration = Duration::from_secs(60);
 /// How long a Harness that asked Banda to wait is left alone.
 const WAIT: Duration = Duration::from_secs(15 * 60);
 
+/// How often, at most, a Harness is read with no window open.
+const ALONE: Duration = Duration::from_secs(15 * 60);
+
+/// How long, at most, failures put off a read with no window open.
+const ALONE_LONGEST: Duration = Duration::from_secs(60 * 60);
+
 /// The module's table: the last read of each Harness, as JSON.
 pub(crate) const TABLE: &str = "CREATE TABLE harnesses_limits (
     harness TEXT PRIMARY KEY,
@@ -93,7 +104,7 @@ struct Kept {
 }
 
 /// What a read found.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Found {
     plan: Option<String>,
     /// The address the account is signed in with.
@@ -139,6 +150,10 @@ struct Tried {
     /// It asked Banda to wait till then.
     until: Option<Instant>,
     reading: bool,
+    /// How many reads in a row failed.
+    failed: u32,
+    /// Its account, as the last read named it ([`account_of`]).
+    account: Option<String>,
 }
 
 /// Reads the limits and keeps them.
@@ -185,7 +200,7 @@ impl Reader {
                             .find(|harness| Some(&harness.id) == event.subject.as_ref());
                         if let (Some(harness), Some(project)) = (found, changed.project()) {
                             // A reaction answers at once: the read runs on its own.
-                            reader.read(&project, harness, Duration::ZERO, settings.warn);
+                            reader.read(&project, harness, Duration::ZERO, settings.warn, false);
                         }
                         // The read runs on after the ack, so the sign-in that
                         // waits for the reactions is not held: one cut short by
@@ -197,11 +212,11 @@ impl Reader {
                     }
                     _ = look.tick() => {
                         let Some(project) = changed.project() else { break };
-                        if project.window_open(banda_kernel::Can::Act, None) {
-                            let (harnesses, settings) = reader.limited();
-                            for harness in harnesses {
-                                reader.read(&project, harness, settings.every, settings.warn);
-                            }
+                        // With no window, only what worked is read, and seldom.
+                        let alone = !project.window_open(banda_kernel::Can::Act, None);
+                        let (harnesses, settings) = reader.limited();
+                        for harness in harnesses {
+                            reader.read(&project, harness, settings.every, settings.warn, alone);
                         }
                     }
                 }
@@ -238,7 +253,7 @@ impl Reader {
         let (harnesses, settings) = self.limited();
         if again {
             for harness in &harnesses {
-                self.read(project, harness.clone(), ASKED, settings.warn);
+                self.read(project, harness.clone(), ASKED, settings.warn, false);
             }
         }
         let ids: Vec<String> = harnesses.iter().map(|h| h.id.clone()).collect();
@@ -261,20 +276,48 @@ impl Reader {
     }
 
     /// Reads `harness` on its own, unless it was within `since`, it is
-    /// being read, or it asked Banda to wait; a window of it at `warn` or
-    /// over it is warned of.
-    fn read(&self, project: &ModuleProject, harness: Harness, since: Duration, warn: u8) {
+    /// being read, it asked Banda to wait, or another entry of its account
+    /// was read well within `since`; `alone`, with no window open, also
+    /// unless its Agents worked since, and within [`alone_due`]. A good
+    /// read is kept for each entry of its account; a window of it at
+    /// `warn` or over it is warned of.
+    fn read(
+        &self,
+        project: &ModuleProject,
+        harness: Harness,
+        since: Duration,
+        warn: u8,
+        alone: bool,
+    ) {
         let Some(kind) = Kind::of(&harness) else {
             return;
         };
         {
-            let mut tried = self.tried.lock().unwrap();
-            let tried = tried.entry(harness.id.clone()).or_default();
+            let mut all = self.tried.lock().unwrap();
+            let tried = all.entry(harness.id.clone()).or_default();
             let now = Instant::now();
-            let recent = tried.at.is_some_and(|at| now - at < since);
-            if tried.reading || recent || tried.until.is_some_and(|until| now < until) {
+            let since = if alone {
+                alone_due(since, tried.failed)
+            } else {
+                since
+            };
+            let worked = !alone || self.harnesses.worked_since(&harness.id, tried.at);
+            let (at, until, reading) = (tried.at, tried.until, tried.reading);
+            let account = tried.account.clone();
+            let fresh = |at: Option<Instant>| at.is_some_and(|at| now - at < since);
+            // One read at once, as after an account changed, asks no other.
+            let shared = !since.is_zero()
+                && account.is_some_and(|account| {
+                    all.iter().any(|(id, other)| {
+                        *id != harness.id
+                            && other.account.as_ref() == Some(&account)
+                            && (other.reading || (other.failed == 0 && fresh(other.at)))
+                    })
+                });
+            if reading || !worked || shared || fresh(at) || until.is_some_and(|until| now < until) {
                 return;
             }
+            let tried = all.entry(harness.id.clone()).or_default();
             (tried.reading, tried.at) = (true, Some(now));
         }
         let (reader, project) = (self.clone(), project.clone());
@@ -284,15 +327,47 @@ impl Reader {
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
                 Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
+            let account = account_of(kind, &read);
+            let good = read.as_ref().ok().cloned();
             let wait = read.as_ref().err().and_then(|failure| failure.wait);
+            // A good read is the account's: the other entries signed in to
+            // it keep it as theirs. A failure may be one entry's sign-in.
+            let others = match (&account, &good) {
+                (Some(account), Some(_)) => reader.others_of(&harness.id, account),
+                _ => Vec::new(),
+            };
             if let Err(error) = keep(&project, (&harness.id, kind), read, warn).await {
                 tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
             }
-            let mut tried = reader.tried.lock().unwrap();
-            let tried = tried.entry(harness.id).or_default();
+            for id in &others {
+                let found = Ok(good.clone().unwrap_or_default());
+                if let Err(error) = keep(&project, (id, kind), found, warn).await {
+                    tracing::warn!(%error, harness = id, "the limits read were not kept");
+                }
+            }
+            let mut all = reader.tried.lock().unwrap();
+            let now = Instant::now();
+            for id in &others {
+                let other = all.entry(id.clone()).or_default();
+                (other.at, other.failed) = (Some(now), 0);
+            }
+            let tried = all.entry(harness.id).or_default();
             tried.reading = false;
-            tried.until = wait.map(|wait| Instant::now() + wait);
+            tried.until = wait.map(|wait| now + wait);
+            tried.failed = if good.is_some() { 0 } else { tried.failed + 1 };
+            if account.is_some() {
+                tried.account = account;
+            }
         });
+    }
+
+    /// The entries but `id` whose last read named `account`.
+    fn others_of(&self, id: &str, account: &str) -> Vec<String> {
+        let all = self.tried.lock().unwrap();
+        (all.iter())
+            .filter(|(other, tried)| *other != id && tried.account.as_deref() == Some(account))
+            .map(|(other, _)| other.clone())
+            .collect()
     }
 }
 
@@ -373,6 +448,27 @@ async fn keep(
             Ok(())
         })
         .await
+}
+
+/// How long after its last read a Harness is read again with no window
+/// open, every `every` but not under [`ALONE`], when its last `failed`
+/// reads in a row failed: once as long after the first, twice after the
+/// second, four times after more, but not over [`ALONE_LONGEST`], unless
+/// `every` is longer.
+fn alone_due(every: Duration, failed: u32) -> Duration {
+    let every = every.max(ALONE);
+    let times = 1 << failed.saturating_sub(1).min(2);
+    (every * times).min(every.max(ALONE_LONGEST))
+}
+
+/// The account a read names, by its Kind and address: none for one that
+/// names no address, which is never taken for another entry's.
+fn account_of(kind: Kind, read: &Result<Found, Failure>) -> Option<String> {
+    let email = match read {
+        Ok(found) => found.email.as_ref(),
+        Err(failure) => failure.email.as_ref(),
+    };
+    email.map(|email| format!("{} {}", kind.id(), email.to_ascii_lowercase()))
 }
 
 /// `account`'s windows, each as it would be warned of.
@@ -615,6 +711,69 @@ mod tests {
         assert_eq!(tell(week(me, 85.0, None), 80), 1, "one that names no end");
         assert_eq!(tell(week(me, 1.0, None), 80), 0);
         assert_eq!(tell(week(me, 85.0, None), 80), 1, "started anew");
+    }
+
+    #[test]
+    fn with_no_window_a_read_waits_longer_after_each_failure_up_to_an_hour() {
+        let minutes = |m: u64| Duration::from_secs(m * 60);
+        let waits = |every| {
+            (0..5)
+                .map(|failed| alone_due(every, failed))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(waits(minutes(15)), [15, 15, 30, 60, 60].map(minutes));
+        assert_eq!(
+            waits(minutes(5)),
+            [15, 15, 30, 60, 60].map(minutes),
+            "never under 15"
+        );
+        assert_eq!(
+            waits(minutes(90)),
+            [90, 90, 90, 90, 90].map(minutes),
+            "a longer every"
+        );
+    }
+
+    #[test]
+    fn an_account_is_its_kind_and_address_and_one_with_none_is_no_others() {
+        let found = |email: Option<&str>| Found {
+            email: email.map(str::to_owned),
+            ..Found::default()
+        };
+        let read = Ok(found(Some("P@Example.com")));
+        assert_eq!(
+            account_of(Kind::Claude, &read).as_deref(),
+            Some("claude p@example.com")
+        );
+        assert_eq!(
+            account_of(Kind::Codex, &read).as_deref(),
+            Some("codex p@example.com")
+        );
+        assert_eq!(account_of(Kind::Claude, &Ok(found(None))), None);
+        let failed = Failure {
+            email: Some("p@example.com".into()),
+            ..Failure::new("expired")
+        };
+        assert_eq!(
+            account_of(Kind::Claude, &Err(failed)).as_deref(),
+            Some("claude p@example.com")
+        );
+    }
+
+    #[test]
+    fn an_entry_worked_while_held_and_once_after() {
+        let harnesses = Harnesses::default();
+        assert!(!harnesses.worked_since("claude", None), "never at work");
+        let held = harnesses.at_work("claude");
+        let read = Instant::now();
+        assert!(harnesses.worked_since("claude", Some(read)), "at work now");
+        drop(held);
+        assert!(harnesses.worked_since("claude", Some(read)), "worked since");
+        assert!(
+            !harnesses.worked_since("claude", Some(Instant::now())),
+            "not since"
+        );
+        assert!(!harnesses.worked_since("codex", None));
     }
 
     #[test]

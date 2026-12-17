@@ -42,9 +42,10 @@ type Key = (ProjectId, String);
 
 /// When a host was last used, and how many hold it busy now: whether it
 /// is idle, for [`Host::idle_since`]. Clones share it.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Activity(Arc<Used>);
 
+#[derive(Debug)]
 struct Used {
     busy: AtomicUsize,
     last: Mutex<Instant>,

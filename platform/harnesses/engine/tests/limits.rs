@@ -258,6 +258,60 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
     assert_eq!(limits(&kernel, owner, true).await["limits"], json!([]));
 }
 
+/// With no window open, only an entry whose Agents work is read (ADR 0043,
+/// decision 4, amended 2026-12-17): nothing asks Anthropic or starts
+/// Codex for the others.
+#[tokio::test]
+async fn with_no_window_only_an_entry_at_work_is_read() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let anthropic = Anthropic::start().await;
+    anthropic.answers(200, json!({ "five_hour": { "utilization": 12.5 } }));
+    let harnesses = list(root.path());
+    let open = async |harnesses: Harnesses| {
+        let environment = Recorded::new(Local);
+        let asks = environment.asks();
+        let module = HarnessesModule::new(harnesses).anthropic_at(&anthropic.url);
+        let kernel = Kernel::builder(
+            root.path().join("projects"),
+            root.path().join("data"),
+            owner,
+        )
+        .machine(root.path().join("machine"))
+        .environment(environment)
+        .module(module)
+        .open()
+        .await
+        .unwrap();
+        (kernel, asks)
+    };
+
+    // The engine's first look comes as it starts: nothing worked yet.
+    let (kernel, asks) = open(harnesses.clone()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(anthropic.asked().is_empty());
+    assert!(asks.of("codex").is_empty());
+    drop(kernel);
+    common::let_go(root.path()).await;
+
+    // Claude Code's Agents work: its account is read, Codex's is not.
+    let _at_work = harnesses.at_work("claude");
+    let started = banda_kernel::now_ms() - 1;
+    let (kernel, asks) = open(harnesses.clone()).await;
+    for _ in 0..500 {
+        let now = limits(&kernel, owner, false).await;
+        if now["limits"][0]["read_at"].as_i64() > Some(started) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let now = limits(&kernel, owner, false).await;
+    assert_eq!(now["limits"][0]["windows"][0]["used"], 12.5, "{now}");
+    assert_eq!(anthropic.asked().len(), 1);
+    assert!(now["limits"][1]["read_at"].is_null(), "{now}");
+    assert!(asks.of("codex").is_empty());
+}
+
 /// An account past `[limits] warn` is said once for its window (#3449),
 /// whatever is read after, and the account signed in next by its own read
 /// alone: one that failed as it came keeps none of the one before.
