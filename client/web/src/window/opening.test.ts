@@ -160,9 +160,8 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
   // A Task opens as a key opens it; a Pane alone in the card beside no
   // Group; what no action opens, as the Sheet's, where the Flow says; and
   // the old window's key as before.
-  expect(alone(stepOf(other, key, shown(0), true))).not.toHaveProperty(
-    "from",
-    "a"
+  expect(focused(stepOf(other, key, shown(0), true) as Workspaces)?.id).toBe(
+    "b"
   )
   expect(
     alone(stepOf(terminal, { via: "key" }, shown(4), true))

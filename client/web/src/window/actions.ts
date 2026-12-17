@@ -41,6 +41,7 @@ import {
 import { INTENTS, VERB, type Verb } from "@banda/ui/intents"
 import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
+import { askedFrom } from "./asked-from"
 import { chipOf } from "./attach"
 import type { Closing } from "./closing"
 import { device } from "../boot"
@@ -125,32 +126,6 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
    * (ADR 0106, law 3). */
   hosts: Hosts & Pick<KeptHosts, "reread">
 } & Tiling
-
-/** `shell` as a click in the tile `from` runs an action: what the action
- * opens goes as that click asks, into the Group of the Thread `from` is
- * or stands with (ADR 0134, decision 1). */
-function clickedIn(shell: Shell, from: string): Shell {
-  return {
-    ...shell,
-    open: (pane, project, how) =>
-      shell.open(pane, project, { from, via: "click", ...how }),
-    // Kept from Quick Look, it opens as from this tile too.
-    peek: (pane, project, how) => shell.peek(pane, project, { from, ...how }),
-    // An action it runs in turn, as `file.attach` a Task's, runs so too.
-    run: (action, args, by) => shell.run(action, args, by ?? from),
-  }
-}
-
-/** `shell` as a key, the Banda menu, the sidebar or `banda act` runs an
- * action: what it opens says so (`via: "key"`), and in the new window's
- * card goes as the card's + does (#3956). */
-function keyed(shell: Shell): Shell {
-  return {
-    ...shell,
-    open: (pane, project, how) =>
-      shell.open(pane, project, { via: "key", ...how }),
-  }
-}
 
 /** What a module is given of `shell`, a steady face of it (`useSteady`):
  * its `WindowApi` alone, so an App's `start` and its widgets reach no more
@@ -990,7 +965,7 @@ export function runAction(
   args?: Args,
   from?: string
 ): Promise<Route> {
-  const as = from === undefined ? keyed(shell) : clickedIn(shell, from)
+  const as = askedFrom(shell, from)
   const known = typeof action === "string" ? named(action) : action
   if (!known)
     throw new Error(
