@@ -8,8 +8,14 @@
  * It loads again at most {@link AGAIN_MOST} times within
  * {@link AGAIN_WITHIN}: a page that dies as it loads would else load
  * forever. Past that it stays as it is, and says so in `window.log`.
+ *
+ * A page whose process lives but answers nothing, as Chromium's commit
+ * deadlock leaves one that was hidden mid-frame (#3983), is ended so, and
+ * so loads again: as its window comes in front of the Person, the page is
+ * asked a script, and one that answers nothing in {@link ANSWER_WITHIN}
+ * has stopped (#4050).
  */
-import type { WebContents } from "electron"
+import type { BrowserWindow } from "electron"
 
 /** How many times a page loads again within {@link AGAIN_WITHIN}. */
 export const AGAIN_MOST = 3
@@ -19,6 +25,10 @@ export const AGAIN_WITHIN = 60_000
 const FAILED_WAIT = 1_000
 /** Chromium's ERR_ABORTED: a load another load replaced, not a failure. */
 const ABORTED = -3
+/** How long, in ms, a page in front has to run a script before it is
+ * taken as stopped: many times what one takes, so a page only slow is
+ * left alone. */
+export const ANSWER_WITHIN = 10_000
 
 /**
  * The times a page loaded again, and whether it may at `now`: it may
@@ -32,9 +42,10 @@ export function againAt(times: number[], now: number): boolean {
   return true
 }
 
-/** Loads `contents` again as its process dies or its load fails, at
- * most as {@link againAt} lets it. */
-export function revive(contents: WebContents, now = Date.now): void {
+/** Loads the page of `window` again as its process dies, its load fails
+ * or it stopped, at most as {@link againAt} lets it. */
+export function revive(window: BrowserWindow, now = Date.now): void {
+  const contents = window.webContents
   const times: number[] = []
   const again = (why: string, load: () => unknown) => {
     if (contents.isDestroyed()) return
@@ -47,7 +58,34 @@ export function revive(contents: WebContents, now = Date.now): void {
     console.error(`banda: the page ${why}; loading it again`)
     load()
   }
+  // The one question the page has not answered yet: a load or a process
+  // gone drops it, and its late answer with it.
+  let asked: object | null = null
+  const ask = () => {
+    if (asked || contents.isDestroyed() || contents.isLoading()) return
+    const mine = (asked = {})
+    const late = setTimeout(() => {
+      if (asked !== mine || contents.isDestroyed()) return
+      asked = null
+      console.error(
+        `banda: the page answered nothing in ${ANSWER_WITHIN / 1000} s as its window came in front; its process is ended`
+      )
+      contents.forcefullyCrashRenderer()
+    }, ANSWER_WITHIN)
+    const answered = () => {
+      if (asked !== mine) return
+      asked = null
+      clearTimeout(late)
+    }
+    contents.executeJavaScript("0").then(answered, answered)
+  }
+  const drop = () => (asked = null)
+  window.on("show", ask)
+  window.on("restore", ask)
+  window.on("focus", ask)
+  contents.on("did-start-loading", drop)
   contents.on("render-process-gone", (_event, { reason }) => {
+    drop()
     // A page that closed went on purpose. Why one ended is in the log
     // already (problems.ts).
     if (reason === "clean-exit") return

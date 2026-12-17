@@ -25,6 +25,8 @@ vi.mock("electron", async () => {
       executeJavaScript() {
         return this.stuck ? new Promise(() => {}) : Promise.resolve()
       },
+      isDestroyed: () => false,
+      isLoading: () => false,
     })
     readonly made: unknown
     constructor(made: unknown) {
