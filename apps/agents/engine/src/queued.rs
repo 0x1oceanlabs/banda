@@ -13,7 +13,8 @@
 
 use crate::elsewhere::{self, Asked, MINUTES};
 use crate::model::ThreadId;
-use crate::{Sent, sent, waits};
+use crate::sent::{SentState, SentWent};
+use crate::{Sent, sent, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, ProjectId, Refusal, Settled,
     Tx, Undelivered,
@@ -152,7 +153,7 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Behind;
     }
     asked.trusted = project.trusted();
-    let (thread, from, entry) = (asked.thread, asked.asker.place.thread, asked.asker.sent);
+    let thread = asked.thread;
     let Ok(params) = serde_json::to_value(&asked) else {
         return Outcome::Fail("a message that cannot be written".into());
     };
@@ -187,10 +188,7 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     };
     let told = move |tx: &mut Tx<'_>| {
         gone(tx, id)?;
-        if let (Some(entry), Some(went)) = (entry, went) {
-            sent::stands(tx, entry, thread, went)?;
-        }
-        waits::tell(tx, from, &says)
+        tell(tx, (&asked, agent), went, &says)
     };
     match project.write(told).await {
         Ok(()) => Outcome::Done,
@@ -198,19 +196,49 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
     }
 }
 
+/// Tells `agent`, which sent `asked`, how it went: its entry moves as
+/// `went` says, none where it is not known, and Banda `says` it in its
+/// Task. Where that Task left as its message waited, the word goes after
+/// it (#3461).
+fn tell(
+    tx: &mut Tx<'_>,
+    (asked, agent): (&Asked, AgentId),
+    went: Option<SentWent>,
+    says: &str,
+) -> Result<(), Error> {
+    let from = asked.asker.place.thread;
+    if store::thread(tx.sql(), from)?.is_none() {
+        return sent::after_it(tx, asked, agent, went);
+    }
+    if let (Some(entry), Some(went)) = (asked.asker.sent, went) {
+        sent::stands(tx, entry, asked.thread, went)?;
+    }
+    waits::tell(tx, from, says)
+}
+
 /// Tells the Agent whose message did not arrive, past
 /// [`elsewhere::WAITS_FOR`], held for a machine that left the network, or
 /// left behind as its Project came from a file, that it was not delivered.
+/// A Task that had left by then hears nothing of the file's: the Project
+/// it was made of, where that still runs, says how its message went.
 pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
-    let Ok(Ask { id, asked, .. }) = serde_json::from_value::<Ask>(effect.payload.clone()) else {
+    let Ok(Ask {
+        id, agent, asked, ..
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
         return Ok(());
     };
     gone(tx, id)?;
-    let why = sent::unanswered(tx, &asked, settled, MINUTES)?;
+    let from = asked.asker.place.thread;
+    if *settled == Settled::Abandoned && store::thread(tx.sql(), from)?.is_none() {
+        return Ok(());
+    }
+    let why = sent::unanswered(settled, MINUTES);
     let was = match settled {
         Settled::Abandoned => "was not sent from here",
         Settled::Failed(_) => "was not delivered",
     };
     let says = format!("Your message to the Task {} {was}: {why}.", asked.thread);
-    waits::tell(tx, asked.asker.place.thread, &says)
+    let went = SentWent::because(SentState::Undelivered, why);
+    tell(tx, (&asked, agent), Some(went), &says)
 }

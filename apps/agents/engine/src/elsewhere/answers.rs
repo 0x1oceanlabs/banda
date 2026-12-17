@@ -172,7 +172,9 @@ fn take_answer(
     };
     if store::thread(tx.sql(), answered.thread)?.is_none() {
         let went = store::went_to(tx.sql(), answered.thread)?;
-        return Ok(went.map(|to| (to, answered)));
+        // None follows its Task to another machine yet (#3960).
+        let went = went.filter(|went| went.machine.is_none());
+        return Ok(went.map(|went| (went.to, answered)));
     }
     let Answered {
         thread,

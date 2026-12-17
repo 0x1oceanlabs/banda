@@ -9,4 +9,8 @@ import type { ThreadId } from "./ThreadId";
  * line for `thread`'s Agent is worded where it arrives, from those: no
  * word of the Project that says so reaches that Agent (#3035).
  */
-export type Noticed = { thread: ThreadId, of?: ThreadId, reason?: Reason, stands?: SentStands, };
+export type Noticed = { thread: ThreadId, of?: ThreadId, reason?: Reason, stands?: SentStands, 
+/**
+ * How many times it was sent on after its Task ([`HOPS`]).
+ */
+hops?: number, };

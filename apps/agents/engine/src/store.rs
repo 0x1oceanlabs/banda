@@ -61,14 +61,16 @@ pub fn forget_left(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
 pub fn left(sql: &Connection) -> Result<Vec<Went>, Error> {
     let mut statement =
         sql.prepare("SELECT thread, project, machine FROM agents_left ORDER BY at, rowid")?;
-    let rows = statement.query_map([], |row| {
-        Ok(Went {
-            thread: row.get(0)?,
-            to: row.get(1)?,
-            machine: row.get(2)?,
-        })
-    })?;
+    let rows = statement.query_map([], read_went)?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn read_went(row: &Row<'_>) -> rusqlite::Result<Went> {
+    Ok(Went {
+        thread: row.get(0)?,
+        to: row.get(1)?,
+        machine: row.get(2)?,
+    })
 }
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -2010,16 +2012,10 @@ pub fn keep_answer(sql: &Connection, turn: TurnId, thread: ThreadId) -> Result<b
     Ok(kept == 1)
 }
 
-/// The Project of this machine `thread` went to, if it left this one for
-/// another of this machine.
-pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<ProjectId>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT project FROM agents_left WHERE thread = ?1 AND machine IS NULL",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?)
+/// Where `thread` went, if it left this Project for another.
+pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<Went>, Error> {
+    let left = "SELECT thread, project, machine FROM agents_left WHERE thread = ?1";
+    Ok(sql.query_row(left, params![thread], read_went).optional()?)
 }
 
 /// A Thread's title and its Agent.

@@ -1199,7 +1199,12 @@ PR.
   the message waits in the outbox (`ask-elsewhere`, replayed after a
   restart) for ten minutes at most, `send` answers `paused`, and the
   Agent is told in its Task, as Banda's word, once it was delivered or
-  could not be. A machine whose Banda is older than the message holds
+  could not be. A Task that moved meanwhile, to another Project or
+  machine, gets that word where it went (`sent::after_it`, #3461), tried for ten minutes as any word: its
+  card moves, and its Agent hears of one not delivered, unless
+  the Banda there is from before (it does not know the reason). An answer
+  follows its Task within one machine alone (#3960). A machine whose
+  Banda is older than the message holds
   it (ADR 0183, decision 5): `paused` says which Banda to update and
   that it goes then, so the Agent does not send it twice; it waits,
   with no deadline, until that machine says another version, and is
@@ -1252,7 +1257,7 @@ PR.
   to the sender's Project, `sent::take_said`), as Banda's word in its
   Task. No word of the Project that refused goes with it (#3035): `said` carries how the entry
   stands and a closed `reason` (`sent::Reason`: by its Person, no answer
-  in a day, its Task went on, let in and not taken), and the sender's
+  in a day, its Task went on, let in and not taken, not delivered, perhaps not), and the sender's
   Project words the line itself, by that Task's ID (`sent::line`), and
   the entry's `why`. For an engine from before, which tells what `says`
   holds, the line is written there too as it is carried, and no engine
