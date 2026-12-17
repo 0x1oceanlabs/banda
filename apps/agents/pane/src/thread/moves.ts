@@ -6,6 +6,7 @@
  * tests cover it.
  */
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
+import { groupedByHarness } from "@banda/ui/hooks/use-harnesses"
 import { outOf } from "./starts-on"
 
 /** One entry the Thread may move to. */
@@ -71,6 +72,30 @@ export function movesOf(
     same: moves.filter((move) => move.same),
     others: moves.filter((move) => !move.same),
   }
+}
+
+/** The accounts a limit's card lists under its chevron (#3996), by
+ * Harness: the suggestion first, its Harness's first, then each in the
+ * list's order; never the one the Thread is on. */
+export function accountsOn(
+  moves: Pick<Moves, "same" | "others">,
+  suggested?: Move
+): [harness: string, moves: Move[]][] {
+  const all = [...new Set([suggested, ...moves.same, ...moves.others])]
+  const listed = all.flatMap((move) =>
+    move && !move.on ? [{ harness: move.harness.harness, move }] : []
+  )
+  return groupedByHarness(listed).map(([harness, rows]) => [
+    harness,
+    rows.map((row) => row.move),
+  ])
+}
+
+/** What going on with `move` keeps, as a row of the accounts says it. */
+export function keptBy(move: Move): string {
+  if (move.same) return "The same session, nothing lost"
+  if (move.back) return "Goes back to its own session"
+  return "Gets the Task's history"
 }
 
 /** The account `step` places from `current` among its Harness's that are

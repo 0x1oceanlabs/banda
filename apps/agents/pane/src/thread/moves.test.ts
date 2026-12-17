@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
-import { movesOf, stepped, waysOn } from "./moves"
+import { accountsOn, keptBy, movesOf, stepped, waysOn } from "./moves"
 
 const entry = (id: string, sessions: string, enabled = true): HarnessView => ({
   id,
@@ -105,5 +105,41 @@ describe("waysOn", () => {
       1_000
     )
     expect(ids(waysOn(same, others))).toEqual(["codex"])
+  })
+})
+
+describe("accountsOn", () => {
+  test("every account but the one the Thread is on, by Harness, the suggestion and its Harness first (#3996)", () => {
+    const four = [...list, entry("codex-work", "codex")]
+    const moves = movesOf(
+      four,
+      "claude",
+      ["claude"],
+      [limits("work", 100)],
+      1_000
+    )
+    const codex = moves.others[0]
+    const listed = accountsOn(moves, codex).map(([harness, rows]) => [
+      harness,
+      rows.map((move) => move.harness.id),
+    ])
+    expect(listed).toEqual([
+      ["codex", ["codex", "codex-work"]],
+      ["claude", ["work"]],
+    ])
+    // Every account out, nothing suggested: the list stands alone.
+    expect(accountsOn(moves).map(([harness]) => harness)).toEqual([
+      "claude",
+      "codex",
+    ])
+  })
+
+  test("each says what a move to it keeps", () => {
+    const { same, others } = movesOf(list, "claude", ["codex"], [], 0)
+    expect(keptBy(same[1])).toBe("The same session, nothing lost")
+    expect(keptBy(others[0])).toBe("Goes back to its own session")
+    expect(keptBy(movesOf(list, "claude", [], [], 0).others[0])).toBe(
+      "Gets the Task's history"
+    )
   })
 })
