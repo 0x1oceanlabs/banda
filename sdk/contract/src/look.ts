@@ -81,6 +81,7 @@ export const DEFAULT_BAR: Bar = {
     "window.problems",
     "window.connection",
   ],
+  off: ["clock.now"],
 }
 
 /** The drawer, as `banda look` gives it with no files (ADR 0025). */

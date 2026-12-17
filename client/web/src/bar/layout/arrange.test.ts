@@ -126,3 +126,34 @@ describe("[bar]'s off, after a move in the new window", () => {
     ])
   })
 })
+
+describe("the clock in the tray, after a move in the new window (#2742, row 57)", () => {
+  const bar = (right: string[], left: string[] = []) => ({
+    left,
+    center: [],
+    right,
+  })
+  const OWN = ["window.update", "window.problems", "window.connection"]
+  // Banda's right lists the clock for the old window; the new one keeps
+  // it in its tray, so it shows the rest.
+  const listed = bar(["harnesses.limits", "clock.now", ...OWN])
+  const shown = bar(["harnesses.limits", ...OWN])
+
+  it("stays off until the Person puts it on a part", () => {
+    expect(offAfter(["clock.now"], shown)).toEqual(["clock.now"])
+    expect(offAfter(["clock.now"], bar(["clock.now", ...OWN]))).toEqual([])
+  })
+
+  it("is written where it stood for the old window while another moves", () => {
+    expect(
+      written(listed, shown, bar([...OWN, "harnesses.limits"])).right
+    ).toEqual([...OWN, "harnesses.limits", "clock.now"])
+  })
+
+  it("stands where it was dropped, once, on the right or on another part", () => {
+    const last = bar(["harnesses.limits", ...OWN, "clock.now"])
+    expect(written(listed, shown, last).right).toEqual(last.right)
+    const left = bar(["harnesses.limits", ...OWN], ["clock.now"])
+    expect(written(listed, shown, left)).toEqual(left)
+  })
+})

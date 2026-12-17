@@ -537,6 +537,25 @@ fn the_bar_s_widgets_stand_where_look_toml_lists_them() {
             "window.connection"
         ]
     );
+    // The new window keeps the clock in Edit bar's tray, which the old
+    // window, with no tray, does not read (#2742, row 57).
+    assert_eq!(bar.off.as_deref(), Some(&["clock.now".to_owned()][..]));
+    // A part of the Person's own that lists the clock keeps it on the Bar,
+    // as they put it there before; one that does not leaves it in the
+    // tray. An `off` of their own is theirs, [] none.
+    let clock = || Some(vec!["clock.now".to_owned()]);
+    machine.look_toml("[bar]\nright = [\"harnesses.limits\", \"clock.now\"]\n");
+    assert_eq!(machine.look().bar.off, None);
+    machine.look_toml("[bar]\nleft = [\"clock.now\"]\n");
+    assert_eq!(machine.look().bar.off, None);
+    machine.look_toml("[bar]\nright = [\"harnesses.limits\"]\n");
+    assert_eq!(machine.look().bar.off, clock());
+    machine.look_toml("[bar]\noff = []\n");
+    assert_eq!(machine.look().bar.off, None);
+    machine.look_toml("[bar]\noff = [\"window.update\"]\n");
+    assert_eq!(machine.look().bar.off, Some(vec!["window.update".to_owned()]));
+    // Banda's right lists it all the same, for the old window.
+    assert!(machine.look().bar.right.contains(&"clock.now".to_owned()));
 
     // A list replaces Banda's for its part, and [] empties it.
     machine.look_toml("[bar]\ncenter = []\nright = [\"git.branch\", \"workspaces.aside\"]\n");

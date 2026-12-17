@@ -37,15 +37,18 @@ export function same(a: Layout, b: Layout): boolean {
  * part names, as either window adds Banda's own, is written only where
  * the Person moved it to another part: so a move in the old window,
  * which reads no `off`, puts back none the Person took off in the new
- * (#3920).
+ * (#3920). One a part names that the bar did not show, as the clock the
+ * new window keeps in its tray, and `after` places, stands only where it
+ * was put (#2742, row 57).
  */
 export function written(bar: Layout, shown: Layout, after: Layout): Layout {
   const drawn = new Set(PARTS.flatMap((part) => shown[part]))
   const named = new Set(PARTS.flatMap((part) => bar[part]))
+  const placed = new Set(PARTS.flatMap((part) => after[part]))
   const next = {} as Record<Part, string[]>
   for (const part of PARTS)
     next[part] = reordered(
-      bar[part],
+      bar[part].filter((id) => drawn.has(id) || !placed.has(id)),
       drawn,
       after[part].filter((id) => named.has(id) || !shown[part].includes(id))
     )
@@ -54,12 +57,12 @@ export function written(bar: Layout, shown: Layout, after: Layout): Layout {
 
 /** `[bar]`'s `off` once the new window's Bar stands as `after`: Banda's
  * own (`OWN_RIGHT`) that no part holds are off, as the Person took them
- * off, and one back on a part is not; any other id it named stays
- * (#3920). */
+ * off, and one back on a part is not (#3920); any other id it named stays
+ * off until the Person puts it on a part, as the clock (#2742, row 57). */
 export function offAfter(off: readonly string[], after: Layout): string[] {
   const on = new Set(PARTS.flatMap((part) => after[part]))
   return [
-    ...off.filter((id) => !OWN_RIGHT.includes(id)),
+    ...off.filter((id) => !OWN_RIGHT.includes(id) && !on.has(id)),
     ...OWN_RIGHT.filter((id) => !on.has(id)),
   ]
 }

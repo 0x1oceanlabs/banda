@@ -2,8 +2,10 @@
  * The new window's Bar is arranged in place (#3920, #3926; #2742, rows 32 to
  * 34, 49 and 58): Edit bar by a right-click or by a widget dragged with no
  * key, its tray, a widget's card, and what they write. Its pictures are
- * `next-bar-edit-*.png`, `next-bar-tray-*.png`, `next-bar-held-*.png` and
- * `next-bar-card-*.png`, wide and narrow, in the dark and the light.
+ * `next-bar-default-*.png` and `next-bar-default-tray-*.png` (the clock
+ * in the tray, row 57), `next-bar-edit-*.png`, `next-bar-tray-*.png`,
+ * `next-bar-held-*.png` and `next-bar-card-*.png`, wide and narrow, in the
+ * dark and the light.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { writeFileSync } from "node:fs"
@@ -21,6 +23,11 @@ const middleOf = async (one: Locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+/** look.toml with Banda's right and the clock on it, as a Person's own:
+ * the engine keeps Banda's clock in the new window's tray only where no
+ * list of theirs names it (#2742, row 57). */
+const CLOCKED = `[bar]\nright = ["workspaces.aside", "terminal.ports", "harnesses.limits", "machines.awake", "notifications.recent", "clock.now"]\n`
+
 /** Takes `thing` by the pointer to `to`, and holds it there. */
 async function carry(page: Page, thing: Locator, to: Locator) {
   const from = await middleOf(thing)
@@ -33,8 +40,39 @@ async function carry(page: Page, thing: Locator, to: Locator) {
   await page.mouse.move(at.x, at.y, { steps: 8 })
 }
 
-test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
+test("by default the clock waits in Edit bar's tray, off the Bar, and put on it stands where it was dropped, written once (#2742, row 57)", async () => {
   window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  const bar = page.getByRole("banner")
+  const lists = () => read(join(dir, "config/look.toml")) ?? ""
+  const cup = bar.locator("[data-widget='machines.awake']")
+  const clock = bar.locator("[data-widget='clock.now']")
+  // The old window, which has no tray, draws it from the same lists.
+  await expect(clock).toBeVisible()
+  window.banda("act", "window.next")
+  const right = bar.locator("[data-zone='right']")
+  await expect(cup).toBeVisible()
+  await expect(clock).toHaveCount(0)
+  await pictures(window, "next-bar-default")
+  await cup.click({ button: "right" })
+  await expect(bar.getByRole("group", { name: "Edit bar" })).toBeVisible()
+  await expect(at(bar.locator("[data-zone='off']"), "clock.now")).toBeVisible()
+  await expect(at(right, "clock.now")).toHaveCount(0)
+  await pictures(window, "next-bar-default-tray")
+  // No file of the Person's was written for it.
+  expect(lists()).not.toMatch(/^\[bar\]/m)
+
+  await carry(page, clock, right)
+  await page.mouse.up()
+  await expect(at(right, "clock.now")).toBeVisible()
+  await expect.poll(lists).toMatch(/^right = \[.*"clock\.now".*\]$/m)
+  expect(lists().match(/clock\.now/g)).toHaveLength(1)
+  expect(lists()).not.toMatch(/^off = /m)
+})
+
+test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
+  window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
   await firstThread(page)
   window.banda("act", "window.next")
@@ -66,15 +104,15 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   ).toBeVisible()
   await clock.hover()
   await expect(clock.getByText("Clock", { exact: true })).toBeVisible()
-  await pictures(window, "next-bar-edit")
+  await pictures(window, "next-bar-edit", undefined, CLOCKED)
 
   // Into the tray: no list names it.
   await carry(page, clock, off)
   await expect(bar.locator("[data-cell]")).toBeVisible()
   await page.mouse.up()
   await expect(off.locator("[data-widget='clock.now']")).toBeVisible()
-  await expect.poll(lists).toMatch(/right = \[/)
-  expect(lists()).not.toContain("clock.now")
+  await expect.poll(lists).not.toContain("clock.now")
+  expect(lists()).toMatch(/right = \[/)
 
   // What tells of Banda itself goes there too, and says there when it
   // shows (#3920, Roma's word of 2026-12-17).
@@ -194,7 +232,7 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
 })
 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {
-  window = await startWindow()
+  window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
   await firstThread(page)
   window.banda("act", "window.next")
@@ -218,7 +256,7 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   const mine = card("Agents")
   await expect(mine).toBeVisible()
   await expect(mine).toHaveCSS("opacity", "1")
-  await pictures(window, "next-bar-card")
+  await pictures(window, "next-bar-card", undefined, CLOCKED)
   const shows = mine.getByRole("radiogroup", { name: "Shows" })
   await shows.getByRole("radio", { name: "Always" }).click()
   await expect.poll(sidebar).toMatch(/show = "always"/)
@@ -359,7 +397,7 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
 })
 
 test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray takes none of the Bar's drag, so a click reaches Done", async () => {
-  window = await startWindow()
+  window = await startWindow({ look: CLOCKED })
   const { page } = window
   await firstThread(page)
   window.banda("act", "window.next")
