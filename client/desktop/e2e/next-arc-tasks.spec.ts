@@ -83,8 +83,8 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await start(arc, "Write the release notes", "done")
   await start(arc, "Move the list, ask first", "running")
   await expect(opens).toHaveText("3")
-  const groups = card.getByRole("region")
-  const group = (name: string) => groups.filter({ hasText: name })
+  const group = (name: string) =>
+    card.getByRole("region", { name, exact: true })
   await expect(group("Waiting on you")).toContainText("Move the list")
   await expect(group("Working")).toContainText("Fix the flaky test")
   await expect(group("Done")).toContainText("Write the release notes")
