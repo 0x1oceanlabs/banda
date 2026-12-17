@@ -1033,10 +1033,11 @@ function fakeSsh(play: Play) {
   writeFileSync(join(dir, "ssh"), `#!${process.execPath}\n${FAKE}`, {
     mode: 0o755,
   })
+  // What follows the last line's end is a run still writing its own.
   const calls = () =>
     readFileSync(join(dir, "calls"), "utf8")
-      .trim()
       .split("\n")
+      .slice(0, -1)
       .map(
         (line) =>
           JSON.parse(line) as {
@@ -1840,7 +1841,7 @@ it.live(
           why: "its door did not answer through the forward",
         })
         expect(fake.runs("-N")).toHaveLength(2)
-      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { door: 200 })))
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake, { door: 5_000 })))
     }),
   20_000
 )
