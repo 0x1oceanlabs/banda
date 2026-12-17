@@ -265,8 +265,12 @@ test("an Arc's chat draws its answered questions as a Task's does (#3439)", asyn
   await name.getByLabel("In your own words").fill("Crew")
   await name.getByRole("button", { name: /^Submit/ }).click()
   await expect(lines).toHaveCount(2)
-  await expect(chat.getByText(/^You said: Your Person answered/)).toHaveCount(2)
-  await expect(chat.getByText(/^Your Person answered/)).toHaveCount(0)
+  // What the Person's answer told the Agent came back, and no bubble of
+  // theirs says it: the line does.
+  const told =
+    'Your Person answered "What do we call the plan for teams?" in their own words: Crew'
+  await expect(chat.getByText(`You said: ${told}`)).toBeVisible()
+  await expect(chat.getByText(told, { exact: true })).toHaveCount(0)
   await lines.first().getByRole("button").click()
   await expect(lines.first().getByText("taken")).toBeVisible()
   await pictures(window, "next-answered-arc")
