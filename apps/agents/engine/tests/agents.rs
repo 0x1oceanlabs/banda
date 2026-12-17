@@ -13711,6 +13711,24 @@ async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
             .count()
     };
     assert_eq!(pointed(&world.thread(&arc).await), 1);
+
+    // One of another Project of this machine says its Task's title, as
+    // `tasks` reads it, and is drawn in place as this one's.
+    let (home, _) = world.beside("Home").await;
+    let (far, view) = home.finish(None, "hi there").await;
+    home.rename(&far, Some("Release")).await.unwrap();
+    let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }] });
+    (home.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = home.until(&far, |v| own_asked(v).is_some()).await;
+    let (question, ..) = own_asked(&view).unwrap();
+    let there = json!({ "task": far, "entry": question, "project": home.project });
+    let said = world.call(agent, "agents.point", there).await.unwrap();
+    assert!(said.as_str().unwrap().contains("answers it here or in its Task"));
+    let item = world.thread(&arc).await.items.pop().unwrap();
+    let Body::Message { text, .. } = &item.body else {
+        panic!("a message")
+    };
+    assert_eq!(text, "Release asks you a Question: answer it there.");
 }
 
 /// The first reply of `view`'s Agent, by its entry.

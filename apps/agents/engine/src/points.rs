@@ -11,14 +11,19 @@
 //! - A Question of this Project is checked here: one asked with `ask`
 //!   (`own_asks.rs`), of that Task, that waits; never a Harness's own,
 //!   whose words are its turn's. One of another Project is read only where it is: a window
-//!   that finds it gone says so.
+//!   that finds it gone says so. Its Task's title and machine are what
+//!   the Agent's `tasks` reads of it, where it reads it.
+//! - A window draws a Question of this machine's Projects in place; of
+//!   another machine, it says the line (ADR 0106, law 3), and the tool's
+//!   answer tells the Agent which.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
 
-use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId, UNTITLED};
+use crate::cards::{self, CardsOf};
+use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, Scope, ThreadId, UNTITLED};
 use crate::own_asks;
 use crate::store;
-use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -40,13 +45,49 @@ pub struct Point {
 
 const ONLY_AGENTS: &str = "Only a Task's Agent points at a Question, from its own Task.";
 
-/// Points the turn of `author`, a Task's Agent, at the Question `point`
-/// names, in Project `here` unless it names another; what the tool answers.
-pub fn point(
+/// What this engine knows of the asking Task where it is of another
+/// Project: its title and its machine, as `tasks` reads them, and whether
+/// that Project is none of this machine's open ones.
+struct Asker {
+    named: Option<(String, Option<String>)>,
+    away: bool,
+}
+
+/// Points the turn of `call`'s Agent at the Question `point` names; what
+/// the tool answers.
+pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
+    let (author, here) = (call.participant(), call.project().id());
+    let asker = match point.project.filter(|project| *project != here) {
+        Some(project) => Some(asker(call, project, point.task).await),
+        None => None,
+    };
+    (call.command(move |tx| write(tx, author, here, point, asker))).await
+}
+
+/// The asking Task of Project `project`, another than this one.
+async fn asker(call: &Call, project: ProjectId, task: ThreadId) -> Asker {
+    let one = CardsOf {
+        task: Some(task),
+        ..CardsOf::default()
+    };
+    let (found, open) = tokio::join!(
+        cards::everywhere(call, Scope::Person, one),
+        call.project().neighbours(),
+    );
+    let card = (found.cards.into_iter()).find(|card| card.project == project && card.task == task);
+    Asker {
+        named: card.map(|card| (titled(card.title), card.machine)),
+        away: !open.iter().any(|(open, _)| *open == project),
+    }
+}
+
+/// Writes the pointer of `author`, a Task's Agent, in Project `here`.
+fn write(
     tx: &mut Tx<'_>,
     author: Participant,
     here: ProjectId,
     point: Point,
+    asker: Option<Asker>,
 ) -> Result<String, Error> {
     let Point {
         task,
@@ -64,11 +105,15 @@ pub fn point(
     if project == here && own == task {
         return Err(Refusal::invalid("Your own Question shows in your Task already.").into());
     }
-    let text = if project == here {
-        let title = waiting(tx, task, item)?;
-        format!("{title} asks you a Question: answer it there.")
-    } else {
-        "A Task of another Project asks you a Question: answer it there.".to_owned()
+    let (text, said) = match asker {
+        None => (asks(&waiting(tx, task, item)?, None), HERE),
+        Some(Asker { named, away }) => (
+            named.map_or_else(
+                || "A Task of another Project asks you a Question: answer it there.".to_owned(),
+                |(title, machine)| asks(&title, machine.as_deref()),
+            ),
+            if away { AWAY } else { HERE },
+        ),
     };
     let points = Some(Box::new(Pointer {
         project,
@@ -95,7 +140,35 @@ pub fn point(
         points,
     };
     crate::emit(tx, Participant::Agent(agent), thread, &fact)?;
-    Ok("Your Person sees that Question here, and answers it here or in its Task.".to_owned())
+    Ok(said.to_owned())
+}
+
+/// What the tool answers where the window draws the Question in place.
+const HERE: &str = "Your Person sees that Question here, and answers it here or in its Task.";
+/// What it answers where the window draws a line instead: the Question is
+/// of no open Project of this machine, so of another machine's (ADR 0106,
+/// law 3).
+const AWAY: &str = "Your Person sees a line here about that Question, not the Question \
+     itself, and answers it in its Task.";
+
+/// The line a window from before `points` says: Task `title`, on
+/// `machine` where it is another's.
+fn asks(title: &str, machine: Option<&str>) -> String {
+    match machine {
+        Some(machine) => {
+            format!("{title} on {machine} asks you a Question: answer it in its Task.")
+        }
+        None => format!("{title} asks you a Question: answer it there."),
+    }
+}
+
+/// A Task's title, or what one with none is called.
+fn titled(title: String) -> String {
+    if title.is_empty() {
+        UNTITLED.to_owned()
+    } else {
+        title
+    }
 }
 
 /// The title of Task `task` of this Project, whose Question `item` waits;
@@ -111,11 +184,7 @@ fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Erro
                 let ended = "That Question is no longer asked: its Task shows how it ended.";
                 return Err(Refusal::conflict(ended).into());
             }
-            Ok(if asker.title.is_empty() {
-                UNTITLED.to_owned()
-            } else {
-                asker.title
-            })
+            Ok(titled(asker.title))
         }
         Some(Body::Question { .. }) => {
             Err(Refusal::invalid("Only a Question asked with `ask` is pointed at.").into())
