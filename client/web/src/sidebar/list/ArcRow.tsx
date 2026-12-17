@@ -2,15 +2,14 @@ import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
-import { useNaming } from "@banda/ui/lib/naming"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
-import { TitleField } from "../../titles/Title"
 import { type Block, sectionKey } from "../model/inbox"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
+import { useNameField } from "./ThreadRow"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
 
@@ -48,7 +47,10 @@ export function ArcRow({
   const { listed } = row
   const away = listed.away === true
   const said = count !== undefined || partial
-  const naming = useNaming(row.project.id, listed.id, "row")
+  const field = useNameField(
+    row,
+    "-ml-1.5 h-6 min-w-0 flex-1 text-ui font-normal"
+  )
   const stopProps = {
     ...pickProps(stop, picked),
     // A row a click goes to, for the pick's Enter (`isRow`).
@@ -65,14 +67,7 @@ export function ArcRow({
   const held = (
     <>
       <ArcOrb dim={away} />
-      {naming ? (
-        <TitleField
-          project={row.project.id}
-          listed={listed}
-          naming={naming}
-          className="-ml-1.5 h-6 min-w-0 flex-1 text-ui font-normal"
-        />
-      ) : (
+      {field ?? (
         <FadeText tip={listed.title} className="min-w-0 flex-1">
           {listed.title}
         </FadeText>
@@ -96,7 +91,7 @@ export function ArcRow({
         current && "bg-foreground/8"
       )}
     >
-      {naming ? (
+      {field ? (
         <div {...stopProps}>{held}</div>
       ) : (
         <button
@@ -136,7 +131,7 @@ export function ArcRow({
       )}
     </div>
   )
-  return naming ? line : <CardMenu row={row}>{line}</CardMenu>
+  return field ? line : <CardMenu row={row}>{line}</CardMenu>
 }
 
 /**
