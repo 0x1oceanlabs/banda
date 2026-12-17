@@ -1746,7 +1746,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("platform/updates/engine/src/take.rs", 11),
     // The fake agent's files: a test's tool.
     ("tools/fake-agent/src/crew.rs", 2),
-    ("tools/fake-agent/src/main.rs", 13),
+    ("tools/fake-agent/src/main.rs", 11),
     ("tools/fake-agent/src/subagents.rs", 3),
 ];
 
