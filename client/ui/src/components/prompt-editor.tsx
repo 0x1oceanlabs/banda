@@ -198,6 +198,16 @@ function PromptEditor({
     editor.view.setProps({ attributes: JSON.parse(shown) })
   }, [editor, shown])
 
+  // Made with a text, as a draft kept, its caret is at the end too, and
+  // not at the start, before it focuses: what is typed next follows it
+  // (#3753). No one is told, so its last word opens no suggestions.
+  React.useLayoutEffect(() => {
+    const { state, view } = editor
+    view.updateState(
+      state.apply(state.tr.setSelection(TextSelection.atEnd(state.doc)))
+    )
+  }, [editor])
+
   // A value its owner sets, rather than one typed, replaces the text, the
   // caret at its end as a textarea puts it; undo does not go back past it.
   React.useEffect(() => {
