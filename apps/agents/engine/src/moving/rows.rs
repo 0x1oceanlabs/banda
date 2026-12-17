@@ -6,7 +6,7 @@
 
 use crate::model::{Body, Image, ItemId, ThreadId, TurnState};
 use crate::store::{self, THREAD_TABLES, json, word};
-use banda_kernel::{Error, Participant};
+use banda_kernel::{Error, Participant, ProjectId};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -25,6 +25,9 @@ struct TableRows {
     columns: Vec<String>,
     rows: Vec<Vec<rusqlite::types::Value>>,
 }
+
+/// The table of each Person's marks of a Thread.
+const VIEWS: &str = "agents_views";
 
 impl TableRows {
     /// Where its column `name` is.
@@ -125,6 +128,14 @@ impl<'de> Deserialize<'de> for ThreadRows {
     }
 }
 
+/// What gives the copy of a move back ([`super::came`]): the Project it is of, and its rows as they were
+/// written, to tell whether it went on since.
+#[derive(Serialize, Deserialize)]
+pub struct Came {
+    pub from: ProjectId,
+    pub rows: ThreadRows,
+}
+
 impl ThreadRows {
     /// The tables a Thread's rows are in here and each one's columns, in
     /// their order: two engines that say the same keep a Thread the same
@@ -193,11 +204,16 @@ impl ThreadRows {
 
     /// Whether these rows, a Thread's in the Project it moved to, are
     /// `came`, the rows it moved with, and the one notice that says it
-    /// came, kept for its Agent: nothing of it went on there since.
+    /// came, kept for its Agent: nothing of it went on there since, but for
+    /// a Person who looked at it.
     pub fn came_with(&self, came: &ThreadRows) -> bool {
         const SAID: [&str; 2] = ["agents_items", "agents_notices"];
+        let unseen = |views: &TableRows| ThreadRows(vec![views.clone()]).unseen();
         self.0.len() == came.0.len()
             && self.0.iter().zip(&came.0).all(|(here, came)| {
+                if (here.table, came.table) == (VIEWS, VIEWS) {
+                    return unseen(here) == unseen(came);
+                }
                 let said = usize::from(SAID.contains(&here.table));
                 here.table == came.table
                     && here.rows.len() == came.rows.len() + said
@@ -288,11 +304,9 @@ impl ThreadRows {
         self
     }
 
-    /// The rows of each Person's marks of the Thread (`agents_views`).
+    /// The rows of [`VIEWS`].
     fn views(&mut self) -> Option<&mut TableRows> {
-        self.0
-            .iter_mut()
-            .find(|table| table.table == "agents_views")
+        self.0.iter_mut().find(|table| table.table == VIEWS)
     }
 
     /// These rows with the Thread's queue held by its move

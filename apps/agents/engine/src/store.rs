@@ -3005,11 +3005,12 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
 ];
 
 /// And which rows of a Thread are of no use where it goes, and go as it
-/// leaves: the waits [`THREAD_TABLES`] leaves out, its move's ask, and
-/// what its session was told.
-const THREAD_LEAVES: [(&str, &str); 3] = [
+/// leaves: the waits [`THREAD_TABLES`] leaves out, its move's ask, how it
+/// came by one, and what its session was told.
+const THREAD_LEAVES: [(&str, &str); 4] = [
     ("agents_waits", "thread = ?1"),
     ("agents_moves", "thread = ?1"),
+    ("agents_landed", "thread = ?1"),
     ("agents_told", "thread = ?1"),
 ];
 
@@ -5212,6 +5213,7 @@ mod tests {
             for row in [
                 "agents_waits (thread, source, subject, set_at) VALUES (?1, 'agents', ?2, 1)",
                 "agents_moves (thread, id, asked) VALUES (?1, ?2, '{}')",
+                "agents_landed (id, thread, at) VALUES (?2, ?1, 1)",
                 "agents_held (thread, item, held, at) VALUES (?1, ?2, '{}', 1)",
                 "agents_answers (thread, turn) VALUES (?1, ?2)",
                 "agents_views (thread, person) VALUES (?1, ?2)",
@@ -5385,8 +5387,10 @@ mod tests {
         // week at most; one that moves is woken anew where it lands.
         // And what waits in the outbox for another Project's Task: the
         // Project's outbox carries it, wherever its Task went.
-        // And the ask of its move (#3700): it ends as the Task leaves.
-        const APART: [&str; 12] = [
+        // And the ask of its move (#3700): it ends as the Task leaves. And
+        // how it came by one (#3938): where it goes, it comes by another.
+        const APART: [&str; 13] = [
+            "agents_landed",
             "agents_moves",
             "agents_queued",
             "agents_woken",

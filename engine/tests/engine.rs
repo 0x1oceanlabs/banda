@@ -3053,17 +3053,27 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     administers(&devbox);
 }
 
-/// The road breaks off once the Task landed on the other machine, before
-/// that machine's answer comes: this one asks again, hears what was done,
-/// and the Task is there alone (#3768).
+/// Two machines, and a Task that moves from the first to the second: `ssh`
+/// breaks off once it landed there, before that machine's answer comes,
+/// and does `as_it_breaks`, Perl's, first.
 #[cfg(unix)]
-#[test]
-fn a_task_whose_landing_was_not_heard_of_is_on_one_machine_all_the_same() {
+struct Cut {
+    arc: Places,
+    devbox: Places,
+    here: String,
+    there: String,
+    task: String,
+    _ends: (Ends, Ends, ChildStdin, ChildStdin),
+}
+
+#[cfg(unix)]
+const DEVBOX_BY_SSH: &str = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+
+#[cfg(unix)]
+fn cut_as_it_landed(as_it_breaks: &str) -> Cut {
     let (arc, devbox) = (Places::new(), Places::new());
     // Its first start ends as the answer of `agents.unpack_task` comes.
-    let path = ssh_that(
-        arc._dir.path(),
-        r#"#!/bin/bash
+    let script = r#"#!/bin/bash
 at=${0%/*}/../ssh-starts
 echo started >> "$at"
 while [ "$1" != -W ]; do [ $# -gt 0 ] || exit 255; shift; done
@@ -3071,25 +3081,35 @@ exec 3<>"/dev/tcp/127.0.0.1/${2#127.0.0.1:}" || exit 255
 if [ "$(wc -l < "$at")" -eq 1 ]; then
   perl -e 'while (sysread STDIN, my $came, 65536) {
     $said = substr(($said // "") . $came, -70000);
-    if ($said =~ /"ok":\{"thread":/) { kill "KILL", getppid; exit }
+    if ($said =~ /"ok":\{"thread":/) { AS_IT_BREAKS; kill "KILL", getppid; exit }
     syswrite STDOUT, $came }' <&3 &
 else
   cat <&3 &
 fi
 cat >&3
 kill $!
-"#,
+"#;
+    let path = ssh_that(
+        arc._dir.path(),
+        &script.replace("AS_IT_BREAKS", as_it_breaks),
     );
-    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
-    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
-    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
-    let (devbox_engine, _devbox_stdin, _) = devbox.serve();
-    let _ends = (Ends(arc_engine), Ends(devbox_engine));
-    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
-    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
-    let (here, there) = (text(&here["id"]), text(&there["id"]));
+    std::fs::write(arc.config.join("hosts.toml"), DEVBOX_BY_SSH).unwrap();
+    let config = arc.config.display().to_string();
+    let (arc_engine, arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path), ("CUT_AT", &config)]);
+    let (devbox_engine, devbox_stdin, _) = devbox.serve();
+    let ends = (
+        Ends(arc_engine),
+        Ends(devbox_engine),
+        arc_stdin,
+        devbox_stdin,
+    );
+    let made = |places: &Places| {
+        let made = places.ok("projects.create", None, json!({ "name": "Work" }));
+        text(&made["id"]).to_owned()
+    };
+    let (here, there) = (made(&arc), made(&devbox));
     let hello = json!({ "harness": "fake", "text": "hello" });
-    let sent = arc.ok("agents.send", Some(here), hello);
+    let sent = arc.ok("agents.send", Some(&here), hello);
     let task = text(&sent["task"]).to_owned();
     let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
     let expected = devbox.ok("network.expect", None, expect);
@@ -3098,15 +3118,55 @@ kill $!
         "device": expected["guest"]["id"], "project": there, "port": expected["port"],
     });
     let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
-    arc.ok("agents.move_to", Some(here), ask);
+    arc.ok("agents.move_to", Some(&here), ask);
+    Cut {
+        arc,
+        devbox,
+        here,
+        there,
+        task,
+        _ends: ends,
+    }
+}
 
+/// The road breaks off once the Task landed on the other machine, before
+/// that machine's answer comes: this one asks again, hears what was done,
+/// and the Task is there alone (#3768).
+#[cfg(unix)]
+#[test]
+fn a_task_whose_landing_was_not_heard_of_is_on_one_machine_all_the_same() {
+    let cut = cut_as_it_landed("");
+    let (arc, here) = (&cut.arc, &cut.here);
     let left = common::wait_for(Duration::from_secs(60), || {
-        tasks(&arc, here).is_empty().then_some(())
+        tasks(arc, here).is_empty().then_some(())
     });
-    assert!(left.is_some(), "arc: {:?}", lines(&arc, here, &task));
-    assert_eq!(tasks(&devbox, there), [task]);
+    assert!(left.is_some(), "arc: {:?}", lines(arc, here, &cut.task));
+    assert_eq!(tasks(&cut.devbox, &cut.there), [cut.task]);
     let starts = std::fs::read_to_string(arc._dir.path().join("ssh-starts")).unwrap();
     assert_eq!(starts.lines().count(), 2, "{starts}");
+}
+
+/// The same, with no road back to that machine: the Task stays here and
+/// says it may be there too, and is taken out there once a road is (#3938).
+#[cfg(unix)]
+#[test]
+fn a_task_that_landed_where_no_road_goes_any_more_is_taken_out_once_one_does() {
+    let cut = cut_as_it_landed(r#"unlink "$ENV{CUT_AT}/hosts.toml""#);
+    let (arc, here) = (&cut.arc, &cut.here);
+    let says = did_not_move(arc, here, &cut.task);
+    let copy = "devbox may have a copy of it: Banda takes it out as soon as devbox answers.";
+    assert!(says.ends_with(copy), "{says}");
+    assert_eq!(
+        tasks(&cut.devbox, &cut.there),
+        std::slice::from_ref(&cut.task)
+    );
+
+    std::fs::write(arc.config.join("hosts.toml"), DEVBOX_BY_SSH).unwrap();
+    let gone = common::wait_for(Duration::from_secs(60), || {
+        tasks(&cut.devbox, &cut.there).is_empty().then_some(())
+    });
+    assert!(gone.is_some(), "its copy goes");
+    assert_eq!(tasks(arc, here), [cut.task]);
 }
 
 /// A Task at work moves to another Project of its machine as its turn

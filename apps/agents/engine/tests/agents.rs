@@ -17827,6 +17827,14 @@ impl banda_agents::moving::Carrier for Given {
         unreachable!("no Task leaves by it")
     }
 
+    async fn give_back(
+        &self,
+        _: &banda_agents::moving::There,
+        _: uuid::Uuid,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no Task lands by it")
+    }
+
     async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
         Ok(())
     }
@@ -18071,8 +18079,157 @@ impl banda_agents::moving::Carrier for Stepping {
         }
     }
 
+    async fn give_back(
+        &self,
+        _: &banda_agents::moving::There,
+        _: uuid::Uuid,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no other machine")
+    }
+
     async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
         unreachable!("no other machine")
+    }
+}
+
+/// A carrier whose Tasks land on the other machine and are not heard of,
+/// and what that machine answers as each copy is given back, in order;
+/// what it was asked, as a letter each.
+struct Unheard {
+    answers: std::sync::Mutex<Vec<Result<(), banda_kernel::Refusal>>>,
+    asked: Arc<std::sync::Mutex<String>>,
+}
+
+#[async_trait::async_trait]
+impl banda_agents::moving::Carrier for Unheard {
+    async fn carry(
+        &self,
+        moved: &banda_agents::moving::Carried,
+        _: &dyn banda_agents::moving::Watch,
+    ) -> Result<(), banda_agents::moving::Stayed> {
+        Err(banda_agents::moving::Stayed::MayBeThere {
+            why: "It went away.".to_owned(),
+            there: Box::new(moved.there.clone().unwrap()),
+            packed: uuid::Uuid::now_v7(),
+        })
+    }
+
+    async fn rest(
+        &self,
+        _: &banda_agents::moving::Carried,
+        _: uuid::Uuid,
+        _: CommandId,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no Task leaves by it")
+    }
+
+    async fn give_back(
+        &self,
+        _: &banda_agents::moving::There,
+        _: uuid::Uuid,
+    ) -> Result<(), banda_kernel::Refusal> {
+        self.asked.lock().unwrap().push('b');
+        self.answers.lock().unwrap().remove(0)
+    }
+
+    async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
+        self.asked.lock().unwrap().push('l');
+        Ok(())
+    }
+}
+
+impl Unheard {
+    /// Agents whose Tasks' moves go to one, and what it is asked.
+    fn agents(
+        answers: Vec<Result<(), banda_kernel::Refusal>>,
+    ) -> (Agents, Arc<std::sync::Mutex<String>>) {
+        let (carries, asked) = (banda_agents::moving::Carries::new(), Arc::default());
+        carries.by(Arc::new(Unheard {
+            answers: std::sync::Mutex::new(answers),
+            asked: Arc::clone(&asked),
+        }));
+        (Agents::new(harnesses()).carried_by(carries), asked)
+    }
+}
+
+impl World {
+    /// The Person asks for `thread`'s move to the Project `project` of
+    /// another machine, devbox.
+    async fn ask_move_to_devbox(&self, thread: &Value, project: ProjectId) {
+        let ask = json!({
+            "thread": thread, "project": project, "name": "Home",
+            "there": {
+                "machine": "devbox", "host_key": "AAAA", "device": uuid::Uuid::now_v7(),
+                "project": project,
+            },
+        });
+        self.call(self.person(), "agents.move_to", ask)
+            .await
+            .unwrap();
+    }
+}
+
+/// Waits until `asked` is `all`.
+async fn asked_all(asked: &std::sync::Mutex<String>, all: &str) {
+    let in_time = tokio::time::timeout(Duration::from_secs(20), async {
+        while *asked.lock().unwrap() != all {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(in_time.await.is_ok(), "{asked:?}");
+}
+
+/// A Task that stayed and may have landed all the same says so, and its
+/// copy is asked back until that machine answers, before its guest leaves;
+/// one that machine keeps is said (#3938).
+#[tokio::test]
+async fn a_copy_that_may_stand_on_the_other_machine_is_asked_back_until_it_answers() {
+    let away = Err(banda_kernel::Refusal::app_unavailable("It is away."));
+    let kept = Err(banda_kernel::Refusal::conflict("It went on here."));
+    let stays = "notice: Banda could not take this Task's copy out of devbox: if it is there, \
+                 delete the one you do not need.";
+    for (answers, asks, more) in [
+        (vec![away, Ok(())], "bbl", None),
+        (vec![kept], "bl", Some(stays)),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let (agents, asked) = Unheard::agents(answers);
+        let work = World::new_with(root.path(), agents).await;
+        let (thread, view) = work.finish(None, "hello").await;
+        work.ask_move_to_devbox(&thread, ProjectId::new()).await;
+        asked_all(&asked, asks).await;
+        let says = texts(&work.thread(&thread).await)[view.items.len()..].to_vec();
+        assert!(says[0].contains("did not move to"), "{says:?}");
+        let copy = "It went away. devbox may have a copy of it: Banda takes it out as soon as \
+                    devbox answers.";
+        assert!(says[0].ends_with(copy), "{says:?}");
+        assert_eq!(says.get(1).map(String::as_str), more);
+    }
+}
+
+/// The copy of a Task deleted here meanwhile is asked back all the same;
+/// one whose Task went to that very Project since is the Task, and is not
+/// (#3938).
+#[tokio::test]
+async fn a_copy_is_asked_back_unless_its_task_went_there_since() {
+    for (went, asks) in [(false, "bbl"), (true, "bl")] {
+        let root = tempfile::tempdir().unwrap();
+        let away = Err(banda_kernel::Refusal::app_unavailable("It is away."));
+        let (agents, asked) = Unheard::agents(vec![away, Ok(())]);
+        let work = World::new_with(root.path(), agents).await;
+        let (home, _) = work.beside("Home").await;
+        let (thread, _) = work.finish(None, "hello").await;
+        work.ask_move_to_devbox(&thread, home.project).await;
+        asked_all(&asked, "b").await;
+        let gone = match went {
+            true => work.move_to(work.person(), &thread, home.project).await,
+            false => {
+                work.archive(work.person(), &thread, true).await.unwrap();
+                work.delete(work.person(), &thread).await
+            }
+        };
+        gone.unwrap();
+        asked_all(&asked, asks).await;
     }
 }
 
@@ -19215,8 +19372,7 @@ async fn a_window_carries_a_thread_to_another_project_whole_and_its_session_goes
     let (_, (again, _)) = ask_session(&home, Some(&thread)).await;
     assert_eq!(again, session, "the same session");
 
-    // The move left its artefact in neither Project's data: only how the
-    // Thread came, there, until the day's sweep.
+    // The move left nothing of its artefact in either Project's data.
     fn files(folder: &Path, within: bool, found: &mut Vec<String>) {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let (path, name) = (entry.path(), entry.file_name());
@@ -19232,7 +19388,7 @@ async fn a_window_carries_a_thread_to_another_project_whole_and_its_session_goes
     }
     let mut found = Vec::new();
     files(root.path(), false, &mut found);
-    assert_eq!(found, ["came.json"]);
+    assert!(found.is_empty(), "{found:?}");
 }
 
 #[tokio::test]
@@ -19258,6 +19414,10 @@ async fn a_thread_that_went_on_as_it_was_carried_stays_and_its_copy_is_given_bac
     assert_eq!(refused.code, Code::Conflict, "{refused:?}");
     assert!(work.lists(&thread).await && home.lists(&thread).await);
 
+    // Looked at there, nothing went on with it.
+    home.call(person, "agents.read", json!({ "thread": thread }))
+        .await
+        .unwrap();
     let back = json!({ "move": packed["move"] });
     home.call(person, "agents.give_back", back.clone())
         .await
@@ -19265,6 +19425,103 @@ async fn a_thread_that_went_on_as_it_was_carried_stays_and_its_copy_is_given_bac
     assert!(work.lists(&thread).await && !home.lists(&thread).await);
     // Given back again, there is nothing to do.
     home.call(person, "agents.give_back", back).await.unwrap();
+}
+
+/// A Task that landed just before its engine was updated is given back by
+/// what the Stable before kept of it, in a file (#3938).
+#[test]
+fn a_copy_an_engine_before_kept_in_a_file_is_given_back() {
+    let root = tempfile::tempdir().unwrap();
+    let file = |data: &Path, id: &Value| {
+        let folder = data.join("moves").join(id.as_str().unwrap());
+        folder.join("came.json")
+    };
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |work| {
+            let (home, _) = work.beside("Home").await;
+            let (thread, _) = work.finish(None, "hello").await;
+            let packed = carry(work, &home, &thread).await;
+            let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+            home.call(work.person(), "agents.unpack_task", unpack)
+                .await
+                .unwrap();
+            (home.project, thread, packed["move"].clone())
+        },
+        |_, _, (home, thread, id)| {
+            let (sql, data) = store_in(root.path(), *home);
+            let came: String = sql
+                .query_row("SELECT came FROM agents_landed", [], |row| row.get(0))
+                .unwrap();
+            sql.execute("DELETE FROM agents_landed", []).unwrap();
+            let mut came: Value = serde_json::from_str(&came).unwrap();
+            (came["thread"], came["waits"]) = (thread.clone(), json!(false));
+            let kept = file(&data, id);
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::write(kept, came.to_string()).unwrap();
+        },
+        async |work, (home, thread, id)| {
+            let home = work.of(home);
+            assert!(home.lists(&thread).await);
+            let (_, data) = store_in(root.path(), home.project);
+            assert!(!file(&data, &id).exists());
+            home.call(work.person(), "agents.give_back", json!({ "move": id }))
+                .await
+                .unwrap();
+            assert!(work.lists(&thread).await && !home.lists(&thread).await);
+        },
+    );
+}
+
+// A Task whose first landing was not heard of moves again and leaves: the
+// word that gives the first copy back, come late, takes nothing out (#3938).
+#[tokio::test]
+async fn a_copy_given_back_late_is_not_the_task_that_moved_there_since() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (thread, _) = work.finish(None, "hello").await;
+
+    let mut packed = Vec::new();
+    for _ in 0..2 {
+        let one = carry(&work, &home, &thread).await;
+        let unpack = json!({ "move": one["move"], "sha256": one["sha256"] });
+        home.call(person, "agents.unpack_task", unpack)
+            .await
+            .unwrap();
+        packed.push(one["move"].clone());
+    }
+    let leave = json!({ "move": packed[1], "project": home.project });
+    work.call(person, "agents.leave_task", leave).await.unwrap();
+    home.call(person, "agents.give_back", json!({ "move": packed[0] }))
+        .await
+        .unwrap();
+    assert!(!work.lists(&thread).await && home.lists(&thread).await);
+}
+
+// Given back before it landed, as where the road broke off while it did, a
+// Task lands no more (#3938).
+#[tokio::test]
+async fn a_copy_given_back_before_it_lands_does_not_land() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let (thread, _) = work.finish(None, "hello").await;
+    let packed = carry(&work, &home, &thread).await;
+    home.call(
+        person,
+        "agents.give_back",
+        json!({ "move": packed["move"] }),
+    )
+    .await
+    .unwrap();
+    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+    let refused = home.call(person, "agents.unpack_task", unpack).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict);
+    assert!(work.lists(&thread).await && !home.lists(&thread).await);
 }
 
 #[tokio::test]
