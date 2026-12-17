@@ -681,6 +681,8 @@ pub struct Turn {
     pub from_thread: Option<ThreadId>,
     /// It runs and was asked to stop.
     pub stopping: bool,
+    /// The label of the wait whose news opened it, if one did (#3300).
+    pub news: Option<String>,
 }
 
 impl Turn {
@@ -701,8 +703,8 @@ pub fn insert_turn(
     sql.execute(
         "INSERT INTO agents_turns
          (id, thread, agent, author, message, state, settings, created_at, started_at, opener,
-          from_thread)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+          from_thread, news)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             turn.id,
             turn.thread,
@@ -714,7 +716,8 @@ pub fn insert_turn(
             at,
             (turn.state == TurnState::Running).then_some(at),
             word(turn.opener),
-            turn.from_thread
+            turn.from_thread,
+            turn.news
         ],
     )?;
     Ok(())
@@ -734,8 +737,8 @@ pub fn turn_settings(sql: &Connection, turn: &Turn) -> Result<Settings, Error> {
     }
 }
 
-const TURN: &str =
-    "SELECT id, thread, agent, message, state, opener, from_thread, stopping FROM agents_turns";
+const TURN: &str = "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news
+                    FROM agents_turns";
 
 fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
     Ok(Turn {
@@ -747,6 +750,7 @@ fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
         opener: word_of(row, 5)?,
         from_thread: row.get(6)?,
         stopping: row.get(7)?,
+        news: row.get(8)?,
     })
 }
 
@@ -763,6 +767,17 @@ pub fn turns_in(sql: &Connection, thread: ThreadId, state: TurnState) -> Result<
     ))?;
     let rows = statement.query_map(params![thread, word(state)], read_turn)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// `thread`'s latest turn, ended or not, and the news that opened it:
+/// what marks a wake.
+pub fn latest_turn(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Option<(TurnId, Option<String>)>, Error> {
+    let last = "SELECT id, news FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1";
+    let row = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?));
+    Ok(sql.query_row(last, params![thread], row).optional()?)
 }
 
 /// Every Thread's turns that run.
@@ -3055,19 +3070,25 @@ mod tests {
         };
         let author = Participant::Agent(agent);
         insert_thread(&sql, &summary, agent, author, &Settings::default()).unwrap();
+        // A turn as the store kept it then, before it kept its news.
         let running = |opener: Opener, at: i64| {
-            let turn = Turn {
-                id: TurnId::new(),
-                thread,
-                agent,
-                message: ItemId::new(),
-                state: TurnState::Running,
-                opener,
-                from_thread: None,
-                stopping: false,
-            };
-            insert_turn(&sql, &turn, author, at, &Settings::default()).unwrap();
-            turn.id
+            let id = TurnId::new();
+            sql.execute(
+                "INSERT INTO agents_turns
+                 (id, thread, agent, author, message, state, created_at, started_at, opener)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?6, ?7)",
+                params![
+                    id,
+                    thread,
+                    agent,
+                    json(&author).unwrap(),
+                    ItemId::new(),
+                    at,
+                    word(opener)
+                ],
+            )
+            .unwrap();
+            id
         };
         let sent = running(Opener::Person, 1);
         let own = running(Opener::ByItself, 2);
@@ -3116,6 +3137,7 @@ mod tests {
                 opener,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             insert_turn(&sql, &turn, by_person, at, &Settings::default()).unwrap();
             turn.id
@@ -3283,6 +3305,7 @@ mod tests {
             opener: Opener::Person,
             from_thread: None,
             stopping: false,
+            news: None,
         };
         let settings = Settings::default();
         insert_turn(&sql, &turn, Participant::Agent(agent), 10, &settings).unwrap();
@@ -3345,6 +3368,7 @@ mod tests {
                 opener: Opener::Person,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -3479,6 +3503,7 @@ mod tests {
                 opener: Opener::Person,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -3844,6 +3869,7 @@ mod tests {
                 opener: Opener::Person,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             let author = message.author;
             insert_turn(&self.sql, &turn, author, 0, &Settings::default()).unwrap();
@@ -4048,6 +4074,7 @@ mod tests {
             opener: Opener::Person,
             from_thread: None,
             stopping: false,
+            news: None,
         };
         let author = Participant::Agent(kept.agent);
         insert_turn(&kept.sql, &running, author, 10, &Settings::default()).unwrap();
@@ -4727,6 +4754,7 @@ mod tests {
             opener: Opener::Person,
             from_thread: None,
             stopping: false,
+            news: None,
         };
         insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
         let notice = said(Body::Notice {
@@ -4840,6 +4868,7 @@ mod tests {
             opener: Opener::Person,
             from_thread: None,
             stopping: false,
+            news: None,
         };
         insert_turn(sql, &turn, author, 1, &Settings::default()).unwrap();
         let lines = ChangedLines {

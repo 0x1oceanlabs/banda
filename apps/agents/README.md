@@ -136,8 +136,8 @@ PR.
   no words of the Task's, once for the same Arc, Task, cause and turn
   (`agents_woken`, a week), in a trusted Project, for an Arc of the same
   Person. A turn Banda opened on an App's news keeps that wait's label
-  (`agents_turns.news`, by `waits::tell_news`), and the wake carries it
-  as `told`: the line says "on Banda's news of #7" (#3300); not for a
+  (`agents_turns.news`, made with the turn by `waits::tell_news`), and
+  the wake carries it as `told`: the line says "on Banda's news of #7" (#3300); not for a
   Task woken from Later nor from a Project not trusted. Where either
   Project's Person holds or refuses the other's words by name
   (`elsewhere::named_out`, #3518), no wake goes between them: the Task's
@@ -1656,7 +1656,9 @@ The bytes behind those URLs are in
   and no file outside `moving` names them; the store's own are split by
   owner, the waits' in `store/waits.rs` and between Projects' (askers,
   answers, what comes in, watchers) in `store/elsewhere.rs`, and no file of `store/` calls a
-  rule either. And the module's
+  rule either. A turn's row is the store's: no file outside it puts
+  `agents_turns` in its SQL, but the few `agents-turns-sql` counts, a
+  list that falls. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
   Visuals, moving, going back in a Task, between Projects, the Plan, Arcs,
   standing, waits, Later and marks, the live view, search, issues) reach each other only as the list

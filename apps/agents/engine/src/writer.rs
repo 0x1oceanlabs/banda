@@ -76,6 +76,7 @@ pub fn queue(
         opener,
         from_thread,
         stopping: false,
+        news: None,
     };
     make(tx, author, &turn, Event::Queue, None)?;
     Ok(turn.id)

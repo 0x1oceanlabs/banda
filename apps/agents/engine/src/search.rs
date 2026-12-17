@@ -705,6 +705,7 @@ mod tests {
                 opener: Opener::Person,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             let author = Participant::Agent(agent);
             store::insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
@@ -761,6 +762,7 @@ mod tests {
                 opener: Opener::Person,
                 from_thread: None,
                 stopping: false,
+                news: None,
             };
             store::insert_turn(&sql, &turn, author, at, &Settings::default()).unwrap();
             let reply = Item {

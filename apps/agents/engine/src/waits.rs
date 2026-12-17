@@ -247,9 +247,7 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
     if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
         return Ok(());
     }
-    let news = "SELECT news FROM agents_turns WHERE id = ?1";
-    let news: Option<String> = tx.sql().query_row(news, [turn.id], |row| row.get(0))?;
-    let Some(news) = news else {
+    let Some(news) = &turn.news else {
         return Ok(());
     };
     let named = |on: &WaitsOn| on.source == TIME && news.split(", ").any(|l| l == on.label);
@@ -721,6 +719,7 @@ fn tell_news(
         opener: Opener::Told,
         from_thread: None,
         stopping: false,
+        news: label.map(label_of),
     };
     let item = Item {
         id: turn.message,
@@ -741,13 +740,7 @@ fn tell_news(
         agent: None,
     };
     emit(tx, by, thread, &posted)?;
-    writer::make(tx, by, &turn, Event::Queue, None)?;
-    if let Some(label) = label {
-        let set = "UPDATE agents_turns SET news = ?2 WHERE id = ?1";
-        tx.sql()
-            .execute(set, rusqlite::params![turn.id, label_of(label)])?;
-    }
-    Ok(())
+    writer::make(tx, by, &turn, Event::Queue, None).map(drop)
 }
 
 /// What a wait is called, as a turn and a wake keep it: one line
