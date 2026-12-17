@@ -772,6 +772,11 @@ PR.
   card's head, and what it did is the turn's fold over them. The entries,
   their menus and the lines are a Task's. `ThreadAround.arc` says it, from
   the row's `kind`.
+- **An Arc's details say first what it hears and what it spent** (#3889;
+  `thread/ArcDetails.tsx`): its Projects, as `agents.arcs` says, and its
+  session's cost and context. While its machine is away, one line under
+  its chat says since when, and how many messages wait for it
+  (`thread/ArcAway.tsx`).
 - **In the new window a Question stands in the chat** (ADR 0199), where it
   was asked, and is answered there; a sub-agent's too. A line over the
   composer counts those open, and a row of it goes to its Question
