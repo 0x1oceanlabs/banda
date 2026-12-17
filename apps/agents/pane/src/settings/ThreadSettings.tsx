@@ -7,6 +7,7 @@ import type {
   Shield,
 } from "@banda/contract/agents"
 import { useHere, useMachines, useRun } from "@banda/core/react"
+import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -336,6 +337,7 @@ export function ModeMenu({
   const mode = ownNow
     ? { name: ownNow.name, short: undefined, icon: ownIcon(ownNow) }
     : modeOf(settings.mode)
+  const planKey = useKeyLabel()("agents.composer.plan")
   const untrusted = useUntrusted(fence.project)
   // Once its line is put off, a dot on the mode says it (#4008).
   const dot = untrusted?.putOff === true
@@ -401,7 +403,9 @@ export function ModeMenu({
             onCheckedChange={(plan) => onChange({ ...settings, plan })}
           >
             {named ? "Starts in Plan" : "Plan"}
-            {!named && <DropdownMenuShortcut>Shift+Tab</DropdownMenuShortcut>}
+            {!named && planKey && (
+              <DropdownMenuShortcut>{planKey}</DropdownMenuShortcut>
+            )}
           </DropdownMenuCheckboxItem>
         )}
         {options.map((option) =>
