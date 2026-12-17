@@ -733,9 +733,12 @@ PR.
   each with its shield where Banda knows it, and not the one that plans:
   the one picked (`own_mode`) runs while the mode is its shield, and
   picking it sets the mode so (`full_access::own_mode_kept`). One the
-  Agent moves to by itself is the Thread's then, and a notice says so; one
-  it does not offer is refused. Where Banda bridges Full access, the list
-  ends with Banda's own "Never ask" (`full_access`). The window does not
+  Agent moves to by itself, in a turn or between turns, is the Thread's
+  then, and a notice says so (`transcript::runs`, from what the session
+  `ran` to what it runs `now`); one it does not offer is refused. Where
+  Banda bridges Full access, the list ends with Banda's own "Never ask"
+  (`full_access`); a Harness with no modes gets Banda's three rows, "Ask
+  me", "Accept edits" and "Never ask" (`options::BANDA_ROWS`). The window does not
   show them yet (#3818). Each message keeps the settings its Thread
   had when it was sent, and its turn sets them on the session when it
   starts. The options come from the Harness, as it last offered them in

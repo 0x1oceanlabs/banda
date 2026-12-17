@@ -3793,6 +3793,24 @@ async fn an_agents_own_change_of_mode_is_the_tasks_and_one_it_lacks_is_refused()
     );
 }
 
+/// An Agent that moves itself to another of its modes after its turn
+/// ended: the Task follows, and says so (ADR 0200, decision 3).
+#[tokio::test]
+async fn an_agents_own_change_of_mode_between_turns_is_the_tasks() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "switch yourself later").await;
+    let view = world
+        .until(&thread, |v| v.settings.own_mode.as_deref() == Some("auto"))
+        .await;
+    assert_eq!(view.settings.mode, Mode::Auto);
+    let said = notices(&view);
+    assert!(
+        said.iter().any(|n| n.ends_with("switched itself to Auto.")),
+        "{said:?}"
+    );
+}
+
 #[tokio::test]
 async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
     let root = tempfile::tempdir().unwrap();
@@ -3809,9 +3827,24 @@ async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
         "full access allows it without a Question"
     );
     assert!(!view.offer.plans);
+    // Banda's own rows, for a Harness that offers no modes (ADR 0200).
+    let rows: Vec<_> = (view.offer.modes.iter())
+        .map(|mode| (mode.id.as_str(), mode.name.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("supervised", "Ask me"),
+            ("accept_edits", "Accept edits"),
+            ("full_access", "Never ask"),
+        ]
+    );
 
     world
-        .configure(&thread, json!({ "mode": "supervised" }))
+        .configure(
+            &thread,
+            json!({ "mode": "accept_edits", "own_mode": "supervised" }),
+        )
         .await;
     let sent = world.send(Some(&thread), "please ask first").await;
     let view = world

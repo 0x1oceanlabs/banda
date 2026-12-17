@@ -24,7 +24,7 @@
 //! - `plan done`: in the plan mode, switches to accepting edits, as Claude
 //!   Code does when a Person accepts its plan.
 //! - `switch yourself`: moves itself to Auto, as Claude Code does on
-//!   Shift+Tab, and says so.
+//!   Shift+Tab, and says so; `switch yourself later`, after its turn ended.
 //! - `propose`: asks to leave plan mode with its plan, as Claude Code does.
 //!   An answer that allows it switches to accepting edits and carries the
 //!   plan out; "keep planning" ends the turn as cancelled.
@@ -174,6 +174,7 @@ mod crew;
 mod modes;
 mod replay;
 mod subagents;
+mod toil;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1::{
@@ -784,95 +785,6 @@ async fn doing(
     Ok(StopReason::EndTurn)
 }
 
-/// `toil`: `count` tool calls, each started and then ended with what it
-/// read, a thought before every fifth and a paragraph of markdown after
-/// every eighth, then the reply; `paced`, 50 milliseconds apart, the
-/// reply in pieces (see the top).
-async fn toil(
-    fake: &Fake,
-    cx: &ConnectionTo<Client>,
-    session: &SessionId,
-    count: usize,
-    paced: bool,
-) -> Result<StopReason, Error> {
-    const KINDS: [ToolKind; 4] = [
-        ToolKind::Read,
-        ToolKind::Search,
-        ToolKind::Execute,
-        ToolKind::Edit,
-    ];
-    let folder = fake.setup(session).folder;
-    // The calls of a session's every turn have IDs of their own.
-    let turn = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let pause = async || {
-        if paced {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    for at in 0..count {
-        if fake.cancelled(session) {
-            return Ok(StopReason::Cancelled);
-        }
-        if at % 5 == 0 {
-            let thought = format!("Thinking: what call {at} of {count} should read. ");
-            say(
-                cx,
-                session,
-                SessionUpdate::AgentThoughtChunk(text(&thought)),
-            )?;
-            pause().await;
-        }
-        let id = format!("toil-{turn}-{at}");
-        let kind = KINDS[at % KINDS.len()];
-        let call = call_of(id.clone(), kind, &format!("src/part-{at}.rs"), &folder)
-            .kind(kind)
-            .status(ToolCallStatus::InProgress);
-        say(cx, session, SessionUpdate::ToolCall(call))?;
-        pause().await;
-        let read: String = (0..12)
-            .map(|line| format!("{line:>3}  let part_{at}_{line} = read(\"part-{at}.rs\")?;\n"))
-            .collect();
-        let said = ContentBlock::Text(TextContent::new(read));
-        let done = ToolCallUpdateFields::new()
-            .status(ToolCallStatus::Completed)
-            .content(vec![ToolCallContent::Content(Content::new(said))]);
-        say(
-            cx,
-            session,
-            SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(id, done)),
-        )?;
-        pause().await;
-        if at % 8 == 7 {
-            let between = format!(
-                "Call {at} is done: **part-{at}.rs** reads as it should, and `part_{at}` is kept.\n\n"
-            );
-            say(
-                cx,
-                session,
-                SessionUpdate::AgentMessageChunk(text(&between)),
-            )?;
-            pause().await;
-        }
-    }
-    let reply = format!(
-        "## Done\n\nThe work of {count} calls is done.\n\n| Part | State |\n|---|---|\n| read | done |\n| written | done |\n\n```rs\nfn part() -> usize {{\n    {count}\n}}\n```\n\n- one\n- two\n- three\n"
-    );
-    if !paced {
-        say(cx, session, SessionUpdate::AgentMessageChunk(text(&reply)))?;
-        return Ok(StopReason::EndTurn);
-    }
-    for piece in reply.split_inclusive(' ') {
-        if fake.cancelled(session) {
-            return Ok(StopReason::Cancelled);
-        }
-        say(cx, session, SessionUpdate::AgentMessageChunk(text(piece)))?;
-        pause().await;
-    }
-    Ok(StopReason::EndTurn)
-}
-
 /// Says the account reached its limit, which resets in an hour, as Claude
 /// Code's adapter does.
 fn limit_reached(cx: &ConnectionTo<Client>, session: &SessionId) -> Result<(), Error> {
@@ -1007,7 +919,7 @@ async fn turn(
             .nth(1)
             .and_then(|word| word.parse().ok())
             .unwrap_or(40);
-        return toil(&fake, &cx, &session, count, words.contains("paced")).await;
+        return toil::toil(&fake, &cx, &session, count, words.contains("paced")).await;
     }
     if words.contains("pages") {
         // A long run that ends while its Person is away (see the top).
@@ -1139,6 +1051,16 @@ async fn turn(
             &session,
             SessionUpdate::AgentMessageChunk(text(&reply)),
         )?;
+        return Ok(StopReason::EndTurn);
+    }
+    if words.contains("switch yourself later") {
+        let (after, its, fake) = (cx.clone(), session.clone(), fake.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let _ = say(&after, &its, fake.switch_itself(&its));
+        });
+        let reply = SessionUpdate::AgentMessageChunk(text("Soon in Auto."));
+        say(&cx, &session, reply)?;
         return Ok(StopReason::EndTurn);
     }
     if words.contains("switch yourself") {

@@ -321,8 +321,12 @@ impl Session {
     /// with then; or says in plain words why it did not.
     async fn set(&self, set: acp::SetSessionConfigOptionRequest, name: &str) -> Result<(), String> {
         let connection = &*self.connection;
+        let setting = |on| update(&connection.learned, &self.id, |known| known.setting = on);
+        setting(true);
         let asked = connection.process.cx().send_request(set).block_task();
-        match timeout(OPENING, asked).await {
+        let answer = timeout(OPENING, asked).await;
+        setting(false);
+        match answer {
             Ok(Ok(answer)) => {
                 learn(&connection.learned, &self.id, answer.config_options);
                 Ok(())

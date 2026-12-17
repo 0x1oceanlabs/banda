@@ -89,6 +89,51 @@ pub fn used(
     emit(tx, agent, thread, &Fact::ThreadUsed { thread, usage })
 }
 
+/// What the Harness did by itself, from what it ran to what it runs now:
+/// started or left its plan, or moved to another of its own modes, which
+/// is the Thread's then and says so (ADR 0200, decision 3).
+pub(crate) struct Moved {
+    planned: bool,
+    notice: Option<String>,
+}
+
+impl Moved {
+    pub(crate) fn of(harness: &str, ran: &Running, now: &Running) -> Moved {
+        let planned = now.native && now.plan != ran.plan;
+        let notice = (now.own.as_deref())
+            .filter(|_| now.native && !planned && now.own != ran.own)
+            .map(|own| {
+                let named = (now.offer.modes.iter()).find(|mode| mode.id == own);
+                let runs = named.map_or(own, |mode| &mode.name);
+                format!("{harness} switched itself to {runs}.")
+            });
+        Moved { planned, notice }
+    }
+
+    fn any(&self) -> bool {
+        self.planned || self.notice.is_some()
+    }
+}
+
+/// What the Harness says it runs now, in `turn` or between turns: the
+/// Thread's settings follow what it `moved` to by itself, a notice says a
+/// mode it moved to, and its offer is kept.
+pub(crate) fn runs(
+    tx: &mut Tx<'_>,
+    agent: Participant,
+    thread: ThreadId,
+    turn: Option<TurnId>,
+    ran: &Running,
+    now: &Running,
+    moved: Moved,
+) -> Result<(), Error> {
+    let changed = moved.any() && switched(tx, agent, thread, ran, now)?;
+    if let Some(text) = moved.notice.filter(|_| changed) {
+        notice(tx, agent, thread, turn, text)?;
+    }
+    offered(tx, agent, thread, now)
+}
+
 /// The Harness started or left its plan, or moved to another of its own
 /// modes, by itself, as Claude Code does when a plan is accepted: the
 /// Thread's settings follow, its mode only if the Harness moved that too
@@ -651,34 +696,18 @@ impl Transcript {
                     .await
                     .map_err(plain)
             }
-            Said::Runs(now) => {
-                let ran = std::mem::replace(&mut self.running, (*now).clone());
-                let planned = now.native && now.plan != ran.plan;
-                // A mode it moved to by itself, not leaving a plan, is the
-                // Thread's now, and it says so (ADR 0200, decision 3).
-                let moved = (now.own.as_deref())
-                    .filter(|_| now.native && !planned && now.own != ran.own)
-                    .map(|own| {
-                        let named = (now.offer.modes.iter()).find(|mode| mode.id == own);
-                        let runs = named.map_or(own, |mode| &mode.name);
-                        format!("{} switched itself to {runs}.", self.harness)
-                    });
+            Said::Runs { ran, now } => {
+                self.running = (*now).clone();
+                let moved = Moved::of(&self.harness, &ran, &now);
                 // What it says after a switch reads after it; a new list of
                 // options or slash commands leaves its text whole.
-                if planned || moved.is_some() {
+                if moved.any() {
                     self.close().await?;
                 }
                 let (thread, agent, turn) =
                     (self.thread, Participant::Agent(self.agent), self.turn);
                 self.project
-                    .write(move |tx| {
-                        let changed = (planned || moved.is_some())
-                            && switched(tx, agent, thread, &ran, &now)?;
-                        if let Some(text) = moved.filter(|_| changed) {
-                            notice(tx, agent, thread, Some(turn), text)?;
-                        }
-                        offered(tx, agent, thread, &now)
-                    })
+                    .write(move |tx| runs(tx, agent, thread, Some(turn), &ran, &now, moved))
                     .await
                     .map_err(plain)
             }
