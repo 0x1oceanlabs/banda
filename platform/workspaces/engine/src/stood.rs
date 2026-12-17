@@ -121,13 +121,7 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
         ));
     };
     call.command(move |tx| {
-        let said = Stood {
-            machine: Some(machine),
-            device: word.device,
-            pane: word.pane,
-            shows: &word.shows,
-        };
-        let kind = if word.left { LEFT } else { SHOWN };
+        word.say(tx, machine, author)?;
         let (machine, device) = (machine.to_string(), Whose(word.device).row());
         let (pane, project) = (word.pane.to_string(), word.shows.project.to_string());
         tx.sql().execute(
@@ -143,10 +137,25 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
                 (&machine, &device, &pane, &project, &kept),
             )?;
         }
-        tx.emit(kind, 1, Some(&pane), author, &said).map(drop)
+        Ok(())
     })
     .await?;
     Ok(Done {})
+}
+
+impl Word {
+    /// Says it here, as `machine`'s.
+    fn say(&self, tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), Error> {
+        let kind = if self.left { LEFT } else { SHOWN };
+        let said = Stood {
+            machine: Some(machine),
+            device: self.device,
+            pane: self.pane,
+            shows: &self.shows,
+        };
+        tx.emit(kind, 1, Some(&self.pane.to_string()), author, &said)
+            .map(drop)
+    }
 }
 
 /// Every Pane that stands in the list or in the aside, set aside to come
@@ -214,20 +223,12 @@ fn leave(tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), 
         .collect::<Result<_, _>>()?;
     for word in words {
         // One no longer read keeps none of the others, nor the removal.
-        let word = match serde_json::from_str::<Word>(&word) {
-            Ok(word) => word,
+        match serde_json::from_str::<Word>(&word) {
+            Ok(word) => Word { left: true, ..word }.say(tx, machine, author)?,
             Err(error) => {
                 tracing::warn!(%error, "a removed machine's Pane was not said to leave");
-                continue;
             }
-        };
-        let said = Stood {
-            machine: Some(machine),
-            device: word.device,
-            pane: word.pane,
-            shows: &word.shows,
-        };
-        tx.emit(LEFT, 1, Some(&word.pane.to_string()), author, &said)?;
+        }
     }
     Ok(())
 }
