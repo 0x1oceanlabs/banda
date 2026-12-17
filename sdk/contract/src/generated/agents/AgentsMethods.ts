@@ -140,7 +140,9 @@ task: CallMethod<TaskAsk, ThreadView>,
 /**
  * The whole of what a Task's session was told of Banda as it last
  * opened: Banda's facts, where its Task is and its Person's words
- * (ADR 0165, decision 6). Refused before one opened with Banda.
+ * (ADR 0165, decision 6). Refused before one opened with Banda,
+ * and to one who only reads here, a viewer: it holds the Person's
+ * words and their Arc's memory (#3418).
  */
 told: CallMethod<OneThread, string>, 
 /**

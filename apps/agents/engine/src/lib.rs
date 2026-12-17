@@ -645,7 +645,9 @@ banda_kernel::methods! {
         call task(pages::TaskAsk) -> ThreadView, Read;
         /// The whole of what a Task's session was told of Banda as it last
         /// opened: Banda's facts, where its Task is and its Person's words
-        /// (ADR 0165, decision 6). Refused before one opened with Banda.
+        /// (ADR 0165, decision 6). Refused before one opened with Banda,
+        /// and to one who only reads here, a viewer: it holds the Person's
+        /// words and their Arc's memory (#3418).
         call told(OneThread) -> String, Read;
         /// One Task of this Project, in few words: its latest messages
         /// and replies whole, each call by its title and how it stands,
@@ -1651,6 +1653,11 @@ impl Agents {
     }
 
     async fn told(&self, call: Call, OneThread { thread }: OneThread) -> Result<String, Refusal> {
+        if call.allowed(Right::Write).await.is_err() {
+            return Err(Refusal::forbidden(
+                "What a Task's session was told is for those who work here.",
+            ));
+        }
         let (_, text) = call
             .project()
             .view(move |sql| store::told_text(sql, thread))
