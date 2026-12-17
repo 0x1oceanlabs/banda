@@ -1,9 +1,10 @@
 /**
  * A Person makes an Arc in the new window (#3842; #2742, rows 73 and 74):
  * a new one by "New Arc", the last line of the Arcs' folder, or of a Task
- * by "Make this Arc…" in its menu, and turns one back. Its pictures are
- * `next-arc-new-*.png`, `next-arc-ask-*.png` and `next-arc-choose-*.png`,
- * wide and narrow, in the dark and the light.
+ * by "Make this Arc…" in its menu, and turns one back; a line's own menu
+ * (#3924). Its pictures are `next-arc-new-*.png`, `next-arc-ask-*.png`,
+ * `next-arc-choose-*.png`, `next-arc-menu-*.png` and
+ * `next-arc-name-*.png`, wide and narrow, in the dark and the light.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -24,7 +25,7 @@ test.afterEach(async () => {
   window = undefined
 })
 
-test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back (#3842)", async () => {
+test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back; a line has its own menu (#3842, #3924)", async () => {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -130,4 +131,32 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   await menu.getByRole("menuitem", { name: "Turn back into a Task" }).click()
   await expect(lines).toHaveCount(2)
   await expect(task).toBeVisible()
+
+  // A line has the cards' menu, with what fits an Arc (#3924): the main
+  // one is neither put away nor turned back.
+  const own = page.getByRole("menu", { name: "Arc menu" })
+  const row = (name: string) => own.getByRole("menuitem", { name })
+  await lines.first().click({ button: "right" })
+  await expect(row("Rename…")).toBeVisible()
+  await expect(row("Archive")).toHaveCount(0)
+  await expect(row("Turn back into a Task")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(own).toBeHidden()
+  await lines.nth(1).click({ button: "right" })
+  await expect(row("Turn back into a Task")).toBeVisible()
+  await expect(row("Fork")).toHaveCount(0)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: "test-results/next-arc-menu-1440-dark.png" })
+  await row("Rename…").click()
+  // The field stands in the line.
+  const field = sidebar.getByRole("textbox")
+  await expect(field).toBeFocused()
+  await page.screenshot({ path: "test-results/next-arc-name-1440-dark.png" })
+  await field.fill("Pulls")
+  await field.press("Enter")
+  await expect(lines.nth(1)).toContainText("Pulls")
+  await lines.nth(1).click({ button: "right" })
+  await row("Archive").click()
+  await leaveSidebar(page)
+  await expect(lines).toHaveCount(1)
 })

@@ -2,11 +2,14 @@ import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
+import { useNaming } from "@banda/ui/lib/naming"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
+import { TitleField } from "../../titles/Title"
 import { type Block, sectionKey } from "../model/inbox"
 import { useInFocus } from "../sources"
+import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
@@ -21,9 +24,10 @@ const FOLD = sectionKey("arcs")
  * the folded folder's the lists' sum, with a plus where that is at least
  * so many: the line counts nothing. An Arc whose machine is out of reach
  * is dim. A click, or Enter on the pick, opens it as a Task's card opens
- * its Task (`pane.pick`). The folder's first line ends with the chevron
- * that folds it, and every other keeps its room, so the counts stand in
- * one column.
+ * its Task (`pane.pick`); a right click opens its menu, the cards' own
+ * (`CardMenu`, #3924), whose Rename… opens the field in the line. The
+ * folder's first line ends with the chevron that folds it, and every other
+ * keeps its room, so the counts stand in one column.
  */
 export function ArcRow({
   arc,
@@ -44,7 +48,20 @@ export function ArcRow({
   const { listed } = row
   const away = listed.away === true
   const said = count !== undefined || partial
-  return (
+  const naming = useNaming(row.project.id, listed.id, "row")
+  if (naming)
+    return (
+      <div className="flex min-h-7.5 items-center gap-2 px-2">
+        <ArcOrb dim={away} />
+        <TitleField
+          project={row.project.id}
+          listed={listed}
+          naming={naming}
+          className="-ml-1.5 h-6 text-ui"
+        />
+      </div>
+    )
+  const line = (
     <div
       className={cn(
         "group/arc flex items-center gap-1 rounded-control pr-1 hover:bg-foreground/5",
@@ -109,6 +126,7 @@ export function ArcRow({
       )}
     </div>
   )
+  return <CardMenu row={row}>{line}</CardMenu>
 }
 
 /**
