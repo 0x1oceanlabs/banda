@@ -68,8 +68,7 @@ export function Pairing({
   const Icon = kind === "phone" ? SmartphoneIcon : GlobeIcon
 
   useEffect(() => {
-    /** The code it waits on now, good until then; whether it showed one. */
-    let until = Infinity
+    /** Whether it showed a code. */
     let shown = false
     /** When the page came back in sight, and whether the asking ended with
      * no word out of it: one that ends in sight says so, and asks no more. */
@@ -85,8 +84,6 @@ export function Pairing({
     }
     const looked = () => {
       if (!document.hidden) back = Date.now()
-      // Its connection may have gone with nothing said here.
-      gone ||= until < back
       anew()
     }
     document.addEventListener("visibilitychange", looked)
@@ -102,7 +99,6 @@ export function Pairing({
               : undefined,
       }))
       if (asking.state === "paired") onPaired()
-      until = asking.state === "asked" ? asking.until : Infinity
       shown ||= asking.state === "asked"
       gone ||=
         asking.state === "lost" &&
@@ -116,18 +112,14 @@ export function Pairing({
   }, [asks, kind, pair, onPaired])
 
   // Until a code shows, the one before it is still to be said ended.
-  const again = () =>
-    setAsks(({ name, nth, ended }) => ({
-      name,
-      nth: nth + 1,
-      ended: ended && !code,
-    }))
+  const again = (name = asks.name) =>
+    setAsks(({ nth, ended }) => ({ name, nth: nth + 1, ended: ended && !code }))
   /** The name as written, asked under once the Person leaves the field. */
   const renamed = () => {
     const written = name.trim()
     if (!written) return setName(asks.name)
     setName(written)
-    if (written !== asks.name) setAsks({ name: written, nth: 0 })
+    if (written !== asks.name) again(written)
   }
 
   /** What the card says of an asking that ended, and what asks again. */
@@ -182,7 +174,7 @@ export function Pairing({
             <p className="text-title font-semibold">{ended.title}</p>
             <p className="text-muted-foreground">{ended.detail}</p>
           </div>
-          <Button onClick={again}>{ended.again}</Button>
+          <Button onClick={() => again()}>{ended.again}</Button>
         </>
       ) : (
         <>
