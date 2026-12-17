@@ -7,7 +7,7 @@
 import { type Engine, Refused } from "@banda/contract"
 import type { Shared } from "@banda/contract/sharing"
 import { act } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, test } from "vitest"
 import type { SectionProps } from "@banda/ui/settings"
 import { SharingSettings } from "./SharingSettings"
@@ -22,16 +22,24 @@ const NOTHING: Shared = {
   usage: false,
 }
 
-afterEach(() => document.body.replaceChildren())
+/** What a test drew: unmounted after it, as what is left of one would run
+ * with the test's page gone (#4030). */
+const roots: Root[] = []
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
+  document.body.replaceChildren()
+})
 
 /** The section's text, as `sharing.state` answers `state`. */
 async function says(state: () => Shared): Promise<string> {
   const engine = { call: async () => state() } as unknown as Engine
   const props = { engine } as SectionProps
-  const root = document.createElement("div")
-  document.body.append(root)
-  await act(async () => createRoot(root).render(<SharingSettings {...props} />))
-  return root.textContent
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  roots.push(root)
+  await act(async () => root.render(<SharingSettings {...props} />))
+  return host.textContent
 }
 
 test("says nothing was sent only where the engine says so", async () => {
