@@ -214,7 +214,7 @@ pub struct SidebarSettings {
     /// (ADR 0095).
     #[serde(default)]
     pub machines: MachinesSettings,
-    /// The Tasks an Arc leads (#2742, row 17).
+    /// The Tasks an Arc leads.
     #[serde(default)]
     pub arcs: ArcsSettings,
 }
