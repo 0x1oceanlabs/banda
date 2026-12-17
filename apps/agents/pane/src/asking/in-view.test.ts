@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { inSight, keyedOf, pointedIn } from "./in-view"
+import { inSight, keyedOf, onceEach, pointedIn } from "./in-view"
 
 const view = { top: 100, bottom: 700 }
 
@@ -35,7 +35,7 @@ test("the keys answer the focused Question in sight, or else the first", () => {
   expect(keyedOf([], both, "b")).toBeUndefined()
 })
 
-test("those pointed at wait in the order of their entries, each Question once", () => {
+test("those pointed at wait in the order of their entries, and count each Question once", () => {
   const items = [{ id: "e1" }, { id: "q" }, { id: "e2" }, { id: "e3" }]
   const at = (entry: string, question: string) => ({
     entry,
@@ -51,8 +51,7 @@ test("those pointed at wait in the order of their entries, each Question once", 
     // An entry the Thread no longer holds.
     ["gone", at("gone", "p/c")],
   ])
-  expect(pointedIn(items, pointing).map(({ entry }) => entry)).toEqual([
-    "e1",
-    "e3",
-  ])
+  const pointed = pointedIn(items, pointing)
+  expect(pointed.map(({ entry }) => entry)).toEqual(["e1", "e2", "e3"])
+  expect(onceEach(pointed).map(({ entry }) => entry)).toEqual(["e1", "e3"])
 })

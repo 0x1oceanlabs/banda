@@ -265,7 +265,7 @@ function PointedCard({
       agent={harnessShort(harnesses, harness)}
       task={title}
       card={
-        points ? (
+        points && waits ? (
           <StandsInChat id={entry} stands={points.stands}>
             {card}
           </StandsInChat>

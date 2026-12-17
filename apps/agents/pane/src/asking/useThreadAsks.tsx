@@ -68,7 +68,7 @@ export function useThreadAsks({
   const own = inChat ? open.find(({ id }) => id === keyed) : docked
   const its = inChat ? keyed : docked?.id
   // One the Agent asked with `ask` holds no turn (ADR 0191), as each one
-  // pointed at was: while a turn runs beside it, Esc is that turn's Stop,
+  // pointed at was (`points.rs` points at no other): while a turn runs beside it, Esc is that turn's Stop,
   // and not the Question's no.
   const stops = its !== undefined && (!own || kept(own.body)) && running
   const keys = useRef<AnswerKeys>(null)

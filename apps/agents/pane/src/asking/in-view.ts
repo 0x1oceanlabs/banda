@@ -49,16 +49,21 @@ export type Pointing = {
 }
 
 /** Those of `pointing` that wait, in the order of their entries in
- * `items`, each Question at its first entry. */
+ * `items`. */
 export function pointedIn(
   items: readonly { id: string }[],
   pointing: ReadonlyMap<string, Pointing>
 ): Pointing[] {
+  return items.flatMap(({ id }) => pointing.get(id) ?? [])
+}
+
+/** Of `pointed`, each Question once, at its first entry: what the line
+ * counts. The keys answer any of their cards. */
+export function onceEach(pointed: readonly Pointing[]): Pointing[] {
   const seen = new Set<string>()
-  return items.flatMap(({ id }) => {
-    const one = pointing.get(id)
-    if (!one || seen.has(one.question)) return []
-    seen.add(one.question)
-    return [one]
+  return pointed.filter(({ question }) => {
+    if (seen.has(question)) return false
+    seen.add(question)
+    return true
   })
 }
