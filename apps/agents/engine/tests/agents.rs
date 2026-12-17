@@ -18299,7 +18299,7 @@ impl banda_agents::moving::Carrier for Stepping {
         watch: &dyn banda_agents::moving::Watch,
     ) -> Result<(), banda_agents::moving::Stayed> {
         self.comes_to("asked").await;
-        watch.arriving().await?;
+        watch.arriving(None).await?;
         self.comes_to("arriving").await;
         let (kernel, owner) = self.kernel.lock().unwrap().clone().unwrap();
         let kernel = kernel.upgrade().unwrap();
@@ -18355,14 +18355,12 @@ struct Unheard {
 impl banda_agents::moving::Carrier for Unheard {
     async fn carry(
         &self,
-        moved: &banda_agents::moving::Carried,
-        _: &dyn banda_agents::moving::Watch,
+        _: &banda_agents::moving::Carried,
+        watch: &dyn banda_agents::moving::Watch,
     ) -> Result<(), banda_agents::moving::Stayed> {
-        Err(banda_agents::moving::Stayed::MayBeThere {
-            why: "It went away.".to_owned(),
-            there: Box::new(moved.there.clone().unwrap()),
-            packed: uuid::Uuid::now_v7(),
-        })
+        watch.arriving(Some(uuid::Uuid::now_v7())).await?;
+        let away = banda_kernel::Refusal::app_unavailable("It went away.");
+        Err(away.into())
     }
 
     async fn rest(
@@ -18455,6 +18453,149 @@ async fn a_copy_that_may_stand_on_the_other_machine_is_asked_back_until_it_answe
                     devbox answers.";
         assert!(says[0].ends_with(copy), "{says:?}");
         assert_eq!(says.get(1).map(String::as_str), more);
+    }
+}
+
+/// A carrier whose first Task is cut off as it lands, as by a restart of
+/// this engine, and whose next goes nowhere; what is asked of the other
+/// machine, by the move it is of, and what it answers as a copy is given
+/// back, in order.
+#[derive(Clone, Default)]
+struct CutAsItLands {
+    asked: Arc<std::sync::Mutex<Vec<String>>>,
+    answers: Arc<std::sync::Mutex<Vec<Result<(), banda_kernel::Refusal>>>>,
+}
+
+#[async_trait::async_trait]
+impl banda_agents::moving::Carrier for CutAsItLands {
+    async fn carry(
+        &self,
+        _: &banda_agents::moving::Carried,
+        watch: &dyn banda_agents::moving::Watch,
+    ) -> Result<(), banda_agents::moving::Stayed> {
+        let packed = uuid::Uuid::now_v7();
+        if self.asked.lock().unwrap().is_empty() {
+            watch.arriving(Some(packed)).await?;
+            self.asked.lock().unwrap().push(format!("lands {packed}"));
+            return std::future::pending().await;
+        }
+        self.asked.lock().unwrap().push("carried".to_owned());
+        let away = banda_kernel::Refusal::app_unavailable("It went away.");
+        Err(away.into())
+    }
+
+    async fn rest(
+        &self,
+        _: &banda_agents::moving::Carried,
+        _: uuid::Uuid,
+        _: CommandId,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no Task leaves by it")
+    }
+
+    async fn give_back(
+        &self,
+        _: &banda_agents::moving::There,
+        packed: uuid::Uuid,
+    ) -> Result<(), banda_kernel::Refusal> {
+        self.asked.lock().unwrap().push(format!("back {packed}"));
+        let mut answers = self.answers.lock().unwrap();
+        match answers.is_empty() {
+            true => Ok(()),
+            false => answers.remove(0),
+        }
+    }
+
+    async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
+        self.asked.lock().unwrap().push("leaves".to_owned());
+        Ok(())
+    }
+}
+
+impl CutAsItLands {
+    /// Waits until `count` things were asked, the last of them `last` if
+    /// it names one.
+    async fn until(&self, count: usize, last: Option<&str>) {
+        let done = || {
+            let asked = self.asked.lock().unwrap();
+            asked.len() >= count && last.is_none_or(|last| asked.last().unwrap() == last)
+        };
+        let in_time = tokio::time::timeout(Duration::from_secs(20), async {
+            while !done() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(in_time.await.is_ok(), "{:?}", self.asked);
+    }
+}
+
+/// A Task that was landing as this engine ended is asked back by that very
+/// move once the engine opens again, until that machine answers, and only
+/// then carried anew. One that machine keeps is said, and not carried; and
+/// one deleted here meanwhile is asked back all the same (#3938).
+#[test]
+fn a_landing_a_restart_cut_short_is_asked_back() {
+    let away = Err(banda_kernel::Refusal::app_unavailable("It is away."));
+    let kept = Err(banda_kernel::Refusal::conflict("It went on here."));
+    let stays = "Banda could not take this Task's copy out of devbox: if it is there, delete the \
+                 one you do not need.";
+    let cases = [
+        (
+            vec![away.clone(), Ok(())],
+            "back back carried leaves",
+            Some("It went away."),
+        ),
+        (vec![kept], "back leaves", Some(stays)),
+        (vec![away], "back back leaves", None),
+    ];
+    for (answers, asks, ends) in cases {
+        let root = tempfile::tempdir().unwrap();
+        let carrier = CutAsItLands::default();
+        *carrier.answers.lock().unwrap() = answers;
+        across_a_restart(
+            root.path(),
+            || {
+                let carries = banda_agents::moving::Carries::new();
+                carries.by(Arc::new(carrier.clone()));
+                Agents::new(harnesses()).carried_by(carries)
+            },
+            async |work| {
+                let (thread, _) = work.finish(None, "hello").await;
+                work.ask_move_to_devbox(&thread, ProjectId::new()).await;
+                carrier.until(1, None).await;
+                thread
+            },
+            async |work, thread| {
+                // Its Project opens as it is read.
+                work.thread(&thread).await;
+                if ends.is_none() {
+                    carrier.until(2, None).await;
+                    work.archive(work.person(), &thread, true).await.unwrap();
+                    work.delete(work.person(), &thread).await.unwrap();
+                }
+                carrier
+                    .until(asks.split(' ').count() + 1, Some("leaves"))
+                    .await;
+                let mut asked = carrier.asked.lock().unwrap().join(" ");
+                if ends.is_none() {
+                    // Deleted as late as it was carried anew, it is given
+                    // back by the job all the same.
+                    asked = asked.replace(" carried", "");
+                }
+                let id = asked.split(' ').nth(1).unwrap();
+                assert_eq!(
+                    asked,
+                    format!("lands {id} {}", asks.replace("back", &format!("back {id}")))
+                );
+                if let Some(ends) = ends {
+                    let says = texts(&work.thread(&thread).await).pop().unwrap();
+                    assert!(
+                        says.contains("did not move to") && says.ends_with(ends),
+                        "{says}"
+                    );
+                }
+            },
+        );
     }
 }
 

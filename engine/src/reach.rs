@@ -27,7 +27,7 @@
 
 use crate::Failure;
 use crate::client::{Client, Pipe};
-use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch};
+use banda_agents::moving::{Carried, Carrier, Stayed, There, Watch, unsure};
 use banda_kernel::{
     Caller, Code, CommandId, DeviceId, Kernel, Named, Participant, PersonId, ProjectId, Refusal,
 };
@@ -355,7 +355,7 @@ impl Carrier for Reach {
     async fn carry(&self, moved: &Carried, watch: &dyn Watch) -> Result<(), Stayed> {
         let Some(to) = &moved.there else {
             // Within this machine: the one step.
-            watch.arriving().await?;
+            watch.arriving(None).await?;
             let ask = json!({ "thread": moved.thread, "project": moved.project });
             let (by, at) = (self.by(moved), (moved.from, None));
             self.here(by, at, CommandId::new(), "agents.move_task", ask)
@@ -619,15 +619,16 @@ impl Watch for Steady {
     }
     fn carrying(&self, _: u64) {}
     fn carried(&self, _: u64) {}
-    async fn arriving(&self) -> Result<(), Stayed> {
+    async fn arriving(&self, _: Option<Uuid>) -> Result<(), Stayed> {
         Ok(())
     }
+    async fn not_there(&self, _: Uuid) {}
 }
 
 /// How a refused carry is said to the kernel.
 fn refused(stayed: Stayed) -> Refusal {
     match stayed {
-        Stayed::Cannot(why) | Stayed::MayBeThere { why, .. } => Refusal::conflict(why),
+        Stayed::Cannot(why) => Refusal::conflict(why),
         Stayed::Cancelled => Refusal::conflict("The move was cancelled."),
     }
 }
@@ -773,30 +774,34 @@ async fn carry_there(
         send_pieces(way, door, "agents.take_piece", take, next).await?;
     }
     // From here the other machine changes: it goes through.
-    watch.arriving().await?;
+    watch.arriving(Some(*id)).await?;
     let mut landed = None;
     if let (Some(folder), Some((_, copy))) = (&folder, &goes) {
         let unpack = json!({
             "move": id, "thread": thread, "branch": folder.branch, "head": folder.head,
             "sha256": folder.sha256, "copy": copy,
         });
-        let unpacked = door.call("git.unpack_folder", unpack).await?;
+        let unpacked = match door.call("git.unpack_folder", unpack).await {
+            Ok(unpacked) => unpacked,
+            Err(refusal) => {
+                // Not where it may have run there all the same.
+                if !door.gone && !unsure(&refusal) {
+                    watch.not_there(*id).await;
+                }
+                return Err(refusal.into());
+            }
+        };
         // An answer of nothing is one of the folder itself.
         landed = Some(said::<Option<UnpackedFolder>>(unpacked)?.unwrap_or_default());
     }
     let copy = landed.as_ref().and_then(|landed| landed.copy.as_deref());
-    let may_be_there = |why| Stayed::MayBeThere {
-        why,
-        there: Box::new(to.clone()),
-        packed: *id,
-    };
     let unpack = json!({
         "move": id, "sha256": packed.sha256, "from": roads.roads.named(), "on": to.machine,
         "folder": folder.is_some(), "copy": copy, "listening": listening,
     });
     if let Err(refusal) = way.surely(door, "agents.unpack_task", unpack).await {
         // Its engine ended midway, or a try was not heard of again.
-        let maybe = matches!(refusal.code, Code::MayHaveRun | Code::Unknown(_));
+        let maybe = unsure(&refusal);
         let mut why = refusal.message;
         if let Some(landed) = &landed {
             // Given back, a Task takes the Copy made for it along.
@@ -817,19 +822,19 @@ async fn carry_there(
                 to.machine
             );
         }
-        return Err(match maybe {
-            true => may_be_there(why),
-            false => Stayed::Cannot(why),
-        });
+        if !maybe {
+            watch.not_there(*id).await;
+        }
+        return Err(Stayed::Cannot(why));
     }
     let leave = json!({
         "move": id, "project": moved.project, "machine": to.machine,
         "folder": folder.is_some(),
     });
     if let Err(refusal) = here(from, None, "agents.leave_task", leave).await {
-        // It stays where it was, so its copy goes: said only now, as after
-        // a Task left its copy is the Task.
-        return Err(may_be_there(refusal.message));
+        // It stays where it was: the job asks its copy back, as it began
+        // to land (`Watch::arriving`).
+        return Err(refusal.into());
     }
     // The tabs its Agent opened here close: this machine's browser is
     // not where it works any more (ADR 0150, decision 6).

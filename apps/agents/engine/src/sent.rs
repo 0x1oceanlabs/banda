@@ -426,7 +426,7 @@ pub fn went(sent: &Result<Value, Undelivered>) -> Option<SentWent> {
 
 /// Whether what `refused` answers may have arrived all the same: it says
 /// so, or by a newer Banda's code this build does not know (#3588).
-pub(crate) fn unsure(refused: &Refusal) -> bool {
+pub fn unsure(refused: &Refusal) -> bool {
     matches!(refused.code, Code::MayHaveRun | Code::Unknown(_))
 }
 
