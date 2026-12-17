@@ -54,9 +54,9 @@ nothing is named, and these keys change nothing.
 ## Arcs
 
 `[arcs]` `tasks = false` takes the Tasks an Arc leads out of the new
-window's sections: each is then found in its Arc's Tasks tab, and the
-Arc's dot still says when one asks. A pinned one stays, and an archived
-one stays in the Archive. The bar still counts one that asks.
+window's sections: each is then found in its Arc's Tasks tab. A pinned
+one stays, and an archived one stays in the Archive. One that asks the
+Person is still counted by the bar, and keeps inbox zero away.
 
 ## Asked for, and what to set
 
