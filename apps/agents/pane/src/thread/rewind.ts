@@ -22,6 +22,9 @@ const FILES_PERHAPS =
 const TASK_PERHAPS =
   "The files went back; the Task may have too. Look before you edit again."
 
+/** How long the two stay, in ms: nothing else on the Pane says them. */
+const LASTS = { duration: 20_000 }
+
 /** Takes a Thread back to before `turn`'s message: true once it went.
  * With `copy`, the Copy it works in, that Copy's files go back first, and
  * a step of the two cut off on its way is said here, and is false. Else it
@@ -45,7 +48,7 @@ export async function rewindTo(
       await engine.in(worksIn).call("git.rewind", { thread, turn }, once)
     } catch (error) {
       if (notDone(error)?.outcome !== "may_have_run") throw error
-      toast.warning(FILES_PERHAPS)
+      toast.warning(FILES_PERHAPS, LASTS)
       return false
     }
   }
@@ -57,7 +60,7 @@ export async function rewindTo(
     if (outcome === "may_have_run") mayHaveGone()
     if (copy && outcome === "refused") toast.warning(FILES_ONLY)
     if (!copy || outcome !== "may_have_run") throw error
-    toast.warning(TASK_PERHAPS)
+    toast.warning(TASK_PERHAPS, LASTS)
     return false
   }
 }
