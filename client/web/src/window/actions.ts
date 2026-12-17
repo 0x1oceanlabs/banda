@@ -141,6 +141,17 @@ function clickedIn(shell: Shell, from: string): Shell {
   }
 }
 
+/** `shell` as a key, the Banda menu, the sidebar or `banda act` runs an
+ * action: what it opens says so (`via: "key"`), and in the new window's
+ * card goes as the card's + does (#3956). */
+function keyed(shell: Shell): Shell {
+  return {
+    ...shell,
+    open: (pane, project, how) =>
+      shell.open(pane, project, { via: "key", ...how }),
+  }
+}
+
 /** What a module is given of `shell`, a steady face of it (`useSteady`):
  * its `WindowApi` alone, so an App's `start` and its widgets reach no more
  * of the Window than the API says. */
@@ -979,7 +990,7 @@ export function runAction(
   args?: Args,
   from?: string
 ): Promise<Route> {
-  const as = from === undefined ? shell : clickedIn(shell, from)
+  const as = from === undefined ? keyed(shell) : clickedIn(shell, from)
   const known = typeof action === "string" ? named(action) : action
   if (!known)
     throw new Error(

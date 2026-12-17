@@ -72,7 +72,10 @@ and its principle 1 (one thing, one place).
    key, or the Banda menu's line, that opens a Pane while a Task is in
    the card opens it as a tab beside that Task's Agent, as the card's +
    does: the one of its kind this Task has, else a new one, never
-   another Task's. With no Task in the card it opens alone, as above.
+   another Task's. The window asks it as the + asks, a click in that
+   Agent (decision 5), so a `tiling.toml` rule for a key does not reach
+   it there. A Task, and anything opened with no Task in the card, opens
+   as above.
 
 3. **There is no Project's own Group.** A Pane the Person opens for a
    Project, from no Pane or from another workspace, opens in the row as a
