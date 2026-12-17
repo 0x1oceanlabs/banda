@@ -132,6 +132,8 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await expect(sidebar.locator("[data-arc]")).toHaveAccessibleDescription(
     "Write the release notes asks you"
   )
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
   await leaveSidebar(page)
   await pictures(shown, "next-arc-calls")
   await calls.click()
