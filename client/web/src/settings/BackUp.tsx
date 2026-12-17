@@ -7,7 +7,7 @@
  * shows one before the file is made; it holds once the Person ticked that
  * they kept it (`network.keep_phrase`), and a Cancel leaves none (#3272).
  */
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useState } from "react"
 import type { Answer, Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
@@ -51,9 +51,6 @@ export function BackUpGroup({
   // The dialog's own keeping: busy, or why the engine did not keep it.
   const [keeping, setKeeping] = useState<{ busy?: true; problem?: string }>({})
   const { busy, problem, act } = useAct()
-  // Where the keys go back as the dialog closes, read-only while busy so
-  // they can: keys that fell out of the Sheet take it away.
-  const field = useRef<HTMLInputElement>(null)
   // Whether the network has a recovery phrase: only its owner reads it,
   // and for anyone else the engine says what a backup needs.
   const read = useCallback(async () => {
@@ -127,7 +124,6 @@ export function BackUpGroup({
             }}
           >
             <Input
-              ref={field}
               aria-label="Backup file"
               aria-invalid={problem !== undefined}
               className="font-mono"
@@ -159,7 +155,6 @@ export function BackUpGroup({
       <PhraseDialog
         words={shown?.words}
         then="Back up"
-        back={field}
         onClose={close}
         onKept={() => shown && void keep(shown.recipient)}
         busy={keeping.busy === true}

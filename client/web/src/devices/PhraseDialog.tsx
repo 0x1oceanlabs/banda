@@ -4,7 +4,7 @@
  * does. The phrase is the network's: `network.phrase` makes it, and this
  * only shows it.
  */
-import { type RefObject, useState } from "react"
+import { useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
 import { CopyButton } from "@banda/ui/components/copy-button"
@@ -19,12 +19,10 @@ import {
 
 /** Open while `words` holds the phrase. `then` names what its button does,
  * as "Back up", off while it is `busy`, and `problem` says why it did not
- * go; the keys go `back` as it closes, rather than fall out of a Sheet,
- * which would take it away. */
+ * go. */
 export function PhraseDialog({
   words,
   then,
-  back,
   onClose,
   onKept,
   busy,
@@ -32,7 +30,6 @@ export function PhraseDialog({
 }: {
   words: readonly string[] | undefined
   then: string
-  back: RefObject<HTMLElement | null>
   onClose: () => void
   onKept: () => void
   busy: boolean
@@ -44,11 +41,7 @@ export function PhraseDialog({
       onOpenChange={(open) => !open && onClose()}
     >
       {words && (
-        <DialogContent
-          showCloseButton={false}
-          finalFocus={back}
-          className="sm:max-w-lg"
-        >
+        <DialogContent showCloseButton={false} className="sm:max-w-lg">
           <Phrase
             words={words}
             then={then}
