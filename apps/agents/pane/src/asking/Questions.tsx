@@ -95,7 +95,7 @@ export function Question({
   ) : (
     <AnsweredLine
       answered={answeredOf(question)}
-      about={question.note}
+      about={question.about ? leadOf(question.about) : question.note}
       askedAt={askedAt}
       answeredAt={question.answered_at}
       answeredBy={question.answered_by}
