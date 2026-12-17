@@ -27,11 +27,13 @@ describe("where a widget carried in Edit bar would stand", () => {
 
   it("is the tray only once the pointer is as low as it, and there it goes last", () => {
     expect(spotAt(zones, 530, 37)).toEqual({ zone: "center", at: 0 })
-    expect(spotAt(zones, 900, 80)).toEqual({ zone: "right", at: 1 })
+    expect(spotAt(zones, 901, 80)).toEqual({ zone: "right", at: 2 })
     expect(spotAt(zones, 330, 80)).toEqual({ zone: "off", at: 1 })
   })
 
-  it("is nowhere with no zone", () => {
+  it("is nowhere away from them all, and with no zone", () => {
+    expect(spotAt(zones, 530, 500)).toBeUndefined()
+    expect(spotAt(zones, 900, 100)).toBeUndefined()
     expect(spotAt([], 1, 1)).toBeUndefined()
   })
 })

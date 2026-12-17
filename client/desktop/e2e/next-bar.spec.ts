@@ -52,6 +52,8 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await page.keyboard.press("Escape")
   await expect(page.getByRole("grid")).toHaveCount(0)
 
+  const composer = page.getByRole("textbox", { name: /Message/ }).first()
+  await composer.click()
   await clock.click({ button: "right" })
   await expect(tray).toBeVisible()
   // One with nothing to say now stands as its icon, and says when it shows.
@@ -83,6 +85,8 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await page.keyboard.press("Escape")
   await expect(tray).toHaveCount(0)
   await expect(clock).toHaveCount(0)
+  // The keys are back where they were.
+  await expect(composer).toBeFocused()
 
   // Dragged with no key, a widget starts Edit bar and the drag goes on;
   // Esc while it is held puts it back.
@@ -92,6 +96,16 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await expect(left.locator("[data-cell]")).toBeVisible()
   await page.screenshot({ path: "test-results/next-bar-held-1440.png" })
   await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect(
+    bar.locator("[data-zone='right'] [data-widget='notifications.recent']")
+  ).toBeVisible()
+
+  // Let go away from the Bar, it goes back.
+  const start = await middleOf(bell)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x - 200, 600, { steps: 5 })
   await page.mouse.up()
   await expect(
     bar.locator("[data-zone='right'] [data-widget='notifications.recent']")

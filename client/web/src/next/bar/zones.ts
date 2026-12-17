@@ -24,11 +24,15 @@ export type ZoneBox = {
   middles: readonly number[]
 }
 
+/** How far over or under a zone the pointer still goes to it, in pixels,
+ * as in the old window: further away, a widget goes back. */
+const AWAY = 48
+
 /**
  * The place nearest the pointer at `x`, `y`. The tray is right under the
  * Bar, so it takes a widget only once the pointer is as low as it: on its
  * way along the Bar one passes it by. Those in the tray have no order of
- * their own: one goes last.
+ * their own: one goes last. None away from them all.
  */
 export function spotAt(
   zones: readonly ZoneBox[],
@@ -37,14 +41,15 @@ export function spotAt(
 ): Spot | undefined {
   let nearest: ZoneBox | undefined
   let least = Infinity
+  let off = 0
   for (const one of zones) {
     if (one.zone === "off" && y < one.top) continue
     const across = Math.max(one.left - x, 0, x - one.right)
     const down = Math.max(one.top - y, 0, y - one.bottom)
     const far = Math.hypot(across, down)
-    if (far < least) [nearest, least] = [one, far]
+    if (far < least) [nearest, least, off] = [one, far, down]
   }
-  if (!nearest) return undefined
+  if (!nearest || off > AWAY) return undefined
   const { zone, middles } = nearest
   const at =
     zone === "off"

@@ -5,7 +5,8 @@
  * value, the later one here is drawn later, so it lies over the other
  * (`Layered`).
  *
- * - `sidebar`: the Sidebar, over the Strip in a narrow window.
+ * - `sidebar`: the Sidebar, over the Strip in a narrow window; the new
+ *   window's Bar while the Person arranges it.
  * - `peek`: Quick Look's tile.
  * - `drawer`: the Drawer and its scrim.
  * - `sheet`: the Sheet.
