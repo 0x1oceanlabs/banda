@@ -146,12 +146,11 @@ Project's Files (its identity names the Copy), so the key pressed again
 goes back to it as it was, and what a key opens beside it is in that
 Copy. A Copy that is gone shows the Project's folder, and says so; where
 that folder is missing too, the Pane says it is not there, and reads it
-again as the Project is located (#3969). Not
-yet (#2154): the launcher's Files, which opens the Project's folder,
-and a file an Agent opens by a path from the Project's folder. Files an
-Agent opens from a session in a Copy is that Copy's too (`copy` in its
-args, which the workspaces write). A
-path in such a Task's reply already resolves into its Copy
+again as the Project is located (#3969). Not yet (#2154): the launcher's
+Files, which opens the Project's folder, and a file an Agent opens by a
+path from the Project's folder. Files an Agent opens from a session in a
+Copy is that Copy's too (`copy` in its args, which the workspaces
+write). A path in such a Task's reply already resolves into its Copy
 (`files.locate`). Quick open and the Banda menu's files, beside a Pane
 in a Copy, are found in that Copy (`MenuAt.copy`), and Show in Files
 opens the Copy's Files.
