@@ -12,6 +12,7 @@ import {
   awaySince,
   buildName,
   type HostState,
+  isKnown,
   otherBuild,
   type Shown,
 } from "@banda/core"
@@ -27,8 +28,9 @@ export function stateWords(state: HostState): string {
       return "sign in to Tailscale"
     case "live": {
       // Its build is not known before its own engine says it, where no
-      // ssh did (ADR 0152): then nothing is said of it.
-      const known = state.build !== null || state.version !== null
+      // ssh did (ADR 0152), nor a browser's before its machine's does:
+      // then nothing is said of it.
+      const known = isKnown(state) && isKnown(state.own)
       const build = otherBuild(state) ? "other build" : "same build"
       // The slower road is named; its door on the tailnet says nothing.
       return `live${known ? ` · ${build}` : ""}${state.route === "ssh" || state.route === "relay" ? ` · via ${state.route}` : ""}`
@@ -74,7 +76,8 @@ export function routeWords(
 export function buildWords(state: HostState): string | undefined {
   if (state.state !== "live") return undefined
   // Not known before its own engine says it (ADR 0152).
-  if (state.build === null && state.version === null) return undefined
+  if (!isKnown(state)) return undefined
+  if (!isKnown(state.own)) return buildName(state)
   return otherBuild(state) ?? `${buildName(state)}, same as here`
 }
 
@@ -167,12 +170,9 @@ export function unfitShort(bandas: Bandas): string {
   return "other Banda"
 }
 
-/** The two, as `otherBuild` says them, where they differ as far as both are
- * known: a browser knows no build of its own. */
+/** The two, as `otherBuild` says them, where they are known to differ. */
 export const otherBanda = (bandas: Bandas): string | undefined =>
-  (bandas.own.build ?? bandas.own.version) === null
-    ? undefined
-    : otherBuild({ state: "live", name: "", ...bandas } as HostState)
+  otherBuild({ state: "live", name: "", ...bandas } as HostState)
 
 /** The whole of it, in the card's tooltip and its toast: both Bandas,
  * and which to update; where they are not known, where to look. */
