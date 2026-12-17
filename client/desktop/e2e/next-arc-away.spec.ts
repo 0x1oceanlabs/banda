@@ -37,8 +37,8 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await expect
     .poll(() => arc!.states(banda).sort())
     .toEqual([
-      ["steps lead", "done"],
       ["read one", "done"],
+      ["steps lead", "done"],
     ])
   const call = (method: string, params: object) =>
     JSON.parse(
