@@ -94,7 +94,10 @@ PR.
   across over the card while `docked.ts` says it shows over the rest, or
   while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
   in front then has the phone's way back at its header's start
-  (`phone/back.tsx`, shown where `useSingle` holds). Its card
+  (`phone/back.tsx`, shown where `useSingle` holds). On a phone, which
+  has no Bar, the list has Quiet's bell in its foot and the card that
+  asks for pushes over it, and a row's acts a place of their own at its
+  end. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine
   arranged it and `tiling/card.ts` reads it: the Group's Thread, its
   Agent's column, at the left, and every other Pane of the Group as a tab
