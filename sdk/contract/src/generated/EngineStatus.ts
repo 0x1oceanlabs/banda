@@ -81,7 +81,7 @@ stopped?: boolean,
  */
 fence?: Fence, 
 /**
- * The system this machine runs.
+ * The system this machine runs; none of another machine's (`--host`).
  */
 system?: string, 
 /**
