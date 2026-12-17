@@ -102,11 +102,15 @@ impl Listener {
                     .write(move |tx| transcript::used(tx, agent, thread, usage))
                     .await
                     .map_err(plain),
-                Said::Runs(now) => self
-                    .project
-                    .write(move |tx| transcript::offered(tx, agent, thread, &now))
-                    .await
-                    .map_err(plain),
+                Said::Runs { ran, now } => {
+                    let moved = transcript::Moved::of(&self.harness, &ran, &now);
+                    self.project
+                        .write(move |tx| {
+                            transcript::runs(tx, agent, thread, None, &ran, &now, moved)
+                        })
+                        .await
+                        .map_err(plain)
+                }
                 // Nothing it asked is open between turns, and a tool call
                 // that changes now belongs to a turn that ended, which shows
                 // how it went: Claude Code ends a command it sent to the

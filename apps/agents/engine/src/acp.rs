@@ -408,15 +408,23 @@ fn in_thread(
 ) {
     let said = match heard {
         acp::SessionUpdate::ConfigOptionUpdate(now) => {
-            let known = learn(learned, session, now.config_options);
-            Some(Said::Runs(Box::new(running(&known))))
+            let (ran, now) = learn_said(learned, session, now.config_options);
+            Some(Said::Runs {
+                ran: Box::new(ran),
+                now: Box::new(now),
+            })
         }
         acp::SessionUpdate::AvailableCommandsUpdate(now) => {
-            Some(Said::Runs(Box::new(update(learned, session, |known| {
+            // Its commands change no mode of its own.
+            let now = update(learned, session, |known| {
                 known.said = Some(now.available_commands);
                 known.read_commands();
                 running(known)
-            }))))
+            });
+            Some(Said::Runs {
+                ran: Box::new(now.clone()),
+                now: Box::new(now),
+            })
         }
         now => said_in(routes, session, now),
     };

@@ -79,9 +79,15 @@ const MODES: [(Mode, [&str; 3]); 4] = [
         ],
     ),
 ];
-/// Banda's own row for Full access, by Banda's word for it, where it
-/// answers for an Agent that has none (ADR 0200, decision 6).
-const NEVER_ASK: (&str, &str) = ("full_access", "Never ask");
+/// Banda's own rows, by its words for its modes, where it answers an
+/// Agent's Questions itself: all three for an Agent with no modes of its
+/// own, the last for one whose Full access Banda bridges (ADR 0200,
+/// decision 6).
+const BANDA_ROWS: [(Mode, &str, &str); 3] = [
+    (Mode::Supervised, "supervised", "Ask me"),
+    (Mode::AcceptEdits, "accept_edits", "Accept edits"),
+    (Mode::FullAccess, "full_access", "Never ask"),
+];
 /// Planning: one of Claude Code's modes, and Codex's collaboration mode.
 const PLAN: &str = "plan";
 const WORKING: &str = "default";
@@ -107,6 +113,9 @@ pub(super) struct Known {
     /// What it said, its skills told by their files: read again only as
     /// what it said or its folder changes, which may come in either order.
     commands: Option<Commands>,
+    /// While Banda sets one of its options: what it says it runs then is
+    /// Banda's change, not one of its own.
+    pub(super) setting: bool,
 }
 
 impl Known {
@@ -154,19 +163,39 @@ pub(super) fn learn(
     session: &acp::SessionId,
     now: Vec<acp::SessionConfigOption>,
 ) -> Known {
-    let mut all = learned.lock().unwrap();
-    match all.get_mut(session) {
-        Some(known) => {
-            if !now.is_empty() {
-                known.options = now;
-            }
-            known.clone()
-        }
-        None => all
-            .entry(session.clone())
-            .or_insert(Known::new(now))
-            .clone(),
+    learn_in(&mut learned.lock().unwrap(), session, now).clone()
+}
+
+fn learn_in<'a>(
+    all: &'a mut HashMap<acp::SessionId, Known>,
+    session: &acp::SessionId,
+    now: Vec<acp::SessionConfigOption>,
+) -> &'a mut Known {
+    let known = all
+        .entry(session.clone())
+        .or_insert_with(|| Known::new(Vec::new()));
+    if known.options.is_empty() && !known.native {
+        known.native = native(&now);
     }
+    if !now.is_empty() {
+        known.options = now;
+    }
+    known
+}
+
+/// What a session ran and what it runs, as it says new options by
+/// itself; a change Banda is setting is no change of its own.
+pub(super) fn learn_said(
+    learned: &Learned,
+    session: &acp::SessionId,
+    now: Vec<acp::SessionConfigOption>,
+) -> (Running, Running) {
+    let mut all = learned.lock().unwrap();
+    let ran = (all.get(session))
+        .filter(|known| !known.setting)
+        .map(running);
+    let now = running(learn_in(&mut all, session, now));
+    (ran.unwrap_or_else(|| now.clone()), now)
 }
 
 /// The choices a choice option offers, in its order; none for any other.
@@ -300,7 +329,11 @@ pub fn mode_of(value: &str) -> Option<Mode> {
     (MODES.iter())
         .find(|(_, values)| values.contains(&value))
         .map(|(mode, _)| *mode)
-        .or((value == NEVER_ASK.0).then_some(Mode::FullAccess))
+        .or_else(|| {
+            (BANDA_ROWS.iter())
+                .find(|(_, id, _)| *id == value)
+                .map(|(mode, ..)| *mode)
+        })
 }
 
 /// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
@@ -353,14 +386,32 @@ pub(super) fn running(known: &Known) -> Running {
             .any(|m| matches!(m, Mode::Auto | Mode::FullAccess))
     });
     let bridges_full_access = native && !offers_auto_or_full && mode == Some(Mode::AcceptEdits);
-    // Where Banda bridges Full access, its own row stands for it (ADR
-    // 0200, decision 6).
-    let never_ask = (native && !offers_auto_or_full).then(|| OwnMode {
-        id: NEVER_ASK.0.to_owned(),
-        name: NEVER_ASK.1.to_owned(),
-        about: None,
-        shield: Some(Shield::Full),
-    });
+    let banda = |rows: &[(Mode, &str, &str)]| -> Vec<OwnMode> {
+        (rows.iter())
+            .map(|&(mode, id, name)| OwnMode {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                about: None,
+                shield: Some(mode.into()),
+            })
+            .collect()
+    };
+    let listed = match modes {
+        // Where Banda bridges Full access, its own row stands for it (ADR
+        // 0200, decision 6).
+        Some(modes) if native => {
+            let mut listed = own_modes(modes);
+            if !offers_auto_or_full {
+                listed.extend(banda(&BANDA_ROWS[2..]));
+            }
+            listed
+        }
+        // A Harness with no modes: Banda's rows, by which it answers.
+        None if !native => banda(&BANDA_ROWS),
+        // Modes Banda does not know: none yet (#3818); and a Harness of
+        // known modes that said none this time.
+        _ => Vec::new(),
+    };
     Running {
         native,
         mode,
@@ -372,10 +423,7 @@ pub(super) fn running(known: &Known) -> Running {
                 .any(|v| v.as_deref() == Some(PLAN)),
         offer: Offer {
             options: offered,
-            modes: (modes.filter(|_| native).map(own_modes).unwrap_or_default())
-                .into_iter()
-                .chain(never_ask)
-                .collect(),
+            modes: listed,
             plans: native && plans,
             slash_commands: Vec::new(),
             skills: Vec::new(),
@@ -950,6 +998,28 @@ mod tests {
         assert_eq!(run.own, None, "its plan is no mode of its own");
     }
 
+    /// An Agent with no modes of its own gets Banda's three rows, each by
+    /// its shield, and runs none of its own.
+    #[test]
+    fn an_agent_with_no_modes_gets_bandas_rows() {
+        let model = vec![select("model", "fast", &["fast", "deep"])];
+        let run = running(&Known::new(model));
+        let listed: Vec<_> = (run.offer.modes.iter())
+            .map(|m| (&*m.id, &*m.name, m.shield))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("supervised", "Ask me", Some(Shield::Asks)),
+                ("accept_edits", "Accept edits", Some(Shield::Edits)),
+                ("full_access", "Never ask", Some(Shield::Full)),
+            ]
+        );
+        assert_eq!(run.own, None);
+        assert_eq!(mode_of("supervised"), Some(Mode::Supervised));
+        assert_eq!(mode_of("accept_edits"), Some(Mode::AcceptEdits));
+    }
+
     #[test]
     fn antigravity_gets_its_own_modes_and_plans() {
         use acp::SessionConfigOptionCategory as Category;
@@ -1015,6 +1085,31 @@ mod tests {
         ];
         assert!(!native(&other));
         assert!(native(&codex()));
+    }
+
+    /// Options a session says by itself change what it runs from what it
+    /// ran; those it says while Banda sets one are Banda's change.
+    #[test]
+    fn a_change_banda_sets_is_none_of_the_sessions_own() {
+        let learned = Learned::default();
+        let session = acp::SessionId::new("s");
+        let claude = |mode| {
+            vec![
+                select("mode", mode, &["default", "acceptEdits", "auto", "plan"])
+                    .category(acp::SessionConfigOptionCategory::Mode),
+            ]
+        };
+        let (ran, now) = learn_said(&learned, &session, claude("default"));
+        assert_eq!(ran, now, "a session first heard ran nothing else");
+        assert!(now.native);
+        let (ran, now) = learn_said(&learned, &session, claude("auto"));
+        assert_eq!(
+            (ran.own.as_deref(), now.own.as_deref()),
+            (Some("default"), Some("auto"))
+        );
+        update(&learned, &session, |known| known.setting = true);
+        let (ran, now) = learn_said(&learned, &session, claude("acceptEdits"));
+        assert_eq!(ran, now);
     }
 
     #[test]
