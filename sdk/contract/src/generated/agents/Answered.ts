@@ -9,4 +9,8 @@ import type { ThreadId } from "./ThreadId";
  * before says nothing: unless the Person spoke of its Project by name,
  * it is let in or held, with a Question that says its Banda is older.
  */
-export type Answered = { thread: ThreadId, text: string, answerer: Asker, trusted?: boolean, };
+export type Answered = { thread: ThreadId, text: string, answerer: Asker, trusted?: boolean, 
+/**
+ * How many times it was sent on after its Task ([`sent::hop`]).
+ */
+hops?: number, };

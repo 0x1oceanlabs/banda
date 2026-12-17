@@ -1294,7 +1294,9 @@ PR.
   machine, gets that word where it went (`sent::after_it`, #3461), tried for ten minutes as any word: its
   card moves, and its Agent hears of one not delivered, unless
   the Banda there is from before (it does not know the reason). An answer
-  follows its Task within one machine alone (#3960). A machine whose
+  follows its Task too, to any machine: the Project its Task left
+  queues it on (`answer-on`, keyed as the answer), named for the
+  machine that gave it, eight times at most (#3960). A machine whose
   Banda is older than the message holds
   it (ADR 0183, decision 5): `paused` says which Banda to update and
   that it goes then, so the Agent does not send it twice; it waits,

@@ -2,6 +2,10 @@
 //! 0166): queued as the asked turn ends, carried from this Project's
 //! outbox, and taken there, once. Where a move brought the two together,
 //! it is taken here, as one Task of a Project answers another (#3738).
+//! Where the Task that asked left the Project it is carried to, that
+//! Project queues it on to where it went, of any machine, as Banda's word
+//! goes after its Task ([`sent`]): never inside the call that brought it,
+//! which a hop across machines could outlast (#3960).
 
 use super::{Asked, Asker, Place, arrive, come_in, from_elsewhere, not_taken};
 use crate::model::{ItemId, ThreadId, TurnId};
@@ -32,6 +36,24 @@ pub struct Answered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     trusted: Option<bool>,
+    /// How many times it was sent on after its Task ([`sent::hop`]).
+    #[serde(default)]
+    #[ts(optional, as = "Option<u8>")]
+    hops: u8,
+}
+
+/// The effect that carries an answer on, from a Project the Task that
+/// asked for it left, to where it went.
+pub const ANSWER_ON: &str = "answer-on";
+
+/// The [`ANSWER_ON`] effect: `answered`, for the Project `to`, by
+/// `agent`, the answering Task's Agent, under `id`.
+#[derive(Deserialize, Serialize)]
+struct On {
+    id: CommandId,
+    agent: AgentId,
+    to: ProjectId,
+    answered: Answered,
 }
 
 /// The [`ANSWER`] effect: `text`, the answer of this Project's Task
@@ -66,11 +88,16 @@ pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, E
         text: text.to_owned(),
         sent: asker.sent,
     };
-    // Not by its Task's ID alone, as its turns are keyed: one that works
-    // in this Project too would keep its answer until its turn ends.
-    let key = format!("answer:{}", asker.place.thread);
-    tx.enqueue(ANSWER, &key, &answer)?;
+    tx.enqueue(ANSWER, &key(asker.place.thread), &answer)?;
     Ok(true)
+}
+
+/// The outbox key of an answer for the Task `thread`, carried or carried
+/// on, so one goes after another. Not by its Task's ID alone, as its
+/// turns are keyed: one that works in this Project too would keep its
+/// answer until its turn ends.
+fn key(thread: ThreadId) -> String {
+    format!("answer:{thread}")
 }
 
 /// Carries a queued answer to its Project, saying `named`, this
@@ -109,91 +136,112 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
             sent,
         },
         trusted: Some(project.trusted()),
+        hops: 0,
     };
-    let (to, answered) = if to.project == here {
+    if to.project == here {
         let author = Participant::Agent(agent);
-        let taken = project.write(move |tx| take_answer(tx, author, answered, here));
-        match taken.await {
-            Ok(None) => return Outcome::Done,
-            Ok(Some(went)) => went,
-            Err(error) => return not_taken(error.into(), "answered"),
-        }
-    } else {
-        (to.project, answered)
+        let taken = project.write(move |tx| take_answer(tx, author, answered, here, None));
+        return match taken.await {
+            Ok(()) => Outcome::Done,
+            Err(error) => not_taken(error.into(), "answered"),
+        };
+    }
+    goes(&project, to.project, id, agent, &answered).await
+}
+
+/// Carries on an answer queued for a Task that left this Project
+/// ([`ANSWER_ON`]), naming the machine it was given on still.
+pub async fn carry_on(project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(On {
+        id,
+        agent,
+        to,
+        answered,
+    }) = serde_json::from_value(effect.payload.clone())
+    else {
+        return Outcome::Fail("an answer carried on that reads amiss".into());
     };
-    let Ok(params) = serde_json::to_value(&answered) else {
+    goes(&project, to, id, agent, &answered).await
+}
+
+/// Carries `answered`, `agent`'s, to the Project `to` under `id`.
+async fn goes(
+    project: &ModuleProject,
+    to: ProjectId,
+    id: CommandId,
+    agent: AgentId,
+    answered: &Answered,
+) -> Outcome {
+    let Ok(params) = serde_json::to_value(answered) else {
         return Outcome::Fail("an answer that cannot be written".into());
     };
-    arrive(&project, to, id, "answered", agent, params, true).await
+    arrive(project, to, id, "answered", agent, params, true).await
 }
 
 /// Takes the answer a Task of another Project gives one of this Project's
-/// Tasks, which asked it ([`take_answer`]), or carries it on where that
-/// one went.
-pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal> {
-    // As `asked` takes the machine it was asked from.
-    let said = answered.answerer.machine.take();
-    answered.answerer.machine =
-        rules::message::machine_said(said).filter(|_| call.delivered_from_machine().is_some());
+/// Tasks, which asked it, or queues it on where that one went
+/// ([`take_answer`]); `named` is this machine's name.
+pub async fn answered(
+    call: Call,
+    mut answered: Answered,
+    named: Option<String>,
+) -> Result<(), Refusal> {
     // From an agents App alone, as `deliver` carries it, of this machine
     // or another: from the Project that answers, or on from one its Task
     // left.
     let author = from_elsewhere(&call, None)?;
     let here = call.project().id();
-    let went = call
-        .command(move |tx| take_answer(tx, author, answered, here))
-        .await?;
-    if let Some((to, answered)) = went {
-        let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
-        let on = call
-            .project()
-            .deliver(to, CommandId::new(), "answered", author, params);
-        on.await.map_err(Refusal::from)?;
-    }
-    Ok(())
+    // It names the machine it was given on, and goes on so (#3960). It
+    // shows it as `asked` does the machine it was asked from: where it
+    // was carried from there, or, carried on, given on another than this.
+    let said = &mut answered.answerer.machine;
+    *said = rules::message::machine_said(said.take());
+    let shown = said.clone().filter(|said| match answered.hops {
+        0 => call.delivered_from_machine().is_some(),
+        _ => rules::message::machine_said(named).as_ref() != Some(said),
+    });
+    call.command(move |tx| take_answer(tx, author, answered, here, shown))
+        .await
 }
 
 /// Writes `answered`, `author`'s answer, into the Task of this Project,
-/// `here`, that asked, once, by the door a message comes in by
-/// ([`come_in`]). What that refuses, the Agent that asked hears, once,
+/// `here`, that asked, naming the machine `shown`, once, by the door a
+/// message comes in by ([`come_in`]). What that refuses, the Agent that asked hears, once,
 /// and the Task that answered nothing: it asked for nothing. An answer of
 /// a Task of `here` is no word from outside, and meets no door. A Task
-/// that went to another Project of this machine gets it there, by that
-/// Project's rule: where, and the answer, for the caller to carry on; one
-/// deleted, none.
+/// that went to another Project, of this machine or another, gets it
+/// there, by that Project's rule ([`follow`]).
 fn take_answer(
     tx: &mut Tx<'_>,
     author: Participant,
     answered: Answered,
     here: ProjectId,
-) -> Result<Option<(ProjectId, Answered)>, Error> {
+    shown: Option<String>,
+) -> Result<(), Error> {
     let Some(answers) = answered.answerer.answers else {
         return Err(Refusal::invalid("An answer names the turn it answers.").into());
     };
     if store::thread(tx.sql(), answered.thread)?.is_none() {
-        let went = store::went_to(tx.sql(), answered.thread)?;
-        // None follows its Task to another machine yet (#3960).
-        let went = went.filter(|went| went.machine.is_none());
-        return Ok(went.map(|went| (went.to, answered)));
+        return follow(tx, author, answered);
     }
     let Answered {
         thread,
         text,
         answerer,
         trusted,
+        ..
     } = answered;
     if !store::keep_answer(tx.sql(), answers, thread)? {
-        return Ok(None);
+        return Ok(());
     }
+    let answerer = Asker {
+        machine: shown,
+        ..answerer
+    };
     if answerer.place.project == here {
-        // Of this machine, so it names none.
-        let answerer = Asker {
-            machine: None,
-            ..answerer
-        };
         sent::answered(tx, &answerer)?;
         crate::talk::answer_here(tx, author, answerer.place.thread, thread, text)?;
-        return Ok(None);
+        return Ok(());
     }
     let asked = Asked {
         thread,
@@ -212,5 +260,24 @@ fn take_answer(
         }
         came => _ = came?,
     }
-    Ok(None)
+    Ok(())
+}
+
+/// Queues `answered`, `author`'s, on to the Project its Task went to, of
+/// any machine, under its key, so it goes after what is queued for that
+/// Task here; nowhere for one deleted, nor once it went on too often
+/// ([`sent::hop`]).
+fn follow(tx: &mut Tx<'_>, author: Participant, answered: Answered) -> Result<(), Error> {
+    let went = store::went_to(tx.sql(), answered.thread)?;
+    let (Some(went), Some(agent), Some(hops)) = (went, author.agent(), sent::hop(answered.hops))
+    else {
+        return Ok(());
+    };
+    let on = On {
+        id: CommandId::new(),
+        agent,
+        to: went.to,
+        answered: Answered { hops, ..answered },
+    };
+    tx.enqueue(ANSWER_ON, &key(on.answered.thread), &on)
 }

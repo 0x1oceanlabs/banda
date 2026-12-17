@@ -12,7 +12,8 @@
 //!   of Tasks that wait for its answer, here and elsewhere. A Task in that
 //!   chain is asked by none of them: no circle, across Projects too.
 //! - As the asked turn ends, its answer goes back from this Project's
-//!   outbox ([`ANSWER`]), and `answered` takes it there.
+//!   outbox ([`ANSWER`]), and `answered` takes it there, or queues it on
+//!   where its Task went ([`ANSWER_ON`]).
 //! - An Agent waits for a Task of another Project with `wait` and that
 //!   Project ([`watch`]): `watched` keeps there who watches, and as a turn
 //!   of it ends, or it leaves, the news goes back from its outbox
@@ -27,7 +28,7 @@
 
 mod answers;
 
-pub use answers::{ANSWER, Answered, answer, answered, carry};
+pub use answers::{ANSWER, ANSWER_ON, Answered, answer, answered, carry, carry_on};
 
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
@@ -241,7 +242,7 @@ pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTE
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart, and tried for [`WAITS_FOR`].
-pub const CARRIED: [&str; 4] = [ANSWER, ENDED, sent::SAID, queued::ASK];
+pub const CARRIED: [&str; 5] = [ANSWER, ANSWER_ON, ENDED, sent::SAID, queued::ASK];
 
 /// What a Project does with a message from an Agent of a Project its
 /// Person has not trusted (ADR 0166, decision 3).
