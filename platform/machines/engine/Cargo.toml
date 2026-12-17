@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+# The time awake-until names (src/awake.rs).
+chrono.workspace = true
 banda-kernel = { path = "../../../kernel" }
 banda-system = { path = "../../../kernel/system" }
 banda-look = { path = "../../../platform/look/engine" }
