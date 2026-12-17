@@ -350,6 +350,11 @@ impl Live {
         &self.doings
     }
 
+    /// What this machine is called now, if the engine names it.
+    pub fn machine(&self) -> Option<String> {
+        self.pipe.as_ref()?.machine()
+    }
+
     /// `banda mcp` as `agent`'s session of `thread` in `project` starts it,
     /// with a new pass that names the Thread (ADR 0019; ADR 0083, decision
     /// 2), and the entry `harness`, which runs it, which the session's

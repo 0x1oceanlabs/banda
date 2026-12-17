@@ -182,6 +182,10 @@ pub enum Said {
     Moved {
         from: String,
         to: String,
+        /// What else changed of who runs it (#3529).
+        #[ts(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        changed: Option<crate::model::Changed>,
     },
     Visual {
         title: String,
@@ -428,9 +432,12 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
         Body::Notice { text } => Said::Notice {
             text: middle_out(text, TEXT).0,
         },
-        Body::Moved { from, to, .. } => Said::Moved {
+        Body::Moved {
+            from, to, changed, ..
+        } => Said::Moved {
             from: from.clone(),
             to: to.clone(),
+            changed: Some((**changed).clone()).filter(|c| !c.is_empty()),
         },
         Body::Visual { title, .. } => Said::Visual {
             title: title.clone(),
@@ -497,7 +504,15 @@ fn size(said: &Said) -> usize {
         }
         Said::Messaged { text, .. } => of(text),
         Said::Sent { sent } => chars(&sent.to.title) + chars(&sent.text),
-        Said::Moved { from, to } => chars(from) + chars(to),
+        Said::Moved { from, to, changed } => {
+            // Its names, and a few words for its mode and session.
+            let named = changed.iter().flat_map(|c| {
+                let was = [&c.model, &c.machine].into_iter().flatten();
+                was.flat_map(|w| [&w.from, &w.to]).chain(&c.missing)
+            });
+            let words = if changed.is_some() { 24 } else { 0 };
+            chars(from) + chars(to) + named.map(|n| chars(n)).sum::<usize>() + words
+        }
     }
 }
 

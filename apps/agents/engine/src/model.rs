@@ -2,6 +2,7 @@
 //! and the views a window reads. TypeScript types come from here.
 
 mod arcs;
+mod divider;
 mod form;
 mod later;
 mod list;
@@ -9,6 +10,7 @@ pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
 use banda_kernel::{AgentId, Participant, PersonId};
+pub use divider::*;
 pub use form::*;
 pub use later::*;
 pub use list::*;
@@ -793,11 +795,14 @@ pub enum Body {
         text: String,
     },
     /// The Thread moved from the Harness entry `from` to `to` before this
-    /// turn (ADR 0078): the Thread's divider.
+    /// turn (ADR 0078), or `changed` else of who runs it: the Thread's
+    /// divider. `from` is `to` where only that changed.
     Moved {
         from: String,
         to: String,
         how: Moved,
+        #[serde(default)]
+        changed: Box<Changed>,
     },
     /// A page the Agent showed its Person (ADR 0037): read with
     /// `agents.visual`, it shows as tall as `heights` says for its width,
@@ -2268,6 +2273,8 @@ pub enum Fact {
         from: String,
         to: String,
         how: Moved,
+        #[serde(default)]
+        changed: Changed,
     },
     /// A line from Banda, in a turn; or between turns, as a notice another
     /// part of Banda posts for the Agent (`agents.notice`).

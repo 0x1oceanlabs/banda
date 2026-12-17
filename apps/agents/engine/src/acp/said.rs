@@ -65,7 +65,7 @@ pub enum Said {
     /// The Harness no longer waits for the answer to what it asked.
     Withdrawn(String),
     /// The session's options changed during the turn.
-    Runs(Running),
+    Runs(Box<Running>),
     /// A line for the Person, such as a warning.
     Notice(String),
     /// The Agent started a sub-agent, here, after what it said before

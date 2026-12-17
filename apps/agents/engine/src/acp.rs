@@ -409,14 +409,14 @@ fn in_thread(
     let said = match heard {
         acp::SessionUpdate::ConfigOptionUpdate(now) => {
             let known = learn(learned, session, now.config_options);
-            Some(Said::Runs(running(&known)))
+            Some(Said::Runs(Box::new(running(&known))))
         }
         acp::SessionUpdate::AvailableCommandsUpdate(now) => {
-            Some(Said::Runs(update(learned, session, |known| {
+            Some(Said::Runs(Box::new(update(learned, session, |known| {
                 known.said = Some(now.available_commands);
                 known.read_commands();
                 running(known)
-            })))
+            }))))
         }
         now => said_in(routes, session, now),
     };

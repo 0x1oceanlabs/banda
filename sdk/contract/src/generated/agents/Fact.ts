@@ -3,6 +3,7 @@ import type { AgentId } from "../AgentId";
 import type { Participant } from "../Participant";
 import type { PersonId } from "../PersonId";
 import type { ProjectId } from "../ProjectId";
+import type { Changed } from "./Changed";
 import type { ChangedLines } from "./ChangedLines";
 import type { Choice } from "./Choice";
 import type { Crew } from "./Crew";
@@ -181,7 +182,7 @@ cut: boolean, } } | { "kind": "plan.made", "payload": { item: ItemId, turn: Turn
 /**
  * A held message's line, as `Asking::held` says it.
  */
-held?: string, crew?: CrewId, start?: CrewStart, app?: string, note?: string, moves_to?: string, about?: string, on?: string, } } | { "kind": "question.answered", "payload": { item: ItemId, choice: string, values?: { [key in string]: FieldValue }, } } | { "kind": "question.closed", "payload": { item: ItemId, } } | { "kind": "thread.moved", "payload": { item: ItemId, turn: TurnId, from: string, to: string, how: Moved, } } | { "kind": "notice.posted", "payload": { item: ItemId, turn?: TurnId, text: string, sub?: SubagentId, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
+held?: string, crew?: CrewId, start?: CrewStart, app?: string, note?: string, moves_to?: string, about?: string, on?: string, } } | { "kind": "question.answered", "payload": { item: ItemId, choice: string, values?: { [key in string]: FieldValue }, } } | { "kind": "question.closed", "payload": { item: ItemId, } } | { "kind": "thread.moved", "payload": { item: ItemId, turn: TurnId, from: string, to: string, how: Moved, changed: Changed, } } | { "kind": "notice.posted", "payload": { item: ItemId, turn?: TurnId, text: string, sub?: SubagentId, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
 /**
  * Empty when the Harness cleared it.
  */

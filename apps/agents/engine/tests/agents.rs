@@ -514,7 +514,18 @@ fn entries(items: &[Item]) -> Vec<String> {
             Body::Question { title, state, .. } => format!("question: {title} ({state:?})"),
             Body::Notice { text } => format!("notice: {text}"),
             Body::Plan { steps } => format!("plan: {} steps", steps.len()),
-            Body::Moved { from, to, how } => format!("moved: {from} → {to} {how:?}"),
+            Body::Moved {
+                from,
+                to,
+                how,
+                changed,
+            } => {
+                let changed = (!changed.is_empty()).then(|| format!(" {changed:?}"));
+                format!(
+                    "moved: {from} → {to} {how:?}{}",
+                    changed.unwrap_or_default()
+                )
+            }
             Body::Visual { title, height, .. } => format!("visual: {title} ({height}px)"),
             Body::Issue { title, state, .. } => format!("issue: {title} ({state:?})"),
             Body::Subagent { subagent } => format!("sub-agent: {subagent}"),
@@ -1386,9 +1397,9 @@ fn a_harness_that_lost_the_session_starts_afresh_and_says_so() {
             assert_ne!(session, again, "a new session");
             let view = world.thread(&thread).await;
             assert!(
-                texts(&view).iter().any(|t| t
-                    == "notice: Fake could not pick up this Task's earlier conversation, \
-                        so it starts afresh and does not remember what was said before."),
+                texts(&view)
+                    .iter()
+                    .any(|t| t.starts_with("moved: fake → fake Same") && t.contains("Afresh")),
                 "and the Task says so: {:?}",
                 texts(&view)
             );
@@ -4144,12 +4155,19 @@ async fn a_message_runs_with_the_settings_it_was_sent_with() {
         .iter()
         .filter(|i| [&supervised["turn"], &full["turn"]].contains(&&json!(i.turn)))
         .filter(|i| matches!(i.author, Participant::Agent(_)))
-        .map(|i| match &i.body {
-            Body::Message { text, .. } => text.split(',').next().unwrap(),
-            _ => "",
+        .filter_map(|i| match &i.body {
+            Body::Message { text, .. } => text.split(',').next(),
+            _ => None,
         })
         .collect();
     assert_eq!(replies, ["Mode default", "Mode bypassPermissions"]);
+    // Its divider says the mode it runs in now (#3529). The supervised
+    // turn's may say its own, as the stopped one ran before it or not.
+    let divided = view.items.iter().any(|i| {
+        json!(i.turn) == full["turn"]
+            && matches!(&i.body, Body::Moved { changed, .. } if changed.mode == Some(Mode::FullAccess))
+    });
+    assert!(divided, "the full turn's divider says Full access");
 }
 
 #[tokio::test]

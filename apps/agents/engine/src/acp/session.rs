@@ -288,13 +288,8 @@ impl Session {
                 refused.push(why);
             }
         };
+        // A model it chose and does not run, the Task's divider says.
         let model = kept_model(&known, wanted);
-        if let Some((chose, runs)) = model.as_ref().and_then(|kept| kept.missing.as_ref()) {
-            refused.push(format!(
-                "{} offers no model {chose} here, so it runs on {runs}.",
-                connection.process.name()
-            ));
-        }
         let running = connection.runs(&known);
         let mode_set = known
             .options

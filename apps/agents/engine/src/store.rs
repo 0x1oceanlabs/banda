@@ -142,7 +142,7 @@ pub fn fill_harnesses(sql: &Connection, agents: &[(AgentId, String)]) -> Result<
 }
 
 /// A JSON column of a Thread; its default where it holds nothing.
-fn thread_json<T: DeserializeOwned + Default>(
+pub(crate) fn thread_json<T: DeserializeOwned + Default>(
     sql: &Connection,
     thread: ThreadId,
     column: &str,
@@ -161,7 +161,7 @@ fn thread_json<T: DeserializeOwned + Default>(
     })
 }
 
-fn set_thread_json<T: Serialize>(
+pub(crate) fn set_thread_json<T: Serialize>(
     sql: &Connection,
     thread: ThreadId,
     column: &str,

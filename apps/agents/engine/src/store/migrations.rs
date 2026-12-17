@@ -553,4 +553,5 @@ CREATE TABLE agents_landed (
     came TEXT
 );
 "#,
+    "ALTER TABLE agents_threads ADD COLUMN ran TEXT;", // what a Task's last turn ran with, which its divider is said against (#3529; `divider.rs`)
 ];

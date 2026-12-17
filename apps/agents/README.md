@@ -269,6 +269,14 @@ PR.
   whole; elsewhere Auto on a Harness with modes of its own, and
   Supervised on any other (ADR 0144). Defaults a Person sets per Harness
   entry (ADR 0006, decision 3) are not built yet.
+  - **The divider** (`Body::Moved`, #3529): one thin line before a turn's
+    reply says what changed of who runs the Task since its turn before,
+    and only that: its account (ADR 0078), and in `changed` its model and
+    machine by name, its mode, and a session that starts afresh. The
+    engine keeps what each turn ran with (`divider.rs`, column `ran`) and
+    says it against the next as it settles; a model the Person chose that
+    the Harness offers not here is `missing`, drawn orange. A compaction
+    writes one too, where it starts.
   - Projects from before ADR 0006 kept their Agents in
     `.banda/agents/<name>.toml`, now `projects/<id>/agents/` (ADR 0026). Opening the module reads those files
     once to learn each older Thread's Harness, and leaves them as they are.

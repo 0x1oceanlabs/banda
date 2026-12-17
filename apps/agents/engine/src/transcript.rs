@@ -75,39 +75,6 @@ pub fn notice(
     Ok(item.id)
 }
 
-/// Writes the Thread's divider before `turn`'s replies, as it moved from
-/// the Harness entry `from` to `to` (ADR 0078).
-pub fn moved(
-    tx: &mut Tx<'_>,
-    agent: Participant,
-    thread: ThreadId,
-    turn: TurnId,
-    from: String,
-    to: String,
-    how: crate::model::Moved,
-) -> Result<(), Error> {
-    let item = Item {
-        id: ItemId::new(),
-        turn: Some(turn),
-        author: agent,
-        at: tx.now(),
-        body: Body::Moved {
-            from: from.clone(),
-            to: to.clone(),
-            how: how.clone(),
-        },
-    };
-    store::put(tx.sql(), thread, &item, None, None)?;
-    let fact = Fact::ThreadMoved {
-        item: item.id,
-        turn,
-        from,
-        to,
-        how,
-    };
-    emit(tx, agent, thread, &fact)
-}
-
 /// Writes what the Agent has used in the Thread, when that changed.
 pub fn used(
     tx: &mut Tx<'_>,
@@ -485,9 +452,12 @@ impl Transcript {
                 status,
                 content,
                 places,
-                ..
+                compacts,
             } => {
                 self.close().await?;
+                if compacts && self.sub.is_none() && !self.tools.contains_key(&call) {
+                    self.compacted().await?;
+                }
                 self.start_tool(call, title, about, tool, status, content, &places)
                     .await
             }
@@ -675,7 +645,7 @@ impl Transcript {
                     .map_err(plain)
             }
             Said::Runs(now) => {
-                let ran = std::mem::replace(&mut self.running, now.clone());
+                let ran = std::mem::replace(&mut self.running, (*now).clone());
                 let planned = now.native && now.plan != ran.plan;
                 // A mode it moved to by itself, not leaving a plan, is not
                 // the Person's choice: the Thread keeps theirs, and says so.
@@ -830,6 +800,16 @@ impl Transcript {
             more: false,
         };
         self.put(id, body, started, None).await
+    }
+
+    /// The Thread's divider where its Harness compacts its session
+    /// (#3529): what was said above it, the Agent has only in summary.
+    async fn compacted(&self) -> Result<(), String> {
+        let (thread, turn, agent) = (self.thread, self.turn, Participant::Agent(self.agent));
+        self.project
+            .write(move |tx| crate::divider::compacted(tx, agent, thread, turn))
+            .await
+            .map_err(plain)
     }
 
     async fn change_tool(&self, id: ItemId, change: ToolChange) -> Result<(), String> {
