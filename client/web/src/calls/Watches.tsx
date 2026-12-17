@@ -19,7 +19,6 @@ import {
   type KeptHosts,
   liveIn,
   namedIn,
-  otherBuild,
   sameEach,
   type Shown,
   useHostsBy,
@@ -183,12 +182,11 @@ function Elsewhere() {
   useLowBattery(hosts, stores)
   const builds = useHostsBy(buildsIn, sameEach)
   return live.map((name, at) => (
-    // Drawn anew as that machine's build changes: one that did not fit
-    // is read again once it is updated.
     <Fits
-      key={`${name} ${builds[at] ?? ""}`}
+      key={name}
       stores={stores}
       name={name}
+      build={builds[at]}
       said={() => unfitWords(hosts, name)}
       bandas={() => bandasOf(hosts, name)}
     >
@@ -197,14 +195,11 @@ function Elsewhere() {
   ))
 }
 
-/** Each live host's build beside this window's, in `liveIn`'s order:
- * `otherBuild`'s words, none for the same build. */
-const buildsIn = (all: readonly Shown[]): string[] => {
-  const live = new Set(liveIn(all))
-  return all
-    .filter((one) => live.has(one.name))
-    .map((one) => otherBuild(one.state) ?? "")
-}
+/** Each live host's build and version, in `liveIn`'s order. */
+const buildsIn = (all: readonly Shown[]): string[] =>
+  all.flatMap(({ state }) =>
+    state.state === "live" ? `${state.version} ${state.build}` : []
+  )
 
 /** What the window says of host `name` whose engine said what its
  * Watches could not read: its card's tooltip says the same (#2026). */
@@ -234,6 +229,9 @@ export class Fits
     {
       stores: Stores
       name: string
+      /** That machine's build: as it changes, one that broke is read
+       * again, as it was updated. */
+      build: string | undefined
       said: () => string
       /** That machine's Banda and this window's. */
       bandas: () => Bandas | undefined
@@ -253,6 +251,11 @@ export class Fits
     const { stores, name, said } = this.props
     markAway(stores, [name], { unfit: true })
     toast.error(said(), { id: `unfit ${name}` })
+  }
+
+  componentDidUpdate({ build }: { build: string | undefined }) {
+    if (this.state.broke && build !== this.props.build)
+      this.setState({ broke: false })
   }
 
   told() {

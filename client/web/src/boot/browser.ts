@@ -27,6 +27,7 @@ import {
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
+import { isReleased } from "@banda/contract/version"
 import {
   type BytesUse,
   type Device,
@@ -72,15 +73,20 @@ const MACHINES = "machines"
 
 /** A machine this device was handed, as the Window's hosts have one:
  * live, as only its own connection says whether it answers; over no
- * ssh, and of no build this device knows. This page's own is `version`,
- * as its build says it: the engine that served it may be newer by now. */
+ * ssh, and of no build this device knows. This page's own is the release
+ * `version` names, as its build says it: the engine that served it may be
+ * newer by now. One no release names is told by a build id, which a page
+ * has none of. */
 const hostOf = (name: string, version: string | undefined): HostState => ({
   name,
   ssh: "",
   state: "live",
   build: null,
   version: null,
-  own: { build: null, version: version || null },
+  own: {
+    build: null,
+    version: version && isReleased(version) ? version : null,
+  },
 })
 
 /** A machine a browser reaches: at its door. */
