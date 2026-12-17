@@ -38,7 +38,7 @@ import {
   useState,
 } from "react"
 import { useItems } from "../calls/stores"
-import { identityOf, leads } from "../registry"
+import { draftOf, identityOf, leads, showsOf } from "../registry"
 import {
   AGENT_LEAST,
   besideIn,
@@ -86,6 +86,10 @@ const answered = (machines: readonly Machine[]) =>
  * gives its side the focus, then asks what Mod+F asks with the focus
  * there, the side in focus whole or back (`column.maximize`, as the new
  * window runs it). */
+/** A Pane that shows no Task and is no draft: a New Task not started. */
+const unstarted = ({ pane }: Entry) =>
+  showsOf(pane) === null && draftOf(pane) === null
+
 async function fill(frame: Frame, entry: string | undefined) {
   if (entry) await frame.focus(entry)
   frame.run("column.maximize")
@@ -167,17 +171,28 @@ export const Card = memo(function Card({
   }, [workspaces, one])
   // A first run shows the first Arc's draft, once (#3892): once this
   // machine's engine has said where its No Project is, which the draft
-  // starts in.
+  // starts in. Nothing is sent on a first run, so a Group's lead that
+  // shows no Task and is no draft is the very first start's New Task: one
+  // that came in before this window drew gives way to the draft (#4031).
   const run = useRun()
   const offered = useRef(false)
   const none = useItems(noArcYet)
   const here = useStore(useContext(HostsContext).machines, answered)
-  const empty = first && none && here && shown === undefined
+  const starts = useMemo(
+    () => every.filter((entry) => leads(entry) && unstarted(entry)),
+    [every]
+  )
+  const empty =
+    first &&
+    none &&
+    here &&
+    (shown === undefined || starts.length === every.length)
   useEffect(() => {
     if (!empty || offered.current) return
     offered.current = true
     run("new.arc@1")
-  }, [empty, run])
+    for (const { id } of starts) frame.run("pane.close", { entry: id })
+  }, [empty, run, starts, frame])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
