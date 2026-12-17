@@ -13,7 +13,7 @@
  * `same-path`). With BANDA_E2E_SHOTS set to a folder, it leaves pictures
  * of what it checks.
  */
-import { existsSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
@@ -214,6 +214,41 @@ test("files: arc's Agent writes the file under unsaved text, and the conflict ba
   const disk = readFileSync(arc!.disk(join(there, "src/util.ts")), "utf8")
   expect(disk).toContain("export const three = 3")
   expect(disk).not.toContain("mine")
+})
+
+test("files: a folder pinned on arc joins the pins arc keeps, and while arc is away a pin is refused in words, with arc's list as it was (#4027)", async () => {
+  test.setTimeout(180_000)
+  const { page, composer } = await onArc()
+  const kept = join(arc!.dir, "config/files.toml")
+  writeFileSync(kept, 'pinned = ["~/was"]\n')
+  const { pane, row } = await filesOf(page, composer)
+  await row("src").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Pin", exact: true }).click()
+  const pinned = pane
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("group", { name: "Pinned" })
+  // Folded to its icons, as narrow as it is, the rail names its places.
+  const both = async () => {
+    await expect(pinned.getByRole("button")).toHaveCount(2)
+    for (const name of ["was", "src"])
+      await expect(pinned.getByRole("button", { name })).toBeVisible()
+  }
+  await both()
+  const list = readFileSync(kept, "utf8")
+  expect(list).toMatch(/pinned = \["~\/was", ".*src"\]/)
+
+  arc!.blackhole(true)
+  await expect(dotOf(page)).toHaveAttribute("data-standing", "away", {
+    timeout: 60_000,
+  })
+  await row("src").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Unpin", exact: true }).click()
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "arc is away" })
+  ).toBeVisible()
+  await shot(page, "files-pin-refused", { toasts: true })
+  await both()
+  expect(readFileSync(kept, "utf8")).toBe(list)
 })
 
 test("files: a real drag of a row of arc's onto a folder moves it, on arc", async () => {
