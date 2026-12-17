@@ -21,6 +21,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
+import { type Known, NOTHING_KNOWN } from "@banda/ui/lib/prompt"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import { ArcAway, useAway } from "./ArcAway"
@@ -95,7 +96,11 @@ export function Transcript({
   whenBack,
   lane,
   folder,
+  said = NOTHING_KNOWN,
 }: {
+  /** The commands and skills its Harness has, which a Person's message
+   * shows as chips. */
+  said?: Known
   /** The Threads whose Agents wrote to it. */
   writers?: Listing
   /** Whether a command is on its way; what acts waits for it. */
@@ -175,23 +180,34 @@ export function Transcript({
   // The sub-agents a Person's message names as chips (ADR 0103, decision
   // 25).
   const about = useMemo(() => byLabel(state.subagents), [state.subagents])
+  // What a Person's message's words are chips of, read again only when a
+  // label or what the Harness has changes, not as a sub-agent works.
+  const labels = [...about.keys()].join("\n")
+  const told = useMemo(
+    () => ({ ...said, subagents: new Set(labels ? labels.split("\n") : []) }),
+    [said, labels]
+  )
   // A message to a sub-agent after its brief: in its own Pane who wrote
   // it, elsewhere the label of the one it went to. A Question names who
   // asked, as its card does.
   const subagentFacts = useCallback(
-    (item: Item): Pick<EntryFacts, "about" | "to" | "wrote" | "agent"> => {
+    (
+      item: Item
+    ): Pick<EntryFacts, "about" | "known" | "to" | "wrote" | "agent"> => {
       const { body } = item
       if (body.kind === "question") return { agent: short }
       if (body.kind === "message")
-        return item.author.kind === "person" && namesSubagent(body.text)
-          ? { about }
-          : {}
+        return item.author.kind !== "person"
+          ? {}
+          : namesSubagent(body.text)
+            ? { known: told, about }
+            : { known: told }
       if (body.kind !== "messaged") return {}
       if (lane && body.subagent === lane.id) return { wrote: lane.wrote }
       const to = askerOf(body.subagent, state.subagents)
       return to === undefined ? {} : { to }
     },
-    [about, lane, state.subagents, short]
+    [about, told, lane, state.subagents, short]
   )
   // What the Thread knows that its lines show (ADR 0091, decision 3).
   const known = useMemo(() => knownOf(state), [state])

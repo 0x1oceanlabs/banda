@@ -9,7 +9,7 @@ import { PROMPT_BLOCKS } from "../components/prompt-blocks"
 import { Chip } from "../components/prompt-chip"
 import { CodeBlock } from "../components/prompt-code"
 import { PROMPT_MARKS } from "../components/prompt-marks"
-import { docOf, quoted, rechip, textOf, typingIn } from "./prompt"
+import { docOf, quoted, rechip, textOf, typingIn, unknownIn } from "./prompt"
 
 const schema = getSchema([
   Document,
@@ -369,4 +369,37 @@ test("a quote's lines each start with >, a blank one too", () => {
     "quote",
     "quote",
   ])
+})
+
+test("a command the Harness has is a chip at its line's start, and only there", () => {
+  const known = { commands: new Set(["review"]) }
+  const text = "/review the card\nthen /review again\n/home/x stays"
+  const doc = Node.fromJSON(schema, docOf(text, known))
+  expect(chipsIn(doc)).toEqual(["command:review"])
+  expect(textOf(doc.content)).toBe(text)
+  // Said after it was written, it is a chip there too, and only there.
+  const plain = Node.fromJSON(schema, docOf(text))
+  const state = EditorState.create({ schema, doc: plain })
+  const now = state.apply(rechip(state, known)!)
+  expect(chipsIn(now.doc)).toEqual(["command:review"])
+  expect(textOf(now.doc.content)).toBe(text)
+})
+
+test("a word like a command or a skill the Harness has not got is a slip, and says which", () => {
+  const known = {
+    commands: new Set(["review", "init"]),
+    skills: new Set(["frontend-design"]),
+  }
+  expect(unknownIn("/reveiw it with $frontnd-design", known)).toEqual([
+    { kind: "command", start: 0, end: 7, like: "review" },
+    { kind: "skill", start: 16, end: 31, like: "frontend-design" },
+  ])
+  // A command far from any is still no command; a `$` word like none is
+  // words, as $HOME; a path is no command.
+  expect(unknownIn("/deploy $HOME", known)).toEqual([
+    { kind: "command", start: 0, end: 7, like: undefined },
+  ])
+  expect(unknownIn("/home/x and /review", known)).toEqual([])
+  // Until the Harness says its commands, nothing is a slip.
+  expect(unknownIn("/reveiw", {})).toEqual([])
 })

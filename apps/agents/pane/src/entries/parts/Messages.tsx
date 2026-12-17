@@ -41,6 +41,7 @@ import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { type DrawChip, PromptView } from "@banda/ui/components/prompt-view"
+import type { Known } from "@banda/ui/lib/prompt"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
@@ -69,6 +70,7 @@ export function PersonMessage({
   text,
   images,
   about,
+  known,
   at,
   reader,
   onEdit,
@@ -79,6 +81,9 @@ export function PersonMessage({
   /** The Thread's sub-agents by their labels, each a chip where the
    * message is about it (ADR 0103, decision 25). */
   about?: ReadonlyMap<string, Subagent>
+  /** What its words are chips of: the Harness's commands and skills, and
+   * the Thread's sub-agents. */
+  known?: Known
   at: number
   reader: ImageReader
   /** Takes the Thread back to before it, its text and images back in the
@@ -91,13 +96,6 @@ export function PersonMessage({
 }) {
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
-  // Its words are read again only when the labels change, its chips
-  // drawn again as their sub-agents do.
-  const labels = about && [...about.keys()].join("\n")
-  const known = useMemo(
-    () => labels !== undefined && { subagents: new Set(labels.split("\n")) },
-    [labels]
-  )
   const chip = useMemo(() => about && chipOf(about), [about])
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
@@ -128,7 +126,7 @@ export function PersonMessage({
               <PromptView
                 text={text}
                 className="**:data-chip:bg-foreground/9"
-                known={known || undefined}
+                known={known}
                 chip={chip}
               />
             </BubbleContent>
