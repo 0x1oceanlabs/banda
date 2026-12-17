@@ -1647,7 +1647,10 @@ The bytes behind those URLs are in
   rules in `listing.rs`, above the store (P5-1, #2565). Only `arcs.rs` sets a
   Task's kind, through `store::set_kind`. A context keeps its own
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
-  and no file outside `moving` names them. And the module's
+  and no file outside `moving` names them; the store's own are split by
+  owner, the waits' in `store/waits.rs` and between Projects' (askers,
+  answers, what comes in, watchers) in `store/elsewhere.rs`, and no file of `store/` calls a
+  rule either. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
   Visuals, moving, going back in a Task, between Projects, the Plan, Arcs,
   standing, waits, Later and marks, the live view, search, issues) reach each other only as the list
