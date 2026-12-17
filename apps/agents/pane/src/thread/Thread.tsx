@@ -65,7 +65,7 @@ import { useChoice } from "../composer/choice"
 import { ARC_HELD, FIRST_ARC } from "./new-arc"
 import { Start } from "./Start"
 import { stepped } from "./moves"
-import { ModeMenu, modeAsks } from "../settings/ThreadSettings"
+import { ModeMenu, modeAsks, TrustLine } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
@@ -865,7 +865,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         {asks.docked &&
           // What it asks reads as a reply does: its paths are the Thread's.
           ownFiles(asks.docked)}
-        {asks.line}
+        {asks.line || <TrustLine project={project} />}
         {handoff && (
           <Handoff
             move={handoff.move}
@@ -931,7 +931,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   options={choice.picked.rest}
                   disabled={acting}
                   onChange={configure}
-                  fence={{ fence, onLearn: learn }}
+                  fence={{ fence, onLearn: learn, project }}
                 />
               )}
               {thread !== null && who && (

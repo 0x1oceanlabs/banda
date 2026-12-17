@@ -1,14 +1,15 @@
 /**
  * The Projects whose trust the Person put off on this device (ADR 0098,
- * decision 16): a Project not trusted is a card in Your turn until they
- * trust it, or say not now: on its card, as they add it ("Not yet") or as
- * they stop trusting it. The engine keeps no answer but trust itself, so
- * this device keeps the rest; a window whose storage keeps nothing asks
- * again as it starts.
+ * decision 16, as amended 2026-12-17): a Project not trusted is said
+ * over the composer of its own Tasks until they trust it, or say not
+ * now: on that line, as they add it ("Not yet") or as they stop trusting
+ * it; the mode's menu says it still. The engine keeps no answer but trust
+ * itself, so this device keeps the rest, for the window and the Apps
+ * alike; a window whose storage keeps nothing asks again as it starts.
  */
 import { useMemo } from "react"
 import type { ProjectId } from "@banda/contract"
-import { kept } from "@banda/ui/lib/kept"
+import { kept } from "./kept"
 
 /** When the Person put each off, by its id. */
 const putOff = kept(
@@ -16,7 +17,7 @@ const putOff = kept(
   (value: unknown): value is number => typeof value === "number"
 )
 
-/** The Person put off trusting `project`: its card goes, on this device. */
+/** The Person put off trusting `project`: its line goes, on this device. */
 export function notNow(project: ProjectId, now = Date.now()): void {
   if (!(project in putOff.read())) putOff.put(project, now)
 }

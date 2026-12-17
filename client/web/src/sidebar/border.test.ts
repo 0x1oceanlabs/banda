@@ -59,7 +59,7 @@ const OUT: Record<string, string[]> = {
     "tiling/opening",
     "titles/ThreadMenu",
   ],
-  "cards/ProjectCard.tsx": ["trust/TrustCard", "trust/not-now"],
+  "cards/ProjectCard.tsx": ["trust/TrustCard"],
   "cards/ThreadCard.tsx": ["machines/words"],
   "list/CardMenu.tsx": ["titles/ThreadMenu"],
   "list/Edge.tsx": ["tiling/layout"],
@@ -74,7 +74,7 @@ const OUT: Record<string, string[]> = {
     "machines/words",
   ],
   "list/PickList.tsx": ["trust/TrustCard"],
-  "list/ProjectMenu.tsx": ["menu/menu", "titles/ThreadMenu", "trust/not-now"],
+  "list/ProjectMenu.tsx": ["menu/menu", "titles/ThreadMenu"],
   "list/SectionView.tsx": ["window/items"],
   "list/Sidebar.tsx": ["look", "trust/TrustCard"],
   "list/ThreadRow.tsx": ["titles/Title"],
@@ -86,12 +86,7 @@ const OUT: Record<string, string[]> = {
   // The rows' sources. The Tiling's two came with the open Panes (ADR
   // 0143, decisions 3 and 4): a Pane's row is the Tiling's, and comes in
   // here as the Tasks' rows do.
-  "sources.ts": [
-    "calls/stores",
-    "tiling/kept",
-    "tiling/model",
-    "trust/not-now",
-  ],
+  "sources.ts": ["calls/stores", "tiling/kept", "tiling/model"],
 }
 
 test("the sidebar takes of the rest of the page only what its list holds", () => {

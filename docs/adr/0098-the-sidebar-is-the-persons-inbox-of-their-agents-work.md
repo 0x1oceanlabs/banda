@@ -265,6 +265,12 @@ From the audit (`2-code.md`):
     Thread here went; Locate folder stays, for a folder that is missing.
     Add Project… is the Banda menu's, and Projects… the settings'._
 
+    _Amended 2026-12-17 by Roma ("B: над полем ввода",
+    [#4008](https://github.com/0x1oceanlabs/banda/issues/4008#issuecomment-7804436344)):
+    a Project whose folder is missing is a card in Your turn (Locate… /
+    Remove); one not trusted is said over the composer of its own Tasks
+    (Trust… / Not now), and found again in the mode's menu._
+
 ### Search
 
 17. **Search filters the list where it is** (`Alt+Space` or a click; the

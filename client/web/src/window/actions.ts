@@ -54,7 +54,7 @@ import { archiving } from "./items"
 import { askTab, isTab, pickLater, SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
 import { makeProject } from "../titles/MakeProject"
 import { askRemoval } from "../settings/RemoveProject"
-import { notNow } from "../trust/not-now"
+import { notNow } from "@banda/ui/lib/not-now"
 import { askTrust } from "../trust/TrustCard"
 import { TILING_ACTIONS, type Tiling } from "../tiling/actions"
 

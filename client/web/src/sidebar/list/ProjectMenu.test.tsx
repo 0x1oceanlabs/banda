@@ -42,20 +42,15 @@ test("a Project's menu: Open folder, Project settings…; then Archive its Threa
   ])
 })
 
-test("on a card that asks for trust, Trust… and Not now come first; a missing folder is located first", () => {
-  expect(entriesOf(banda, "trust")).toEqual([
-    ["trust", "not-now"],
-    ["folder", "settings"],
-    ["archive", "remove"],
-  ])
+test("a missing folder is located first; trust is asked over a Task's composer, not here (#4008)", () => {
   const gone = { ...banda, missing: true }
-  expect(entriesOf(gone, "missing")).toEqual([
+  expect(entriesOf(gone)).toEqual([
     ["locate", "folder", "settings"],
     ["archive", "remove"],
   ])
   // One that did not open has its folder: nothing to locate (#2820).
   const closed = { ...gone, closed: "This Project is open in another Banda." }
-  expect(entriesOf(closed, "closed")).toEqual([
+  expect(entriesOf(closed)).toEqual([
     ["folder", "settings"],
     ["archive", "remove"],
   ])

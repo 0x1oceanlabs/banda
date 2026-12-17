@@ -55,41 +55,36 @@ export type Zero = {
   first?: true
 }
 
-/** What a Project waits for the Person to do (decision 16): trust it,
- * find the folder it was in, or read why it did not open (#2820). */
-export type ProjectAsks = "trust" | "missing" | "closed"
+/** What a Project waits for the Person to do (decision 16): find the
+ * folder it was in, or read why it did not open (#2820). One not trusted
+ * is said over the composer of its own Tasks, not here (decision 16, as
+ * amended 2026-12-17, #4008). */
+export type ProjectAsks = "missing" | "closed"
 
 /** A Project of this machine that waits for the Person: a card of its
  * own in Your turn, with what it asks. */
 export type ProjectCall = { project: ProjectSummary; asks: ProjectAsks }
 
-/** The look a Project's card shows: one to trust asks, as a question
- * does; one whose folder is gone, or that did not open, stops all its
- * work, as a failure does. */
+/** The look a Project's card shows: one whose folder is gone, or that
+ * did not open, stops all its work, as a failure does. */
 export const PROJECT_LOOK: Readonly<Record<ProjectAsks, MarkState>> = {
-  trust: "asking",
   missing: "failed",
   closed: "failed",
 }
 
 /**
  * This machine's Projects that wait for the Person, in their order: one
- * whose folder is missing or that did not open, or else one not trusted whose trust the Person
- * did not put off (`putOff`, ADR 0083, decision 5). A Thread's own No
+ * whose folder is missing or that did not open. A Thread's own No
  * Project asks nothing.
  */
 export function projectCallsOf(
-  projects: readonly ProjectSummary[],
-  putOff: ReadonlySet<string> = new Set()
+  projects: readonly ProjectSummary[]
 ): ProjectCall[] {
-  return projects.flatMap((project): ProjectCall[] => {
-    if (project.scratch || project.archived) return []
-    if (project.missing)
-      return [{ project, asks: folderGone(project) ? "missing" : "closed" }]
-    return project.trusted || putOff.has(project.id)
+  return projects.flatMap((project): ProjectCall[] =>
+    project.scratch || project.archived || !project.missing
       ? []
-      : [{ project, asks: "trust" }]
-  })
+      : [{ project, asks: folderGone(project) ? "missing" : "closed" }]
+  )
 }
 
 /** The loudest look of `calls`: what the Bar's Mark shows of them

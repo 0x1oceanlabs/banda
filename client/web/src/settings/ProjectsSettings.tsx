@@ -56,7 +56,7 @@ import type { SectionProps } from "@banda/ui/settings"
 import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
 import { Field, Lines } from "./SettingRow"
 import { SignField, signAbout } from "./SignField"
-import { notNow } from "../trust/not-now"
+import { notNow } from "@banda/ui/lib/not-now"
 import { Soon, TrustCard, type Trusting } from "../trust/TrustCard"
 import { ISOLATED, offersSaying, trustAbout } from "../trust/trust"
 

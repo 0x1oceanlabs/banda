@@ -13,7 +13,7 @@
  * list as flat items (`flat.ts`). What the window keeps of its own is the
  * one rule under the pointer (`still.ts`). Pure, so plain tests cover it.
  */
-import type { ProjectId, ProjectSummary } from "@banda/contract"
+import type { ProjectSummary } from "@banda/contract"
 import type { Count } from "@banda/contract/sidebar"
 import { loudest, type MarkState, works } from "@banda/ui/lib/mark-state"
 import type { Lists } from "@banda/ui/pane"
@@ -54,9 +54,6 @@ export type SidebarInput = {
   /** `sidebar.toml` as `banda look` resolves it: how the list is grouped,
    * and what the Inbox shows in what order. */
   settings: Pick<Settings, "group" | "inbox">
-  /** This machine's Projects whose trust the Person put off on this
-   * device (ADR 0083, decision 5). */
-  putOff: ReadonlySet<ProjectId>
   /** The open Panes of this device's arrangement, in the order of the
    * workspaces and of each Strip; none where they are not listed, as in
    * the bar's small inbox. */
@@ -122,9 +119,8 @@ export type Drawn = {
 /**
  * What the sidebar draws of `input`: this machine's rows, then each other
  * machine's, each where it stands at `now`; this machine's Projects that
- * wait for the Person first in Your turn, but those whose trust they put
- * off; with no Project of its own and no Thread at all, inbox zero is the
- * first run.
+ * wait for the Person first in Your turn; with no Project of its own and
+ * no Thread at all, inbox zero is the first run.
  */
 export function sidebarOf({
   lists,
@@ -132,7 +128,6 @@ export function sidebarOf({
   projects,
   elsewhere,
   settings,
-  putOff,
   open = [],
   focus,
   arcs,
@@ -144,7 +139,7 @@ export function sidebarOf({
       rowsOf(lists, host.projects, now, host.name)
     ),
   ]
-  const calls = projectCallsOf(projects, putOff)
+  const calls = projectCallsOf(projects)
   // A new Arc's draft stands in the Arcs' folder, where it is drawn: one,
   // the first, and not among the open Panes.
   const draft = open.find((one) => one.draft === "arc")?.id

@@ -80,7 +80,6 @@ const draw = (
     projects: all,
     elsewhere,
     settings,
-    putOff: new Set(),
     view,
   })
 
@@ -462,7 +461,7 @@ test("the calm square is for when nothing waits and nothing works, not for when 
   expect(calm(withOne({ later: { at: 0, until: 50 } }, "done"))).toBe(true)
 })
 
-test("a Project's card in Your turn is counted as a Task's there: to trust as one that asks, one that did not open as one that failed", () => {
+test("a Project's card in Your turn is counted as a Task's there: one missing as one that failed; one not trusted is no card (#4008)", () => {
   const shown = (more: Partial<ProjectSummary>) => {
     const { counts, calm, yours } = draw(
       {},
@@ -472,10 +471,7 @@ test("a Project's card in Your turn is counted as a Task's there: to trust as on
     )
     return { counts, calm, yours }
   }
-  for (const [more, mark] of [
-    [{ trusted: false }, "asking"],
-    [{ missing: true }, "failed"],
-  ] as const) {
+  for (const [more, mark] of [[{ missing: true }, "failed"]] as const) {
     const { counts, calm, yours } = shown(more)
     expect(counts).toMatchObject({
       asking: { count: 1, mark },
@@ -486,6 +482,7 @@ test("a Project's card in Your turn is counted as a Task's there: to trust as on
     expect([calm, yours]).toEqual([false, 1])
   }
   expect(shown({})).toMatchObject({ calm: true, yours: 0 })
+  expect(shown({ trusted: false })).toMatchObject({ calm: true, yours: 0 })
 })
 
 test("waiting takes what asks and what is done, and archived Threads are not counted", () => {

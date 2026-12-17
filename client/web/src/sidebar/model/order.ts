@@ -23,9 +23,6 @@ import type { Lists } from "@banda/ui/pane"
 import { type Drawn, sidebarOf } from "./drawn"
 import type { Elsewhere } from "./rows"
 
-/** Alt+U walks no Project's card, so none is put off for it. */
-const NONE: ReadonlySet<never> = new Set()
-
 /** The other machines whose Projects the order places among this one's:
  * those of `hosts.toml` the Window shows rows of, live or away (ADR 0081,
  * decision 4). It is said here alone, so the sidebar list, the counts and
@@ -57,7 +54,6 @@ export function useOrderNow(): (
         projects,
         elsewhere: elsewhereOf(kept.get()),
         settings: currentLook()?.sidebar ?? DEFAULT_SIDEBAR,
-        putOff: NONE,
         view: { tab: "inbox" },
       }),
     [kept]

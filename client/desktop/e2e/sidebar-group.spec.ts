@@ -8,16 +8,16 @@
  * none of it is a Tab stop, and the header is a stop of the pick, whose
  * Shift+F10 opens the Project's menu (S11). The view menu in
  * the sidebar's foot writes `group` into sidebar.toml, None or Project,
- * and `card`, a card's 3, 2 or 1 lines; with None, one list, arc's cards among this machine's. A Project to trust, or one whose folder is
- * missing, is a card in Your turn, and with nothing at all the Inbox is
- * the first run (S11). Each is screenshot dark and light at 1440×900, as
+ * and `card`, a card's 3, 2 or 1 lines; with None, one list, arc's cards among this machine's. A Project whose folder is missing is a card
+ * in Your turn, and with nothing at all the Inbox is the first run (S11);
+ * one not trusted is said over its Tasks' composer (`next-trust.spec.ts`). Each is screenshot dark and light at 1440×900, as
  * `sidebar-s8b-*.png` and `sidebar-s11-*.png`.
  *
  * Threads start from outside the Window, as `banda call` starts them: one
  * whose first message says "wait" works until it is finished, and "ask"
  * asks; any other is answered at once and, unseen, calls its Person.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
@@ -330,97 +330,6 @@ async function focusList(page: Page): Promise<Locator> {
   await expect(list).toBeFocused()
   return list
 }
-
-/** Adds a folder of code the Person did not write, from a terminal: one
- * that holds what a Harness loads, so the engine leaves it untrusted. */
-function addForeign(window: Window, name: string): string {
-  const folder = join(window.dir, "work", name)
-  mkdirSync(join(folder, ".claude"), { recursive: true })
-  writeFileSync(join(folder, ".mcp.json"), "{}\n")
-  window.banda("project", "add", folder)
-  return folder
-}
-
-/** Whether the engine trusts the Project `name`. */
-const trusts = (window: Window, name: string) =>
-  (
-    JSON.parse(window.banda("call", "projects.list")) as {
-      ok: { name: string; trusted: boolean }[]
-    }
-  ).ok.find((one) => one.name === name)?.trusted
-
-test("a Project to trust is a card first in Your turn: Enter asks on the trust card by it, which trusts it; S, Z and U do nothing; Not now puts another off on this device (ADR 0098, S11)", async () => {
-  test.setTimeout(240_000)
-  window = await startWindow()
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  await send(window, "Bench the window tests")
-  const folder = addForeign(window, "widget")
-  addForeign(window, "gadget")
-  const sidebar = sidebarOf(page)
-  const panel = sidebar.getByRole("tabpanel")
-  const widget = panel.getByRole("option", { name: "Trust “widget”?" })
-  const gadget = panel.getByRole("option", { name: "Trust “gadget”?" })
-  await expect(widget).toBeVisible()
-  await expect(gadget).toBeVisible()
-  await expect(widget).toContainText(`Project ${folder}`)
-  await expect(widget).toHaveAttribute(
-    "aria-description",
-    `Project ${folder}. Its settings, hooks and MCP servers wait for your trust. Trust… or Not now`
-  )
-  await expect(widget).toContainText("Trust…")
-  await expect(widget).toContainText("Not now")
-  // First in Your turn, above the Thread that calls; the tab counts them.
-  const options = panel.getByRole("option")
-  await expect(options.nth(0)).toHaveAttribute("data-asks", "trust")
-  await expect(options.nth(1)).toHaveAttribute("data-asks", "trust")
-  await expect(options.nth(2)).toHaveAccessibleName(/^Bench the window tests,/)
-  await expect(
-    sidebar.getByRole("tab", { name: /^Inbox/ })
-  ).toHaveAccessibleName(/^Inbox, 3\b/)
-  await leaveSidebar(page)
-  await shots(window, "trust-card", { step: "s11" })
-
-  // The keys pick it; S, Z and U do nothing on it.
-  const list = await focusList(page)
-  const first = options.nth(0)
-  await expect(first).toHaveAttribute("aria-selected", "true")
-  const name = (await first.getAttribute("aria-label"))!
-  for (const key of ["s", "z", "u"]) await page.keyboard.press(key)
-  await expect(panel.getByRole("option", { name })).toBeVisible()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect(list).toBeFocused()
-
-  // Enter asks on the trust card, by the card; Trust trusts it, and its
-  // card goes.
-  await page.keyboard.press("Enter")
-  const project = name === "Trust “widget”?" ? "widget" : "gadget"
-  const card = page.getByRole("dialog", { name: `Trust ${project}?` })
-  await expect(card).toContainText(".claude/")
-  await shots(window, "trust-asked", { step: "s11", pointer: true })
-  await card.getByRole("button", { name: "Trust", exact: true }).click()
-  await expect(card).toBeHidden()
-  await expect.poll(() => trusts(window, project)).toBe(true)
-  await expect(panel.getByRole("option", { name })).toHaveCount(0)
-
-  // Not now puts the other off on this device: the engine still does not
-  // trust it, and its card stays off when the Projects are heard again.
-  const other = project === "widget" ? gadget : widget
-  const otherName = project === "widget" ? "gadget" : "widget"
-  await other.hover()
-  await other.getByText("Not now", { exact: true }).click()
-  await expect(other).toHaveCount(0)
-  // Pinned from a terminal, it is heard again (ADR 0127).
-  window.banda(
-    "call",
-    "projects.update",
-    "--params",
-    JSON.stringify({ project: projectId(window, otherName), pinned: true })
-  )
-  await expect(panel.locator("[data-project-card]")).toHaveCount(0)
-  expect(trusts(window, otherName)).toBe(false)
-})
 
 test("a Project whose folder is missing is a card in Your turn: Enter opens Locate…, and Remove… asks first, then removes it (ADR 0098, S11)", async () => {
   test.setTimeout(240_000)

@@ -1,10 +1,16 @@
 /**
  * What the window draws of a Project's trust (ADR 0083, decision 5): the
  * list of what waits for it, the card that trusts a Project later, from
- * its menu or its settings, and the "soon" of what is not built yet.
+ * the line over its Tasks' composer, the mode's menu or its settings
+ * (#4008), and the "soon" of what is not built yet.
  */
 import { useCallback, useEffect, useState } from "react"
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type {
+  Engine,
+  Foreign,
+  ProjectId,
+  ProjectSummary,
+} from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import {
   Popover,
@@ -14,18 +20,26 @@ import {
 } from "@banda/ui/components/popover"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useRead } from "@banda/ui/hooks/use-read"
+import { type Read, useRead } from "@banda/ui/hooks/use-read"
 import { useFence } from "@banda/ui/hooks/use-status"
+import { notNow } from "@banda/ui/lib/not-now"
 import { trustProject } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
-import { FolderIcon, GitBranchIcon, PlugIcon } from "lucide-react"
+import {
+  FolderIcon,
+  GitBranchIcon,
+  ListChecksIcon,
+  PlugIcon,
+  SettingsIcon,
+} from "lucide-react"
 import {
   askedOf,
-  GITHUB_AND_SSH,
   givenBySaying,
+  givesOf,
   NOTHING_YET,
   UNSEEN,
   type Waiting,
+  WITHOUT,
 } from "./trust"
 
 /** What is not built yet, beside its greyed control (ADR 0084). */
@@ -71,22 +85,19 @@ export function Waits({ waits }: { waits: readonly Waiting[] }) {
   )
 }
 
-/** That trusting a Project gives its Agents the Person's GitHub token and
- * ssh-agent (ADR 0083), under what else waits for it. */
-function TokenLine() {
-  return (
-    <p className="flex items-center gap-2 text-meta text-muted-foreground">
-      <GitBranchIcon className="size-3.5 shrink-0" />
-      {GITHUB_AND_SSH}
-    </p>
-  )
+/** The icon of each line of what trust gives. */
+const GIVES_ICON = {
+  settings: SettingsIcon,
+  github: GitBranchIcon,
+  manage: ListChecksIcon,
 }
 
 /** A Project to trust, and what the card stands by. */
 export type Trusting = { project: ProjectId; anchor: Element }
 
-/** The attribute a Project's card in the sidebar carries, its id (ADR
- * 0098, decision 16): the trust card stands by it. */
+/** The attribute what asks of a Project carries, its id: its card in
+ * the sidebar (ADR 0098, decision 16), or the line over its Tasks'
+ * composer and the mode's menu (#4008). The trust card stands by it. */
 export const PROJECT_CARD = "data-project-card"
 
 /** What `askTrust` sends a Project's card, for the sidebar's trust card
@@ -95,13 +106,16 @@ const ASKED = "banda:trust"
 
 /**
  * Asks on a card whether to trust `project` (ADR 0083, decision 5), by
- * its card in the sidebar; whether that card is drawn and its sidebar
- * heard, as one folded away or in another tab is not, and asks nothing.
+ * what carries `PROJECT_CARD` for it: the one that holds the focus, as the
+ * line whose Trust… was clicked, or else the first drawn; whether one is
+ * and its sidebar heard, or asks nothing.
  */
 export function askTrust(project: ProjectId): boolean {
-  const card = document.querySelector(
-    `[${PROJECT_CARD}="${CSS.escape(project)}"]`
-  )
+  const carriers = [
+    ...document.querySelectorAll(`[${PROJECT_CARD}="${CSS.escape(project)}"]`),
+  ]
+  const card =
+    carriers.find((one) => one.contains(document.activeElement)) ?? carriers[0]
   const asked = new Event(ASKED, { bubbles: true, cancelable: true })
   card?.dispatchEvent(asked)
   return asked.defaultPrevented
@@ -140,13 +154,13 @@ export function AskedTrust({
 }
 
 /**
- * The card that trusts a Project after it was added: what its Harnesses
- * will load, that its Agents get the Person's GitHub token and ssh-agent,
- * and Trust. A Project trusted only as nothing marked it foreign is said to
- * be trusted here, and the card names it by what that does: it gives its
- * Agents both, or the ssh-agent alone where the fence does not hold. Only
- * this click trusts it; Cancel, Esc or a click elsewhere leaves it as it
- * is.
+ * The card that trusts a Project after it was added (#4008): what trust
+ * gives its Agents, a line each, what works without it, and Trust. A
+ * Project trusted only as nothing marked it foreign is said to be trusted
+ * here, and the card names it by what that does: it gives its Agents the
+ * Person's GitHub token and ssh-agent, or the ssh-agent alone where the
+ * fence does not hold. Only this click trusts it; Not now puts its line off
+ * on this device, and Esc or a click elsewhere leaves it as it is.
  */
 export function TrustCard({
   engine,
@@ -223,18 +237,31 @@ function Card({
         </PopoverDescription>
       ) : (
         <>
-          <PopoverDescription>
-            Claude Code and Codex will load what it names, from their next turn:
+          <PopoverDescription className="text-foreground">
+            Trust it if you know its code. Then its Agents, from their next
+            turn:
           </PopoverDescription>
-          {read.state === "ready" && (
-            <Waits waits={askedOf(read.value).waits} />
-          )}
-          {read.state === "refused" && (
-            <p className="text-meta text-muted-foreground">
-              {UNSEEN} {read.refusal.message}
+          <ul aria-label="What trust gives" className="flex flex-col gap-2">
+            {givesOf(loadsOf(read), given).map(({ icon, title, about }) => {
+              const Icon = GIVES_ICON[icon]
+              return (
+                <li key={icon} className="flex items-start gap-2.5">
+                  <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-meta font-medium">{title}</span>
+                    <span className="text-small text-muted-foreground">
+                      {about}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          {WITHOUT.map((line) => (
+            <p key={line} className="text-meta text-muted-foreground">
+              {line}
             </p>
-          )}
-          <TokenLine />
+          ))}
         </>
       )}
       {problem && (
@@ -243,13 +270,37 @@ function Card({
         </p>
       )}
       <div className="mt-1 flex justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
+        {project.trusted ? (
+          <Button size="sm" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              notNow(project.id)
+              onClose()
+            }}
+          >
+            Not now
+          </Button>
+        )}
         <Button size="sm" disabled={busy} onClick={() => void trust()}>
-          Trust
+          {project.trusted ? "Trust" : `Trust ${project.name}`}
         </Button>
       </div>
     </>
   )
+}
+
+/** What waits to load, as the trust card's first line says it: the names
+ * the engine found, that it has none yet, or why it could not look. */
+function loadsOf(read: Read<Foreign>): string {
+  if (read.state === "refused") return `${UNSEEN} ${read.refusal.message}`
+  if (read.state !== "ready") return ""
+  const waits = askedOf(read.value).waits
+  return waits.length > 0
+    ? waits.map((one) => one.name).join(" · ")
+    : NOTHING_YET
 }
