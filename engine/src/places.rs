@@ -235,6 +235,8 @@ pub struct AccountPlaces {
     /// The name of their keys in the keyring, and their folder.
     pub service: &'static str,
     pub secrets: PathBuf,
+    /// Where this Banda marks the keys it is to forget: its own.
+    pub marks: PathBuf,
 }
 
 impl AccountPlaces {
@@ -439,6 +441,7 @@ impl Places {
             before: None,
             service: FOLDER,
             secrets: self.state.join("secrets"),
+            marks: self.state.join("keys-to-forget"),
         };
         let shared = |place: &Path| shared_place(FOLDER, place).filter(|_| cfg!(unix));
         match (
@@ -452,6 +455,7 @@ impl Places {
                 before: Some(own.folders),
                 service: "banda",
                 secrets: state.join("secrets"),
+                marks: own.marks,
             },
             _ => own,
         }

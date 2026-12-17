@@ -321,6 +321,7 @@ impl Module for HarnessesModule {
     }
 
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        self.accounts.settle_keys_left();
         self.accounts.follow(project.clone());
         self.limits.start(project.clone()).await?;
         self.usage.start(project).await

@@ -49,7 +49,8 @@ pub struct Secrets {
     /// The keyring: this host's, looked for each time a secret is until
     /// found, as a session's may start after the engine; or a test's.
     keyring: Arc<Mutex<Option<Arc<CredentialStore>>>>,
-    /// Whether the keyring is looked for: not where a test gave it.
+    /// Whether the keyring is looked for: not where a test gave it, nor
+    /// where there is to be none.
     looks: bool,
     /// What is known of each account's secret, as last kept, forgotten or
     /// read: a look at the account asks the keyring no more.
@@ -62,6 +63,10 @@ pub struct Secrets {
     turns: Arc<Mutex<HashMap<String, Arc<Turn>>>>,
     /// Where a host with no keyring keeps them, a file each.
     folder: PathBuf,
+    /// Where this engine marks the keys to forget, an empty file each, in
+    /// its own state: Banda and Banda Dev share the keys, and a mark of
+    /// the other's may be of one it is just adding.
+    marks: PathBuf,
 }
 
 type Turn = tokio::sync::Mutex<()>;
@@ -80,9 +85,12 @@ const UNREAD: Duration = Duration::from_secs(5);
 
 impl Secrets {
     /// The secrets of the Banda whose items `service` names, in this
-    /// host's keyring, else in files in `folder`.
-    pub fn new(service: &str, folder: PathBuf) -> Secrets {
-        Secrets::of(service, folder, None, true)
+    /// host's keyring, else in files in `folder`; `marks` is this engine's
+    /// alone. `BANDA_KEYRING=off` says to keep them in files, as a test's
+    /// engine does.
+    pub fn new(service: &str, folder: PathBuf, marks: PathBuf) -> Secrets {
+        let off = std::env::var_os("BANDA_KEYRING").is_some_and(|v| v == "off");
+        Secrets::of(service, folder, marks, None, !off)
     }
 
     /// As [`Secrets::new`], with `keyring` as the system's: a test's.
@@ -91,12 +99,14 @@ impl Secrets {
         folder: PathBuf,
         keyring: Option<Arc<CredentialStore>>,
     ) -> Secrets {
-        Secrets::of(service, folder, keyring, false)
+        let marks = folder.with_file_name("keys-to-forget");
+        Secrets::of(service, folder, marks, keyring, false)
     }
 
     fn of(
         service: &str,
         folder: PathBuf,
+        marks: PathBuf,
         keyring: Option<Arc<CredentialStore>>,
         looks: bool,
     ) -> Secrets {
@@ -107,6 +117,7 @@ impl Secrets {
             known: Arc::default(),
             turns: Arc::default(),
             folder,
+            marks,
         }
     }
 
@@ -114,8 +125,23 @@ impl Secrets {
     /// has none or refuses, in its file. One refused as the keyring did
     /// not answer is kept once it does, unless another one is after it.
     pub async fn put(&self, account: &str, value: &str) -> Result<Kept, Refusal> {
+        self.keep(account, value, false).await
+    }
+
+    /// As [`Secrets::put`], for an `account` with no entry yet: marked
+    /// first, so a key whose account never got one is forgotten also where
+    /// the engine ends before [`Secrets::settle`].
+    pub async fn put_new(&self, account: &str, value: &str) -> Result<Kept, Refusal> {
+        self.keep(account, value, true).await
+    }
+
+    async fn keep(&self, account: &str, value: &str, new: bool) -> Result<Kept, Refusal> {
         let value = typed(value)?.to_owned();
         let kept = self.queued(account, move |this, account| {
+            if new {
+                (this.mark(account))
+                    .map_err(|e| Refusal::conflict(format!("The key could not be kept: {e}.")))?;
+            }
             let kept = match this.entry(account).map(|entry| entry.set_password(&value)) {
                 Some(Ok(())) => {
                     // An older copy in a file would be read before this one.
@@ -187,21 +213,61 @@ impl Secrets {
         }
     }
 
-    /// Forgets `account`'s secret, wherever it is, after all that was asked
-    /// of it before, however long that takes. It is not waited for: the log
-    /// says where it fails.
-    pub fn forget(&self, account: &str) {
-        drop(self.queued(account, Secrets::forgotten));
+    /// `account` is about to be removed: its key is marked as one to
+    /// forget, also where the engine ends before [`Secrets::settle`].
+    pub fn leaving(&self, account: &str) {
+        if let Err(error) = self.mark(account) {
+            tracing::warn!(%error, account, "an Account's key to forget is not marked");
+        }
+    }
+
+    /// What becomes of `account`'s marked key: it stays where the account
+    /// is `in_use`, else it is forgotten, wherever it is, after all that was
+    /// asked of it before, however long that takes. It is not waited for:
+    /// the log says where it fails, and its mark stays until it went.
+    pub fn settle(&self, account: &str, in_use: bool) {
+        match in_use {
+            true => self.unmark(account),
+            false => drop(self.queued(account, Secrets::forgotten)),
+        }
+    }
+
+    /// Settles the marks this engine left as it last ended, as it starts.
+    pub fn settle_left(&self, in_use: impl Fn(&str) -> bool) {
+        let files = (std::fs::read_dir(&self.marks).into_iter().flatten()).flatten();
+        let left = files.filter_map(|file| file.file_name().into_string().ok());
+        for account in left.collect::<Vec<_>>() {
+            self.settle(&account, in_use(&account));
+        }
+    }
+
+    /// Marks `account`'s key as one to forget, until it went.
+    fn mark(&self, account: &str) -> std::io::Result<()> {
+        banda_system::host::write_private(&self.marks.join(account), b"")
+    }
+
+    fn unmark(&self, account: &str) {
+        if let Err(error) = remove(&self.marks.join(account)) {
+            tracing::warn!(%error, account, "the mark of an Account's key stays");
+        }
     }
 
     fn forgotten(&self, account: &str) {
         let file = self.remove_file(account).map_err(|error| error.to_string());
-        let keyring = match self.entry(account).map(|entry| entry.delete_credential()) {
-            None | Some(Ok(()) | Err(Error::NoEntry)) => Ok(()),
+        let gone = match self.entry(account).map(|entry| entry.delete_credential()) {
+            Some(Ok(()) | Err(Error::NoEntry)) => Ok(true),
+            // With no keyring here yet, as before a session's starts, it may
+            // be in one still: its mark stays, and the next start asks again.
+            None => Ok(!self.looks),
             Some(Err(error)) => Err(error.to_string()),
         };
-        match file.and(keyring) {
-            Ok(()) => self.knows(account, false),
+        match file.and(gone) {
+            Ok(gone) => {
+                self.knows(account, false);
+                if gone {
+                    self.unmark(account);
+                }
+            }
             Err(error) => tracing::warn!(%error, account, "an Account's key is not forgotten"),
         }
     }
@@ -326,10 +392,17 @@ impl Secrets {
 
     fn remove_file(&self, account: &str) -> std::io::Result<()> {
         let file = self.file(account);
-        match banda_system::host::tried(|| std::fs::remove_file(&file)) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            removed => removed,
-        }
+        // And what an engine that ended as it wrote the file left.
+        remove(&file.with_extension("new"))?;
+        remove(&file)
+    }
+}
+
+/// Removes `file`, if it is there.
+fn remove(file: &Path) -> std::io::Result<()> {
+    match banda_system::host::tried(|| std::fs::remove_file(file)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
     }
 }
 
@@ -353,12 +426,8 @@ pub fn typed(key: &str) -> Result<&str, Refusal> {
 }
 
 /// This host's keyring, if it has one: none on a Linux with no Secret
-/// Service, as a server with no screen, nor where `BANDA_KEYRING=off`
-/// says to keep secrets in files, as a test's engine does.
+/// Service, as a server with no screen.
 fn system() -> Option<Arc<CredentialStore>> {
-    if std::env::var_os("BANDA_KEYRING").is_some_and(|v| v == "off") {
-        return None;
-    }
     #[cfg(target_os = "macos")]
     let store = apple_native_keyring_store::keychain::Store::new();
     #[cfg(windows)]
@@ -518,7 +587,7 @@ pub(super) mod tests {
         );
         assert_eq!(secrets.get("gw").await.unwrap(), "sk-or-1");
         assert!(!root.path().join("secrets/gw").exists());
-        secrets.forget("gw");
+        secrets.settle("gw", false);
         assert!(secrets.get("gw").await.is_err());
         assert!(!secrets.has("gw").await.unwrap());
     }
@@ -536,7 +605,7 @@ pub(super) mod tests {
             assert_eq!(mode(&root.path().join("secrets")), 0o700);
             assert_eq!(mode(&root.path().join("secrets/gw")), 0o600);
         }
-        secrets.forget("gw");
+        secrets.settle("gw", false);
         assert!(secrets.get("gw").await.is_err());
         assert!(!root.path().join("secrets/gw").exists());
         assert!(secrets.put("gw", "  ").await.is_err(), "an empty key");
@@ -573,13 +642,51 @@ pub(super) mod tests {
         // kept after it.
         let unlock = keyring.lock("gw");
         refused(secrets.put("gw", "late")).await;
-        secrets.forget("gw");
+        secrets.settle("gw", false);
         drop(unlock);
         assert!(secrets.get("gw").await.is_err());
         assert!(!secrets.has("gw").await.unwrap());
-        secrets.forget("gw");
+        secrets.settle("gw", false);
         secrets.put("gw", "newer").await.unwrap();
         assert_eq!(secrets.get("gw").await.unwrap(), "newer");
+    }
+
+    /// What an engine was still to take out of a locked keyring as it ended,
+    /// the next one does: a removed account's key, and a new one's that got
+    /// no entry; none of an account in use (#3817).
+    #[tokio::test]
+    async fn a_key_left_as_the_engine_ended_is_forgotten_at_its_next_start() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = Prompts::new();
+        let started = || {
+            let folder = root.path().join("secrets");
+            Secrets::with_keyring("banda-test", folder, Some(keyring.clone()))
+        };
+        let marks = || {
+            let files = std::fs::read_dir(root.path().join("keys-to-forget"));
+            files.map_or(0, |files| files.count())
+        };
+        let secrets = started();
+        secrets.put("z.ai", "one").await.unwrap();
+        assert_eq!(marks(), 0);
+        // The engine ends with the prompt dismissed, as with it open.
+        keyring.dismiss("z.ai");
+        secrets.leaving("z.ai");
+        secrets.settle("z.ai", false);
+        secrets.put_new("halfway", "two").await.unwrap();
+        secrets.put_new("entered", "three").await.unwrap();
+        // Its turns are over before the next engine starts.
+        let _ = secrets.get("z.ai").await;
+        assert_eq!(marks(), 3);
+
+        let secrets = started();
+        secrets.settle_left(|id| id == "entered");
+        for gone in ["z.ai", "halfway"] {
+            assert!(secrets.get(gone).await.is_err(), "{gone}");
+            assert!(!secrets.has(gone).await.unwrap(), "{gone}");
+        }
+        assert_eq!(secrets.get("entered").await.unwrap(), "three");
+        assert_eq!(marks(), 0);
     }
 
     /// A keyring whose prompt is dismissed is not said to keep no key, and
