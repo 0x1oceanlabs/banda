@@ -36,6 +36,15 @@ impl Running {
     pub(crate) fn answers_by_mode(&self, wanted: Mode) -> bool {
         !self.native || (wanted == Mode::FullAccess && !self.plan && self.bridges_full_access)
     }
+
+    /// The mode it runs in, the Thread's being `wanted`: Full access
+    /// Banda bridges is Full access.
+    pub(crate) fn in_effect(&self, wanted: Mode) -> Option<Mode> {
+        match self.native && !self.answers_by_mode(wanted) {
+            true => self.mode,
+            false => Some(wanted),
+        }
+    }
 }
 
 /// What a session said a message can ask it to run.

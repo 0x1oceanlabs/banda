@@ -4,7 +4,9 @@
 //! The engine keeps what each turn ran with, [`Ran`], and says the next
 //! against it; a compaction says itself where it starts.
 
-use crate::model::{Body, Changed, Fact, Item, ItemId, Moved, SessionWent, ThreadId, TurnId, Was};
+use crate::model::{
+    Body, Changed, Fact, Item, ItemId, Mode, Moved, SessionWent, ThreadId, TurnId, Was,
+};
 use crate::{emit, store};
 use banda_kernel::{Error, Participant, Tx};
 use rusqlite::Connection;
@@ -25,6 +27,20 @@ pub struct Ran {
     /// Its session since started afresh, which the next divider says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub afresh: bool,
+}
+
+impl Ran {
+    /// What a turn runs with: its model by name, its mode in effect, and
+    /// the name of its machine.
+    pub fn of(model: Option<String>, mode: Option<Mode>, machine: Option<String>) -> Ran {
+        let afresh = false;
+        Ran {
+            model,
+            mode,
+            machine,
+            afresh,
+        }
+    }
 }
 
 /// What the Thread's last turn ran with.

@@ -770,17 +770,8 @@ async fn work(
     }
     let (id, agent, now) = (turn.id, Participant::Agent(turn.agent), running.clone());
     let ran = settings.clone();
-    // What it runs with, which the divider says against its turn before.
-    let runs = crate::divider::Ran {
-        model: running.model.clone(),
-        // The mode in effect: Full access Banda bridges is Full access.
-        mode: match running.native && !running.answers_by_mode(settings.mode) {
-            true => running.mode,
-            false => Some(settings.mode),
-        },
-        machine: live.machine(),
-        afresh: false,
-    };
+    let (model_now, mode_now) = (running.model.clone(), running.in_effect(settings.mode));
+    let runs = crate::divider::Ran::of(model_now, mode_now, live.machine());
     let missing = model.as_ref().and_then(|kept| kept.missing.clone());
     // What the Agent used, as it last said, between turns too.
     let usage = session.usage();
