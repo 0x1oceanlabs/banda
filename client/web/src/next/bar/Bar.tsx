@@ -58,7 +58,7 @@ const placeOf = (zone: DOMRect, widget: HTMLElement) => ({
   y: zone.top + widget.offsetTop,
 })
 
-const boxOf = (zone: HTMLElement): ZoneBox => {
+const zoneNow = (zone: HTMLElement): ZoneBox => {
   const box = zone.getBoundingClientRect()
   const { left, top, right, bottom } = box
   return {
@@ -151,7 +151,7 @@ export function Bar({
         const takes = zonesIn(root).filter(
           (one) => one.dataset.zone !== "off" || !staysOn(id)
         )
-        const next = spotAt(takes.map(boxOf), to.clientX, to.clientY)
+        const next = spotAt(takes.map(zoneNow), to.clientX, to.clientY)
         if (!next || (next.zone === spot.zone && next.at === spot.at)) return
         spot = next
         setHeld({ id, width, spot })
@@ -310,7 +310,7 @@ function Placed({
       data-widget={id}
       data-sways={editing ? "" : undefined}
       className={cn(
-        "group/widget relative flex items-center",
+        "relative flex items-center",
         editing && "cursor-grab touch-none [--sway:1.3deg]"
       )}
     >
@@ -328,7 +328,7 @@ function Placed({
           <span className="grid size-6.5 place-items-center rounded-control text-muted-foreground ring-1 ring-foreground/20 ring-inset peer-not-empty:hidden">
             <Icon aria-hidden className="size-3.5" />
           </span>
-          <span className="pointer-events-none absolute top-full left-1/2 z-raised mt-1 hidden -translate-x-1/2 gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 group-hover/widget:flex peer-not-empty:*:data-when:hidden">
+          <span className="pointer-events-none absolute top-full left-1/2 z-raised mt-1 hidden -translate-x-1/2 gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 in-[[data-widget]:hover]:flex peer-not-empty:*:data-when:hidden">
             <span className="font-medium text-foreground">{name}</span>
             {when && <span data-when="">· {when}</span>}
           </span>
