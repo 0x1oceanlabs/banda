@@ -75,7 +75,7 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(tab).toHaveCount(0)
 
   // Once it leads one, its tab opens, and leaves the focus in the chat.
-  await start(arc, "Fix the flaky test, await CI", "running")
+  await start(arc, "Fix the build, await CI", "running")
   await expect(tab).toBeVisible()
   await expect(
     card.locator("[data-focused=true]").getByRole("log")
@@ -86,11 +86,11 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   const group = (name: string) =>
     card.getByRole("region", { name, exact: true })
   await expect(group("Waiting on you")).toContainText("Move the list")
-  await expect(group("Working")).toContainText("Fix the flaky test")
+  await expect(group("Working")).toContainText("Fix the build")
   await expect(group("Done")).toContainText("Write the release notes")
   await expect(card.locator("[data-led]")).toHaveText([
     /Move the list/,
-    /Fix the flaky test/,
+    /Fix the build/,
     /Write the release notes/,
   ])
   await expect(card.getByText("Read the docs")).toHaveCount(0)
