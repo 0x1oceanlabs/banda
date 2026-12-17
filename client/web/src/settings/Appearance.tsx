@@ -18,7 +18,7 @@ import { Choice, Group, Rows } from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { useLook } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
-import type { CustomRow, SectionProps } from "@banda/ui/settings"
+import type { CustomRow } from "@banda/ui/settings"
 import { CheckIcon } from "lucide-react"
 import { useLookSettings, useThemes } from "../look"
 import {
@@ -114,7 +114,7 @@ const Accent: CustomRow = ({ row, setting, set, reset }) => {
   )
 }
 
-export function Appearance({ lit }: SectionProps) {
+export function Appearance() {
   const now = themeNowOf(useLook(whole, null))
   // Asked as the section shows: a theme's folder may have come since.
   const cards = themeCards(now, useThemes(true))
@@ -127,7 +127,6 @@ export function Appearance({ lit }: SectionProps) {
       setting={keyed?.[r.key]}
       // look.toml's problems are said above the section.
       problems={[]}
-      lit={lit === r.key}
       Custom={Custom}
     />
   )

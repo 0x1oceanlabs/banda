@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { rowsOf } from "@banda/contract/settings"
 import {
   toSection,
   bandaMenu,
@@ -460,6 +461,28 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   await expect(
     settings.locator('[data-key="notify.done"]').getByRole("switch")
   ).toHaveAttribute("aria-checked", "true")
+})
+
+test("a search brings every key a section draws itself into view, lit (#2431)", async () => {
+  window = await startWindow({})
+  const { page } = window
+  await firstThread(page)
+  const settings = await openSettings(page)
+  const keys = [
+    // All of the file, so a key it gains is held too.
+    ...rowsOf("machine.toml").map((row) => row.key),
+    "harness",
+    "start.account",
+    "start.fallback",
+    "agents.sites",
+  ]
+  for (const key of keys) {
+    await find(settings, key)
+    const lit = settings.locator("[data-lit]")
+    await expect(lit, key).toHaveCount(1)
+    await expect(lit).toHaveAttribute("data-key", key)
+    await expect(lit).toBeInViewport()
+  }
 })
 
 test("Settings files lists every settings file and whether it reads, apart from the Files App's section (ADR 0016)", async () => {

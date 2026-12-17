@@ -400,7 +400,6 @@ export function TilingRules({ lit, reveal }: SectionProps) {
       ))}
       <RowFrame
         dataKey={RULES_ROW.key}
-        lit={lit === RULES_ROW.key}
         title={none ? "No rules" : null}
         about={
           none

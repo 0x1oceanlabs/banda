@@ -38,7 +38,7 @@ import {
   search,
 } from "./sections"
 import type { SettingsArgs } from "./pane"
-import { Group, Rows } from "@banda/ui/components/setting-row"
+import { Group, LitKey, Rows } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
 import { SettingsFor } from "./SettingsFor"
 import { usual } from "../registry"
@@ -187,7 +187,6 @@ export function Settings({
         key={`${r.file}:${r.key}`}
         row={r}
         setting={setting}
-        lit={r.key === at.key}
         problems={problems}
         Custom={section.custom?.[r.key]}
         writer={writer}
@@ -373,85 +372,87 @@ export function Settings({
             </div>
           )}
           <ScrollArea className="min-h-0 flex-1">
-            <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
-              {words ? (
-                <Rows>
-                  {found.length === 0 ? (
-                    <p className="px-4 py-3 text-ui text-muted-foreground">
-                      No setting says “{words.trim()}”.
-                    </p>
-                  ) : (
-                    found.map(({ section: s, row: r }) => (
-                      <button
-                        key={`${s.id}:${r.key}`}
-                        type="button"
-                        className="flex w-full flex-col px-4 py-2 text-left hover:bg-accent/60"
-                        onClick={() => go(s, r.key)}
-                      >
-                        <span className="text-ui">{r.title}</span>
-                        <span className="text-meta text-muted-foreground">
-                          {s.title} · {r.file} · {r.key}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </Rows>
-              ) : (
-                <>
-                  <div className="flex items-start gap-4">
-                    <div className="flex-1">
-                      <h1 className="text-heading font-semibold">
-                        {section.title}
-                      </h1>
-                      <p className="text-ui text-muted-foreground">
-                        {section.about}
+            <LitKey value={at.key}>
+              <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
+                {words ? (
+                  <Rows>
+                    {found.length === 0 ? (
+                      <p className="px-4 py-3 text-ui text-muted-foreground">
+                        No setting says “{words.trim()}”.
                       </p>
-                    </div>
-                    {own &&
-                      on === undefined &&
-                      !more &&
-                      section.openFile !== false && (
-                        <OpenFile file={own} words="Open file" />
-                      )}
-                    {own && on !== undefined && machine.paths[own] && (
-                      <ThereFile path={machine.paths[own]} name={there} />
+                    ) : (
+                      found.map(({ section: s, row: r }) => (
+                        <button
+                          key={`${s.id}:${r.key}`}
+                          type="button"
+                          className="flex w-full flex-col px-4 py-2 text-left hover:bg-accent/60"
+                          onClick={() => go(s, r.key)}
+                        >
+                          <span className="text-ui">{r.title}</span>
+                          <span className="text-meta text-muted-foreground">
+                            {s.title} · {r.file} · {r.key}
+                          </span>
+                        </button>
+                      ))
                     )}
-                  </div>
-                  {section.Body && (
-                    // What it kept of one machine does not show as
-                    // another's.
-                    <section.Body key={on ?? ""} {...body} />
-                  )}
-                  {bodyLine && firstLine}
-                  {groups}
-                  {pointed && (
-                    <Group title={`In ${pointed.file}`}>{row(pointed)}</Group>
-                  )}
-                  {section.Foot && <section.Foot {...body} />}
-                  {more && (
-                    <More
-                      // The files that hold them, which are not the
-                      // section's first where it shows several.
-                      files={[...new Set(rest.map((r) => r.file))]}
-                      count={rest.length}
-                      onAsk={ask}
-                    />
-                  )}
-                  {!bodyLine && firstLine}
-                  {restLines}
-                  {above.length > 0 && (
-                    <div
-                      role="alert"
-                      className="order-first rounded-control border border-destructive/40 px-4 py-2 text-meta text-destructive"
-                    >
-                      {above.map((p) => (
-                        <p key={problemWords(p)}>{problemWords(p)}</p>
-                      ))}
+                  </Rows>
+                ) : (
+                  <>
+                    <div className="flex items-start gap-4">
+                      <div className="flex-1">
+                        <h1 className="text-heading font-semibold">
+                          {section.title}
+                        </h1>
+                        <p className="text-ui text-muted-foreground">
+                          {section.about}
+                        </p>
+                      </div>
+                      {own &&
+                        on === undefined &&
+                        !more &&
+                        section.openFile !== false && (
+                          <OpenFile file={own} words="Open file" />
+                        )}
+                      {own && on !== undefined && machine.paths[own] && (
+                        <ThereFile path={machine.paths[own]} name={there} />
+                      )}
                     </div>
-                  )}
-                </>
-              )}
-            </div>
+                    {section.Body && (
+                      // What it kept of one machine does not show as
+                      // another's.
+                      <section.Body key={on ?? ""} {...body} />
+                    )}
+                    {bodyLine && firstLine}
+                    {groups}
+                    {pointed && (
+                      <Group title={`In ${pointed.file}`}>{row(pointed)}</Group>
+                    )}
+                    {section.Foot && <section.Foot {...body} />}
+                    {more && (
+                      <More
+                        // The files that hold them, which are not the
+                        // section's first where it shows several.
+                        files={[...new Set(rest.map((r) => r.file))]}
+                        count={rest.length}
+                        onAsk={ask}
+                      />
+                    )}
+                    {!bodyLine && firstLine}
+                    {restLines}
+                    {above.length > 0 && (
+                      <div
+                        role="alert"
+                        className="order-first rounded-control border border-destructive/40 px-4 py-2 text-meta text-destructive"
+                      >
+                        {above.map((p) => (
+                          <p key={problemWords(p)}>{problemWords(p)}</p>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </LitKey>
           </ScrollArea>
         </main>
       </div>

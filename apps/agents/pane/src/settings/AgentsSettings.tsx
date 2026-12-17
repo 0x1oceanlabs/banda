@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@banda/ui/components/select"
 import { Input } from "@banda/ui/components/input"
+import { Keyed } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useWrite } from "@banda/ui/hooks/use-write"
@@ -223,14 +224,16 @@ export function AgentsSettings({
           </HarnessGroup>
         )
       })}
-      <Button
-        variant="outline"
-        className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
-        onClick={() => setAdding({})}
-      >
-        <PlusIcon />
-        Add an Agent: any that speaks ACP
-      </Button>
+      <Keyed dataKey="harness" className="flex flex-col rounded-control">
+        <Button
+          variant="outline"
+          className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
+          onClick={() => setAdding({})}
+        >
+          <PlusIcon />
+          Add an Agent: any that speaks ACP
+        </Button>
+      </Keyed>
       {signing && (
         <SignInHere
           engine={engine}
@@ -295,34 +298,38 @@ function StartAccounts({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col divide-y border-t">
-        <Row title="Default" about="Where a new Task starts.">
-          <AccountSelect
-            label="Default account"
-            value={chosen.default}
-            accounts={on}
-            onChange={(id) => write(pickStart(engine, "account", id))}
-          />
-        </Row>
-        <Row
-          title="Fallback"
-          about="Where a new Task starts while the default is out of its limits, if it has room. It may be an account of another Agent, such as Codex."
-        >
-          <AccountSelect
-            label="Fallback account"
-            value={chosen.fallback ?? NO_FALLBACK}
-            accounts={on.filter((one) => one.id !== chosen.default)}
-            none="None"
-            onChange={(id) =>
-              write(
-                pickStart(
-                  engine,
-                  "fallback",
-                  id === NO_FALLBACK ? undefined : id
+        <Keyed dataKey="start.account">
+          <Row title="Default" about="Where a new Task starts.">
+            <AccountSelect
+              label="Default account"
+              value={chosen.default}
+              accounts={on}
+              onChange={(id) => write(pickStart(engine, "account", id))}
+            />
+          </Row>
+        </Keyed>
+        <Keyed dataKey="start.fallback">
+          <Row
+            title="Fallback"
+            about="Where a new Task starts while the default is out of its limits, if it has room. It may be an account of another Agent, such as Codex."
+          >
+            <AccountSelect
+              label="Fallback account"
+              value={chosen.fallback ?? NO_FALLBACK}
+              accounts={on.filter((one) => one.id !== chosen.default)}
+              none="None"
+              onChange={(id) =>
+                write(
+                  pickStart(
+                    engine,
+                    "fallback",
+                    id === NO_FALLBACK ? undefined : id
+                  )
                 )
-              )
-            }
-          />
-        </Row>
+              }
+            />
+          </Row>
+        </Keyed>
         {now && (
           <p role="status" className="py-2 text-meta text-warning">
             {now}

@@ -1,6 +1,7 @@
 /** A machine's settings as switches, and how one stands where the
  * Person may not change it (ADR 0179): the rows Settings → Machines
  * draws. */
+import { Keyed } from "@banda/ui/components/setting-row"
 import { Switch } from "@banda/ui/components/switch"
 import { cn } from "@banda/ui/lib/utils"
 import { withRefused } from "./machine-settings"
@@ -29,8 +30,8 @@ export function SwitchRow({
   className?: string
 }) {
   return (
-    <div
-      data-key={dataKey}
+    <Keyed
+      dataKey={dataKey}
       className={cn("flex items-center gap-3", className)}
     >
       <div className="min-w-0 flex-1">
@@ -44,7 +45,7 @@ export function SwitchRow({
       ) : (
         <BusySwitch label={title} on={on} busy={busy} onChange={onChange} />
       )}
-    </div>
+    </Keyed>
   )
 }
 

@@ -7,7 +7,12 @@
  */
 import { BROWSER_FILE, type SiteRule, siteKey } from "@banda/contract/browser"
 import { tomlOf } from "@banda/contract/settings"
-import { Choice, Group, RowFrame } from "@banda/ui/components/setting-row"
+import {
+  Choice,
+  Group,
+  Keyed,
+  RowFrame,
+} from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import type { SectionProps, SettingsWriter } from "@banda/ui/settings"
 import { useEffect, useState } from "react"
@@ -16,11 +21,14 @@ import { followSites, type Sites } from "./machine-sites"
 
 const RULES = [{ value: "allow" }, { value: "deny" }]
 
-export function BrowserSites({ engine, lit, writer }: SectionProps) {
+export function BrowserSites({ engine, writer }: SectionProps) {
   const sites = useSites(engine)
   const all = Object.entries(sites ?? {})
   return (
-    <div className="flex flex-col gap-1.5">
+    <Keyed
+      dataKey="agents.sites"
+      className="flex flex-col gap-1.5 rounded-card"
+    >
       <Group title="Sites for Agents">
         {sites === undefined ? null : all.length === 0 ? (
           <p className="px-4 py-3 text-ui text-muted-foreground">
@@ -28,13 +36,7 @@ export function BrowserSites({ engine, lit, writer }: SectionProps) {
           </p>
         ) : (
           all.map(([site, rule]) => (
-            <Site
-              key={site}
-              site={site}
-              rule={rule}
-              lit={lit}
-              settings={writer}
-            />
+            <Site key={site} site={site} rule={rule} settings={writer} />
           ))
         )}
       </Group>
@@ -42,7 +44,7 @@ export function BrowserSites({ engine, lit, writer }: SectionProps) {
         A site covers its subdomains. “Once” lasts for its Task until Banda
         restarts; localhost never asks.
       </p>
-    </div>
+    </Keyed>
   )
 }
 
@@ -50,13 +52,10 @@ export function BrowserSites({ engine, lit, writer }: SectionProps) {
 function Site({
   site,
   rule,
-  lit,
   settings,
 }: {
   site: string
   rule: SiteRule
-  /** The key a link names. */
-  lit?: string
   /** How the section writes: the sites are the machine's, written
    * through its engine. */
   settings?: SettingsWriter
@@ -66,7 +65,6 @@ function Site({
   return (
     <RowFrame
       dataKey={key}
-      lit={key === lit}
       title={site}
       file={BROWSER_FILE.name}
       from={{ layer: "file" }}
