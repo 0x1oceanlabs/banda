@@ -66,19 +66,22 @@ export function DevicesSettings({ engine }: SectionProps) {
   const now = useNow(60_000)
 
   if (listed.state === "loading") return <Spinner />
-  // The engine lets an admin alone read them: to another this is no
-  // error, and the pushes of their own device are still theirs.
-  if (listed.state === "refused" && listed.refusal.code === "forbidden")
+  // The pushes of the caller's own device are theirs whatever the machine
+  // refuses; its devices the engine lets an admin alone read, which to
+  // another is no error.
+  if (listed.state === "refused")
     return (
       <div className="flex flex-col gap-3">
         <Pushes at={at} all={[at, ...others]} />
-        <p className="px-1 text-meta text-muted-foreground">
-          An admin of {at.name} sees the devices that reach it.
-        </p>
+        {listed.refusal.code === "forbidden" ? (
+          <p className="px-1 text-meta text-muted-foreground">
+            An admin of {at.name} sees the devices that reach it.
+          </p>
+        ) : (
+          <p className="text-ui text-destructive">{listed.refusal.message}</p>
+        )}
       </div>
     )
-  if (listed.state === "refused")
-    return <p className="text-ui text-destructive">{listed.refusal.message}</p>
   const { devices, pushed, guests, doors, relay } = listed.value
   // A device reaches the machine only where its door is served beyond it
   // (ADR 0152, decision 3), or through its relay (ADR 0177, decision 5):
