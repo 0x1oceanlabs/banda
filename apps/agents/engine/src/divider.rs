@@ -55,7 +55,8 @@ fn set_ran(sql: &Connection, thread: ThreadId, ran: &Ran) -> Result<(), Error> {
 /// Writes the divider a turn starts with: `divider`, the account it moved
 /// to if it moved, with what else changed against its turn before, now
 /// that it runs as `runs`; where nothing did, none. `missing` is the model
-/// its Person chose and its Harness offers not here.
+/// its Person chose and its Harness offers not here, beside the one it
+/// runs instead.
 pub fn at_start(
     tx: &mut Tx<'_>,
     agent: Participant,
@@ -69,6 +70,10 @@ pub fn at_start(
     let mut changed = changed(&before, &runs);
     changed.missing = missing;
     changed.session = before.afresh.then_some(SessionWent::Afresh);
+    if changed.missing.is_some() && changed.model.is_none() {
+        // What the session says runs now, not what ran the turn before.
+        changed.instead = runs.model.clone();
+    }
     // What a turn does not name, it keeps from the turn before.
     let runs = Ran {
         model: runs.model.or_else(|| before.model.clone()),

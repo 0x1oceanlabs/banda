@@ -18,6 +18,11 @@ model?: Was,
  */
 missing?: string, 
 /**
+ * The model it runs in its place, by its name, beside `missing` when
+ * `model` does not say it already.
+ */
+instead?: string, 
+/**
  * The machine it runs on now, by its name, and the one it ran on.
  */
 machine?: Was, 

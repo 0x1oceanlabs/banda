@@ -64,6 +64,11 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
       </span>
     )
   }
+  if (changed.instead) {
+    parts.push(
+      <span className="text-foreground">runs on {changed.instead}</span>
+    )
+  }
   if (changed.mode) {
     parts.push(
       <span className="text-foreground">{modeName(changed.mode)}</span>
