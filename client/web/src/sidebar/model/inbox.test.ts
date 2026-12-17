@@ -1385,3 +1385,51 @@ test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, an
   expect(shape(drawn)).toEqual(["arc: ops", "## Archive, folded"])
   expect(drawn.tabs.archive.count).toBe(1)
 })
+
+test("with `[arcs] tasks` off, an Arc's line shows the loudest mark of the Tasks it leads that ask while hidden, a pinned one not, and the folded head its branch's (#4106)", () => {
+  const lists: Lists = {
+    p1: [
+      arc("chief", 0, { arc: { main: true } }),
+      arc("ops"),
+      listed("led", "asking", ago(MINUTE), { parent: "ops" }),
+      listed("told", "done", ago(2 * MINUTE), { parent: "ops" }),
+      listed("kept", "asking", ago(3 * MINUTE), { parent: "ops", pinned: 1 }),
+      listed("filed", "done", ago(MINUTE), { parent: "chief" }),
+    ],
+  }
+  const lines = (tasks: boolean, folded: string[] = []) =>
+    pieces(
+      sidebarOf({
+        lists,
+        now: NOW,
+        projects: HERE,
+        elsewhere: [MAC],
+        settings: {
+          group: "none",
+          inbox: { order: "oldest", open: true, working: true },
+          arcs: { tasks },
+        },
+        view: turned(...folded),
+      })
+    ).flatMap((piece) =>
+      piece.kind === "arc"
+        ? [
+            [
+              piece.row.listed.title,
+              piece.calls &&
+                `${piece.calls.mark} ${piece.calls.count} ${piece.calls.first.listed.title}`,
+            ],
+          ]
+        : []
+    )
+  // Folded, the head says its whole branch's; unfolded, each its own.
+  expect(lines(false)).toEqual([["chief", "asking 3 led"]])
+  expect(lines(false, ["arcs"])).toEqual([
+    ["chief", "done 1 filed"],
+    ["ops", "asking 2 led"],
+  ])
+  expect(lines(true, ["arcs"])).toEqual([
+    ["chief", undefined],
+    ["ops", undefined],
+  ])
+})
