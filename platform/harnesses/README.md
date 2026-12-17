@@ -39,8 +39,8 @@ PR.
   amended 2026-12-17): only for an entry whose Agents worked since its
   last read, said by a turn's `Harnesses::at_work`, at most each 15
   minutes, and after failures each 15, 30, then 60 minutes, saying
-  nothing. A good read is kept for every entry signed in to its account,
-  so one account is read once.
+  nothing. A turn counts as work while it runs, a wait for the Person
+  in it too.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

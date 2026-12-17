@@ -1085,7 +1085,7 @@ impl Harnesses {
         match (since, at) {
             (None, _) => false,
             (Some(None), _) | (Some(Some(_)), None) => true,
-            (Some(Some(last)), Some(at)) => last > at,
+            (Some(Some(last)), Some(at)) => last >= at,
         }
     }
 
