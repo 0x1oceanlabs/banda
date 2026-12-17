@@ -27,6 +27,7 @@ import {
   answerOf,
   answering,
   type Reading,
+  quietOf,
   shownOf,
 } from "./pointed"
 import { type Answer, Question, QuestionCard } from "./Questions"
@@ -86,11 +87,10 @@ function PointedAway({
   elsewhere: ReactNode
 }) {
   const run = useRun()
-  const harnesses = useHarnesses(engine)
   const [reading, setReading] = useState<Reading>({ state: "loading" })
   const [round, setRound] = useState(0)
-  const [answered, setAnswered] = useState(0)
-  const [waiting, setWaiting] = useState(false)
+  // The answers sent here, while the reads after the last are to come.
+  const [sent, setSent] = useState<number | null>(null)
   // Read as drawn, and again as `round` counts.
   useEffect(() => {
     let stopped = false
@@ -108,50 +108,35 @@ function PointedAway({
     }
   }, [engine, project, entry, round])
   useEffect(() => {
-    if (!answered) return
+    if (sent === null) return
     // It waits for its answer until the last read: one that went
     // nowhere leaves it to be answered again.
     const last = AFTER_ANSWER.length - 1
     const timers = AFTER_ANSWER.map((after, at) =>
       setTimeout(() => {
         setRound((round) => round + 1)
-        if (at === last) setWaiting(false)
+        if (at === last) setSent(null)
       }, after)
     )
     return () => timers.forEach(clearTimeout)
-  }, [answered])
+  }, [sent])
   const shown = shownOf(reading)
   if (shown.kind === "line") return elsewhere
   if (shown.kind === "quiet") return <Quiet why={shown.why} />
   const { view, task } = shown
-  const asked = view.question as Asked
-  // What was decided before on its page is read on its machine, which
-  // this Pane reaches only through its own engine: not here.
-  const card = { ...asked, body: { ...asked.body, on: undefined } }
   const onAnswer: Answer = (choice, values) => {
     run(ANSWER, answerOf(asker, view, choice, values))
-    setWaiting(true)
-    setAnswered((count) => count + 1)
+    setSent((sent) => (sent ?? 0) + 1)
   }
   return (
-    <Question
-      question={asked.body}
-      askedAt={asked.at}
-      agent={harnessShort(harnesses, view.harness)}
-      task={task}
-      card={
-        <QuestionCard
-          engine={engine}
-          project={asker}
-          item={card}
-          asker={task}
-          name={harnessName(harnesses, view.harness)}
-          answering={answering(waiting, view)}
-          onAnswer={onAnswer}
-          inChat
-          keyed={false}
-        />
-      }
+    <PointedCard
+      engine={engine}
+      project={asker}
+      question={view.question as Asked}
+      title={task}
+      harness={view.harness}
+      answering={answering(sent !== null, view)}
+      onAnswer={onAnswer}
     />
   )
 }
@@ -168,18 +153,12 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
     [engine, project, task, item]
   )
   const live = useLive(engine, project, source)
-  const harnesses = useHarnesses(engine)
   const acting = useAct()
   if (live.state === "loading") return null
   const asked = live.state === "ready" ? live.view.items[0] : undefined
   if (live.state === "refused" || asked?.body.kind !== "question") {
-    const why =
-      live.state === "ready" || live.refusal.code === "not_found"
-        ? "The Question pointed at here is gone."
-        : live.refusal.code === "forbidden"
-          ? "The Question pointed at here is out of your reach."
-          : UNREACHED
-    return <Quiet why={why} />
+    const code = live.state === "ready" ? "not_found" : live.refusal.code
+    return <Quiet why={quietOf(code) ?? UNREACHED} />
   }
   const { harness } = live.view.task
   const title = live.view.task.title || "New Task"
@@ -196,29 +175,62 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
     )
   return (
     <div className="flex flex-col gap-1">
-      <Question
-        question={question.body}
-        askedAt={question.at}
-        agent={harnessShort(harnesses, harness)}
-        task={title}
-        card={
-          <QuestionCard
-            engine={engine}
-            project={project}
-            item={question}
-            asker={title}
-            name={harnessName(harnesses, harness)}
-            answering={acting.busy}
-            onAnswer={onAnswer}
-            inChat
-            keyed={false}
-          />
-        }
+      <PointedCard
+        engine={engine}
+        project={project}
+        question={question}
+        title={title}
+        harness={harness}
+        answering={acting.busy}
+        onAnswer={onAnswer}
       />
       {acting.problem && (
         <p className="text-meta text-destructive">{acting.problem}</p>
       )}
     </div>
+  )
+}
+
+/** A Question pointed at, drawn as its Task's chat draws it, its Task's
+ * name first. */
+function PointedCard({
+  engine,
+  project,
+  question,
+  title,
+  harness,
+  answering,
+  onAnswer,
+}: {
+  engine: Engine
+  project: ProjectId
+  question: Asked
+  title: string
+  harness: string
+  answering: boolean
+  onAnswer: Answer
+}) {
+  const harnesses = useHarnesses(engine)
+  return (
+    <Question
+      question={question.body}
+      askedAt={question.at}
+      agent={harnessShort(harnesses, harness)}
+      task={title}
+      card={
+        <QuestionCard
+          engine={engine}
+          project={project}
+          item={question}
+          asker={title}
+          name={harnessName(harnesses, harness)}
+          answering={answering}
+          onAnswer={onAnswer}
+          inChat
+          keyed={false}
+        />
+      }
+    />
   )
 }
 
