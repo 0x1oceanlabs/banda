@@ -12,12 +12,11 @@
 //! the next call starts another. What holds a tab is kept in memory
 //! alone: the tabs end with the engine's run, as its driver does.
 
-use super::{Kept, LISTING, Listed, Machine, Tabs, decoded, profile_of};
-use banda_kernel::{AgentId, Call, DeviceId, Listener, ModuleProject, ProjectId, Refusal};
+use super::{Kept, LISTING, Machine, Tabs};
+use banda_kernel::{AgentId, Call, DeviceId, Listener, ModuleProject, ProjectId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -116,16 +115,6 @@ struct Stood {
 }
 
 impl Tabs {
-    /// What the driver lists of the tabs in `profile`, kept or not, and
-    /// keeping none: none while no driver runs.
-    pub(super) async fn listing(&self, profile: &Path) -> Result<Vec<Listed>, Refusal> {
-        let Some(driver) = self.state().driver.clone() else {
-            return Ok(Vec::new());
-        };
-        let params = json!({ "profile": profile.to_string_lossy() });
-        decoded(driver.ask("tabs", params, LISTING, false).await?)
-    }
-
     /// Lets go of a driver whose tabs all went, that no call or watch
     /// holds now.
     fn let_go_bare(&self) {
@@ -179,29 +168,28 @@ impl Machine {
     }
 
     /// From now on, keeps which tabs the Panes of `heard`'s Project hold,
-    /// closes the Project's idle tabs each minute, and forgets a tab the
-    /// driver has no more, with a site's Question asked on it
-    /// (`forget_gone`), until it closes.
+    /// closes the Project's idle tabs each minute, and takes back a site's
+    /// Question asked on a tab the driver has no more (`unask_gone`), until
+    /// it closes.
     pub(crate) async fn follow_panes(self: Arc<Self>, mut heard: Listener) {
         let mut sweep = tokio::time::interval(SWEEP);
         sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        // The driver says so when a tab closed, and when it ended. A list
-        // it refused is asked again at the next sweep.
-        let (mut closes, mut unlisted) = (self.tabs.closed.subscribe(), false);
+        // The driver says so when a tab closed, and when it ended.
+        let mut closes = self.tabs.closed.subscribe();
         loop {
             let next = tokio::select! {
                 next = heard.next() => next,
                 _ = sweep.tick() => {
                     let Some(project) = heard.project() else { return };
-                    if unlisted {
-                        unlisted = !self.forget_gone(&project).await;
-                    }
+                    // A Question asked as its tab closed is taken back
+                    // here, if not as it closed.
+                    self.unask_gone(&project).await;
                     self.idle(&project).await;
                     continue;
                 }
                 Ok(()) = closes.changed() => {
                     let Some(project) = heard.project() else { return };
-                    unlisted = !self.forget_gone(&project).await;
+                    self.unask_gone(&project).await;
                     continue;
                 }
             };
@@ -261,42 +249,19 @@ impl Machine {
         self.tabs.let_go_bare();
     }
 
-    /// Forgets each machine's tab of `project` its driver has no more,
-    /// and takes back a site's Question asked on one: a tab its page
-    /// closed (#2023), every tab of a driver that ended, and those of a
-    /// profile whose Chromium went (#2781). The driver is asked only while
-    /// the Project keeps a tab or such a Question waits. Whether it knows
-    /// what went: not when the driver refused the list.
-    async fn forget_gone(&self, project: &ModuleProject) -> bool {
-        let mut kept = self.asks.asked_tabs(project.id());
-        // Read before the list is asked: a tab opened meanwhile is kept
-        // once its answer came, after the list's, and is not gone.
-        let ours = self
-            .tabs
-            .state()
-            .tabs
-            .iter()
-            .filter(|(_, it)| it.project == project.id())
-            .map(|(tab, _)| *tab)
-            .collect::<Vec<_>>();
-        kept.extend(ours);
-        if kept.is_empty() {
-            return true;
+    /// Takes back each site's Question of `project` asked on a tab the
+    /// driver has no more: one its page closed (#2023), every tab of a
+    /// driver that ended, and those of a profile whose Chromium went
+    /// (#2781). The driver said so, and the map of the tabs is its word.
+    async fn unask_gone(&self, project: &ModuleProject) {
+        let mut asked = self.asks.asked_tabs(project.id());
+        {
+            let state = self.tabs.state();
+            asked.retain(|tab| !state.tabs.contains_key(tab));
         }
-        // A list that keeps what it lists would keep a tab that closes
-        // meanwhile. A driver that ended lists none.
-        let listed = match self.tabs.listing(&profile_of(project)).await {
-            Ok(listed) => listed,
-            Err(refused) => {
-                tracing::warn!(%refused, "the browser's driver did not list its tabs");
-                return false;
-            }
-        };
-        let alive: HashSet<u32> = listed.iter().map(|tab| tab.id).collect();
-        for tab in kept.difference(&alive) {
-            self.gone(Some(project), *tab).await;
+        for tab in asked {
+            self.asks.closed(project, tab).await;
         }
-        true
     }
 
     /// Closes the machine's tabs `agent` opened in `call`'s Project, as
@@ -338,7 +303,7 @@ impl Machine {
                 self.asked::<()>(Some(project), &driver, tab, "close", params, LISTING, true);
             match asked.await {
                 Ok(()) => {
-                    self.gone(Some(project), tab).await;
+                    self.asks.closed(project, tab).await;
                     closed += 1;
                 }
                 Err(refusal) => tracing::warn!(%refusal, tab, "a tab that was to close stays"),

@@ -153,16 +153,24 @@ export type Calls = {
   /** Who hears that something of its tabs changed, for one who lists
    * them again: a tab opened or closed, an Agent took one or its step
    * changed, a page went to another address or loaded. Said once in
-   * `CHANGING` at most, and what changed is not said but whether a tab
-   * `closed`: one who keeps the tabs looks for what went. */
-  follows(changed: (closed: boolean) => void): void
+   * `CHANGING` at most, and what changed is not said. */
+  follows(changed: () => void): void
+  /** Who keeps which tabs there are: each is told as it opens, with the
+   * Project its profile's `open` named, and as it closes, at once and
+   * before any answer that names it (#2023). */
+  keeps(heard: (line: Kept) => void): void
 }
+
+/** A tab that opened in a Project's profile, or closed. */
+export type Kept = { opened: number; project: string } | { closed: number }
 
 /** What a watch is told, as it happens. */
 export type Said = (watch: number, event: Watching) => void
 
 type Profile = {
   readonly folder: string
+  /** The Project whose profile it is, as the `open` that started it said. */
+  readonly project: string
   readonly context: BrowserContext
   readonly tabs: Map<number, Tab>
   /** Why one of its pages did not open. */
@@ -250,24 +258,20 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The tab each watch that is open watches, by the watch's id. */
   const watching = new Map<number, Tab>()
   let say: Said = () => {}
-  let follower: (closed: boolean) => void = () => {}
+  let follower = () => {}
+  let keeper: (line: Kept) => void = () => {}
   /** When it last said its tabs changed, and what says so once more
    * when they changed again too soon after. */
   let changedAt = 0
   let changing: NodeJS.Timeout | undefined
-  /** Whether a tab closed since it last said so. */
-  let closing = false
 
-  /** Something of the tabs changed: a tab `closed`, or not. */
-  const changed = (closed = false) => {
-    closing ||= closed
+  /** Something of the tabs changed. */
+  const changed = () => {
     if (changing) return
     const tell = () => {
       changing = undefined
       changedAt = Date.now()
-      const was = closing
-      closing = false
-      follower(was)
+      follower()
     }
     const wait = changedAt + CHANGING - Date.now()
     if (wait <= 0) tell()
@@ -346,6 +350,7 @@ export function browsers(options: Options, log = console.error): Calls {
     pages.set(page, tab)
     tabs.set(tab.id, tab)
     profile.tabs.set(tab.id, tab)
+    keeper({ opened: tab.id, project: profile.project })
     clearTimeout(profile.quitting)
     changed()
     // Where its page is, and its title, which the list reads.
@@ -371,7 +376,10 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** `tab` closed: it is no tab, and its watchers hear so. */
   const gone = (tab: Tab) => {
-    if (tabs.delete(tab.id)) changed(true)
+    if (tabs.delete(tab.id)) {
+      keeper({ closed: tab.id })
+      changed()
+    }
     tab.profile.tabs.delete(tab.id)
     for (const [watch, of] of watching) if (of === tab) watching.delete(watch)
     tab.watch?.end()
@@ -407,7 +415,7 @@ export function browsers(options: Options, log = console.error): Calls {
       await sleep(POINTING)
     }
 
-  const start = async (folder: string, downloads: string) => {
+  const start = async (folder: string, downloads: string, project: string) => {
     await quits.get(folder)
     const context = await chromium
       .launchPersistentContext(folder, {
@@ -435,6 +443,7 @@ export function browsers(options: Options, log = console.error): Calls {
     await Promise.all(context.pages().map((page) => page.close()))
     const profile: Profile = {
       folder,
+      project,
       context,
       tabs: new Map(),
       why: loads(context),
@@ -513,10 +522,10 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** The Chromium of the profile in `folder`, started if it does not
    * run. */
-  const profileOf = (folder: string, downloads: string) => {
+  const profileOf = (folder: string, downloads: string, project: string) => {
     let profile = profiles.get(folder)
     if (!profile) {
-      profile = start(folder, downloads)
+      profile = start(folder, downloads, project)
       profiles.set(folder, profile)
       const mine = profile
       profile.catch(() => {
@@ -604,9 +613,10 @@ export function browsers(options: Options, log = console.error): Calls {
   const open = async (params: Fields): Promise<Shown> => {
     const folder = resolve(text(params, "profile"))
     const downloads = resolve(text(params, "downloads"))
+    const project = text(params, "project")
     const given = text(params, "url", true)
     const url = given === undefined ? undefined : addressOf(given)
-    const profile = await profileOf(folder, downloads)
+    const profile = await profileOf(folder, downloads, project)
     profile.opening++
     clearTimeout(profile.quitting)
     try {
@@ -1157,6 +1167,7 @@ export function browsers(options: Options, log = console.error): Calls {
     close: async () => {
       clearTimeout(changing)
       follower = () => {}
+      keeper = () => {}
       const starting = [...profiles.values()]
       await Promise.all(starting.map((profile) => profile.then(quit, () => {})))
       await Promise.all([...quits.values(), quitPlain()])
@@ -1166,6 +1177,9 @@ export function browsers(options: Options, log = console.error): Calls {
     },
     follows: (heard) => {
       follower = heard
+    },
+    keeps: (heard) => {
+      keeper = heard
     },
   }
 }

@@ -6,8 +6,10 @@
 //! `{"cancel": id}` (#2023). What a watch
 //! of a tab is told is a line with the watch's id and no answer's (ADR
 //! 0132, decision 6), and that something of its tabs changed is a line
-//! that says only so, `{"changed": "tabs"}`, or `{"changed": "closed"}`
-//! when a tab closed too. What it says besides goes to
+//! that says only so, `{"changed": "tabs"}`. Which tabs it has it says
+//! as each opens and closes, before any answer names it: `{"opened": id,
+//! "project"}` and `{"closed": id}`, which the one who [`Keeps`] them
+//! hears in that order (#2023). What it says besides goes to
 //! the engine's log. It ends when the engine lets go of it, and a driver
 //! that ended by itself refuses what waited for it.
 //!
@@ -17,7 +19,7 @@
 //! (`apps/browser/driver/dist`), as the adapters are found
 //! (`platform/harnesses/engine/src/carried.rs`).
 
-use banda_kernel::{Code, Refusal};
+use banda_kernel::{Code, ProjectId, Refusal};
 use banda_system::host::Node;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -28,7 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Child;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot};
 
 /// The variable that names the driver's folder, over where the engine
 /// looks: a test's or a trial's.
@@ -92,8 +94,23 @@ pub(crate) struct Driver {
     _process: Child,
 }
 
+/// Who keeps the driver's tabs: told what it says of them, in the order
+/// it said it, and of its end. The driver's lines are what writes which
+/// tabs there are.
+pub(crate) trait Keeps: Send + Sync {
+    /// Something of its tabs changed: a list may say another thing.
+    fn changed(&self);
+    /// The tab `tab` opened, in the profile of the Project `project`.
+    fn opened(&self, tab: u32, project: ProjectId);
+    /// The tab `tab` closed.
+    fn closed(&self, tab: u32);
+    /// It ended, and its tabs went with it.
+    fn ended(&self);
+}
+
 /// A line of the driver's output: the answer to the request `id`, what
-/// the watch `watch` is told, or that something of its tabs changed.
+/// the watch `watch` is told, that something of its tabs changed, or
+/// that a tab opened or closed.
 #[derive(Deserialize)]
 struct Said {
     id: Option<u64>,
@@ -104,20 +121,21 @@ struct Said {
     #[serde(default)]
     event: Value,
     changed: Option<String>,
+    opened: Option<u32>,
+    project: Option<ProjectId>,
+    closed: Option<u32>,
 }
 
 impl Driver {
     /// Starts `program`, the driver, on `node`, for the Chromium at
-    /// `chromium`; the first tab it opens is `first_tab`. `changed` counts
-    /// each time it says something of its tabs changed, and its end;
-    /// `closed`, each time it says a tab closed, and its end.
+    /// `chromium`; the first tab it opens is `first_tab`. What it says of
+    /// its tabs, and its end, `keeps` hears while it is there.
     pub(crate) fn start(
         node: &Node,
         program: &Path,
         chromium: &Path,
         first_tab: u32,
-        changed: watch::Sender<u64>,
-        closed: watch::Sender<u64>,
+        keeps: Arc<dyn Keeps>,
     ) -> std::io::Result<Driver> {
         let mut command = banda_system::host::command(&node.program)?;
         command
@@ -172,7 +190,8 @@ impl Driver {
             let mut lines = BufReader::new(output).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 let said = serde_json::from_str::<Said>(&line);
-                let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
+                // What keeps the tabs is told with no lock of the
+                // driver's held: it asks the driver whether it ended.
                 match said {
                     Ok(Said {
                         id: Some(id),
@@ -180,6 +199,7 @@ impl Driver {
                         refused,
                         ..
                     }) => {
+                        let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
                         let asked = waiting.asked.as_mut();
                         if let Some(answered) = asked.and_then(|asked| asked.remove(&id)) {
                             let _ = answered.send(match refused {
@@ -194,21 +214,23 @@ impl Driver {
                         event,
                         ..
                     }) => {
+                        let waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
                         if let Some(told) = waiting.watches.get(&watch) {
                             let _ = told.send(event);
                         }
                     }
-                    // What changed, the list of its tabs says; a tab that
-                    // closed is told of too.
                     Ok(Said {
-                        changed: Some(what),
+                        opened: Some(tab),
+                        project: Some(project),
                         ..
-                    }) => {
-                        changed.send_modify(|changes| *changes += 1);
-                        if what == "closed" {
-                            closed.send_modify(|closes| *closes += 1);
-                        }
-                    }
+                    }) => keeps.opened(tab, project),
+                    Ok(Said {
+                        closed: Some(tab), ..
+                    }) => keeps.closed(tab),
+                    // What changed, the list of its tabs says.
+                    Ok(Said {
+                        changed: Some(_), ..
+                    }) => keeps.changed(),
                     _ => {
                         let line = &line[..line.floor_char_boundary(200)];
                         tracing::warn!("the browser's driver said what is no answer: {line}");
@@ -217,9 +239,7 @@ impl Driver {
             }
             tracing::warn!("the browser's driver ended");
             (heard.lock().unwrap_or_else(PoisonError::into_inner)).end();
-            // Its tabs went with it.
-            changed.send_modify(|changes| *changes += 1);
-            closed.send_modify(|closes| *closes += 1);
+            keeps.ended();
         });
         Ok(Driver {
             lines,

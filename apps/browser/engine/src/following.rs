@@ -79,7 +79,7 @@ async fn follow(
         listed.borrow_and_update();
         asked.borrow_and_update();
         let read = tokio::select! {
-            read = tabs.list(project, &profile, Some(&asks)) => read,
+            read = tabs.list(&profile, Some(&asks)) => read,
             () = hears.closed() => return,
         };
         // A list the driver did not give leaves the last one standing,

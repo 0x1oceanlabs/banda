@@ -298,12 +298,14 @@ PR.
     again when what it keeps of the tabs changed, when a site's
     Question began or ended, and when the driver says
     `{"changed": "tabs"}`, a line of its own that it writes at most
-    once in 100 ms (`apps/browser/driver/src/browsers.ts`), or
-    `{"changed": "closed"}` when a tab closed too: then the engine
-    forgets each tab of the Project the driver lists no more, one its
-    page closed as one whose Chromium went (`forget_gone`, #2023), and
-    asks again at the next minute a list the driver refused. Only the
-    Person follows.
+    once in 100 ms (`apps/browser/driver/src/browsers.ts`). Which tabs
+    there are, the driver's lines alone write: `{"opened": id,
+    "project"}` as a tab opens, a popup as one `open` opened, and
+    `{"closed": id}` as it closes, by a call, its own page or its
+    Chromium, each at once and before any answer names the tab; a list
+    only reads (#2023). The lines of a driver that ran before are let
+    go. A site's Question on a tab that closed is taken back then, and
+    at each minute's sweep (`unask_gone`). Only the Person follows.
   - The Pane draws it (`apps/browser/pane/src/watching.ts`,
     `use-watch.ts`): a tab of a browser Pane that names a machine's tab
     (`Tab.machine`) has no page here, and its slot shows the frames,
