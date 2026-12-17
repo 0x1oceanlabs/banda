@@ -10,6 +10,7 @@ import type { Choice, Field } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
 import { RingMeter } from "@banda/ui/components/ring-meter"
+import { useHold } from "@banda/ui/hooks/use-hold"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { cn } from "@banda/ui/lib/utils"
 import { useLimitsNow } from "../thread/starts-on"
@@ -49,6 +50,7 @@ export function SwitchAskBody({
   const rows = useMemo(() => rowsOf(tasksField(form)), [form])
   const keyOf = useKeyOf()
   const [ticked, setTicked] = useState(() => rows.map((row) => row.task))
+  useHold(ticked.length !== rows.length)
   const { decline, main } = answersOf(choices)
   const lines = accountsOf(rows, to).map((id) =>
     accountLine(id, harnesses, limits, now, warn)

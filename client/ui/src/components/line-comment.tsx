@@ -6,6 +6,7 @@
  * comment goes into a Thread's message as a chip.
  */
 import { useLayoutEffect, useRef, useState } from "react"
+import { useHold } from "../hooks/use-hold"
 import { Button } from "./button"
 import { Textarea } from "./textarea"
 
@@ -29,6 +30,8 @@ export function LineComment({
     return () => cancelAnimationFrame(frame)
   }, [])
   const said = words.trim()
+  // Kept nowhere, and drawn in a file's editor, which keeps what is its.
+  useHold(said !== "")
   return (
     <div
       data-line-comment
