@@ -261,7 +261,7 @@ pub fn said(running: &Running) -> Status {
 
 /// This machine's name and icon as `machine.toml` says them over what
 /// Banda finds here, as its engine would, starting none.
-async fn named_here(places: &Places) -> Named {
+pub(crate) async fn named_here(places: &Places) -> Named {
     let machine = Machine::new(&places.config, banda_machines::found().await);
     machine.named().borrow().clone()
 }

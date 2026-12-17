@@ -235,7 +235,7 @@ enum Command {
         #[command(flatten)]
         until: client::Until,
     },
-    /// Adds a Project, as the window's "Add Project" does.
+    /// Adds a Project, or moves one to another of your machines.
     // `banda space` before ADR 0069 (grace).
     #[command(alias = "space")]
     Project {
@@ -601,6 +601,10 @@ enum ProjectCommand {
         #[arg(long)]
         trusted: Option<bool>,
     },
+    /// Moves a Project to another machine of your network, of hosts.toml,
+    /// paired with `banda pair`: its Tasks, its data and its folder go,
+    /// sealed to that machine alone, and here it stays to read, fenced.
+    Move(there::Moving),
 }
 
 #[derive(Subcommand)]
@@ -989,6 +993,9 @@ async fn run(command: Command, places: Places) -> Result<(), Failure> {
             });
             print_call(&places, "projects.add", None, CommandId::new(), params).await
         }
+        Command::Project {
+            what: ProjectCommand::Move(moving),
+        } => there::move_project(&places, moving).await,
         Command::App { what } => app::app(&places, what).await,
         Command::Export { app, project, to } => {
             let project = project.or_else(banda_kernel::project_from_env).ok_or_else(|| {

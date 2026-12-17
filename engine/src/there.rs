@@ -16,6 +16,11 @@
 //!   device has one key at every door, and a machine that named another's
 //!   could carry its hello on to that door.
 //!
+//! - `banda project move <project> --to <machine>` moves a Project there
+//!   (#3584): that machine expects this one for the move
+//!   (`network.expect`), and this machine's engine carries it there
+//!   (`projects.move_to`), as the window's move asks.
+//!
 //! The key is in `cli.key` in the state, readable by its owner alone. An
 //! Agent's `banda` has neither: the fence hides the state, and `--host` is
 //! refused under a pass.
@@ -23,14 +28,16 @@
 use crate::client::{Client, Comes, Pass};
 use crate::places::{BANDAS, Places, app_name, own};
 use crate::{Failure, status};
-use banda_kernel::{DeviceId, Refusal};
+use banda_agents::moving::There;
+use banda_kernel::{CommandId, DeviceId, ProjectId, Refusal};
+use banda_network::Expected;
 use banda_network::ssh::{Here, Install, Row, Sits, Unsaid};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -150,9 +157,7 @@ fn held(
 /// A name for this device there: this machine's, and that it is the CLI,
 /// in what a command there carries.
 async fn device_name(places: &Places) -> String {
-    let machine = banda_machines::Machine::new(&places.config, banda_machines::found().await);
-    let host = machine.named().borrow().name.clone();
-    match &*banda_network::ssh::name_there(&host, 48) {
+    match &*banda_network::ssh::name_there(&status::named_here(places).await.name, 48) {
         "" => "banda CLI".to_owned(),
         host => format!("{host} CLI"),
     }
@@ -199,6 +204,114 @@ pub async fn pair(places: &Places, name: &str) -> Result<(), Failure> {
         "{}",
         json!({ "ok": { "machine": name, "device": now.device, "host_key": now.host_key } })
     );
+    Ok(())
+}
+
+/// What `banda project move` is asked.
+#[derive(clap::Args)]
+pub struct Moving {
+    /// The Project, as `banda call projects.list` lists them.
+    project: ProjectId,
+    /// The machine it goes to, by its name in hosts.toml.
+    #[arg(long)]
+    to: String,
+    /// Where its folder goes there: absolute, or from ~ there.
+    #[arg(long)]
+    folder: String,
+    /// Only says what a move would do now, and moves nothing.
+    #[arg(long)]
+    check: bool,
+}
+
+/// `banda project move`: moves `project` to the machine `to` of
+/// `hosts.toml`, its folder to `folder` there; with `check`, only says
+/// what a move would do now. A move checks first, then that machine
+/// expects this one for it, for a day at most, and this machine's engine
+/// carries the Project there, sealed to its key alone; it prints what
+/// `projects.move_to` says.
+pub async fn move_project(
+    places: &Places,
+    Moving {
+        project,
+        to,
+        folder,
+        check,
+    }: Moving,
+) -> Result<(), Failure> {
+    let to = to.as_str();
+    if Pass::from_env()?.is_some() {
+        return Err(Failure::Refused(Refusal::forbidden(
+            "Only the Person moves a Project to another machine: an Agent's banda acts on the \
+             machine it runs on.",
+        )));
+    }
+    if !folder.starts_with(['/', '~']) {
+        return Err(invalid(format!(
+            "Say where its folder goes on {to} whole: absolute, or from ~ there, quoted so this \
+             shell keeps it: --folder '~/code/app'."
+        )));
+    }
+    // It answers at its door, by the host key this device kept of it.
+    let mut there = connect(places, to).await?;
+    let host_key = kept(places).remove(to).map(|kept| kept.host_key);
+    let mut here = Client::connect(places).await?;
+    let move_to = |check: bool, host_key: Value, seal: Value, door: Value| {
+        json!({
+            "project": project, "to": host_key, "name": to, "seal": seal, "door": door,
+            "folder": folder, "check": check,
+        })
+    };
+    // A check reads neither the seal nor the door, so it asks nothing
+    // there, and leaves nothing expected.
+    let checking = move_to(true, json!(host_key), json!(""), json!({}));
+    let checked = here
+        .call("projects.move_to", None, CommandId::new(), checking)
+        .await?;
+    if check {
+        crate::say!("{}", json!({ "ok": checked }));
+        return Ok(());
+    }
+    if let Some(held) = checked["held"].as_array().filter(|held| !held.is_empty()) {
+        let held: Vec<&str> = held.iter().filter_map(Value::as_str).collect();
+        return Err(Failure::Refused(Refusal::conflict(held.join(" "))));
+    }
+    let Some(key) = places.running()?.host_key else {
+        return Err(Failure::broken("This engine says no host key: update it."));
+    };
+    let name = banda_network::ssh::name_there(&status::named_here(places).await.name, 64);
+    let expect = json!({
+        "key": key, "name": if name.is_empty() { app_name() } else { &name },
+        "project": project, "moves": true,
+    });
+    let expected = there
+        .call("network.expect", None, CommandId::new(), expect)
+        .await?;
+    drop(there);
+    let expected: Expected = serde_json::from_value(expected).map_err(Failure::broken)?;
+    let Some(seal) = expected.seal else {
+        return Err(Failure::Refused(Refusal::conflict(format!(
+            "{to} says no seal key, which a Project's move is sealed to: update {} there. \
+             Nothing was moved.",
+            app_name()
+        ))));
+    };
+    // The road to it, as a Task's move goes there: its name here is the
+    // one `hosts.toml` has it under.
+    let door = There {
+        machine: to.to_owned(),
+        host: None,
+        host_key: expected.host_key.clone(),
+        device: expected.guest.id,
+        project,
+        doors: expected.doors,
+        port: expected.port,
+    };
+    let door = serde_json::to_value(door).map_err(Failure::broken)?;
+    let moving = move_to(false, json!(expected.host_key), json!(seal), door);
+    let moved = here
+        .call("projects.move_to", None, CommandId::new(), moving)
+        .await?;
+    crate::say!("{}", json!({ "ok": moved }));
     Ok(())
 }
 
