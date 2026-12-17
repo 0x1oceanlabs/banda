@@ -43,6 +43,64 @@ export function notComeIn(say: () => void, within = COMES_IN): () => void {
 const NOT_HERE =
   /dynamically imported module|module script|JavaScript MIME type|Unable to preload/
 
+/** How long a file asked for anew may take, in ms. */
+const ASKS_IN = 10_000
+
+/** The page's files that did not arrive, as their elements said. */
+const missed = new Set<string>()
+
+/** Hears which of the page's files do not arrive by an element: a module
+ * Vite asks for ahead by a link, and a stylesheet. Gives back what stops. */
+export function hearMissing(on: EventTarget = window): () => void {
+  // An element's error does not bubble: it is heard on its way down.
+  const heard = ({ target }: Event) => {
+    if (target instanceof HTMLLinkElement) missed.add(target.href)
+    else if (target instanceof HTMLScriptElement) missed.add(target.src)
+  }
+  on.addEventListener("error", heard, true)
+  return () => on.removeEventListener("error", heard, true)
+}
+
+/** The page's own scripts and stylesheets that did not arrive: as their
+ * elements said, as the error `said` names one, and as the browser's
+ * timing says of each, a module imported with no element and what loaded
+ * before the page heard. */
+export function missing(said = ""): string[] {
+  const named = said.match(/https?:\/\/[^\s"')]+/g) ?? []
+  // A browser that says no status, as WebKit, says an empty body.
+  const timed = (
+    performance.getEntriesByType("resource") as (PerformanceResourceTiming & {
+      responseStatus?: number
+    })[]
+  )
+    .filter(
+      ({ responseStatus = 0, decodedBodySize }) =>
+        responseStatus >= 400 || decodedBodySize === 0
+    )
+    .map(({ name }) => name)
+  return [...new Set([...missed, ...named, ...timed])].filter(ours)
+}
+
+/** Whether `href` is a script or a stylesheet of the page's own. */
+function ours(href: string): boolean {
+  try {
+    const at = new URL(href)
+    return at.origin === location.origin && /\.(js|css)$/.test(at.pathname)
+  } catch {
+    return false
+  }
+}
+
+/** Asks anew for each file that did not arrive, as `said` failed. WebKit
+ * keeps a load that failed for the tab, and gives it again to the page
+ * loaded again, until the page itself has fetched that file anew (#4134). */
+const askAnew = (said: string) =>
+  Promise.allSettled(
+    missing(said).map((href) =>
+      fetch(href, { cache: "reload", signal: AbortSignal.timeout(ASKS_IN) })
+    )
+  )
+
 /** The window did not come: its code is on its way still, or it `failed`,
  * as a file that did not arrive or by an error of its own. */
 export function NotCome({ failed }: { failed?: unknown }) {
@@ -53,10 +111,14 @@ export function NotCome({ failed }: { failed?: unknown }) {
         everything has arrived.
       </Says>
     )
-  const missing = NOT_HERE.test(String(failed))
+  const notHere = NOT_HERE.test(String(failed))
   return (
-    <Says stands={missing ? "no-code" : "failed"} title="Banda didn't load">
-      {missing ? (
+    <Says
+      stands={notHere ? "no-code" : "failed"}
+      title="Banda didn't load"
+      first={notHere ? () => askAnew(String(failed)) : undefined}
+    >
+      {notHere ? (
         "Part of this page has not arrived. Check your connection, then try again."
       ) : (
         <span className="line-clamp-3">{String(failed)}</span>
@@ -103,10 +165,13 @@ export function NoAnswer({
 function Says({
   stands,
   title,
+  first,
   children,
 }: {
   stands: string
   title: string
+  /** What is done before the page loads again, where a Banda answers. */
+  first?: () => Promise<unknown>
   children: ReactNode
 }) {
   const { busy, act } = useAct()
@@ -122,7 +187,13 @@ function Says({
   const again = async () => {
     const answers =
       stands === "loading" ? navigator.onLine : await machineAtDoor()
-    if (answers && shown.current) servedAgain()
+    if (!answers) return
+    // One that does not come, or that this browser cannot ask for, as an
+    // older Safari, still loads the page: no try is held up by a file.
+    await Promise.resolve()
+      .then(first)
+      .catch(() => {})
+    if (shown.current) servedAgain()
   }
   return (
     <DoorCard machine={undefined} stands={stands}>

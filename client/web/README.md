@@ -67,7 +67,9 @@ PR.
   ends it, is asked anew as the page comes back (`door/Pairing.tsx`;
   #2241). A page that waits 15 s in sight for its window's code, or for
   its machine's answer, says which, with Try again
-  (`door/NotCome.tsx`; #2241). What a reload
+  (`door/NotCome.tsx`; #2241). Before it loads the page again, Try again
+  asks anew for each file that did not arrive, as WebKit gives a reload the
+  failure it kept until the page fetched that file itself (#4134). What a reload
   would lose and no field shows, as a file on its way up, its part holds
   by `@banda/ui/hooks/use-hold`. What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the
