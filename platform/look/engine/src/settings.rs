@@ -104,7 +104,8 @@ pub enum ModeChoice {
 /// rest follow. A tile's is the window's less the outer gap, a card's the
 /// tile's less its padding but never below a control's, unless `card`
 /// says it, a chip's 0.6 of a control's, in whole pixels, unless `small`
-/// says it.
+/// says it. A theme that says its window, tile or control takes no card
+/// or chip of the theme it extends: it says its own, or they follow.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Shape {

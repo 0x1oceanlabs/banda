@@ -1289,9 +1289,10 @@ fn a_theme_extends_another_and_so_on() {
     assert_eq!(color(&look, false, "--primary"), "#18181b");
     assert_eq!(color(&look, true, "--card"), "#1f1f23");
     assert_eq!(look.vars["--control-radius"], "3px");
-    // Banda's card and chip come with it, the chip never above a control.
-    assert_eq!(look.vars["--card-radius"], "14px");
-    assert_eq!(look.vars["--small-radius"], "3px");
+    // Saying its own control, it works its card and chip out of it, not
+    // Banda's 14 and 8 (row 54 of #2742): the tile's less 8, a chip 0.6.
+    assert_eq!(look.vars["--card-radius"], "12px");
+    assert_eq!(look.vars["--small-radius"], "2px");
     let names: Vec<_> = look.sources.iter().filter_map(|s| s.name.clone()).collect();
     assert_eq!(names, ["dusk-light", "dusk-dark"]);
 }

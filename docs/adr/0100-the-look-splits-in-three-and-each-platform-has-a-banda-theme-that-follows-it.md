@@ -247,11 +247,13 @@ with Roma._
       around the gap, a card 14, no smaller than a control; control 14
       and small 8 as they were. Banda macOS has the same inside its
       window of 18: tile 20, card 14.
-      _Roma, 2026-12-17: control is 11, by row 54 of #2742 (shadcn
-      Nova's ladder with a large radius); the rest stands._ A card stays
-      14 and a chip 8, so `banda` and Banda macOS say them (`[shape]
-      card`, `small`) rather than work them out from a control's; Banda
-      Omarchy keeps Hyprland's.
+      _Roma, 2026-12-17: control 11, small 8 said by the theme, by row
+      54 of #2742 (shadcn Nova's ladder with a large radius); the rest
+      stands._ Where ADR 0080's ratio gives a chip 7, `banda` and Banda
+      macOS say it (`[shape] small = 8`), and a card 14 (`card`), which
+      the tile's less its padding would make 12. A theme that says its
+      own window, tile or control takes neither from the theme it
+      extends; Banda Omarchy keeps Hyprland's.
     - **Banda macOS takes the Mac's window and Banda's corners inside
       it**, not the system's shape whole. macOS 27 draws every window at
       17.5, with a toolbar or without (measured on Roma's Mac from a
