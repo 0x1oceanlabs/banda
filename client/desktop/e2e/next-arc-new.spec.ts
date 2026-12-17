@@ -169,8 +169,10 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
 test("a first run is the first Arc's: its line alone, its draft in the card, and its first message makes the Project Arc it lives in, as the main Arc (#3892)", async () => {
   window = await startWindow()
   const { page } = window
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
+  // The old window's first run is as it was.
+  await expect(sidebar.getByText("Add a project to start")).toBeVisible()
+  window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
   await expect(first).toHaveText("Arc")
