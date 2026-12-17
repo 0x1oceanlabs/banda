@@ -3,7 +3,9 @@
  * it (ADR 0124, decision 6; SE5): whose door it is, the code the Person
  * compares, what to do with it, and the name this browser will go by
  * there. Until Allow the page knows nothing of the Person, so the card
- * is all there is. Allowed, the page becomes the window.
+ * is all there is. Allowed, the page becomes the window. A code lasts as
+ * long as its connection, which a phone ends as the Person leaves the page
+ * to send the code: back on it, the card asks anew, and says so (#2241).
  */
 import { useEffect, useId, useState } from "react"
 import type { Asking } from "@banda/contract"
@@ -40,8 +42,13 @@ export function Pairing({
 }) {
   const [name, setName] = useState(suggested.name)
   /** The name it asks under now, and which asking this is: a new name,
-   * or asking again, is a new asking with a new code. */
-  const [asks, setAsks] = useState({ name: suggested.name, nth: 0 })
+   * or asking again, is a new asking with a new code. `ended`: in place of
+   * one whose code ended while the page was out of sight. */
+  const [asks, setAsks] = useState<{
+    name: string
+    nth: number
+    ended?: boolean
+  }>({ name: suggested.name, nth: 0 })
   /** How an asking stands, and the code it showed, for the card that
    * says it expired; of the asking before, it counts for nothing. */
   const [heard, setHeard] = useState<{
@@ -57,7 +64,19 @@ export function Pairing({
   const Icon = kind === "phone" ? SmartphoneIcon : GlobeIcon
 
   useEffect(() => {
-    return pair({ name: asks.name, kind }, (asking) => {
+    /** Whether this asking was out of sight, showed a code, and was lost. */
+    let [away, shown, lost] = [document.hidden, false, false]
+    // Once for each time away: the next, lost in sight, says so.
+    const anew = () => {
+      if (!away || !lost || document.hidden) return
+      setAsks(({ name, nth }) => ({ name, nth: nth + 1, ended: shown }))
+    }
+    const looked = () => {
+      away ||= document.hidden
+      anew()
+    }
+    document.addEventListener("visibilitychange", looked)
+    const stop = pair({ name: asks.name, kind }, (asking) => {
       setHeard((was) => ({
         of: asks,
         asking,
@@ -69,7 +88,14 @@ export function Pairing({
               : undefined,
       }))
       if (asking.state === "paired") onPaired()
+      shown ||= asking.state === "asked"
+      lost = asking.state === "lost"
+      anew()
     })
+    return () => {
+      document.removeEventListener("visibilitychange", looked)
+      stop()
+    }
   }, [asks, kind, pair, onPaired])
 
   const again = () => setAsks(({ name, nth }) => ({ name, nth: nth + 1 }))
@@ -143,6 +169,12 @@ export function Pairing({
           >
             {asking?.state === "asked" ? asking.code : ""}
           </p>
+          {asks.ended && asking?.state === "asked" && (
+            <p className="text-pretty text-muted-foreground">
+              This is a new code. The one before ended while you were away from
+              this page.
+            </p>
+          )}
           <div className="flex flex-col gap-1">
             <p>Allow this {what} in Banda on a computer you already use.</p>
             <p className="text-meta text-muted-foreground">
