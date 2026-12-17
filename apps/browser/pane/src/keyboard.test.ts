@@ -1,6 +1,6 @@
 import type { Input } from "@banda/contract/browser"
 import { expect, test } from "vitest"
-import { HELD, typed, writes } from "./keyboard"
+import { HELD, draftOf, typed, writes } from "./keyboard"
 
 const key = (name: string): Input[] =>
   (["down", "up"] as const).map((what) => ({
@@ -53,4 +53,20 @@ test("a press that names no key, or composes, is the field's to write", () => {
   expect(writes({ ...press, key: "Unidentified", keyCode: 229 })).toBe(true)
   expect(writes({ ...press, key: "Process" })).toBe(true)
   expect(writes({ ...press, isComposing: true })).toBe(true)
+})
+
+test("an input method's draft has the field's selection in it, kept to its text (#2023)", () => {
+  const at = (start: number, end = start) => ({
+    selectionStart: start,
+    selectionEnd: end,
+  })
+  expect(draftOf("にほん", 32, at(35))).toEqual({
+    kind: "draft",
+    text: "にほん",
+    start: 3,
+    end: 3,
+  })
+  // A clause it converts, and a selection outside it kept to it.
+  expect(draftOf("にほん", 32, at(32, 34))).toMatchObject({ start: 0, end: 2 })
+  expect(draftOf("に", 32, at(30, 40))).toMatchObject({ start: 0, end: 1 })
 })

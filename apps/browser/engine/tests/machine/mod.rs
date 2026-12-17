@@ -1527,7 +1527,9 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     for _ in 0..3 {
         told(&mut beside).await.unwrap();
     }
+    // An input method's draft comes first, and the text takes its place.
     let typed = json!([
+        { "kind": "draft", "text": "Ro", "start": 2, "end": 2 },
         { "kind": "text", "text": "Roma" },
         { "kind": "key", "what": "down", "key": "c", "code": "KeyC", "mods": 2, "repeat": false },
     ]);

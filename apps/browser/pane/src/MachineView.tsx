@@ -24,7 +24,7 @@ import {
   textOf,
 } from "./acting"
 import type { Driver, SiteAnswer } from "./desktop"
-import { HELD, typed, writes } from "./keyboard"
+import { HELD, draftOf, typed, writes } from "./keyboard"
 import {
   AskSite,
   Cursor,
@@ -116,6 +116,9 @@ export function Watched({
   const down = useRef(new Map<string, string>())
   /** What the field held as it was read last. */
   const held = useRef(HELD)
+  /** Where in the field an input method's draft begins, while it
+   * composes, and whether the page has it (#2023). */
+  const draft = useRef<{ from: number; sent: boolean } | null>(null)
   const acts = told.phase === "live" && !told.failed && !away && fit !== null
   // Files are dropped on the page, but not while it waits for a
   // dialog's answer or a file: what waits takes them.
@@ -231,6 +234,15 @@ export function Watched({
     held.current = now
     if (!composing) fresh()
   }
+  /** Sends the input method's draft, `text`, with the field's selection
+   * in it: the page draws it where its caret is. */
+  const drafted = (text: string) => {
+    const input = field.current
+    const at = draft.current
+    if (!input || !at) return
+    did(draftOf(text, at.from, input))
+    at.sent = text !== ""
+  }
   /** The page hears every key it heard go down lift. */
   const lifted = () => {
     for (const [code, key] of down.current)
@@ -272,6 +284,9 @@ export function Watched({
           if (!acts) return
           if (event.pointerType !== "touch") {
             event.currentTarget.setPointerCapture(event.pointerId)
+            // A click ends an input method's draft where it is, as the
+            // page does with its own: what it composed goes first.
+            if (draft.current) field.current?.blur()
             field.current?.focus({ preventScroll: true })
           }
           pointer(event, "down")
@@ -366,14 +381,30 @@ export function Watched({
             if (text || !files.length) return did(...textOf(text))
             void said(send({ kind: "paste" }, { mine: files }))
           }}
-          // An input method's draft stays in the field until it is
-          // composed; a phone's keyboard composes every word, so there
-          // the page has each letter as it is typed.
-          onInput={(event) => {
-            const { isComposing } = event.nativeEvent as InputEvent
-            if (acts && (phone || !isComposing)) wrote(isComposing)
+          // An input method's draft goes as a draft, which the page
+          // draws, until what it composed goes as text; a phone's
+          // keyboard composes every word, so there the page has each
+          // letter as it is typed.
+          onCompositionStart={() => {
+            const from = field.current?.selectionStart ?? 0
+            draft.current = { from, sent: false }
           }}
-          onCompositionEnd={() => acts && wrote(false)}
+          onInput={(event) => {
+            const { isComposing, data } = event.nativeEvent as InputEvent
+            if (!acts) return
+            if (phone || !isComposing) wrote(isComposing)
+            else drafted(data ?? "")
+          }}
+          onCompositionEnd={() => {
+            const sent = draft.current?.sent
+            draft.current = null
+            // A draft that ended with nothing composed leaves the page,
+            // as one does when the Person may act there no more.
+            const none = (field.current?.value ?? HELD) === held.current
+            if (sent && (none || !acts))
+              did({ kind: "draft", text: "", start: 0, end: 0 })
+            if (acts) wrote(false)
+          }}
         />
       </div>
       {told.failed && (

@@ -57,12 +57,14 @@ export function inputsOf(from: Fields): Input[] {
       if (typeof value === "number" && Number.isFinite(value)) return value
       throw invalid(`An input's "${name}" is not a number.`)
     }
-    /** A count in a byte: the keys or buttons held, a click's number. */
-    const byte = (name: string): number => {
+    /** A count up to `most`, which `what` says. */
+    const count = (name: string, most: number, what: string): number => {
       const value = number(name)
-      if (Number.isInteger(value) && value >= 0 && value <= 255) return value
-      throw invalid(`An input's "${name}" is not a count up to 255.`)
+      if (Number.isInteger(value) && value >= 0 && value <= most) return value
+      throw invalid(`An input's "${name}" is not ${what}.`)
     }
+    /** A count in a byte: the keys or buttons held, a click's number. */
+    const byte = (name: string) => count(name, 255, "a count up to 255")
     /** `value`, a text, counted in the batch's; `what` names it. */
     const text = (value: unknown, what: string): string => {
       if (typeof value !== "string") throw invalid(`${what} is not a text.`)
@@ -117,6 +119,16 @@ export function inputsOf(from: Fields): Input[] {
         }
       case "text":
         return { kind: "text", text: string("text") }
+      case "draft": {
+        const draft = string("text")
+        /** A place in the draft, in its UTF-16 units. */
+        const at = (name: string) =>
+          count(name, draft.length, "a place in its text")
+        const start = at("start")
+        const end = at("end")
+        if (end < start) throw invalid(`A draft's "end" is before its "start".`)
+        return { kind: "draft", text: draft, start, end }
+      }
       case "dialog":
         return {
           kind: "dialog",
@@ -302,6 +314,12 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
     }
     case "text":
       return session.send("Input.insertText", { text: input.text })
+    case "draft":
+      return session.send("Input.imeSetComposition", {
+        text: input.text,
+        selectionStart: input.start,
+        selectionEnd: input.end,
+      })
     case "drop":
       return dropped(session, input)
     case "paste":
