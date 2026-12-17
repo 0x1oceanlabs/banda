@@ -29,7 +29,7 @@ const SHELLS = "ul, ol, table, thead, tbody, tfoot, tr, section[data-footnotes]"
 
 /** What a copy holds is pasted in a shell as in Markdown: one `$` is not
  * escaped, as it opens a formula only where it reads as one
- * (`markdown-dollars`), and a line ends with no `\\`. */
+ * (`markdown-dollars`), and a line ends with no `\`. */
 const MARKDOWN: Options = {
   bullet: "-",
   rule: "-",
