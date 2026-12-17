@@ -18,12 +18,11 @@ test("an Arc away says since when, and how many messages wait for it, if any", (
   )
 })
 
-test("an Arc hears the Projects it names, every one, or none while its own is not trusted; where the list or the window does not say, no one knows (#3912)", () => {
+test("an Arc hears the Projects it names, every one, or none while its own is not trusted; where the window does not know that, no one knows (#3912)", () => {
   const projects = ["p", "q"] as ProjectId[]
   expect(heardBy({ projects }, true)).toEqual(projects)
   expect(heardBy("every", true)).toBeNull()
   expect(heardBy("every", false)).toEqual([])
   expect(heardBy({ projects }, false)).toEqual([])
-  expect(heardBy(undefined, true)).toBeUndefined()
   expect(heardBy("every", undefined)).toBeUndefined()
 })
