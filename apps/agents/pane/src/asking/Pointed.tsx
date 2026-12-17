@@ -5,16 +5,14 @@
  * first. While it waits, its card, answered here by the one door,
  * `agents.answer` in its Project; then its line; a quiet line where its
  * Task is gone or out of reach. One of a Project on another machine
- * than this Task's is not read here yet: its line, and its Task to open
- * there, through the window's router (`openFrom`).
+ * than this Task's is not read here yet (#4091): its line.
  */
 import { usePlaced } from "@banda/core/react"
 import type { Engine } from "@banda/contract"
 import { type Pointer } from "@banda/contract/agents"
-import { Button } from "@banda/ui/components/button"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
-import { useMemo } from "react"
+import { type ReactNode, useMemo } from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import type { Asked } from "../thread/asks"
 import { useThreadAround } from "../thread/context"
@@ -32,24 +30,20 @@ const CHANGES = [
 const UNREACHED =
   "The Task of the Question pointed at here can't be reached now."
 
-/** Its Question where it is on this Task's machine; on another, `text`,
- * the line a window from before says too, and its Task to open. */
-export function Pointed({ pointer, text }: { pointer: Pointer; text: string }) {
-  const { engine, host, acts } = useThreadAround()
+/** Its Question where its Project is on this Task's machine; on another,
+ * `elsewhere`, the message a window from before draws: no Pane's act
+ * reaches another machine's Project in its place (ADR 0106, law 3), and
+ * the engine does not read it there yet (#4091). */
+export function Pointed({
+  pointer,
+  elsewhere,
+}: {
+  pointer: Pointer
+  elsewhere: ReactNode
+}) {
+  const { engine, host } = useThreadAround()
   const placed = usePlaced(pointer.project, undefined)
-  if (placed.host !== host) {
-    const { project, task: thread } = pointer
-    const open = () =>
-      acts.openFrom({ project, thread, project_name: "", title: "" })
-    return (
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-ui">{text}</p>
-        <Button size="sm" variant="outline" onClick={open}>
-          Open its Task
-        </Button>
-      </div>
-    )
-  }
+  if (placed.host !== host) return elsewhere
   return <PointedOn engine={engine} pointer={pointer} />
 }
 
