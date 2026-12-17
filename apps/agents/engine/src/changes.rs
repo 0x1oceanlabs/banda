@@ -282,6 +282,7 @@ mod tests {
             harness: None,
             plan: false,
             by_person: true,
+            requeued: false,
             can: Can::default(),
         }
     }

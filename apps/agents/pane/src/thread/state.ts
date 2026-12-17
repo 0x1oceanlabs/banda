@@ -439,6 +439,8 @@ function project(state: ThreadState, event: Event): ThreadState {
         turns: changeTurn(state, fact.payload.turn, {
           state: "running",
           started: event.at,
+          // Its Agent reads its message now (#3470).
+          requeued: undefined,
           // The account it runs on, as the engine keeps it (ADR 0078).
           ...(fact.payload.harness === undefined
             ? {}
@@ -457,7 +459,7 @@ function project(state: ThreadState, event: Event): ThreadState {
         }),
       }
     case "turn.queued": {
-      const { turn, message, by_person } = fact.payload
+      const { turn, message, by_person, requeued } = fact.payload
       // A turn a restart cut waits again, to go on, as it was.
       if (state.turns.some((t) => t.id === turn))
         return {
@@ -476,6 +478,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             state: "queued",
             ...(state.settings.plan && { plan: true }),
             by_person,
+            ...(requeued && { requeued }),
             can: NOTHING,
           },
         ],

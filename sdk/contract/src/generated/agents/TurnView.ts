@@ -45,6 +45,11 @@ plan?: boolean,
  */
 by_person?: boolean, 
 /**
+ * Its message was sent into a turn that could not take it, and waits
+ * for this one of its own, which has not begun (#3470).
+ */
+requeued?: boolean, 
+/**
  * What a Person may do with it now.
  */
 can: Can, };

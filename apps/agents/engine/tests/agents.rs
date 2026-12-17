@@ -5322,6 +5322,11 @@ async fn a_harness_that_cannot_steer_stops_for_the_message() {
     assert_eq!(state(&view, &wait["turn"]), Some(TurnState::Stopped));
     let requeued = json!(view.turns[1].id);
     assert_eq!(opened(root.path(), &requeued).0, "requeue");
+    // Its fact said so as it waited, for a window to say why (#3470); it
+    // has begun since, so its view says it no more.
+    let queued = world.events_of(&wait["task"], "turn.queued").await;
+    assert_eq!(queued.last().unwrap()["requeued"], json!(true));
+    assert!(view.turns.iter().all(|turn| !turn.requeued));
     let said = "notice: Fake cannot take a message while it works, \
                 so Banda stopped it to send yours.";
     assert!(position(&view, said) < position(&view, "message: instead this"));

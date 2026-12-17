@@ -983,6 +983,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             opener FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
     )?;
     let rows = statement.query_map(params![thread], |row| {
+        let opener = word_of::<Opener>(row, 9)?;
         let failure: Option<String> = row.get(4)?;
         // A turn from before turns kept their settings made no plan.
         let settings: Option<String> = row.get(7)?;
@@ -1001,7 +1002,8 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             ended: row.get(6)?,
             harness: row.get(8)?,
             plan: settings.is_some_and(|settings| settings.plan),
-            by_person: word_of::<Opener>(row, 9)?.by_person(),
+            by_person: opener.by_person(),
+            requeued: opener == Opener::Requeue && row.get::<_, Option<i64>>(5)?.is_none(),
             can: Default::default(),
         })
     })?;

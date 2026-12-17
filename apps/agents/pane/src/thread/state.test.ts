@@ -29,7 +29,7 @@ import {
   writerOf,
   writing,
 } from "./state"
-import { steerable, waiting, whyWaits } from "./queued"
+import { steerable, waiting, waitingWord, whyWaits } from "./queued"
 import { timeline } from "./timeline"
 
 function play(...events: Event[]) {
@@ -723,11 +723,25 @@ test("a message its turn could not take waits for a turn of its own", () => {
       { author: person }
     ),
     event("turn.ended", { turn: "u1", state: "done" }),
-    event("turn.queued", { turn: "u2", message: "s" }, { author: person }),
+    event(
+      "turn.queued",
+      { turn: "u2", message: "s", by_person: true, requeued: true },
+      { author: person }
+    ),
     canSays({ u2: WAITS }, "starts"),
   ])
   expect(state.items.find((i) => i.id === "s")?.turn).toBeUndefined()
   expect(waiting(state).map(({ item }) => item.id)).toEqual(["s"])
+  // As the engine says it, so its place in the queue says why (#3470).
+  expect(waiting(state).map(waitingWord)).toEqual(["Not read, queued"])
+  // Once its turn starts its Agent reads it: a restart that cuts the turn
+  // leaves it only Queued.
+  const cut = [
+    event("turn.started", { turn: "u2" }),
+    event("turn.queued", { turn: "u2", message: "s", by_person: true }),
+    canSays({ u2: WAITS }, "stopping"),
+  ].reduce(apply, state)
+  expect(waiting(cut).map(waitingWord)).toEqual(["Queued"])
   expect(ids(state)).toEqual(["m1", "r1"])
 })
 
