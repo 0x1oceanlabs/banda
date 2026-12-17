@@ -128,15 +128,15 @@ pub fn start(
 /// `trusted` or not: an Arc is made only in a trusted one (ADR 0185,
 /// decision 4). `author` is the Person, whose `Trust` the caller checked,
 /// or the Agent of their main Arc ([`by_main_arc`]). Their main Arc is
-/// never turned back. One of that kind already stays as it is. Whether it
-/// became an Arc now: then its Person's main Arc is elected, where they
-/// have none.
+/// never turned back. One of that kind already stays as it is. What
+/// changed: one that became an Arc now has its Person's main Arc elected,
+/// where they have none.
 pub fn make(
     tx: &mut Tx<'_>,
     author: Participant,
     trusted: bool,
     MakeArc { task, arc, hears }: MakeArc,
-) -> Result<bool, Error> {
+) -> Result<Changed, Error> {
     if arc && !trusted {
         return Err(only_trusted().into());
     }
@@ -161,15 +161,30 @@ pub fn make(
     }
     let (kind, was) = (if arc { TaskKind::Arc } else { TaskKind::Task }, made.kind);
     if kind == was && hears == starters::kept_hears(tx.sql(), task)? {
-        return Ok(false);
+        return Ok(Changed::Not);
     }
     store::set_kind(tx.sql(), task, kind, made.main, hears.as_deref())?;
     emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })?;
-    let became = kind == TaskKind::Arc && was != TaskKind::Arc;
-    if became {
-        elect_later(tx, false)?;
-    }
-    Ok(became)
+    Ok(match (was, kind) {
+        (TaskKind::Arc, TaskKind::Arc) => Changed::Not,
+        (_, TaskKind::Arc) => {
+            elect_later(tx, false)?;
+            Changed::Became
+        }
+        (TaskKind::Arc, _) => Changed::TurnedBack,
+        _ => Changed::Not,
+    })
+}
+
+/// What [`make`] changed of a Task's kind.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Changed {
+    /// It became an Arc now.
+    Became,
+    /// An Arc till now, it is an ordinary Task again.
+    TurnedBack,
+    /// Its kind is as it was: what it hears may have changed.
+    Not,
 }
 
 /// Refuses `agent` unless it is the Agent of its Person's main Arc here,

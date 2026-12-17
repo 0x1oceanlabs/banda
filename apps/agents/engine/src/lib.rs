@@ -2377,8 +2377,11 @@ impl Agents {
         let data = call.project().data().to_owned();
         // An Arc made now is not told of what stood before it.
         let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
-            true => wakes::made(tx, task).and_then(|()| memory::became(tx, author, task, &data)),
-            false => Ok(()),
+            arcs::Changed::Became => {
+                wakes::made(tx, task).and_then(|()| memory::became(tx, author, task, &data))
+            }
+            arcs::Changed::TurnedBack => memory::turned_back(tx, author, task),
+            arcs::Changed::Not => Ok(()),
         };
         call.command(make).await?;
         // What a fact wakes is read again for the next.

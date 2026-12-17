@@ -582,6 +582,15 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
     notices::put(tx, by, arc, &text)
 }
 
+/// Tells `task`'s Agent, before its next message, that it is an Arc no
+/// more (#3876). A line of [`became`] it did not read yet goes before this
+/// one, so what it reads last is how the Task stands.
+pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(), Error> {
+    let text = "This Task is an ordinary Task again, no Arc: write nothing more in its Memory. \
+                What is there stays, and no session is told it.";
+    notices::put(tx, by, task, text)
+}
+
 /// What `MEMORY.md` holds, as far as a session is told it.
 #[derive(Debug, PartialEq)]
 enum Index {
