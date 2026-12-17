@@ -37,7 +37,7 @@ import {
 import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
 import { runs, watches } from "../registry"
-import { unfitSaid } from "../machines/words"
+import { type Bandas, otherBanda, unfitSaid } from "../machines/words"
 import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
@@ -190,7 +190,7 @@ function Elsewhere() {
       stores={stores}
       name={name}
       said={() => unfitWords(hosts, name)}
-      builds={() => otherBanda(hosts, name)}
+      bandas={() => bandasOf(hosts, name)}
     >
       <Remote hosts={hosts} name={name} />
     </Fits>
@@ -206,23 +206,17 @@ const buildsIn = (all: readonly Shown[]): string[] => {
     .map((one) => otherBuild(one.state) ?? "")
 }
 
-/** Host `name`'s Banda and this window's, as `otherBuild` says them, where
- * they differ as far as both are known: a browser knows none of its own. */
-export function otherBanda(hosts: KeptHosts, name: string): string | undefined {
-  const state = hosts.get().find((one) => one.name === name)?.state
-  if (state?.state !== "live") return undefined
-  const { build, version } = state.own
-  return (build ?? version) === null ? undefined : otherBuild(state)
-}
-
 /** What the window says of host `name` whose engine said what its
  * Watches could not read: its card's tooltip says the same (#2026). */
 export function unfitWords(hosts: KeptHosts, name: string): string {
-  const all = hosts.get()
-  const state = all.find((one) => one.name === name)?.state
-  const named = namedIn(all, name, hosts.seen).name
-  const live = state?.state === "live" ? state : undefined
-  return `${unfitSaid(live, named)} Its Tasks stand as last heard.`
+  const named = namedIn(hosts.get(), name, hosts.seen).name
+  return `${unfitSaid(bandasOf(hosts, name), named)} Its Tasks stand as last heard.`
+}
+
+/** Host `name`'s Banda and this window's, while it is live. */
+function bandasOf(hosts: KeptHosts, name: string): Bandas | undefined {
+  const state = hosts.get().find((one) => one.name === name)?.state
+  return state?.state === "live" ? state : undefined
 }
 
 /**
@@ -241,8 +235,8 @@ export class Fits
       stores: Stores
       name: string
       said: () => string
-      /** That machine's Banda and this window's, where they differ. */
-      builds: () => string | undefined
+      /** That machine's Banda and this window's. */
+      bandas: () => Bandas | undefined
       children: ReactNode
     },
     { broke: boolean }
@@ -262,8 +256,9 @@ export class Fits
   }
 
   told() {
-    const { name, builds } = this.props
-    const differ = builds()
+    const { name, bandas } = this.props
+    const both = bandas()
+    const differ = both && otherBanda(both)
     return differ && `${name}'s Banda (${differ}) was not read`
   }
 
