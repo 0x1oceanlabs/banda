@@ -74,13 +74,17 @@ export const Quote = Node.create({
   },
 })
 
+/** How a rule looks: its room, and its line. */
+export const RULE = "py-2"
+export const RULE_LINE = "border-border"
+
 /** `---`, `***` or `___`, a rule across the box. */
 export const Rule = Node.create({
   name: "rule",
   group: "block",
   addAttributes: () => kept({ source: "---" }),
   renderHTML() {
-    return ["div", { class: "py-2" }, ["hr", { class: "border-border" }]]
+    return ["div", { class: RULE }, ["hr", { class: RULE_LINE }]]
   },
   addInputRules() {
     return [
@@ -99,6 +103,8 @@ export const MARKER =
   "flex min-w-4 shrink-0 justify-center text-muted-foreground tabular-nums select-none"
 export const ITEM_TEXT = "min-w-0 flex-1"
 export const CHECKBOX = "size-3.5 translate-y-0.5 accent-primary"
+/** How a task's text looks once done. */
+export const DONE = "text-muted-foreground line-through"
 
 /** What an item's marker shows: its number, or a bullet. */
 export function bulletOf(marker: string): string {
@@ -148,8 +154,8 @@ export const Item = Node.create({
         const { indent, marker: written, check } = item.attrs
         dom.style.paddingInlineStart = `${widthOf(indent)}ch`
         const done = check !== null && check !== " "
-        contentDOM.classList.toggle("text-muted-foreground", done)
-        contentDOM.classList.toggle("line-through", done)
+        for (const look of DONE.split(" "))
+          contentDOM.classList.toggle(look, done)
         if (check === null) {
           marker.textContent = bulletOf(written)
           return

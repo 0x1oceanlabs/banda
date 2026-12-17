@@ -40,7 +40,6 @@ import {
 import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
-import { CHIP } from "@banda/ui/components/prompt-chip"
 import { type DrawChip, PromptView } from "@banda/ui/components/prompt-view"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
@@ -92,7 +91,14 @@ export function PersonMessage({
 }) {
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
-  const chips = useMemo(() => about && chipsOf(about), [about])
+  // Its words are read again only when the labels change, its chips
+  // drawn again as their sub-agents do.
+  const labels = about && [...about.keys()].join("\n")
+  const known = useMemo(
+    () => labels !== undefined && { subagents: new Set(labels.split("\n")) },
+    [labels]
+  )
+  const chip = useMemo(() => about && chipOf(about), [about])
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
   const menu = useMessageMenu({
@@ -122,7 +128,8 @@ export function PersonMessage({
               <PromptView
                 text={text}
                 className="**:data-chip:bg-foreground/9"
-                {...chips}
+                known={known || undefined}
+                chip={chip}
               />
             </BubbleContent>
           </Bubble>
@@ -149,31 +156,16 @@ export function PersonMessage({
   )
 }
 
-/** The sub-agents a Person's message is about, each a chip as the
- * composer drew it, with its satellite as it stands now, then its label
- * (ADR 0103, decision 25). */
-function chipsOf(about: ReadonlyMap<string, Subagent>): {
-  known: { subagents: ReadonlySet<string> }
-  chip: DrawChip
-} {
-  return {
-    known: { subagents: new Set(about.keys()) },
-    chip: (kind, label) => {
-      const lane = kind === "subagent" ? about.get(label) : undefined
-      return (
-        lane && (
-          <span
-            data-slot="subagent-chip"
-            data-chip={kind}
-            title={label}
-            className={CHIP}
-          >
-            <Satellite state={lookOf(lane)} size={8} className="self-center" />
-            {label}
-          </span>
-        )
+/** A sub-agent's chip, as the composer drew it, with its satellite as it
+ * stands now (ADR 0103, decision 25). */
+function chipOf(about: ReadonlyMap<string, Subagent>): DrawChip {
+  return (kind, label) => {
+    const lane = kind === "subagent" ? about.get(label) : undefined
+    return (
+      lane && (
+        <Satellite state={lookOf(lane)} size={8} className="self-center" />
       )
-    },
+    )
   }
 }
 
