@@ -171,6 +171,7 @@
 //! (#3505); the test below holds that.
 
 mod crew;
+mod modes;
 mod replay;
 mod subagents;
 
@@ -282,21 +283,6 @@ impl Default for Setup {
     }
 }
 
-const MODES: [(&str, &str); 5] = [
-    ("default", "Manual"),
-    ("acceptEdits", "Accept edits"),
-    ("plan", "Plan"),
-    ("auto", "Auto"),
-    ("bypassPermissions", "Bypass permissions"),
-];
-/// Each mode's line, as Claude Code words it.
-const MODE_LINES: [&str; 5] = [
-    "Always ask before making changes",
-    "Automatically accept all file edits",
-    "Claude can analyze but not modify files or execute commands",
-    "Claude handles permission decisions",
-    "Accepts all permissions",
-];
 const MODELS: [(&str, &str); 3] = [("fast", "Fast"), ("smart", "Smart"), ("mini", "Mini")];
 
 /// Its models: the small one only with `FAKE_AGENT_MINI` set.
@@ -320,13 +306,6 @@ fn select(values: &[(&str, &str)]) -> Vec<SessionConfigSelectOption> {
     values
         .iter()
         .map(|(value, name)| SessionConfigSelectOption::new(value.to_string(), *name))
-        .collect()
-}
-
-/// The modes, each with its line.
-fn modes() -> Vec<SessionConfigSelectOption> {
-    (select(&MODES).into_iter().zip(MODE_LINES))
-        .map(|(mode, line)| mode.description(line.to_string()))
         .collect()
 }
 
@@ -361,7 +340,7 @@ impl Fake {
         let mut options = Vec::new();
         if std::env::var_os("FAKE_AGENT_NO_MODES").is_none() {
             options.push(
-                SessionConfigOption::select("mode", "Mode", setup.mode, modes())
+                SessionConfigOption::select("mode", "Mode", setup.mode, modes::options())
                     .category(SessionConfigOptionCategory::Mode),
             );
         }
@@ -447,7 +426,7 @@ impl Fake {
                 .ok_or_else(|| Error::invalid_params().data("no such value"))
         };
         match &*option.id.0 {
-            "mode" => setup.mode = choose(&MODES, &request.value)?,
+            "mode" => setup.mode = choose(&modes::MODES, &request.value)?,
             "model" => setup.model = choose(models(), &request.value)?,
             "effort" => setup.effort = choose(&EFFORTS, &request.value)?,
             "fast" => setup.fast = on_off(&request.value)?,
