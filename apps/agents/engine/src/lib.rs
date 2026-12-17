@@ -539,7 +539,7 @@ impl Agents {
             (Some(thread), _) => Ok(Target::Thread(thread)),
             (None, Some(harness)) => {
                 let start = self.new_start(&harness)?;
-                Ok(Target::New(harness, start, None))
+                Ok(Target::New(harness, Box::new(start), None))
             }
             (None, None) => Err(Refusal::invalid(
                 "Name a Task, or a Harness to start one on.",
@@ -2963,7 +2963,7 @@ enum Target {
     /// Arc it is, in its Project, if it is one.
     New(
         String,
-        sending::Start,
+        Box<sending::Start>,
         Option<Box<(arcs::NewArc, ModuleProject)>>,
     ),
 }
@@ -3045,7 +3045,9 @@ fn send(
             let title = given.unwrap_or_else(|| rules::message::title(&text, &images));
             // No one chose: as the composer would have shown it.
             let settings = match settings {
-                Some(settings) => settings,
+                // An own mode picked in its draft sets the mode, as it
+                // would in a Thread there is.
+                Some(settings) => full_access::own_mode_kept(&Settings::default(), settings),
                 None => fresh(tx.sql(), &harness, &start, fence)?.0,
             };
             let chosen = full_access::chosen(settings.mode, fence);

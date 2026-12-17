@@ -234,6 +234,8 @@ pub async fn start(
             let chosen = store::full_access(tx.sql(), turn.thread)?;
             if let Some(why) = crate::full_access::runs_supervised(settings.mode, chosen, &fence) {
                 settings.mode = crate::model::Mode::Supervised;
+                // Nor any mode of the Agent's own, which may be freer.
+                settings.own_mode = None;
                 store::set_turn_settings(tx.sql(), turn.id, &settings)?;
                 crate::full_access::supervised(tx, banda, turn.thread, &fence, why)?;
             }

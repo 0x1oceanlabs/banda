@@ -3705,6 +3705,59 @@ async fn a_threads_settings_become_its_harnesss_options() {
     );
 }
 
+/// ADR 0200 (#4006): a Task's view lists its Agent's own modes, in its
+/// order and but its plan, each with its shield. The one its Person picks
+/// runs, and the Task's mode becomes its shield; Banda's word set alone
+/// since, as an older window sends it, lets the own one go.
+#[tokio::test]
+async fn a_task_lists_its_agents_own_modes_and_runs_the_one_picked() {
+    use banda_agents::model::Shield;
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "which settings").await;
+    let listed: Vec<_> = (view.offer.modes.iter())
+        .map(|m| (m.id.as_str(), m.name.as_str(), m.shield))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("default", "Manual", Some(Shield::Asks)),
+            ("acceptEdits", "Accept edits", Some(Shield::Edits)),
+            ("auto", "Auto", Some(Shield::Decides)),
+            (
+                "bypassPermissions",
+                "Bypass permissions",
+                Some(Shield::Full)
+            ),
+        ]
+    );
+
+    let picked = json!({ "mode": "full_access", "own_mode": "acceptEdits" });
+    world.configure(&thread, picked).await;
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    assert_eq!(
+        last_reply(&view),
+        "message: Mode acceptEdits, model fast, brief false"
+    );
+    let settings = &view.settings;
+    assert_eq!(
+        (settings.mode, settings.own_mode.as_deref()),
+        (Mode::AcceptEdits, Some("acceptEdits"))
+    );
+
+    // An older window sends Banda's word alone.
+    world.configure(&thread, json!({ "mode": "auto" })).await;
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    assert_eq!(
+        last_reply(&view),
+        "message: Mode auto, model fast, brief false"
+    );
+    assert_eq!(
+        (view.settings.mode, view.settings.own_mode),
+        (Mode::Auto, None)
+    );
+}
+
 #[tokio::test]
 async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
     let root = tempfile::tempdir().unwrap();

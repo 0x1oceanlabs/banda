@@ -14,4 +14,9 @@ plan: boolean,
 /**
  * The Harness's options by their IDs, such as its model.
  */
-options: { [key in string]: OptionValue }, };
+options: { [key in string]: OptionValue }, 
+/**
+ * The Agent's own mode chosen, by its id (ADR 0200); `mode` is its
+ * shield, as Banda's word, where Banda knows it.
+ */
+own_mode?: string, };

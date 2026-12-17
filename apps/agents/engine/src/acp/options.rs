@@ -4,6 +4,7 @@
 //! where it has Claude Code's or Codex's, never freer than the one chosen.
 
 use super::*;
+use crate::model::{OwnMode, Shield};
 
 /// What a session runs with, as the Harness last said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -287,7 +288,9 @@ fn is_collaboration(option: &acp::SessionConfigOption) -> bool {
     &*option.id.0 == COLLABORATION || category(option).as_deref() == Some(COLLABORATION)
 }
 
-fn mode_of(value: &str) -> Option<Mode> {
+/// Banda's mode for one of the modes Banda knows by its id, its shield
+/// (ADR 0200); none for any other.
+pub fn mode_of(value: &str) -> Option<Mode> {
     MODES
         .iter()
         .find(|(_, values)| values.contains(&value))
@@ -353,6 +356,7 @@ pub(super) fn running(known: &Known) -> Running {
                 .any(|v| v.as_deref() == Some(PLAN)),
         offer: Offer {
             options: offered,
+            modes: modes.filter(|_| native).map(own_modes).unwrap_or_default(),
             plans: native && plans,
             slash_commands: Vec::new(),
             skills: Vec::new(),
@@ -401,6 +405,21 @@ fn slash_command(command: &acp::AvailableCommand) -> SlashCommand {
             _ => None,
         },
     }
+}
+
+/// The Agent's own modes in its mode option, in its order, each with the
+/// shield Banda knows it by; not the one it plans in, which Banda's Plan
+/// stands for (ADR 0200, decision 7).
+fn own_modes(option: &acp::SessionConfigOption) -> Vec<OwnMode> {
+    (choices(option).into_iter())
+        .filter(|c| &*c.value.0 != PLAN)
+        .map(|c| OwnMode {
+            id: c.value.0.to_string(),
+            name: c.name.clone(),
+            about: c.description.clone(),
+            shield: mode_of(&c.value.0).map(Shield::from),
+        })
+        .collect()
 }
 
 fn harness_option(option: &acp::SessionConfigOption) -> Option<HarnessOption> {
@@ -490,6 +509,16 @@ fn wanted_value(
     if native && is_mode(option) {
         if wanted.plan && offers.contains(&PLAN) {
             return choice(PLAN);
+        }
+        // The Agent's own mode chosen. Each writer of the settings keeps
+        // its shield the Thread's mode (`full_access::own_mode_kept`);
+        // this holds it too, so a freer own mode never runs past it.
+        if let Some(own) = wanted.own_mode.as_deref()
+            && own != PLAN
+            && mode_of(own).is_none_or(|shield| shield == wanted.mode)
+            && let Some(own) = choice(own)
+        {
+            return Some(own);
         }
         // The chosen mode, or else the freest one below it.
         let at = MODES.iter().position(|(m, _)| *m == wanted.mode)?;
@@ -786,6 +815,55 @@ mod tests {
         assert_eq!(least_effort(&effort("low", &["low", "high"])), None);
         assert_eq!(least_effort(&claude[..1]), None);
         assert_eq!(least_effort(&effort("fast", &["fast", "deep"])), None);
+    }
+
+    /// ADR 0200: a known Agent's own modes, in its order and but its
+    /// plan, each with its shield, or none where Banda does not know it.
+    /// The one chosen runs while its shield is the Thread's mode; one set
+    /// since by Banda's word runs in its place.
+    #[test]
+    fn an_agents_own_modes_are_listed_and_the_one_chosen_runs() {
+        let ids = [
+            "default",
+            "acceptEdits",
+            "plan",
+            "auto",
+            "dontAsk",
+            "bypassPermissions",
+        ];
+        let claude =
+            vec![select("mode", "default", &ids).category(acp::SessionConfigOptionCategory::Mode)];
+        let offer = running(&Known::new(claude.clone())).offer;
+        let listed: Vec<_> = (offer.modes.iter()).map(|m| (&*m.id, m.shield)).collect();
+        assert_eq!(
+            listed,
+            [
+                ("default", Some(Shield::Asks)),
+                ("acceptEdits", Some(Shield::Edits)),
+                ("auto", Some(Shield::Decides)),
+                ("dontAsk", None),
+                ("bypassPermissions", Some(Shield::Full)),
+            ]
+        );
+        let own = |id: &str, mode| Settings {
+            mode,
+            own_mode: Some(id.to_owned()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            settle(claude.clone(), &own("dontAsk", Mode::Auto)),
+            ["mode=dontAsk"]
+        );
+        let edits = own("acceptEdits", Mode::AcceptEdits);
+        assert_eq!(settle(claude.clone(), &edits), ["mode=acceptEdits"]);
+        let since = own("acceptEdits", Mode::Auto);
+        assert_eq!(settle(claude.clone(), &since), ["mode=auto"]);
+        // One it no longer offers falls to the Thread's mode.
+        assert_eq!(settle(claude, &own("gone", Mode::Auto)), ["mode=auto"]);
+        // A Harness whose modes Banda does not know lists none yet.
+        let other =
+            select("mode", "x", &["x", "y"]).category(acp::SessionConfigOptionCategory::Mode);
+        assert!(running(&Known::new(vec![other])).offer.modes.is_empty());
     }
 
     #[test]

@@ -717,7 +717,12 @@ PR.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
   modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
-  acts decides what it asks. Each message keeps the settings its Thread
+  acts decides what it asks. Claude Code's, Codex's and Antigravity's own
+  modes are offered too (`offer.modes`, ADR 0200), by their own names,
+  each with its shield where Banda knows it, and not the one that plans:
+  the one picked (`own_mode`) runs while the mode is its shield, and
+  picking it sets the mode so (`full_access::own_mode_kept`). The window
+  does not show them yet (#3818). Each message keeps the settings its Thread
   had when it was sent, and its turn sets them on the session when it
   starts. The options come from the Harness, as it last offered them in
   the Thread (`thread.offered`); Banda keeps no model list of its own.

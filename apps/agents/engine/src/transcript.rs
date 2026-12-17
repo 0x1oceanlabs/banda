@@ -109,6 +109,7 @@ fn switched(
     {
         settings.mode = mode;
     }
+    let settings = crate::full_access::own_mode_kept(&before, settings);
     if settings == before {
         return Ok(());
     }
