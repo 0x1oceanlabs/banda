@@ -59,7 +59,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="arc"
           said={() => "arc does not fit"}
-          other={() => true}
+          builds={() => "1784 vs 1791"}
         >
           <Older />
         </Fits>
@@ -67,7 +67,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="devbox"
           said={() => "never"}
-          other={() => true}
+          builds={() => "1784 vs 1791"}
         >
           <p>devbox reads</p>
         </Fits>
@@ -86,9 +86,9 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
 
 test("a break over another Banda is the toast's alone, and one over the same Banda a Problem too (#3525)", async () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined)
-  for (const other of [true, false]) {
+  for (const builds of ["1784 vs 1791", undefined]) {
     toasts.length = 0
-    const told: boolean[] = []
+    const told: (string | undefined)[] = []
     const root = createRoot(
       document.body.appendChild(document.createElement("div")),
       {
@@ -102,19 +102,19 @@ test("a break over another Banda is the toast's alone, and one over the same Ban
           stores={newStores()}
           name="arc"
           said={() => "arc does not fit"}
-          other={() => other}
+          builds={() => builds}
         >
           <Older />
         </Fits>
       )
     )
     expect(toasts).toEqual(["arc does not fit"])
-    expect(told).toEqual([other])
+    expect(told).toEqual([builds && "arc's Banda (1784 vs 1791) was not read"])
     await act(() => root.unmount())
   }
   // Any other boundary's catch is a Problem.
-  expect(toldBy(undefined)).toBe(false)
-  expect(toldBy({})).toBe(false)
+  expect(toldBy(undefined)).toBeUndefined()
+  expect(toldBy({})).toBeUndefined()
   quiet.mockRestore()
 })
 
@@ -157,11 +157,11 @@ test("the words name the machine, the two Bandas and which to update", () => {
       hostsOf(live({ build: "aaaaaaaaaaaa", version: "0.1784.0" })),
       "arc"
     )
-  ).toBe(true)
-  expect(otherBanda(hostsOf(live(own)), "arc")).toBe(false)
+  ).toBe("1784 vs 1791")
+  expect(otherBanda(hostsOf(live(own)), "arc")).toBeUndefined()
   // A browser knows no build of its own, so it cannot blame another's.
   const browser = live({ own: { build: null, version: null }, ...own })
-  expect(otherBanda(hostsOf(browser), "arc")).toBe(false)
+  expect(otherBanda(hostsOf(browser), "arc")).toBeUndefined()
   expect(unfitWords(hostsOf(live(own)), "arc")).toBe(
     "arc's Banda said something this window cannot read: what broke is in Settings → Problems. Its Tasks stand as last heard."
   )

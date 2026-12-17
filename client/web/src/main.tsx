@@ -15,7 +15,7 @@ import { stepLoops } from "@banda/ui/lib/loops"
 import { quiet } from "./calls/quiet"
 import { followFrame } from "./frame"
 import { followLook } from "./look"
-import { keepProblem, toldBy, watchProblems } from "./problems/keep"
+import { keepProblem, logTold, toldBy, watchProblems } from "./problems/keep"
 import { type Broke, BrokeCard } from "./safe/Broke"
 import { OFFER_AFTER, starting } from "./safe/starts"
 import { settingsThrough } from "./settings/write"
@@ -48,8 +48,11 @@ const kept = (error: unknown) => {
 const root = createRoot(document.getElementById("root")!, {
   // What an error boundary caught, as a Pane that broke; on the console
   // alone where the boundary told of it and nothing of Banda is at fault.
-  onCaughtError: (error, { errorBoundary }) =>
-    toldBy(errorBoundary) ? console.error(error) : kept(error),
+  onCaughtError: (error, { errorBoundary }) => {
+    const told = toldBy(errorBoundary)
+    if (told) void logTold(told, error)
+    else kept(error)
+  },
   // What none caught takes the window down: it says so, and how to go on,
   // rather than leave an empty window.
   onUncaughtError: (error) => {

@@ -39,12 +39,24 @@ export function keepProblem(thrown: unknown): void {
 }
 
 /** An error boundary that may tell the Person what it caught itself, and
- * what to do, where nothing of Banda is at fault: `told` says whether. */
-export type Telling = { told(): boolean }
+ * what to do, where nothing of Banda is at fault: `told` says then, for the
+ * log, what it was. */
+export type Telling = { told(): string | undefined }
 
-/** Whether `boundary` told of what it caught, which is then no Problem. */
-export const toldBy = (boundary: unknown): boolean =>
-  (boundary as Partial<Telling> | null | undefined)?.told?.() === true
+/** What `boundary` says of what it caught, which is then no Problem. */
+export const toldBy = (boundary: unknown): string | undefined =>
+  (boundary as Partial<Telling> | null | undefined)?.told?.()
+
+/** Says on the console, which the window's log keeps, that `told` is why
+ * `thrown` is no Problem, with its places as a Problem has them: should it
+ * be the window's own fault, it is found by them. */
+export async function logTold(told: string, thrown: unknown): Promise<void> {
+  const { kind, message, frames } = await recordOf(thrown, "page", own, mapOf)
+  const places = frames.map(
+    (at) => `\n    at ${at.function || "?"} (${at.file}:${at.line ?? "?"})`
+  )
+  console.error(`${told}: ${kind}: ${message}${places.join("")}`)
+}
 
 /** A built script's map, beside it; none from the dev server. */
 const mapOf: MapOf = (script) =>
