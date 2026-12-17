@@ -1263,7 +1263,11 @@ pub fn notices_of(
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(bodies
         .into_iter()
-        .filter_map(|body| crate::notices::agent_reads(&body).map(str::to_owned))
+        // What its Agent reads, as `notices::agent_reads` says.
+        .filter_map(|body| match body {
+            Body::Notice { text, agent } => Some(agent.unwrap_or(text)),
+            _ => None,
+        })
         .collect())
 }
 
