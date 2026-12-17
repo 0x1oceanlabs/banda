@@ -362,9 +362,15 @@ export function SubagentBody({
     onAsk()
   }
 
+  const files = useThreadFiles(
+    { engine, project, run, device, file },
+    lane.copy,
+    drawn?.items
+  )
   // What its entries ask. It forks, rewinds and tries nothing again: none
   // of them offers it here.
   const acts: ThreadActs = {
+    openFile: (path) => files?.openPath(path),
     openDiff: (turn, path) =>
       open(turnDiffPane(threadId, turn, path, lane.copy), "group"),
     openVisual: visualOpener(open, run, project),
@@ -379,11 +385,6 @@ export function SubagentBody({
     openSubagent: onSub,
   }
   const folder = useWorkFolder(engine, project, lane.copy)
-  const files = useThreadFiles(engine.in(lane.copy), project, drawn?.items, {
-    run,
-    device,
-    file,
-  })
   const prompt = own?.prompt
   const { words, look } = said?.asked ?? {}
   const brief = useMemo(

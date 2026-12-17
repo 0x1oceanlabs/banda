@@ -179,7 +179,7 @@ test("a turn's Diff is all the turn changed, its shell's work too, from git's ch
   ).toBeVisible()
   const changed = thread.getByRole("region", { name: "Changed files" })
   await expect(changed).toContainText("Edited 1 file")
-  await changed.getByRole("button", { name: /notes\.md/ }).click()
+  await changed.getByRole("button", { name: /Changes in notes\.md/ }).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff.getByRole("button", { name: "Scope" })).toHaveText(
     "edit on disk"
@@ -230,6 +230,27 @@ async function worksInACopy(page: Page, thread: Locator, composer: Locator) {
   await expect(thread.getByText("I will remember apples.")).toBeVisible()
   return copyOfWork()
 }
+
+test("the name in Edited files opens the Task's Copy even with a namesake in the Project", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "notes.md"), "# Project notes\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  const copy = await worksInACopy(page, thread, composer)
+  await composer.fill("edit on disk")
+  await composer.press("Enter")
+  const card = thread.getByRole("region", { name: "Changed files" })
+  const name = card.getByRole("button", { name: "Open notes.md" })
+  await expect(name).toHaveAttribute("title", join(copy.folder, "notes.md"))
+  await name.click()
+  const file = page.getByRole("region", { name: "notes.md", exact: true })
+  await expect(file).toContainText("three")
+  await expect(file).not.toContainText("Project notes")
+})
 
 test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in Quick Look (#3349)", async () => {
   window = await startWindow()

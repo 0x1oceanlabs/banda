@@ -3,6 +3,7 @@ import type { Item } from "@banda/contract/agents"
 import type { Located } from "@banda/contract/files"
 import { deviceFile, type PaneDevice, projectFile } from "@banda/core/react"
 import { beforeEach, expect, test, vi } from "vitest"
+import { wholeIn } from "./folder"
 import { ThreadFiles, type FilesHands } from "./ThreadFiles"
 
 const edited = vi.hoisted(() => [] as unknown[])
@@ -66,6 +67,20 @@ test("the paths are asked of the Project's machine, with where its tools worked"
       { project: ARC },
     ],
   ])
+})
+
+test("a changed file opens on its Project by the exact path in the Task's folder", () => {
+  const { files, calls, ran, hands } = filesOn(false)
+  files.follow([], hands)
+  const path = "./notes/" + "a long folder/".repeat(12) + "100% done.md"
+  const file = wholeIn("/arc/copy/", path)
+  expect(file).toBe("/arc/copy/" + path.slice(2))
+  expect(wholeIn(undefined, path)).toBeNull()
+  expect(wholeIn("/arc/copy", "/other/notes.md")).toBe("/other/notes.md")
+  expect(wholeIn(undefined, "C:\\work\\notes.md")).toBe("C:\\work\\notes.md")
+  files.openPath(file!)
+  expect(calls).toEqual([])
+  expect(ran).toEqual([["show.file@1", { file, project: ARC, line: null }]])
 })
 
 test("a click opens the file at its line through the router", () => {

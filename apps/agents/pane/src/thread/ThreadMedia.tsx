@@ -10,7 +10,7 @@ import { isWhole } from "@banda/ui/lib/paths"
 import type { PaneProps } from "@banda/ui/pane"
 import { ImageLook, lookThrough } from "../image/look"
 import { TableLook, tablesThrough } from "../table/look"
-import { useWorkFolder } from "./folder"
+import { useWorkFolder, wholeIn } from "./folder"
 
 /** Resolves the media paths in this Thread's replies on `engine`, the
  * Pane's session, in `copy`, the Copy its Task works in, if any
@@ -74,18 +74,6 @@ export function mediaMint(there: Mint | null, inProject: Mint | null): Mint {
     const url = await there(file)
     return url === null && inProject && isWhole(file) ? inProject(file) : url
   }
-}
-
-/** `path` whole: as it is, or from `folder` (none while it is not
- * known). */
-function wholeIn(
-  folder: string | undefined,
-  path: string | null
-): string | null {
-  if (path === null) return null
-  if (isWhole(path)) return path
-  if (!folder) return null
-  return `${folder.replace(/[\\/]+$/, "")}/${path.replace(/^\.\//, "")}`
 }
 
 /** A path as markdown wrote it, which escapes spaces and Unicode in

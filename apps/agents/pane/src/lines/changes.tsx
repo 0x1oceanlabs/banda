@@ -9,7 +9,8 @@ export function ChangesLine({ line, facts }: LineProps<"changes">) {
     <ChangedFiles
       files={line.files}
       folder={facts.folder}
-      onOpen={(path) => acts.openDiff(line.turn.id, path)}
+      onOpen={acts.openFile}
+      onChanges={(path) => acts.openDiff(line.turn.id, path)}
     />
   )
 }

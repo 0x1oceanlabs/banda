@@ -9,6 +9,19 @@ import { useCallback } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
+import { isWhole } from "@banda/ui/lib/paths"
+
+/** `path` whole: as it is, or from `folder` (none while it is not
+ * known). */
+export function wholeIn(
+  folder: string | undefined,
+  path: string | null
+): string | null {
+  if (path === null) return null
+  if (isWhole(path)) return path
+  if (!folder) return null
+  return `${folder.replace(/[\\/]+$/, "")}/${path.replace(/^\.\//, "")}`
+}
 
 export function useWorkFolder(
   engine: Engine,

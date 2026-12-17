@@ -24,6 +24,11 @@ to the end paint their floating surface through the border. Quote follows
 the selection as the Pane resizes. It sits beside a paragraph’s last words
 if there is room, otherwise above the selection or, at the top, below it.
 
+Under a reply, the name in Edited files opens the current file on the
+Project's machine, in the Task's Copy when it has one. Changes opens
+that file in the turn's Diff, even when the file has since gone.
+Review opens the whole turn's Diff.
+
 The Task card shows the first line of messages between Tasks. Open the
 line to read the whole message in place, or the Task name to visit it
 when available. The delivery state and any reason stay visible. Find
