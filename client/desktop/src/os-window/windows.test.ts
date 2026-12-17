@@ -20,6 +20,11 @@ vi.mock("electron", async () => {
       setWindowOpenHandler(handler: (details: { url: string }) => unknown) {
         this.handler = handler
       },
+      /** The page draws its frame at once, unless it `stuck`. */
+      stuck: false,
+      executeJavaScript() {
+        return this.stuck ? new Promise(() => {}) : Promise.resolve()
+      },
     })
     readonly made: unknown
     constructor(made: unknown) {
@@ -111,6 +116,7 @@ import { join } from "node:path"
 import { expect, it } from "@effect/vitest"
 import { Window } from "@banda/desktop-kit"
 import { Effect, Layer } from "effect"
+import { TestClock } from "effect/testing"
 import type { BrowserWindow, WebContents } from "electron"
 import type { Closing } from "../closing"
 import { Dock } from "./dock"
@@ -127,6 +133,7 @@ type Fake = BrowserWindow & {
   minimized: boolean
   full: boolean
   readonly webContents: EventEmitter & {
+    stuck: boolean
     handler: (details: { url: string }) => unknown
   }
 }
@@ -332,10 +339,11 @@ it.effect(
       const opened = yield* open()
       opened.did.length = 0
       const close = () => closeOf(opened)
-      // It hides, its Panes' own windows close, and it is still the
-      // main window.
+      // It hides once its page drew, its Panes' own windows close, and it
+      // is still the main window.
       expect(close()).toBe(true)
       expect(asked).toEqual(["closePopped"])
+      yield* settled
       expect(opened.did).toEqual(["hide"])
       expect(main()).toBe(opened)
       // In full screen it leaves it first, then hides.
@@ -385,6 +393,21 @@ it.effect(
       expect(closeOf(opened)).toBe(true)
       yield* settled
       expect(opened.did).toEqual(["hide"])
+      // A page that does not draw is hidden all the same, after a while
+      // (#3983); shown again before, it stays shown.
+      opened.did.length = 0
+      opened.webContents.stuck = true
+      expect(closeOf(opened)).toBe(true)
+      yield* settled
+      expect(opened.did).toEqual([])
+      yield* TestClock.adjust("250 millis")
+      expect(opened.did).toEqual(["hide"])
+      opened.did.length = 0
+      expect(closeOf(opened)).toBe(true)
+      yield* settled
+      inFront()
+      yield* TestClock.adjust("250 millis")
+      expect(opened.did).toEqual(["show", "focus"])
     }).pipe(Effect.provide(over(root)))
   }
 )
@@ -435,6 +458,7 @@ it.effect(
       expect(closeOf(opened)).toBe(true)
       // Nothing is asked: the notification area is always there.
       expect(asked).toEqual(["closePopped"])
+      yield* settled
       expect(opened.did).toEqual(["hide"])
       expect(electron.notices.map((one) => one.made)).toEqual([
         { ...stillRuns("Banda Local"), silent: true },
