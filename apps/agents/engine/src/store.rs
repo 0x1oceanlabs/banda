@@ -1634,15 +1634,10 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
 /// Another Thread's turn it asked or answered keeps naming it, as what
 /// happened there.
 pub fn delete_thread(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    for turns_of in ["agents_askers", "agents_sent"] {
-        sql.execute(
-            &format!(
-                "DELETE FROM {turns_of}
-                 WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)"
-            ),
-            params![thread],
-        )?;
-    }
+    sql.execute(
+        "DELETE FROM agents_sent WHERE turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
+        params![thread],
+    )?;
     take_out(sql, thread, None)
 }
 
@@ -2984,9 +2979,16 @@ pub fn take_watchers(sql: &Connection, thread: ThreadId) -> Result<Vec<Place>, E
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`crate::moving::rows::thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-pub(crate) const THREAD_TABLES: [(&str, &str); 10] = [
+pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
+    // Who of another Project wrote a turn's message (ADR 0166): tried
+    // again where the Task went, it answers them still. After its turns,
+    // as the rows go last table first.
+    (
+        "agents_askers",
+        "turn IN (SELECT id FROM agents_turns WHERE thread = ?1)",
+    ),
     ("agents_items", "thread = ?1"),
     ("agents_held", "thread = ?1"), // what waits for its Person's yes (ADR 0166)
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
@@ -3013,9 +3015,8 @@ const THREAD_LEAVES: [(&str, &str); 3] = [
 
 /// Takes `thread`, which moved, out of the module's tables. The images its
 /// items carried wait from `now` as a draft's do, and go with the sweep
-/// unless an item left here names them, as a fork's. What is kept by its
-/// turns stays: who asked them from another Project, read again if it comes
-/// back, and the entries here that asked them.
+/// unless an item left here names them, as a fork's. The entries here that
+/// asked its turns stay, kept by those.
 pub fn forget_thread(sql: &Connection, thread: ThreadId, now: i64) -> Result<(), Error> {
     take_out(sql, thread, Some(now))
 }
@@ -5193,6 +5194,7 @@ mod tests {
         let named = named.query_map([], |row| row.get::<_, String>(0)).unwrap();
         let mut named: Vec<String> = named.collect::<rusqlite::Result<_>>().unwrap();
         named.retain(|table| !STAYS.contains(&table.as_str()));
+        named.push("agents_askers".into()); // which names it by its turn
         let rows = |table: &str| -> i64 {
             let count = format!("SELECT COUNT(*) FROM {table}");
             sql.query_row(&count, [], |row| row.get(0)).unwrap()
@@ -5232,9 +5234,9 @@ mod tests {
             for table in &named {
                 assert_eq!(rows(table), 0, "a row is left in {table}");
             }
-            // What its turns keep stays as it moves, and goes as it is
-            // deleted: the moved one's alone are left, both times.
-            assert_eq!((rows("agents_askers"), rows("agents_sent")), (1, 1));
+            // The entry that asked its turn stays as it moves, and goes as
+            // it is deleted: the moved one's alone is left, both times.
+            assert_eq!(rows("agents_sent"), 1);
         }
     }
 
@@ -5370,8 +5372,6 @@ mod tests {
         // that works in one leaves (ADR 0145, decision 9).
         // And where the Tasks that left went: the Project's own word,
         // which stays as they go (ADR 0150, decision 7).
-        // And who of another Project wrote a turn's message (ADR 0166):
-        // a Task another Project's Task waits on does not move.
         // And who of another Project waits for a turn of it to end: let
         // go as it leaves (`waits::task_gone`).
         // And what the Project does with messages from Projects not
@@ -5386,7 +5386,7 @@ mod tests {
         // And what waits in the outbox for another Project's Task: the
         // Project's outbox carries it, wherever its Task went.
         // And the ask of its move (#3700): it ends as the Task leaves.
-        const APART: [&str; 13] = [
+        const APART: [&str; 12] = [
             "agents_moves",
             "agents_queued",
             "agents_woken",
@@ -5398,7 +5398,6 @@ mod tests {
             "agents_backfill",
             "agents_copies",
             "agents_left",
-            "agents_askers",
             "agents_watchers",
         ];
         let sql = migrated();

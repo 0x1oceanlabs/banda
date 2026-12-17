@@ -10064,37 +10064,101 @@ async fn a_task_that_holds_an_answer_takes_it_along_to_another_project() {
     assert!(notices(&view).iter().all(let_in), "{:?}", texts(&view));
 }
 
+/// A failed turn that another Project's Task asked still answers it when
+/// it is tried again where its Task went: in a third Project, in the
+/// asking Task's own, in its first by way of that one, in the asking
+/// one's once that Task left it, and where both went: what one Task of a
+/// Project answers another is held for no yes, trusted or not (#3738).
+#[tokio::test]
+async fn a_failed_turn_tried_again_where_its_task_went_answers_who_asked() {
+    const WORK: usize = 0;
+    const HOME: usize = 1;
+    const THIRD: usize = 2;
+    // Whether the asking Task goes to the third, and the way of the asked.
+    for (asker_goes, way) in [
+        (false, &[THIRD][..]),
+        (false, &[WORK]),
+        (false, &[WORK, HOME]),
+        (true, &[WORK]),
+        (true, &[THIRD]),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let work = World::new(root.path()).await;
+        let (home, _) = work.beside("Home").await;
+        let (third, _) = work.beside("Third").await;
+        let worlds = [&work, &home, &third];
+        let (a, va) = work.finish(None, "hello").await;
+        let (b, _) = home.finish(None, "hi there").await;
+        let ask = json!({ "thread": b, "project": home.project, "text": "fail now" });
+        let sent = work.call(agent_of(&va), "agents.send", ask).await.unwrap();
+        // Its answer, how often it came: each time that the turn failed.
+        let answers = |count: usize| {
+            move |view: &ThreadView| {
+                let failed = |said: &&String| said.starts_with("message: Its turn ended failed: ");
+                texts(view).iter().filter(failed).count() == count
+            }
+        };
+        work.until(&a, answers(1)).await;
+        work.until(&a, settled(2)).await;
+
+        let mut asks_in = &work;
+        if asker_goes {
+            let goes = work.move_to(work.person(), &a, third.project);
+            goes.await.unwrap();
+            let trust = json!({ "project": third.project, "trusted": false });
+            let untrusts = third.call_in(None, third.person(), "projects.trust", trust);
+            untrusts.await.unwrap();
+            asks_in = &third;
+        }
+        let mut there = &home;
+        for &to in way {
+            let goes = there.move_to(there.person(), &b, worlds[to].project);
+            goes.await.unwrap();
+            there = worlds[to];
+        }
+        let (state, _) = there.retried(&sent).await;
+        assert_eq!(state, TurnState::Failed, "{asker_goes} {way:?}");
+        asks_in.until(&a, answers(2)).await;
+    }
+}
+
 /// A message held for a Task goes with it to another Project as an
 /// answer does: its Person lets it in there, and its sender hears the
-/// answer (#3142; one rule for both, the central session's word).
+/// answer, in the sender's own Project too (#3142; one rule for both, the
+/// central session's word).
 #[tokio::test]
 async fn a_task_that_holds_a_message_takes_it_along_to_another_project() {
-    let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
-    let (home, _) = work.beside("Home").await;
-    let (there, _) = work.beside("There").await;
-    let (b, _) = home.finish(None, "hi there").await;
-    let (a, agent_a) = work.at_work().await;
-    let trust = json!({ "project": work.project, "trusted": false });
-    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
-    untrusts.await.unwrap();
+    for into_the_senders in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let work = World::new_with(root.path(), named("arc")).await;
+        let (home, _) = work.beside("Home").await;
+        let (other, _) = work.beside("There").await;
+        let there = if into_the_senders { &work } else { &other };
+        let (b, _) = home.finish(None, "hi there").await;
+        let (a, agent_a) = work.at_work().await;
+        let trust = json!({ "project": work.project, "trusted": false });
+        let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+        untrusts.await.unwrap();
 
-    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
-    work.call(agent_a, "agents.send", ask).await.unwrap();
-    home.until(&b, asking).await;
-    home.move_to(home.person(), &b, there.project)
-        .await
-        .unwrap();
-    assert_eq!(sent(&work.thread(&a).await), ["sent to : count (Held)"]);
+        let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+        work.call(agent_a, "agents.send", ask).await.unwrap();
+        home.until(&b, asking).await;
+        home.move_to(home.person(), &b, there.project)
+            .await
+            .unwrap();
+        assert_eq!(sent(&work.thread(&a).await), ["sent to : count (Held)"]);
 
-    let view = there.until(&b, asking).await;
-    let question = open_question(&view).unwrap().id;
-    let answer = json!({ "item": question, "choice": "in" });
-    (there.call(there.person(), "agents.answer", answer))
-        .await
-        .unwrap();
-    let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
-    work.until(&a, answered).await;
+        let view = there.until(&b, asking).await;
+        let question = open_question(&view).unwrap().id;
+        let answer = json!({ "item": question, "choice": "in" });
+        (there.call(there.person(), "agents.answer", answer))
+            .await
+            .unwrap();
+        let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
+        let view = work.until(&a, answered).await;
+        // Of this machine, its card names none, whichever road it took.
+        assert_eq!(sent_to(&view).machine, None);
+    }
 }
 
 /// A Project that takes no word from another by name takes no answer
