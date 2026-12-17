@@ -16,7 +16,7 @@ import { quiet } from "./calls/quiet"
 import { followFrame } from "./frame"
 import { followLook } from "./look"
 import { keepProblem, logTold, toldBy, watchProblems } from "./problems/keep"
-import { NotCome, notComeIn } from "./door/NotCome"
+import { hearMissing, NotCome, notComeIn } from "./door/NotCome"
 import { type Broke, BrokeCard } from "./safe/Broke"
 import { OFFER_AFTER, starting, waits } from "./safe/starts"
 import { settingsThrough } from "./settings/write"
@@ -149,6 +149,9 @@ function open(engine: Engine) {
   else show()
 }
 
+// What of the page does not arrive is asked for anew as the Person tries
+// again (#4134).
+if (!desktop) hearMissing()
 if (desktop)
   // No name is this machine's own engine, as `start`'s.
   open(ownEngine(device.engine, () => device.hosts.pair(""), device.hosts.here))

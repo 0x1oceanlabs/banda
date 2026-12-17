@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { machineAtDoor } from "../boot/browser"
 import { servedAgain } from "../safe/starts"
-import { NoAnswer, NotCome, notComeIn } from "./NotCome"
+import { hearMissing, missing, NoAnswer, NotCome, notComeIn } from "./NotCome"
 
 vi.mock("../boot/browser", () => ({ machineAtDoor: vi.fn() }))
 vi.mock("../safe/starts", () => ({
@@ -28,6 +28,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.mocked(servedAgain).mockReset()
+  vi.mocked(machineAtDoor).mockReset()
+  vi.restoreAllMocks()
 })
 
 test("a page says the window did not come after a while in sight, and once ended never", () => {
@@ -107,6 +110,68 @@ test.each([
   if (came) act(() => root.render(<p>The window</p>))
   await act(async () => answer(machine))
   expect(servedAgain).toHaveBeenCalledTimes(loads)
+  act(() => root.unmount())
+  at.remove()
+})
+
+test("the page's own files that did not arrive are heard from their elements and read from the browser's timing, others' never (#4134)", () => {
+  vi.unstubAllGlobals()
+  const own = (path: string) => `${location.origin}/assets/${path}`
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+    { name: own("Pairing-1.js"), decodedBodySize: 0 },
+    { name: own("App-2.js"), decodedBodySize: 120, responseStatus: 404 },
+    { name: own("react-3.js"), decodedBodySize: 900, responseStatus: 200 },
+    { name: "https://cdn.example/font.css", decodedBodySize: 0 },
+    { name: `${location.origin}/manifest.webmanifest`, decodedBodySize: 0 },
+  ] as never)
+  const stop = hearMissing()
+  const link = document.head.appendChild(document.createElement("link"))
+  link.rel = "modulepreload"
+  link.href = own("index-4.css")
+  link.dispatchEvent(new Event("error"))
+  const empty = document.head.appendChild(document.createElement("script"))
+  empty.dispatchEvent(new Event("error"))
+  stop()
+  const after = document.head.appendChild(document.createElement("link"))
+  after.href = own("late-5.js")
+  after.dispatchEvent(new Event("error"))
+  const said = `Failed to fetch dynamically imported module: ${own("Files-6.js")}`
+  expect(missing(said).sort()).toEqual(
+    [
+      own("App-2.js"),
+      own("Pairing-1.js"),
+      own("index-4.css"),
+      own("Files-6.js"),
+    ].sort()
+  )
+  for (const one of [link, empty, after]) one.remove()
+})
+
+test("Try again where a file did not arrive asks for it anew before the page loads again, as WebKit gives the page the failure it kept until then (#4134)", async () => {
+  vi.unstubAllGlobals()
+  const order: string[] = []
+  vi.mocked(machineAtDoor).mockResolvedValue("team")
+  vi.mocked(servedAgain).mockImplementation(() => void order.push("load"))
+  const file = `${location.origin}/assets/App-1.js`
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+    { name: file, decodedBodySize: 0 },
+  ] as never)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (href: string, asked: RequestInit) => {
+      order.push(`${href} ${asked.cache}`)
+      // Gone, as an older page's file after an update: answered still.
+      return new Response(null, { status: 404 })
+    })
+  )
+  const at = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(at)
+  const gone = new TypeError("Importing a module script failed.")
+  act(() => root.render(<NotCome failed={gone} />))
+  await act(async () => at.querySelector("button")!.click())
+  // Each asked anew first, then the page is loaded again.
+  expect(order).toContain(`${file} reload`)
+  expect(order.indexOf("load")).toBe(order.length - 1)
   act(() => root.unmount())
   at.remove()
 })

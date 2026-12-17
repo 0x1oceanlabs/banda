@@ -3,7 +3,13 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { challengeMessage } from "@banda/contract/door"
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test"
+import {
+  expect,
+  type Page,
+  type Request,
+  test,
+  type WebSocketRoute,
+} from "@playwright/test"
 import { shot } from "./arc"
 import {
   doorOf,
@@ -447,14 +453,24 @@ test("where the window does not come after Allow, the page says what it waits fo
   let arrive = () => {}
   const arrived = new Promise<void>((done) => (arrive = done))
   await tab.route(code, async (route) => {
-    await arrived
+    // The page's own asking anew is answered: what it loads waits.
+    if (route.request().resourceType() !== "fetch") await arrived
     await route.continue()
   })
+  // Try again asks anew for what did not arrive before the page loads
+  // again: WebKit gives a reload the failure it kept until then (#4134).
+  const fetched: string[] = []
+  const heard = (request: Request) => {
+    if (code.test(request.url())) fetched.push(request.resourceType())
+  }
+  tab.on("request", heard)
   const again = card.getByRole("button", { name: "Try again" })
   await again.dispatchEvent("click")
   await expect(card).toHaveAttribute("data-pairing", "loading", {
     timeout: 30_000,
   })
+  tab.off("request", heard)
+  expect(fetched[0]).toBe("fetch")
   await shot(tab, "door-loading")
   arrive()
   await expect(shown).toBeAttached({ timeout: 30_000 })
