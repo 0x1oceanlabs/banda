@@ -27,7 +27,7 @@ import { type AsidePlace, CARD_HEAD } from "@banda/ui/components/pane-header"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SquareMenuIcon, XIcon } from "lucide-react"
-import type { PointerEvent } from "react"
+import { type PointerEvent, type RefObject, useEffect, useRef } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
@@ -41,9 +41,27 @@ const TAB =
 const TAB_BUTTON =
   "flex h-full min-w-0 grow items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
 
-/** A tab's, as it comes in front: the row scrolls it into sight. */
-const reveal = (tab: HTMLElement | null) =>
-  tab?.scrollIntoView({ block: "nearest", inline: "nearest" })
+/** Keeps the tab in front, `front`, in sight of its row: as it comes there,
+ * and as the row, or the details' tab before the others, changes its size. */
+function useFrontInSight(
+  row: RefObject<HTMLElement | null>,
+  front: string | undefined,
+  details: boolean
+) {
+  useEffect(() => {
+    const at = row.current
+    if (!at) return
+    // It says the sizes there are first, so the front tab new shows too.
+    const sizes = new ResizeObserver(() =>
+      at
+        .querySelector("[data-shown=true]")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    )
+    sizes.observe(at)
+    if (details && at.firstElementChild) sizes.observe(at.firstElementChild)
+    return () => sizes.disconnect()
+  }, [row, front, details])
+}
 
 export function CardTabs({
   entries,
@@ -88,8 +106,12 @@ export function CardTabs({
   const said = useSaid()
   const names = useKeptNames()
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
+  const row = useRef<HTMLDivElement>(null)
+  const front = details?.front ? "details" : entries[active]?.id
+  useFrontInSight(row, front, details !== null)
   return (
     <div
+      ref={row}
       role="tablist"
       data-tabs={tile}
       data-focused={focused}
@@ -102,7 +124,6 @@ export function CardTabs({
     >
       {details && (
         <div
-          ref={details.front ? reveal : undefined}
           role="presentation"
           data-shown={details.front}
           // Only while the Thread drew a row in its place, which the card
@@ -155,7 +176,6 @@ export function CardTabs({
         return (
           <div
             key={entry.id}
-            ref={shown ? reveal : undefined}
             role="presentation"
             data-shown={shown}
             data-carries={carries ? entry.id : undefined}

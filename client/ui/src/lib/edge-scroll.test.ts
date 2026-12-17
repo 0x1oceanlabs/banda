@@ -16,5 +16,9 @@ describe("pushed", () => {
     expect(pushed(500, 100, 1000)).toBe(0)
     expect(pushed(1100, 100, 1000)).toBe(24)
     expect(pushed(1052, 100, 1000)).toBe(6)
+    // A narrow one asks for a narrower edge, so its middle is still.
+    expect(pushed(160, 100, 200, 50)).toBe(0)
+    expect(pushed(275, 100, 200, 50)).toBe(6)
+    expect(pushed(300, 100, 200, 50)).toBe(24)
   })
 })
