@@ -852,7 +852,7 @@ PR.
   asked with `ask` alone, not to a Project held out by name, without what
   the Person typed in a secret field, and says its machine. The card answers by the
   Window's `agents.answer`, a toast's door, which goes to that machine,
-  then reads again (`asking/pointed.ts`). A machine from before answers
+  then reads again (`asking/away.ts`). A machine from before answers
   no `pointed`, and a Question refused to this Person or Project is out of
   reach: the line, which says where to answer. Nothing shows while it
   reads.
