@@ -15,7 +15,7 @@
  * of the plan opens are `test.fixme`, each naming the step that turns it
  * on. arc is 40 ms away a round trip, as a machine across a network is,
  * and its link can go into a black hole: an act sent there waits for no
- * answer until ssh gives up, and is never left hanging. What a gesture
+ * answer until arc is away, and is never left hanging. What a gesture
  * asks arc is counted on its link, one call a gesture.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -197,8 +197,8 @@ test("a gesture in arc's Message box asks arc one call: @'s search one files.fin
 })
 
 test("arc in a black hole: Stop sent into it waits for no answer, then says what became of it once arc is away; the next is refused at once, and nothing lands there later", async () => {
-  // ssh gives up on a silent link in about 20 s (hosts.ts's QUICK), and
-  // comes back after its waits.
+  // A silent link is ended in about 15 s, as its hold's pings go
+  // unanswered, and comes back after its waits.
   test.setTimeout(180_000)
   const { page, thread, composer, project } = await opened()
   const toasts = page
@@ -211,7 +211,7 @@ test("arc in a black hole: Stop sent into it waits for no answer, then says what
   await expect(thread.getByText("Waiting.")).toBeVisible()
 
   // Nothing comes back from a black hole, not even a reset: the window
-  // learns arc is gone only as ssh gives up, or as nothing answers a
+  // learns arc is gone only as its hold gives up, or as nothing answers a
   // ping. Stop was sent, or held back to ask first: either way it ends
   // in words, and never reached arc.
   arc!.blackhole(true)

@@ -215,8 +215,8 @@ test("arc's terminal hears its new size when the Tile changes", async () => {
 })
 
 test("a key while arc is away says it was not sent and goes nowhere; arc back, the same shell runs on", async () => {
-  // ssh gives up on a silent link in about 20 s, and comes back after its
-  // waits.
+  // A silent link is ended in about 15 s, as its hold's pings go
+  // unanswered, and comes back after its waits.
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
@@ -624,19 +624,19 @@ test("a public link opens in this device's browser; arc's localhost opens here t
   await new Promise((done) => served.close(done))
 })
 
-test("arc in a black hole: the pill shows within the keepalive's time, and a key says so without hanging", async () => {
+test("arc in a black hole: the pill shows within the hold's time, and a key says so without hanging", async () => {
   test.setTimeout(180_000)
   const { page, composer } = await onArc()
   const screen = await terminalOn(page, composer)
   await screen.click()
   arc!.blackhole(true)
   await expect.poll(() => arc!.applies()?.hole).toBe(true)
-  // A quiet link: the key waits for the ping's answer, or the keepalive
+  // A quiet link: the key waits for the ping's answer, or the hold
   // that ends the forward, whichever comes first (ADR 0106, #1223).
   const typed = Date.now()
   await page.keyboard.press("KeyA")
   const pill = pillOf(page, screen)
-  // ssh's keepalive: 5 s by 3 asks, then 5 s more, and the ping's 3 s.
+  // The hold's two pings unanswered, 5 s each, and the key's ping's 3 s.
   await expect(pill).toHaveText("arc is away", { timeout: 40_000 })
   await expect(
     screen

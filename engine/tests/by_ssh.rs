@@ -24,14 +24,19 @@ const LONG: Duration = Duration::from_secs(30);
 
 /// An `ssh` whose each destination is a folder of the test's: it runs what
 /// that folder has for `config` (`-G`), `line` (`-L`, whose forward it is
-/// given), or the command asked there, `status`, `start`, `pairs`, `probe`
-/// (Test), `check` or `install` (`install.sh`), or `stop`; with none of it, it reaches nothing. Each run but `config` is a line of
-/// `ran`, beside them.
+/// given, and the `silence` its ssh takes, in seconds), or the command
+/// asked there, `status`, `start`, `pairs`, `probe` (Test), `check` or
+/// `install` (`install.sh`), or `stop`; with none of it, it reaches
+/// nothing. Each run but `config` is a line of `ran`, beside them.
 const SSH: &str = r#"#!/bin/bash
 what=
 while [ "$1" != -- ]; do
   [ "$1" = -G ] && what=config
   [ "$1" = -L ] && what=line && forward=$2
+  case "$1" in
+    ServerAliveInterval=*) every=${1#*=} ;;
+    ServerAliveCountMax=*) silence=$((every * ${1#*=})) ;;
+  esac
   shift
 done
 there=${0%/*}/../$2
@@ -89,6 +94,10 @@ fn signs_in(link: &str, signed: &str) -> String {
     format!("echo 'visit: {link}' >&2\nwhile [ ! -e \"$there/{signed}\" ]; do sleep 0.1; done\n")
 }
 
+/// A line first writes how long a silence its ssh takes
+/// ([`There::silence`]).
+const SAYS_SILENCE: &str = "echo \"$silence\" > \"$there/silence\"\n";
+
 /// The machines of a test's `hosts.toml`, as its `ssh` has them.
 struct There(tempfile::TempDir);
 
@@ -122,6 +131,13 @@ impl There {
     /// From now on `name` does `script` as `what` is asked of it.
     fn does(&self, name: &str, what: &str, script: &str) {
         std::fs::write(self.0.path().join(name).join(what), script).unwrap();
+    }
+
+    /// How many seconds of silence the line to `name` takes, as
+    /// [`SAYS_SILENCE`] wrote it.
+    fn silence(&self, name: &str) -> u64 {
+        let said = std::fs::read_to_string(self.0.path().join(name).join("silence"));
+        said.unwrap().trim().parse().unwrap()
     }
 
     /// What ssh ran at `name`.
@@ -464,6 +480,37 @@ fn a_sign_in_asked_for_as_the_window_is_paired_is_said_too() {
     assert_eq!(link(&word).unwrap(), "https://login.tailscale.com/a/2");
     there.does("arc", "2", "");
     brings.until(1, |word| word["said"]["host_key"] == key(1));
+}
+
+/// The line asks for a sign-in too, on a tailnet that asks at each ssh: it
+/// waits as long as the Person is given, ten minutes, and goes on once they
+/// signed in.
+#[test]
+fn a_line_waits_for_a_sign_in_and_goes_on_by_it() {
+    let link = "https://login.tailscale.com/a/1bc2d3";
+    let line = format!("{SAYS_SILENCE}{}{LISTENS}", signs_in(link, "signed"));
+    let there = There::of(&[(
+        "arc",
+        &[
+            ("status", prints(&runs(&key(1)))),
+            ("pairs", pairs()),
+            ("line", line),
+        ],
+    )]);
+    let mut brings = there.brings();
+    brings.bring(1, "arc", false);
+    brings.until(1, |word| word["said"]["sign_in"] == link);
+    assert!(there.silence("arc") > 600);
+    assert_eq!(there.ran("arc"), ["status", "pairs", "line"]);
+    there.does("arc", "signed", "");
+    // In, it is asked for its door, which this test has none of.
+    let word = brings.until(1, |word| word["said"]["reach"]["state"] == "away");
+    let why = word["said"]["reach"]["why"].as_str().unwrap();
+    assert!(
+        why.contains("its door did not answer through the forward"),
+        "{why}"
+    );
+    assert!(word["said"].get("sign_in").is_none(), "{word}");
 }
 
 /// What the Person's ssh config starts, as a ProxyCommand's helper, may
@@ -825,7 +872,7 @@ fn stop_banda_stops_it_there_but_while_agents_work_only_as_the_person_says_so() 
 #[test]
 fn a_port_there_opens_here_at_its_own_number_or_the_next_free_one_while_it_is_heard() {
     let there = There::of(&[
-        ("arc", &[("line", LISTENS.to_owned())]),
+        ("arc", &[("line", format!("{SAYS_SILENCE}{LISTENS}"))]),
         ("ends", &[("line", "exit 3\n".to_owned())]),
     ]);
     let mut brings = there.brings();
@@ -845,6 +892,8 @@ fn a_port_there_opens_here_at_its_own_number_or_the_next_free_one_while_it_is_he
     assert_eq!(open["state"], "open", "{open}");
     let next = u16::try_from(open["port"].as_u64().unwrap()).unwrap();
     assert!((port + 1..port + 10).contains(&next), "{open}");
+    // No hold pings it: its own ssh ends it once that machine is silent.
+    assert!(there.silence("arc") < 30);
     // At that number alone, it is taken.
     assert_eq!(
         opens(&mut brings, 2, "arc", port, true),

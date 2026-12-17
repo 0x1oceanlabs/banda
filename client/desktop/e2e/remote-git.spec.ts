@@ -168,8 +168,8 @@ test("arc's git card commits with the message arc's Harness wrote and pushes to 
 })
 
 test("while arc is away arc's card refuses a Commit at once, and nothing is committed when arc is back", async () => {
-  // ssh gives up on a silent link in about 20 s, and comes back after its
-  // waits.
+  // A silent link is ended in about 15 s, as its hold's pings go
+  // unanswered, and comes back after its waits.
   test.setTimeout(SHOTS ? 300_000 : 240_000)
   const { page, composer, thread, folder } = await onArc()
   put(folder, { "ten.txt": "held\n" })
