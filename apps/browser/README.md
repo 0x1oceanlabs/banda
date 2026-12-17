@@ -162,9 +162,9 @@ PR.
     went to such a site by itself, by a redirect, a click or
     `window.open`, asks at the first read or action, as before. A
     Question is kept with the tabs it was asked on: once the last of them
-    closes, by `browser_close`, the Person or a Task that left the
-    machine, or goes with a driver or a Chromium that ended
-    (`machine/life.rs`, #2781), `browser.unasked` takes it back, and the
+    closes, by `browser_close`, the Person, a Task that left the
+    machine or its own page, or goes with a driver or a Chromium that
+    ended (`machine/life.rs`, #2781), `browser.unasked` takes it back, and the
     Task asks no more (#1949). So does the engine as it starts, of each
     Question the run before still asked: what it was asked on ended with
     that run, and the Agent's next call asks again, once. A machine's tab
@@ -298,7 +298,11 @@ PR.
     again when what it keeps of the tabs changed, when a site's
     Question began or ended, and when the driver says
     `{"changed": "tabs"}`, a line of its own that it writes at most
-    once in 100 ms (`apps/browser/driver/src/browsers.ts`). Only the
+    once in 100 ms (`apps/browser/driver/src/browsers.ts`), or
+    `{"changed": "closed"}` when a tab closed too: then the engine
+    forgets each tab of the Project the driver lists no more, one its
+    page closed as one whose Chromium went (`forget_gone`, #2023), and
+    asks again at the next minute a list the driver refused. Only the
     Person follows.
   - The Pane draws it (`apps/browser/pane/src/watching.ts`,
     `use-watch.ts`): a tab of a browser Pane that names a machine's tab

@@ -6,7 +6,8 @@
 //! `{"cancel": id}` (#2023). What a watch
 //! of a tab is told is a line with the watch's id and no answer's (ADR
 //! 0132, decision 6), and that something of its tabs changed is a line
-//! that says only so, `{"changed": "tabs"}`. What it says besides goes to
+//! that says only so, `{"changed": "tabs"}`, or `{"changed": "closed"}`
+//! when a tab closed too. What it says besides goes to
 //! the engine's log. It ends when the engine lets go of it, and a driver
 //! that ended by itself refuses what waited for it.
 //!
@@ -108,13 +109,15 @@ struct Said {
 impl Driver {
     /// Starts `program`, the driver, on `node`, for the Chromium at
     /// `chromium`; the first tab it opens is `first_tab`. `changed` counts
-    /// each time it says something of its tabs changed, and its end.
+    /// each time it says something of its tabs changed, and its end;
+    /// `closed`, each time it says a tab closed, and its end.
     pub(crate) fn start(
         node: &Node,
         program: &Path,
         chromium: &Path,
         first_tab: u32,
         changed: watch::Sender<u64>,
+        closed: watch::Sender<u64>,
     ) -> std::io::Result<Driver> {
         let mut command = banda_system::host::command(&node.program)?;
         command
@@ -195,10 +198,17 @@ impl Driver {
                             let _ = told.send(event);
                         }
                     }
-                    // What changed, the list of its tabs says.
+                    // What changed, the list of its tabs says; a tab that
+                    // closed is told of too.
                     Ok(Said {
-                        changed: Some(_), ..
-                    }) => changed.send_modify(|changes| *changes += 1),
+                        changed: Some(what),
+                        ..
+                    }) => {
+                        changed.send_modify(|changes| *changes += 1);
+                        if what == "closed" {
+                            closed.send_modify(|closes| *closes += 1);
+                        }
+                    }
                     _ => {
                         let line = &line[..line.floor_char_boundary(200)];
                         tracing::warn!("the browser's driver said what is no answer: {line}");
@@ -209,6 +219,7 @@ impl Driver {
             (heard.lock().unwrap_or_else(PoisonError::into_inner)).end();
             // Its tabs went with it.
             changed.send_modify(|changes| *changes += 1);
+            closed.send_modify(|closes| *closes += 1);
         });
         Ok(Driver {
             lines,

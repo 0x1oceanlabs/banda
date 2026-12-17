@@ -153,8 +153,9 @@ export type Calls = {
   /** Who hears that something of its tabs changed, for one who lists
    * them again: a tab opened or closed, an Agent took one or its step
    * changed, a page went to another address or loaded. Said once in
-   * `CHANGING` at most, and what changed is not said. */
-  follows(changed: () => void): void
+   * `CHANGING` at most, and what changed is not said but whether a tab
+   * `closed`: one who keeps the tabs looks for what went. */
+  follows(changed: (closed: boolean) => void): void
 }
 
 /** What a watch is told, as it happens. */
@@ -249,19 +250,24 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The tab each watch that is open watches, by the watch's id. */
   const watching = new Map<number, Tab>()
   let say: Said = () => {}
-  let follower = () => {}
+  let follower: (closed: boolean) => void = () => {}
   /** When it last said its tabs changed, and what says so once more
    * when they changed again too soon after. */
   let changedAt = 0
   let changing: NodeJS.Timeout | undefined
+  /** Whether a tab closed since it last said so. */
+  let closing = false
 
-  /** Something of the tabs changed. */
-  const changed = () => {
+  /** Something of the tabs changed: a tab `closed`, or not. */
+  const changed = (closed = false) => {
+    closing ||= closed
     if (changing) return
     const tell = () => {
       changing = undefined
       changedAt = Date.now()
-      follower()
+      const was = closing
+      closing = false
+      follower(was)
     }
     const wait = changedAt + CHANGING - Date.now()
     if (wait <= 0) tell()
@@ -348,7 +354,7 @@ export function browsers(options: Options, log = console.error): Calls {
       changed()
       tab.watch?.landed()
     })
-    page.on("load", changed)
+    page.on("load", () => changed())
     page.on("download", (download) => save(tab, download))
     // A new page has its focus elsewhere.
     page.on("domcontentloaded", () => {
@@ -365,7 +371,7 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** `tab` closed: it is no tab, and its watchers hear so. */
   const gone = (tab: Tab) => {
-    if (tabs.delete(tab.id)) changed()
+    if (tabs.delete(tab.id)) changed(true)
     tab.profile.tabs.delete(tab.id)
     for (const [watch, of] of watching) if (of === tab) watching.delete(watch)
     tab.watch?.end()
