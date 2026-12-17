@@ -23,7 +23,7 @@ use crate::cards::{self, CardsOf};
 use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, Scope, ThreadId, UNTITLED};
 use crate::own_asks;
 use crate::store;
-use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Call, Error, Participant, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
