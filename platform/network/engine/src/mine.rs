@@ -26,6 +26,11 @@ pub struct Mine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub relay: Option<String>,
+    /// The device whose session asks, which `remove_own` keeps (#4158);
+    /// none for a program on the machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub calling: Option<DeviceId>,
 }
 
 /// What `network.remove_own` answers, for the window to word.
@@ -39,6 +44,9 @@ pub enum RemovedOwn {
     Gone,
     /// Another Person's, which stays an admin's to remove.
     NotYours,
+    /// The one whose session asks, which is kept: removed, it would shut
+    /// its Person out. Another of theirs, or an admin, removes it (#4158).
+    ThisDevice,
 }
 
 impl Paired {
@@ -70,6 +78,7 @@ impl NetworkModule {
             pushed,
             doors: self.doors().await,
             relay: self.paired.relay(),
+            calling: call.device(),
         })
     }
 
@@ -84,15 +93,15 @@ impl NetworkModule {
         let person = person(&call)?;
         let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
         call.command(move |tx| {
-            if !paired
-                .own_devices(person)
-                .iter()
-                .any(|one| one.id == device)
-            {
+            let own = paired.own_devices(person);
+            if !own.iter().any(|one| one.id == device) {
                 return Ok(match paired.paired_now(device) {
                     Some(_) => RemovedOwn::NotYours,
                     None => RemovedOwn::Gone,
                 });
+            }
+            if gesture == Some(device) {
+                return Ok(RemovedOwn::ThisDevice);
             }
             // Said once it is removed: a member's another road took first is
             // gone; the owner's is refused as `network.remove` refuses it.

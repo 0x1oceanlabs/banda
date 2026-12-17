@@ -27,4 +27,9 @@ doors: Array<string>,
 /**
  * The relay machine.toml names; none where it names none.
  */
-relay?: string, };
+relay?: string, 
+/**
+ * The device whose session asks, which `remove_own` keeps (#4158);
+ * none for a program on the machine.
+ */
+calling?: DeviceId, };

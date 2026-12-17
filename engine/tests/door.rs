@@ -2014,7 +2014,7 @@ async fn a_person_removes_their_own_device_and_no_other() {
     let laptop = json!({ "key": public(&key()), "name": "Laptop", "kind": "browser" });
     let owners = engine.banda(&["call", "network.add", "--params", &laptop.to_string()]);
     let owners = owners["ok"]["id"].clone();
-    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let (ann, phone, mut session) = a_member_comes_in(&engine, &key()).await;
     let made = commanded(&mut session, "network.invite", None, json!({})).await;
     let theirs = secret_in(&mut session, &made).await;
     let tablet = key();
@@ -2029,6 +2029,13 @@ async fn a_person_removes_their_own_device_and_no_other() {
     ]);
     let cys = invited_in(&engine, &secret_of(&engine, &made), &key(), "Cy's phone").await;
     let remove = |device: &Value| json!({ "device": device });
+
+    // The device she asks from is said, and kept: removed, it would shut
+    // her out (#4158). Her session goes on, as what follows asks on it.
+    let mine = commanded(&mut session, "network.mine", None, json!({})).await;
+    assert_eq!(mine["ok"]["calling"], phone, "{mine}");
+    let said = commanded(&mut session, "network.remove_own", None, remove(&phone)).await;
+    assert_eq!(said["ok"], json!({ "removed": "this_device" }), "{said}");
 
     // The owner's device and Cy's are not hers, and stay.
     for device in [&owners, &cys] {
