@@ -48,7 +48,7 @@ import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf } from "../composer/upload"
-import { noProjectYet, useNewArc } from "./new-arc"
+import { arcsProject, noProjectYet, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -102,6 +102,10 @@ export type ThreadArgs = {
   /** A Task not yet started will be an Arc from its first message, which
    * hears the Project it starts in (#3842). */
   arc?: true
+  /** That Arc is its Person's first, their main one: its first message
+   * makes the Project "Arc" it lives in, and it hears every Project
+   * (#3892). */
+  first?: true
   /** The Copy a started Thread works in, by its name: what its header
    * says after its title, kept so it reads at once after a restart. */
   worksIn?: string
@@ -348,27 +352,38 @@ export function useThreadSession({
       update({ ...args, scratchCommand: creation.current })
   }, [unplaced, args, update])
   const newArc = useNewArc(engine, project, args, unplaced)
+  const { listed } = useProjects(engine)
   const pending = useRef<Promise<ProjectId> | null>(null)
   const ensureProject = (): Promise<ProjectId> => {
     if (!unplaced) return Promise.resolve(project)
-    // No Project is made for an Arc: its Person says which it hears.
-    if (newArc) return Promise.reject(noProjectYet())
+    // No Project is made for an Arc: its Person says which it hears. The
+    // first one's is "Arc", made as a No Project draft's is (#3892).
+    if (newArc && !args.first) return Promise.reject(noProjectYet())
     if (!pending.current)
-      pending.current = engine
-        .command(
-          "projects.create",
-          { scratch: true },
-          undefined,
-          creation.current
-        )
+      pending.current = (
+        args.first
+          ? arcsProject(
+              engine,
+              listed.state === "ready" ? listed.value : [],
+              creation.current
+            )
+          : engine
+              .command(
+                "projects.create",
+                { scratch: true },
+                undefined,
+                creation.current
+              )
+              .then((made) => made.id)
+      )
         .then((made) => {
           update({
             ...args,
             ask: undefined,
             scratchCommand: creation.current,
-            scratch: made.id,
+            scratch: made,
           })
-          return made.id
+          return made
         })
         .catch((error: unknown) => {
           pending.current = null

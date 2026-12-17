@@ -62,7 +62,7 @@ import { visualOpener } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
-import { ARC_HELD } from "./new-arc"
+import { ARC_HELD, FIRST_ARC } from "./new-arc"
 import { Start } from "./Start"
 import { stepped } from "./moves"
 import { ModeMenu, modeAsks } from "../settings/ThreadSettings"
@@ -183,7 +183,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // and a new Arc's, till it has a Project to hear.
   const held =
     (at && heldWords(at.key, at.shown, status, seenNamed)) ??
-    (newArc && !newArc.hears ? ARC_HELD : undefined)
+    (newArc && !newArc.hears && !args.first ? ARC_HELD : undefined)
   // Who it writes to and how (ADR 0114), in one place.
   const choice = useChoice({
     engine,
@@ -655,6 +655,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             <Start
               instead={props.instead}
               arc={newArc}
+              first={args.first === true}
               now={choice.start.now}
               groups={choice.start.groups}
               engine={engine}
@@ -895,9 +896,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
             planned: planned !== undefined,
             next,
-            arc: newArc !== undefined,
+            // The first Arc's says whom it writes to, as one made does.
+            arc: newArc !== undefined && !args.first,
           })}
-          arc={ofArc ? own.title : undefined}
+          arc={ofArc ? own.title : args.first ? FIRST_ARC : undefined}
           plan={plan}
           focused={focused && !covered}
           busy={sending}
