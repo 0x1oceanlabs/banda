@@ -16,7 +16,7 @@ import type { Asking } from "@banda/contract/agents"
 import { drawnByApp } from "../thread/claims"
 import type { Followed } from "../thread/live-thread"
 import { type Asked, openAsks } from "../thread/asks"
-import { inSight, keyedOf, type Pointing, pointedIn } from "./in-view"
+import { inSight, keyedOf, onceEach, type Pointing, pointedIn } from "./in-view"
 import type { AnswerKeys } from "./Questions"
 
 /** How its Thread draws the card of Question `id`; none for one it draws
@@ -75,6 +75,7 @@ export function useAsksInChat(
   readEarlier: () => Promise<boolean>
 ): {
   open: readonly Asked[]
+  /** Those pointed at, each Question once, as the line counts them. */
   pointed: readonly Pointing[]
   /** The Question, or the entry that points at one, the keys answer. */
   keyed: string | undefined
@@ -135,7 +136,7 @@ export function useAsksInChat(
   const all = [...open, ...pointed.map(({ entry }) => ({ id: entry }))]
   return {
     open,
-    pointed,
+    pointed: onceEach(pointed),
     keyed: keyedOf(all, sight, focused)?.id,
     stands,
     says,
