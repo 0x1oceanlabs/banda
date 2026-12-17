@@ -1,6 +1,6 @@
 import type { OwnMode, Settings } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { ownOf, pickOwn } from "./ThreadSettings"
+import { modeAsks, ownOf, pickOwn } from "./ThreadSettings"
 
 /** Claude Code's own modes, as its engine sends them (ADR 0200). */
 const CLAUDE: OwnMode[] = [
@@ -42,4 +42,17 @@ test("a pick sends the Agent's own id, and its shield's Banda word where it has 
     own_mode: "dontAsk",
     mode: "auto",
   })
+})
+
+test("a new Task's quiet line says what the Agent's own mode asks, and nothing for one whose shield Banda does not know", () => {
+  expect(modeAsks(settings({ own_mode: "dontAsk" }), CLAUDE)).toBeUndefined()
+  expect(
+    modeAsks(
+      settings({ own_mode: "bypassPermissions", mode: "full_access" }),
+      CLAUDE
+    )
+  ).toBeUndefined()
+  expect(modeAsks(settings({ own_mode: "default" }), CLAUDE)).toBe(
+    modeAsks(settings({}))
+  )
 })

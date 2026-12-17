@@ -128,9 +128,15 @@ function modeOf(mode: Mode) {
 }
 
 /** What the mode of `settings` asks about, in the words of a new Task's
- * quiet line; none for Full access, which never asks. */
-export function modeAsks(settings: Settings): string | undefined {
-  return modeOf(settings.mode).asks
+ * quiet line; none for Full access, which never asks, nor for a mode of
+ * the Agent's own whose shield Banda does not know. */
+export function modeAsks(
+  settings: Settings,
+  modes?: readonly OwnMode[]
+): string | undefined {
+  const own = modes && ownOf(settings, modes)
+  if (own && !own.shield) return undefined
+  return modeOf(own?.shield ? SHIELDS[own.shield] : settings.mode).asks
 }
 
 /** Each shield's Banda word (ADR 0200): a mode of the Agent's own is
@@ -315,13 +321,13 @@ export function ModeMenu({
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  // The Agent's own modes where its engine sends them, else Banda's.
-  const own = modes?.length ? modes : undefined
-  const ownNow = own && ownOf(settings, own)
-  const banda = modeOf(settings.mode)
+  // The Agent's own modes where its engine sends them and one is in
+  // force, else Banda's, so the button and the menu say the same.
+  const ownNow = modes && ownOf(settings, modes)
+  const own = ownNow ? modes : undefined
   const mode = ownNow
     ? { name: ownNow.name, short: undefined, icon: ownChoice(ownNow).icon! }
-    : banda
+    : modeOf(settings.mode)
   const untrusted = useUntrusted(fence.project)
   // Once its line is put off, a dot on the mode says it (#4008).
   const dot = untrusted?.putOff === true
@@ -606,13 +612,18 @@ function ModeItems({
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  const choices = own
-    ? own.map(ownChoice)
-    : MODES.map((mode) =>
-        mode.id === "full_access"
-          ? { ...mode, about: fullAccessAbout(fence) }
-          : mode
-      )
+  // Full access, Banda's or the Agent's, says what it means with the
+  // fence as it stands.
+  const choices = (
+    own
+      ? own.map((mode) => ({
+          ...ownChoice(mode),
+          full: mode.shield === "full",
+        }))
+      : MODES.map((mode) => ({ ...mode, full: mode.id === "full_access" }))
+  ).map(({ full, ...mode }) =>
+    full ? { ...mode, about: fullAccessAbout(fence) } : mode
+  )
   const reason = reasonOf(fence)
   const Icon = warns(fence) ? CircleAlertIcon : InfoIcon
   return (
