@@ -252,7 +252,31 @@ const PICTURED = 200
  * preview, unless the Pane said otherwise. */
 const infoIn = (args: TreeArgs) => args.info ?? viewOf(args.view) === "columns"
 
+/** Reads its folder anew as its Project's goes missing, or is found
+ * again: there where it was, or located (#3969). */
 function TreePane(props: PaneProps<TreeArgs>) {
+  const { listed } = useProjects(props.engine)
+  const missing =
+    listed.state === "ready" &&
+    listed.value.some((one) => one.id === props.project && one.missing)
+  return (
+    <Files
+      key={`${missing}`}
+      pane={props}
+      projects={listed}
+      missing={missing}
+    />
+  )
+}
+
+type FilesProps = {
+  pane: PaneProps<TreeArgs>
+  projects: ReturnType<typeof useProjects>["listed"]
+  /** Its Project's folder is gone. */
+  missing: boolean
+}
+
+function Files({ pane: props, projects, missing }: FilesProps) {
   const { engine, project, args, update, label, device, file } = props
   const places = useRead(
     useCallback(
@@ -277,7 +301,13 @@ function TreePane(props: PaneProps<TreeArgs>) {
   )
   const projectTop = top.state === "ready" ? (top.value[0]?.path ?? null) : null
   // A Copy that is gone has no folder: it shows the Project's, and says so.
-  const gone = copy !== undefined && args.dir === "" && top.state === "refused"
+  // While that is gone too, it waits for it, its Copy kept.
+  const gone =
+    copy !== undefined &&
+    args.dir === "" &&
+    top.state === "refused" &&
+    projects.state !== "loading" &&
+    !missing
   useEffect(() => {
     if (!gone) return
     toast.warning("This Task's copy is gone. Files shows the Project's folder.")
@@ -286,7 +316,6 @@ function TreePane(props: PaneProps<TreeArgs>) {
     update(rest)
   }, [gone, args, update])
   const finder = useFile(FILES_FILE)
-  const { listed: projects } = useProjects(engine)
 
   // `""` is the Project's folder: named once it is read.
   useEffect(() => {
@@ -433,7 +462,16 @@ function TreePane(props: PaneProps<TreeArgs>) {
             </div>
           </>
         ) : dir === "" ? (
-          <Loading />
+          top.state === "loading" || projectTop || gone ? (
+            <Loading />
+          ) : (
+            <Unread
+              gone={top.state === "ready" || top.refusal.code === "not_found"}
+              note={top.state === "refused" ? top.refusal.message : undefined}
+              home={home}
+              onGo={go}
+            />
+          )
         ) : (
           <FolderView
             key={dir}
@@ -1248,28 +1286,18 @@ function FolderView({
     if (folder.top.state === "loading") return <Loading />
     if (folder.top.state === "refused")
       return (
-        <Card
-          icon={<FolderXIcon />}
-          title={
-            folder.top.gone
-              ? "This folder is not there"
-              : "This folder cannot be read"
-          }
+        <Unread
+          gone={folder.top.gone}
           note={folder.top.message}
+          home={home}
+          onGo={onGo}
         >
-          <div className="flex gap-2">
-            {parentOf(dir) && (
-              <Button size="sm" variant="outline" onClick={up}>
-                The folder above
-              </Button>
-            )}
-            {home && (
-              <Button size="sm" variant="outline" onClick={() => onGo(home)}>
-                Home
-              </Button>
-            )}
-          </div>
-        </Card>
+          {parentOf(dir) && (
+            <Button size="sm" variant="outline" onClick={up}>
+              The folder above
+            </Button>
+          )}
+        </Unread>
       )
     if (filtering && matches.paths.length === 0)
       return <Quiet>Nothing here fits “{words}”.</Quiet>
@@ -1667,6 +1695,39 @@ function ViewSwitch({
         </Button>
       ))}
     </div>
+  )
+}
+
+/** A folder not there, or that cannot be read: why, where the engine said
+ * so, and the ways out of it, Home after those given. */
+function Unread({
+  gone,
+  note,
+  home,
+  onGo,
+  children,
+}: {
+  gone: boolean
+  note?: string
+  home: string | null
+  onGo: (dir: string) => void
+  children?: ReactNode
+}) {
+  return (
+    <Card
+      icon={<FolderXIcon />}
+      title={gone ? "This folder is not there" : "This folder cannot be read"}
+      note={note}
+    >
+      <div className="flex gap-2">
+        {children}
+        {home && (
+          <Button size="sm" variant="outline" onClick={() => onGo(home)}>
+            Home
+          </Button>
+        )}
+      </div>
+    </Card>
   )
 }
 

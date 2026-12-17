@@ -144,7 +144,9 @@ Pane in a Copy (`Here.pane.copy`) opens Files with that Copy in its args
 (`Engine.in`), which is the Copy's. It is a Pane of its own beside the
 Project's Files (its identity names the Copy), so the key pressed again
 goes back to it as it was, and what a key opens beside it is in that
-Copy. A Copy that is gone shows the Project's folder, and says so. Not
+Copy. A Copy that is gone shows the Project's folder, and says so; where
+that folder is missing too, the Pane says it is not there, and reads it
+again as the Project is located (#3969). Not
 yet (#2154): the launcher's Files, which opens the Project's folder,
 and a file an Agent opens by a path from the Project's folder. Files an
 Agent opens from a session in a Copy is that Copy's too (`copy` in its

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
@@ -7,6 +7,7 @@ import {
   editorsOn,
   firstThread,
   openedIn,
+  pictures,
   projectId,
   startWindow,
   type Window,
@@ -319,4 +320,50 @@ test("Add to chat with no Thread in the Project says so", async () => {
   await expect(
     page.getByText("No Task in this Project to add it to.")
   ).toBeVisible()
+})
+
+test("Files says its Project's folder is not there, and lists it once it is located (#3969)", async () => {
+  // A Project from before, whose folder is no longer there.
+  const project = "01a192e5-5e2b-76a7-931a-79a494cb1801"
+  const manifest = {
+    id: project,
+    name: "old",
+    folder: "/nonexistent/banda-old",
+    author: { kind: "person", id: "01a192e5-416d-7657-825a-a16f9f43fba6" },
+    command: "01a192e5-5e28-794a-b76c-76ef600978a9",
+    created_at: 1,
+  }
+  window = await startWindow({
+    files: {
+      [`data/projects/${project}/project.json`]: JSON.stringify(manifest),
+    },
+  })
+  const { page, dir } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const opens = async () => {
+    const { pane } = (await window.asWindow("workspaces.open", {
+      project,
+      kind: "files.tree",
+      args: { dir: "" },
+    })) as { pane: string }
+    return page.locator(`[data-tile="${pane}"]`)
+  }
+  const files = await opens()
+  await expect(files).toContainText("This folder is not there")
+  await expect(files).toContainText("is gone: locate it first.")
+  await pictures(window, "files-folder-missing")
+
+  // Located where its work is now, the same Pane lists it.
+  const moved = join(dir, "moved")
+  put(moved, "plan.md", "# Plan\n")
+  const locate = JSON.stringify({ project, folder: moved })
+  window.banda("call", "projects.locate", "--params", locate)
+  await expect(files.getByRole("treeitem", { name: "plan.md" })).toBeVisible()
+  await expect(files).not.toContainText("This folder is not there")
+
+  // Gone while the engine runs, which lists the Project as open still.
+  rmSync(moved, { recursive: true })
+  const later = await opens()
+  await expect(later).toContainText("This folder is not there")
 })
