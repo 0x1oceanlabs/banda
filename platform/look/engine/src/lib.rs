@@ -148,9 +148,11 @@ pub struct Bar {
     pub left: Vec<String>,
     pub center: Vec<String>,
     pub right: Vec<String>,
-    /// Banda's own the Person took off it in the new window, which no
-    /// part lists: none stands last on the right by itself (ADR 0064,
-    /// decision 3). None is said where none is.
+    /// What the new window keeps in Edit bar's tray, off its Bar, though
+    /// a part lists it ([`settings::off_of`]): Banda's own the Person took
+    /// off it, which then stands last on the right by itself no more (ADR
+    /// 0064, decision 3), and by default the clock (#2742, row 57), which
+    /// the lists keep for the old window. None is said where none is.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<Vec<String>>,
@@ -846,7 +848,7 @@ pub fn resolve(
                     .right
                     .clone()
                     .unwrap_or_else(|| settings::owned(settings::BAR_RIGHT)),
-                off: all.bar.off.clone().filter(|off| !off.is_empty()),
+                off: settings::off_of(&all.bar, &mine.bar),
             },
             drawer: Drawer {
                 height: all.drawer.height.unwrap_or(0.6),

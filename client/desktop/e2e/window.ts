@@ -1655,11 +1655,13 @@ export async function toSection(settings: Locator, name: string) {
 
 /** Pictures of the window, `test-results/<name>-<width>-<mode>.png`, wide
  * and narrow, in the light and the dark, on glass and with no motion; at
- * `widths` alone where a width undoes what the picture is of. */
+ * `widths` alone where a width undoes what the picture is of. `look` is
+ * kept in `look.toml` through them, as a `[bar]` the test wrote. */
 export async function pictures(
   { page, dir }: Window,
   name: string,
-  widths: readonly number[] = [1440, 728]
+  widths: readonly number[] = [1440, 728],
+  look = ""
 ) {
   wallpaper(dir)
   for (const width of widths) {
@@ -1667,7 +1669,7 @@ export async function pictures(
     for (const mode of ["light", "dark"] as const) {
       writeFileSync(
         join(dir, "config/look.toml"),
-        `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
+        `mode = "${mode}"\n${GLASS}[motion]\noff = true\n${look}`
       )
       const html = expect(page.locator("html"))
       await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)

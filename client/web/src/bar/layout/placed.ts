@@ -55,7 +55,9 @@ function alwaysOr(id: string, known: (id: string) => Known): Known {
  * lists them, unless they are off. In the new window (`next`) the
  * Person may take them off too: one `[bar]`'s `off` names stands in the
  * tray, and only that one (Roma, 2026-12-17, #3920; ADR 0064, decision
- * 3).
+ * 3); and any other `off` names, though a part lists it, as Banda's
+ * names the clock, which its lists keep for the old window (#2742, row
+ * 57). One of Banda's own a part lists stands there all the same.
  */
 export function placed(
   bar: Bar,
@@ -65,6 +67,7 @@ export function placed(
   next = false
 ): { parts: Record<Part, string[]>; problems: Problem[] } {
   const problems: Problem[] = []
+  const taken = new Set(next ? (bar.off ?? []) : [])
   const drawn = new Set<string>()
   const parts = {} as Record<Part, string[]>
   for (const part of PARTS) {
@@ -80,13 +83,16 @@ export function placed(
           key,
           message: `${key} names "${id}", and no module has that widget`,
         })
-      } else if (is === "shown" && !drawn.has(id)) {
+      } else if (
+        is === "shown" &&
+        !drawn.has(id) &&
+        (staysOn(id) || !taken.has(id))
+      ) {
         drawn.add(id)
         parts[part].push(id)
       }
     }
   }
-  const taken = new Set(next ? (bar.off ?? []) : [])
   for (const { id, part, first } of ALWAYS)
     if (!drawn.has(id) && known(id) !== "off" && !taken.has(id)) {
       if (first) parts[part].unshift(id)

@@ -171,3 +171,27 @@ describe("the bar's widgets", () => {
     expect(theirs.problems).toEqual([])
   })
 })
+
+describe("what the new window keeps in the tray (#2742, row 57)", () => {
+  const clock = known({ "clock.now": "shown", "harnesses.limits": "shown" })
+
+  it("is Banda's clock, which its right keeps for the old window", () => {
+    expect(DEFAULT_BAR.off).toEqual(["clock.now"])
+    const bar = { ...DEFAULT_BAR, right: ["harnesses.limits", "clock.now"] }
+    expect(placed(bar, clock, {}, true).parts.right).toEqual([
+      "harnesses.limits",
+      ...OWN,
+    ])
+    expect(placed(bar, clock).parts.right).toEqual([
+      "harnesses.limits",
+      "clock.now",
+      ...OWN,
+    ])
+    // With none in the tray, the clock stands where its list puts it.
+    expect(placed({ ...bar, off: [] }, clock, {}, true).parts.right).toEqual([
+      "harnesses.limits",
+      "clock.now",
+      ...OWN,
+    ])
+  })
+})

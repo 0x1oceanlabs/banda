@@ -61,6 +61,11 @@ and decided:
    `right` of the Person's own written before keeps all three. The Mark
    still sleeps while the engine does not answer, whatever stands on the
    Bar. The old window keeps them fixed, and reads no `off`.
+
+   _As built on 2026-12-17 (#4138):_ for the new window, Banda's default
+   `off` names the clock (row 57 of #2742, Roma 2026-12-12), unless the
+   Person's own file lists it; the old window reads no `off`. The engine
+   decides it, and no file of the Person's is rewritten for it.
 4. **Taking a widget off the bar, or back, stays in the file.** Settings
    shows `[bar]` from the schema (ADR 0016).
 

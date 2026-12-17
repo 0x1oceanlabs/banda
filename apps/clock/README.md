@@ -2,7 +2,10 @@
 
 `apps/clock`, an App. The day and the time on the bar, by this device's
 clock and language, for when the system's own bar is hidden, as in full
-screen; a click shows the month, with its weeks' numbers.
+screen; a click shows the month, with its weeks' numbers. In the new
+window it waits in Edit bar's tray, where the Person takes it onto the
+Bar: Banda's `[bar]` `off` names it (#2742, row 57). The old window, which
+has no tray, shows it where Banda's `right` lists it.
 
 ## Where things are
 

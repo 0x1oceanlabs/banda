@@ -313,10 +313,12 @@ pub struct Bar {
     /// `"window.connection"`, which stand last here when no part lists
     /// them.
     pub right: Option<Vec<String>>,
-    /// Banda's own the Person took off the bar in the new window, by id:
-    /// the update, the look's problems or the engine's connection. One no
-    /// part lists stands last on the right unless it is named here (ADR
-    /// 0064, decision 3). The old window keeps them all.
+    /// What the new window keeps off its bar, in Edit bar's tray, by id,
+    /// though a part lists it: Banda's own the Person took off, the update,
+    /// the look's problems or the engine's connection, of which one no part
+    /// lists stands last on the right unless it is named here (ADR 0064,
+    /// decision 3); and by default the clock, `"clock.now"` (#2742, row
+    /// 57). The old window reads none of it.
     pub off: Option<Vec<String>>,
 }
 
@@ -327,6 +329,10 @@ pub struct Bar {
 /// sidebar's counts: with the sidebar hidden, they say whose turn it is
 /// and who works, and open the small inbox (ADR 0098, decision 22).
 pub const BAR_LEFT: &[&str] = &["workspaces.list", "window.flow"];
+/// What the new window keeps in Edit bar's tray by default (`Bar::off`):
+/// the clock, which Banda's `right` still lists for the old window, as it
+/// has no tray (#2742, row 57; ADR 0188, decision 4).
+pub const BAR_OFF: &[&str] = &["clock.now"];
 pub const BAR_CENTER: &[&str] = &["sidebar.counts"];
 pub const BAR_RIGHT: &[&str] = &[
     "workspaces.aside",
@@ -339,6 +345,29 @@ pub const BAR_RIGHT: &[&str] = &[
     "window.problems",
     "window.connection",
 ];
+
+/// What the new window keeps in Edit bar's tray (`Bar::off`), as the
+/// engine decides it: the Person's own where their file says it; else
+/// Banda's (`BAR_OFF`, the clock), but for one a part of their own file
+/// lists, which stays on the Bar where they put it, so no file of theirs
+/// is rewritten for it (#2742, row 57; ADR 0064, decision 3). None where
+/// it names none.
+pub fn off_of(all: &Bar, mine: &Bar) -> Option<Vec<String>> {
+    let off = match &mine.off {
+        Some(off) => off.clone(),
+        None => {
+            let listed = |id: &String| {
+                [&mine.left, &mine.center, &mine.right]
+                    .into_iter()
+                    .flatten()
+                    .any(|part| part.contains(id))
+            };
+            let banda = all.off.clone().unwrap_or_default();
+            banda.into_iter().filter(|id| !listed(id)).collect()
+        }
+    };
+    Some(off).filter(|off| !off.is_empty())
+}
 
 pub(crate) fn owned(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|&id| id.to_owned()).collect()
@@ -805,7 +834,7 @@ impl Settings {
                 left: Some(owned(BAR_LEFT)),
                 center: Some(owned(BAR_CENTER)),
                 right: Some(owned(BAR_RIGHT)),
-                off: Some(Vec::new()),
+                off: Some(owned(BAR_OFF)),
             },
             drawer: Drawer {
                 height: Some(0.6),
