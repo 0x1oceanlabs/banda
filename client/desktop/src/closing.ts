@@ -280,6 +280,10 @@ export const CLOSES = process.platform === "win32" ? "60 seconds" : "15 seconds"
  * however that went: a part that fails to close, or never does, is said
  * in the log. Banda has no window by then, and a main left running keeps
  * the Person from opening it again (#3647).
+ *
+ * It ends in a turn of its own: parts that close at once would end it
+ * while Electron still tells of the quit it was held from, and Electron
+ * drops a quit asked for then, without a word.
  */
 export const closeParts = (dispose: () => Promise<void>): Effect.Effect<void> =>
   Effect.tryPromise(dispose).pipe(
@@ -288,5 +292,6 @@ export const closeParts = (dispose: () => Promise<void>): Effect.Effect<void> =>
       Console.error(
         `banda: quitting, though its parts did not close: ${Cause.pretty(cause)}`
       )
-    )
+    ),
+    Effect.andThen(Effect.promise(() => new Promise<void>(setImmediate)))
   )
