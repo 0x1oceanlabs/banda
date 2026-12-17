@@ -48,7 +48,7 @@ import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf } from "../composer/upload"
-import { arcsProject, noProjectYet, useNewArc } from "./new-arc"
+import { draftsProject, noProjectYet, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -360,21 +360,10 @@ export function useThreadSession({
     // first one's is "Arc", made as a No Project draft's is (#3892).
     if (newArc && !args.first) return Promise.reject(noProjectYet())
     if (!pending.current)
-      pending.current = (
-        args.first
-          ? arcsProject(
-              engine,
-              listed.state === "ready" ? listed.value : [],
-              creation.current
-            )
-          : engine
-              .command(
-                "projects.create",
-                { scratch: true },
-                undefined,
-                creation.current
-              )
-              .then((made) => made.id)
+      pending.current = draftsProject(
+        engine,
+        creation.current,
+        args.first && (listed.state === "ready" ? listed.value : [])
       )
         .then((made) => {
           update({

@@ -277,7 +277,9 @@ test("the Arcs' folder is a card over what its place puts between, outside what 
   expect(folder.closest("[data-sidebar-list]")).not.toBeNull()
 })
 
-test("with no Arc there is no card over it", async () => {
+test("with no Arc the card over it is the first one's line alone, which asks for it (#3892)", async () => {
   await draw("Seen")
-  expect(document.querySelector("[data-arcs]")).toBeNull()
+  const card = document.querySelector("[data-arcs]")
+  expect(card?.querySelector("[data-new-arc=first]")?.textContent).toBe("Arc")
+  expect(card?.querySelector("[data-arc-fold]")).toBeNull()
 })
