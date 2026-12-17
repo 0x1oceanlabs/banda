@@ -22,7 +22,8 @@ export type Press = {
 export type Carries = {
   /** It is past a click: the picture is lifted from it. */
   lifted: () => void
-  /** The pointer is at `to`; the first time right after `lifted`. */
+  /** The pointer is at `to`: first right after `lifted`, before the page
+   * drew what that said, and last where it lets go. */
   over: (to: PointerEvent) => void
   /** It is let go, or put back where `kept` is false: the cell it flies
    * to, drawn now; none, it flies back. */
@@ -83,7 +84,10 @@ export function carried(
       { signal: heard.signal }
     )
   on("pointermove", move)
-  on("pointerup", () => finish(true))
+  on("pointerup", (to) => {
+    if (fly) does.over(to)
+    finish(true)
+  })
   on("pointercancel", () => finish(false))
   on("lostpointercapture", () => finish(false))
   window.addEventListener("keydown", onKey, {

@@ -19,7 +19,8 @@
  * its own, and so does a widget dragged, which needs no key: the drag goes
  * on. The parts are outlined, the widgets sway and take no click, one with
  * nothing to say stands as its bare icon, and a tray under the Bar holds
- * those off it, until Done or Esc. What tells of Banda itself moves, and
+ * those off it, until Done, or an Esc no Pane kept. Let go away from both,
+ * a widget goes back. What tells of Banda itself moves, and
  * the tray does not take it (`staysOn`).
  */
 import type { Engine } from "@banda/contract"
@@ -39,6 +40,7 @@ import { PARTS, type Part, staysOn } from "../../bar/layout/placed"
 import { layoutOf, useStanding } from "../../bar/layout/useArranging"
 import type { Drawn } from "../../bar/layout/Widgets"
 import { Mark } from "../../bar/mark/Mark"
+import { useTop } from "../../window/top"
 import { carried } from "../lifted"
 import { arranged, type Spot, spotAt, type Zone, type ZoneBox } from "./zones"
 
@@ -58,7 +60,9 @@ const placeOf = (zone: DOMRect, widget: HTMLElement) => ({
   y: zone.top + widget.offsetTop,
 })
 
-const zoneNow = (zone: HTMLElement): ZoneBox => {
+/** `zone` as the page has it now, without the widget `carried`: as one is
+ * lifted the page still draws it. */
+const zoneNow = (zone: HTMLElement, carried: string): ZoneBox => {
   const box = zone.getBoundingClientRect()
   const { left, top, right, bottom } = box
   return {
@@ -67,9 +71,9 @@ const zoneNow = (zone: HTMLElement): ZoneBox => {
     top,
     right,
     bottom,
-    middles: widgetsIn(zone).map(
-      (one) => placeOf(box, one).x + one.offsetWidth / 2
-    ),
+    middles: widgetsIn(zone)
+      .filter((one) => one.dataset.widget !== carried)
+      .map((one) => placeOf(box, one).x + one.offsetWidth / 2),
   }
 }
 
@@ -87,6 +91,7 @@ export function Bar({
   onArrange: (bar: Layout) => void
 }) {
   const bar = useRef<HTMLElement>(null)
+  const tray = useRef<HTMLDivElement>(null)
   const [editing, setEditing] = useState(false)
   const [held, setHeld] = useState<Held>()
   const stop = useRef<() => void>(undefined)
@@ -106,21 +111,15 @@ export function Bar({
     ),
   }
 
-  // The Bar takes the focus as Edit bar starts, so Esc ends it and stops
-  // no turn, and gives it back.
-  const before = useRef<Element>(null)
-  const edit = () => {
-    if (editing) return
-    before.current = document.activeElement
-    bar.current?.focus({ preventScroll: true })
-    setEditing(true)
-  }
-  const done = () => {
-    setEditing(false)
-    const was = before.current
-    if (was instanceof HTMLElement && was.isConnected)
-      was.focus({ preventScroll: true })
-  }
+  // Edit bar is a part of the Top layer, the tray its root: it takes the
+  // keys, an Esc nothing kept ends it, and the keys go back where they
+  // were (`window/top/stack.ts`).
+  const edit = () => setEditing(true)
+  const done = () => setEditing(false)
+  useTop(editing, { part: "bar", layer: "sidebar", keys: true, close: done })
+  useEffect(() => {
+    if (editing) tray.current?.focus({ preventScroll: true })
+  }, [editing])
 
   /** What is in the Bar, and not in a menu or a card a widget opened,
    * whose events come here too. */
@@ -138,10 +137,11 @@ export function Bar({
       return
     const zone = thing.closest<HTMLElement>("[data-zone]")!
     const width = thing.offsetWidth
-    let spot: Spot = {
+    const home: Spot = {
       zone: zone.dataset.zone as Zone,
       at: widgetsIn(zone).indexOf(thing),
     }
+    let spot = home
     stop.current = carried(event, thing, root, {
       lifted: () => {
         edit()
@@ -151,8 +151,13 @@ export function Bar({
         const takes = zonesIn(root).filter(
           (one) => one.dataset.zone !== "off" || !staysOn(id)
         )
-        const next = spotAt(takes.map(zoneNow), to.clientX, to.clientY)
-        if (!next || (next.zone === spot.zone && next.at === spot.at)) return
+        const next =
+          spotAt(
+            takes.map((one) => zoneNow(one, id)),
+            to.clientX,
+            to.clientY
+          ) ?? home
+        if (next.zone === spot.zone && next.at === spot.at) return
         spot = next
         setHeld({ id, width, spot })
       },
@@ -247,7 +252,6 @@ export function Bar({
       ref={bar}
       data-bar=""
       data-editing={editing || undefined}
-      tabIndex={-1}
       onPointerDown={press}
       onContextMenu={(event) => {
         // A widget's own menu opened, or what one opened was clicked.
@@ -255,15 +259,9 @@ export function Bar({
         event.preventDefault()
         edit()
       }}
-      onKeyDown={(event) => {
-        if (!editing || event.key !== "Escape" || !inBar(event.target)) return
-        event.preventDefault()
-        event.stopPropagation()
-        done()
-      }}
       className={cn(
-        "relative grid h-(--bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center border-b border-(--bar-rule) outline-none frame:[-webkit-app-region:drag]",
-        editing && "z-float select-none"
+        "relative grid h-(--bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center border-b border-(--bar-rule) frame:[-webkit-app-region:drag]",
+        editing && "z-sidebar select-none"
       )}
     >
       <div className="flex items-center gap-1 ps-1.5 frame:ps-[calc(var(--frame-inset)+--spacing(1.5))]">
@@ -279,9 +277,12 @@ export function Bar({
       </div>
       {editing && (
         <div
+          ref={tray}
           role="group"
           aria-label="Edit bar"
-          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10"
+          data-top="bar"
+          tabIndex={-1}
+          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10 outline-none"
         >
           <div className="flex items-center gap-2 pb-2 pl-1 text-meta text-muted-foreground">
             <span className="min-w-0 flex-1">
