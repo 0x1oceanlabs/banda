@@ -18652,6 +18652,50 @@ fn a_landing_a_restart_cut_short_is_asked_back() {
     }
 }
 
+/// A move given back before its Task landed takes the Copy made there for
+/// its folder along, while nothing in it changed since; a Copy made by
+/// hand, one a Task works in and one changed since stay (#3938).
+#[tokio::test]
+async fn a_copy_made_for_a_task_that_never_landed_goes_with_its_move() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    for name in ["moved", "changed", "by-hand"] {
+        let make = json!({ "project": home.project, "name": name });
+        (home.kernel)
+            .call(person, "projects.copy", None, Some(CommandId::new()), make)
+            .await
+            .unwrap();
+    }
+    let (_, view) = home.finish_in_a_copy("works here").await;
+    let works = view.thread.copy.clone().unwrap();
+    let copies = home.copies().await;
+    let changed = copies.iter().find(|one| one.name == "changed").unwrap();
+    // What `git.unpack_folder` keeps of the Copy it made for a move.
+    let moves = store_in(root.path(), home.project).1.join("moves");
+    std::fs::create_dir_all(&moves).unwrap();
+    for name in ["moved", works.as_str(), "changed", "none-such"] {
+        let id = uuid::Uuid::now_v7();
+        let made = moves.join(format!("{id}.copy"));
+        std::fs::write(&made, name).unwrap();
+        if name == "changed" {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            std::fs::write(changed.folder.join("mine.txt"), "by hand").unwrap();
+        }
+        let back = json!({ "move": id });
+        home.call(person, "agents.give_back", back).await.unwrap();
+        assert!(!made.exists(), "{name}");
+    }
+    let mut left: Vec<_> = (home.copies().await.into_iter())
+        .map(|one| one.name)
+        .collect();
+    left.sort();
+    let mut kept = ["by-hand", "changed", works.as_str()];
+    kept.sort();
+    assert_eq!(left, kept);
+}
+
 /// The copy of a Task deleted here meanwhile is asked back all the same;
 /// one whose Task went to that very Project since is the Task, and is not
 /// (#3938).
@@ -20051,11 +20095,17 @@ async fn a_window_carries_the_bundle_of_a_folders_work_beside_its_thread() {
     assert_eq!(std::fs::read(&carried).unwrap(), b"a bundle");
     assert_ne!(carried.parent(), bundle.parent(), "in the other Project");
 
+    // The name of the Copy the Git App made for it goes as it lands: that
+    // Copy is the Task's from then on, kept as its Person says (#3938).
+    let made = carried.with_file_name(format!("{id}.copy"));
+    std::fs::write(&made, "made").unwrap();
+
     // It goes with the artefact as the Thread leaves.
     let unpack = json!({ "move": id, "sha256": packed["sha256"] });
     home.call(person, "agents.unpack_task", unpack)
         .await
         .unwrap();
+    assert!(!made.exists());
     let leave = json!({ "move": id, "project": home.project });
     work.call(person, "agents.leave_task", leave).await.unwrap();
     assert!(!bundle.exists() && !artefact.exists());

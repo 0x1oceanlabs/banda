@@ -76,6 +76,14 @@ fn bundle(project: &ModuleProject, id: &str, carried: bool) -> Result<PathBuf, R
     Ok(project.data().join("moves").join(name))
 }
 
+/// Where the name of the Copy made for move `id` is kept until a Task
+/// lands as it: the Agents App takes that Copy away where the move is
+/// given back first, and lets the name go as the Task lands (#3938).
+fn made_for(project: &ModuleProject, id: &str) -> Result<PathBuf, Refusal> {
+    let id = id.to_ascii_lowercase();
+    Ok(bundle(project, &id, false)?.with_extension("copy"))
+}
+
 pub(crate) async fn sha256(path: PathBuf) -> Result<(u64, String), Error> {
     let read = tokio::task::spawn_blocking(move || {
         let (mut file, mut hash) = (std::fs::File::open(&path)?, Sha256::new());
@@ -214,17 +222,28 @@ pub async fn unpack(project: &ModuleProject, ask: UnpackFolder) -> Result<Unpack
         return Ok(UnpackedFolder { copy: None, branch });
     };
     let name = free_name(project, &wanted).await?;
-    project.make_copy(&name).await?;
+    // Named before it is made, so no Copy made for the move goes unnamed,
+    // and again once its work is laid: what changes in it after that is
+    // no move's.
+    let made = made_for(project, &ask.id)?;
+    let named = || std::fs::write(&made, &name).map_err(Error::from);
+    named()?;
+    if let Err(refusal) = project.make_copy(&name).await {
+        let _ = std::fs::remove_file(&made);
+        return Err(refusal);
+    }
     let unpacked = match project.in_copy(&name) {
         Ok(copy) => unpack_into(&copy, ask).await,
         Err(refusal) => Err(refusal),
     };
+    let unpacked = unpacked.and_then(|branch| Ok(named().map(|()| branch)?));
     match unpacked {
         Ok(branch) => Ok(UnpackedFolder {
             copy: Some(name),
             branch,
         }),
         Err(refusal) => {
+            let _ = std::fs::remove_file(&made);
             if let Err(error) = project.remove_copy(&name, true).await {
                 tracing::warn!(%error, "a Copy made for a move that did not come stays");
             }

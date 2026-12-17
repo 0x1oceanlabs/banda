@@ -21,7 +21,9 @@
 //! what the next step reads: here the rows as they were packed, there the
 //! files until they land. Both go as the move ends, and what a move left
 //! behind goes after a day ([`pieces::sweep`]). How the Thread came is kept
-//! there in the store ([`came`]).
+//! there in the store ([`came`]). `moves/<move>.copy`, which the Git App
+//! writes as it makes a Copy for the move's folder, names that Copy until a
+//! Task lands as it: a move given back first takes it along.
 //!
 //! Only a Person packs, carries, unpacks, leaves and gives back: the
 //! artefact holds the whole conversation, and takes it across the wall
@@ -356,6 +358,12 @@ fn packed_file(data: &Path, id: Uuid, part: Part) -> PathBuf {
 /// One of a move's files as it is carried here, piece by piece.
 fn carried_file(data: &Path, id: Uuid, part: Part) -> PathBuf {
     moves(data).join(format!("{id}.{}.part", part.extension()))
+}
+
+/// The name of the Copy `git.unpack_folder` made here for move `id`, kept
+/// there until a Task lands as it.
+fn made_copy(data: &Path, id: Uuid) -> PathBuf {
+    moves(data).join(format!("{id}.copy"))
 }
 
 fn staging(data: &Path, id: Uuid) -> PathBuf {
@@ -871,6 +879,9 @@ pub async fn unpack(
     .await?;
     let data = here.data().to_owned();
     let tidied = blocking(move || {
+        // The Copy made for it is the Task's now: a move given back
+        // takes it no more.
+        let _ = fs::remove_file(made_copy(&data, id));
         fs::remove_dir_all(staged)?;
         fs::remove_file(part(&data, id))
     });
@@ -1020,18 +1031,69 @@ pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     came.await?.ok_or_else(no_move)
 }
 
+/// Takes away the Copy `git.unpack_folder` made here for move `id`, given
+/// back before a Task landed as it (#3938): only while no Task works in it
+/// and nothing in its folder changed since its work was laid, so it holds
+/// nothing but what the move carried, which is still where it came from.
+async fn copy_goes(here: &banda_kernel::ModuleProject, id: Uuid) -> Result<(), Refusal> {
+    let made = made_copy(here.data(), id);
+    let read = made.clone();
+    let Ok(name) = blocking(move || fs::read_to_string(read)).await else {
+        return Ok(());
+    };
+    let of = name.clone();
+    let works = here.read(move |sql| store::threads_in_copy(sql, &of));
+    let copy = here.copies().into_iter().find(|one| one.name == name);
+    if works.await? == 0
+        && let Some(copy) = copy
+    {
+        let laid = made.clone();
+        let untouched = blocking(move || unchanged_since(&copy.folder, &laid));
+        if untouched.await.map_err(Error::from)? {
+            here.remove_copy(&name, true).await?;
+        }
+    }
+    // Gone, or the Person's from now on.
+    blocking(move || fs::remove_file(made))
+        .await
+        .map_err(Error::from)?;
+    Ok(())
+}
+
+/// Whether nothing in `folder`, but git's own, changed after `mark` was
+/// written.
+fn unchanged_since(folder: &Path, mark: &Path) -> io::Result<bool> {
+    let at = fs::metadata(mark)?.modified()?;
+    let mut left = vec![folder.to_owned()];
+    while let Some(path) = left.pop() {
+        let found = fs::symlink_metadata(&path)?;
+        if found.modified()? > at {
+            return Ok(false);
+        }
+        if found.is_dir() {
+            for entry in fs::read_dir(&path)? {
+                let entry = entry?;
+                if entry.file_name() != ".git" {
+                    left.push(entry.path());
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// Takes the copy move `id` wrote here back out, as the Thread stayed
 /// where it was: only while the copy is as it came, so nothing done with
 /// it here since is lost. A copy that is gone leaves nothing to do, and one
-/// that has not landed yet lands no more; one held meanwhile is asked for
-/// again.
+/// that has not landed yet lands no more, and the Copy made for its folder
+/// goes; one held meanwhile is asked for again.
 pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Result<(), Refusal> {
     person_only(call)?;
     let here = call.project();
     let (author, id) = (call.participant(), named(&id)?);
     let came = here.write(move |tx| came::give_back(tx, id));
     let Some(thread) = came.await? else {
-        return Ok(());
+        return copy_goes(here, id).await;
     };
     let held = live.hold(thread, Hold::Moving);
     let _held = held.map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;

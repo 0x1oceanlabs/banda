@@ -2664,6 +2664,9 @@ async fn a_task_that_comes_back_in_a_copy_leaves_the_branch_it_left_behind() {
         .await
         .unwrap();
     assert_eq!(unpacked["copy"], json!("work-1a2b-2"), "{unpacked}");
+    // Kept until a Task lands as it, for a move given back first (#3938).
+    let made = std::fs::read_to_string(into.join(format!("{id}.copy"))).unwrap();
+    assert_eq!(made, "work-1a2b-2");
     let kept = run_git(&home_folder, &["rev-parse", "banda/work-1a2b"]);
     assert_eq!(kept, left, "the branch it left keeps its work");
 }

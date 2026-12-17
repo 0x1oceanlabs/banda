@@ -240,6 +240,9 @@ PR.
   Thread's is: it goes when nothing would be lost, and stays otherwise.
   Each is settled once, and is the Project's from then on: Banda never
   comes back for a Copy it kept. A Copy made by hand is never there.
+  A Copy `git.unpack_folder` made for a move whose Task never landed goes
+  as the move is given back, where no Task works in it (#3938): the Git
+  App names it in `moves/<move>.copy`, and the landing lets that go.
   `agents.send` that says no `copy` starts a new Task as its Project's
   settings say (`starts_in_copy`), in the folder where a Copy cannot be
   made; the start's line shows that, its menu's foot says it and leads to
