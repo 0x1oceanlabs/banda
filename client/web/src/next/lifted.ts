@@ -133,7 +133,9 @@ function land(fly: HTMLElement, from: DOMRect, to: DOMRect = from) {
   fly.style.translate = `${to.left - from.left}px ${to.top - from.top}px`
   const gone = () => fly.remove()
   // With no motion the copy has no transition to end.
-  if (parseFloat(getComputedStyle(fly).transitionDuration) === 0) return gone()
+  const { transitionProperty, transitionDuration } = getComputedStyle(fly)
+  if (transitionProperty === "none" || parseFloat(transitionDuration) === 0)
+    return gone()
   fly.addEventListener("transitionend", (event) => {
     if (event.target === fly && event.propertyName === "translate") gone()
   })

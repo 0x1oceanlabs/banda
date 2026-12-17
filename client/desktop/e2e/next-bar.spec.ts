@@ -76,6 +76,9 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await carry(page, problems, off)
   await page.mouse.up()
   await expect(off.locator("[data-widget='window.problems']")).toHaveCount(0)
+  await expect(problems).toHaveCount(1)
+  // The picture that flew is gone once it landed.
+  await expect(page.locator("[data-carried]")).toHaveCount(0)
 
   await page.keyboard.press("Escape")
   await expect(tray).toHaveCount(0)
