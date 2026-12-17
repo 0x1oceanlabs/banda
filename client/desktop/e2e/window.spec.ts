@@ -7287,19 +7287,18 @@ test("Add Project asks in the menu whether to trust a folder that looks foreign,
   expect(trusted()).toBe(false)
   await expect(page.locator("[data-untrusted]").first()).toBeVisible()
 
-  // Not yet puts off its card in Your turn, on this device (ADR 0098,
-  // decision 16). Its settings trust it, on a card that says what will
-  // load.
+  // A Project not trusted is no card in Your turn (ADR 0098, decision 16,
+  // as amended 2026-12-17; #4008). Its settings trust it, on a card that
+  // says what trust gives, a line each, and keeps Cancel.
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(sidebar.locator("[data-project-card]")).toHaveCount(0)
   const settings = await projectSettings("widget")
   await settings.getByRole("button", { name: "Trust…" }).click()
   const card = page.getByRole("dialog", { name: "Trust widget?" })
   await expect(card).toContainText(".claude/")
-  await expect(card).toContainText(
-    "Its Agents also get your GitHub token and ssh-agent."
-  )
-  await card.getByRole("button", { name: "Trust", exact: true }).click()
+  await expect(card).toContainText("Push and open pull requests")
+  await expect(card.getByRole("button", { name: "Cancel" })).toBeVisible()
+  await card.getByRole("button", { name: "Trust widget", exact: true }).click()
   await expect(card).toBeHidden()
   await expect.poll(trusted).toBe(true)
   expect(listed("widget")?.trust_said).toBe(true)
