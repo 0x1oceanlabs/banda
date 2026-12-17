@@ -2146,7 +2146,8 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
 /// is on, its words, since when and until when (#3446), and no other
 /// Task's. Words are one line of at most 200 characters, refused past
 /// that in words that say the bound; a wait asked again takes the words
-/// it gives, or none.
+/// it gives, or none. Its Person's list says them too; an Agent's read of
+/// the list never, its own Task's or another's.
 #[tokio::test]
 async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     let root = tempfile::tempdir().unwrap();
@@ -2201,13 +2202,22 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     let theirs = read(&vb).await;
     assert_eq!(theirs.as_array().unwrap().len(), 1, "{theirs}");
     assert_eq!(theirs[0]["to"], "b's own");
-    // The list and the card say the label, and no words.
+    // The Person's list says them beside the label (#3446); an Agent's
+    // read of the list, and the card, say the label and no words.
     let listed = world.listed(&a).await;
+    assert_eq!(listed.waits[0].words.as_deref(), Some("tell Roma."));
+    let theirs = (world.call(agent_of(&vb), "agents.tasks", json!({ "task": a })))
+        .await
+        .unwrap();
     assert!(
-        !serde_json::to_string(&listed.waits)
-            .unwrap()
-            .contains("tell Roma")
+        theirs.to_string().contains(&listed.waits[0].label),
+        "{theirs}"
     );
+    assert!(!theirs.to_string().contains("tell Roma"), "{theirs}");
+    let own = (world.call(agent_of(&va), "agents.tasks", json!({ "task": a })))
+        .await
+        .unwrap();
+    assert!(!own.to_string().contains("tell Roma"), "{own}");
     let card = json!({ "short": true, "task": a });
     let read = world
         .call(world.person(), "agents.tasks", card)

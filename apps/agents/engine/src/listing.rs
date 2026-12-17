@@ -7,7 +7,7 @@
 use crate::doing::AtWork;
 use crate::model::{
     Asking, CrewBrief, CrewId, LatestTurn, ListedThread, Ring, SubagentId, Subagents, TaskKind,
-    ThreadId, TurnState,
+    ThreadId, TurnState, WaitsOn,
 };
 use crate::rings::{self, Rings};
 use crate::starters::{self, By};
@@ -103,7 +103,7 @@ pub fn listed(
                 latest,
                 asking,
                 message: store::latest_message(sql, thread.id)?,
-                waits: store::waits(sql, thread.id)?,
+                waits: worded(store::waits(sql, thread.id)?, by.person.is_some()),
                 later,
                 seen,
                 rung,
@@ -122,6 +122,17 @@ pub fn listed(
             })
         })
         .collect()
+}
+
+/// `waits` with what each Agent meant to do as it ends for a Person's
+/// read, and with none for an Agent's or a machine's (#3446): an Agent's
+/// words to itself reach its Person and no other Agent.
+fn worded(waits: Vec<WaitsOn>, person: bool) -> Vec<WaitsOn> {
+    let words = |on: WaitsOn| WaitsOn {
+        words: on.words.filter(|_| person),
+        ..on
+    };
+    waits.into_iter().map(words).collect()
 }
 
 /// The Thread's Questions that still wait for an answer, the first asked

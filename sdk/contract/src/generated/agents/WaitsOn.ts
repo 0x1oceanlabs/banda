@@ -21,4 +21,9 @@ label: string,
 /**
  * When the wait was set, in milliseconds since the epoch.
  */
-since: number, };
+since: number, 
+/**
+ * What its Agent meant to do as it ends, if it said (#3446). A
+ * Person's read of a list has them; an Agent's or a machine's never.
+ */
+words?: string, };

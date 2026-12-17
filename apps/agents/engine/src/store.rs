@@ -2855,12 +2855,12 @@ pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> 
     Ok(all.into_iter().map(|(on, ..)| on).collect())
 }
 
-/// One of a Task's waits: what it is on, how long it lasts and until
-/// when, in milliseconds, and what its Agent meant to do as it ends.
-pub type Wait = (WaitsOn, i64, i64, Option<String>);
+/// One of a Task's waits, with its words: what it is on, and how long it
+/// lasts and until when, in milliseconds.
+pub type Wait = (WaitsOn, i64, i64);
 
 /// The waits of `thread` whose time is up at `now`, as [`waits`] says
-/// them, each with how long it lasted, when it was up and its words.
+/// them, each with how long it lasted and when it was up.
 pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT w.source, w.subject,
@@ -2880,8 +2880,9 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
                 subject: row.get(1)?,
                 label: row.get(2)?,
                 since: row.get(3)?,
+                words: row.get(6)?,
             };
-            Ok((on, row.get(4)?, row.get(5)?, row.get(6)?))
+            Ok((on, row.get(4)?, row.get(5)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)
