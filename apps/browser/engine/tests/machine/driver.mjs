@@ -103,6 +103,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       })
     return ok(null)
   }
+  // An Agent's calls cut in a tab: this fake has none running.
+  if (method === "cut") return ok(null)
   if (method === "unwatch") {
     watches.delete(params.watch)
     return ok(null)

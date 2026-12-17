@@ -227,6 +227,10 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/act") return html(ACT)
       if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
+      if (pathname === "/later")
+        return html(
+          `<title>Later</title><button id="later" disabled onclick="document.title = 'Clicked'">Later</button><button onclick="document.querySelector('#later').disabled = false">Ready</button>`
+        )
       if (pathname === "/link") {
         const to = new URL(request.url!, origin).searchParams.get("to")
         return html(
@@ -1588,6 +1592,53 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(await name()).toBe("日本x")
     await put(calls, tab, 1, draft(""))
     expect(await name()).toBe("日本")
+  }, 30_000)
+
+  test("a stopped Agent's calls in a tab end as the engine cuts them: the tab's turn goes on, and what it began clicks nothing (#2023)", async () => {
+    fresh()
+    const calls = driver()
+    const { tab } = await open(calls, "/later")
+    const agent = { by, agent: true }
+    const { tree } = await snapshot(calls, tab)
+    const later = refOf(tree, 'button "Later"')
+    const ready = refOf(tree, 'button "Ready"')
+    const other = { by: "agent-2", agent: true }
+    const cut = () => calls.call("cut", { tab, by })
+    const ended = "The Person took the tab, and this call ended."
+    // A click waits for its button, which is ready only later: cut
+    // meanwhile, it ends, and once the button is ready no click comes.
+    const clicking = calls.call("act", {
+      tab,
+      action: "click",
+      ref: later,
+      ...agent,
+    })
+    await sleep(1_000)
+    await cut()
+    await expect(clicking).rejects.toThrow(ended)
+    await calls.call("act", { tab, action: "click", ref: ready, ...other })
+    await sleep(1_500)
+    expect(await snapshot(calls, tab)).toMatchObject({ title: "Later" })
+    // A wait holds the tab's turn, and the calls after it wait: once
+    // cut, the Agent's end at once, and the Person's goes on.
+    const waiting = calls.call("wait_for", {
+      tab,
+      text: "Never",
+      seconds: 20,
+      ...agent,
+    })
+    const after = calls.call("snapshot", { tab, ...agent })
+    const theirs = snapshot(calls, tab)
+    await sleep(300)
+    const from = Date.now()
+    await cut()
+    await expect(waiting).rejects.toThrow(ended)
+    await expect(after).rejects.toThrow(ended)
+    await theirs
+    expect(Date.now() - from).toBeLessThan(2_000)
+    // The one cut drives again, as its next calls are its own.
+    await calls.call("act", { tab, action: "click", ref: later, ...agent })
+    expect(await snapshot(calls, tab)).toMatchObject({ title: "Clicked" })
   }, 30_000)
 
   test("the Person's acts wait for no Agent's call, and stop at a dialog the page opens", async () => {

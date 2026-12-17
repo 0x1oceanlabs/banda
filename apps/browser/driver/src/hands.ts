@@ -12,6 +12,13 @@ import { Refusal } from "./refusal"
 
 /** How long an element has to be there and ready for an action. */
 const READY = 5_000
+/** How long an action of an Agent that may be cut waits for what is not
+ * ready, first and once a trial found it ready: a cut comes in no longer
+ * wait it does not watch. */
+const TRYING = 250
+const ACTING = 1_000
+/** How many characters the hands type between two looks for a cut. */
+const TYPED = 32
 
 export const timedOut = (error: unknown) =>
   error instanceof Error && error.name === "TimeoutError"
@@ -197,21 +204,72 @@ export type Keyboard = {
  * goes there, and they wait for it (ADR 0029, decision 4). */
 export type Pointing = (x: number, y: number) => Promise<void>
 
+/** `work`, unless `cut` ends first, with its reason: what `work` still
+ * does then is let go. */
+export function raced<A>(work: Promise<A>, cut?: AbortSignal): Promise<A> {
+  if (!cut) return work
+  let heard = () => {}
+  const ended = new Promise<never>((_, refuse) => {
+    heard = () => refuse(cut.reason)
+    if (cut.aborted) heard()
+    else cut.addEventListener("abort", heard, { once: true })
+  })
+  return Promise.race([work, ended]).finally(() =>
+    cut.removeEventListener("abort", heard)
+  )
+}
+
 /** Does `act` in `page` with the page's `keys`, pointing at each element
- * before it acts on it, for a Thread's hands. */
+ * before it acts on it, for a Thread's hands. Once `cut`, as the Person
+ * stopped its Agent, it does nothing more: what waits for an element to
+ * be ready ends, and no click or key follows (#2023). */
 export async function act(
   page: Page,
   keys: Keyboard,
   act: Act,
-  point?: Pointing
+  point?: Pointing,
+  cut?: AbortSignal
 ): Promise<void> {
   const ready = { timeout: READY }
   const ref = act.ref ?? ""
+  /** Does `step`, unless cut first; and refuses once cut. */
+  const before = async (step: Promise<unknown>) => {
+    await raced(step, cut)
+    cut?.throwIfAborted()
+  }
+  type Options = { timeout: number; trial?: boolean }
+  /** Does `action`. While its Agent may be cut, it waits for what is
+   * not ready yet no more than `TRYING`: past it, a trial, which acts on
+   * nothing, waits for it watched for a cut, and then the action. */
+  const once = async (
+    action: (options: Options) => Promise<void>,
+    trial = () => action({ ...ready, trial: true })
+  ) => {
+    if (!cut) return action(ready)
+    cut.throwIfAborted()
+    try {
+      return await action({ timeout: TRYING })
+    } catch (error) {
+      if (!timedOut(error)) throw error
+    }
+    await before(trial())
+    return action({ timeout: ACTING })
+  }
+  /** Types `text`, looking for a cut as it goes. */
+  const typing = async (text: string) => {
+    if (!cut) return keys.type(text)
+    const characters = [...text]
+    for (let at = 0; at < characters.length; at += TYPED) {
+      cut.throwIfAborted()
+      await keys.type(characters.slice(at, at + TYPED).join(""))
+    }
+  }
   /** `element`, in view, once the hands pointed at it. */
   const aimed = async (element: Locator) => {
     if (!point) return element
-    await element.scrollIntoViewIfNeeded(ready)
+    await before(element.scrollIntoViewIfNeeded(ready))
     const box = await element.boundingBox()
+    cut?.throwIfAborted()
     if (box) await point(box.x + box.width / 2, box.y + box.height / 2)
     return element
   }
@@ -224,26 +282,43 @@ export async function act(
   }
   try {
     switch (act.action) {
-      case "click":
-        return await (await element()).click(ready)
-      case "double_click":
-        return await (await element()).dblclick(ready)
+      case "click": {
+        const target = await element()
+        return await once((options) => target.click(options))
+      }
+      case "double_click": {
+        const target = await element()
+        return await once((options) => target.dblclick(options))
+      }
       case "type":
       case "fill": {
         const field = await element(true)
         const text = act.text ?? ""
-        if (act.action === "type") await field.focus(ready)
+        if (act.action === "type") await before(field.focus(ready))
         else {
           // What it had goes: typed over once chosen, or deleted.
-          await field.selectText(ready)
+          await before(field.selectText(ready))
           if (!text) return await keys.erase()
         }
-        return await keys.type(text)
+        return await typing(text)
       }
       case "select": {
         const list = await element()
         await chosen(list, ref, act.values ?? [])
-        return void (await list.selectOption(act.values ?? [], ready))
+        const values = act.values ?? []
+        // A list has no trial: it waits until it may be chosen in.
+        const usable = (element: Element) => !element.matches(":disabled")
+        return await once(
+          async (options) => void (await list.selectOption(values, options)),
+          async () => {
+            const handle = await list.elementHandle(ready)
+            try {
+              await page.waitForFunction(usable, handle, ready)
+            } finally {
+              await handle.dispose()
+            }
+          }
+        )
       }
       case "press": {
         const key = act.key ?? ""
@@ -252,14 +327,18 @@ export async function act(
         await keys.refuse(key)
         // A key or shortcut may edit a field (Shift+A, paste, Delete,
         // numeric steppers). Secret fields belong to the Person.
-        if (act.ref) await (await element(true)).focus(ready)
+        if (act.ref) await before((await element(true)).focus(ready))
         else if (await focusedIsSecret(page)) throw theirs("The focused field")
+        cut?.throwIfAborted()
         return await keys.press(key)
       }
-      case "hover":
-        return await (await element()).hover(ready)
+      case "hover": {
+        const target = await element()
+        return await once((options) => target.hover(options))
+      }
       case "scroll": {
         if (act.ref) return void (await element())
+        cut?.throwIfAborted()
         const height = page.viewportSize()?.height ?? 600
         const step = Math.round(height * 0.8)
         return await page.mouse.wheel(0, act.direction === "up" ? -step : step)
@@ -267,7 +346,7 @@ export async function act(
       case "drag": {
         const from = await element()
         const to = await aimed(await elementOf(page, act.to ?? ""))
-        return await from.dragTo(to, ready)
+        return await once((options) => from.dragTo(to, options))
       }
     }
   } catch (error) {

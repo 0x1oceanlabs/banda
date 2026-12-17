@@ -44,6 +44,10 @@ pub(crate) use life::{ENDS, PANES};
 /// own, which are its pages' and count up from 1, so no id names both.
 const FIRST_TAB: u32 = 100_001;
 
+/// How long the driver has to end a stopped Agent's calls in a tab: it
+/// answers at once, not in the tab's turn.
+const CUTTING: Duration = Duration::from_secs(2);
+
 /// The id of the next watch of a tab: none is given twice while the
 /// engine runs, so an ack that comes late names no other watch.
 static WATCHES: AtomicU32 = AtomicU32::new(1);
@@ -710,15 +714,25 @@ impl Machine {
             within,
             writes,
         );
-        tokio::pin!(asked);
+        let mut asked = Box::pin(asked);
         // A wait that begins while the call runs cuts it at once, as the
         // window cuts its own: a wait for a text or a slow load does not
         // keep the tab from the Person who stopped it. What the driver
-        // began, it ends by itself, and its answer is let go.
+        // began, it ends there too, so the tab's turn goes on and no
+        // click follows; its answer is let go (#2023).
         let mut answer: Value = loop {
             tokio::select! {
                 answer = &mut asked => break answer?,
-                Ok(()) = waits.changed() => self.waiting(call, tab)?,
+                Ok(()) = waits.changed() => {
+                    if let Err(refused) = self.waiting(call, tab) {
+                        // The call's own place at the driver goes first:
+                        // the cut waits behind nothing of it.
+                        drop(asked);
+                        let cut = json!({ "tab": tab, "by": by.id() });
+                        let _ = driver.ask("cut", cut, CUTTING, false).await;
+                        return Err(refused);
+                    }
+                }
             }
         };
         // A tab its caller moved has no load to wait on any more.

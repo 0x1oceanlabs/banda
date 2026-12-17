@@ -235,9 +235,12 @@ PR.
     last, until `browser.let_drive`; `browser_handoff` hands the tab to
     the Person, until `browser.hand_back`, which answers whose step it
     was. Both waits are the engine's, with the tab (`machine.rs`): an
-    Agent's call that meets one is refused in the window's words, and a
-    watch's `state` says `stopped` and `handed`, and the `question` to
-    answer for a site. One who only looks, a viewer, watches an
+    Agent's call that meets one is refused in the window's words, one
+    that runs still as it begins too, and the driver is told to `cut`
+    that Agent's calls in the tab: they end in its turn, so the
+    Person's own calls wait for none, and an act not done yet clicks or
+    types nothing (#2023). A watch's `state` says `stopped` and
+    `handed`, and the `question` to answer for a site. One who only looks, a viewer, watches an
     Agent's tab live and never one handed to a Person: `tabs` and
     `following` leave it out for them, their watch of it ends as it is
     handed, and their watch lays no page out, answers no chooser and
