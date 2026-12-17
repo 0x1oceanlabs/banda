@@ -68,14 +68,17 @@ let window: Window
 
 /** What the Person's message with `words` in it sent, as its Copy takes
  * it: the text as written, which its bubble draws as the box did. Polled,
- * as the clipboard is read after the click. */
+ * as the clipboard is read after the press. */
 function sent(thread: Locator, words: string) {
   const message = thread.locator("[data-slot=message]").filter({
-    has: thread.locator("[data-slot=bubble]").filter({ hasText: words }),
+    // A locator of the page's: one of the Thread's is not inside a message.
+    has: window.page.locator("[data-slot=bubble]", { hasText: words }),
   })
   return async () => {
-    await message.hover()
-    await message.getByRole("button", { name: "Copy the message" }).click()
+    // By keys, as its button shows only while the message is hovered.
+    await message
+      .getByRole("button", { name: "Copy the message" })
+      .press("Enter")
     return window.app.evaluate(({ clipboard }) => clipboard.readText())
   }
 }
