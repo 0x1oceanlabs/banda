@@ -190,7 +190,7 @@ function Elsewhere() {
       stores={stores}
       name={name}
       said={() => unfitWords(hosts, name)}
-      other={() => otherBanda(hosts, name)}
+      builds={() => otherBanda(hosts, name)}
     >
       <Remote hosts={hosts} name={name} />
     </Fits>
@@ -206,13 +206,13 @@ const buildsIn = (all: readonly Shown[]): string[] => {
     .map((one) => otherBuild(one.state) ?? "")
 }
 
-/** Whether host `name` runs another Banda than this window's, as far as
- * both are known: a browser knows none of its own. */
-export function otherBanda(hosts: KeptHosts, name: string): boolean {
+/** Host `name`'s Banda and this window's, as `otherBuild` says them, where
+ * they differ as far as both are known: a browser knows none of its own. */
+export function otherBanda(hosts: KeptHosts, name: string): string | undefined {
   const state = hosts.get().find((one) => one.name === name)?.state
-  if (state?.state !== "live") return false
+  if (state?.state !== "live") return undefined
   const { build, version } = state.own
-  return (build ?? version) !== null && otherBuild(state) !== undefined
+  return (build ?? version) === null ? undefined : otherBuild(state)
 }
 
 /** What the window says of host `name` whose engine said what its
@@ -233,7 +233,7 @@ export function unfitWords(hosts: KeptHosts, name: string): string {
  * whose Banda it is and why, and the window and every other machine's
  * rows go on. From the same Banda it is a Problem, as anything a boundary
  * catches is (main.tsx); from another one it is none, as the toast says
- * which to update (#3525).
+ * which to update, and the window's log keeps it (#3525).
  */
 export class Fits
   extends Component<
@@ -241,8 +241,8 @@ export class Fits
       stores: Stores
       name: string
       said: () => string
-      /** Whether that machine runs another Banda. */
-      other: () => boolean
+      /** That machine's Banda and this window's, where they differ. */
+      builds: () => string | undefined
       children: ReactNode
     },
     { broke: boolean }
@@ -262,7 +262,9 @@ export class Fits
   }
 
   told() {
-    return this.props.other()
+    const { name, builds } = this.props
+    const differ = builds()
+    return differ && `${name}'s Banda (${differ}) was not read`
   }
 
   render() {
