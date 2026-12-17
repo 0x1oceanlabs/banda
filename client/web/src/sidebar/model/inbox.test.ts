@@ -1284,6 +1284,11 @@ test("a new Arc's draft stands in the Arcs' folder, folded too, and not among th
     "## Panes · 1",
     "pane: d1",
   ])
+  // Nor is one archived, the main one even.
+  const shelved = {
+    p1: [arc("chief", 0, { archived: true, arc: { main: true } })],
+  }
+  expect(lines(SECTIONS, [], shelved)).toEqual([])
 })
 
 test("the list of tabs, the window the Person knows, has no folder: an Arc stands there as the Task it is, whatever the sum", () => {

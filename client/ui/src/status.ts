@@ -298,12 +298,20 @@ export function awayAtWork(
   return away
 }
 
-/** Whether a main Arc is listed, on any machine. Without one the Arc
- * offered is the first: a Person's first is their main one and hears
- * every Project, whatever it was asked to hear (#3892). */
+/** Whether a main Arc is listed, on any machine. Without one no Arc is
+ * offered: a Person's first is their main one and hears every Project,
+ * whatever it was asked to hear (#3892). */
 export function hasMainArc(lists: Lists): boolean {
   return Object.values(lists).some((items) =>
     items?.some((one) => one.arc?.main)
+  )
+}
+
+/** Whether no Arc is listed at all, on any machine, archived or not:
+ * then the Arc offered is the Person's first, their main one (#3892). */
+export function noArcYet(lists: Lists): boolean {
+  return !Object.values(lists).some((items) =>
+    items?.some((one) => one.arc !== undefined)
   )
 }
 

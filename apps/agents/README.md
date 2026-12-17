@@ -833,7 +833,7 @@ PR.
   Project whatever it was asked (#3892). Who may, and where, is the
   engine's.
 - **A Person's first Arc is made by their first message to it** (#3892).
-  With no main Arc listed, the Arcs' folder is one line, "Arc", and New Arc
+  With no Arc listed at all, the Arcs' folder is one line, "Arc", and New Arc
   opens the first Arc's draft (`ThreadArgs.first`) in this machine's No
   Project; a first run's card shows it at once. Its first message, as a No
   Project draft's, places it first: in the Project "Arc" that
