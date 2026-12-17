@@ -389,6 +389,7 @@ fn open(
         opener: Opener::ByItself,
         from_thread: None,
         stopping: false,
+        news: None,
     };
     let item = Item {
         id: turn.message,

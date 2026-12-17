@@ -397,6 +397,7 @@ pub fn post(
         opener,
         from_thread,
         stopping: false,
+        news: None,
     };
     sent::here(tx, author, &turn, (&text, &from))?;
     let posted = Fact::MessagePosted {

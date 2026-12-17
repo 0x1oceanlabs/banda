@@ -147,6 +147,18 @@ fn only_marks_writes_a_persons_marks() {
     }
 }
 
+/// `path`'s name in the engine's `src`, its folders split by `/`.
+fn in_src(path: &Path) -> String {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    (path.strip_prefix(&src).unwrap().to_string_lossy()).replace('\\', "/")
+}
+
+/// Whether `file`, as [`in_src`] names it, is the store's: `store.rs`, or
+/// a file it is split into by its tables' owners.
+fn in_store(file: &str) -> bool {
+    file == "store.rs" || file.starts_with("store/")
+}
+
 /// The strings `code` holds without its tests, as the shared cutter reads
 /// it: each run of what its plain lines blank, a query or a message.
 fn strings(code: &str) -> Vec<String> {
@@ -359,12 +371,8 @@ fn the_store_and_the_model_call_no_rule() {
     // The store and each file it is split into by its tables' owners, then
     // the model.
     let store = code().into_iter().filter_map(|(path, code)| {
-        let file = path
-            .strip_prefix(&src)
-            .unwrap()
-            .to_string_lossy()
-            .replace('\\', "/");
-        (file == "store.rs" || file.starts_with("store/")).then_some((file, code))
+        let file = in_src(&path);
+        in_store(&file).then_some((file, code))
     });
     let model = [
         "model.rs",
@@ -399,6 +407,47 @@ fn the_store_and_the_model_call_no_rule() {
                 path.join("::")
             );
         }
+    }
+}
+
+/// A turn's row is the store's: what reads or writes `agents_turns` does so
+/// through it (#3118), but for the statements each file below still
+/// makes, a count that falls with its file.
+#[test]
+fn only_the_store_keeps_a_turns_rows() {
+    // list: agents-turns-sql
+    let left: &[(&str, usize)] = &[
+        ("lib.rs", 1),
+        ("marks.rs", 1),
+        ("pages.rs", 1),
+        ("queue.rs", 1),
+        ("waits.rs", 1),
+    ];
+    for (path, code) in code() {
+        let file = in_src(&path);
+        if in_store(&file) {
+            continue;
+        }
+        // A statement's word, then the table's own name, in a string.
+        let made: usize = (strings(&code).iter())
+            .map(|string| {
+                let words: Vec<&str> = string.split_whitespace().collect();
+                (words.windows(2))
+                    .filter(|pair| ["FROM", "INTO", "UPDATE", "JOIN"].contains(&pair[0]))
+                    .filter(|pair| {
+                        (pair[1].strip_prefix("agents_turns")).is_some_and(|rest| {
+                            !rest.starts_with(|c: char| c == '_' || c.is_alphanumeric())
+                        })
+                    })
+                    .count()
+            })
+            .sum();
+        let may = left.iter().find(|(f, _)| *f == file).map_or(0, |(_, n)| *n);
+        assert_eq!(
+            made, may,
+            "{file} makes {made} statements on agents_turns, its list {may}: a turn's \
+             row is read and written through `store`, and the list falls with its file"
+        );
     }
 }
 

@@ -37,7 +37,7 @@ use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
     Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -292,7 +292,7 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Ok(());
     };
-    let (mark, told) = latest_turn(tx.sql(), thread)?.unzip();
+    let (mark, told) = store::latest_turn(tx.sql(), thread)?.unzip();
     // A Task woken from Later stands on no turn: none names its news.
     let told = told.flatten().filter(|_| cause != Calls::Woke);
     let woke = Woke {
@@ -303,20 +303,6 @@ fn queue(tx: &mut Tx<'_>, thread: ThreadId, cause: Calls) -> Result<(), Error> {
         told,
     };
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
-}
-
-/// `thread`'s latest turn, ended or not: what marks a wake.
-fn latest_turn(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<(TurnId, Option<String>)>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT id, news FROM agents_turns WHERE thread = ?1 ORDER BY rowid DESC LIMIT 1",
-            params![thread],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?)
 }
 
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
@@ -385,7 +371,7 @@ fn at_turn_in(sql: &Connection, here: ProjectId, person: PersonId) -> Result<Vec
             continue;
         };
         if starters::acts_for(sql, task)? == Some(person) {
-            let mark = latest_turn(sql, task)?.map(|(mark, _)| mark);
+            let mark = store::latest_turn(sql, task)?.map(|(mark, _)| mark);
             found.push(AtTurn {
                 task,
                 project: here,
