@@ -47,6 +47,11 @@
       "description": "How machines are named, with another machine in hosts.toml\n(ADR 0095).",
       "$ref": "#/$defs/MachinesSettings",
       "x-class": "shared"
+    },
+    "arcs": {
+      "description": "The Tasks an Arc leads (#2742, row 17).",
+      "$ref": "#/$defs/ArcsSettings",
+      "x-class": "shared"
     }
   },
   "additionalProperties": false,
@@ -322,6 +327,16 @@
           "const": "off"
         }
       ]
+    },
+    "ArcsSettings": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "description": "Show Arc's Tasks in the sidebar. Off, a Task an Arc leads leaves\nthe list unless you pinned it; its Arc's Tasks still show it.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }
