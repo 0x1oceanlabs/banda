@@ -132,11 +132,15 @@ export function useBarProblems(): Problem[] {
 
 const NONE: readonly string[] = []
 
+/** The writes of `[bar]` not yet done, every move's in the order it was
+ * made: so a move's lists never land after the next move's. */
+let writing: Promise<void> = Promise.resolve()
+
 /**
  * What a widget moved with the mod writes (ADR 0064): the parts of `[bar]`
  * it changed, one after another, as they are one file, and its `off` where
  * the new window says it (#3920): gone once it names none. It writes them
- * on this device.
+ * on this device, after what the moves before it wrote.
  */
 export function useArrangeBar(
   listed: Layout,
@@ -158,15 +162,17 @@ export function useArrangeBar(
           writes.push(() =>
             writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
           )
-      void writes.reduce(
-        (before, write) =>
-          before.then(() =>
-            write().then((wrong) => {
-              if (wrong.length > 0) console.warn(...wrong)
-            })
-          ),
-        Promise.resolve()
-      )
+      writing = writes
+        .reduce(
+          (before, write) =>
+            before.then(() =>
+              write().then((wrong) => {
+                if (wrong.length > 0) console.warn(...wrong)
+              })
+            ),
+          writing
+        )
+        .catch((error: unknown) => console.warn(error))
     },
     [listed, takenOff]
   )
