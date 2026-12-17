@@ -813,9 +813,11 @@ PR.
   With no main Arc listed, the Arcs' folder is one line, "Arc", and New Arc
   opens the first Arc's draft (`ThreadArgs.first`) in this machine's No
   Project; a first run's card shows it at once. Its first message, as a No
-  Project draft's, places it first: in the Project "Arc", one listed or
-  one `projects.create` makes, trusted, under the draft's one command id
-  (`arcsProject`), then `agents.send` asks an Arc named "Arc" that names
+  Project draft's, places it first: in the Project "Arc" that
+  `projects.create` makes, trusted, under the draft's one command id
+  (`draftsProject`). It takes no Project by its name, which may be one of
+  the Person's own; where a folder "Arc" is there already, it starts in
+  No Project. Then `agents.send` asks an Arc named "Arc" that names
   nothing to hear: the election makes it main, and a main Arc hears every
   Project (ADR 0187, decision 3).
 - **A Question is one module** (`questions.rs`): asking it, its answer and
