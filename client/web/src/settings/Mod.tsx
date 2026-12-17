@@ -58,7 +58,7 @@ const COLUMNS = [
   ["workspace.go-1", "Go to workspace 1"],
 ] as const
 const CARDS = [
-  ["column.next-width", "The Agent's next width"],
+  ["column.next-width", "Next width of the Agent"],
   ["column.maximize", "The Agent or the side panel over the whole card"],
   ["pane.zoom", "The Pane over the whole window"],
   ["overview.toggle", "Overview of every window"],

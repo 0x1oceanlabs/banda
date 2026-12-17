@@ -115,15 +115,15 @@ const NEXT_WORDS: Readonly<
   Record<string, { title?: string; section?: string }>
 > = {
   "column.next-width": {
-    title: "The Agent's next width, round",
+    title: "Next width of the Agent",
     section: "Panes",
   },
   "column.previous-width": {
-    title: "The Agent's previous width, round",
+    title: "Previous width of the Agent",
     section: "Panes",
   },
   "column.maximize": {
-    title: "The Agent or the side panel over the whole card, or back",
+    title: "The Agent or the side panel over the whole card, and back",
     section: "Panes",
   },
   "overview.toggle": { section: "Tasks" },
