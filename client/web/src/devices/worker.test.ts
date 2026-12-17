@@ -20,6 +20,8 @@ function started() {
     registration: {
       getNotifications: async () => [...shown.values()],
       showNotification: async (title: string, said: Omit<Shown, "title">) => {
+        // A moment later, as a browser shows one.
+        await new Promise((shows) => setTimeout(shows))
         const close = () => shown.delete(said.tag)
         shown.set(said.tag, { ...said, title, close })
       },
@@ -48,9 +50,18 @@ test("a push takes back what its Task asked that calls no more, as the machine s
   // then takes back the first's notice alone.
   await push("one:q3", 20, ["q3", "q2"])
   expect(tags()).toEqual(["one:q2", "two:q9", "one:q3"])
-  // All come in one burst to a device that was away: what is over goes.
   await push("one", 21, ["turn"])
   expect(tags()).toEqual(["two:q9", "one"])
+})
+
+test("a device that was away gets several pushes at once, and what was over by the last of them goes (#3776)", async () => {
+  const { push, tags } = started()
+  await Promise.all([
+    push("one", 10, ["q1"]),
+    push("one:q2", 20, ["q2", "q1"]),
+    push("one", 30, ["turn"]),
+  ])
+  expect(tags()).toEqual(["one"])
 })
 
 test("a push that comes late takes back nothing that began since (#3776)", async () => {
@@ -60,12 +71,11 @@ test("a push that comes late takes back nothing that began since (#3776)", async
   expect(tags()).toEqual(["one:q2", "one"])
 })
 
-test("a push of a machine that does not say what calls shows, and takes back nothing", async () => {
+test("a push of a machine that does not say what calls shows, and takes back nothing; one that says it takes back what its tag says is over", async () => {
   const { push, tags } = started()
   await push("one:q2")
   await push("one")
   expect(tags()).toEqual(["one:q2", "one"])
-  // Nor does one that says it take back what that machine's showed.
   await push("one:q3", 30, ["q3"])
-  expect(tags()).toEqual(["one:q2", "one", "one:q3"])
+  expect(tags()).toEqual(["one", "one:q3"])
 })
