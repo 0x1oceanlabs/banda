@@ -251,8 +251,8 @@ export function picking(
 
 /** What a click's open does with the Pane, by default one that may be
  * shown: `update`, that one takes these args; `focus` false, the focus
- * stays where it is. */
-type Shown = Pick<Placed, "update" | "focus">
+ * stays where it is; `again`, one more opens beside one shown. */
+type Shown = Pick<Placed, "update" | "focus" | "again">
 
 /**
  * Opens a Pane as a tile asks (`Frame.open`), by a click in the tile
@@ -329,7 +329,8 @@ export function openingHere(
   const shown = entries(workspaces).filter((entry) =>
     samePane(entry, wanted, identityOf)
   )
-  const mine = shown.find((entry) => groupOf(workspaces, entry.id) === group)
+  const mine =
+    !how.again && shown.find((entry) => groupOf(workspaces, entry.id) === group)
   if (mine) return toShown(workspaces, mine, wanted, how.update, how.focus)
   if (under)
     return opening(workspaces, project, pane, {
@@ -347,7 +348,10 @@ export function openingHere(
 }
 
 /** The Group a Pane stands in, by its workspace; none alone. */
-function groupOf(workspaces: Workspaces, entry: string): string | undefined {
+export function groupOf(
+  workspaces: Workspaces,
+  entry: string
+): string | undefined {
   const spot = find(workspaces, entry)
   const group =
     spot && workspaces.list[spot.workspace]?.columns[spot.column]?.group

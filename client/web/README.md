@@ -154,7 +154,8 @@ PR.
   draw takes no place. The panel is one tile or two (row 39): the Group's
   first column beside the Thread's is the upper and every column after it
   the lower, each with its own tabs and + (row 40). What a tab opens stands
-  in its own tile (`openingHere`). A tab is carried (`next/carry.ts`, rows
+  in its own tile (`openingHere`), and so does what a key or the Banda
+  menu opens while a Task is in the card (#3956). A tab is carried (`next/carry.ts`, rows
   41 and 51) along its row, to the other, or below to split the panel, and
   dropped it is a `workspaces.move_pane`, which `tabMoved` of
   `tiling/card.ts` words. Tabs get narrower together, down to a few

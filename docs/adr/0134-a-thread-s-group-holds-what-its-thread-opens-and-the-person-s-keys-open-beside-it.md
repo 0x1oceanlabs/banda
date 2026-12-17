@@ -66,6 +66,14 @@ and its principle 1 (one thing, one place).
    says `opens = "group"` is the Person's own and still wins (ADR 0127,
    decision 4).
 
+   *2026-12-17, the new window (Roma's A on #3956,
+   https://github.com/0x1oceanlabs/banda/issues/3956#issuecomment-7800653145):*
+   its card shows one Task, so beside its Group is out of sight. There a
+   key, or the Banda menu's line, that opens a Pane while a Task is in
+   the card opens it as a tab beside that Task's Agent, as the card's +
+   does: the one of its kind this Task has, else a new one, never
+   another Task's. With no Task in the card it opens alone, as above.
+
 3. **There is no Project's own Group.** A Pane the Person opens for a
    Project, from no Pane or from another workspace, opens in the row as a
    column of its own where the own Group stood: on its Project's
