@@ -215,8 +215,9 @@ fn only_questions_and_asks_write_a_question() {
 }
 
 /// A Task's kind has one writer (ADR 0185): the store writes it in
-/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc` and the
-/// election of a Person's main Arc (ADR 0187), calls it.
+/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc`, a new
+/// Arc's `agents.send` and the election of a Person's main Arc (ADR 0187),
+/// calls it.
 #[test]
 fn only_make_arc_writes_a_tasks_kind() {
     for (path, code) in code() {
@@ -235,7 +236,7 @@ fn only_make_arc_writes_a_tasks_kind() {
         if name != "arcs.rs" && name != "store.rs" {
             assert!(
                 !code.contains("set_kind("),
-                "{} sets a Task's kind; only agents.make_arc does, in arcs.rs",
+                "{} sets a Task's kind; only arcs.rs does",
                 path.display()
             );
         }

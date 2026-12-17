@@ -4,8 +4,9 @@
 //! it is `wakes.rs`'s; how the window shows it is a later slice (#2748).
 //!
 //! A Person has one main Arc, and the others are under it (ADR 0187). The
-//! Person makes an Arc, and so does the Agent of their main Arc, of a Task
-//! of its own Project; no other Agent does. Which Arc is main is elected
+//! Person starts an Arc ([`start`]) or makes one of a Task ([`make`]), and
+//! the Agent of their main Arc makes one of a Task of its own Project; no
+//! other Agent does. Which Arc is main is elected
 //! here, never asked: where a Person has none, the oldest of their Arcs
 //! on the machines that answered, soon after a start, at once otherwise,
 //! written by its own Project alone, so two machines that see each other
@@ -13,10 +14,10 @@
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, gathered};
 use crate::starters::{By, whose};
-use crate::{emit, rules, starters, store};
+use crate::{emit, rules, starters, store, titles};
 use banda_kernel::{
-    AgentId, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
-    Retry, Tx, WeakModuleProject,
+    AgentId, Call, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId,
+    Refusal, Retry, Right, Tx, WeakModuleProject,
 };
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -59,6 +60,63 @@ pub struct MakeArc {
     hears: Option<Vec<ProjectId>>,
 }
 
+/// What `agents.send` is asked of a new Task that is an Arc from its first
+/// message (#3299).
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct NewArc {
+    /// The Projects whose Tasks wake it; none for every Project. Where it
+    /// is elected its Person's main Arc, as their first one is, it hears
+    /// every Project all the same (ADR 0187, decision 3).
+    #[serde(default)]
+    #[ts(optional)]
+    hears: Option<Vec<ProjectId>>,
+    /// Its name, as its Person gave it, so no turn names it; none to name
+    /// it after its first turn, as any Task.
+    #[serde(default)]
+    #[ts(optional)]
+    title: Option<String>,
+}
+
+/// Refuses, before anything is made for it, a new Arc `call` may not
+/// start: one that names a `task`, which [`make`] makes an Arc; in a
+/// Project not trusted; under a name too long; by a Person with no
+/// `Trust`; or by an Agent, whose main Arc makes one of a Task (ADR 0187,
+/// decision 5).
+pub async fn may_start(call: &Call, task: Option<ThreadId>, arc: &NewArc) -> Result<(), Refusal> {
+    let Participant::Person(_) = call.participant() else {
+        return Err(Refusal::forbidden(
+            "Only your Person starts an Arc; their main Arc makes one of a Task, with \
+             agents.make_arc.",
+        ));
+    };
+    if task.is_some() {
+        return Err(Refusal::invalid(
+            "A new Arc names no Task: agents.make_arc makes an Arc of one.",
+        ));
+    }
+    if !call.project().trusted() {
+        return Err(only_trusted());
+    }
+    rules::title::named(arc.title.as_deref())?;
+    call.allowed(Right::Trust).await
+}
+
+/// Makes `task`, started in this transaction by `author`, the Arc it was
+/// asked to be ([`may_start`]), so nobody reads it as an ordinary Task.
+/// Its first session is told of its Memory as it opens.
+pub fn start(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    trusted: bool,
+    task: ThreadId,
+    NewArc { hears, title }: NewArc,
+) -> Result<(), Error> {
+    let arc = true;
+    make(tx, author, trusted, MakeArc { task, arc, hears })?;
+    title.map_or(Ok(()), |title| titles::given(tx, author, task, &title))
+}
+
 /// Makes `task` an Arc, or an ordinary Task again, in a Project that is
 /// `trusted` or not: an Arc is made only in a trusted one (ADR 0185,
 /// decision 4). `author` is the Person, whose `Trust` the caller checked,
@@ -73,10 +131,7 @@ pub fn make(
     MakeArc { task, arc, hears }: MakeArc,
 ) -> Result<bool, Error> {
     if arc && !trusted {
-        return Err(Refusal::forbidden(
-            "A Task becomes an Arc only in a Project its Person trusts.",
-        )
-        .into());
+        return Err(only_trusted().into());
     }
     let made = store::thread(tx.sql(), task)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
@@ -136,6 +191,10 @@ fn by_main_arc(sql: &Connection, agent: AgentId, task: ThreadId, makes: bool) ->
         return Err(Refusal::forbidden("That Task is not your Person's.").into());
     }
     Ok(())
+}
+
+fn only_trusted() -> Refusal {
+    Refusal::forbidden("A Task becomes an Arc only in a Project its Person trusts.")
 }
 
 fn only_the_main_arc() -> Refusal {

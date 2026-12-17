@@ -15,17 +15,20 @@
 //! goes back to wait ([`requeue`]). Each asks the one rule whether a
 //! message sent now joins the turn that runs ([`joins`]).
 
+use crate::arcs::NewArc;
 use crate::effects::{Message, STEER, SteerEffect};
 use crate::model::{
-    Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, ThreadId, TurnCan, TurnId, TurnState,
-    TurnView,
+    Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, Settings, ThreadId, TurnCan, TurnId,
+    TurnState, TurnView, WrittenFrom,
 };
 use crate::rules::Event;
 use crate::{Error, Sent, emit, rules, search, sent, store, talk, turn_of, writer};
-use banda_kernel::{AgentId, ModuleProject, Participant, Refusal, Tx, Working};
+use banda_kernel::{AgentId, ModuleProject, Participant, ProjectId, Refusal, Tx, Working};
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use ts_rs::TS;
 
 /// What a Person may do in a Thread now.
 pub struct Answer {
@@ -264,6 +267,65 @@ pub fn joins(sql: &Connection, turn: &store::Turn) -> Result<bool, Error> {
     // Whether its Agent asks says only why a message cannot join, so it is
     // not read here.
     Ok(rules::now(Some(&writer::known(sql, turn)?), false) == Now::Joins)
+}
+
+/// A message in a Task, or the first one of a new Task on a Harness.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub(crate) struct Send {
+    /// The Task to write into, as `tasks` lists it.
+    #[serde(default, rename = "task", alias = "thread")]
+    #[ts(optional = nullable, rename = "thread")]
+    pub(crate) thread: Option<ThreadId>,
+    /// The Project of that Task, when it is another of your Person's on
+    /// this machine. Words only, into a Task there is.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) project: Option<ProjectId>,
+    /// Or the Harness a new Task starts on, as `tasks` names them.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) harness: Option<String>,
+    /// What you write.
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub(crate) text: String,
+    /// The images it carries, each added with `agents.attach` first.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<ImageId>>", optional)]
+    #[schemars(skip)]
+    pub(crate) images: Vec<ImageId>,
+    /// What a new Task starts with, instead of its Harness's defaults;
+    /// or the Task's settings from this turn on.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) settings: Option<Settings>,
+    /// It goes into the turn that runs, if one does, instead of waiting
+    /// for a turn of its own.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    #[schemars(skip)]
+    pub(crate) steer: bool,
+    /// Where the Person writes it from: their window's machine, and
+    /// whether that is the Task's (ADR 0122). A window says it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) from: Option<WrittenFrom>,
+    /// Whether a new Task works in a Copy of its Project's folder, a git
+    /// worktree on a branch of its own, or in the folder itself, for
+    /// good. Left out, as its Project's settings say; `true` is refused
+    /// where the folder is no git repository.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub(crate) copy: Option<bool>,
+    /// The new Task is an Arc from its first message (ADR 0185): a
+    /// Person's to start, in a Project they trust.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) arc: Option<NewArc>,
 }
 
 /// A message in `thread`, whose Agent is `agent`: into the turn that runs,
