@@ -26,6 +26,7 @@ import { showVisual, visualPane } from "./visual/VisualPane"
 import { diagramPane, showDiagram } from "./diagram/DiagramPane"
 import { openBeside, subagentPane } from "./thread/SubagentPane"
 import { crewPane, openCrew } from "./thread/CrewPane"
+import { ledPane, openLed } from "./thread/LedPane"
 import { threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
@@ -186,6 +187,7 @@ export const agents = defineModule({
     threadPane,
     subagentPane,
     crewPane,
+    ledPane,
     visualPane,
     imagePane,
     tablePane,
@@ -200,6 +202,7 @@ export const agents = defineModule({
     ...answering,
     openBeside,
     openCrew,
+    openLed,
     composer("send", "Send the message, as agents.toml says Enter does", {
       code: "Enter",
     }),

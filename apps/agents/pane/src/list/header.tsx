@@ -20,6 +20,7 @@ import { headOf } from "@banda/ui/lib/stand-words"
 import { short } from "@banda/ui/lib/words"
 import { headerLookOf } from "@banda/ui/status"
 import type { ThreadArgs } from "../thread/session"
+import { LedButton } from "../thread/LedPane"
 import { threadPane } from "../ThreadPane"
 
 /** The Thread `pane` shows, if it is a Thread's Pane and its Thread has
@@ -85,16 +86,22 @@ function ThreadHeader(props: HeaderProps) {
 
 /** How a Thread stands and since when, at the end of its head in the
  * card: its card's word and its card's time (`headOf`), drawn again as
- * each minute begins, as the card is, so the two never differ. */
+ * each minute begins, as the card is, so the two never differ. An Arc's
+ * is followed by the way to the Tasks it leads (row 69). */
 function ThreadStands(props: HeaderProps) {
   const listed = useItem(props.project, threadOf(props.pane))
   const now = useMinute()
-  const says = isThread(listed) ? headOf(listed, now) : undefined
-  if (!says) return null
+  if (!isThread(listed)) return null
+  const says = headOf(listed, now)
   return (
-    <span className="shrink-0 text-meta text-muted-foreground">
-      {says.word} {short(says.since, now)}
-    </span>
+    <>
+      {says && (
+        <span className="shrink-0 text-meta text-muted-foreground">
+          {says.word} {short(says.since, now)}
+        </span>
+      )}
+      {listed.arc && <LedButton project={props.project} arc={listed} />}
+    </>
   )
 }
 

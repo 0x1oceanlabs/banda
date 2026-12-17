@@ -513,7 +513,7 @@ export const PaneFrame = memo(function PaneFrame({
                   the card: it takes the room the title leaves, so the
                   buttons stand right after it. */}
               {card === "lead" && (
-                <span className="flex shrink-0 grow justify-end empty:hidden">
+                <span className="flex shrink-0 grow items-center justify-end gap-2 empty:hidden">
                   <PaneSlot {...slot} at="end" />
                 </span>
               )}
