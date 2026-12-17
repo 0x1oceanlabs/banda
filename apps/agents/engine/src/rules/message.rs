@@ -227,6 +227,15 @@ pub fn from_machine(now: Option<&WrittenFrom>, before: Option<&WrittenFrom>, tex
     format!("{said}\n\n{text}")
 }
 
+/// A message as its Agent reads it when it answers another of its Thread
+/// (#2742, row 68): the first line of that one, `quoted`, before it.
+pub fn replying(quoted: Option<&str>, text: &str) -> String {
+    match quoted {
+        Some(quoted) => format!("In reply to:\n> {quoted}\n\n{text}"),
+        None => text.to_owned(),
+    }
+}
+
 /// The Thread an Agent writes from: its own. An Agent of no Thread, as
 /// one a test makes up, writes nowhere.
 pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {
@@ -236,6 +245,15 @@ pub fn own_thread(thread: Option<ThreadId>) -> Result<ThreadId, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_reads_what_it_answers_first() {
+        assert_eq!(
+            replying(Some("Pricing asks: seats or machines?"), "Seats."),
+            "In reply to:\n> Pricing asks: seats or machines?\n\nSeats."
+        );
+        assert_eq!(replying(None, "Seats."), "Seats.");
+    }
 
     #[test]
     fn an_agent_writes_from_its_own_task() {

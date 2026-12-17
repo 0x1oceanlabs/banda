@@ -326,14 +326,23 @@ pub(crate) struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     pub(crate) arc: Option<NewArc>,
+    /// The message of the Task it answers, by its entry: the Harness reads
+    /// it first, and a window draws it as a quote over it (#2742, row 68).
+    /// A window says it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) replies: Option<ItemId>,
 }
 
 /// A message in `thread`, whose Agent is `agent`: into the turn that runs,
 /// when `steer` asks for it and that turn takes it, or else in a turn of
 /// its own that waits behind the Thread's earlier turns. `by` says how
 /// another Thread's Agent wrote it, and from which Thread; `question` is
-/// the one whose answer is all it tells. Only a Person's word joins the
-/// turn that runs or lets a held queue go on.
+/// the one whose answer is all it tells, and `replies` the message of the
+/// Thread it answers. Only a Person's word joins the turn that runs or
+/// lets a held queue go on.
+#[allow(clippy::too_many_arguments)]
 pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -342,6 +351,7 @@ pub fn post(
     steer: bool,
     by: Option<talk::By>,
     question: Option<ItemId>,
+    replies: Option<ItemId>,
 ) -> Result<Sent, Error> {
     let now = tx.now();
     let (opener, from_thread) = match &by {
@@ -367,6 +377,7 @@ pub fn post(
             tells,
             from: from.clone(),
             question,
+            replies,
             edited_by: Vec::new(),
             points: None,
         },
@@ -409,6 +420,7 @@ pub fn post(
         tells,
         from,
         question,
+        replies,
         by_person,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
@@ -525,6 +537,7 @@ fn steer_into(
         turn: running.id,
         text,
         images,
+        replies: replies(tx.sql(), item)?,
     };
     emit(tx, author, running.thread, &steered)?;
     let key = format!("{}/steer", running.thread);
@@ -535,6 +548,61 @@ fn steer_into(
     tx.enqueue(STEER, &key, &steer)?;
     Ok(())
 }
+
+/// The message of its Thread that the message `item` answers, if any.
+pub fn replies(sql: &Connection, item: ItemId) -> Result<Option<ItemId>, Error> {
+    Ok(match store::item(sql, item)? {
+        Some((
+            _,
+            Item {
+                body: Body::Message { replies, .. },
+                ..
+            },
+        )) => replies,
+        _ => None,
+    })
+}
+
+/// What the message `item` answers, as its Harness reads it: the first
+/// line of that message's words, cut to [`QUOTED`] characters.
+pub fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
+    let Some(answered) = replies(sql, item)? else {
+        return Ok(None);
+    };
+    Ok(match store::item(sql, answered)? {
+        Some((
+            _,
+            Item {
+                body: Body::Message { text, .. },
+                ..
+            },
+        )) => {
+            let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+            line.map(|line| line.chars().take(QUOTED).collect())
+        }
+        _ => None,
+    })
+}
+
+/// What a reply that names no message of its Task is told.
+pub const NOT_A_REPLY: &str = "A reply answers a message of the same Task.";
+
+/// Refuses a reply in `thread` to `item`, unless it is a message there.
+pub fn may_reply(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<(), Error> {
+    match store::item(sql, item)? {
+        Some((
+            of,
+            Item {
+                body: Body::Message { .. },
+                ..
+            },
+        )) if of == thread => Ok(()),
+        _ => Err(Refusal::invalid(NOT_A_REPLY).into()),
+    }
+}
+
+/// How much of the message it answers a reply quotes to its Harness.
+const QUOTED: usize = 200;
 
 /// A message its turn could not take waits for a turn of its own, once.
 pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {

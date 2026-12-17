@@ -439,6 +439,7 @@ export function SubagentBody({
                     project={project}
                     thread={threadId}
                     reader={reader}
+                    agent={short}
                     acts={acts}
                     opens={opens}
                   >

@@ -1932,14 +1932,15 @@ impl Agents {
             from: written,
             copy,
             arc,
+            replies,
         } = params;
         rules::message::may_send(&text, &images)?;
         if let Some(arc) = &arc {
             arcs::may_start(&call, thread, arc).await?;
         }
         if let Some(project) = elsewhere.filter(|project| *project != call.project().id()) {
-            let (Some(thread), None, None, false, None) =
-                (thread, &harness, &settings, steer, copy)
+            let (Some(thread), None, None, false, None, None) =
+                (thread, &harness, &settings, steer, copy, replies)
             else {
                 return Err(Refusal::invalid(
                     "A message to another Project's Task names the Task, and only says words.",
@@ -1975,7 +1976,8 @@ impl Agents {
                     Participant::Agent(agent) => Some(talk::By::of(tx, agent, Opener::Asked)?),
                     Participant::Person(_) | Participant::Machine(_) => None,
                 };
-                let sent = send(tx, author, target, message, settings, steer, by, &fence)?;
+                let how = (settings, steer, replies);
+                let sent = send(tx, author, target, message, how, by, &fence)?;
                 if let (Some(item), Some(written)) = (sent.item, &written) {
                     store::keep_written_from(tx.sql(), item, written)?;
                 }
@@ -2960,21 +2962,20 @@ fn fresh(
 /// A message in a Thread, or the first of a new Thread on a Harness, and
 /// a turn that waits behind the Thread's earlier turns; or, to `steer`, a
 /// message into the turn that runs, if one does. A new Thread starts with
-/// `settings`; an existing one changes to them, if they are given. `by`
+/// `settings`; an existing one changes to them, if they are given. It
+/// `replies` to a message of the same Thread, if it names one. `by`
 /// says how another Thread's Agent wrote it, and from which Thread: then
 /// the rules of ADR 0019 (decision 4) say whether it may; a Task of
 /// another Project it names too, and the message keeps that. Only a Person's
 /// word joins the turn that runs or lets a held queue go on. `fence` is the
 /// fence as it stands, which a new Thread's mode follows and a mode chosen
 /// is marked with (ADR 0083).
-#[allow(clippy::too_many_arguments)]
 fn send(
     tx: &mut Tx<'_>,
     author: Participant,
     target: Target,
     Message { text, images }: Message,
-    settings: Option<Settings>,
-    steer: bool,
+    (settings, steer, replies): (Option<Settings>, bool, Option<ItemId>),
     by: Option<talk::By>,
     fence: &Fence,
 ) -> Result<Sent, Error> {
@@ -2988,12 +2989,18 @@ fn send(
             if let Some(by) = &by {
                 by.may_write(tx, id, &title)?;
             }
+            if let Some(replies) = replies {
+                queue::may_reply(tx.sql(), id, replies)?;
+            }
             if let Some(settings) = settings {
                 full_access::configure(tx, author, id, settings, fence, None)?;
             }
             (id, agent)
         }
         Target::New(harness, start, arc) => {
+            if replies.is_some() {
+                return Err(Refusal::invalid(queue::NOT_A_REPLY).into());
+            }
             let given = arc.as_ref().map(|arc| arc.0.named()).transpose()?;
             let given = given.flatten();
             let named = given.is_some();
@@ -3039,7 +3046,16 @@ fn send(
         }
     };
     let message = effects::Message { text, images };
-    queue::post(tx, author, (thread, agent), message, steer, by, None)
+    queue::post(
+        tx,
+        author,
+        (thread, agent),
+        message,
+        steer,
+        by,
+        None,
+        replies,
+    )
 }
 
 /// Stops a turn: at once if it waits, through the Harness if it runs. A

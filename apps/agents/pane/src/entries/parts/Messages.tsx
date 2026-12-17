@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { GitForkIcon, PencilIcon } from "lucide-react"
+import { GitForkIcon, PencilIcon, ReplyIcon } from "lucide-react"
 import type {
   FromTask,
   Image,
@@ -75,6 +75,8 @@ export function PersonMessage({
   reader,
   onEdit,
   files,
+  quote,
+  onReply,
 }: {
   text: string
   images: Image[]
@@ -93,6 +95,10 @@ export function PersonMessage({
   /** For a Thread in a Copy: how many of the Copy's files would go back
    * with it, none where Banda kept no checkpoint (ADR 0153). */
   files?: (() => Promise<number | null>) | undefined
+  /** What it answers, over its words (#2742, row 68). */
+  quote?: React.ReactNode
+  /** Makes the next message answer it; none where none may. */
+  onReply?: () => void
 }) {
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
@@ -122,6 +128,7 @@ export function PersonMessage({
                 cn(card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere")
               )}
             >
+              {quote}
               {/* A chip on the bubble's fill stands out from it. */}
               <PromptView
                 text={text}
@@ -137,14 +144,17 @@ export function PersonMessage({
           text={text}
           align="end"
           actions={
-            onEdit !== undefined && (
-              <EditFromHere
-                onEdit={onEdit}
-                files={files}
-                asking={asking}
-                onAsking={setAsking}
-              />
-            )
+            <>
+              {onEdit !== undefined && (
+                <EditFromHere
+                  onEdit={onEdit}
+                  files={files}
+                  asking={asking}
+                  onAsking={setAsking}
+                />
+              )}
+              {onReply && <ReplyButton onReply={onReply} />}
+            </>
           }
         >
           {text && clamp.toggle}
@@ -301,6 +311,7 @@ export function AgentMessage({
   from,
   found,
   onFork,
+  onReply,
 }: {
   /** The message's id, by which its tables are looked at whole. */
   entry?: string
@@ -314,6 +325,8 @@ export function AgentMessage({
   /** Forks the Thread at the end of the reply's turn, as T3 Code's "Fork
    * from this response" (ADR 0027, decision 3); null while it cannot. */
   onFork?: (() => void) | null
+  /** Makes the next message answer it; none where none may. */
+  onReply?: () => void
 }) {
   const { card, arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
@@ -396,23 +409,41 @@ export function AgentMessage({
             text={text}
             align="start"
             actions={
-              onFork !== undefined && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Fork from this response"
-                  title="Fork from this response"
-                  disabled={onFork === null}
-                  onClick={onFork ?? undefined}
-                >
-                  <GitForkIcon />
-                </Button>
-              )
+              <>
+                {onReply && <ReplyButton onReply={onReply} />}
+                {onFork !== undefined && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Fork from this response"
+                    title="Fork from this response"
+                    disabled={onFork === null}
+                    onClick={onFork ?? undefined}
+                  >
+                    <GitForkIcon />
+                  </Button>
+                )}
+              </>
             }
           />
         )}
       </MessageContent>
     </Message>
+  )
+}
+
+/** Reply: the next message answers this one (#2742, row 68). */
+function ReplyButton({ onReply }: { onReply: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label="Reply"
+      title="Reply"
+      onClick={onReply}
+    >
+      <ReplyIcon />
+    </Button>
   )
 }
 

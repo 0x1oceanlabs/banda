@@ -61,6 +61,9 @@ export type EntryFacts = {
   /** Who a Question asked for, as its card names them: "Claude" (#3439);
    * none for any other entry. */
   agent?: string
+  /** The message a reply answers, or `"gone"` (#2742, row 68); none for
+   * any other entry. */
+  quotes?: Item | "gone"
 }
 
 /** A sub-agent where it started (ADR 0103, decision 15): the same object

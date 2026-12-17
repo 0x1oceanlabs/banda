@@ -94,9 +94,17 @@ from?: FromTask,
  */
 question?: ItemId, 
 /**
+ * The message of its Thread it answers (#2742, row 68).
+ */
+replies?: ItemId, 
+/**
  * Its turn is a Person's, as [`TurnView::by_person`] says.
  */
-by_person?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
+by_person?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, 
+/**
+ * The message of its Thread it answers (#2742, row 68).
+ */
+replies?: ItemId, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
 /**
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.

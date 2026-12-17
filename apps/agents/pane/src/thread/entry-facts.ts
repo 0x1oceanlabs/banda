@@ -36,7 +36,15 @@ export function knownOf(state: ThreadState) {
       firsts.set(turn.message, turn)
     }
   }
+  // The Thread's entries by their IDs, made once a reply asks. One not
+  // there is gone once the Thread is read from its start, and else may be
+  // on a page not yet read.
+  let byId: Map<string, Item> | undefined
+  const quoted = (id: string) =>
+    (byId ??= new Map(state.items.map((one) => [one.id, one]))).get(id) ??
+    (state.earlier === undefined ? ("gone" as const) : undefined)
   return {
+    quoted,
     asks: awaiting(state),
     thoughts: thoughtTimes(state),
     live: running(state) !== undefined ? writing(state) : undefined,
@@ -51,7 +59,7 @@ export function knownOf(state: ThreadState) {
  * `about` what its messages say of sub-agents (ADR 0103, decision 25);
  * `crews` its Crews. */
 export function factsOf(
-  { asks, thoughts, live, turns, firsts, turnState }: Known,
+  { quoted, asks, thoughts, live, turns, firsts, turnState }: Known,
   writers: Listing,
   rows: Map<SubagentId, SubagentRow> = new Map(),
   about: (item: Item) => Partial<EntryFacts> = () => ({}),
@@ -66,6 +74,10 @@ export function factsOf(
     writer: writerOf(writers, item),
     forks: forkAt(turns, item),
     edits: editAt(firsts, item),
+    quotes:
+      item.body.kind === "message" && item.body.replies
+        ? quoted(item.body.replies)
+        : undefined,
     subagentRow:
       item.body.kind === "subagent" ? rows.get(item.body.subagent) : undefined,
     ...about(item),

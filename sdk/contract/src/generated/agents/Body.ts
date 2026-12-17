@@ -48,6 +48,11 @@ from?: FromTask,
  */
 question?: ItemId, 
 /**
+ * The message of its Thread it answers, which a window draws as a
+ * quote over it and the Harness reads first (#2742, row 68).
+ */
+replies?: ItemId, 
+/**
  * Each other than its author who changed it while it waited: its
  * Task's Agent counts them among those who wrote to it (#3407).
  * A Person it names is named anew as a Task moves between machines

@@ -90,6 +90,9 @@ export type ThreadActs = {
    * for the Person to send or change: Ask Claude to go on (ADR 0103,
    * decision 26). None where nothing is sent. */
   draft?: (text: string) => void
+  /** Makes the next message answer `item`, with its quote over the
+   * composer (#2742, row 68). Only in an Arc's chat. */
+  reply?: (item: Item) => void
 }
 
 export type ThreadAround = {
@@ -105,6 +108,9 @@ export type ThreadAround = {
    * yet. None for this machine's. */
   host?: string
   reader: ImageReader
+  /** Whom the Person writes to, as a reply's quote names its messages:
+   * an Arc by its name. */
+  agent: string
   acts: ThreadActs
   /** Which sub-agents' rows are open. */
   opened: OpenedRows
@@ -183,6 +189,7 @@ export function ThreadAroundProvider({
   thread,
   host,
   reader,
+  agent,
   acts,
   opens = "beside",
   arc = false,
@@ -203,6 +210,7 @@ export function ThreadAroundProvider({
   const canOpen = acts.openSubagent !== undefined
   const canOpenCrew = acts.openCrew !== undefined
   const canDraft = acts.draft !== undefined
+  const canReply = acts.reply !== undefined
   const canRewindFiles = acts.rewindable !== undefined
   const stable = useMemo<ThreadActs>(
     () => ({
@@ -240,6 +248,7 @@ export function ThreadAroundProvider({
         ? (crew, agent) => latest.current.openCrew?.(crew, agent)
         : undefined,
       draft: canDraft ? (text) => latest.current.draft?.(text) : undefined,
+      reply: canReply ? (item) => latest.current.reply?.(item) : undefined,
     }),
     [
       canPutOff,
@@ -249,6 +258,7 @@ export function ThreadAroundProvider({
       canOpen,
       canOpenCrew,
       canDraft,
+      canReply,
       canRewindFiles,
     ]
   )
@@ -264,10 +274,11 @@ export function ThreadAroundProvider({
       thread,
       host,
       reader,
+      agent,
       acts: stable,
       opened,
     }),
-    [card, arc, engine, project, thread, host, reader, stable, opened]
+    [card, arc, engine, project, thread, host, reader, agent, stable, opened]
   )
   return (
     <Around.Provider value={around}>

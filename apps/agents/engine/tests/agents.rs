@@ -22583,3 +22583,98 @@ fn the_marks_kept_on_a_task_before_are_its_persons_as_the_store_opens() {
         },
     );
 }
+
+/// A Person's message may answer another of its Task (#2742, row 68): it
+/// keeps which, its fact says it, and its Harness reads that one's first
+/// line before it. One that names a message of another Task, or none, is
+/// refused and posts nothing; so is a new Task's first message.
+#[tokio::test]
+async fn a_reply_names_a_message_of_its_task_and_its_harness_reads_it_first() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let first = |view: &ThreadView| view.items[0].id;
+    let (thread, view) = world.finish(None, "the plan\nits second line").await;
+    let answered = first(&view);
+    let (_, other) = world.finish(None, "another Task").await;
+    let posted = world.facts("message.posted").await.len();
+    let reply = |to: Value| json!({ "thread": thread, "text": "seats", "replies": to });
+    for to in [json!(first(&other)), json!(ItemId::new())] {
+        let refused = world.call(person, "agents.send", reply(to)).await;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+        assert_eq!(
+            refused.message,
+            "A reply answers a message of the same Task."
+        );
+    }
+    let new = json!({ "harness": world.harness, "text": "seats", "replies": answered });
+    let refused = world.call(person, "agents.send", new).await.unwrap_err();
+    assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+    assert_eq!(world.facts("message.posted").await.len(), posted);
+
+    let sent = world
+        .call(person, "agents.send", reply(json!(answered)))
+        .await;
+    let sent = sent.unwrap();
+    let view = world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let item = (view.items.iter())
+        .find(|item| json!(item.id) == sent["item"])
+        .unwrap();
+    let Body::Message { replies, .. } = &item.body else {
+        panic!("a message: {item:?}");
+    };
+    assert_eq!(*replies, Some(answered));
+    let facts = world.facts("message.posted").await;
+    assert_eq!(facts.last().unwrap().payload["replies"], json!(answered));
+    let read = last_reply(&view);
+    assert!(read.contains("In reply to:\n> the plan\n\nseats"), "{read}");
+
+    // A fork's copy answers the copy of what it answered: forked at a
+    // later turn whose reply the fake Harness names.
+    let (_, later) = world.finish(Some(&thread), "remember seats").await;
+    let at = later.turns.last().unwrap().id;
+    let forked = world.call(person, "agents.fork", json!({ "turn": at }));
+    let fork = world.thread(&forked.await.unwrap()["thread"]).await;
+    let copy = |said: &str| {
+        let found = fork
+            .items
+            .iter()
+            .find(|item| matches!(&item.body, Body::Message { text, .. } if text == said));
+        found.unwrap_or_else(|| panic!("{said}: {:?}", fork.items))
+    };
+    let Body::Message { replies, .. } = &copy("seats").body else {
+        unreachable!()
+    };
+    assert_eq!(*replies, Some(copy("the plan\nits second line").id));
+}
+
+/// A word of a newer window that this engine does not know, as `replies`
+/// is to an engine from before it, is passed over: the message is sent,
+/// and nothing of it is lost but that word (#2742, row 68).
+#[tokio::test]
+async fn a_send_with_a_word_this_engine_does_not_know_is_sent() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let newer = json!({ "thread": thread, "text": "still here", "a_newer_word": "x" });
+    let sent = world
+        .call(world.person(), "agents.send", newer)
+        .await
+        .unwrap();
+    let view = world
+        .until(&thread, |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    assert!(
+        texts(&view)
+            .iter()
+            .any(|text| text == "message: still here"),
+        "{view:?}"
+    );
+}

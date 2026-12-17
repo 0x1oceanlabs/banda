@@ -381,6 +381,9 @@ async fn prompt_of(
         let text = std::mem::take(&mut prompt.text);
         let (notices, now, told, text) = project
             .write(move |tx| {
+                // What it answers, when it replies to a message (#2742, row 68).
+                let quoted = crate::queue::quoted(tx.sql(), item)?;
+                let text = rules::message::replying(quoted.as_deref(), &text);
                 // And its Plan, when the last turn ended without it.
                 let text = crate::plans::reminder(tx, thread, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;

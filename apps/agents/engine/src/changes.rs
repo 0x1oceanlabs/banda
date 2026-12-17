@@ -307,6 +307,7 @@ mod tests {
                 tells: false,
                 from: None,
                 question: None,
+                replies: None,
                 edited_by: Vec::new(),
                 points: None,
             },

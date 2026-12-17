@@ -92,6 +92,7 @@ impl Text {
                 tells: false,
                 from: None,
                 question: None,
+                replies: None,
                 edited_by: Vec::new(),
                 points: None,
             },

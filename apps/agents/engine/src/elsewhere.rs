@@ -534,8 +534,7 @@ fn write(
         author,
         target,
         message,
-        None,
-        false,
+        (None, false, None),
         Some(from),
         &Fence::not_built(),
     )?;

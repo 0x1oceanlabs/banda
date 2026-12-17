@@ -340,6 +340,15 @@ pub(crate) fn told(
         text,
         images: Vec::new(),
     };
-    queue::post(tx, author, (thread, agent), message, false, None, question)?;
+    queue::post(
+        tx,
+        author,
+        (thread, agent),
+        message,
+        false,
+        None,
+        question,
+        None,
+    )?;
     Ok(())
 }
