@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Engine, ProjectSummary } from "@banda/contract"
 import type { Shown } from "@banda/core"
 import {
-  HERE,
   HostsContext,
   KeptHosts,
   onDevice,
@@ -22,7 +21,7 @@ import { shownProjects } from "@banda/ui/lib/projects"
 import { Slots } from "@banda/ui/slots"
 import { previewers, slotsOf } from "./registry"
 import { device } from "./boot"
-import { Machines } from "./window/machines"
+import { Machines, useSaidProjects } from "./window/machines"
 import { ROUTING } from "./window/actions"
 import { Shell } from "./window/Shell"
 import { DIRECTORY } from "./directory"
@@ -45,7 +44,7 @@ export function App({ engine }: { engine: Engine }) {
   const modules = useModules(engine)
   const slots = useMemo(() => slotsOf(modules), [modules])
   // A Project added here shows at once, as the engine answered it.
-  const { listed, removed, put } = useProjects(engine)
+  const { listed, said, put } = useProjects(engine)
   // The names it shows each host by, as this device last saw them, are
   // the device's to keep (ADR 0081, decision 1), and so is which machine
   // has each Project (ADR 0106, decision 1); this machine's own Projects
@@ -67,7 +66,7 @@ export function App({ engine }: { engine: Engine }) {
   )
   useEffect(() => hosts.follow(), [hosts])
   useOurs(hosts, listed, machine)
-  useEffect(() => hosts.lost(HERE, removed), [hosts, removed])
+  useSaidProjects(hosts, said)
   // A Project made here is this machine's before the list says so, for
   // what opens in it at once.
   const created = useCallback(

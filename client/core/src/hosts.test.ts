@@ -2014,43 +2014,62 @@ test("a host is a member of this machine's network by the host key it proved, as
   expect(stopped).toHaveBeenCalledTimes(3)
 })
 
-test("a Project is removed once a machine's list lost it while this window followed it and no machine lists it: never one only missing from a list here, and who waits hears each loss (#3970)", () => {
+test("a Project is removed once its machine's engine said it and says it no more, and no machine lists it: never one only missing from a list here; who waits hears each one go (#3970)", () => {
   const { device, tell } = desktop()
   const hosts = new KeptHosts(device, FORGETTING, ownEngine().engine)
   const stop = hosts.follow()
+  const M0 = "m0" as ProjectId
+  const M1 = "m1" as ProjectId
   const gone = (...ids: string[]) =>
     ids.filter((id) => hosts.removed.get()(id as ProjectId))
-  const lost = (key: string, ...ids: string[]) =>
-    hosts.lost(key, ids as ProjectId[])
-  const ours = (...ids: string[]) =>
-    hosts.ours(
-      ids.map((id) => project(id)),
-      "m0" as ProjectId
-    )
+  const list = (...ids: string[]) => ids.map((id) => project(id))
   let heard = 0
   hosts.removed.subscribe(() => void (heard += 1))
   tell([live])
-  ours("mine", "other")
-  hosts.projects("arc", [project("r1"), project("r2")])
+  const here = (...ids: string[]) => {
+    hosts.ours(list(...ids), M0)
+    hosts.said(M0, list(...ids))
+  }
+  const onArc = (...ids: string[]) => {
+    hosts.projects("arc", list(...ids))
+    hosts.said(M1, list(...ids))
+  }
+  here("mine", "other")
+  onArc("r1", "r2", "r3")
 
-  // Out of the lists, with no machine saying it went, as part of one kept
-  // from before is.
-  ours("other")
-  hosts.projects("arc", [project("r2")])
+  // Out of what the window draws, with no engine saying it went, as of a
+  // list kept from before.
+  hosts.ours(list("other"), M0)
+  hosts.projects("arc", list("r2"))
   expect(gone("mine", "r1", "never")).toEqual([])
-  expect(heard).toBe(0)
 
-  // Each as its machine's list lost it.
-  lost(HERE, "mine")
+  // Each as its own machine's engine says it no more.
+  here("other")
   expect(gone("mine", "other", "r1")).toEqual(["mine"])
-  lost("arc", "r1")
+  onArc("r2", "r3")
   expect(gone("mine", "r1", "r2")).toEqual(["mine", "r1"])
   expect(heard).toBe(2)
+  // Said again as it was, or with one more, nothing went.
+  onArc("r2", "r3", "r4")
+  expect(heard).toBe(2)
 
-  // One a machine lists, its own again or another, is there.
-  ours("other", "r1")
+  // While arc was away one went: its next list is held to the last.
+  tell([away])
+  tell([live])
+  onArc("r2", "r4")
+  expect(gone("r2", "r3")).toEqual(["r3"])
+
+  // One a machine lists, its own again or another, is there; gone once
+  // more, it is heard once more.
+  here("other", "r1")
+  onArc("r2", "r4", "mine")
+  expect(gone("mine", "r1")).toEqual([])
+  expect(heard).toBe(3)
+  onArc("r2", "r4")
   expect(gone("mine", "r1")).toEqual(["mine"])
-  hosts.projects("arc", [project("mine")])
-  expect(gone("mine")).toEqual([])
+  expect(heard).toBe(4)
+  // Another machine under the same name says its own.
+  hosts.said("m2" as ProjectId, list("q1"))
+  expect(heard).toBe(4)
   stop()
 })

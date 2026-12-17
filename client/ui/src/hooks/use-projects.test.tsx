@@ -63,8 +63,6 @@ function machine({ before = false } = {}) {
     onEvent: (event: Event) => void
   }[] = []
   const calls: string[] = []
-  /** The answer to the next list, kept back until it is given one. */
-  let next: Promise<ProjectList> | undefined
   const engine = {
     get status() {
       return status
@@ -82,9 +80,7 @@ function machine({ before = false } = {}) {
           code: "invalid",
           message: `There is no method "${method}".`,
         })
-      const held = next
-      next = undefined
-      return held ?? ({ at, projects: list } satisfies ProjectList)
+      return { at, projects: list } satisfies ProjectList
     },
     follow: (
       project: ProjectId,
@@ -124,13 +120,6 @@ function machine({ before = false } = {}) {
     keeps(projects: ProjectSummary[]) {
       list = projects
     },
-    /** The next list asked for waits, for what it answers to be given. */
-    holds() {
-      const asked = at
-      let answer: (list: ProjectList) => void = () => {}
-      next = new Promise((resolve) => (answer = resolve))
-      return (projects: ProjectSummary[]) => answer({ at: asked, projects })
-    },
     /** Its engine started anew, as `boot`. */
     restarts(boot: string) {
       status = { ...status, boot } as Status
@@ -157,7 +146,7 @@ async function mount(engine: Engine) {
       return listed.state === "ready" ? listed.value.map((p) => p.name) : null
     },
     listed: () => seen.now!.listed,
-    removed: () => seen.now!.removed,
+    said: () => seen.now!.said,
     put: (one: ProjectSummary) => act(async () => seen.now!.put(one)),
   }
 }
@@ -211,59 +200,6 @@ test("the list follows what its machine says of its Projects, and is read at no 
   expect(arc.calls).toHaveLength(4)
 })
 
-test("the Projects that went from the list while it was followed are said: not one only put, nor one that is back (#3970)", async () => {
-  const arc = machine()
-  arc.keeps([project("work"), project("play")])
-  const hook = await mount(arc.engine)
-  expect(hook.removed()).toEqual([])
-  await hook.put(project("ghost"))
-  await act(async () =>
-    arc.says([project("work")], { project: "play", change: "removed" })
-  )
-  expect(hook.names()).toEqual(["work"])
-  expect(hook.removed()).toEqual(["play"])
-  // The same while none goes.
-  const before = hook.removed()
-  await act(async () =>
-    arc.says([project("work", { name: "Work" })], {
-      project: "work",
-      change: "updated",
-    })
-  )
-  expect(hook.removed()).toBe(before)
-  // One back as another goes, which one read says.
-  await act(async () =>
-    arc.says([project("play")], { project: "work", change: "removed" })
-  )
-  expect(hook.removed()).toEqual(["work"])
-})
-
-test("a list asked for before another and answered after it takes nothing out (#3970)", async () => {
-  const arc = machine()
-  arc.keeps([project("work")])
-  const hook = await mount(arc.engine)
-  const late = arc.holds()
-  await act(async () => arc.restarts("b2"))
-  await act(async () =>
-    arc.says([project("work"), project("play")], {
-      project: "play",
-      change: "added",
-    })
-  )
-  await act(async () => arc.restarts("b3"))
-  expect(hook.names()).toEqual(["work", "play"])
-  // The one asked for at b2, of before "play" was added.
-  await act(async () => late([project("work")]))
-  await act(async () =>
-    arc.says([project("work"), project("play", { name: "Play" })], {
-      project: "play",
-      change: "updated",
-    })
-  )
-  expect(hook.names()).toEqual(["work", "Play"])
-  expect(hook.removed()).toEqual([])
-})
-
 test("a list that says what it said keeps the one before", async () => {
   const arc = machine()
   arc.keeps([project("work")])
@@ -282,6 +218,12 @@ test("a Project put is drawn ahead of the list that says it, and the next list r
   const hook = await mount(arc.engine)
   await hook.put(project("play"))
   expect(hook.names()).toEqual(["work", "play"])
+  // What the machine itself said has it not (#3970).
+  expect(hook.said()).toEqual({
+    machine: MACHINE,
+    at: 0,
+    projects: [project("work")],
+  })
   expect(arc.calls).toHaveLength(1)
   // The machine says it made it, by another name than was put.
   await act(async () =>

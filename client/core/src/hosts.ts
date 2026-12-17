@@ -397,11 +397,10 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   readonly #relay: (engine: Engine, name: string) => void
   /** Each host's Projects as its engine listed them last. */
   readonly #listed = new Map<string, readonly ProjectSummary[]>()
-  /** The Projects each machine's list lost while this window followed
-   * it, by the machine's key, `HERE` for this one (`lost`). */
-  readonly #lost = new Store<ReadonlyMap<string, readonly ProjectId[]>>(
-    new Map()
-  )
+  /** The Projects each machine's engine said last, by the machine's ID
+   * (`said`), and those that ever went from such a list. */
+  readonly #saidLast = new Map<ProjectId, readonly ProjectId[]>()
+  readonly #gone = new Store<ReadonlySet<ProjectId>>(new Set())
   #ourIds: ReadonlySet<ProjectId> = new Set()
   /** This machine's Projects and Host scope, beside their IDs in `#ourIds`. */
   #ours: Ours = { projects: NONE }
@@ -767,24 +766,26 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     this.#shown.set(this.#placed(this.get()))
   }
 
-  /** Takes the Projects that went from the list of the machine `key`,
-   * `HERE` for this one, while this window followed it. */
-  lost(key: string, projects: readonly ProjectId[]): void {
-    if ((this.#lost.get().get(key) ?? NONE) === projects) return
-    this.#lost.set(new Map(this.#lost.get()).set(key, projects))
+  /** Takes the Projects the engine of `machine`, a host or this one, says
+   * it has, as it said them: none put ahead of it or kept from before. One
+   * it said and says no more was removed there (`removed`), also while the
+   * host was away in between. */
+  said(machine: ProjectId, projects: readonly ProjectSummary[]): void {
+    const ids = projects.map((one) => one.id)
+    const went = this.#saidLast.get(machine)?.filter((id) => !ids.includes(id))
+    this.#saidLast.set(machine, ids)
+    if (went?.length) this.#gone.set(new Set([...this.#gone.get(), ...went]))
   }
 
-  /** Whether a Project was removed while this window looked: it went from
-   * its machine's list (`lost`), and no machine lists it now. Heard again
-   * as a list loses one. */
+  /** Whether a Project was removed while this window is open: its machine
+   * said it and then no more (`said`), and no machine lists it now. Told
+   * again as one goes. */
   readonly removed: Readable<(project: ProjectId) => boolean> = {
     get: () => (project) =>
-      [...this.#lost.get().values()].some((ids) => ids.includes(project)) &&
+      this.#gone.get().has(project) &&
       !this.#ourIds.has(project) &&
-      ![...this.#listed.values()].some((projects) =>
-        projects.some((one) => one.id === project)
-      ),
-    subscribe: this.#lost.subscribe,
+      ![...this.#listed.values()].flat().some((one) => one.id === project),
+    subscribe: this.#gone.subscribe,
   }
 
   /** Takes this machine's Projects, which win an ID a host has too, and

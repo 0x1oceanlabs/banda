@@ -9,7 +9,7 @@ import {
 import { onRestart } from "./use-file-url"
 import { READ_AGAIN, type Source, useMachineLive } from "./use-live"
 import type { Read } from "./use-read"
-import { sameOrder } from "@banda/ui/lib/order"
+import { useMachine } from "./use-status"
 import { sameProjects } from "@banda/ui/lib/projects"
 
 /** What a machine says as its Projects' list reads otherwise (ADR 0127):
@@ -33,42 +33,21 @@ async function readList(engine: Engine): Promise<ProjectList> {
   }
 }
 
-/** A machine's list, and the Projects `removed` from it: those one list
- * its engine gave here had, and a later one has no more. One no list had,
- * as one only `put`, is not among them. */
-type Followed = ProjectList & { removed: readonly ProjectId[] }
-
-const NONE: readonly ProjectId[] = []
+/** The list of Projects a machine's engine said, and which machine. */
+export type SaidProjects = ProjectList & { machine: ProjectId }
 
 /** The list of `engine`'s machine as a view followed in its log: read
  * again on each fact of its Projects. A list that says what it said keeps
  * the one before, so what draws it is not drawn again. */
-function listOf(engine: Engine): Source<Followed> {
-  let was: Followed | undefined
-  let asked = 0
-  let answered = 0
+function listOf(engine: Engine, machine: ProjectId): Source<SaidProjects> {
+  let was: ProjectSummary[] | undefined
   return {
     read: async () => {
-      const turn = ++asked
       const list = await readList(engine)
-      // One answered after a later one says nothing: it is older.
-      if (was && turn < answered) return was
-      answered = turn
-      const ids = new Set(list.projects.map((one) => one.id))
-      const gone = was
-        ? [...was.removed, ...was.projects.map((one) => one.id)].filter(
-            (id) => !ids.has(id)
-          )
-        : NONE
-      was = {
-        at: list.at,
-        projects:
-          was && sameProjects(was.projects, list.projects)
-            ? was.projects
-            : list.projects,
-        removed: was && sameOrder(was.removed, gone) ? was.removed : gone,
-      }
-      return was
+      if (was && sameProjects(was, list.projects))
+        return { ...list, machine, projects: was }
+      was = list.projects
+      return { ...list, machine }
     },
     filter: CHANGED,
     apply: () => READ_AGAIN,
@@ -93,16 +72,18 @@ function useStarts(engine: Engine): number {
  * shows as the machine says so, on this machine and on another alike. A
  * list that says what it said keeps the one before. `put` draws a Project
  * the engine just answered ahead of the list that says it; the next list
- * read wins.
+ * read wins. `said` is the list as the machine said it, with none put.
  */
 export function useProjects(engine: Engine): {
   listed: Read<ProjectSummary[]>
-  /** Those that went from the list while this followed it, the same while
-   * none does. */
-  removed: readonly ProjectId[]
+  said: SaidProjects | undefined
   put: (project: ProjectSummary) => void
 } {
-  const source = useMemo(() => listOf(engine), [engine])
+  const machine = useMachine(engine)
+  const source = useMemo(
+    () => (machine ? listOf(engine, machine) : null),
+    [engine, machine]
+  )
   const live = useMachineLive(engine, source, useStarts(engine))
   const view = live.state === "ready" ? live.view : undefined
   // What was put, over the list it was put on alone.
@@ -142,7 +123,7 @@ export function useProjects(engine: Engine): {
     if (projects) return { state: "ready", value: projects }
     return refusal ? { state: "refused", refusal } : LOADING
   }, [projects, refusal])
-  return { listed, removed: view?.removed ?? NONE, put }
+  return { listed, said: view, put }
 }
 
 /**
@@ -158,9 +139,10 @@ export function useFound(
   waiting: boolean,
   found: () => void
 ): void {
+  const machine = useMachine(engine)
   const source = useMemo(
-    () => (waiting ? listOf(engine) : null),
-    [engine, waiting]
+    () => (waiting && machine ? listOf(engine, machine) : null),
+    [engine, machine, waiting]
   )
   const live = useMachineLive(engine, source, useStarts(engine))
   const missing =
