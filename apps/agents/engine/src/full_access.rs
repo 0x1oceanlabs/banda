@@ -20,7 +20,7 @@
 
 use crate::model::{Fact, Mode, Settings, ThreadId, WhySupervised};
 use crate::{emit, store};
-use banda_kernel::{Error, Fence, Participant, Tx};
+use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
 use serde::{Deserialize, Serialize};
 
 /// How a Thread's Full access was chosen.
@@ -72,7 +72,8 @@ pub fn runs_supervised(mode: Mode, chosen: Option<Chosen>, fence: &Fence) -> Opt
 
 /// Changes a Thread's settings, if they differ. Its next turn runs with
 /// them. A mode that changes is marked as chosen with `fence` as it is
-/// (ADR 0083); `why` says why Banda changed it, when Banda did.
+/// (ADR 0083); `why` says why Banda changed it, when Banda did. An own
+/// mode its Agent does not offer is refused.
 pub(crate) fn configure(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -82,6 +83,15 @@ pub(crate) fn configure(
     why: Option<WhySupervised>,
 ) -> Result<(), Error> {
     let before = store::settings(tx.sql(), thread)?;
+    // An own mode newly picked is one its Agent offers (ADR 0200,
+    // decision 5); Banda's writers keep the one there is.
+    if let Some(own) = settings.own_mode.as_deref()
+        && settings.own_mode != before.own_mode
+        && !(store::offer(tx.sql(), thread)?.modes.iter()).any(|mode| mode.id == own)
+    {
+        let refused = format!("The Agent offers no mode {own} here.");
+        return Err(Refusal::invalid(refused).into());
+    }
     let settings = own_mode_kept(&before, settings);
     if before == settings {
         return Ok(());

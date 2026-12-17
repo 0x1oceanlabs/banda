@@ -13,6 +13,9 @@ pub struct Running {
     pub native: bool,
     /// The mode it runs in, when that is one of Banda's.
     pub mode: Option<Mode>,
+    /// Its own mode that runs, by its id, but its plan: a Harness with
+    /// modes of its own.
+    pub own: Option<String>,
     /// Whether this native Harness offers neither `Auto` nor `FullAccess`
     /// of its own (such as Antigravity, whose freest mode is
     /// `accept-edits`) and currently runs in `AcceptEdits`, so Banda
@@ -76,6 +79,9 @@ const MODES: [(Mode, [&str; 3]); 4] = [
         ],
     ),
 ];
+/// Banda's own row for Full access, by Banda's word for it, where it
+/// answers for an Agent that has none (ADR 0200, decision 6).
+const NEVER_ASK: (&str, &str) = ("full_access", "Never ask");
 /// Planning: one of Claude Code's modes, and Codex's collaboration mode.
 const PLAN: &str = "plan";
 const WORKING: &str = "default";
@@ -291,10 +297,10 @@ fn is_collaboration(option: &acp::SessionConfigOption) -> bool {
 /// Banda's mode for one of the modes Banda knows by its id, its shield
 /// (ADR 0200); none for any other.
 pub fn mode_of(value: &str) -> Option<Mode> {
-    MODES
-        .iter()
+    (MODES.iter())
         .find(|(_, values)| values.contains(&value))
         .map(|(mode, _)| *mode)
+        .or((value == NEVER_ASK.0).then_some(Mode::FullAccess))
 }
 
 /// Whether the Harness has modes Banda knows: Claude Code's, Codex's or
@@ -322,6 +328,7 @@ pub(super) fn running(known: &Known) -> Running {
         _ => None,
     };
     let (mode_now, planning_now) = (now(modes), now(collaboration));
+    let own = (mode_now.clone()).filter(|now| native && now != PLAN);
     let plans = [modes, collaboration]
         .into_iter()
         .flatten()
@@ -346,9 +353,18 @@ pub(super) fn running(known: &Known) -> Running {
             .any(|m| matches!(m, Mode::Auto | Mode::FullAccess))
     });
     let bridges_full_access = native && !offers_auto_or_full && mode == Some(Mode::AcceptEdits);
+    // Where Banda bridges Full access, its own row stands for it (ADR
+    // 0200, decision 6).
+    let never_ask = (native && !offers_auto_or_full).then(|| OwnMode {
+        id: NEVER_ASK.0.to_owned(),
+        name: NEVER_ASK.1.to_owned(),
+        about: None,
+        shield: Some(Shield::Full),
+    });
     Running {
         native,
         mode,
+        own,
         bridges_full_access,
         plan: native
             && [mode_now, planning_now]
@@ -356,7 +372,10 @@ pub(super) fn running(known: &Known) -> Running {
                 .any(|v| v.as_deref() == Some(PLAN)),
         offer: Offer {
             options: offered,
-            modes: modes.filter(|_| native).map(own_modes).unwrap_or_default(),
+            modes: (modes.filter(|_| native).map(own_modes).unwrap_or_default())
+                .into_iter()
+                .chain(never_ask)
+                .collect(),
             plans: native && plans,
             slash_commands: Vec::new(),
             skills: Vec::new(),
@@ -889,6 +908,46 @@ mod tests {
             ..Settings::default()
         };
         assert!(settle(claude, &supervised).is_empty(), "it runs so already");
+    }
+
+    /// ADR 0200 (#4033): where Banda bridges Full access, the menu ends
+    /// with Banda's own row for it, and picking it runs the freest mode
+    /// the Agent has; an Agent with a freer mode of its own gets none.
+    /// What runs is told by the Agent's own id, but its plan.
+    #[test]
+    fn where_banda_bridges_full_access_the_menu_ends_with_never_ask() {
+        use acp::SessionConfigOptionCategory as Category;
+        let agy = vec![
+            select("mode", "default", &["default", "accept-edits", "plan"])
+                .category(Category::Mode),
+        ];
+        let run = running(&Known::new(agy.clone()));
+        let listed: Vec<_> = (run.offer.modes.iter())
+            .map(|m| (&*m.id, m.shield))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("default", Some(Shield::Asks)),
+                ("accept-edits", Some(Shield::Edits)),
+                ("full_access", Some(Shield::Full)),
+            ]
+        );
+        assert_eq!(run.own.as_deref(), Some("default"));
+        let never = Settings {
+            own_mode: Some("full_access".into()),
+            ..Settings::default()
+        };
+        assert_eq!(settle(agy, &never), ["mode=accept-edits"]);
+        assert_eq!(mode_of("full_access"), Some(Mode::FullAccess));
+
+        let claude_root = vec![
+            select("mode", "plan", &["default", "acceptEdits", "auto", "plan"])
+                .category(Category::Mode),
+        ];
+        let run = running(&Known::new(claude_root));
+        assert!(run.offer.modes.iter().all(|m| m.id != "full_access"));
+        assert_eq!(run.own, None, "its plan is no mode of its own");
     }
 
     #[test]

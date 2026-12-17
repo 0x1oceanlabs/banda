@@ -3758,6 +3758,41 @@ async fn a_task_lists_its_agents_own_modes_and_runs_the_one_picked() {
     );
 }
 
+/// ADR 0200 (#4033): a mode the Agent moves to by itself is the Task's
+/// now, and stays past its turn; a mode its Agent does not offer is
+/// refused.
+#[tokio::test]
+async fn an_agents_own_change_of_mode_is_the_tasks_and_one_it_lacks_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "which settings").await;
+    let (_, view) = world.finish(Some(&thread), "switch yourself").await;
+    let settings = &view.settings;
+    assert_eq!(
+        (settings.mode, settings.own_mode.as_deref()),
+        (Mode::Auto, Some("auto"))
+    );
+    let said = notices(&view);
+    assert!(
+        said.iter().any(|n| n.ends_with("switched itself to Auto.")),
+        "{said:?}"
+    );
+    let (_, view) = world.finish(Some(&thread), "which settings").await;
+    assert_eq!(
+        last_reply(&view),
+        "message: Mode auto, model fast, brief false"
+    );
+
+    let lacked = json!({ "thread": thread, "settings": { "mode": "auto", "own_mode": "dontAsk" } });
+    let refused = world.call(world.person(), "agents.configure", lacked).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::Invalid, "{refused:?}");
+    assert!(
+        refused.message.ends_with("offers no mode dontAsk here."),
+        "{refused:?}"
+    );
+}
+
 #[tokio::test]
 async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
     let root = tempfile::tempdir().unwrap();

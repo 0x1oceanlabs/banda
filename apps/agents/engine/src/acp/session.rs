@@ -297,7 +297,15 @@ impl Session {
             .any(|o| is_mode(o) && tried.iter().any(|t| **t == *o.id.0));
         let planning = wanted.plan && running.plan;
         let bridged = wanted.mode == Mode::FullAccess && running.bridges_full_access;
-        if running.native && mode_set && !planning && running.mode != Some(wanted.mode) && !bridged
+        // The Agent's own mode it was asked for runs, whatever Banda's
+        // word for it.
+        let own = wanted.own_mode.is_some() && running.own == wanted.own_mode;
+        if running.native
+            && mode_set
+            && !planning
+            && running.mode != Some(wanted.mode)
+            && !bridged
+            && !own
         {
             let runs = running.mode.map_or("a mode of its own", Mode::name);
             refused.push(format!(
