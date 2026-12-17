@@ -7,7 +7,7 @@ import { useEffect } from "react"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { servedAgain, WELL, wentWell } from "../safe/starts"
+import { servedAgain, stands } from "../safe/starts"
 import { DoorCard } from "./DoorCard"
 
 /** What a window in use says of it: it stays, with what is written on it,
@@ -30,10 +30,7 @@ export function AnotherKey({
   const { busy, problem, act } = useAct()
   // The page did not break: standing a while, it counts as a start that
   // went well, as `NotLetInCard`'s does.
-  useEffect(() => {
-    const well = setTimeout(wentWell, WELL)
-    return () => clearTimeout(well)
-  }, [])
+  useEffect(stands, [])
   return (
     <DoorCard machine={machine} stands="another">
       <div role="status" className="flex flex-col gap-1">

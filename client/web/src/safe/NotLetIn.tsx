@@ -10,7 +10,7 @@ import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { device } from "../boot"
-import { WELL, wentWell } from "./starts"
+import { stands } from "./starts"
 
 const TEXT: Record<
   NotLetIn["cause"],
@@ -53,10 +53,7 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
   // The page did not break: its engine kept it out. Standing a while, it
   // counts as a start that went well, so the next is not offered to open
   // without the workspaces (ADR 0039, decision 2).
-  useEffect(() => {
-    const well = setTimeout(wentWell, WELL)
-    return () => clearTimeout(well)
-  }, [])
+  useEffect(stands, [])
   const text = TEXT[notLetIn.cause]
   // An older engine lets no window in however often it is asked: Banda
   // quits, which stops it, and opens again with this window's.

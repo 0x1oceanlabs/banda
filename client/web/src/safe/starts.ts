@@ -10,7 +10,7 @@ import type { Device } from "@banda/core"
 const STARTS = "banda.starts"
 
 /** How long a start stays up, its workspaces drawn, to have gone well. */
-export const WELL = 5000
+const WELL = 5000
 
 /** Starts in a row that broke, before the window offers to open without
  * the workspaces. */
@@ -43,7 +43,7 @@ export function servedAgain(): void {
 }
 
 /** This start went well. */
-export function wentWell(): void {
+function wentWell(): void {
   try {
     localStorage.removeItem(STARTS)
   } catch {
@@ -51,16 +51,23 @@ export function wentWell(): void {
   }
 }
 
+/** This start went well once it stands `WELL` ms, be it on a card that
+ * says why no window is shown. Gives back what stops that wait, as an
+ * effect does. */
+export function stands(): () => void {
+  const well = setTimeout(wentWell, WELL)
+  return () => clearTimeout(well)
+}
+
 let told = false
 
 /** This start drew its workspaces: `device` is told how long after the
- * page began, once a page, and the start went well (`wentWell`) once it
- * stays up `WELL` ms. Gives back what stops that wait. */
+ * page began, once a page, and the start goes well as it `stands`. Gives
+ * back what stops that wait. */
 export function drew(device: Pick<Device, "problems">): () => void {
   if (!told) {
     told = true
     device.problems.started(performance.now())
   }
-  const well = setTimeout(wentWell, WELL)
-  return () => clearTimeout(well)
+  return stands()
 }
