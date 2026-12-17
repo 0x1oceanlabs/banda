@@ -21,16 +21,16 @@ function tab() {
   const events = new EventEmitter()
   const sent: [string, unknown][] = []
   let frames = 0
+  let own = { targetId: "T", url: "https://a.test/", title: "A" }
   const session = {
     on: (name: string, heard: () => void) => events.on(name, heard),
     off: (name: string, heard: () => void) => events.off(name, heard),
     send: async (method: string, params?: unknown) => {
       sent.push([method, params])
-      if (method === "Target.getTargetInfo")
-        return {
-          targetInfo: { targetId: "T", url: "https://a.test/", title: "A" },
-        }
+      if (method === "Target.getTargetInfo") return { targetInfo: own }
       if (method === "Page.captureScreenshot") return { data: "sharp" }
+      if (method === "Page.getNavigationHistory" && history.gone)
+        throw new Error("Not attached to an active page")
       if (method === "Page.getNavigationHistory")
         return {
           currentIndex: history.at,
@@ -44,9 +44,10 @@ function tab() {
       return {}
     },
   } as unknown as CDPSession
-  /** The tab's history: how many pages, which it is on, and whether
-   * the first is the blank page it began on. */
-  const history = { at: 0, of: 1, blank: false }
+  /** The tab's history: how many pages, which it is on, whether the
+   * first is the blank page it began on, and whether it has no page now,
+   * as between two. */
+  const history = { at: 0, of: 1, blank: false, gone: false }
   const told: [number, Watching][] = []
   let dialog: Dialog | null = null
   const hearing = new Set<(dialog: Dialog | null) => void>()
@@ -74,10 +75,11 @@ function tab() {
       return frames
     },
     /** A new title, or address, as Chromium tells it. */
-    titled: (targetId: string, title: string, url = "https://a.test/") =>
-      events.emit("Target.targetInfoChanged", {
-        targetInfo: { targetId, url, title },
-      }),
+    titled: (targetId: string, title: string, url = "https://a.test/") => {
+      const targetInfo = { targetId, url, title }
+      if (targetId === own.targetId) own = targetInfo
+      events.emit("Target.targetInfoChanged", { targetInfo })
+    },
     history,
     /** The page opens a dialog, or it is answered. */
     asks: (open: boolean) => {
@@ -369,6 +371,42 @@ test("a watcher hears where the tab's history goes from its page, as it goes the
   chromium.titled("T", "B", "https://b.test/")
   await sleep(0)
   expect(last()).toEqual(["https://b.test/", false, false])
+  watch.end()
+})
+
+test("where the tab's history goes is read again once the page landed, where it was read before that, or could not be (#3954)", async () => {
+  const chromium = tab()
+  const watch = await watched(
+    chromium.session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  const back = () => {
+    const [, event] = chromium.told.findLast(([, e]) => e.kind === "page")!
+    return event.kind === "page" && event.back
+  }
+  // Its address is said before the page is there: the history read then is
+  // the last page's.
+  chromium.titled("T", "B", "https://b.test/")
+  await sleep(0)
+  expect(back()).toBe(false)
+  Object.assign(chromium.history, { at: 1, of: 2 })
+  watch.landed()
+  await sleep(0)
+  expect(back()).toBe(true)
+
+  // Between two pages there is none to read: it is as the tab is looked at
+  // next, if by then it landed unheard.
+  Object.assign(chromium.history, { at: 0, gone: true })
+  chromium.titled("T", "A")
+  await sleep(0)
+  expect(back()).toBe(true)
+  chromium.history.gone = false
+  chromium.titled("T", "A again")
+  await sleep(0)
+  expect(back()).toBe(false)
   watch.end()
 })
 
