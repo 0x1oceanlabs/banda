@@ -12,7 +12,8 @@
  * and back builds no Pane anew.
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { useRun, useSelected } from "@banda/core/react"
+import type { Machine } from "@banda/core"
+import { HostsContext, useRun, useSelected, useStore } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   Empty,
@@ -29,6 +30,7 @@ import {
   type CSSProperties,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -75,6 +77,10 @@ const TWO_SIDES = AGENT_LEAST + PANEL_LEAST + 1.5
 const drawAt = (share: number) => widthOf(share, AGENT_LEAST, PANEL_LEAST)
 
 const asIs = (workspaces: Workspaces) => workspaces
+
+/** Whether this machine's engine has said its No Project. */
+const answered = (machines: readonly Machine[]) =>
+  machines.some((one) => one.host === undefined && one.machine !== undefined)
 
 /** A side whole is what this device looks at (`View.whole`): a button
  * gives its side the focus, then asks what Mod+F asks with the focus
@@ -159,11 +165,14 @@ export const Card = memo(function Card({
     const at = besideIn(workspaces, leads)
     return cardOf(at.workspace, leads, one, at)
   }, [workspaces, one])
-  // A first run shows the first Arc's draft, once (#3892).
+  // A first run shows the first Arc's draft, once (#3892): once this
+  // machine's engine has said where its No Project is, which the draft
+  // starts in.
   const run = useRun()
   const offered = useRef(false)
   const none = useItems(noArcYet)
-  const empty = first && none && shown === undefined
+  const here = useStore(useContext(HostsContext).machines, answered)
+  const empty = first && none && here && shown === undefined
   useEffect(() => {
     if (!empty || offered.current) return
     offered.current = true
