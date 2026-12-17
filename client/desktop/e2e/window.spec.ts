@@ -69,6 +69,10 @@ let window: Window
 /** What the Person's message with `words` in it sent, as its Copy takes
  * it: the text as written, which its bubble draws as the box did. Polled,
  * as the clipboard is read after the press. */
+/** What a test reads of a composer's editor, which tiptap keeps on its
+ * element. */
+type EditorAt = { state: { selection: { $head: { parentOffset: number } } } }
+
 function sent(thread: Locator, words: string) {
   const message = thread.locator("[data-slot=message]").filter({
     // A locator of the page's: one of the Thread's is not inside a message.
@@ -2656,9 +2660,17 @@ test("a line's start makes it a heading, a list, a task, a quote or a rule", asy
   // Backspace at an item's start makes it text again.
   await composer.pressSequentially("- gone", typing)
   await composer.press("Home", typing)
-  // Keys outrun the selection's news to the editor; let it arrive (issue
-  // #728).
-  await page.evaluate(() => new Promise((done) => setTimeout(done)))
+  // Keys outrun the selection's news to the editor, by more than a turn
+  // on a slow machine: wait till the editor has the caret at the line's
+  // start (issue #728).
+  await expect
+    .poll(() =>
+      composer.evaluate(
+        (el: HTMLElement & { editor?: EditorAt }) =>
+          el.editor?.state.selection.$head.parentOffset
+      )
+    )
+    .toBe(0)
   await composer.press("Backspace", typing)
   await expect(items).toHaveCount(0)
   await expect(composer.locator("p")).toHaveText("gone")
