@@ -851,8 +851,7 @@ mod tests {
         assert_eq!(
             keys(&schema),
             [
-                "arcs", "bar", "card", "group", "inbox", "later", "machines", "projects",
-                "sort"
+                "arcs", "bar", "card", "group", "inbox", "later", "machines", "projects", "sort"
             ]
         );
         assert_eq!(schema["properties"]["group"]["$ref"], "#/$defs/GroupBy");
