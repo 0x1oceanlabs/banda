@@ -1,7 +1,9 @@
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, type Page, test } from "@playwright/test"
+import { challengeMessage } from "@banda/contract/door"
+import { expect, type Page, test, type WebSocketRoute } from "@playwright/test"
 import { shot } from "./arc"
 import {
   firstThread,
@@ -135,53 +137,6 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await expect(shown).toBeAttached({ timeout: 30_000 })
   expect(listed().filter((device) => device.kind === "browser")).toHaveLength(1)
 
-  // Another machine answers at that address, or this one was installed
-  // again: the key it proves is not the one this browser paired with. It
-  // says so, and a reload forgets nothing (#2057).
-  const holds = (hostKey?: string) =>
-    tab.evaluate(
-      (hostKey) =>
-        new Promise<string>((done, failed) => {
-          const opening = indexedDB.open("banda")
-          opening.onerror = () => failed(opening.error)
-          opening.onsuccess = () => {
-            const store = opening.result
-              .transaction("device", "readwrite")
-              .objectStore("device")
-            const read = store.get("door")
-            read.onerror = () => failed(read.error)
-            read.onsuccess = () => {
-              if (hostKey) store.put({ ...read.result, hostKey }, "door")
-              done(read.result?.hostKey)
-            }
-          }
-        }),
-      hostKey
-    )
-  const its = await holds(Buffer.alloc(32, 7).toString("base64url"))
-  await tab.reload()
-  await expect(card).toHaveAttribute("data-pairing", "another")
-  await expect(card).toContainText("Not the machine you paired with")
-  await expect(shown).toHaveCount(0)
-  await tab.setViewportSize({ width: 390, height: 780 })
-  await shot(tab, "door-another-key", { at: { x: 1, y: 1 } })
-  await tab.setViewportSize({ width: 1280, height: 800 })
-  // A mark on the page as it is now: gone once it is loaded again.
-  const loadedAgain = async () => {
-    await tab.evaluate(() => Object.assign(globalThis, { old: true }))
-    await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
-    await expect
-      .poll(() => tab.evaluate(() => "old" in globalThis).catch(() => true))
-      .toBe(false)
-  }
-  await loadedAgain()
-  await expect(card).toHaveAttribute("data-pairing", "another")
-  expect(await holds(its)).not.toBe(its)
-  // The machine it knows answers there again.
-  await loadedAgain()
-  await expect(shown).toBeAttached({ timeout: 30_000 })
-  await expect(card).toHaveCount(0)
-
   // Handed another machine it was let in on, the browser has it among
   // its machines by the name it was handed under, the page served again
   // so it may connect to that door; none answers there, so it is away.
@@ -256,17 +211,114 @@ test("a browser at this machine's door shows a code; the window asks the Person,
     timeout: 30_000,
   })
   await expect(card.getByLabel("This browser")).toBeVisible()
+})
 
-  // Let in again, at a door that then proves another key: told to pair
-  // with it, the page forgets the machine it knew, and asks with a code.
-  await letIn(window, tab)
-  await expect(shown).toBeAttached({ timeout: 30_000 })
-  await holds(Buffer.alloc(32, 7).toString("base64url"))
+/** Puts another machine at the door of `tab` while `there()`: one with a
+ * host key of its own, which it proves as a door does. `drop` ends the
+ * connections there are, as a machine that goes does. */
+async function anotherAt(tab: Page, there: () => boolean) {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519")
+  const host_key = publicKey.export({ format: "jwk" }).x!
+  const live = new Set<WebSocketRoute>()
+  await tab.routeWebSocket(/.*/, (socket) => {
+    live.add(socket)
+    if (!there()) return void socket.connectToServer()
+    const nonce = randomBytes(32).toString("base64url")
+    const time = Date.now()
+    const protocol = { min: 1, max: 1 }
+    const said = challengeMessage(nonce, host_key, time, protocol)
+    const sig = sign(null, Buffer.from(said), privateKey).toString("base64url")
+    const type = "challenge"
+    socket.send(JSON.stringify({ type, nonce, host_key, time, protocol, sig }))
+  })
+  return {
+    drop: async () => {
+      for (const socket of live) await socket.close().catch(() => {})
+      live.clear()
+    },
+  }
+}
+
+test("another machine answers at the address of a browser's: the window in use stays and says so, a page that starts shows a card, and only the Person's press forgets the machine it paired with (#2057)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { composer } = await firstThread(window.page)
+  await expect(composer).toBeVisible()
+  const { tab } = await atDoor(window)
+  await tab.setViewportSize({ width: 1440, height: 900 })
+  let there = false
+  const another = await anotherAt(tab, () => there)
   await tab.reload()
-  await card
-    .getByRole("button", { name: "Pair with it" })
-    .dispatchEvent("click")
+  await letIn(window, tab)
+  const card = tab.locator("[data-pairing]")
+  const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  /** The machine this browser keeps as its own, by its host key. */
+  const knows = () =>
+    tab.evaluate(
+      () =>
+        new Promise<string | undefined>((done, failed) => {
+          const opening = indexedDB.open("banda")
+          opening.onerror = () => failed(opening.error)
+          opening.onsuccess = () => {
+            const read = opening.result
+              .transaction("device")
+              .objectStore("device")
+              .get("door")
+            read.onerror = () => failed(read.error)
+            read.onsuccess = () => done(read.result?.hostKey)
+          }
+        })
+    )
+  const its = await knows()
+  expect(its).toMatch(/^[\w-]{43}$/)
+  const press = async (name: string, at = tab.locator("body")) => {
+    // A mark on the page as it is now: gone once it is loaded again.
+    await tab.evaluate(() => Object.assign(globalThis, { old: true }))
+    await at.getByRole("button", { name }).dispatchEvent("click")
+    await expect
+      .poll(() => tab.evaluate(() => "old" in globalThis).catch(() => true))
+      .toBe(false)
+  }
+
+  // The window in use: it stays, with what is written on it.
+  await shown.fill("half a thought")
+  there = true
+  await another.drop()
+  const toast = tab
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("listitem")
+  await expect(toast).toContainText("Another machine answers at this address.")
+  await expect(shown).toHaveText("half a thought")
+  await expect(card).toHaveCount(0)
+  expect(await knows()).toBe(its)
+  await shot(tab, "door-another-toast", { toasts: true })
+
+  // Loaded again, as the toast offers, it starts, and shows the card.
+  await press("Reload", toast)
+  await expect(card).toHaveAttribute("data-pairing", "another")
+  await expect(card).toContainText("Not the machine you paired with")
+  await expect(shown).toHaveCount(0)
+  expect(await knows()).toBe(its)
+  await shot(tab, "door-another-card")
+  await press("Try again")
+  await expect(card).toHaveAttribute("data-pairing", "another")
+  expect(await knows()).toBe(its)
+  // The machine it knows answers there again: nothing is asked.
+  there = false
+  await press("Try again")
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+  expect(await knows()).toBe(its)
+
+  // Told to pair with what answers there, it forgets, and asks with a code.
+  there = true
+  await tab.reload()
+  await expect(card).toHaveAttribute("data-pairing", "another")
+  there = false
+  await press("Pair with it")
   await expect(card).toHaveAttribute("data-pairing", "asked")
+  expect(await knows()).toBeUndefined()
 })
 
 test("a browser at a machine's door shows that machine's look and follows its files, in solid colours and in its own light or dark (ADR 0146, decision 4)", async () => {
