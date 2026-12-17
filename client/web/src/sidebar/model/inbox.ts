@@ -333,9 +333,11 @@ export function inboxOf(
         ? {
             child: {
               parent: parent.listed.title,
-              ...(parent.listed.arc && {
-                arc: { away: parent.listed.away === true },
-              }),
+              // An archived Arc leads no more: it is filed as a Task.
+              ...(parent.listed.arc &&
+                parent.stand !== "archived" && {
+                  arc: { away: parent.listed.away === true },
+                }),
             },
           }
         : {}),
