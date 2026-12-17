@@ -253,10 +253,17 @@ pub async fn pointed(
 ) -> Result<Pointed, Refusal> {
     let here = call.project();
     let read = |task, item| here.read(move |sql| asked(sql, task, item));
-    let (asker, mut question) = match (ask.task, call.delivered_from()) {
+    let (asker, question) = match (ask.task, call.delivered_from()) {
         (Some(task), Some(_)) => {
             crate::elsewhere::reads_cards(call).await?;
-            read(task, ask.entry).await?
+            let (asker, mut question) = read(task, ask.entry).await?;
+            // What the Person filled in stays in its Project, and what was
+            // decided before on its page is read there: the card says the
+            // answer they chose.
+            if let Body::Question { values, on, .. } = &mut question.body {
+                (*values, *on) = (None, None);
+            }
+            (asker, question)
         }
         (None, None) => {
             let (entry, caller) = (ask.entry, call.participant());
@@ -272,11 +279,6 @@ pub async fn pointed(
             return Err(Refusal::invalid(only));
         }
     };
-    // What the Person filled in stays in its Project: the card says the
-    // answer they chose.
-    if let (Some(_), Body::Question { values, .. }) = (call.delivered_from(), &mut question.body) {
-        *values = None;
-    }
     Ok(Pointed {
         title: titled(asker.title),
         harness: asker.harness,
@@ -303,9 +305,12 @@ async fn away(call: &Call, author: AgentId, pointer: Pointer) -> Result<Pointed,
     };
     let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
     let read = here.ask(pointer.project, "pointed", by, params).await;
-    let read = read.map_err(|refused| match refused == banda_kernel::no_project() {
-        true => Refusal::conflict("The machine of that Question is not reached now."),
-        false => refused,
+    let read = read.map_err(|refused| {
+        if refused == banda_kernel::no_project() {
+            Refusal::conflict("The machine of that Question is not reached now.")
+        } else {
+            refused
+        }
     })?;
     banda_kernel::decode(read)
 }

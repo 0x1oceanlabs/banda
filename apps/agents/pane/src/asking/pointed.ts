@@ -28,14 +28,17 @@ export function shownOf(reading: Reading): Shown {
     const task = machine ? `${title} on ${machine}` : title
     return { kind: "card", view: reading.view, task }
   }
-  if (reading.code === "not_found")
-    return { kind: "quiet", why: "The Question pointed at here is gone." }
-  if (reading.code === "forbidden")
-    return {
-      kind: "quiet",
-      why: "The Question pointed at here is out of your reach.",
-    }
-  return { kind: "line" }
+  const why = quietOf(reading.code)
+  return why ? { kind: "quiet", why } : { kind: "line" }
+}
+
+/** What a chat says, for a refusal's `code`, of a Question pointed at
+ * that is gone or out of reach; none for any other. */
+export function quietOf(code: string): string | undefined {
+  if (code === "not_found") return "The Question pointed at here is gone."
+  if (code === "forbidden")
+    return "The Question pointed at here is out of your reach."
+  return undefined
 }
 
 /** When it reads again after its Person answered, which tells this Pane
@@ -53,7 +56,7 @@ export function answerOf(
   values?: Values
 ): { [key: string]: JsonValue } {
   const args = { project: asker, item: view.question.id, choice }
-  return values ? { ...args, values: values as JsonValue } : args
+  return { ...args, ...(values && { values: values as JsonValue }) }
 }
 
 /** Whether the card waits for its answer: answered here, the reads after
