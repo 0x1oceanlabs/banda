@@ -282,12 +282,13 @@ impl Machine {
         }
         let chromium = chromium.ready()?;
         let first = FIRST_TAB.saturating_add(self.tabs.state().given);
-        let changed = self.tabs.listed.clone();
-        let driver = Driver::start(node, &program, &chromium, first, changed).map_err(|error| {
-            Refusal::app_unavailable(format!(
-                "Banda's browser for Agents did not start: {error}."
-            ))
-        })?;
+        let (listed, closed) = (self.tabs.listed.clone(), self.tabs.closed.clone());
+        let driver =
+            Driver::start(node, &program, &chromium, first, listed, closed).map_err(|error| {
+                Refusal::app_unavailable(format!(
+                    "Banda's browser for Agents did not start: {error}."
+                ))
+            })?;
         let driver = Arc::new(driver);
         {
             let mut state = self.state();

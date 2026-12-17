@@ -179,25 +179,29 @@ impl Machine {
     }
 
     /// From now on, keeps which tabs the Panes of `heard`'s Project hold,
-    /// closes the Project's idle tabs each minute, and takes back a site's
-    /// Question asked on a tab the driver has no more (`unask_gone`), until
-    /// it closes.
+    /// closes the Project's idle tabs each minute, and forgets a tab the
+    /// driver has no more, with a site's Question asked on it
+    /// (`forget_gone`), until it closes.
     pub(crate) async fn follow_panes(self: Arc<Self>, mut heard: Listener) {
         let mut sweep = tokio::time::interval(SWEEP);
         sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        // The driver says so when its tabs changed, and when it ended.
-        let mut listed = self.tabs.lists();
+        // The driver says so when a tab closed, and when it ended. A list
+        // it refused is asked again at the next sweep.
+        let (mut closes, mut unlisted) = (self.tabs.closed.subscribe(), false);
         loop {
             let next = tokio::select! {
                 next = heard.next() => next,
                 _ = sweep.tick() => {
                     let Some(project) = heard.project() else { return };
+                    if unlisted {
+                        unlisted = !self.forget_gone(&project).await;
+                    }
                     self.idle(&project).await;
                     continue;
                 }
-                Ok(()) = listed.changed() => {
+                Ok(()) = closes.changed() => {
                     let Some(project) = heard.project() else { return };
-                    self.unask_gone(&project).await;
+                    unlisted = !self.forget_gone(&project).await;
                     continue;
                 }
             };
@@ -257,29 +261,42 @@ impl Machine {
         self.tabs.let_go_bare();
     }
 
-    /// Takes back each site's Question of `project` asked on a machine's
-    /// tab its driver has no more: one that ended took every tab with it,
-    /// and a Chromium that went took those of its profile (#2781). The
-    /// driver is asked only while such a Question waits.
-    async fn unask_gone(&self, project: &ModuleProject) {
-        let asked = self.asks.asked_tabs(project.id());
-        if asked.is_empty() {
-            return;
+    /// Forgets each machine's tab of `project` its driver has no more,
+    /// and takes back a site's Question asked on one: a tab its page
+    /// closed (#2023), every tab of a driver that ended, and those of a
+    /// profile whose Chromium went (#2781). The driver is asked only while
+    /// the Project keeps a tab or such a Question waits. Whether it knows
+    /// what went: not when the driver refused the list.
+    async fn forget_gone(&self, project: &ModuleProject) -> bool {
+        let mut kept = self.asks.asked_tabs(project.id());
+        // Read before the list is asked: a tab opened meanwhile is kept
+        // once its answer came, after the list's, and is not gone.
+        let ours = self
+            .tabs
+            .state()
+            .tabs
+            .iter()
+            .filter(|(_, it)| it.project == project.id())
+            .map(|(tab, _)| *tab)
+            .collect::<Vec<_>>();
+        kept.extend(ours);
+        if kept.is_empty() {
+            return true;
         }
         // A list that keeps what it lists would keep a tab that closes
-        // meanwhile. One refused is read again: a driver that ended says
-        // so once more.
+        // meanwhile. A driver that ended lists none.
         let listed = match self.tabs.listing(&profile_of(project)).await {
             Ok(listed) => listed,
             Err(refused) => {
                 tracing::warn!(%refused, "the browser's driver did not list its tabs");
-                return;
+                return false;
             }
         };
         let alive: HashSet<u32> = listed.iter().map(|tab| tab.id).collect();
-        for tab in asked.difference(&alive) {
+        for tab in kept.difference(&alive) {
             self.gone(Some(project), *tab).await;
         }
+        true
     }
 
     /// Closes the machine's tabs `agent` opened in `call`'s Project, as

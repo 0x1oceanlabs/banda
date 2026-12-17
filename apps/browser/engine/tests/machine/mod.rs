@@ -3016,6 +3016,25 @@ async fn a_site_s_question_is_taken_back_once_its_driver_or_chromium_ended() {
     }
 }
 
+/// A tab its page closes is forgotten as it goes, with no call on it:
+/// the Person's word there is refused as of no tab (#2023).
+#[tokio::test]
+async fn a_tab_that_closes_by_itself_is_forgotten_as_it_goes() {
+    let machine = with_tasks().await;
+    let tab = machine.open("http://localhost/").await;
+    let lets = || machine.person("browser.let_drive", json!({ "tab": tab }));
+    lets().await.unwrap();
+    let closes = json!({ "tab": tab, "action": "press", "key": "Closes" });
+    machine.call("browser.act", closes).await.unwrap();
+    for _ in 0..500 {
+        match lets().await {
+            Ok(_) => tokio::time::sleep(std::time::Duration::from_millis(10)).await,
+            refusal => return refused(refusal, Code::NotFound, NO_TAB),
+        }
+    }
+    panic!("the tab that closed is kept still");
+}
+
 /// A Task deleted or archived closes the machine's tabs its Agent opened,
 /// and one it handed to the Person stays theirs; a turn that ends, and a
 /// new one that begins, close none, and the page stays where it was

@@ -647,7 +647,12 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const calls = driver()
     /** When it said so, each time. */
     const said: number[] = []
-    calls.follows(() => void said.push(Date.now()))
+    /** Whether a tab closed, each time. */
+    const closed: boolean[] = []
+    calls.follows((was) => {
+      said.push(Date.now())
+      closed.push(was)
+    })
     /** How often it said so, once it says no more. */
     const settled = async () => {
       await sleep(300)
@@ -707,11 +712,13 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const burst = (await settled()) - before
     expect(burst).toBeGreaterThan(0)
     expect((await list()) as unknown[]).toHaveLength(4)
-    // A tab that closes is a change.
+    // A tab that closes is a change, which says so; none before did.
+    expect(closed).not.toContain(true)
     before = said.length
     await calls.call("close", { tab })
     await until(() => said.length > before)
     expect((await list()) as unknown[]).toHaveLength(3)
+    expect(closed.at(-1)).toBe(true)
     // Never sooner than 100 ms after the last time.
     const apart = said.slice(1).map((at, n) => at - said[n]!)
     expect(Math.min(...apart)).toBeGreaterThanOrEqual(95)

@@ -9,7 +9,8 @@
  * tab is told is a line with no `id`,
  * `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
  * That something of its tabs changed is a line that says only so,
- * `{"changed": "tabs"}`: the engine lists them again (browsers.ts).
+ * `{"changed": "tabs"}`, or `{"changed": "closed"}` when a tab closed
+ * too: the engine lists them again (browsers.ts).
  * The input closing ends it: every Chromium is closed.
  */
 import { createInterface } from "node:readline"
@@ -43,7 +44,9 @@ export async function serve(
   calls.hears((watch, event) =>
     output.write(`${JSON.stringify({ watch, event })}\n`)
   )
-  calls.follows(() => output.write(`${JSON.stringify({ changed: "tabs" })}\n`))
+  calls.follows((closed) =>
+    output.write(`${JSON.stringify({ changed: closed ? "closed" : "tabs" })}\n`)
+  )
   // What ends each call that runs, by its request's id.
   const running = new Map<number, AbortController>()
   const lines = createInterface({ input, crlfDelay: Infinity })

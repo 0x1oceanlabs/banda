@@ -100,6 +100,9 @@ pub(crate) struct Tabs {
     /// Agent's call that came to one, a wait that began or ended, the
     /// driver starting or ending, and what the driver says changed.
     pub(super) listed: watch::Sender<u64>,
+    /// Counts each time the driver says a tab closed, or it ended: those
+    /// who keep the tabs look for what went (`life.rs`).
+    pub(super) closed: watch::Sender<u64>,
     /// The file that keeps how far the ids went, across the engine's
     /// runs: none in a test that keeps nothing.
     pub(super) counted: Option<PathBuf>,
@@ -243,8 +246,14 @@ impl Tabs {
         profile: &Path,
         asks: Option<&Asks>,
     ) -> Result<Vec<SeenTab>, Refusal> {
+        // A list asked before a tab closed may come after the engine
+        // forgot it: one that crossed a close keeps nothing, and the next
+        // keeps what the driver opened by itself meanwhile.
+        let closes = *self.closed.borrow();
         let listed = self.listing(profile).await?;
-        self.keep(project, None, listed.iter().map(|tab| tab.id));
+        if *self.closed.borrow() == closes {
+            self.keep(project, None, listed.iter().map(|tab| tab.id));
+        }
         let seen = |tab: Listed| {
             let mut seen = SeenTab {
                 id: tab.id,

@@ -49,6 +49,8 @@ const tell = (id, event) => {
 }
 /** Tells the engine that something of the tabs changed. */
 const changed = () => say({ changed: "tabs" })
+/** Tells the engine that a tab closed, which changed the tabs too. */
+const closed = () => say({ changed: "closed" })
 const placed = (id) => ({ kind: "page", url: tabs.get(id).url, title: "Page" })
 /** An Agent's call takes the tab `id` for `step`. */
 const drive = (id, params, step) => {
@@ -210,15 +212,25 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       // it, and the driver runs on.
       if (params.key === "Crash") {
         tabs.clear()
-        changed()
+        closed()
         return none()
       }
       // A key that closes its tab under the call.
       if (params.key === "Gone") {
         tabs.delete(params.tab)
         tell(params.tab, { kind: "ended", why: "closed" })
-        changed()
+        closed()
         return none()
+      }
+      // A key whose page closes its tab a moment after: the call
+      // answers, and the tab goes by itself.
+      if (params.key === "Closes") {
+        setTimeout(() => {
+          tabs.delete(params.tab)
+          tell(params.tab, { kind: "ended", why: "closed" })
+          closed()
+        }, 50)
+        return ok(shown(params.tab))
       }
       // A link that opens a tab of its own.
       if (params.ref === "popup") {
