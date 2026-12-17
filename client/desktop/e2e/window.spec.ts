@@ -1256,13 +1256,16 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
     await page.evaluate(() => localStorage.removeItem("banda.starts"))
     await page.reload()
   }
-  /** Full access as the Person picks it, then marked as `mark`, and a
-   * turn: it runs Supervised. */
+  /** Full access as the Person picks it, by the Agent's own name for it
+   * once its first turn said them (ADR 0200), then marked as `mark`, and
+   * a turn: it runs Supervised, the Agent's Manual. */
   const kept = async (mark: "fenced" | null) => {
     await thread.getByRole("button", { name: /^Mode: / }).click()
-    await page.getByRole("menuitemradio", { name: /Full access/ }).click()
+    await page
+      .getByRole("menuitemradio", { name: /Bypass permissions/ })
+      .click()
     await expect(
-      thread.getByRole("button", { name: "Mode: Full access" })
+      thread.getByRole("button", { name: "Mode: Bypass permissions" })
     ).toBeVisible()
     markFullAccess(dir, mark)
     asked += 1
@@ -1272,7 +1275,7 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
       thread.getByText("Mode default, model fast, brief false")
     ).toHaveCount(asked)
     await expect(
-      thread.getByRole("button", { name: "Mode: Supervised" })
+      thread.getByRole("button", { name: "Mode: Manual" })
     ).toBeVisible()
   }
 
