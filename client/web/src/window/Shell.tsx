@@ -232,7 +232,7 @@ export function Shell({
   // from Here, so a move of the focus draws only those it concerns.
   const drawn = useWidgets(modules, { engine, projects }, next)
   const onArrange = useArrangeBar(drawn.listed, parts.writeSetting)
-  const bar = { ...drawn, engine, onArrange }
+  const bar = { ...drawn, engine, projects, onArrange }
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
   const menus = useListedMenus(frame, tiling.change)

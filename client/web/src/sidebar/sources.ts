@@ -19,9 +19,10 @@
  *
  * A new kind of row comes in here (`border.test.ts`).
  */
-import type { ProjectId } from "@banda/contract"
+import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { type Here, sameData, sameEach } from "@banda/core"
 import { useHere } from "@banda/core/react"
+import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useArcs, useLaterClock, useLists } from "../calls/stores"
@@ -34,6 +35,7 @@ import {
 } from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
 import { useNotNow } from "../trust/not-now"
+import { projectCallsOf, projectsMark } from "./model/inbox"
 import { useElsewhere } from "./model/order"
 import type { Open, Opened, PaneRow } from "./model/panes"
 
@@ -46,6 +48,12 @@ export function useSources() {
     putOff: useNotNow(),
   }
 }
+
+/** How this machine's Projects of Your turn call the Person, as their
+ * cards do: the Bar's Mark shows it among the loudest (#3898). */
+export const useProjectsMark = (
+  projects: readonly ProjectSummary[]
+): MarkState => projectsMark(projectCallsOf(projects, useNotNow()))
 
 /** Each workspace's columns, top down. */
 const columnsOf = (workspaces: Workspaces): readonly (readonly Column[])[] =>

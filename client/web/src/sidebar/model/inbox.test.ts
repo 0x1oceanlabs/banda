@@ -13,6 +13,8 @@ import {
   CHILDREN,
   type InboxView,
   PROJECT_LOOK,
+  projectCallsOf,
+  projectsMark,
   SHELF,
 } from "./inbox"
 
@@ -524,6 +526,15 @@ test("this machine's Projects that wait for the Person: one missing, or one not 
     missing: "failed",
     closed: "failed",
   })
+})
+
+test("the Mark calls with the loudest of them, and is at rest with none (#3898)", () => {
+  const mark = (projects: ProjectSummary[], put: string[] = []) =>
+    projectsMark(projectCallsOf(projects, new Set(put)))
+  expect(mark([banda, loose, shelved])).toBe("rest")
+  expect(mark([client])).toBe("asking")
+  expect(mark([client], ["p4"])).toBe("rest")
+  expect(mark([client, gone])).toBe("failed")
 })
 
 test("a Project that waits is a card first in Your turn, which it counts and calls by (ADR 0098, decision 16)", () => {

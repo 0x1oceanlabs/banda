@@ -7500,6 +7500,10 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
   const old = sidebar.getByRole("option", { name: "“old” is missing" })
   await expect(old).toContainText("Project /nonexistent/banda-old")
 
+  // The bar's Mark calls for it, as its card does (#3898).
+  const logo = page.getByRole("banner").locator("[data-logo]")
+  await expect(logo).toHaveAccessibleName("Banda: Failed")
+
   // The bar's count says it too with the sidebar hidden, and leads to it.
   await page.keyboard.press("Alt+A")
   await expect(sidebar).toBeHidden()
@@ -7536,6 +7540,7 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
   await search.press("Enter")
   await expect(menu).toBeHidden()
   await expect(page.getByRole("button", { name: "Project: old" })).toBeVisible()
+  await expect(logo).toHaveAccessibleName("Banda")
   // Found, its card goes, and the list is drawn as it is once the pointer
   // is off it (ADR 0098, decision 6).
   await leaveSidebar(page)

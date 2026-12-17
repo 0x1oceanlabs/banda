@@ -92,6 +92,11 @@ export function projectCallsOf(
   })
 }
 
+/** The loudest look of `calls`: what the Bar's Mark shows of them
+ * (#3898), at rest with none. */
+export const projectsMark = (calls: readonly ProjectCall[]): MarkState =>
+  loudest(calls.map(({ asks }) => PROJECT_LOOK[asks]))
+
 /** What the Inbox hears of this machine's Projects: those that wait for
  * the Person, and whether none of its own is there yet, the first run. */
 export type ProjectsHeard = {

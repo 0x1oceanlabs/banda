@@ -92,6 +92,10 @@ Roma, on 2026-12-06, chose from
 6. **The bar's Mark shows a terminal's call too** (_decided_). It shows
    the loudest of all that calls (ADR 0099, decision 9), a terminal's as
    a Task's.
+   _Amended 2026-12-17, accepted by Roma (#3898):_ a Project of this
+   machine that waits in Your turn is among them: one to trust asks, one
+   that is missing or did not open failed, as its card says. The Mark's
+   count stays the Tasks', and a Project makes no notice and no sound.
 
 7. **Keys go from prompt to prompt** (_decided_: Ghostty's keys, no
    marks beside the prompts). `Ctrl+Shift+PageUp` and `PageDown`, `⌘↑`

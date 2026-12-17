@@ -11,7 +11,8 @@
  *           once; on the Bar, the counts (`countsWidget`), which open the
  *           small inbox
  *   counts  how many call the Person, Your turn's number, for a phone's
- *           way back to the list (`useYourTurn`)
+ *           way back to the list (`useYourTurn`); and how the Projects
+ *           there call, for the Bar's Mark (`useProjectsMark`)
  *   says    the one order of what calls, for Alt+U and the counts
  *           (`useOrderNow`, `byOrder`, `placeIn`)
  *   takes   its keys' scope and list, which the Window registers; a tab
@@ -27,6 +28,7 @@ export { kept, WIDTH } from "./model/width"
 export { askTab, isTab } from "./list/showing"
 export { byOrder, placeIn, useOrderNow } from "./model/order"
 export { countsWidget, useYourTurn } from "./bar/Counts"
+export { useProjectsMark } from "./sources"
 export { writeSidebar } from "./list/write-setting"
 export { LaterPicker, pickLater } from "./list/LaterPicker"
 export { Edge } from "./list/Edge"
