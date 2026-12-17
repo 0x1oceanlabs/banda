@@ -287,25 +287,6 @@ pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> 
     Ok(())
 }
 
-/// `held`, a word held as a row of a Task come from another machine
-/// keeps it, as this machine says it: its sender's machine, when that is
-/// the one it came `from`, named so, and none when it is this one, named
-/// `here` there. Another stays named as it was.
-pub(crate) fn seen_from(
-    held: &str,
-    from: Option<&str>,
-    here: Option<&str>,
-) -> Result<String, Error> {
-    let mut held: Held = serde_json::from_str(held)?;
-    let machine = &mut held.asked.asker.machine;
-    match machine.as_deref() {
-        None => *machine = from.map(str::to_owned),
-        Some(name) if Some(name) == here => *machine = None,
-        Some(_) => {}
-    }
-    store::json(&held)
-}
-
 /// Keeps `held`, a message for `thread` that waits for its Person's yes,
 /// by the Question `item` that asks for it.
 fn keep_held(
@@ -366,45 +347,6 @@ mod tests {
     use crate::elsewhere::Place;
     use crate::model::TurnId;
     use banda_kernel::{NAME_MOST, ProjectId};
-
-    /// A word held names its sender's machine as the machine its Task
-    /// lands on says it: the machine it left by its name, that one by
-    /// none, and a third as it was.
-    #[test]
-    fn a_word_held_names_its_senders_machine_as_the_one_its_task_lands_on_says_it() {
-        let held = |machine: Option<&str>| {
-            let asker = Asker {
-                place: Place {
-                    project: ProjectId::new(),
-                    thread: ThreadId::new(),
-                },
-                project_name: "Home".into(),
-                title: "hello".into(),
-                chain: Vec::new(),
-                answers: None,
-                machine: machine.map(str::to_owned),
-                sent: None,
-            };
-            let asked = serde_json::json!({
-                "thread": ThreadId::new(), "text": "count", "asker": asker, "trusted": false,
-            });
-            let author = Participant::Person(banda_kernel::PersonId::new());
-            let held = Held {
-                asked: serde_json::from_value(asked).unwrap(),
-                author,
-            };
-            store::json(&held).unwrap()
-        };
-        let seen = |machine, from, here| {
-            let seen = seen_from(&held(machine), from, here).unwrap();
-            let held: Held = serde_json::from_str(&seen).unwrap();
-            held.asked.asker.machine
-        };
-        let (arc, mac) = (Some("arc"), Some("m1pro"));
-        assert_eq!(seen(None, mac, arc).as_deref(), mac);
-        assert_eq!(seen(arc, mac, arc), None);
-        assert_eq!(seen(Some("devbox"), mac, arc).as_deref(), Some("devbox"));
-    }
 
     /// Each wording of the Question fits what a Question's title may be,
     /// with the longest names a Task, a Project and a machine have.

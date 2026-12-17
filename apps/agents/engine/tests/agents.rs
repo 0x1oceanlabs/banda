@@ -9945,6 +9945,76 @@ async fn an_answer_for_a_task_two_projects_say_went_to_each_other_stops() {
     assert_eq!(brought(), 8);
 }
 
+/// The other Tasks `view`, a Task, names, each by its title and machine:
+/// those it sent to, and those whose messages it holds, in order.
+fn others_named(view: &ThreadView) -> Vec<(String, Option<String>)> {
+    let named = |item: &Item| match &item.body {
+        Body::Sent { sent } => Some((sent.to.title.clone(), sent.to.machine.clone())),
+        Body::Message {
+            from: Some(from), ..
+        } => Some((from.title.clone(), from.machine.clone())),
+        _ => None,
+    };
+    view.items.iter().filter_map(named).collect()
+}
+
+/// A Task that moves to another machine names the Tasks it wrote to and
+/// the one that wrote to it as that machine says them (#3960): one there
+/// by no machine, and one of the machine it left by that one's name. A
+/// move within a machine names them as they were.
+#[tokio::test]
+async fn a_task_that_moved_to_another_machine_names_others_as_that_one_does() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (other, _) = on_arc.beside("Other").await;
+    let (b, view_b) = on_mac.finish(None, "hi there").await;
+    let (c, _) = other.finish(None, "good day").await;
+    let (a, view_a) = on_arc.finish(None, "hello").await;
+    let tell = json!({ "thread": a, "project": on_arc.project, "text": "from b" });
+    let told = on_mac.call(agent_of(&view_b), "agents.tell", tell);
+    told.await.unwrap();
+    on_arc.until(&a, settled(2)).await;
+    // Sent in a turn, as its cards show what a turn sent.
+    on_arc.send(Some(&a), "wait").await;
+    let waits = |view: &ThreadView| texts(view).contains(&"message: Waiting.".to_owned());
+    on_arc.until(&a, waits).await;
+    for (to, project) in [(&b, on_mac.project), (&c, other.project)] {
+        let tell = json!({ "thread": to, "project": project, "text": "noted" });
+        on_arc
+            .call(agent_of(&view_a), "agents.tell", tell)
+            .await
+            .unwrap();
+    }
+    let turn = json!(on_arc.thread(&a).await.turns.last().unwrap().id);
+    on_arc.on_turn("agents.stop", &turn).await.unwrap();
+    let mac_name = Some("m1pro".to_owned());
+    let on_arc_names = vec![
+        ("hi there".to_owned(), mac_name.clone()),
+        ("hi there".to_owned(), mac_name.clone()),
+        ("good day".to_owned(), None),
+    ];
+    let named = |view: &ThreadView| settled(3)(view) && others_named(view) == on_arc_names;
+    on_arc.until(&a, named).await;
+
+    let (beside, _) = on_arc.beside("Beside").await;
+    on_arc
+        .move_to(on_arc.person(), &a, beside.project)
+        .await
+        .unwrap();
+    assert_eq!(others_named(&beside.thread(&a).await), on_arc_names);
+
+    let (home, _) = on_mac.beside("Home").await;
+    move_across_named(&beside, &home, &a, ["arc", "m1pro"])
+        .await
+        .unwrap();
+    let on_mac_names = vec![
+        ("hi there".to_owned(), None),
+        ("hi there".to_owned(), None),
+        ("good day".to_owned(), Some("arc".to_owned())),
+    ];
+    assert_eq!(others_named(&home.thread(&a).await), on_mac_names);
+}
+
 /// And so where they come to nothing here, as the machine they were held
 /// for left the network: `queued::settle`, not `carry`.
 #[tokio::test]
@@ -20497,12 +20567,22 @@ async fn move_across(
     to: &World,
     thread: &Value,
 ) -> Result<Value, banda_kernel::Refusal> {
+    move_across_named(from, to, thread, ["m1pro", "devbox"]).await
+}
+
+/// The same, the two machines named `[from, on]`.
+async fn move_across_named(
+    from: &World,
+    to: &World,
+    thread: &Value,
+    [named, on]: [&str; 2],
+) -> Result<Value, banda_kernel::Refusal> {
     let packed = carry(from, to, thread).await;
     let unpack = json!({
-        "move": packed["move"], "sha256": packed["sha256"], "from": "m1pro", "on": "devbox",
+        "move": packed["move"], "sha256": packed["sha256"], "from": named, "on": on,
     });
     to.call(to.person(), "agents.unpack_task", unpack).await?;
-    let leave = json!({ "move": packed["move"], "project": to.project, "machine": "devbox" });
+    let leave = json!({ "move": packed["move"], "project": to.project, "machine": on });
     from.call(from.person(), "agents.leave_task", leave)
         .await
         .unwrap();

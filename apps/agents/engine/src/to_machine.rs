@@ -793,7 +793,7 @@ pub async fn unpack(
     let mut images = images;
     let mut pending = None;
     if elsewhere {
-        came = (came.persons_as(author)?).held_seen_from(from_machine.as_deref(), on.as_deref())?;
+        came = (came.persons_as(author)?).seen_from(from_machine.as_deref(), on.as_deref())?;
         images = (images.into_iter())
             .map(|image| image.persons_as(author))
             .collect::<Result<_, _>>()?;
