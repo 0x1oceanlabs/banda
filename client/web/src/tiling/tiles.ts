@@ -203,6 +203,12 @@ export function cardSides(): boolean {
 }
 const CARD_SIDES = "[data-next-card][data-card-sides]"
 
+/** Whether the overview or the drawer lies over the new window's card,
+ * which then takes no key. */
+export function cardCovered(): boolean {
+  return document.querySelector("[data-next-card][inert]") !== null
+}
+
 /** The new window's card as it draws its two sides now, the Agent's
  * column its first track: none where the Person sees no border between
  * them, one side whole, a Pane zoomed or the overview over them. */

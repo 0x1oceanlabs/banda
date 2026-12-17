@@ -639,6 +639,14 @@ test("the arrows go between the Agent and the tab in front, and up and down the 
   expect(walk(first, "right")).toBe(first)
   const last = walk(start, "right", "down")
   expect(walk(last, "down")).toBe(last)
+  // With room for one side the Agent is the first tab of the one row.
+  const row = (from: Workspaces, ...ways: Way[]) =>
+    focused(ways.reduce((now, way) => cardStep(now, isThread, way, true), from))
+      ?.id
+  expect(row(start, "right")).toBe("a")
+  expect(row(start, "down", "down", "right")).toBe("c")
+  expect(row(start, "down", "down", "left", "up")).toBe("t")
+  expect(row(start, "left")).toBe("t")
   // A Thread beside is a tab as the others, the last of the upper tile.
   const pair = { host: "t", thread: "z" }
   const beside = { ...start, beside: [pair] } as Workspaces

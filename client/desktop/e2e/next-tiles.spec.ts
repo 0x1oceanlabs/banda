@@ -147,6 +147,14 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   // At the end it stays there.
   await page.keyboard.press("Alt+ArrowLeft")
   await expect(agent).toBeVisible()
+  // Over the overview the arrows are its own, and the card under it stays.
+  await page.keyboard.press("Alt+KeyO")
+  const overview = page.locator("[data-overview]")
+  await expect(overview).toBeVisible()
+  await page.keyboard.press("Alt+ArrowRight")
+  await page.keyboard.press("Escape")
+  await expect(overview).toHaveCount(0)
+  await expect(agent).toBeVisible()
 
   // The lower one's + opens in it, and a tab goes up and down by hand.
   await opens(plus.nth(1), "Terminal")
