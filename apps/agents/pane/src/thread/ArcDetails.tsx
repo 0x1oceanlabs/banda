@@ -4,63 +4,37 @@
  * context is. What it spent today, and how often it was woken, no engine
  * says, so neither is here.
  */
-import { useMemo } from "react"
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
-import type { ArcOf, Usage } from "@banda/contract/agents"
+import type { ProjectId, ProjectSummary } from "@banda/contract"
+import type { Hears as ArcHears, Usage } from "@banda/contract/agents"
 import { useMachines } from "@banda/core/react"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { DetailsSection } from "@banda/ui/components/thread-details"
-import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import { cn } from "@banda/ui/lib/utils"
 import { contextWords, costWords, shareOf } from "../composer/usage"
-import { heardBy } from "./arc-words"
 
 const ROW = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-ui"
 
-/** What Arc `thread` hears: every Project, or those it names, as its
- * engine says now. */
+/** What an Arc of `project` hears: every Project, or those it names, as
+ * the list says it, which the window keeps while its machine is away
+ * (#3912); nothing while its Project is not trusted, as it sleeps. */
 export function Hears({
-  engine,
+  hears,
   project,
-  thread,
 }: {
-  engine: Engine
+  hears: ArcHears
   project: ProjectId
-  thread: string
 }) {
-  const source = useMemo<Source<{ at: number; arcs: ArcOf[] }>>(
-    () => ({
-      // `agents.arcs` names no place in the log: the one before it was read
-      // misses nothing.
-      read: async () => {
-        const { at } = await engine.call(
-          "agents.tasks",
-          { task: thread },
-          { project }
-        )
-        return { at, arcs: await engine.call("agents.arcs", {}, { project }) }
-      },
-      filter: {
-        module: "agents",
-        kinds: ["thread.kind", "thread.archived", "thread.unarchived"],
-      },
-      apply: () => READ_AGAIN,
-    }),
-    [engine, project, thread]
-  )
-  const live = useLive(engine, project, source)
   const machines = useMachines()
-  const heard =
-    live.state === "ready" ? heardBy(live.view.arcs, thread) : undefined
-  if (heard === undefined) return null
-  if (heard === null) return <DetailsSection name="Hears" sum="Every Project" />
-  if (heard.length === 0)
-    return <DetailsSection name="Hears" sum="Nothing, Project not trusted" />
   const known = new Map(
     machines?.flatMap(({ projects }) =>
       projects.map((one) => [one.id, one] as const)
     )
   )
+  if (known.get(project)?.trusted === false)
+    return <DetailsSection name="Hears" sum="Nothing, Project not trusted" />
+  if (hears === "every")
+    return <DetailsSection name="Hears" sum="Every Project" />
+  const heard = hears.projects
   const named = heard.flatMap((id) => known.get(id) ?? [])
   // Those this window does not list, as one archived or on a machine it
   // does not know.
