@@ -408,6 +408,7 @@ pub fn post(
         tells,
         from,
         question,
+        by_person,
     };
     writer::make(tx, author, &turn, Event::Queue, Some(posted))?;
     Ok(Sent {

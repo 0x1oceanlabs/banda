@@ -964,8 +964,8 @@ pub fn note(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
 
 pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error> {
     let mut statement = sql.prepare(
-        "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness
-         FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
+        "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
+            opener FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
     )?;
     let rows = statement.query_map(params![thread], |row| {
         let failure: Option<String> = row.get(4)?;
@@ -986,6 +986,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             ended: row.get(6)?,
             harness: row.get(8)?,
             plan: settings.is_some_and(|settings| settings.plan),
+            by_person: word_of::<Opener>(row, 9)?.by_person(),
             can: Default::default(),
         })
     })?;

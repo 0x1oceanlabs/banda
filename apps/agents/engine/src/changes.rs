@@ -281,6 +281,7 @@ mod tests {
             ended: None,
             harness: None,
             plan: false,
+            by_person: true,
             can: Can::default(),
         }
     }

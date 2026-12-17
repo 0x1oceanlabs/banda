@@ -781,6 +781,27 @@ test("once the engine says what may be done, the Pane works out only fork and re
   expect(apply(joins, asks).turns).toEqual(joins.turns)
 })
 
+test("whose turn a Person opened the engine says, and going back to it follows that (#2285)", () => {
+  // Each turn says it as it is made, whoever wrote its message; a fact
+  // from an engine before says none, and its message's author does.
+  const ran = (turn: string, author: Participant, by_person?: boolean) => [
+    event(
+      "message.posted",
+      { item: `m-${turn}`, turn, text: "hi", by_person },
+      { author }
+    ),
+    event("turn.started", { turn }),
+    event("turn.ended", { turn, state: "done" }),
+  ]
+  const state = play(
+    ...ran("u1", agent, true),
+    ...ran("u2", person, false),
+    ...ran("u3", person)
+  )
+  const rewind = state.turns.map((turn) => turn.can.rewind)
+  expect(rewind).toEqual([true, false, true])
+})
+
 test("a `now` this window does not know is carried, and the message is only Queued", () => {
   // An engine newer than the window says a `now` it has no words for
   // (ADR 0183): as this window's Stable did with `restarts`, it keeps it,

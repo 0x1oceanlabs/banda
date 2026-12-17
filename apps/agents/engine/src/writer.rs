@@ -50,10 +50,7 @@ pub fn make(
     let settings = store::settings(tx.sql(), turn.thread)?;
     store::insert_turn(tx.sql(), turn, author, now, &settings)?;
     touched(tx, author, turn.thread)?;
-    let posted = posted.unwrap_or(Fact::TurnQueued {
-        turn: turn.id,
-        message: turn.message,
-    });
+    let posted = posted.unwrap_or_else(|| queued(turn));
     emit(tx, author, turn.thread, &posted)?;
     write(tx, author, turn, TurnState::Queued, &step)?;
     Ok((settings, step))
@@ -138,6 +135,15 @@ pub fn known(sql: &Connection, turn: &store::Turn) -> Result<TurnFacts, Error> {
 }
 
 /// Writes `step`, which moves `turn` from `was`.
+/// The fact that `turn` waits, where no message's fact says it.
+fn queued(turn: &store::Turn) -> Fact {
+    Fact::TurnQueued {
+        turn: turn.id,
+        message: turn.message,
+        by_person: turn.opener.by_person(),
+    }
+}
+
 fn write(
     tx: &mut Tx<'_>,
     author: Participant,
@@ -182,11 +188,7 @@ fn write(
         // A turn a restart cut waits again, to go on.
         None if (was, step.state) == (TurnState::Running, TurnState::Queued) => {
             store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
-            let queued = Fact::TurnQueued {
-                turn: turn.id,
-                message: turn.message,
-            };
-            emit(tx, author, turn.thread, &queued)?;
+            emit(tx, author, turn.thread, &queued(turn))?;
         }
         None => {}
     }

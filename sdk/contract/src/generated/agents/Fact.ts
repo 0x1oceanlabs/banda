@@ -92,7 +92,11 @@ from?: FromTask,
 /**
  * The Question whose answer is all it tells (#3439).
  */
-question?: ItemId, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
+question?: ItemId, 
+/**
+ * Its turn is a Person's, as [`TurnView::by_person`] says.
+ */
+by_person?: boolean, } } | { "kind": "message.steered", "payload": { item: ItemId, turn: TurnId, text: string, images: Array<Image>, } } | { "kind": "message.edited", "payload": { item: ItemId, text: string, edited_by?: Array<Participant>, } } | { "kind": "turn.started", "payload": { turn: TurnId, 
 /**
  * The Harness entry, the account, it runs on (ADR 0078, decision
  * 2). Older logs leave it out.
@@ -112,7 +116,11 @@ changed_lines?: ChangedLines,
  * It went into a wait, as [`LatestTurn::into_wait`] says: while
  * its Task waits on a fact, its end calls no one (ADR 0168).
  */
-into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.can", "payload": { thread: ThreadId, now: Now, turns: Array<TurnCan>, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
+into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, 
+/**
+ * As [`TurnView::by_person`] says.
+ */
+by_person?: boolean, } } | { "kind": "thread.held", "payload": { thread: ThreadId, held: boolean, } } | { "kind": "thread.can", "payload": { thread: ThreadId, now: Now, turns: Array<TurnCan>, } } | { "kind": "thread.later", "payload": { thread: ThreadId, until?: number, 
 /**
  * Someday: no time, and it never wakes by itself.
  */
