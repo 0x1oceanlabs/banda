@@ -582,6 +582,21 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await shown.keyboard.press("Backspace")
   await reads("Title: Typed Hi ar")
 
+  // Over the picture the pointer has the shape the page asks for there,
+  // as in any browser (#2023).
+  /** The pointer's shape over the picture at `x`, `y` once it went there. */
+  const shapeAt = async (x: number, y: number) => {
+    await watched.hover({ position: { x, y } })
+    const box = (await watched.boundingBox())!
+    return () =>
+      shown.evaluate(
+        ([x, y]) => getComputedStyle(document.elementFromPoint(x!, y!)!).cursor,
+        [box.x + x, box.y + y]
+      )
+  }
+  await expect.poll(await shapeAt(140, 160)).toBe("text")
+  await expect.poll(await shapeAt(140, 70)).toBe("default")
+
   // The address takes the tab elsewhere, and Back brings it back.
   const address = browser.getByRole("textbox", { name: "Address" })
   const host = at.replace("http://", "")

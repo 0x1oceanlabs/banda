@@ -263,6 +263,8 @@ export function Watched({
                 top: fit.top,
                 width: fit.width,
                 height: fit.height,
+                // The page's own, as any browser shows it (#2023).
+                cursor: acts ? told.pointer : undefined,
               }
             : undefined
         }

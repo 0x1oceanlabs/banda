@@ -55,7 +55,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use ts_rs::TS;
-pub use watching::{Driving, Point, Seen, Watch, WatchEnd, Watched};
+pub use watching::{Driving, Point, PointerShape, Seen, Watch, WatchEnd, Watched};
 
 /// The module's settings file in `~/.config/banda` (ADR 0016): how the
 /// browser looks and searches, which the look resolves for the window.

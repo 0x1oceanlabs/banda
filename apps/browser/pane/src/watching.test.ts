@@ -309,6 +309,27 @@ test("it names its watch once a frame did, says whether one types in the page, a
   expect(watch.told.typing).toBe(true)
 })
 
+test("the pointer's shape is the page's, and the arrow again for a watch that says none (#2023)", async () => {
+  const { watch, opened } = watching()
+  watch.shown(LOOKS)
+  opened[0]!.say({ kind: "typing", on: false, pointer: "pointer" })
+  opened[0]!.say(frame(3, 1))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(watch.told.pointer).toBe("pointer")
+  opened[0]!.say({ kind: "typing", on: true, pointer: "text" })
+  expect(watch.told).toMatchObject({ typing: true, pointer: "text" })
+  // The focus alone moves, and the shape stays.
+  opened[0]!.say({ kind: "typing", on: false })
+  expect(watch.told).toMatchObject({ typing: false, pointer: "text" })
+  // A watch for a new size says it again before its first frame, unless
+  // it is the arrow.
+  watch.shown({ ...LOOKS, height: 300 })
+  await vi.advanceTimersByTimeAsync(RESTS)
+  opened[1]!.say(frame(4, 1))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(watch.told.pointer).toBeUndefined()
+})
+
 test("a tab that closed is over: it says why, and is not asked for again", () => {
   const closed = watching()
   closed.watch.shown(LOOKS)

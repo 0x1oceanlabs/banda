@@ -135,6 +135,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         })
       // Text goes in a field, and a copy takes what was typed there.
       for (const input of params.inputs) {
+        // The pointer over this fake's link, at 5, 5, takes its shape,
+        // for every watcher.
+        if (input.kind === "pointer" && input.x === 5 && input.y === 5)
+          tell(params.tab, { kind: "typing", on: true, pointer: "pointer" })
         if (input.kind === "text") {
           tab.typed = input.text
           tell(params.tab, { kind: "typing", on: true })

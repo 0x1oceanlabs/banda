@@ -12,7 +12,7 @@
  */
 import { stat } from "node:fs/promises"
 import { basename } from "node:path"
-import type { Input } from "@banda/contract/browser"
+import type { Input, PointerShape } from "@banda/contract/browser"
 import type { CDPSession } from "playwright-core"
 import { type Fields, fieldsOf, invalid } from "./decode"
 import { Refusal } from "./refusal"
@@ -415,6 +415,14 @@ export const activates = (input: Input) =>
   (input.kind === "pointer" && input.what !== "move") ||
   (input.kind === "touch" && input.what === "end")
 
+/** Where the Person's pointer is in the page after `input`, which
+ * may change what is under it: the pointer's acts, or a wheel that
+ * scrolls. */
+export const pointsAt = (input: Input) =>
+  input.kind === "pointer" || input.kind === "wheel"
+    ? { x: input.x, y: input.y }
+    : undefined
+
 /** Whether `input` may move the page's focus. */
 export const refocuses = (input: Input) =>
   input.kind === "key" ||
@@ -433,6 +441,9 @@ const FOCUSED = `let at = document.activeElement
     at = inner
   }`
 
+/** The kinds of an input one types text in. */
+const TYPED = `["text", "search", "url", "tel", "email", "password", "number"]`
+
 /** Whether the page's focus is where one types: an input of a text
  * kind, a textarea, or text one may edit. */
 export const TYPING = `(() => {
@@ -440,7 +451,7 @@ export const TYPING = `(() => {
   if (!at || at.disabled || at.readOnly) return false
   if (at.tagName === "TEXTAREA") return true
   if (at.tagName === "INPUT")
-    return ["text", "search", "url", "tel", "email", "password", "number"].includes(at.type)
+    return ${TYPED}.includes(at.type)
   return at.isContentEditable === true
 })()`
 
@@ -499,4 +510,97 @@ export const COPIES = `(() => {
     tell(set ?? ${SELECTED})
     return true
   }
+})()`
+
+/** The shapes of the pointer a page may ask for (#2023). */
+const SHAPES = {
+  default: true,
+  "context-menu": true,
+  help: true,
+  pointer: true,
+  progress: true,
+  wait: true,
+  cell: true,
+  crosshair: true,
+  text: true,
+  "vertical-text": true,
+  alias: true,
+  copy: true,
+  move: true,
+  "no-drop": true,
+  "not-allowed": true,
+  grab: true,
+  grabbing: true,
+  "all-scroll": true,
+  "col-resize": true,
+  "row-resize": true,
+  "n-resize": true,
+  "e-resize": true,
+  "s-resize": true,
+  "w-resize": true,
+  "ne-resize": true,
+  "nw-resize": true,
+  "se-resize": true,
+  "sw-resize": true,
+  "ew-resize": true,
+  "ns-resize": true,
+  "nesw-resize": true,
+  "nwse-resize": true,
+  "zoom-in": true,
+  "zoom-out": true,
+} satisfies Record<PointerShape, true>
+
+/** `word` as a shape of the pointer: the arrow for any not on the list. */
+export const shapeOf = (word: string): PointerShape =>
+  Object.hasOwn(SHAPES, word) ? (word as PointerShape) : "default"
+
+/** The word of the pointer's shape the page asks for at `x`, `y`, as
+ * Chromium draws it: the element there, through its shadow trees and its
+ * own frames, says it in CSS; `auto` is the text cursor over text one may
+ * select or a field one types in, the arrow elsewhere; a picture's last
+ * fallback is its word. */
+export const shapeAt = (x: number, y: number) => `(() => {
+  let doc = document, x = ${x}, y = ${y}, at = null, roots = []
+  for (;;) {
+    at = doc.elementFromPoint(x, y)
+    roots = []
+    while (at?.shadowRoot) {
+      const inner = at.shadowRoot.elementFromPoint(x, y)
+      if (!inner || inner === at) break
+      roots.push(at.shadowRoot)
+      at = inner
+    }
+    let inner = null
+    try { inner = at?.contentDocument } catch {}
+    if (!inner) break
+    const box = at.getBoundingClientRect()
+    const frame = getComputedStyle(at)
+    x -= box.left + at.clientLeft + parseFloat(frame.paddingLeft)
+    y -= box.top + at.clientTop + parseFloat(frame.paddingTop)
+    doc = inner
+  }
+  if (!at) return "default"
+  const style = at.ownerDocument.defaultView.getComputedStyle(at)
+  const word = style.cursor.split(",").at(-1).trim().replace(/^-webkit-/, "")
+  if (word !== "auto") return word
+  if (at.disabled) return "default"
+  if (at.tagName === "TEXTAREA" || at.isContentEditable) return "text"
+  if (at.tagName === "INPUT")
+    return ${TYPED}.includes(at.type) ? "text" : "default"
+  if (style.userSelect === "none" || at.closest("button, select")) return "default"
+  // Into the shadow trees passed on the way, where the browser has it.
+  const position = doc.caretPositionFromPoint?.(x, y, { shadowRoots: roots })
+  const range = position ? null : doc.caretRangeFromPoint?.(x, y)
+  const text = position?.offsetNode ?? range?.startContainer
+  const offset = position?.offset ?? range?.startOffset ?? 0
+  if (text?.nodeType !== Node.TEXT_NODE) return "default"
+  const one = doc.createRange()
+  for (const from of [offset - 1, offset]) {
+    if (from < 0 || from >= text.length) continue
+    one.setStart(text, from)
+    one.setEnd(text, from + 1)
+    for (const box of one.getClientRects())
+      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return "text"
+  }
+  return "default"
 })()`

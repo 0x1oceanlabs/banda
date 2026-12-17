@@ -16,6 +16,7 @@ import type {
   GivenFile,
   Handed,
   Point,
+  PointerShape,
   Question,
   Watch,
   Watched,
@@ -93,6 +94,9 @@ export type Told = {
   handed?: Handed | undefined
   /** Whether the page's focus is where one types. */
   typing: boolean
+  /** The pointer's shape the page asks for where the Person's pointer
+   * is (#2023); none from a machine of before it. */
+  pointer?: PointerShape | undefined
   /** The page's dialog, which the Person answers over the picture
    * (#3502); none from a machine of before it. */
   dialog?: Dialog | null | undefined
@@ -128,8 +132,9 @@ type Opened = {
   stop: () => void
   /** Its id, as its frames name it; none before the first. */
   id?: number
-  /** Whether it said where the page's focus is: a new watch says so
-   * before its first frame only when one types there. */
+  /** Whether it said where the page's focus is and the pointer's
+   * shape: a new watch says so before its first frame only when one
+   * types there or the pointer is not the arrow. */
   typing?: true
 }
 
@@ -236,6 +241,7 @@ export class Watching {
       handed: undefined,
       given: undefined,
       typing: false,
+      pointer: undefined,
       refused,
     })
   }
@@ -291,7 +297,12 @@ export class Watching {
       }
       case "typing":
         opened.typing = true
-        return this.#say({ typing: said.on })
+        // The pointer's shape is said only as it changes.
+        return this.#say(
+          said.pointer
+            ? { typing: said.on, pointer: said.pointer }
+            : { typing: said.on }
+        )
       case "copied":
         return this.#around.copied(said.text)
       case "ended":
@@ -299,10 +310,11 @@ export class Watching {
       case "frame":
         opened.id = said.watch
         // A watch that said nothing of it before its first frame has a
-        // page nobody types in.
+        // page nobody types in, and the arrow over it.
         if (!opened.typing) {
           opened.typing = true
-          if (this.#told.typing) this.#say({ typing: false })
+          if (this.#told.typing || this.#told.pointer)
+            this.#say({ typing: false, pointer: undefined })
         }
         void this.#around
           .draw(said)

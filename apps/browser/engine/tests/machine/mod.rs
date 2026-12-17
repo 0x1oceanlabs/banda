@@ -5,7 +5,7 @@
 
 use super::{agent, answer, ask, open_with, project, window};
 use banda_browser::chromium::{Chromium, Pin};
-use banda_browser::{Browser, Driving, Handed, Question, WatchEnd, Watched};
+use banda_browser::{Browser, Driving, Handed, PointerShape, Question, WatchEnd, Watched};
 use banda_kernel::{
     AgentId, Caller, Code, CommandId, Kernel, Participant, PersonId, ProjectId, Refusal, Stream,
 };
@@ -1534,7 +1534,10 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     let acts = json!({ "tab": tab, "watch": id, "inputs": typed });
     machine.person("browser.input", acts).await.unwrap();
     // After the steps and the address it heard of meanwhile.
-    let typing = Some(Watched::Typing { on: true });
+    let typing = Some(Watched::Typing {
+        on: true,
+        pointer: None,
+    });
     loop {
         let said = told(&mut watch).await;
         if !matches!(said, Some(Watched::State { .. } | Watched::Page { .. })) {
@@ -1551,6 +1554,19 @@ async fn the_person_acts_in_a_machine_s_tab_and_its_agent_hears_once_that_they_d
     assert_eq!(told(&mut beside).await, typing);
     let more = tokio::time::timeout(std::time::Duration::from_millis(200), beside.recv());
     assert!(more.await.is_err(), "the copy is the other watch's alone");
+
+    // The pointer's shape over the page reaches every watcher (#2023).
+    let pointed = json!([
+        { "kind": "pointer", "what": "move", "x": 5, "y": 5, "button": "none", "buttons": 0, "count": 0, "mods": 0 },
+    ]);
+    let acts = json!({ "tab": tab, "watch": id, "inputs": pointed });
+    machine.person("browser.input", acts).await.unwrap();
+    let hand = Some(Watched::Typing {
+        on: true,
+        pointer: Some(PointerShape::Pointer),
+    });
+    assert_eq!(told(&mut watch).await, hand);
+    assert_eq!(told(&mut beside).await, hand);
 
     // The page shows a dialog: every watcher hears it with who drives,
     // under its own watch, and the Person's answer passes (#3502).

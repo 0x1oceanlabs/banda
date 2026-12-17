@@ -4,6 +4,7 @@ import type { Dialog } from "./Dialog";
 import type { Driving } from "./Driving";
 import type { GivenFile } from "./GivenFile";
 import type { Handed } from "./Handed";
+import type { PointerShape } from "./PointerShape";
 import type { Question } from "./Question";
 import type { WatchEnd } from "./WatchEnd";
 
@@ -87,7 +88,15 @@ watch?: number,
  * The files of the Person's device given the tab, each whole,
  * in their order (#3678): they go as the tab closes.
  */
-given?: Array<GivenFile>, } | { "kind": "typing", on: boolean, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
+given?: Array<GivenFile>, } | { "kind": "typing", on: boolean, 
+/**
+ * The pointer's shape the page asks for where the Person's
+ * pointer is (#2023), as it changes and to a watcher that comes:
+ * an event where only the focus moved says none, and a driver
+ * older than it never does. Said here, not in an event of its
+ * own, so a Banda of the last Stable still reads the stream.
+ */
+pointer?: PointerShape, } | { "kind": "copied", text: string, } | { "kind": "ended", why: WatchEnd, 
 /**
  * It in words.
  */

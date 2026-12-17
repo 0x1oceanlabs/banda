@@ -59,6 +59,50 @@ pub struct Seen {
     pub frame: u32,
 }
 
+/// A shape of the pointer a page may ask for, by CSS's word for it:
+/// no picture of its own, and not none, over the Person's Pane. `auto`
+/// is said as what it shows: `text` over text one may select or a field
+/// one types in, `default` elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export, export_to = "browser/")]
+pub enum PointerShape {
+    Default,
+    ContextMenu,
+    Help,
+    Pointer,
+    Progress,
+    Wait,
+    Cell,
+    Crosshair,
+    Text,
+    VerticalText,
+    Alias,
+    Copy,
+    Move,
+    NoDrop,
+    NotAllowed,
+    Grab,
+    Grabbing,
+    AllScroll,
+    ColResize,
+    RowResize,
+    NResize,
+    EResize,
+    SResize,
+    WResize,
+    NeResize,
+    NwResize,
+    SeResize,
+    SwResize,
+    EwResize,
+    NsResize,
+    NeswResize,
+    NwseResize,
+    ZoomIn,
+    ZoomOut,
+}
+
 /// What a watch says, as it happens.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -149,10 +193,22 @@ pub enum Watched {
         #[ts(as = "Option<Vec<GivenFile>>", optional)]
         given: Vec<GivenFile>,
     },
-    /// Whether the page's focus is where one types: a text field, or
-    /// text one may edit. First when it is, and as it changes: a phone's
-    /// Pane shows its keyboard meanwhile.
-    Typing { on: bool },
+    /// How the page meets the Person's input: whether its focus is where
+    /// one types, a text field or text one may edit, and the pointer's
+    /// shape where their pointer is. First when either is not as on a
+    /// page with neither, and as they change: a phone's Pane shows its
+    /// keyboard meanwhile.
+    Typing {
+        on: bool,
+        /// The pointer's shape the page asks for where the Person's
+        /// pointer is (#2023), as it changes and to a watcher that comes:
+        /// an event where only the focus moved says none, and a driver
+        /// older than it never does. Said here, not in an event of its
+        /// own, so a Banda of the last Stable still reads the stream.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        pointer: Option<PointerShape>,
+    },
     /// The text the Person copied or cut in the page, with Ctrl or Meta
     /// and C or X: for their own device's clipboard. Only the watch that
     /// pressed the keys hears it.
