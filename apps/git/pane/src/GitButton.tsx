@@ -7,7 +7,7 @@
  * through, offers Check (`chain.ts`). A push on the default branch asks
  * first; a new Thread's Commit… opens the Commit dialog.
  */
-import { type ReactNode, useState, useSyncExternalStore } from "react"
+import { type ReactNode, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Action, Status } from "@banda/contract/git"
 import { Button } from "@banda/ui/components/button"
@@ -39,7 +39,7 @@ import {
   GitCommitIcon,
   InfoIcon,
 } from "lucide-react"
-import { check, dismiss, hearRun, run, runOf, stop, type Writer } from "./chain"
+import { run, stop, useRun, writerOf } from "./chain"
 import { CommitDialog } from "./CommitDialog"
 import {
   askOf,
@@ -49,7 +49,7 @@ import {
   type Quick,
   quickOf,
 } from "./quick"
-import { GitAlert } from "./GitAlert"
+import { RunFailure } from "./GitAlert"
 
 const ICONS: Record<Quick["icon"], typeof GitCommitIcon> = {
   commit: GitCommitIcon,
@@ -71,16 +71,10 @@ export function GitButton({
   harness: { id: string; name: string } | null
   status: Status
 }) {
-  const now = useSyncExternalStore(
-    (hear) => hearRun(project, hear),
-    () => runOf(project)
-  )
+  const now = useRun(project)
   // The Thread's Harness writes a commit's message; a new Thread's, the
   // one it starts on.
-  const writer: Writer | null = harness && {
-    name: harness.name,
-    ...(thread !== null ? { thread } : { harness: harness.id }),
-  }
+  const writer = writerOf(thread, harness)
   const [asking, setAsking] = useState<Action | null>(null)
   const [committing, setCommitting] = useState(false)
   const go = (action: Action, feature = false) => {
@@ -134,23 +128,7 @@ export function GitButton({
   return (
     <>
       {now.is === "failed" && (
-        <GitAlert
-          className="rounded-control bg-destructive/10 py-1 pr-1 pl-2"
-          onDismiss={() => dismiss(project)}
-          action={
-            now.check && (
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => void check(engine, project)}
-              >
-                Check
-              </Button>
-            )
-          }
-        >
-          {now.message}
-        </GitAlert>
+        <RunFailure engine={engine} project={project} now={now} />
       )}
       <div
         className={cn(

@@ -2,7 +2,7 @@
  * Git's rows in a Thread's details card (ADR 0034, decision 4), as T3
  * Code's: the branch with how far it is ahead and behind, the git button,
  * and Changes `· N files +N −M`, what a commit would take, new files too,
- * which opens the Diff on Uncommitted; none when nothing is uncommitted.
+ * which opens Next commit; none when nothing is uncommitted.
  * One Initialize Git row instead when the Project's folder is no
  * repository, and why git will not read it when it is one git refuses.
  * They follow `git.watch`. In the new window they are the section Changes
@@ -19,20 +19,15 @@ import type { Filler } from "@banda/ui/slots"
 import { DiffCounts } from "@banda/ui/components/diff"
 import type { ProjectId } from "@banda/contract"
 import { useAct } from "@banda/ui/hooks/use-act"
-import {
-  type ReactNode,
-  useContext,
-  useEffect,
-  useSyncExternalStore,
-} from "react"
+import { type ReactNode, useContext, useEffect } from "react"
 import { paneOf } from "@banda/ui/pane"
 import { FileDiffIcon, GitBranchPlusIcon } from "lucide-react"
 import { Spinner } from "@banda/ui/components/spinner"
 import { BranchPicker, PICKER } from "./BranchPicker"
-import { hearRun, runOf } from "./chain"
+import { useRun } from "./chain"
 import { diffPane } from "./DiffPane"
 import { GitButton } from "./GitButton"
-import { CHANGES, type Scope } from "./scope"
+import { CHANGES } from "./scope"
 import { filesOf, useGitStatus } from "./status"
 import { GitAlert } from "./GitAlert"
 import { showDetails } from "./ended"
@@ -135,10 +130,20 @@ function GitRows({
       {changed && (
         <DetailsRow
           icon={<FileDiffIcon />}
-          title="Open the Diff on what is not committed yet"
+          title="Choose changes for the next commit"
           leads={fold ? "Diff" : undefined}
           end={fold ? undefined : counts}
-          onClick={() => openPane(diffOn({ kind: "uncommitted" }, copy))}
+          onClick={() =>
+            openPane(
+              paneOf(diffPane, {
+                scope: { kind: "next" },
+                file: null,
+                thread,
+                harness,
+                ...(copy !== undefined && { copy }),
+              })
+            )
+          }
         >
           {fold ? (
             files
@@ -168,10 +173,7 @@ function Sum({
   open: boolean
   children: ReactNode
 }) {
-  const now = useSyncExternalStore(
-    (hear) => hearRun(project, hear),
-    () => runOf(project)
-  )
+  const now = useRun(project)
   if (!open && now.is === "running")
     return (
       <>
@@ -190,10 +192,8 @@ function Sum({
   return children
 }
 
-/** The Diff on `scope`: the branch's changes for Alt+D, what a commit
- * would take for the Changes row. */
-export const diffOn = (scope: Scope = CHANGES, copy?: string) =>
-  paneOf(diffPane, { scope, file: null, ...(copy !== undefined && { copy }) })
+/** The branch's changes for Alt+D. */
+export const diffOn = () => paneOf(diffPane, { scope: CHANGES, file: null })
 
 /** Git's rows in Threads' Slot `thread.details`. */
 export const gitDetails: Filler<"thread.details"> = {

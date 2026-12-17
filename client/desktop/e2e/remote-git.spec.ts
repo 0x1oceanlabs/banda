@@ -139,11 +139,22 @@ test("arc's card's Changes row opens arc's Diff on what is not committed", async
   await details.getByRole("button", { name: /^Changes/ }).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff.getByRole("button", { name: "Scope" })).toHaveText(
-    "Uncommitted"
+    "Next commit"
   )
   await expect(diff.locator('[data-machine-icon="server"]')).toBeVisible()
-  await diff.getByRole("button", { name: "Expand all files" }).click()
   await expect(diff.getByText("changed on arc")).toBeVisible()
+  await diff
+    .getByRole("checkbox", { name: "Stage ten.txt", exact: true })
+    .click()
+  // The remote Thread's Harness writes the message. There is no push.
+  await diff.getByRole("button", { name: "Commit staged (1)" }).click()
+  await expect
+    .poll(() => git(folder, "show", "HEAD:ten.txt"))
+    .toBe("changed on arc\n")
+  expect(git(folder, "log", "-1", "--format=%s").trim()).toBe("Change the app")
+  expect(git(folder, "show", "origin/work:ten.txt")).not.toContain(
+    "changed on arc"
+  )
 })
 
 test("arc's git card commits with the message arc's Harness wrote and pushes to a bare remote on arc", async () => {

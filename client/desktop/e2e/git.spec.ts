@@ -368,6 +368,99 @@ test("a turn's Diff shows what it changed outside the Project's folder, from its
   await page.screenshot({ path: "test-results/git-diff-turn-outside.png" })
 })
 
+test("Next commit keeps hunks in place and commits just the selection", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  const ten = Array.from({ length: 10 }, (_, n) => `line ${n + 1}\n`).join("")
+  git(folder, "init", "-q", "-b", "main")
+  const file = join(folder, "ten.txt")
+  writeFileSync(file, ten)
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  const second = ten.replace("line 10", "line  10")
+  writeFileSync(file, second.replace("line 1", "line ONE"))
+  const launcher = await newTile(page)
+  await offered(launcher, /Diff/).click()
+  const diff = page.getByRole("region", { name: "Diff" })
+  const scope = diff.getByRole("button", { name: "Scope" })
+  const next = async () => {
+    await scope.click()
+    await page.getByRole("menuitemradio", { name: /Next commit/ }).click()
+  }
+  await next()
+  const message = diff.getByRole("textbox", { name: "Commit message" })
+  await message.fill("Change the last line")
+  const button = diff.getByRole("button", { name: /Commit staged/ })
+  await expect(button).toBeDisabled()
+  const toggle = (name: string) =>
+    diff.getByRole("checkbox", { name, exact: true }).click()
+  await toggle("Stage ten.txt change 2")
+  await expect(diff.locator('[data-kind="added"]').last()).toContainText(
+    "line  10"
+  )
+  await expect(diff.getByText("line ONE")).toBeVisible()
+  await expect(button).toHaveText("Commit staged (1)")
+  await expect(diff).toContainText("1 left out")
+  expect(git(folder, "show", ":ten.txt")).toBe(second)
+  await expect(
+    diff.getByRole("checkbox", { name: "Stage ten.txt", exact: true })
+  ).toHaveAttribute("aria-checked", "mixed")
+  await toggle("Stage ten.txt")
+  await expect(button).toHaveText("Commit staged (2)")
+  await toggle("Unstage ten.txt")
+  await expect(button).toHaveText("Commit staged (0)")
+  await toggle("Stage ten.txt change 2")
+  await expect(button).toBeEnabled()
+  await diff.getByRole("button", { name: "Staged diff" }).click()
+  await expect(scope).toHaveText("Staged")
+  // The link must include whitespace even when normal comparisons hide it.
+  await expect(diff.locator("header")).toContainText("1 file")
+  await next()
+  await expect(message).toHaveValue("Change the last line")
+  await button.click()
+  await expect.poll(() => git(folder, "show", "HEAD:ten.txt")).toBe(second)
+  expect(git(folder, "log", "-1", "--format=%s").trim()).toBe(
+    "Change the last line"
+  )
+  expect(git(folder, "status", "--porcelain").trimEnd()).toBe(" M ten.txt")
+  await expect(message).toHaveValue("")
+  await expect(diff.getByText("line ONE")).toBeVisible()
+  await expect(diff.locator('[data-kind="added"]')).toHaveCount(1)
+})
+
+test("Next commit drops loaded previews when the staged selection changes beyond the patch limit", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  git(folder, "commit", "--allow-empty", "-qm", "First")
+  // The first file exceeds the initial 120 KB patch. Changing the
+  // second file leaves both that patch and the line counts identical.
+  writeFileSync(join(folder, "a.txt"), "long line".repeat(15000) + "\n")
+  const name = join(folder, "b.txt")
+  writeFileSync(name, "First version\n")
+  git(folder, "add", "-A")
+  const launcher = await newTile(page)
+  await offered(launcher, /Diff/).click()
+  const diff = page.getByRole("region", { name: "Diff" })
+  await diff.getByRole("button", { name: "Scope" }).click()
+  await page.getByRole("menuitemradio", { name: /Next commit/ }).click()
+  const load = diff
+    .getByRole("figure", { name: /b.txt/ })
+    .getByRole("button", { name: "Load" })
+  await load.click()
+  await expect(diff.getByText("First version")).toBeVisible()
+  writeFileSync(name, "Other version\n")
+  git(folder, "add", "b.txt")
+  await diff.getByRole("button", { name: "Refresh" }).click()
+  await expect(diff.getByText("First version")).toHaveCount(0)
+  await load.click()
+  await expect(diff.getByText("Other version")).toBeVisible()
+})
+
 test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex app's", async () => {
   window = await startWindow()
   const { page, dir } = window
@@ -506,9 +599,10 @@ test("a Thread's details card shows the branch and its changes, as T3 Code's, an
   await aside.getByRole("button", { name: /Changes/ }).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff.getByRole("button", { name: "Scope" })).toHaveText(
-    "Uncommitted"
+    "Next commit"
   )
-  await expect(diff.locator("header")).toContainText("2 files·+3−1")
+  await expect(diff).toContainText("2 files")
+  await expect(diff.getByText("export const c = 4")).toBeVisible()
 
   // Nothing uncommitted, no row.
   git(folder, "add", "-A")

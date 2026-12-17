@@ -9,6 +9,7 @@ import type { GitStatus } from "@banda/ui/components/file-tree"
  * commit. */
 export type Scope =
   | { kind: "changes"; base: string | null }
+  | { kind: "next" }
   | { kind: "uncommitted" }
   /** The work tree against the index: what is not staged yet. */
   | { kind: "unstaged" }
@@ -35,6 +36,8 @@ export function labelOf(scope: Scope): string {
   switch (scope.kind) {
     case "changes":
       return "Changes"
+    case "next":
+      return "Next commit"
     case "uncommitted":
       return "Uncommitted"
     case "unstaged":

@@ -14,6 +14,7 @@
  * machine, and is never asked again by itself (a safe resend is #1233).
  * Check reads that machine's git again and says what became of it.
  */
+import { useSyncExternalStore } from "react"
 import {
   type Engine,
   Lost,
@@ -23,7 +24,7 @@ import {
   Refused,
   Unreachable,
 } from "@banda/contract"
-import type { Action, Status, Step } from "@banda/contract/git"
+import type { Action, Status, Step, CommitFiles } from "@banda/contract/git"
 import { problem } from "@banda/ui/lib/words"
 import { afterRun, type Ended, type Unsure } from "./ended"
 import { NO_WRITER } from "./quick"
@@ -112,6 +113,25 @@ export type Writer = { name: string } & (
   { thread: string } | { harness: string }
 )
 
+export function writerOf(
+  thread: string | null,
+  harness?: { id: string; name: string } | null
+): Writer | null {
+  return harness
+    ? {
+        name: harness.name,
+        ...(thread !== null ? { thread } : { harness: harness.id }),
+      }
+    : null
+}
+
+export function useRun(project: ProjectId) {
+  return useSyncExternalStore(
+    (hear) => hearRun(project, hear),
+    () => runOf(project)
+  )
+}
+
 /** What `writer` replies to `prompt`, heard on `agents.write`; null once
  * `signal` aborts, which lets it go and so stops the Harness's run. Heard
  * once: a reconnect never runs the writer again, and one refused or cut
@@ -165,7 +185,8 @@ function unsent(error: Error): Error {
  * of these `files` alone, with the Person's `message`. */
 export type Commit = {
   feature?: boolean
-  files?: string[]
+  files?: CommitFiles
+  onDone?: () => void
   message?: string
 }
 
@@ -176,7 +197,7 @@ export async function run(
   project: ProjectId,
   writer: Writer | null,
   action: Action,
-  { feature = false, files, message: own }: Commit = {}
+  { feature = false, files, onDone, message: own }: Commit = {}
 ): Promise<void> {
   if (runOf(project).is === "running") return
   const commits = action === "commit" || action === "commit_push"
@@ -270,6 +291,7 @@ export async function run(
             const done = { is: "done" as const, ...piece.done }
             showDone(project, done)
             afterRun(project, done)
+            onDone?.()
             return
           }
           case "failed":
