@@ -8,7 +8,6 @@
 import { useEffect, useId, useState } from "react"
 import type { Asking } from "@banda/contract"
 import { clock } from "@banda/core"
-import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import {
   InputGroup,
@@ -18,6 +17,7 @@ import {
 import { Spinner } from "@banda/ui/components/spinner"
 import { CheckIcon, GlobeIcon, SmartphoneIcon } from "lucide-react"
 import type { Pairs, Self } from "../boot/browser"
+import { DoorCard } from "./DoorCard"
 
 /** The longest name a device asks under, as the Person reads it in a
  * list. */
@@ -50,7 +50,6 @@ export function Pairing({
     code?: { code: string; until: number }
   }>()
   const { asking, code } = heard?.of === asks ? heard : {}
-  const title = useId()
   const field = useId()
   const { kind } = suggested
   const what = kind === "phone" ? "phone" : "browser"
@@ -111,89 +110,79 @@ export function Pairing({
               again: "Ask again",
             }
   return (
-    <main className="grid h-dvh place-items-center px-4 py-6">
-      <section
-        aria-labelledby={title}
-        data-pairing={asking?.state ?? "asking"}
-        className="flex w-full max-w-sm flex-col items-center gap-4 rounded-tile border bg-tile px-7 pt-8 pb-6 text-center text-ui shadow-tile"
-      >
-        <BandaMark variant="logo" playful={0} className="size-9" />
-        <h1 id={title} className="text-title font-semibold">
-          {machine ?? "Banda"}
-        </h1>
-        {asking?.state === "paired" ? (
-          <>
-            <div>
-              <p className="inline-flex items-center gap-1.5 text-title font-semibold">
-                <CheckIcon aria-hidden className="size-4 text-added" />
-                Allowed
-              </p>
-              <p className="text-muted-foreground">On {where}.</p>
-            </div>
-            <Waits>Opening Banda…</Waits>
-          </>
-        ) : ended ? (
-          <>
-            {ended.old && (
-              <p className="font-mono text-heading font-semibold text-muted-foreground/60 tabular-nums line-through">
-                {ended.old}
-              </p>
-            )}
-            <div role="status">
-              <p className="text-title font-semibold">{ended.title}</p>
-              <p className="text-muted-foreground">{ended.detail}</p>
-            </div>
-            <Button onClick={again}>{ended.again}</Button>
-          </>
-        ) : (
-          <>
-            <p
-              aria-label="Code"
-              className="min-h-(--text-figure--line-height) font-mono text-figure font-semibold tabular-nums"
-            >
-              {asking?.state === "asked" ? asking.code : ""}
+    <DoorCard machine={machine} stands={asking?.state ?? "asking"}>
+      {asking?.state === "paired" ? (
+        <>
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-title font-semibold">
+              <CheckIcon aria-hidden className="size-4 text-added" />
+              Allowed
             </p>
-            <div className="flex flex-col gap-1">
-              <p>Allow this {what} in Banda on a computer you already use.</p>
-              <p className="text-meta text-muted-foreground">
-                The code there must match this one.
-              </p>
-            </div>
-            <hr className="w-full border-border" />
-            <div className="flex w-full items-center gap-2 text-left">
-              <label
-                htmlFor={field}
-                className="shrink-0 text-meta text-muted-foreground"
-              >
-                This {what}
-              </label>
-              <InputGroup className="min-w-0 flex-1">
-                <InputGroupAddon>
-                  <Icon aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={field}
-                  value={name}
-                  maxLength={NAME_MAX}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setName(event.target.value)}
-                  onBlur={renamed}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur()
-                  }}
-                />
-              </InputGroup>
-            </div>
-            <Waits>
-              {asking?.state === "asked"
-                ? `Waiting for Allow · the code is good until ${clock(asking.until)}`
-                : `Asking ${where}…`}
-            </Waits>
-          </>
-        )}
-      </section>
-    </main>
+            <p className="text-muted-foreground">On {where}.</p>
+          </div>
+          <Waits>Opening Banda…</Waits>
+        </>
+      ) : ended ? (
+        <>
+          {ended.old && (
+            <p className="font-mono text-heading font-semibold text-muted-foreground/60 tabular-nums line-through">
+              {ended.old}
+            </p>
+          )}
+          <div role="status">
+            <p className="text-title font-semibold">{ended.title}</p>
+            <p className="text-muted-foreground">{ended.detail}</p>
+          </div>
+          <Button onClick={again}>{ended.again}</Button>
+        </>
+      ) : (
+        <>
+          <p
+            aria-label="Code"
+            className="min-h-(--text-figure--line-height) font-mono text-figure font-semibold tabular-nums"
+          >
+            {asking?.state === "asked" ? asking.code : ""}
+          </p>
+          <div className="flex flex-col gap-1">
+            <p>Allow this {what} in Banda on a computer you already use.</p>
+            <p className="text-meta text-muted-foreground">
+              The code there must match this one.
+            </p>
+          </div>
+          <hr className="w-full border-border" />
+          <div className="flex w-full items-center gap-2 text-left">
+            <label
+              htmlFor={field}
+              className="shrink-0 text-meta text-muted-foreground"
+            >
+              This {what}
+            </label>
+            <InputGroup className="min-w-0 flex-1">
+              <InputGroupAddon>
+                <Icon aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                id={field}
+                value={name}
+                maxLength={NAME_MAX}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setName(event.target.value)}
+                onBlur={renamed}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur()
+                }}
+              />
+            </InputGroup>
+          </div>
+          <Waits>
+            {asking?.state === "asked"
+              ? `Waiting for Allow · the code is good until ${clock(asking.until)}`
+              : `Asking ${where}…`}
+          </Waits>
+        </>
+      )}
+    </DoorCard>
   )
 }
 
