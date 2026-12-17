@@ -16,13 +16,20 @@
  * line over the composer and hands it the keys while it is in sight
  * (#4099).
  */
-import { Refused, type Engine, type ProjectId } from "@banda/contract"
+import {
+  Lost,
+  Refused,
+  Unreachable,
+  type Engine,
+  type ProjectId,
+} from "@banda/contract"
 import {
   type Pointed as PointedView,
   type Pointer,
 } from "@banda/contract/agents"
 import { useMachineOf, useRun } from "@banda/core/react"
 import { useAct } from "@banda/ui/hooks/use-act"
+import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import {
   type ReactNode,
@@ -41,16 +48,17 @@ import {
   AFTER_ANSWER,
   answerOf,
   answering,
-  type Chosen,
   due,
   FRESH,
   type Reading,
+  looks,
   quietOf,
   refusedAfter,
   rereads,
   shownOf,
 } from "./away"
 import { waitsFor } from "./asking"
+import type { Values } from "./form"
 import { StandsInChat, usePointsInChat } from "./InChat"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
@@ -116,13 +124,12 @@ function PointedAway({
   const [round, setRound] = useState(0)
   // The answers sent here, while the reads after the last are to come.
   const [sent, setSent] = useState<number | null>(null)
-  // An answer chosen, sent as the read after it settles, which then
-  // draws the card as the asking engine judged it.
-  const chosen = useRef<(Chosen & { view: PointedView; round: number }) | null>(
-    null
-  )
+  // An answer chosen, sent as the read right after it settles: the asking
+  // engine judges it, and that read draws the card as it stands.
+  const chosen = useRef<Chosen | null>(null)
   const [sending, setSending] = useState(false)
   const [seen, setSeen] = useState(false)
+  const front = useInFront()
   const read = useRef(0)
   const again = useCallback(() => setRound((round) => round + 1), [])
   const send = useEffectEvent((view: PointedView, answer: Chosen) => {
@@ -150,7 +157,11 @@ function PointedAway({
       (error: unknown) => {
         if (stopped) return
         const code = error instanceof Refused ? error.refusal.code : "unreached"
-        setReading((last) => refusedAfter(last, code))
+        const blink =
+          error instanceof Lost ||
+          error instanceof Unreachable ||
+          (error instanceof Refused && error.unsent)
+        setReading((last) => refusedAfter(last, code, blink))
         settle()
       }
     )
@@ -158,23 +169,18 @@ function PointedAway({
       stopped = true
     }
   }, [engine, project, entry, round])
-  // Again as it comes into sight, and as the window takes the focus,
-  // unless it was read just now.
-  useEffect(() => {
-    if (seen && Date.now() - read.current > FRESH) again()
-  }, [seen, again])
-  useEffect(() => {
-    if (!seen) return
-    const focus = () => {
-      if (Date.now() - read.current > FRESH) again()
-    }
-    window.addEventListener("focus", focus)
-    return () => window.removeEventListener("focus", focus)
-  }, [seen, again])
+  // Again as it comes into sight and as the window comes to the front,
+  // where `looks` says, unless it was read just now.
+  const look = useEffectEvent(() => {
+    if (front && looks(reading, seen) && Date.now() - read.current > FRESH)
+      again()
+  })
+  useEffect(() => look(), [front, seen])
   // And by the clock while it waits in sight.
   const clock = useMemo(() => rereads(again), [again])
   const busy = sending || sent !== null
-  useEffect(() => clock(due(reading, seen, busy)), [clock, reading, seen, busy])
+  const ticks = due(reading, seen && front, busy)
+  useEffect(() => clock(ticks), [clock, ticks])
   useEffect(() => () => clock(false), [clock])
   useEffect(() => {
     if (sent === null) return
@@ -183,12 +189,12 @@ function PointedAway({
     const last = AFTER_ANSWER.length - 1
     const timers = AFTER_ANSWER.map((after, at) =>
       setTimeout(() => {
-        setRound((round) => round + 1)
+        again()
         if (at === last) setSent(null)
       }, after)
     )
     return () => timers.forEach(clearTimeout)
-  }, [sent])
+  }, [sent, again])
   const shown = shownOf(reading)
   if (shown.kind === "none") return null
   if (shown.kind === "line") return elsewhere
@@ -212,6 +218,14 @@ function PointedAway({
       onSeen={setSeen}
     />
   )
+}
+
+/** An answer its Person chose, and the read it waits for. */
+type Chosen = {
+  choice: string
+  values?: Values
+  view: PointedView
+  round: number
 }
 
 function PointedOn({
@@ -299,21 +313,6 @@ function PointedCard({
 }) {
   const harnesses = useHarnesses(engine)
   const points = usePointsInChat()
-  const base = points?.stands
-  const stands = useMemo(
-    () =>
-      base &&
-      (onSeen
-        ? {
-            onSight: (id: string, sees: boolean) => {
-              base.onSight(id, sees)
-              onSeen(sees)
-            },
-            onFocus: base.onFocus,
-          }
-        : base),
-    [base, onSeen]
-  )
   const says = points?.says
   const waits = question.body.state === "open"
   const words = waitsFor(question.body)
@@ -345,8 +344,8 @@ function PointedCard({
       agent={harnessShort(harnesses, harness)}
       task={title}
       card={
-        stands && waits ? (
-          <StandsInChat id={entry} stands={stands}>
+        points && waits ? (
+          <StandsInChat id={entry} stands={points.stands} onSeen={onSeen}>
             {card}
           </StandsInChat>
         ) : (

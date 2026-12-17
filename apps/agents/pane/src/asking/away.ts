@@ -55,33 +55,42 @@ export function quietOf(code: string): string | undefined {
   return undefined
 }
 
-/** What a card shows after a read refused with `code`: a read that did
- * not reach that machine keeps the card as last read, so the chat does not
- * jump as a relay blinks; its answer says so where it goes nowhere. */
-export function refusedAfter(last: Reading, code: string): Reading {
-  return code === "unreached" && last.state === "ready"
-    ? last
-    : { state: "refused", code }
+/** What a card shows after a read refused with `code`: one that did not
+ * reach that machine (`blink`) keeps the card as last read, so the chat
+ * does not jump as a relay blinks; its answer says so where it goes
+ * nowhere. */
+export function refusedAfter(
+  last: Reading,
+  code: string,
+  blink: boolean
+): Reading {
+  return blink && last.state === "ready" ? last : { state: "refused", code }
+}
+
+/** Whether its Question waits for an answer, as read. */
+const open = (view: Pointed) =>
+  view.question.body.kind === "question" && view.question.body.state === "open"
+
+/** Whether a card reads again as it comes into sight or the window comes
+ * to the front: one that waits, in sight; one out of reach, which then
+ * waits for the next; never one answered or gone. */
+export function looks(reading: Reading, seen: boolean): boolean {
+  if (reading.state === "refused") return reading.code !== "not_found"
+  return seen && reading.state === "ready" && open(reading.view)
 }
 
 /** How often a card that waits in sight reads its Question again. */
 export const AGAIN = 30_000
 
 /** How old a read may be that a card coming into sight, or the window
- * taking the focus, does not read again. */
+ * coming to the front, does not read again. */
 export const FRESH = 5_000
 
-/** Whether a card reads again by the clock: read open, in sight, and no
- * answer of its own on the way. Answered, gone, out of reach, or away,
- * it waits for the next sight or focus, and does not spin. */
+/** Whether a card reads again by the clock: read open, in sight in a
+ * window in front, and no answer of its own on the way. Answered, gone,
+ * out of reach or away, it does not spin. */
 export function due(reading: Reading, seen: boolean, busy: boolean): boolean {
-  return (
-    seen &&
-    !busy &&
-    reading.state === "ready" &&
-    reading.view.question.body.kind === "question" &&
-    reading.view.question.body.state === "open"
-  )
+  return seen && !busy && reading.state === "ready" && open(reading.view)
 }
 
 /** The clock of a card's reads: `read` every {@link AGAIN} while what it
@@ -103,9 +112,6 @@ export function rereads(read: () => void): (due: boolean) => void {
  * to answer again. Then as it is drawn again. */
 export const AFTER_ANSWER = [1_500, 5_000]
 
-/** An answer its Person chose, sent as the read right before it settles. */
-export type Chosen = { choice: string; values?: Values }
-
 /** The Window's `agents.answer` for the very Question `view` read, in
  * `asker`, its Project. */
 export function answerOf(
@@ -121,6 +127,4 @@ export function answerOf(
 /** Whether the card waits for its answer: answered here, the reads after
  * not all done, and read open still. */
 export const answering = (waiting: boolean, view: Pointed) =>
-  waiting &&
-  view.question.body.kind === "question" &&
-  view.question.body.state === "open"
+  waiting && open(view)

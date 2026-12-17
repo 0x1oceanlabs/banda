@@ -186,10 +186,13 @@ const VIEW = "[data-slot=message-scroller-viewport]"
 export function StandsInChat({
   id,
   stands: { onSight, onFocus },
+  onSeen,
   children,
 }: {
   id: string
   stands: Stands
+  /** Told too, for a card that reads again as it comes into sight. */
+  onSeen?: (sees: boolean) => void
   children: React.ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -201,11 +204,14 @@ export function StandsInChat({
     // Its foot is watched too: one that fills the view shows as much of
     // itself while its answers pass the view's edge.
     const watch = new IntersectionObserver(
-      () =>
-        onSight(
-          id,
-          inSight(card.getBoundingClientRect(), root.getBoundingClientRect())
-        ),
+      () => {
+        const sees = inSight(
+          card.getBoundingClientRect(),
+          root.getBoundingClientRect()
+        )
+        onSight(id, sees)
+        onSeen?.(sees)
+      },
       { root, threshold: STEPS }
     )
     watch.observe(card)
@@ -213,9 +219,10 @@ export function StandsInChat({
     return () => {
       watch.disconnect()
       onSight(id, false)
+      onSeen?.(false)
       onFocus(id, false)
     }
-  }, [id, onSight, onFocus])
+  }, [id, onSight, onFocus, onSeen])
   return (
     <div
       ref={box}
