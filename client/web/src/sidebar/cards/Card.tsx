@@ -12,7 +12,6 @@ import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import type { LucideIcon } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
-import { actsWidth } from "../model/acts"
 import { useOpen } from "../list/open"
 import { pickProps } from "../list/usePick"
 import { ChildArrow } from "./parts"
@@ -248,7 +247,7 @@ function Line({
           </span>
           <span
             data-acts-room=""
-            style={{ "--room": `${actsWidth(acts)}px` } as CSSProperties}
+            style={{ "--acts": acts } as CSSProperties}
             className="[grid-area:1/1]"
           />
         </span>

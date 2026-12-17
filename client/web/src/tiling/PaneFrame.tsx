@@ -50,6 +50,7 @@ import {
 } from "../registry"
 import {
   type KeptHosts,
+  type Reach,
   reachWords,
   UNKNOWN,
   useMachineOf,
@@ -298,26 +299,12 @@ export const PaneFrame = memo(function PaneFrame({
     [closeByHand, handle, entry.id]
   )
   const subject = showsOf(entry.pane)
-  // It with the host it is on in its args, as the directory says: its
-  // Pane reads that at once, as Here does, while the Thread still asks.
-  // The arrangement never keeps it: what the Pane opens or changes goes
-  // back without it (`handleOf`).
-  const onHost = useMemo(() => withHost(entry.pane, there), [entry.pane, there])
-  // Its owner: its Project, on the host it is on. What it runs goes
-  // through the one router from it, and whether it shows on another
-  // machine is that machine's to say, by the Apps its welcome lists, so
-  // the Frame is drawn again as they change (ADR 0106, law 3).
-  const owner = useMemo(
-    () => ({ project: entry.project, pane: onHost }),
-    [entry.project, onHost]
-  )
-  const { runs } = usePaneHandles(owner, frame.run, onHost)
+  const { owner, onHost, runs } = useRunsFrom(entry, reach, frame.run)
   // What its own content runs, it asks by a click in it.
   const clicked = useCallback(
     (action: string, args?: Args) => frame.run(action, args, entry.id),
     [frame, entry.id]
   )
-  useWelcome(there === undefined ? undefined : reach.engine)
   const gate = gateOf(
     entry.pane,
     there === undefined ? undefined : runs,
@@ -647,6 +634,31 @@ export function Elsewhere({
       {children}
     </p>
   )
+}
+
+/**
+ * What opens from the Pane `entry`, which its window reaches as `reach`:
+ * the Frame asks it of the Pane itself, and a + beside it of what it
+ * offers. `onHost` is the Pane with the host it is on in its args, as the
+ * directory says: it reads that at once, as Here does, while the Thread
+ * still asks. The arrangement never keeps it: what the Pane opens or
+ * changes goes back without it (`handleOf`). Its owner is its Project, on
+ * that host. What it runs goes through the one router from it, and whether
+ * it shows on another machine is that machine's to say, by the Apps its
+ * welcome lists, so who asks is drawn again as they change (ADR 0106,
+ * law 3).
+ */
+export function useRunsFrom(
+  { project, pane }: Entry,
+  { host, engine }: Reach,
+  run: Frame["run"]
+) {
+  const there = host ?? undefined
+  const onHost = useMemo(() => withHost(pane, there), [pane, there])
+  const owner = useMemo(() => ({ project, pane: onHost }), [project, onHost])
+  const { runs } = usePaneHandles(owner, run, onHost)
+  useWelcome(there === undefined ? undefined : engine)
+  return { owner, onHost, runs }
 }
 
 /** What the Pane menu of `entry` asks: an action runs on the Pane, once

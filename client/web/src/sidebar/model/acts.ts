@@ -38,9 +38,3 @@ export function actsOf(
       return mayArchive(listed) ? LATER_ARCHIVE : LATER
   }
 }
-
-/** How wide the acts of a card stand at line 1's right, in px: 20 px
- * each, 2 px apart (spec §2.5). */
-export function actsWidth(count: number): number {
-  return count > 0 ? count * 22 - 2 : 0
-}

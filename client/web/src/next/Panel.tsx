@@ -37,12 +37,14 @@ import { othersOf } from "../launcher"
 import { KINDS, nameOf } from "../registry"
 import { paneOf } from "../tiling/card"
 import type { Entry } from "../tiling/model"
-import { type Frame, handleOf, menuOf } from "../tiling/PaneFrame"
+import { type Frame, handleOf, menuOf, useRunsFrom } from "../tiling/PaneFrame"
 
 /** +: a menu of the Panes a Person can start, but a new Task, which is
  * New's; the list New's start offers as "or open" (`othersOf`). What
  * is picked opens as `from` opens a Pane of its own: into its Group, on
- * its Project's machine. Its last line brings back the Pane the Task
+ * its Project's machine. What does not open there is dimmed, with why, and
+ * all of it while that machine is away, as the start has it (ADR 0106,
+ * decision 2). Its last line brings back the Pane the Task
  * `closed` last, by the name it had, with the key that does the same. */
 export const Opens = memo(function Opens({
   modules,
@@ -55,10 +57,13 @@ export const Opens = memo(function Opens({
   closed?: Closed
   frame: Frame
 }) {
-  const { host } = useReach(from.project, paneHost(from.pane))
+  const reach = useReach(from.project, paneHost(from.pane))
+  const { host, shown } = reach
+  const { runs } = useRunsFrom(from, reach, frame.run)
   const paneOn = usePaneOn()
   const keyOf = useKeyLabel()
-  const choices = useMemo(() => othersOf(KINDS, modules), [modules])
+  const choices = othersOf(KINDS, modules, runs)
+  const away = host !== undefined && shown?.state.state !== "live"
   if (choices.length === 0 && !closed) return null
   const was = closed && nameOf(paneOf(closed), undefined, closed.named)
   return (
@@ -77,11 +82,12 @@ export const Opens = memo(function Opens({
         <PlusIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {choices.map(({ pane, kind }) => {
+        {choices.map(({ pane, kind, why }) => {
           const Icon = kind.icon
           return (
             <DropdownMenuItem
               key={pane.kind}
+              disabled={away || why !== undefined}
               onClick={() =>
                 handleOf(
                   frame,
@@ -95,6 +101,7 @@ export const Opens = memo(function Opens({
             >
               <Icon />
               {kind.title(pane.args)}
+              {why && <span className="ml-auto pl-4 text-small">{why}</span>}
             </DropdownMenuItem>
           )
         })}

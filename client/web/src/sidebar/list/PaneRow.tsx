@@ -12,7 +12,6 @@ import type { CSSProperties } from "react"
 import { Meta, ProjectEnd } from "../cards/parts"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
-import { actsWidth } from "../model/acts"
 import type { PaneRow as Row } from "../model/panes"
 import { XIcon } from "lucide-react"
 import { useRun } from "@banda/core/react"
@@ -21,7 +20,7 @@ import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 
 /** The ×'s room in the row's last cell, as a card keeps its acts'. */
-const ROOM = { "--room": `${actsWidth(1)}px` } as CSSProperties
+const ROOM = { "--acts": 1 } as CSSProperties
 
 /**
  * An open Pane's row in the section "Panes" (ADR 0143, decision 3): its

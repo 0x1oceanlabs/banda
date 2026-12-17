@@ -606,7 +606,14 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
     visibility 0s var(--dur-out);
 }
 [data-acts-room] {
+  /* As wide as its row's `--acts` acts, 2px apart; a phone's are a
+     thumb's. */
+  --act: 1.25rem;
+  --room: calc(var(--acts) * (var(--act) + 2px) - 2px);
   width: 0;
+}
+[data-phone] [data-acts-room] {
+  --act: var(--touch-control);
 }
 [data-acts-time] {
   transition: opacity var(--dur-fast) var(--ease);
@@ -1396,6 +1403,10 @@ html[data-still] #splash::before {
 [data-phone] [data-card],
 [data-phone] [data-head] {
   min-height: var(--touch-row);
+}
+/* A card of one line has it beside its acts, in its middle. */
+[data-phone] [data-card] {
+  justify-content: center;
 }
 [data-phone] [data-slot="button"] {
   min-width: var(--touch-control);
