@@ -10,6 +10,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { problem } from "@banda/ui/lib/words"
 import { Problem } from "../thread/SignIn"
+import { ReadBy } from "./ReadBy"
 
 export function AccountLogin({
   engine,
@@ -134,6 +135,7 @@ export function AccountLogin({
           {notice}
         </p>
       )}
+      {(login || !!ways?.length) && <ReadBy engine={engine} what="sign-in" />}
       {login ? (
         <>
           <p className="text-ui text-muted-foreground">
