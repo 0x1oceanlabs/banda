@@ -55,6 +55,9 @@ export type ThreadState = {
   /** The Copy of its Project's folder it works in, by its name (ADR
    * 0145); none for one that works in the folder. */
   copy?: string
+  /** Its kind (ADR 0185); none for an ordinary Task that never was an
+   * Arc. */
+  kind?: ListedThread["kind"]
   /** Its Plan, as its Agent keeps it (ADR 0163); empty while it has none. */
   plan: TaskStep[]
   /** What its session read of Banda as it last opened (ADR 0165), once
@@ -191,13 +194,14 @@ export const EMPTY: ThreadState = {
  * so nothing after has them (ADR 0103, decision 10). */
 export function fromView(view: ThreadView): ThreadState {
   const { at, items, turns, settings, offer, usage, held } = view
-  const { title, harness, copy, plan = [] } = view.task
+  const { title, harness, copy, kind, plan = [] } = view.task
   const forkedFrom = view.forked_from
   return {
     at,
     title,
     harness,
     ...(copy !== undefined && { copy }),
+    ...(kind !== undefined && { kind }),
     plan,
     ...(view.told && { told: view.told }),
     items: items.filter(knownItem),
@@ -712,8 +716,7 @@ function project(state: ThreadState, event: Event): ThreadState {
       // Where it stands is the list's to keep (ADR 0169).
       return next
     case "thread.kind":
-      // Its kind is the list's to keep too (ADR 0185).
-      return next
+      return { ...next, kind: fact.payload.kind }
     case "thread.switched":
       // It runs on another account of its Harness from its next turn.
       return { ...next, harness: fact.payload.harness }

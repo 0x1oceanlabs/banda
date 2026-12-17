@@ -266,7 +266,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
   const moving = useMoving(engine, project, thread)
   const found = useFound(area, find?.query ?? "", find?.at ?? 0, state)
-  const ofArc = writers.own?.kind === "arc"
+  // By its own page, not the Project's list, which may come after it and
+  // would draw it as a Task's until then (#3888).
+  const ofArc = state?.kind === "arc"
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -894,7 +896,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             next,
             arc: newArc !== undefined,
           })}
-          arc={ofArc ? writers.own?.title : undefined}
+          arc={ofArc ? state.title : undefined}
           plan={plan}
           focused={focused && !covered}
           busy={sending}
