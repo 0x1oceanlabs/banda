@@ -25,17 +25,30 @@ import { clock } from "@banda/core/react"
 import { left } from "@banda/ui/lib/words"
 import { cn } from "@banda/ui/lib/utils"
 import {
+  ChevronDownIcon,
   MoreHorizontalIcon,
   RotateCcwIcon,
   SettingsIcon,
   WorkflowIcon,
 } from "lucide-react"
-import { useAccounts, useHarnesses } from "@banda/ui/hooks/use-harnesses"
+import {
+  harnessTitle,
+  useAccounts,
+  useHarnesses,
+} from "@banda/ui/hooks/use-harnesses"
 import { MoveConfirm } from "../composer/Moves"
+import { WhoMenu } from "../composer/WhoPicker"
+import type { WhoGroup } from "../composer/who"
 import { harnessName } from "../harnesses"
 import { useThreadAround } from "../thread/context"
 import { moveAll, useWaitingOn } from "../thread/move-all"
-import { type Move, type Moves, waysOn } from "../thread/moves"
+import {
+  accountsOn,
+  keptBy,
+  type Move,
+  type Moves,
+  waysOn,
+} from "../thread/moves"
 
 export function LimitCard({
   turn,
@@ -57,12 +70,24 @@ export function LimitCard({
 }) {
   const { acts, engine } = useThreadAround()
   // The fallback of the Thread's machine, not of the device that draws it.
-  const fallback = useAccounts(engine)?.fallback
+  const accounts = useAccounts(engine)
+  const fallback = accounts?.fallback
   const here = moves?.same.find((move) => move.on)
   const account = here?.harness.name ?? "This account"
   const all = moves ? waysOn(moves.same, moves.others, fallback) : []
   // While it waits, only the first: going on now.
   const ways = waits ? all.slice(0, 1) : all
+  const listed = (suggested: Move | undefined) =>
+    moves && (
+      <Accounts
+        moves={moves}
+        suggested={suggested}
+        from={account}
+        title={(of) => harnessTitle(accounts, of)}
+        busy={busy}
+        onGo={(to) => acts.retryOn(turn, to.harness.id)}
+      />
+    )
   // "5-hour window · resets at 14:20, in 1h", of what is known.
   const when =
     until === undefined
@@ -88,17 +113,22 @@ export function LimitCard({
       <p className="pl-6 text-meta text-muted-foreground">{about}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-6">
         {ways.map((move, i) => (
-          <WayOn
-            key={move.harness.id}
-            move={move}
-            from={account}
-            main={i === 0}
-            waits={waits}
-            confirm={!move.same && (moves?.confirm ?? true)}
-            busy={busy}
-            onGo={() => acts.retryOn(turn, move.harness.id)}
-          />
+          <span key={move.harness.id} className="inline-flex">
+            <WayOn
+              move={move}
+              from={account}
+              main={i === 0}
+              waits={waits}
+              confirm={!move.same && (moves?.confirm ?? true)}
+              busy={busy}
+              split={i === 0 && moves !== undefined}
+              onGo={() => acts.retryOn(turn, move.harness.id)}
+            />
+            {i === 0 && moves && listed(move)}
+          </span>
         ))}
+        {/* Every account out: the list still says when each is back. */}
+        {ways.length === 0 && moves && listed(undefined)}
         {!waits && until !== undefined && acts.putOff && (
           <Button
             variant="outline"
@@ -125,12 +155,100 @@ export function LimitCard({
   )
 }
 
+/** Every account the Thread may go on with, under the main way's
+ * chevron (#3996), as the "who" picker draws them: by Harness, the
+ * suggestion first and marked, each with its share spent and what the
+ * move keeps; one that is out greyed with its reset. Another Harness's
+ * asks first, in the same popover. */
+function Accounts({
+  moves,
+  suggested,
+  from,
+  title,
+  busy,
+  onGo,
+}: {
+  moves: Moves
+  /** The main way on, which the list hangs from; none when every
+   * account is out, and the list stands alone. */
+  suggested?: Move
+  from: string
+  /** What a Harness's accounts are grouped under: `Claude Code`. */
+  title: (harness: string) => string
+  busy: boolean
+  onGo: (move: Move) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState<Move>()
+  const groups: WhoGroup[] = accountsOn(moves, suggested).map(
+    ([harness, rows]) => ({
+      title: title(harness),
+      rows: rows.map((move) => ({
+        move,
+        about: move === suggested ? "suggested" : "",
+        used: move.out ? undefined : move.fullest,
+        warns: false,
+        out: move.out && { until: move.out.until },
+        idle: busy || move.out !== undefined,
+      })),
+      note: `${keptBy(rows[0])}.`,
+    })
+  )
+  const go = (move: Move) => {
+    setOpen(false)
+    onGo(move)
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(now) => {
+        setOpen(now)
+        setAsking(undefined)
+      }}
+    >
+      <PopoverTrigger
+        render={
+          suggested ? (
+            <Button
+              size="sm"
+              className="rounded-l-none border-l border-primary-foreground/25 px-1.5"
+              disabled={busy}
+              aria-label="Other accounts"
+            />
+          ) : (
+            <Button variant="outline" size="sm" />
+          )
+        }
+      >
+        {!suggested && "Accounts"}
+        <ChevronDownIcon />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 gap-0 rounded-card p-1">
+        {asking ? (
+          <MoveConfirm
+            move={asking}
+            from={from}
+            onCancel={() => setAsking(undefined)}
+            onMove={() => go(asking)}
+          />
+        ) : (
+          <WhoMenu
+            groups={groups}
+            onPick={({ move }) =>
+              !move.same && moves.confirm ? setAsking(move) : go(move)
+            }
+          />
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** What one way on keeps, under the buttons. */
 function noteOf(move: Move): string {
-  const name = move.harness.name
-  if (move.same) return `${name}: the same session, nothing lost.`
-  if (move.back) return `${name} goes back to its own session.`
-  return `${name} gets the Task's history.`
+  const kept = keptBy(move)
+  const said = `${kept[0].toLowerCase()}${kept.slice(1)}.`
+  return `${move.harness.name}${move.same ? ":" : ""} ${said}`
 }
 
 /** A limit the Thread went on from: what stopped there, in one quiet
@@ -179,11 +297,14 @@ function WayOn({
   waits,
   confirm,
   busy,
+  split,
   onGo,
 }: {
   move: Move
   from: string
   main: boolean
+  /** A chevron to the other accounts stands right beside it. */
+  split?: boolean
   /** Said as "now": the Thread waits for the reset otherwise. */
   waits: boolean
   confirm: boolean
@@ -196,7 +317,7 @@ function WayOn({
     <Button
       variant={main ? "default" : "outline"}
       size="sm"
-      className={cn(main && "font-medium")}
+      className={cn(main && "font-medium", split && "rounded-r-none")}
       disabled={busy}
       onClick={confirm ? undefined : onGo}
     >
