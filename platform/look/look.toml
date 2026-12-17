@@ -34,6 +34,7 @@
 # `radius = 0` square.
 # [shape]
 # window = 28                        # the window, the desk
+# card = 14                          # a menu, a dialog, a toast
 # control = 11                       # a button, an input, a select
 # small = 8                          # a chip, inline code, a key
 # pill = false                       # true: controls and chips are pills
