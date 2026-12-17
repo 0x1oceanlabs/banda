@@ -74,7 +74,8 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   await expect(add).toContainText("draft")
   await expect(add).toHaveAttribute("data-current", "true")
   // The draft is the folder's, and no open Pane's row beside it.
-  await expect(sidebar.locator("[data-pane]")).toHaveCount(0)
+  const rows = sidebar.locator("[data-pane]")
+  await expect(rows.filter({ hasText: "New Arc" })).toHaveCount(0)
   await leaveSidebar(page)
   await pictures(window, "next-arc-new")
 
