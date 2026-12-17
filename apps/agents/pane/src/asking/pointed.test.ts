@@ -44,10 +44,10 @@ test("the answer names the very Question read, in its Project", () => {
 })
 
 test("a card answered here waits until a read says it is answered, as one answered elsewhere already", () => {
-  expect(answering(0, asked("open"))).toBe(false)
-  expect(answering(1, asked("open"))).toBe(true)
+  expect(answering(false, asked("open"))).toBe(false)
+  expect(answering(true, asked("open"))).toBe(true)
   // The answer was refused, as the Question had its answer: read again,
   // it is drawn answered, waiting for nothing.
-  expect(answering(1, asked("answered"))).toBe(false)
+  expect(answering(true, asked("answered"))).toBe(false)
   expect(shownOf({ state: "ready", view: asked("answered") }).kind).toBe("card")
 })

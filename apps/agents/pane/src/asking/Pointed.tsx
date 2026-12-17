@@ -90,6 +90,7 @@ function PointedAway({
   const [reading, setReading] = useState<Reading>({ state: "loading" })
   const [round, setRound] = useState(0)
   const [answered, setAnswered] = useState(0)
+  const [waiting, setWaiting] = useState(false)
   // Read as drawn, and again as `round` counts.
   useEffect(() => {
     let stopped = false
@@ -108,8 +109,14 @@ function PointedAway({
   }, [engine, project, entry, round])
   useEffect(() => {
     if (!answered) return
-    const timers = AFTER_ANSWER.map((after) =>
-      setTimeout(() => setRound((round) => round + 1), after)
+    // It waits for its answer until the last read: one that went
+    // nowhere leaves it to be answered again.
+    const last = AFTER_ANSWER.length - 1
+    const timers = AFTER_ANSWER.map((after, at) =>
+      setTimeout(() => {
+        setRound((round) => round + 1)
+        if (at === last) setWaiting(false)
+      }, after)
     )
     return () => timers.forEach(clearTimeout)
   }, [answered])
@@ -118,8 +125,12 @@ function PointedAway({
   if (shown.kind === "quiet") return <Quiet why={shown.why} />
   const { view, task } = shown
   const asked = view.question as Asked
+  // What was decided before on its page is read on its machine, which
+  // this Pane reaches only through its own engine: not here.
+  const card = { ...asked, body: { ...asked.body, on: undefined } }
   const onAnswer: Answer = (choice, values) => {
     run(ANSWER, answerOf(asker, view, choice, values))
+    setWaiting(true)
     setAnswered((count) => count + 1)
   }
   return (
@@ -132,10 +143,10 @@ function PointedAway({
         <QuestionCard
           engine={engine}
           project={asker}
-          item={asked}
+          item={card}
           asker={task}
           name={harnessName(harnesses, view.harness)}
-          answering={answering(answered, view)}
+          answering={answering(waiting, view)}
           onAnswer={onAnswer}
           inChat
           keyed={false}
