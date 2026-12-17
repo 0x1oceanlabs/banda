@@ -410,6 +410,7 @@ mod tests {
             seen: None,
             rung: Default::default(),
             unread: 0,
+            hears: None,
             archived: None,
             pinned: None,
             now: Default::default(),

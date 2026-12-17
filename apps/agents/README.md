@@ -36,6 +36,8 @@ PR.
   (`arcs::start`): it is an Arc from its first message, and a `title` is
   its Person's, which no turn takes over. An Arc hears every
   Project, or those `hears` names (none named is every one).
+  Its row in its own Person's list says which (`ListedThread::hears`,
+  #3912), so a window has it while the Arc's machine is away.
   An Arc's row and card count its `unread` (ADR 0187, decision 8): the
   messages its own Agent wrote its Person in the turns after `seen`, or
   in its latest turn that began when none is seen, but a turn another

@@ -6,9 +6,10 @@
 //! one while it waited (#3407) or answered one of its Questions, in it or
 //! up that chain, counts too. The kernel asks at each call of its Agent's,
 //! and its Agent stands as the lowest role among them; where that fell,
-//! the Task says so once.
+//! the Task says so once. Its Arcs are read here too, each with whom it
+//! acts for, and what one hears is said to that Person.
 
-use crate::model::{ArcOf, ThreadId};
+use crate::model::{ArcOf, Hears, TaskKind, ThreadId, ThreadSummary};
 use crate::{notices, store};
 use banda_kernel::access::Role;
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, PersonId, ProjectId, Tx};
@@ -280,11 +281,13 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
         "SELECT id, agent, hears, main FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
     )?;
     let rows = read.query_map(params![], |row| {
-        let hears: Option<String> = row.get(2)?;
         let arc = ArcOf {
             task: row.get(0)?,
             project: here,
-            hears: hears.and_then(|hears| serde_json::from_str(&hears).ok()),
+            hears: match read_hears(row.get(2)?) {
+                Some(Hears::Projects(projects)) => Some(projects),
+                Some(Hears::Every) | None => None,
+            },
             main: row.get(3)?,
             asleep: false,
         };
@@ -300,10 +303,41 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
     Ok(arcs)
 }
 
+/// What `thread` hears, an Arc of `caller`'s own (#3912): the Projects it
+/// names may be ones no other Person has, so the list says them to its own
+/// alone, as `agents.arcs` does. None for any other, and for what this
+/// engine cannot read.
+pub fn hears(
+    sql: &Connection,
+    thread: &ThreadSummary,
+    caller: Option<PersonId>,
+) -> Result<Option<Hears>, Error> {
+    if thread.kind != TaskKind::Arc || caller.is_none() || acts_for(sql, thread.id)? != caller {
+        return Ok(None);
+    }
+    Ok(read_hears(kept_hears(sql, thread.id)?))
+}
+
+/// What Arc `arc` hears as its row keeps it, as JSON; none for every
+/// Project.
+pub fn kept_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {
+    Ok(sql
+        .prepare_cached("SELECT hears FROM agents_threads WHERE id = ?1")?
+        .query_row(params![arc], |row| row.get(0))?)
+}
+
+/// Reads what [`kept_hears`] says; none for what a newer engine wrote in
+/// another shape.
+fn read_hears(kept: Option<String>) -> Option<Hears> {
+    match kept {
+        None => Some(Hears::Every),
+        Some(kept) => serde_json::from_str(&kept).ok().map(Hears::Projects),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ThreadSummary;
     use banda_kernel::AgentId;
 
     fn migrated() -> Connection {
@@ -544,6 +578,31 @@ mod tests {
         assert_eq!(read(Some(other), Some(theirs)), Some(other));
         assert_eq!(read(None, None), None);
         assert_eq!(read(None, Some(theirs)), Some(person));
+    }
+
+    /// #3912: the Projects an Arc hears may be ones no other Person has,
+    /// and what an engine cannot read is not said as every Project.
+    #[test]
+    fn what_an_arc_hears_is_said_to_its_own_person_alone() {
+        let sql = migrated();
+        let (person, other) = (PersonId::new(), PersonId::new());
+        let arc = task(&sql, Participant::Person(person), AgentId::new());
+        let kept = |hears: Option<&str>| {
+            store::set_kind(&sql, arc, TaskKind::Arc, false, hears).unwrap();
+        };
+        let said = |caller| {
+            let arc = store::thread(&sql, arc).unwrap().unwrap();
+            hears(&sql, &arc, caller).unwrap()
+        };
+        kept(None);
+        assert_eq!(said(Some(person)), Some(Hears::Every));
+        let heard = vec![ProjectId::new()];
+        kept(Some(&store::json(&heard).unwrap()));
+        assert_eq!(said(Some(person)), Some(Hears::Projects(heard)));
+        assert_eq!(said(Some(other)), None);
+        assert_eq!(said(None), None);
+        kept(Some(r#"{"newer":1}"#));
+        assert_eq!(said(Some(person)), None);
     }
 
     /// A fall is said again once another was said after it: the last line

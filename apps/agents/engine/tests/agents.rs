@@ -12702,6 +12702,33 @@ async fn a_main_arc_is_elected_on_the_oldests_machine_where_both_answer() {
     assert!(main_arc(&on_mac, &oldest).await);
 }
 
+/// #3912: a list says what each Arc hears, so a window that keeps it knows
+/// while the Arc's machine is away: every Project, or those it names; and
+/// nothing of an ordinary Task. Narrowing one is said as its kind is, on
+/// which a window reads its row again.
+#[tokio::test]
+async fn a_list_says_what_each_arc_hears_and_nothing_of_another_task() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (person, here) = (world.person(), world.project);
+    let (main, _) = world.finish(None, "keep it all in view").await;
+    let (under, _) = world.finish(None, "keep this in view").await;
+    let hears = async |task: &Value| json!(world.listed(task).await)["hears"].clone();
+    make_arc(&world, &main, None).await;
+    world.until(&main, |v| v.thread.main).await;
+    assert_eq!(hears(&under).await, Value::Null);
+
+    make_arc(&world, &under, None).await;
+    assert_eq!(hears(&under).await, json!("every"));
+    let kinds = world.facts("thread.kind").await.len();
+    make_arc(&world, &under, Some(vec![here])).await;
+    assert_eq!(hears(&under).await, json!({ "projects": [here] }));
+    assert_eq!(world.facts("thread.kind").await.len(), kinds + 1);
+
+    arc_by(&world, person, here, &under, false).await.unwrap();
+    assert_eq!(hears(&under).await, Value::Null);
+}
+
 #[tokio::test]
 async fn a_threads_small_model_suggests_a_title_and_renames_nothing() {
     // With a small model offered, on it; with none, on the Thread's.

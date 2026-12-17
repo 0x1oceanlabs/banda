@@ -9,6 +9,27 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
+/// its Person's work in view. Only `arcs.rs` writes it: for
+/// `agents.make_arc`, a new Arc's `agents.send` and the election of the
+/// main Arc (ADR 0187).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "agents/")]
+pub enum TaskKind {
+    Arc,
+    /// An ordinary Task; a kind a newer engine names is read as one.
+    #[default]
+    #[serde(other)]
+    Task,
+}
+
+impl TaskKind {
+    pub fn is_task(&self) -> bool {
+        *self == TaskKind::Task
+    }
+}
+
 /// An Arc of a Project, as `agents.arcs` says it to its caller's Person:
 /// the Projects it hears, none for all.
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
@@ -28,6 +49,18 @@ pub struct ArcOf {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub asleep: bool,
+}
+
+/// What an Arc is set to hear, as its list says it (#3912). That none of it
+/// wakes one whose Project is not trusted is that Project's to say.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export_to = "agents/")]
+#[serde(rename_all = "snake_case")]
+pub enum Hears {
+    /// The Tasks of every Project.
+    Every,
+    /// Those of these Projects alone.
+    Projects(Vec<ProjectId>),
 }
 
 /// What `read` gathered, decoded; whether each Project that was asked
