@@ -158,8 +158,15 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
       view: { group: "none", lines },
     })
   expect(of(3).lines[1]!.left).toEqual([
-    { kind: "says", word: "Waits:", text: "merge it and tell you" },
+    {
+      kind: "says",
+      word: "Waits:",
+      text: "merge it and tell you",
+      tip: "Waits: merge it and tell you · #3698, Engine move",
+    },
   ])
+  // Its label stays on line 1, where its pull's chip does not show it.
+  expect(of(3).time).toEqual({ kind: "on", label: "Engine move", more: 0 })
   expect(of(3).lines[1]!.right.map((slot) => slot.kind)).toContain("pull")
   expect(of(1).time).toEqual({ kind: "on", label: "#3698", more: 1 })
   // Heard by its stand's word, and line 2's words after.

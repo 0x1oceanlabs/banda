@@ -84,6 +84,9 @@ export type Slot =
       word?: Word
       putOff?: PutOff
       text?: string
+      /** What its tip says whole, where it says more than its line:
+       * a wait's words, then what it waits on (#3446). */
+      tip?: string
     }
   /** Line 2 at work: what its Agent does (`CardModel.does`). */
   | { kind: "works" }
@@ -467,7 +470,15 @@ function saysOf(
     case "Waits:":
     case "Waits on": {
       const words = meant(listed)
-      if (words) return { kind: "says", word: "Waits:", text: words }
+      if (words) {
+        const on = (listed.waitsOn ?? []).map(({ label }) => label).join(", ")
+        return {
+          kind: "says",
+          word: "Waits:",
+          text: words,
+          tip: `Waits: ${words} · ${on}`,
+        }
+      }
       const text =
         listed.waitsOn
           ?.map((on) => on.label)
@@ -584,7 +595,16 @@ export function timeOf(
     if (later?.until !== undefined) return { kind: "wakes", at: later.until }
     return later?.someday ? { kind: "someday" } : { kind: "when done" }
   }
-  const [on, ...more] = (stand === "waits_on" && !says && listed.waitsOn) || []
+  // Line 2 says what it waits on, but where its Agent's words stand
+  // there: then its label stays here, as on a card of one line, unless
+  // its pull's chip shows it already (#3446).
+  const waits = (stand === "waits_on" && listed.waitsOn) || []
+  const chip = listed.pulls?.length === 1 && `#${listed.pulls[0]!.number}`
+  const [on, ...more] = !says
+    ? waits
+    : meant(listed)
+      ? waits.filter(({ label }) => label !== chip)
+      : []
   if (on) return { kind: "on", label: on.label, more: more.length }
   return { kind: "ago", at, ...(tone ? { tone } : {}) }
 }
