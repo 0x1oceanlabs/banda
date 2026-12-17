@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { EDGE, nudge, pushed } from "@banda/ui/lib/edge-scroll"
+import { edgeOf, nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { cancelFrame, onMove } from "@banda/ui/lib/frames"
 import type { TabSpot } from "../tiling/card"
 import { carried } from "./lifted"
@@ -154,7 +154,7 @@ export function useCarry(
         const { left, width, top, bottom } = row.getBoundingClientRect()
         const { clientX: x, clientY: y } = at
         if (y < top - PAST || y > bottom + PAST) return
-        const by = pushed(x, left, width, Math.min(EDGE, width / 4))
+        const by = pushed(x, left, width, edgeOf(width))
         if (nudge(row, "scrollLeft", by)) place()
       }
       // From the press on: a quick one's first move is past the tab, which

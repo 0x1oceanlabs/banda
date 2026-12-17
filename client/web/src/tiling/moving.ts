@@ -5,7 +5,7 @@
  * decides from them and the pointer, and says where to draw the hint.
  */
 import type { Side } from "@banda/contract/workspaces"
-import { EDGE } from "@banda/ui/lib/edge-scroll"
+import { edgeOf } from "@banda/ui/lib/edge-scroll"
 import type { Box } from "./sizing"
 
 /** A rectangle in the window's pixels. */
@@ -65,8 +65,7 @@ export function landingAt(
   })
   const c = at < 0 ? lanes.length - 1 : at
   const lane = lanes[c]
-  // A quarter of the column, never more than the edge of what scrolls.
-  const edge = Math.min((lane.right - lane.left) / 4, EDGE)
+  const edge = edgeOf(lane.right - lane.left)
   const sideways = (side: "left" | "right"): Landing | undefined => {
     const left = side === "left"
     const beside = lanes[left ? c - 1 : c + 1]
