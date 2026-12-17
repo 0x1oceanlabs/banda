@@ -92,7 +92,9 @@ PR.
   of its Memory before its next message, as its running session was told
   nothing (#3869); one turned back is told after it that it is an ordinary
   Task again and writes nothing more there, so the line it reads last is
-  how it stands (#3876). Banda reads and writes there name by name through no link
+  how it stands (#3876). Its Person reads a short line of each, as the
+  notice's `text`, and the Agent its `agent` in place of it: the path and
+  what to do there are the Agent's (`notices::put_for`, #4129). Banda reads and writes there name by name through no link
   (`host::read_beneath`, `write_beneath`), and a file that is missing,
   not text or a link is read as nothing, and fails no start or end. The folder outlives the Arc turned back or deleted. A Project's
   move or backup carries it, and so does an Arc's own move
