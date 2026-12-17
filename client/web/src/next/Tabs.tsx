@@ -56,6 +56,13 @@ const keepsInSight = (element: HTMLElement | null) => {
   )
 }
 
+/** The details' tab's ref while they are in front: they come there by a key
+ * too, which changes no width. */
+const comesInSight = (element: HTMLElement | null) => {
+  inSight(element)
+  return keepsInSight(element)
+}
+
 export function CardTabs({
   entries,
   active,
@@ -114,7 +121,7 @@ export function CardTabs({
     >
       {details && (
         <div
-          ref={keepsInSight}
+          ref={details.front ? comesInSight : keepsInSight}
           role="presentation"
           data-shown={details.front}
           // Only while the Thread drew a row in its place, which the card

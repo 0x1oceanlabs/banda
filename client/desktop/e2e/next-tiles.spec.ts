@@ -36,6 +36,87 @@ async function shoot(name: string) {
   }
 }
 
+test("a tab held at the end of a row that holds more than it shows scrolls the row, and goes past the tabs that did not show (#3883)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1100, height: 800 })
+  const card = page.locator("[data-next-card]")
+  const row = card.locator("[data-tabs='0']")
+  const tabs = row.locator("[data-carries]")
+  const ids = () =>
+    tabs.evaluateAll((all) => all.map((tab) => tab.dataset.carries))
+  for (let n = 1; n <= 9; n++) {
+    const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
+    await expect(async () => {
+      if (!(await item.isVisible()))
+        await card
+          .getByRole("button", { name: "Open beside the Agent" })
+          .click({ timeout: 2000 })
+      await item.click({ timeout: 2000 })
+    }).toPass()
+    await expect(tabs).toHaveCount(n)
+  }
+  await shoot("many")
+  const scrolled = () => row.evaluate((element) => element.scrollLeft)
+  // Each keeps room for its name, and the one in front is in sight.
+  for (const tab of await tabs.all())
+    expect((await tab.boundingBox())!.width).toBeGreaterThanOrEqual(96)
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
+  expect(await scrolled()).toBeGreaterThan(0)
+  // And as the panel gets narrower under it.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
+  // The details' tab, before them all, is out of sight: their key brings
+  // it back, a Pane's tab picked again the Pane, and so does scrolling.
+  const details = row.locator("[data-details-tab]")
+  await expect(details).not.toBeInViewport()
+  await page.keyboard.press("Alt+ArrowLeft")
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await expect(details).toBeInViewport({ ratio: 0.9 })
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(details).toHaveAttribute("aria-selected", "false")
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
+  await row.hover()
+  await page.mouse.wheel(-5000, 0)
+  await expect(details).toBeInViewport({ ratio: 0.9 })
+  await details.click()
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await tabs.last().getByRole("tab").click()
+  await row.evaluate((element) => (element.scrollLeft = 0))
+  const before = await ids()
+  const first = (await tabs.first().boundingBox())!
+  const box = (await row.boundingBox())!
+  await page.mouse.move(first.x + first.width / 2, first.y + 14)
+  await page.mouse.down()
+  // Held still there: the row goes on by itself.
+  await page.mouse.move(box.x + box.width - 4, first.y + 14, { steps: 8 })
+  await expect.poll(scrolled).toBeGreaterThan(0)
+  const end = await row.evaluate((el) => el.scrollWidth - el.clientWidth)
+  await expect.poll(scrolled).toBeGreaterThanOrEqual(end - 1)
+  await shoot("scrolled")
+  // Put back, the row is where it was; over the Pane below it stays still.
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect.poll(scrolled).toBe(0)
+  expect(await ids()).toEqual(before)
+  await page.mouse.move(first.x + first.width / 2, first.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width - 4, first.y + 200, { steps: 8 })
+  await page.waitForTimeout(300)
+  expect(await scrolled()).toBe(0)
+  await page.mouse.move(box.x + box.width - 4, first.y + 14, { steps: 8 })
+  await expect.poll(scrolled).toBeGreaterThanOrEqual(end - 1)
+  await page.mouse.up()
+  await expect.poll(ids).toEqual([...before.slice(1), before[0]])
+})
+
 test("a tab is carried along its row, below to split the panel, and up again; each tile has its own tabs, its + opens there, and the last lower tab closed leaves one (#3865)", async () => {
   window = await startWindow()
   const { page, dir } = window
