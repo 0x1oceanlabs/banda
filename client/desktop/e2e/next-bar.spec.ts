@@ -87,8 +87,9 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   // No list names them, and `off` says the Person took them off.
   await expect.poll(lists).toMatch(/^off = \[.*"window\.connection".*\]$/m)
   const rightList = () => /^right = (.*)$/m.exec(lists())?.[1] ?? ""
+  // `off` is written first, then the parts: wait for each.
   await expect.poll(rightList).toContain("harnesses.limits")
-  for (const id of own) expect(rightList()).not.toContain(id)
+  for (const id of own) await expect.poll(rightList).not.toContain(id)
   // The picture that flew is gone once it landed.
   await expect(page.locator("[data-carried]")).toHaveCount(0)
   const connection = off.locator("[data-widget='window.connection']")
