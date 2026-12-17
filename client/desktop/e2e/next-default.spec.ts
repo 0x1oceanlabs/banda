@@ -17,7 +17,7 @@ test("a device that never chose draws the new window; one that chose the old or 
   window = await startWindow({ next: true })
   const drawn = (shown: Window) => ({
     next: shown.page.locator("[data-next-side]"),
-    old: shown.page.locator("[data-strip]"),
+    old: shown.page.locator("[data-strip]").first(),
   })
   // Never chose: the new window, and Settings says it is the default.
   await expect(drawn(window).next).toBeVisible()
