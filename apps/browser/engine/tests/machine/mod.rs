@@ -1786,6 +1786,11 @@ async fn the_person_stops_the_agent_that_drives_a_machine_s_tab_and_lets_it_driv
     );
     stopped.unwrap();
     refused(cut, Code::Forbidden, STOPPED);
+    // The driver ends that Agent's calls in the tab too, so the tab's
+    // turn goes on and nothing it began follows (#2023).
+    let cut = machine.heard().pop().unwrap();
+    assert_eq!(cut["method"], "cut");
+    assert_eq!(cut["params"], json!({ "tab": tab, "by": by.to_string() }));
 }
 
 /// An Agent hands a machine's tab to the Person: no Agent uses it until

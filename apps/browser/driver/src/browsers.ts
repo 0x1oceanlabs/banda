@@ -40,7 +40,7 @@ import {
   waitOf,
 } from "./decode"
 import { held, waitsFor } from "./dialogs"
-import { act, type Pointing, timedOut, waitFor } from "./hands"
+import { act, type Pointing, raced, timedOut, waitFor } from "./hands"
 import {
   activates,
   type Answer,
@@ -184,6 +184,10 @@ type Tab = {
   readonly downloading: Set<(path: string) => void>
   /** Its last call, which the next one waits for. */
   last: Promise<unknown>
+  /** What ends each Agent's calls in it, by the Agent's id, once the
+   * engine cuts them: the Person stopped it, or it handed the tab over
+   * (#2023). */
+  readonly cuts: Map<string, AbortController>
   /** The tree of its last snapshot, which names a step's elements. */
   tree: string
   /** The Agent whose calls came to it last, and the step it took. */
@@ -324,6 +328,7 @@ export function browsers(options: Options, log = console.error): Calls {
       session,
       downloading: new Set(),
       last: Promise.resolve(),
+      cuts: new Map(),
       tree: "",
       driver: null,
       watch: undefined,
@@ -684,7 +689,8 @@ export function browsers(options: Options, log = console.error): Calls {
   const acted = async (
     tab: Tab,
     what: ReturnType<typeof actOf>,
-    pointed: boolean
+    pointed: boolean,
+    cut?: AbortSignal
   ) => {
     const { page, dialogs, profile } = tab
     if (what.action === "dialog_accept" || what.action === "dialog_dismiss") {
@@ -723,7 +729,7 @@ export function browsers(options: Options, log = console.error): Calls {
       moved = await during(page, dialogs, () => {
         // What the page copies on an Agent's act is no Person's.
         acting(tab, null)
-        return act(page, keyboard(page), what, point)
+        return act(page, keyboard(page), what, point, cut)
       })
     } finally {
       tab.downloading.delete(downloading)
@@ -756,11 +762,31 @@ export function browsers(options: Options, log = console.error): Calls {
     return tab
   }
 
-  /** `work` in `tab`, once its calls before this one are done. */
-  const inTurn = <A>(tab: Tab, work: () => Promise<A>): Promise<A> => {
-    const turn = tab.last.then(work)
+  /** `work` in `tab`, once its calls before this one are done; an
+   * Agent's, by `params`, until the engine cuts its calls there: what it
+   * still does then holds the tab no more. */
+  const inTurn = <A>(
+    tab: Tab,
+    params: Fields,
+    work: (cut?: AbortSignal) => Promise<A>
+  ): Promise<A> => {
+    const cut = cutOf(tab, params)
+    const turn = tab.last.then(() => {
+      cut?.throwIfAborted()
+      return raced(work(cut), cut)
+    })
     tab.last = turn.catch(() => {})
     return turn
+  }
+
+  /** What ends the calls in `tab` of the Agent `params` names, as the
+   * engine cuts them; none for a Person's. */
+  const cutOf = (tab: Tab, params: Fields) => {
+    if (params.agent !== true) return undefined
+    const by = text(params, "by")
+    let cut = tab.cuts.get(by)
+    if (!cut) tab.cuts.set(by, (cut = new AbortController()))
+    return cut.signal
   }
 
   /** `work` among `tab`'s watchers, once those who came or went before
@@ -1002,15 +1028,27 @@ export function browsers(options: Options, log = console.error): Calls {
         const to = text(params, "to")
         text(params, "by")
         if (!HISTORY.has(to)) addressOf(to)
-        return inTurn(tab, () => {
+        return inTurn(tab, params, async (cut) => {
           steps(tab, params, goingTo(to))
-          return navigate(tab, to)
+          // A load cut stops, as the browser's Stop does: no page the
+          // Agent asked for comes over the Person's.
+          const stop = () =>
+            void tab
+              .session()
+              .then((session) => session.send("Page.stopLoading"))
+              .catch(() => {})
+          cut?.addEventListener("abort", stop, { once: true })
+          try {
+            return await navigate(tab, to)
+          } finally {
+            cut?.removeEventListener("abort", stop)
+          }
         })
       }
       case "snapshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => {
+        return inTurn(tab, params, () => {
           steps(tab, params, READING)
           return snapshot(tab)
         })
@@ -1018,7 +1056,7 @@ export function browsers(options: Options, log = console.error): Calls {
       case "screenshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => {
+        return inTurn(tab, params, () => {
           steps(tab, params, READING)
           return screenshot(tab)
         })
@@ -1027,16 +1065,16 @@ export function browsers(options: Options, log = console.error): Calls {
         const what = actOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => {
+        return inTurn(tab, params, (cut) => {
           steps(tab, params, stepOf(tab.tree, what))
-          return acted(tab, what, params.agent === true)
+          return acted(tab, what, params.agent === true, cut)
         })
       }
       case "wait_for": {
         const wait = waitOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, () => {
+        return inTurn(tab, params, () => {
           steps(tab, params, stepOf(tab.tree, wait))
           return waited(tab, wait)
         })
@@ -1093,6 +1131,17 @@ export function browsers(options: Options, log = console.error): Calls {
         const frame = countOf(params, "frame")
         const tab = watching.get(watch)
         if (tab?.id === tabOf(params)) tab.watch?.ack(watch, frame)
+        return Promise.resolve(null)
+      }
+      case "cut": {
+        // The engine refused an Agent's call in a tab that waits for the
+        // Person: its calls there end, and the tab's turn goes on. Its
+        // next calls, once it drives again, are not cut.
+        const tab = tabs.get(tabOf(params))
+        const by = text(params, "by")
+        const message = "The Person took the tab, and this call ended."
+        tab?.cuts.get(by)?.abort(new Refusal({ message }))
+        tab?.cuts.delete(by)
         return Promise.resolve(null)
       }
       case "unwatch": {
