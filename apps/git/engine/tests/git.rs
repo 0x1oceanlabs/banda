@@ -159,10 +159,13 @@ impl World {
             let free = |lock| std::fs::File::open(lock).is_ok_and(|file| file.try_lock().is_ok());
             locks.iter().all(free)
         };
-        for _ in 0..500 {
+        // A slow machine lets them go late, macOS's runners some seconds
+        // on (#4045): the engine opens again once they are free.
+        for tried in 0.. {
             if free() {
                 break;
             }
+            assert!(tried < 6000, "the engine never let its Project go");
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         let (kernel, asks) = World::engine(self._root.path(), self.owner, git).await;
