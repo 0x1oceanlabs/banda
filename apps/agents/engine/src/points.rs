@@ -184,13 +184,9 @@ fn titled(title: String) -> String {
 /// refused for anything else.
 fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
     let (asker, question) = asked(tx.sql(), task, item)?;
-    if !matches!(
-        question.body,
-        Body::Question {
-            state: QuestionState::Open,
-            ..
-        }
-    ) {
+    let open =
+        matches!(question.body, Body::Question { state, .. } if state == QuestionState::Open);
+    if !open {
         let ended = "That Question is no longer asked: its Task shows how it ended.";
         return Err(Refusal::conflict(ended).into());
     }
@@ -204,22 +200,18 @@ fn asked(sql: &Connection, task: ThreadId, item: ItemId) -> Result<(ThreadSummar
         return Err(Refusal::not_found("There is no such Task in this Project.").into());
     };
     let found = store::item(sql, item)?.filter(|(of, _)| *of == task);
-    match found.map(|(_, item)| item) {
-        Some(
-            item @ Item {
-                body: Body::Question {
-                    app: Some(ref app), ..
-                },
-                ..
-            },
-        ) if app == own_asks::APP => Ok((asker, item)),
-        Some(Item {
-            body: Body::Question { .. },
-            ..
-        }) => Err(Refusal::invalid("Only a Question asked with `ask` is pointed at.").into()),
-        Some(_) => Err(Refusal::invalid("That entry is no Question.").into()),
-        None => Err(Refusal::not_found("That Task has no such entry.").into()),
+    let Some((_, item)) = found else {
+        return Err(Refusal::not_found("That Task has no such entry.").into());
+    };
+    match &item.body {
+        Body::Question { app, .. } if app.as_deref() == Some(own_asks::APP) => {}
+        Body::Question { .. } => {
+            let only = "Only a Question asked with `ask` is pointed at.";
+            return Err(Refusal::invalid(only).into());
+        }
+        _ => return Err(Refusal::invalid("That entry is no Question.").into()),
     }
+    Ok((asker, item))
 }
 
 /// What `pointed` is asked.
@@ -309,48 +301,5 @@ fn pointer(sql: &Connection, entry: ItemId) -> Result<(AgentId, Pointer), Error>
             },
         )) => Ok((agent, *points)),
         _ => Err(Refusal::not_found("That entry points at no Question.").into()),
-    }
-}
-
-/// The line a window from before `points` says: Task `title`, on
-/// `machine` where it is another's.
-fn asks(title: &str, machine: Option<&str>) -> String {
-    match machine {
-        Some(machine) => {
-            format!("{title} on {machine} asks you a Question: answer it in its Task.")
-        }
-        None => format!("{title} asks you a Question: answer it there."),
-    }
-}
-
-/// A Task's title, or what one with none is called.
-fn titled(title: String) -> String {
-    if title.is_empty() {
-        UNTITLED.to_owned()
-    } else {
-        title
-    }
-}
-
-/// The title of Task `task` of this Project, whose Question `item` waits;
-/// refused for anything else.
-fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
-    let Some(asker) = store::thread(tx.sql(), task)? else {
-        return Err(Refusal::not_found("There is no such Task in this Project.").into());
-    };
-    let found = store::item(tx.sql(), item)?.filter(|(of, _)| *of == task);
-    match found.map(|(_, item)| item.body) {
-        Some(Body::Question { app, state, .. }) if app.as_deref() == Some(own_asks::APP) => {
-            if state != QuestionState::Open {
-                let ended = "That Question is no longer asked: its Task shows how it ended.";
-                return Err(Refusal::conflict(ended).into());
-            }
-            Ok(titled(asker.title))
-        }
-        Some(Body::Question { .. }) => {
-            Err(Refusal::invalid("Only a Question asked with `ask` is pointed at.").into())
-        }
-        Some(_) => Err(Refusal::invalid("That entry is no Question.").into()),
-        None => Err(Refusal::not_found("That Task has no such entry.").into()),
     }
 }

@@ -7,6 +7,7 @@
  * machine's engine in its place.
  */
 import type { Engine, ProjectId } from "@banda/contract"
+import type { Values } from "@banda/contract/agents"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type { Action, Args, WindowApi } from "@banda/ui/module"
@@ -65,8 +66,14 @@ export const answering: Action[] = [
       )
       if (!args || !project || !item || !choice) return
       const at = project as ProjectId
+      // What a form's Something else filled in, as a card in a chat gives it.
+      const { values } = args
+      const filled =
+        values && typeof values === "object" && !Array.isArray(values)
+          ? { values: values as Values }
+          : {}
       sendTo(window, at, "your answer", (engine) =>
-        engine.command("agents.answer", { item, choice }, at)
+        engine.command("agents.answer", { item, choice, ...filled }, at)
       )
     },
   },
