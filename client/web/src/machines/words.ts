@@ -167,6 +167,13 @@ export function unfitShort(bandas: Bandas): string {
   return "other Banda"
 }
 
+/** The two, as `otherBuild` says them, where they differ as far as both are
+ * known: a browser knows no build of its own. */
+export const otherBanda = (bandas: Bandas): string | undefined =>
+  (bandas.own.build ?? bandas.own.version) === null
+    ? undefined
+    : otherBuild({ state: "live", name: "", ...bandas } as HostState)
+
 /** The whole of it, in the card's tooltip and its toast: both Bandas,
  * and which to update; where they are not known, where to look. */
 export function unfitSaid(bandas: Bandas | undefined, name: string): string {
@@ -179,7 +186,7 @@ export function unfitSaid(bandas: Bandas | undefined, name: string): string {
     return `${name} runs Banda ${there}, older than this window's ${here}: update Banda on ${name}.`
   if (older === "here")
     return `${name} runs Banda ${there}, newer than this window's ${here}: update this Banda.`
-  const builds = otherBuild({ state: "live", name, ...bandas } as HostState)
+  const builds = otherBanda(bandas)
   return builds
     ? `${cannot} (${builds}): put both on one build.`
     : `${cannot}: what broke is in Settings → Problems.`

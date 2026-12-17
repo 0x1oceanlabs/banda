@@ -7,6 +7,7 @@ import {
   footWords,
   standingOf,
   routeWords,
+  otherBanda,
   stateWords,
   unfitSaid,
   unfitShort,
@@ -164,6 +165,18 @@ test("a machine whose Banda this window cannot read: which is older, and which t
   )
   // One release for two systems is one Banda: what broke is ours (#2033).
   expect(unfitSaid(at("0.1791.0", "0.1791.0", "def5678aa"), "devbox")).toBe(
+    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
+  )
+  expect(otherBanda(at("0.1791.0", "0.1791.0", "def5678aa"))).toBeUndefined()
+  expect(otherBanda(older)).toBe("1784 vs 1791")
+  // A browser knows no build of its own, so it blames none.
+  const browser = {
+    build: "def5678aa",
+    version: "0.1791.0",
+    own: { build: null, version: null },
+  }
+  expect(otherBanda(browser)).toBeUndefined()
+  expect(unfitSaid(browser, "devbox")).toBe(
     "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
   )
   // Two checkouts of one version: neither is older, both are named.

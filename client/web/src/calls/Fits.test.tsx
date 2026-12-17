@@ -17,9 +17,13 @@ vi.mock("@banda/ui/components/sonner", () => ({
 }))
 vi.mock("../registry", () => ({ runs: () => true, watches: [] }))
 
-const { Fits, otherBanda, unfitWords } = await import("./Watches")
+const { Fits, unfitWords } = await import("./Watches")
 const { toldBy } = await import("../problems/keep")
 const { newStores, takeLists } = await import("./stores")
+
+/** This window's Banda, and arc's beside it. */
+const OWN = { build: "bbbbbbbbbbbb", version: "0.1791.0" }
+const OLDER = { build: "aaaaaaaaaaaa", version: "0.1784.0", own: OWN }
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -59,7 +63,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="arc"
           said={() => "arc does not fit"}
-          builds={() => "1784 vs 1791"}
+          bandas={() => OLDER}
         >
           <Older />
         </Fits>
@@ -67,7 +71,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="devbox"
           said={() => "never"}
-          builds={() => "1784 vs 1791"}
+          bandas={() => OLDER}
         >
           <p>devbox reads</p>
         </Fits>
@@ -86,7 +90,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
 
 test("a break over another Banda is the toast's alone, and one over the same Banda a Problem too (#3525)", async () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined)
-  for (const builds of ["1784 vs 1791", undefined]) {
+  for (const bandas of [OLDER, { ...OLDER, ...OWN }]) {
     toasts.length = 0
     const told: (string | undefined)[] = []
     const root = createRoot(
@@ -102,14 +106,16 @@ test("a break over another Banda is the toast's alone, and one over the same Ban
           stores={newStores()}
           name="arc"
           said={() => "arc does not fit"}
-          builds={() => builds}
+          bandas={() => bandas}
         >
           <Older />
         </Fits>
       )
     )
     expect(toasts).toEqual(["arc does not fit"])
-    expect(told).toEqual([builds && "arc's Banda (1784 vs 1791) was not read"])
+    expect(told).toEqual([
+      bandas === OLDER ? "arc's Banda (1784 vs 1791) was not read" : undefined,
+    ])
     await act(() => root.unmount())
   }
   // Any other boundary's catch is a Problem.
@@ -119,14 +125,13 @@ test("a break over another Banda is the toast's alone, and one over the same Ban
 })
 
 test("the words name the machine, the two Bandas and which to update", () => {
-  const own = { build: "bbbbbbbbbbbb", version: "0.1791.0" }
   const live = (more: object): HostState =>
     ({
       name: "arc",
       ssh: "arc",
       state: "live",
       route: "ssh",
-      own,
+      own: OWN,
       ...more,
     }) as HostState
   const hostsOf = (state: HostState) => {
@@ -152,20 +157,7 @@ test("the words name the machine, the two Bandas and which to update", () => {
   ).toBe(
     "arc runs Banda 1784, older than this window's 1791: update Banda on arc. Its Tasks stand as last heard."
   )
-  expect(
-    otherBanda(
-      hostsOf(live({ build: "aaaaaaaaaaaa", version: "0.1784.0" })),
-      "arc"
-    )
-  ).toBe("1784 vs 1791")
-  expect(otherBanda(hostsOf(live(own)), "arc")).toBeUndefined()
-  // Nor is the same release on another system (#2033).
-  const mac = live({ build: "cccccccccccc", version: own.version })
-  expect(otherBanda(hostsOf(mac), "arc")).toBeUndefined()
-  // A browser knows no build of its own, so it cannot blame another's.
-  const browser = live({ own: { build: null, version: null }, ...own })
-  expect(otherBanda(hostsOf(browser), "arc")).toBeUndefined()
-  expect(unfitWords(hostsOf(live(own)), "arc")).toBe(
+  expect(unfitWords(hostsOf(live(OWN)), "arc")).toBe(
     "arc's Banda said something this window cannot read: what broke is in Settings → Problems. Its Tasks stand as last heard."
   )
 })
