@@ -329,10 +329,6 @@ pub struct Bar {
 /// sidebar's counts: with the sidebar hidden, they say whose turn it is
 /// and who works, and open the small inbox (ADR 0098, decision 22).
 pub const BAR_LEFT: &[&str] = &["workspaces.list", "window.flow"];
-/// What the new window keeps in Edit bar's tray by default (`Bar::off`):
-/// the clock, which Banda's `right` still lists for the old window, as it
-/// has no tray (#2742, row 57; ADR 0188, decision 4).
-pub const BAR_OFF: &[&str] = &["clock.now"];
 pub const BAR_CENTER: &[&str] = &["sidebar.counts"];
 pub const BAR_RIGHT: &[&str] = &[
     "workspaces.aside",
@@ -345,6 +341,11 @@ pub const BAR_RIGHT: &[&str] = &[
     "window.problems",
     "window.connection",
 ];
+
+/// What the new window keeps in Edit bar's tray by default (`Bar::off`):
+/// the clock, which Banda's `right` still lists for the old window, as it
+/// has no tray (#2742, row 57; ADR 0188, decision 4).
+pub const BAR_OFF: &[&str] = &["clock.now"];
 
 /// What the new window keeps in Edit bar's tray (`Bar::off`), as the
 /// engine decides it: the Person's own where their file says it; else
