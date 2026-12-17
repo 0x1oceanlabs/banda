@@ -12,7 +12,7 @@ use crate::model::{
 use crate::rings::{self, Rings};
 use crate::starters::{self, By};
 use crate::store;
-use banda_kernel::Error;
+use banda_kernel::{Error, PersonId};
 use rusqlite::Connection;
 
 /// The Project's Threads, the latest first, each with where its work
@@ -103,7 +103,7 @@ pub fn listed(
                 latest,
                 asking,
                 message: store::latest_message(sql, thread.id)?,
-                waits: worded(sql, store::waits(sql, thread.id)?, thread.id, by)?,
+                waits: worded(sql, store::waits(sql, thread.id)?, thread.id, by.person)?,
                 later,
                 seen,
                 rung,
@@ -125,20 +125,16 @@ pub fn listed(
 }
 
 /// `thread`'s `waits`, with what its Agent meant to do as each ends only
-/// where `by` is the Person it acts for (#3446): an Agent's words to
+/// where `caller` is the Person it acts for (#3446): an Agent's words to
 /// itself reach its Person, and no other Person or Agent.
 fn worded(
     sql: &Connection,
     mut waits: Vec<WaitsOn>,
     thread: ThreadId,
-    by: By,
+    caller: Option<PersonId>,
 ) -> Result<Vec<WaitsOn>, Error> {
     let worded = waits.iter().any(|on| on.words.is_some());
-    let theirs = match by.person {
-        Some(person) if worded => starters::acts_for(sql, thread)?.unwrap_or(by.owner) == person,
-        _ => false,
-    };
-    if !theirs {
+    if worded && !starters::own(sql, thread, caller)? {
         waits.iter_mut().for_each(|on| on.words = None);
     }
     Ok(waits)

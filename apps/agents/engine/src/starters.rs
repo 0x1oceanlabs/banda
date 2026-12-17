@@ -312,10 +312,17 @@ pub fn hears(
     thread: &ThreadSummary,
     caller: Option<PersonId>,
 ) -> Result<Option<Hears>, Error> {
-    if thread.kind != TaskKind::Arc || caller.is_none() || acts_for(sql, thread.id)? != caller {
+    if thread.kind != TaskKind::Arc || !own(sql, thread.id, caller)? {
         return Ok(None);
     }
     Ok(read_hears(kept_hears(sql, thread.id)?))
+}
+
+/// Whether `caller` is a Person, the one `thread` acts for ([`acts_for`]):
+/// what of a Task its own Person alone reads, as an Arc's `hears` and a
+/// wait's words (#3446).
+pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Result<bool, Error> {
+    Ok(caller.is_some() && acts_for(sql, thread)? == caller)
 }
 
 /// What Arc `arc` hears as its row keeps it, as JSON; none for every
