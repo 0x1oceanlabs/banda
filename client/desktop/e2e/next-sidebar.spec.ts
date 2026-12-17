@@ -275,7 +275,7 @@ test("the list of every action and its key names what the new window has: no dig
   await firstThread(page)
   await send(window, "read one")
   window.banda("act", "window.next")
-  await expect(placeOf(sidebarOf(page), "Your turn")).toBeVisible()
+  await expect(page.locator("[data-next-card]")).toBeVisible()
   await page.keyboard.press("Alt+KeyK")
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const row = (name: string | RegExp) => menu.getByRole("option", { name })
