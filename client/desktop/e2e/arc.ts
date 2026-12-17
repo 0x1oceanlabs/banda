@@ -22,13 +22,13 @@
  * half each way, as from far away. In a black hole it carries nothing and
  * says nothing, with no reset either, as a machine gone to sleep or a
  * network gone dead: what was sent waits, as TCP keeps it, and goes on if
- * the hole closes first, and ssh gives up once its keepalives go
- * unanswered as long as main's ServerAliveInterval and ServerAliveCountMax
- * say. A new ssh then waits its ConnectTimeout and gives up. The hole
- * holds the forward and each ssh started in it, not one that runs
- * already; and a forward started in it gives up
- * even if it closes meanwhile. No test here needs more. The forward
- * notes each message the window sends arc, so a test counts what a
+ * the hole closes first. Else the engine's hold ends the forward, as its
+ * pings go unanswered: its ssh would wait minutes more, by its options,
+ * where a port the Person opened ends in some 20 s. A new ssh waits its
+ * ConnectTimeout and gives up. The hole holds the forward and each ssh
+ * started in it, not one that runs already; and a forward started in it
+ * gives up even if it closes meanwhile. No test here needs more. The
+ * forward notes each message the window sends arc, so a test counts what a
  * gesture costs.
  *
  * hosts.spec.ts still makes an arc of its own, as #1189 changes it; it

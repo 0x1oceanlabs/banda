@@ -19,7 +19,7 @@
 //! and what is shown of it has no character that hides.
 
 use crate::bringing::{Not, Status, There, UNEXPECTED};
-use crate::ssh::{ANSWER, Banda, Here, Install, NoLine, Row, Signs, becomes, plain};
+use crate::ssh::{ANSWER, Banda, Here, Install, NoLine, Row, becomes, plain};
 use crate::{NetworkModule, Paired};
 use banda_kernel::{Call, Code, MachineIcon, Named, Refusal, Stream, clean_name, hidden, watching};
 use base64::Engine as _;
@@ -598,7 +598,7 @@ async fn opens(row: &Row, here: &Here, ask: &OpenPort, said: &watch::Sender<Port
         if taken(from) {
             continue;
         }
-        let mut line = match row.line_from(here, from, port, &Signs::new(None)).await {
+        let mut line = match row.line_from(here, from, port, None).await {
             Ok(line) => line,
             Err(NoLine::Taken) => continue,
             Err(NoLine::Broken(why)) => {

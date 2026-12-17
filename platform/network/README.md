@@ -404,7 +404,9 @@ that knows the window no more, or by another id since the two became one
 network (#3352), pairs it once more by the login. A host key another row
 proved is refused: the window has one key at every door. Its word is
 `Held`'s, with Tailscale's sign-in link while ssh waits for it
-(`sign_in`) and `stopped`. Only the Person's gesture on this machine
+(`sign_in`) and `stopped`. Each ssh of `bring` waits ten minutes for that
+sign-in, the line's too: once it is live, the hold's own pings, not
+ssh's, end the line of a machine gone silent. Only the Person's gesture on this machine
 brings one: the method is `here`, has no pass and takes the key of this
 machine's own window, so no Agent and no device at the door has this
 machine start an ssh.
@@ -417,7 +419,8 @@ carries, for its own channel and version, and goes on though no window
 hears its lines (`network.installing`) until it ends or
 `network.cancel_install`; `network.stop_there` stops the Banda of a row;
 and `network.open_port` has a port of a row's machine open on this
-machine's loopback while it is heard, the same port where it is free.
+machine's loopback while it is heard, the same port where it is free. It
+waits for no sign-in, and its ssh ends after some 15 s of silence.
 
 `banda by-ssh` is the same code as a child of the window's main, for a
 window beside an engine older than these methods, until that engine

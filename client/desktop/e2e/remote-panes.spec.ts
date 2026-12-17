@@ -88,8 +88,8 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
 }
 
 test("a new tile on arc's Project offers what opens on arc and dims the rest, not on arc yet; while arc is away nothing is picked", async () => {
-  // ssh gives up on a silent link in about 20 s, and comes back after its
-  // waits.
+  // A silent link is ended in about 15 s, as its hold's pings go
+  // unanswered, and comes back after its waits.
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer } = await onArc()
   await composer.focus()
@@ -208,8 +208,8 @@ async function again(): Promise<Page> {
 }
 
 test("arc's Thread restored as the window starts again with arc away from the first moment says arc is away, by the directory alone: the arrangement names no machine", async () => {
-  // ssh gives up on a silent link in about 20 s, and comes back after its
-  // waits.
+  // A silent link is ended in about 15 s, as its hold's pings go
+  // unanswered, and comes back after its waits.
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   await onArc()
   // The engine keeps the window's arrangement with no host in a Pane's

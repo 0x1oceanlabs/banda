@@ -115,6 +115,12 @@ fn unread(error: &dyn std::fmt::Display) -> Refusal {
 /// once that ssh is in.
 pub(crate) type Signs = watch::Sender<Option<String>>;
 
+/// That ssh waits for the Person to sign in by `url`: it has until then.
+fn asks_in(signs: &Signs, url: &str, until: &mut Instant) {
+    *until = (*until).max(Instant::now() + SIGN_IN);
+    signs.send_replace(Some(url.to_owned()));
+}
+
 /// That ssh is in: no link waits for the Person.
 fn is_in(signs: &Signs) {
     signs.send_if_modified(|link| link.take().is_some());
@@ -150,7 +156,9 @@ const NO_FORWARDS: [&str; 2] = ["-o", "ClearAllForwardings=yes"];
 /// What an ssh that may wait for Tailscale's sign-in is given: it asks the
 /// machine every 15 s whether it is there, which keeps the link open
 /// through a router, and gives up after some 12 minutes of silence, longer
-/// than the Person is given ([`SIGN_IN`]).
+/// than the Person is given ([`SIGN_IN`]). A brought machine's line too:
+/// once live, its hold ends it, by its own pings (#824); a connection that
+/// dies before is noticed only as that time is over.
 const PATIENT: [&str; 4] = [
     "-o",
     "ServerAliveInterval=15",
@@ -158,16 +166,9 @@ const PATIENT: [&str; 4] = [
     "ServerAliveCountMax=48",
 ];
 
-/// What a line is given: it ends after some 15 s of silence, so a machine
-/// asleep shows away soon (#824), and at once where it cannot listen.
-const QUICK: [&str; 6] = [
-    "-o",
-    "ServerAliveInterval=5",
-    "-o",
-    "ServerAliveCountMax=3",
-    "-o",
-    "ExitOnForwardFailure=yes",
-];
+/// What a line no hold pings is given, as a port the Person opens: it ends
+/// after some 15 s of silence, also while the machine waits for a sign-in.
+const QUICK: [&str; 4] = ["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"];
 
 /// How long a command there has to answer.
 pub(crate) const ANSWER: Duration = Duration::from_secs(60);
@@ -184,7 +185,7 @@ const LINES_KEPT: usize = 8;
 /// picked before ssh listens on it.
 const PORT_TRIES: usize = 3;
 /// The first wait before ssh is asked whether it listens on it, each next
-/// one as much longer, to the longest.
+/// one as much longer, to the longest, which it is while the Person signs in.
 const LISTENS_FIRST: Duration = Duration::from_millis(100);
 const LISTENS_MOST: Duration = Duration::from_secs(1);
 
@@ -403,8 +404,7 @@ impl Row {
                     // Once it printed, ssh is in: a link is that machine's.
                     let url = line.as_deref().and_then(sign_in_of);
                     if let Some(url) = url.filter(|_| lines.is_empty()) {
-                        until = until.max(Instant::now() + SIGN_IN);
-                        signs.send_replace(Some(url.to_owned()));
+                        asks_in(signs, url, &mut until);
                     }
                     errors.extend(line);
                     errors.drain(..errors.len().saturating_sub(LINES_KEPT));
@@ -466,7 +466,7 @@ impl Row {
         for _ in 0..PORT_TRIES {
             let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).and_then(|at| at.local_addr());
             let from = free.map_err(|error| format!("no port is free here: {error}"))?;
-            match self.line_from(here, from.port(), port, signs).await {
+            match self.line_from(here, from.port(), port, Some(signs)).await {
                 Ok(line) => return Ok(line),
                 Err(NoLine::Taken) => {}
                 Err(NoLine::Broken(why)) => return Err(why),
@@ -477,17 +477,21 @@ impl Row {
 
     /// A line from `from`, a port of this machine's loopback, to loopback
     /// `port` there, once that ssh itself listens on it. A program that took
-    /// the port first is not it, though it answers there.
+    /// the port first is not it, though it answers there. `signs` hears
+    /// Tailscale's sign-in link, and who gives it ends the line of a machine
+    /// gone silent, as a hold does; with none, nobody is waited for.
     pub(crate) async fn line_from(
         &self,
         here: &Here,
         from: u16,
         port: u16,
-        signs: &Signs,
+        signs: Option<&Signs>,
     ) -> Result<Line, NoLine> {
         let mut ssh = started(&here.nobody().await);
         ssh.arg("-N")
-            .args(QUICK)
+            .args(signs.map_or(QUICK, |_| PATIENT))
+            // Ends at once where it cannot listen.
+            .args(["-o", "ExitOnForwardFailure=yes"])
             .arg("-L")
             .arg(format!("127.0.0.1:{from}:127.0.0.1:{port}"))
             .arg("--")
@@ -498,7 +502,7 @@ impl Row {
         let mut ssh = spawned(ssh).map_err(NoLine::Broken)?;
         let mut said = Said::of(&mut ssh, &self.name);
         let mut taken = false;
-        let until = Instant::now() + ANSWER;
+        let mut until = Instant::now() + ANSWER;
         let pid = ssh.id();
         // To ask who listens starts a program, but on Linux: less often
         // the longer ssh is on its way.
@@ -508,13 +512,16 @@ impl Row {
                 line = said.next(), if !said.lines.ended => {
                     let Some(line) = line else { continue };
                     taken |= no_listen(&line, from);
-                    if let Some(url) = sign_in_of(&line) {
-                        signs.send_replace(Some(url.to_owned()));
+                    if let Some((signs, url)) = signs.zip(sign_in_of(&line)) {
+                        asks_in(signs, url, &mut until);
+                        wait = LISTENS_MOST;
                     }
                 }
                 () = tokio::time::sleep(wait) => {
                     if let Some(pid) = pid && listens(pid, from).await {
-                        is_in(signs);
+                        if let Some(signs) = signs {
+                            is_in(signs);
+                        }
                         return Ok(Line::of(from, ssh, said));
                     }
                     if cfg!(not(target_os = "linux")) {
@@ -1167,6 +1174,22 @@ mod tests {
     fn an_ssh_nobody_sits_at_ends_with_its_pipe() {
         assert!(started(&Sits::Nobody { agent: None }).get_kill_on_drop());
         assert!(!started(&Sits::Person).get_kill_on_drop());
+    }
+
+    /// A sign-in link gives its ssh the whole time the Person has, and
+    /// never less than it had.
+    #[tokio::test(start_paused = true)]
+    async fn a_sign_in_link_gives_its_ssh_the_person_s_time() {
+        let signs = Signs::new(None);
+        let began = Instant::now();
+        let mut until = began + ANSWER;
+        asks_in(&signs, "https://login.tailscale.com/a/1", &mut until);
+        assert_eq!(until, began + SIGN_IN);
+        let link = signs.borrow().clone();
+        assert_eq!(link.as_deref(), Some("https://login.tailscale.com/a/1"));
+        until = began + SIGN_IN * 2;
+        asks_in(&signs, "https://login.tailscale.com/a/2", &mut until);
+        assert_eq!(until, began + SIGN_IN * 2);
     }
 
     /// A go that waits gives the Person longer than they have to sign in.
