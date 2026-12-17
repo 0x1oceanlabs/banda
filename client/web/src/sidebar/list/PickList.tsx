@@ -38,6 +38,14 @@ import { useActs, useDoing } from "./useActs"
 import { Expand, isRow, PICK, usePick } from "./usePick"
 import { type SidebarView, tabId, tabInView } from "./view"
 
+/** A menu or a popover that shows, as a card's menu or the view menu. */
+const POPUP = '[data-open]:is([role=menu], [data-slot="popover-content"])'
+
+/** Whether one shows but the small inbox, which holds the `list` itself.
+ * It hears Esc at the document, before it has the focus too. */
+const hasPopup = (list: Element) =>
+  [...document.querySelectorAll(POPUP)].some((popup) => !popup.contains(list))
+
 /** Gives the focus back to the Pane in focus (spec §2.7): never to the
  * page. */
 export function toPane() {
@@ -229,6 +237,8 @@ export function useSidebarKeys(
       // Not Esc in a menu it opened, drawn elsewhere in the page.
       const own = event.currentTarget.contains(event.target as Node)
       if (event.key !== "Escape" || !own || event.defaultPrevented) return
+      // Nor one for a popup that has yet to take the focus (#3790).
+      if (hasPopup(event.currentTarget)) return
       // The list keeps this Esc: the Top layer hears none.
       event.preventDefault()
       event.stopPropagation()
