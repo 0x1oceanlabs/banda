@@ -49,12 +49,14 @@ function ListedOn({ hosts, name }: { hosts: KeptHosts; name: string }) {
 }
 
 /** Host `name`'s engine, whose Projects `hosts` takes as it lists them,
- * and again as that machine says one changed (`useProjects`). */
+ * and again as that machine says one changed (`useProjects`), with those
+ * removed there. */
 export function useListedOn(hosts: KeptHosts, name: string): Engine {
   const engine = hosts.engine(name)
-  const { listed } = useProjects(engine)
+  const { listed, removed } = useProjects(engine)
   useEffect(() => {
     if (listed.state === "ready") hosts.projects(name, listed.value)
   }, [hosts, name, listed])
+  useEffect(() => hosts.lost(name, removed), [hosts, name, removed])
   return engine
 }

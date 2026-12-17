@@ -229,6 +229,8 @@ export function drafted(thread: string): boolean {
  * an unsent message" (#3970). */
 export function goingWith(threads: readonly string[]): string {
   const tasks = `${threads.length} ${threads.length === 1 ? "Task" : "Tasks"}`
+  // As kept now: another window may have written in one since it was read.
+  for (const thread of threads) if (!unwritten.has(thread)) here.delete(thread)
   const unsent = threads.filter(drafted).length
   if (unsent === 0) return tasks
   if (threads.length === 1) return `${tasks} with an unsent message`

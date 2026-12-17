@@ -132,7 +132,6 @@ export function Shell({
   // terminal stops its program; one moved, or drawn still, has not left.
   const kept = useContext(HostsContext)
   useLetsGo(standing, kept)
-  useRemovedClose(kept, projects, workspaces, change, ready)
 
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws
@@ -153,6 +152,7 @@ export function Shell({
   // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()
+  useRemovedClose(kept, workspaces, change, ready, drawer)
   // Quick Look's tile over the desk (ADR 0073, decision 7).
   const { peek, setPeek, peekNow, closePeek, fillPeek } = usePeek()
   // The Pane zoomed over the whole window (zoom.ts).

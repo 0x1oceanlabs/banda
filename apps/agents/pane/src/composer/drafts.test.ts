@@ -113,4 +113,7 @@ test("what goes with Tasks says how many, and how many hold a message not sent, 
     "3 Tasks, one with an unsent message"
   )
   expect(goingWith(["t1", "t2", "t3"])).toBe("3 Tasks, 2 with unsent messages")
+  // Written in another window since this one read it.
+  stored.set("banda.agents.draft.t3", "and one more")
+  expect(goingWith(["t3"])).toBe("1 Task with an unsent message")
 })
