@@ -9,7 +9,15 @@ import { PROMPT_BLOCKS } from "../components/prompt-blocks"
 import { Chip } from "../components/prompt-chip"
 import { CodeBlock } from "../components/prompt-code"
 import { PROMPT_MARKS } from "../components/prompt-marks"
-import { docOf, quoted, rechip, textOf, typingIn, unknownIn } from "./prompt"
+import {
+  docOf,
+  quoted,
+  rechip,
+  textOf,
+  typingIn,
+  unchip,
+  unknownIn,
+} from "./prompt"
 
 const schema = getSchema([
   Document,
@@ -371,9 +379,10 @@ test("a quote's lines each start with >, a blank one too", () => {
   ])
 })
 
-test("a command the Harness has is a chip at its line's start, and only there", () => {
+test("a command the Harness has is a chip where the message starts, and only there", () => {
   const known = { commands: new Set(["review"]) }
-  const text = "/review the card\nthen /review again\n/home/x stays"
+  const text =
+    "/review, the card\nthen /review again\n/review on its line\n- /review\n/home/x stays"
   const doc = Node.fromJSON(schema, docOf(text, known))
   expect(chipsIn(doc)).toEqual(["command:review"])
   expect(textOf(doc.content)).toBe(text)
@@ -383,6 +392,19 @@ test("a command the Harness has is a chip at its line's start, and only there", 
   const now = state.apply(rechip(state, known)!)
   expect(chipsIn(now.doc)).toEqual(["command:review"])
   expect(textOf(now.doc.content)).toBe(text)
+})
+
+test("a command's chip moved from the message's start is its text again", () => {
+  const known = { commands: new Set(["review"]) }
+  const state = EditorState.create({
+    schema,
+    doc: Node.fromJSON(schema, docOf("/review it", known)),
+  })
+  const typed = state.apply(state.tr.insertText("please ", 1))
+  const now = typed.apply(unchip(typed)!)
+  expect(chipsIn(now.doc)).toEqual([])
+  expect(textOf(now.doc.content)).toBe("please /review it")
+  expect(unchip(state)).toBeUndefined()
 })
 
 test("a word like a command or a skill the Harness has not got is a slip, and says which", () => {
@@ -400,6 +422,8 @@ test("a word like a command or a skill the Harness has not got is a slip, and sa
     { kind: "command", start: 0, end: 7, like: undefined },
   ])
   expect(unknownIn("/home/x and /review", known)).toEqual([])
+  // A known command with a stop after it is the command.
+  expect(unknownIn("/review, then", known)).toEqual([])
   // Until the Harness says its commands, nothing is a slip.
   expect(unknownIn("/reveiw", {})).toEqual([])
 })

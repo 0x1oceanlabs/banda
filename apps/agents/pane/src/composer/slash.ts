@@ -70,13 +70,14 @@ export function matching<Named extends { name: string; description: string }>(
 }
 
 /** The commands and skills a message's words are chips of, as the
- * composer and the Thread read them. Until its Harness says commands of
- * its own, none is known, nor a slip. */
+ * composer and the Thread read them: the Harness's own commands, not the
+ * window's, which go as words with more after them. Until its Harness
+ * says commands of its own, none is known, nor a slip. */
 export function knownOf(commands: Suggested[], skills: Skill[]): Known {
+  const own = commands.filter((command) => command.planMode === undefined)
   return {
-    commands: commands.some((command) => command.planMode === undefined)
-      ? new Set(commands.map((command) => command.name))
-      : undefined,
+    commands:
+      own.length > 0 ? new Set(own.map((command) => command.name)) : undefined,
     skills: new Set(skills.map((skill) => skill.name)),
   }
 }

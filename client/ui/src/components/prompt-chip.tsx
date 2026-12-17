@@ -3,12 +3,15 @@ import { closeHistory } from "@tiptap/pm/history"
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import {
+  aside,
   CHIP_MARK,
   type ChipKind,
   KINDS,
   type Known,
   NOTHING_KNOWN,
   sourceOf,
+  startsAt,
+  unchip,
   type Unknown,
   unknownIn,
 } from "@banda/ui/lib/prompt"
@@ -144,6 +147,8 @@ export const UnknownWords = Extension.create({
         init: () => NOTHING_KNOWN,
         apply: (tr, was) => tr.getMeta(KNOWN) ?? was,
       },
+      appendTransaction: (trs, _, state) =>
+        trs.some((tr) => tr.docChanged) ? unchip(state) : undefined,
       props: {
         decorations(state) {
           const known = KNOWN.getState(state) ?? NOTHING_KNOWN
@@ -153,7 +158,8 @@ export const UnknownWords = Extension.create({
             if (!node.isTextblock) return true
             if (node.type.spec.code) return false
             const line = node.textBetween(0, node.content.size, "", CHIP_MARK)
-            for (const word of unknownIn(line, known)) {
+            const said = startsAt(state.doc, pos + 1) ? known : aside(known)
+            for (const word of unknownIn(line, said)) {
               const from = pos + 1 + word.start
               const to = pos + 1 + word.end
               if (caret >= from && caret <= to) continue

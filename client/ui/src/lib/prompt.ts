@@ -56,7 +56,7 @@ export const KINDS = {
     write: (name: string) => `/${name}`,
     /** `/` at a line's start, then a name with no `/` in it, so a path
      * such as `/home/x` stays text. */
-    read: new RegExp(String.raw`(^)\/([^\s/]+)` + ENDS, "g"),
+    read: new RegExp(String.raw`(^)\/([^\s/]+?)` + ENDS, "g"),
     /** Only a command the Harness has is a chip. */
     known: (name: string, known: Known) => known.commands?.has(name) ?? false,
     label: (name: string) => name,
@@ -136,7 +136,7 @@ export function docOf(text: string, known: Known = NOTHING_KNOWN): JSONContent {
   for (let at = 0; at < lines.length; at += 1) {
     const open = openingFence(lines[at])
     if (!open) {
-      content.push(blockOf(lines[at], known))
+      content.push(blockOf(lines[at], at === 0 ? known : aside(known)))
       continue
     }
     // A fence's lines are code, as they are, to the line that closes it
@@ -187,7 +187,7 @@ function blockOf(line: string, known: Known): JSONContent {
       "heading",
       { level: heading[1].length, space: heading[2] },
       line.slice(heading[0].length),
-      known
+      aside(known)
     )
   const quote = QUOTE.exec(line)
   if (quote)
@@ -195,7 +195,7 @@ function blockOf(line: string, known: Known): JSONContent {
       "quote",
       { prefix: quote[0] },
       line.slice(quote[0].length),
-      known
+      aside(known)
     )
   const item = ITEM.exec(line)
   if (item) {
@@ -213,10 +213,28 @@ function blockOf(line: string, known: Known): JSONContent {
         checkSpace: check?.[2] ?? "",
       },
       rest.slice(check?.[0].length ?? 0),
-      known
+      aside(known)
     )
   }
   return textblock("paragraph", {}, line, known)
+}
+
+/** What is known past a message's start: a Harness reads a command only
+ * where the message starts, as its first words. */
+export function aside(known: Known): Known {
+  return known.commands ? { ...known, commands: undefined } : known
+}
+
+/** Whether `pos` is where the message starts: its first block is a
+ * paragraph, and `pos` is before all of it. */
+export function startsAt(doc: Node, pos: number): boolean {
+  const $at = doc.resolve(pos)
+  return (
+    $at.depth === 1 &&
+    $at.index(0) === 0 &&
+    $at.parentOffset === 0 &&
+    $at.parent.type.name === "paragraph"
+  )
 }
 
 /** A block of `type` holding `text`, styled unless it is code. */
@@ -437,7 +455,8 @@ export function rechip(
     if (
       node.type.name === "chip" &&
       kind !== undefined &&
-      !KINDS[kind].known(value, known)
+      (!KINDS[kind].known(value, known) ||
+        (kind === "command" && !startsAt(state.doc, pos)))
     ) {
       const at = tr.mapping.map(pos)
       const text = schema.text(KINDS[kind].write(value), node.marks)
@@ -452,9 +471,7 @@ export function rechip(
         const from = found.index + space.length
         const to = found.index + whole.length
         if (!KINDS[kind].known(name, known)) continue
-        // A command is one only at its line's start.
-        if (kind === "command" && state.doc.resolve(pos + from).parentOffset)
-          continue
+        if (kind === "command" && !startsAt(state.doc, pos + from)) continue
         if (taken.some(([start, end]) => from < end && to > start)) continue
         taken.push([from, to])
         const made = schema.nodeFromJSON(chip(kind, name)).mark(node.marks)
@@ -467,6 +484,21 @@ export function rechip(
   })
   if (!tr.docChanged) return undefined
   return tr.setMeta("addToHistory", false).setMeta("preventUpdate", true)
+}
+
+/** What makes a command's chip that is no longer where the message starts
+ * its text again, as typing before it or joining its line to the one
+ * above leaves it. Nothing if none is. */
+export function unchip(state: EditorState): Transaction | undefined {
+  const { tr, schema } = state
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== "chip" || node.attrs.kind !== "command") return
+    if (startsAt(state.doc, pos)) return
+    const at = tr.mapping.map(pos)
+    const text = schema.text(KINDS.command.write(node.attrs.value), node.marks)
+    tr.replaceWith(at, at + node.nodeSize, text)
+  })
+  return tr.docChanged ? tr : undefined
 }
 
 /** What a leaf writes into the text: a chip what it points at. */
@@ -661,7 +693,7 @@ export type Unknown = {
  * `$HOME` stays words. */
 export function unknownIn(line: string, known: Known): Unknown[] {
   const found: Unknown[] = []
-  const command = /^\/([^\s/]+)(?=\s|$)/.exec(line)
+  const command = new RegExp(String.raw`^\/([^\s/]+?)` + ENDS).exec(line)
   if (command && known.commands?.size && !known.commands.has(command[1]))
     found.push({
       kind: "command",
