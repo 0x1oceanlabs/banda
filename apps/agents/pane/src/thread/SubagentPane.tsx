@@ -422,7 +422,12 @@ export function SubagentBody({
             <Spinner />
           </Centered>
         ) : (
-          <ThreadMedia engine={engine} project={project} run={run}>
+          <ThreadMedia
+            engine={engine}
+            project={project}
+            copy={lane.copy}
+            run={run}
+          >
             {/* A sub-agent's entries are its lane's, not its Thread's: its
                 tables are not found there again (`agents.task`). */}
             <TableLook look={null}>

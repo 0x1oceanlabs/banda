@@ -786,6 +786,12 @@ export function wallpaper(dir: string) {
   )
 }
 
+/** Two grey PNGs, told apart by their sizes. */
+export const PNG_3X2 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAADklEQVR4nGNogAEGOAsAWhQJAbISPYcAAAAASUVORK5CYII="
+export const PNG_1X1 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNoaGgAAAMEAYFL09IQAAAAAElFTkSuQmCC"
+
 /** Opens the Banda menu at "Add Project" as the Person does: by its
  * key, then its action, Add Project (ADR 0026). The menu, at its ways to
  * add one on this machine. */

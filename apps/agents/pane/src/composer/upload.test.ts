@@ -25,7 +25,8 @@ const BASE64 = { data: "YSBsb25nIHRleHQ=" }
 /** A session whose engine answers `agents.upload` as `answer` does. */
 function session(answer: () => unknown) {
   const call = vi.fn(async () => answer())
-  return { engine: { call } as unknown as Engine, call }
+  const engine = { call, in: () => engine } as unknown as Engine
+  return { engine, call }
 }
 
 /** The byte host, answering each PUT `status`. */

@@ -1479,8 +1479,9 @@ full text and `href` for copying. Local-file links are a separate contract.
 
 Markdown in a Thread shows local images, video and audio (ADR 0037,
 step 6). The agents Pane supplies the markdown renderer a resolver for
-its Project. It asks its session, the engine of the machine that has the
-Project, for a token for that path (`bytes.issue`, `media`), which the
+the folder its Task works in, its Copy's or its Project's. It asks its
+session, the engine of the machine that has the Project, for a token for
+that path there (`bytes.issue`, `media`), which the
 engine gives only for a picture, a video or a sound: a reply's paths are
 an Agent's to write. The URL is made as every byte URL is (`fileMint`),
 so an arc Thread's pictures are arc's (ADR 0106, step 4c). Nothing plays

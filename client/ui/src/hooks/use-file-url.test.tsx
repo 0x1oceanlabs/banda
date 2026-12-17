@@ -5,6 +5,7 @@ import {
   bytesBy,
   fileMint,
   onRestart,
+  readsTokensOf,
   relayBytesFrom,
   renewing,
   useFileUrl,
@@ -23,12 +24,22 @@ bytesBy(
 function session(token = "a5e") {
   const watchers = new Set<(status: Status) => void>()
   let status: Status = { state: "connecting" }
-  const call = vi.fn(async (_method: string, params: { path: string }) => {
+  const call = vi.fn<
+    (method: string, params: { path: string }, at: object) => Promise<object>
+  >(async (_method, params) => {
     if (params.path.endsWith(".secret")) throw new Error("refused")
     return { token, until: 0 }
   })
-  const engine = {
+  const engine: Engine = {
     call,
+    in: (copy: string | undefined) =>
+      copy === undefined
+        ? engine
+        : {
+            ...engine,
+            call: (method: string, params: { path: string }, at: object) =>
+              call(method, params, { ...at, copy }),
+          },
     get status() {
       return status
     },
@@ -102,6 +113,22 @@ test("another machine's session asks its own engine, and the URL names that mach
   expect(await fileMint(engine, "p", "page")!("index.html")).toBe(
     "app://preview/arc/a5e"
   )
+})
+
+test("a Copy's view is its session: the URL names that machine, and the engine is asked in the Copy (#3349)", async () => {
+  const { engine, call } = session()
+  const there = engine.in("quiet-sounds-3f2a")
+  expect(fileMint(there, "p", "media")).toBeNull()
+  relayBytesFrom(engine, "arc")
+  expect(await fileMint(there, "p", "media")!("shot.png")).toBe(
+    "app://files/arc/a5e"
+  )
+  expect(call).toHaveBeenLastCalledWith(
+    "bytes.issue",
+    { path: "shot.png", use: "media" },
+    { project: "p", copy: "quiet-sounds-3f2a" }
+  )
+  expect(readsTokensOf(there)).toBe(true)
 })
 
 test("a restart of the engine is heard once its boot changes, not as it first opens or comes back from a break", () => {
