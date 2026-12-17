@@ -310,11 +310,11 @@ export async function watched(
   const rest = () => {
     clearTimeout(resting)
     resting = setTimeout(() => {
-      landed()
+      look()
       void sharpened()
     }, STILL)
   }
-  const landed = () =>
+  const look = () =>
     void session.send("Target.getTargetInfo").then(
       ({ targetInfo }) => over || placed(targetInfo),
       () => {}
@@ -361,21 +361,29 @@ export async function watched(
     all({ kind: "page", ...at })
   }
   let reading = Promise.resolve()
+  let unread = false
   const placed = (info: { url: string; title: string }) => {
     // The address at once, in its order with the rest of the news, and
     // where the history goes once Chromium answered: read again for a new
     // address or a load that failed, not a new title or a still page.
+    // Chromium says the address before the page is there: till it landed,
+    // the history is the last page's, or none can be read (#3954).
     const title = info.title === "about:blank" ? "" : info.title
     const why = failed(info.url)
-    const moved = info.url !== at.url || why !== at.failed
+    if (info.url !== at.url || why !== at.failed) unread = true
     tell({ ...at, url: info.url, title, failed: why })
-    if (moved)
-      reading = reading
-        .then(async () => {
-          const history = await session.send("Page.getNavigationHistory")
-          tell({ ...at, ...goesFrom(history) })
-        })
-        .catch(() => undefined)
+    if (!unread) return
+    unread = false
+    reading = reading
+      .then(async () => {
+        const history = await session.send("Page.getNavigationHistory")
+        tell({ ...at, ...goesFrom(history) })
+      })
+      .catch(() => void (unread = true))
+  }
+  const landed = () => {
+    unread = true
+    look()
   }
   placed(own)
   await reading
