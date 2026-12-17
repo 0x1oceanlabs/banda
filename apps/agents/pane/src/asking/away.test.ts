@@ -5,6 +5,7 @@ import {
   answerOf,
   answering,
   due,
+  looks,
   refusedAfter,
   rereads,
   shownOf,
@@ -105,13 +106,27 @@ test("the clock reads every AGAIN while due, and stops as it is answered, gone o
 
 test("a read that does not reach that machine keeps the card as last read; one refused there does not", () => {
   const open = { state: "ready", view: asked("open") } as const
-  expect(refusedAfter(open, "unreached")).toBe(open)
-  expect(refusedAfter(open, "not_found")).toEqual({
-    state: "refused",
-    code: "not_found",
-  })
-  expect(refusedAfter({ state: "loading" }, "unreached")).toEqual({
+  expect(refusedAfter(open, "unreached", true)).toBe(open)
+  expect(refusedAfter(open, "unreached", false)).toEqual({
     state: "refused",
     code: "unreached",
   })
+  expect(refusedAfter(open, "not_found", false)).toEqual({
+    state: "refused",
+    code: "not_found",
+  })
+  expect(refusedAfter({ state: "loading" }, "unreached", true)).toEqual({
+    state: "refused",
+    code: "unreached",
+  })
+})
+
+test("it reads again in sight or to the front while it waits, or while out of reach; never answered or gone", () => {
+  const open = { state: "ready", view: asked("open") } as const
+  expect(looks(open, true)).toBe(true)
+  expect(looks(open, false)).toBe(false)
+  expect(looks({ state: "ready", view: asked("answered") }, true)).toBe(false)
+  expect(looks({ state: "refused", code: "not_found" }, true)).toBe(false)
+  expect(looks({ state: "refused", code: "unreached" }, false)).toBe(true)
+  expect(looks({ state: "loading" }, true)).toBe(false)
 })
