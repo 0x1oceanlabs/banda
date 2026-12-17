@@ -90,7 +90,8 @@ function AwakeWidget({ engine }: WidgetProps) {
   const why = useAwakeWhy(engine)
   const turns = useTurnsOn(HERE)
   const [open, setOpen] = useState(false)
-  const held = by !== "off"
+  // Its engine holds nothing for the hand, as on Windows: no steam.
+  const held = by !== "off" && why !== null
   const words = awakeNowWords(by, why, turns, now)
   return (
     <Popover open={open} onOpenChange={setOpen}>

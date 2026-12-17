@@ -9,7 +9,16 @@ test("awake-until is read as the engine reads it: until a time, until turned off
   const now = at(12)
   expect(byHandOf("turned-off", now)).toBe("turned-off")
   expect(byHandOf(new Date(at(18)).toISOString(), now)).toBe(at(18))
-  for (const off of ["", undefined, 42, "soon", new Date(now).toISOString()])
+  for (const off of [
+    "",
+    undefined,
+    42,
+    "soon",
+    new Date(now).toISOString(),
+    // A time with no offset, or a day alone, the engine does not read.
+    "2026-12-17T18:00:00",
+    "2026-12-18",
+  ])
     expect(byHandOf(off, now)).toBe("off")
 })
 
@@ -46,7 +55,7 @@ test("what stands is always one of them: a time of its own is one more", () => {
 
 test("the cup says why the machine is awake now: by hand first, with its Agents where they hold it too", () => {
   const now = at(12)
-  expect(awakeNowWords("turned-off", null, 0, now)).toBe(
+  expect(awakeNowWords("turned-off", "by-hand", 0, now)).toBe(
     "Awake now: you keep it until you turn it off."
   )
   expect(awakeNowWords(at(18), "working", 4, now)).toBe(
@@ -63,5 +72,16 @@ test("the cup says why the machine is awake now: by hand first, with its Agents 
   )
   expect(awakeNowWords("off", null, undefined, now)).toBe(
     "It sleeps by itself when idle."
+  )
+  expect(awakeNowWords("off", "working", undefined, now)).toBe(
+    "Awake now: for its Agents."
+  )
+  // Its engine holds nothing for the hand, as on Windows.
+  expect(awakeNowWords("turned-off", null, 0, now)).toBe(
+    "It sleeps by itself when idle."
+  )
+  // Before its engine says, the hand stands.
+  expect(awakeNowWords("turned-off", undefined, 0, now)).toBe(
+    "Awake now: you keep it until you turn it off."
   )
 })

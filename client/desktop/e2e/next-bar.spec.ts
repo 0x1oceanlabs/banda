@@ -255,7 +255,7 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
 
   // The switch off takes the line out; on again, until turned off.
   await keep.click()
-  await expect.poll(file).not.toMatch(/awake-until/)
+  await expect.poll(file).not.toMatch(/^awake-until/m)
   await expect(cup).not.toHaveAttribute("data-held")
   await keep.click()
   await expect.poll(file).toMatch(/^awake-until = "turned-off"$/m)
@@ -274,11 +274,11 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
   await expect(plugged).toHaveAttribute("aria-checked", "true")
   await pictures(window, "next-bar-awake")
   await plugged.click()
-  await expect.poll(file).not.toMatch(/awake-plugged-in/)
+  await expect.poll(file).not.toMatch(/^awake-plugged-in/m)
 
   // Written by hand, the cup follows the file.
   await keep.click()
-  await expect.poll(file).not.toMatch(/awake-until/)
+  await expect.poll(file).not.toMatch(/^awake-until/m)
   await page.keyboard.press("Escape")
   await expect(card).toHaveCount(0)
   writeFileSync(

@@ -2971,6 +2971,14 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await pick("Off")
   await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
   await expect(keep).toHaveText(/^Off/)
+  // Typed on the closed select, a choice is the Person's pick too.
+  await keep.focus()
+  await page.keyboard.press("u")
+  await expect
+    .poll(() => readFileSync(ours, "utf8"))
+    .toMatch(/^awake-until = "20\d\d-.*Z"$/m)
+  await pick("Off")
+  await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
 
   // The Banda menu's Machine settings opens arc's row, where Test finds
   // arc, its system and its own name.
