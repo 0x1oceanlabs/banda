@@ -163,7 +163,12 @@ about?: string,
  * issue's page (`banda_forge`), so another Task finds it by that
  * (#3445).
  */
-on?: string, } | { "kind": "notice", text: string, } | { "kind": "moved", from: string, to: string, how: Moved, changed: Changed, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
+on?: string, } | { "kind": "notice", text: string, 
+/**
+ * What its Agent reads in place of `text`, where the Person is
+ * told less: what it is to do, and where, is its alone (#4129).
+ */
+agent?: string, } | { "kind": "moved", from: string, to: string, how: Moved, changed: Changed, } | { "kind": "visual", visual: VisualId, title: string, height: number, 
 /**
  * How tall the page laid out at each of several widths, as the
  * window found when it showed; none without a window.
