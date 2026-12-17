@@ -146,7 +146,7 @@
       ]
     },
     "Shape": {
-      "description": "The corners, five levels, each inside the one before (ADR 0080,\ndecision 6): a theme says two, the window's and a control's, and the\nrest follow. A tile's is the window's less the outer gap, a card's the\ntile's less its padding but never below a control's, unless `card`\nsays it, a chip's 0.6 of a control's, in whole pixels.",
+      "description": "The corners, five levels, each inside the one before (ADR 0080,\ndecision 6): a theme says two, the window's and a control's, and the\nrest follow. A tile's is the window's less the outer gap, a card's the\ntile's less its padding but never below a control's, unless `card`\nsays it, a chip's 0.6 of a control's, in whole pixels, unless `small`\nsays it. A theme that says its window, tile or control takes no card\nor chip of the theme it extends: it says its own, or they follow.",
       "type": "object",
       "properties": {
         "window": {
@@ -163,6 +163,12 @@
         },
         "card": {
           "description": "A card's corner, in pixels: a message box, a dialog, a menu. Left\nout, it is the tile's less its padding. Never below a control's.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0
+        },
+        "small": {
+          "description": "A chip's corner, in pixels: a tag, inline code, a key, a tooltip.\nLeft out, it is 0.6 of a control's, in whole pixels. Never above a\ncontrol's.",
           "type": "number",
           "format": "double",
           "minimum": 0
