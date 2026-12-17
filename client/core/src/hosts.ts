@@ -1243,8 +1243,9 @@ export function awayFor(
 }
 
 /** Hears `machine.power` on `engine`: a stream of the machine's that
- * the contract's methods do not list, as `machine.named` is. */
-function hearPower(
+ * the contract's methods do not list, as `machine.named` is. The cup on
+ * the Bar hears this machine's so. */
+export function hearPower(
   engine: Engine,
   onPiece: (said: unknown) => void,
   onEnd: () => void

@@ -4,6 +4,8 @@
  * writes it, what it offers and how it says it. Pure, so plain tests
  * cover it.
  */
+import type { AwakeWhy } from "@banda/contract/machines"
+import { agentsWork } from "@banda/core"
 import { HOUR, wakes } from "@banda/ui/lib/words"
 import { dayAt } from "../calls/later-time"
 
@@ -57,3 +59,37 @@ export function byHandChoices(by: ByHand, now: number): ByHandChoice[] {
 /** Until when the choice `id` keeps it, from the moment it is picked. */
 export const byHandPicked = (id: string | null, by: ByHand, now = Date.now()) =>
   byHandChoices(by, now).find((one) => one.id === id)?.by
+
+/**
+ * Why this machine is awake now, as the cup on the Bar says it: kept by
+ * the Person's hand (`by`), else as its engine says on `machine.power`
+ * (`why`), with how many of its Agents' Turns run (`working`). Its
+ * Agents hold it before a hand does (ADR 0097), so with both it says
+ * both.
+ */
+export function awakeNowWords(
+  by: ByHand,
+  why: AwakeWhy | null | undefined,
+  working: number | undefined,
+  now: number
+): string {
+  const agents = working ? agentsWork(working) : undefined
+  if (by !== "off") {
+    const until =
+      by === "turned-off" ? "until you turn it off" : `until ${wakes(by, now)}`
+    const too = why === "working" && agents ? ` ${agents} too.` : ""
+    return `Awake now: you keep it ${until}.${too}`
+  }
+  switch (why) {
+    case "working":
+      return agents
+        ? `Awake now: ${agents}.`
+        : "Awake now: for 10 minutes after the last Turn."
+    case "plugged-in":
+      return "Awake now: plugged in."
+    case "by-hand":
+      return "Awake now: kept by hand."
+    default:
+      return "It sleeps by itself when idle."
+  }
+}

@@ -25,7 +25,6 @@ import {
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
-import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
@@ -48,7 +47,14 @@ import { BusySwitch, Stands, SwitchRow } from "./SwitchRow"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { useRefused, withRefused } from "./machine-settings"
+import {
+  FILE,
+  useAsk,
+  useAwakeSwitches,
+  useRefused,
+  withRefused,
+  writeMachine,
+} from "./machine-settings"
 import { cleanNamed, forgetNamed, useStatus } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
@@ -94,16 +100,13 @@ import {
   broughtWords,
   AWAKE_ROWS,
   type AwakeKey,
-  awakeOn,
   awakeValue,
   awayWords,
-  ended,
   failedWords,
   foundNamed,
   installSteps,
   lidWords,
   NAME_MOST,
-  NO_ACTS,
   pluggedInThere,
   powerRow,
   renameWords,
@@ -112,9 +115,7 @@ import {
   settleWords,
   shellLine,
   showRows,
-  shownActs,
   shownOn,
-  started,
   testWords,
   nearOffered,
   servedWords,
@@ -137,55 +138,8 @@ import { AWAKE_UNTIL } from "../machines/by-hand"
 import { KeepAwakeRow } from "./KeepAwakeRow"
 import { UpdatesRow } from "./UpdatesRow"
 
-/** A machine's own settings file. */
-const FILE = "machine.toml"
-
-/** Writes `key` of `engine`'s machine's `machine.toml`, as the Person;
- * none takes it out, and Banda finds it again, or its own is back. */
-const write = (
-  engine: Engine,
-  key: "name" | "icon" | AwakeKey | typeof AWAKE_UNTIL | "serve-door",
-  value: string | boolean | null
-) =>
-  value === null
-    ? engine.command("keys.settings_reset", { file: FILE, key })
-    : engine.command("keys.settings_set", {
-        file: FILE,
-        key,
-        value: tomlOf(value),
-      })
-
 /** A name as a field gives it: empty goes back to what Banda finds. */
 const nameOf = (text: string) => (text === "" ? null : text)
-
-/** Runs the Person's acts, which may overlap, as Enter in a field while
- * a Test runs: busy until every one has ended, with what the latest
- * still running is doing in words (`doing`), and what went wrong in
- * Banda's words (`failedWords`) until the next starts. One that ends
- * first leaves the others busy, their words shown. */
-function useAsk() {
-  const [acts, setActs] = useState(NO_ACTS)
-  const ask = useCallback(
-    async <T,>(
-      run: () => Promise<T>,
-      words = "Working…"
-    ): Promise<T | undefined> => {
-      const act = { words }
-      setActs((now) => started(now, act))
-      let failed: string | undefined
-      try {
-        return await run()
-      } catch (error) {
-        failed = failedWords(error)
-        return undefined
-      } finally {
-        setActs((now) => ended(now, act, failed))
-      }
-    },
-    []
-  )
-  return { ...shownActs(acts), ask }
-}
 
 /** The Harness "Sign in to Claude on <name>" is of. */
 const CLAUDE = "claude"
@@ -436,9 +390,6 @@ function ThisMachine({
   // Why the Person may not change machine.toml here, as a member at this
   // machine's door: its rows say so, and offer no change.
   const refused = useRefused(engine, FILE, true, members.read)
-  // What the Person last set each switch to, over the look's line it was
-  // set against: the look heard again says the file afresh.
-  const [wrote, setWrote] = useState<Partial<Record<AwakeKey, Wrote>>>({})
   const got = naming.state === "ready" ? naming.value : undefined
   // What Banda finds, which a key machine.toml leaves out takes; each
   // cleaned as a welcome's is, as a hand edit of machine.toml may say
@@ -447,6 +398,7 @@ function ThisMachine({
   const now = named ?? (got && cleanNamed(got, ""))
   const project =
     listed.state === "ready" ? shownProjects(listed.value)[0] : undefined
+  const awake = useAwakeSwitches(engine, keyed, got, ask)
   if (!now)
     return (
       <Card size="sm">
@@ -460,15 +412,7 @@ function ThisMachine({
       ? /^banda (\S+)/.exec(status.engine)?.[1]
       : undefined
   const set = (key: "name" | "icon", value: string | null) =>
-    void ask(() => write(engine, key, value))
-  const turn = (key: AwakeKey, on: boolean) => {
-    const to = keyed?.[key]
-    const was = awakeOn(key, keyed, got)
-    void ask(async () => {
-      await write(engine, key, awakeValue(key, on))
-      setWrote((now) => ({ ...now, [key]: { to, was, on } }))
-    })
-  }
+    void ask(() => writeMachine(engine, key, value))
   // What machine.toml changed of what Banda finds, to take out.
   const changed = found
     ? (["name", "icon"] as const).filter((key) => now[key] !== found[key])
@@ -539,7 +483,8 @@ function ThisMachine({
                   disabled={busy}
                   onClick={() =>
                     void ask(async () => {
-                      for (const key of changed) await write(engine, key, null)
+                      for (const key of changed)
+                        await writeMachine(engine, key, null)
                     })
                   }
                 >
@@ -569,10 +514,10 @@ function ThisMachine({
             dataKey={key}
             title={title}
             about={about(now.name)}
-            on={shownOn(awakeOn(key, keyed, got), keyed?.[key], wrote[key])}
+            on={awake.on(key)}
             busy={busy}
             refused={refused}
-            onChange={(on) => turn(key, on)}
+            onChange={(on) => awake.turn(key, on)}
             className="border-t px-(--card-spacing) py-3 last:pb-0"
           />
         ))}
@@ -584,7 +529,9 @@ function ThisMachine({
             busy={busy}
             refused={refused}
             onPick={(value) =>
-              ask(() => write(engine, AWAKE_UNTIL, value).then(() => true))
+              ask(() =>
+                writeMachine(engine, AWAKE_UNTIL, value).then(() => true)
+              )
             }
           />
         </div>
@@ -595,7 +542,7 @@ function ThisMachine({
           busy={busy}
           // Off is Banda's own: the line goes.
           onTurn={(on) =>
-            void ask(() => write(engine, "serve-door", on ? true : null))
+            void ask(() => writeMachine(engine, "serve-door", on ? true : null))
           }
           dataKey="serve-door"
           refused={refused}
@@ -788,7 +735,7 @@ function HostRow({
         engine.status.state !== "open"
       )
         throw new Told(away)
-      await write(engine, field, value)
+      await writeMachine(engine, field, value)
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
@@ -1421,9 +1368,9 @@ async function settleAdded(
   const settled = settle(cleanNamed(said, key), shown())
   try {
     if (settled.sameName !== undefined)
-      await write(engine, "name", settled.named.name)
+      await writeMachine(engine, "name", settled.named.name)
     if (settled.sameIcon !== undefined)
-      await write(engine, "icon", settled.named.icon)
+      await writeMachine(engine, "icon", settled.named.icon)
     return { settled }
   } catch (error) {
     return { settled, failed: failedWords(error) }

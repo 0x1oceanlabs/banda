@@ -495,14 +495,20 @@ export function pluggedInThere(
       about: `Update Banda on ${name} to set it here.`,
     }
   const { battery, system } = naming as { battery?: unknown; system?: unknown }
-  const lid =
-    battery !== true
-      ? ""
-      : onMac(system)
-        ? " A closed lid still sleeps it."
-        : " A closed lid does what its own settings say."
-  return { on: said.plugged_in, can: true, about: `${set}${lid}` }
+  const about = [set, lidLine(battery, system)].filter(Boolean).join(" ")
+  return { on: said.plugged_in, can: true, about }
 }
+
+/** What a closed lid does to a machine, in a short line, where it has a
+ * battery (`battery`, as `machines.get` says it), as its `system` is: a
+ * Mac's sleeps it, others do what their own settings say. None where it
+ * has no battery. */
+export const lidLine = (battery: unknown, system: unknown): string =>
+  battery !== true
+    ? ""
+    : onMac(system)
+      ? "A closed lid still sleeps it."
+      : "A closed lid does what its own settings say."
 
 /**
  * The line of another machine's open row that says why it is awake now

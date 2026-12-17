@@ -39,6 +39,7 @@ import { backHeader } from "./phone"
 import { connectionWidget } from "./bar/connection/Connection"
 import { flowWidget } from "./bar/flow/Flow"
 import { problemsWidget } from "./bar/problems/Problems"
+import { awakeWidget } from "./bar/awake/Awake"
 import { updateWidget } from "./bar/update/Update"
 import { modules } from "./modules"
 import { keepProblem } from "./problems/keep"
@@ -77,6 +78,7 @@ export const windowModule = defineModule({
     countsWidget,
     flowWidget,
     ...tilingWidgets,
+    awakeWidget,
     updateWidget,
     problemsWidget,
     connectionWidget,
