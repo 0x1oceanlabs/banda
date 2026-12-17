@@ -7,7 +7,7 @@
  * machine's engine in its place.
  */
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Values } from "@banda/contract/agents"
+import type { Values } from "../asking/form"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type { Action, Args, WindowApi } from "@banda/ui/module"
