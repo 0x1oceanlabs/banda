@@ -18,7 +18,7 @@ import type { Followed } from "../thread/live-thread"
 import { type Asked, openAsks } from "../thread/asks"
 import {
   inSight,
-  keyedOf,
+  keyedIn,
   onceEach,
   type Pointed,
   type Pointing,
@@ -154,12 +154,11 @@ export function useAsksInChat(
     () => (on && state ? pointedIn(state.items, pointing) : []),
     [on, state, pointing]
   )
-  const all = useMemo(() => [...open, ...pointed], [open, pointed])
   const once = useMemo(() => onceEach(pointed), [pointed])
   return {
     open,
     pointed: once,
-    keyed: keyedOf(all, sight, focused)?.id,
+    keyed: keyedIn(open, pointed, sight, focused),
     stands,
     says,
   }

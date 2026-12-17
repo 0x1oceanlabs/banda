@@ -63,6 +63,20 @@ export function pointedIn(
   })
 }
 
+/** What the keys answer in a chat: one of the Thread's own Questions
+ * `open`, or an entry of `pointed` whose card stands for another Task's,
+ * by {@link keyedOf} over all of them, the Thread's own first. A card
+ * not in sight, or not the one keyed, takes no key: a stray Enter answers
+ * no Question its Person does not see. */
+export function keyedIn(
+  open: readonly { id: string }[],
+  pointed: readonly { id: string }[],
+  sight: ReadonlySet<string>,
+  focused: string | undefined
+): string | undefined {
+  return keyedOf([...open, ...pointed], sight, focused)?.id
+}
+
 /** Of `pointed`, each Question once, at its first entry: what the line
  * counts. The keys answer any of their cards. */
 export function onceEach(pointed: readonly Pointed[]): Pointed[] {
