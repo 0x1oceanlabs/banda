@@ -62,7 +62,7 @@ export function KeepAwakeRow({
       title="Keep awake"
       about={withRefused(
         held
-          ? `By hand, ${name} does not sleep by itself until then, Agents or none. Its screen sleeps as usual.`
+          ? `${name} does not sleep by itself until the time you pick, whether Agents work or not. Its screen sleeps as usual.`
           : "Not on Windows yet.",
         refused
       )}
