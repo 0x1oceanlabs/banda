@@ -518,7 +518,7 @@ fn line(of: ThreadId, reason: Option<Reason>) -> String {
 /// nothing for `reason`, or went on as its entry `stands` now. Banda's
 /// line for `thread`'s Agent is worded where it arrives, from those: no
 /// word of the Project that says so reaches that Agent (#3035).
-#[derive(Deserialize, Serialize, TS, JsonSchema)]
+#[derive(Clone, Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Noticed {
     thread: ThreadId,
@@ -653,23 +653,32 @@ fn say(
     if reason.is_none() && stands.is_none() {
         return Ok(());
     }
+    let said = Noticed {
+        thread: sender.place.thread,
+        of: Some(thread),
+        reason,
+        stands,
+        says: String::new(),
+    };
+    goes(tx, sender.place.project, agent, said)
+}
+
+/// Queues `said`, by `agent`, for its Task in the Project `to`.
+fn goes(tx: &mut Tx<'_>, to: ProjectId, agent: AgentId, said: Noticed) -> Result<(), Error> {
+    let key = format!("said:{}", said.thread);
     let say = Say {
         id: CommandId::new(),
         agent,
-        to: sender.place.project,
-        said: Noticed {
-            thread: sender.place.thread,
-            of: Some(thread),
-            reason,
-            stands,
-            says: String::new(),
-        },
+        to,
+        said,
     };
-    tx.enqueue(SAID, &format!("said:{}", sender.place.thread), &say)
+    tx.enqueue(SAID, &key, &say)
 }
 
 /// Carries Banda's queued word to its Project, with its line as an engine
-/// from before tells it ([`Noticed`]).
+/// from before tells it ([`Noticed`]). One to this Project itself, as the
+/// Task that held the message moved to its sender's, is taken here: a
+/// Project delivers nothing to itself (#3738).
 pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
     let Ok(Say {
         id,
@@ -680,6 +689,9 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
     else {
         return Outcome::Fail("Banda's word for another Project's Task that reads amiss".into());
     };
+    if to == project.id() {
+        return Outcome::done_writing(move |tx| take_said(tx, agent, &said));
+    }
     said.says = match (said.of, said.reason) {
         (Some(of), Some(reason)) => line(of, Some(reason)),
         // Queued by this Project's engine before it knew a reason: its
@@ -695,48 +707,39 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
 }
 
 /// Takes Banda's word of another Project's Task for one of this
-/// Project's: moves the entry it names, and tells its Agent of a message
-/// that came to nothing, in this engine's own words ([`line`]). An engine
-/// from before says no reason: its entry's refusal says there is one, and
-/// keeps its `why` as it came, cut as a title is. A Task that went to
-/// another Project of this machine meanwhile hears it there, as an answer
-/// does.
+/// Project's ([`take_said`]).
 pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
-    let (thread, reason, stands) = (said.thread, said.reason, said.stands.clone());
-    let of = said.of.or(stands.as_ref().map(|stands| stands.of));
+    let agent = author.agent().ok_or_else(Refusal::internal)?;
+    call.command(move |tx| take_said(tx, agent, &said)).await
+}
+
+/// Moves the entry `said` names, and tells its Agent of a message that
+/// came to nothing, in this engine's own words ([`line`]). An engine from
+/// before says no reason: its entry's refusal says there is one, and keeps
+/// its `why` as it came, cut as a title is. Where its Task went to another
+/// Project of this machine meanwhile, the word, `agent`'s, goes on there.
+fn take_said(tx: &mut Tx<'_>, agent: AgentId, said: &Noticed) -> Result<(), Error> {
+    let (thread, reason, stands) = (said.thread, said.reason, &said.stands);
+    if store::thread(tx.sql(), thread)?.is_none() {
+        return match store::went_to(tx.sql(), thread)? {
+            Some(to) => goes(tx, to, agent, said.clone()),
+            None => Ok(()),
+        };
+    }
+    if let Some(SentStands { entry, of, went }) = stands {
+        let mut went = went.clone();
+        went.why = match reason {
+            Some(reason) => Some(reason.how("its")),
+            None => went.why.map(|why| start(&one_line(&why), WHY)),
+        };
+        self::stands(tx, *entry, *of, went)?;
+    }
     let refused = reason.is_some()
         || (stands.as_ref()).is_some_and(|stands| stands.went.state == SentState::Refused);
-    let told = of.filter(|_| refused).map(|of| line(of, reason));
-    let went = call
-        .command(move |tx| {
-            if store::thread(tx.sql(), thread)?.is_none() {
-                return store::went_to(tx.sql(), thread);
-            }
-            if let Some(SentStands {
-                entry,
-                of,
-                mut went,
-            }) = stands
-            {
-                went.why = match reason {
-                    Some(reason) => Some(reason.how("its")),
-                    None => went.why.map(|why| start(&one_line(&why), WHY)),
-                };
-                self::stands(tx, entry, of, went)?;
-            }
-            if let Some(told) = &told {
-                waits::tell(tx, thread, told)?;
-            }
-            Ok(None)
-        })
-        .await?;
-    if let Some(to) = went {
-        let params = serde_json::to_value(&said).map_err(|_| Refusal::internal())?;
-        let on = call
-            .project()
-            .deliver(to, CommandId::new(), "said", author, params);
-        on.await.map_err(Refusal::from)?;
+    let of = said.of.or(stands.as_ref().map(|stands| stands.of));
+    if let Some(of) = of.filter(|_| refused) {
+        waits::tell(tx, thread, &line(of, reason))?;
     }
     Ok(())
 }

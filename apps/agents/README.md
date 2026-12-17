@@ -1246,8 +1246,9 @@ PR.
   Their answer (`agents.answer`, `held::decided`; the hold is `held.rs`) lets it into the
   queue by the rules as they stand then, or refuses it, and the sender's
   Agent is told a refusal from the outbox (`said-elsewhere` to
-  `agents.said`), as Banda's word in its Task. No word of the Project
-  that refused goes with it (#3035): `said` carries how the entry
+  `agents.said`, or taken where it is once the Task that held it moved
+  to the sender's Project, `sent::take_said`), as Banda's word in its
+  Task. No word of the Project that refused goes with it (#3035): `said` carries how the entry
   stands and a closed `reason` (`sent::Reason`: by its Person, no answer
   in a day, its Task went on, let in and not taken), and the sender's
   Project words the line itself, by that Task's ID (`sent::line`), and
