@@ -42,7 +42,7 @@ const MARKDOWN: Options = {
   ],
   handlers: {
     break: (...args: Parameters<typeof written.break>) =>
-      written.break(...args).replace("\\", ""),
+      written.break(...args).replace(/^\\/, ""),
   },
 }
 
