@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from "react"
-import type { KeptHosts } from "@banda/core"
 import { HostsContext } from "@banda/core/react"
 import { saidNow, unsentIn } from "../registry"
 import type { Change } from "../tiling/arrange"
@@ -20,7 +19,6 @@ export function useRemovedPanes(
   drawer: { drawn: Entry | undefined; close: () => void }
 ): void {
   const { workspaces, change, ready } = tiling
-  const hosts = useContext(HostsContext)
   const here = useMemo(
     () => (ready ? entries(workspaces).filter(({ id }) => !away.has(id)) : []),
     [ready, workspaces, away]
@@ -29,8 +27,8 @@ export function useRemovedPanes(
     ({ id }: Entry) => change(() => closing(id)),
     [change]
   )
-  useRemovedClose(hosts, here, closes)
-  useRemovedClose(hosts, drawer.drawn, drawer.close)
+  useRemovedClose(here, closes)
+  useRemovedClose(drawer.drawn, drawer.close)
 }
 
 /**
@@ -41,10 +39,10 @@ export function useRemovedPanes(
  * closed once: one the engine keeps is not asked for again.
  */
 export function useRemovedClose(
-  hosts: KeptHosts,
   shown: readonly Entry[] | Entry | undefined,
   close: (entry: Entry) => unknown
 ): void {
+  const hosts = useContext(HostsContext)
   const closed = useRef(new Set<string>())
   useEffect(() => {
     const look = () => {
