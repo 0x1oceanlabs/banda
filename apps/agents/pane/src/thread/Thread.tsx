@@ -148,7 +148,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     startsOn,
     plan,
     setPlan,
-    modeLeft,
+    modeShown,
     draft,
     history,
     steering,
@@ -690,10 +690,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 )
               }
               why={choice.start.why}
-              // Full access never asks, nor where the fence holds whole a
-              // No Space draft's mode left to the engine (ADR 0083).
+              // Full access never asks, nor where the fence holds whole the
+              // mode the engine gives a No Space draft unshown (ADR 0083).
               asks={
-                settings && !(modeLeft !== false && holdsWhole(fence))
+                settings && (modeShown || !holdsWhole(fence))
                   ? modeAsks(settings, offer.modes)
                   : undefined
               }
@@ -925,7 +925,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         >
           {settings && (
             <>
-              {modeLeft !== undefined && (
+              {modeShown && (
                 <ModeMenu
                   settings={settings}
                   offer={{ ...offer, options: choice.picked.rest }}

@@ -156,8 +156,8 @@ function unCut(items: Item[], whole: Map<ItemId, Item>): Item[] {
 }
 
 /** What a Thread runs with until the engine says (`agents.defaults`), and
- * what a No Space draft keeps but a mode its Person did not pick:
- * Supervised, which asks. Where
+ * what a No Space draft keeps but its mode before another Project read
+ * it: Supervised, which asks. Where
  * the fence holds whole, the engine starts a new Thread in Full access
  * (ADR 0083). */
 export const DEFAULT_SETTINGS: Settings = {
