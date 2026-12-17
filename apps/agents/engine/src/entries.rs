@@ -430,8 +430,8 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
             }
         }
         // An Agent reads what its Agent was told, the Memory's folder too.
-        Body::Notice { text, agent } => Said::Notice {
-            text: middle_out(agent.as_ref().unwrap_or(text), TEXT).0,
+        Body::Notice { .. } => Said::Notice {
+            text: middle_out(crate::notices::agent_reads(body).unwrap_or_default(), TEXT).0,
         },
         Body::Moved {
             from, to, changed, ..
