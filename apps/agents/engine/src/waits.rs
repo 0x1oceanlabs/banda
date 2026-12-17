@@ -13,6 +13,9 @@
 //! - `{ thread, waits: false }`: it waits no longer, said once as
 //!   `wait.ended`. A Task its Agent put off, which waits on nothing
 //!   else, comes back to its Person ([`crate::laters::wake_each`]).
+//!   A Task that leaves the Project, deleted or moved, says it too for
+//!   each App's subject it waited on, which it does not take along
+//!   ([`task_gone`], #2297).
 //!
 //! With a wait the App may give a `label`, what the wait is called where
 //! a Task shows it, as "#595" (ADR 0168, decision 5); a wait on a Task
@@ -354,6 +357,7 @@ pub fn task_gone(
     thread: ThreadId,
     how: &str,
 ) -> Result<(), Error> {
+    own_waits_end(tx, by, thread)?;
     let subject = thread.to_string();
     let waiting = store::waiting(tx.sql(), TASK, &subject)?;
     let watching = store::take_watchers(tx.sql(), thread)?;
@@ -371,6 +375,20 @@ pub fn task_gone(
         for watcher in watching {
             elsewhere::end_watch(tx, agent, thread, watcher, Some(&news))?;
         }
+    }
+    Ok(())
+}
+
+/// `thread`, going from this Project, waits on no other App's subject
+/// here any more: each App hears `wait.ended` for it, once (#2297), so
+/// `pulls` reads a pull request for it no longer. Not through [`keep`]:
+/// its rows go with it, and its Later is not woken, as it is not its
+/// Person's again but leaves.
+fn own_waits_end(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
+    let waits = store::waits(tx.sql(), thread)?.into_iter();
+    for on in waits.filter(|on| ![TASK, TIME].contains(&on.source.as_str())) {
+        let (source, subject) = (on.source, on.subject);
+        emit(tx, by, thread, &Fact::WaitEnded { source, subject })?;
     }
     Ok(())
 }
@@ -844,13 +862,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_move_leaves_out_the_waits_on_this_projects_tasks_by_their_source() {
+    fn a_move_takes_along_its_times_alone_by_their_source() {
         let tables = store::THREAD_TABLES.iter();
         let (_, carried) = tables
             .clone()
             .find(|(table, _)| *table == "agents_waits")
             .unwrap();
-        assert!(carried.contains(&format!("source != '{TASK}'")));
+        assert!(carried.contains(&format!("source = '{TIME}'")));
     }
 
     #[test]
