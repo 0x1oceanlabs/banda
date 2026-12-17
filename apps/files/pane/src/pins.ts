@@ -52,11 +52,12 @@ export function pinOn(
       engine.call("files.places", {}, { project, once: true }),
     ])
     const whole = (one: string) => untilded(one, home, "/")
-    const others = pinsOf(read).filter((one) => whole(one) !== whole(dir))
+    const folder = whole(dir)
+    const others = pinsOf(read).filter((one) => whole(one) !== folder)
     return engine.command("keys.settings_set", {
       file: FILE,
       key: "pinned",
-      value: tomlOf(pin ? [...others, tilded(whole(dir), home)] : others),
+      value: tomlOf(pin ? [...others, tilded(folder, home)] : others),
     })
   }
   // Its own engine, which every Copy's view of it shares.
