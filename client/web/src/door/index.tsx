@@ -30,27 +30,31 @@ export async function atDoor(
   const again = () => browser.forget().then(servedAgain)
   const paired = () => {
     const engine = ownEngine(browser.engine)
+    // Read while the machine that served the page answers: the one that
+    // comes in its place may have no such file.
+    const other = import("./AnotherKey")
+    /** Whether the window was open, and may hold what is being written. */
+    let used = false
     engine.watch((status) => {
+      used ||= status.state === "open"
       if (status.state !== "refused") return
+      // Another machine's door, or this one's made anew: what is forgotten
+      // then is the Person's to say (#2057).
+      if (status.another)
+        return void Promise.all([other, machineAtDoor()]).then(
+          ([{ AnotherKey, sayAnotherKey }, machine]) =>
+            used
+              ? sayAnotherKey()
+              : show(
+                  <AnotherKey machine={machine} onPair={() => void again()} />
+                )
+        )
       // Why a door lets a device in no more, for good: it was removed
       // there, or the machine does not know it. A pipe on the way cannot
       // say so: only the host key's signature makes it the machine's.
       const { code } = status.refusal
-      if (code !== "revoked" && code !== "forbidden") return
-      if (status.signed) return void again()
-      // Not proved to be the machine this browser paired with: what is
-      // forgotten then is the Person's to say (#2057).
-      if (code === "forbidden")
-        void Promise.all([import("./AnotherKey"), machineAtDoor()]).then(
-          ([{ AnotherKey }, machine]) =>
-            show(
-              <AnotherKey
-                machine={machine}
-                onPair={() => void again()}
-                onAgain={servedAgain}
-              />
-            )
-        )
+      if (!status.signed || (code !== "revoked" && code !== "forbidden")) return
+      void again()
     })
     // A browser has no look of its own: it shows this machine's, and
     // follows it (ADR 0146, decision 4).

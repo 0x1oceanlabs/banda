@@ -461,7 +461,8 @@ export function browserDevice(
      */
     pair,
     /** Forgets the pairing, as the machine said this device is its no
-     * more: it asks again. The key stays this device's. */
+     * more, or the Person pairs with another at its address: it asks
+     * again. The key stays this device's. */
     forget: async () => {
       forgotten = true
       at = Promise.resolve(undefined)

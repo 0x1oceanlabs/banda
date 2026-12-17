@@ -208,7 +208,10 @@ test("a device paired at the machine's console comes in at its door by its own k
     door: { ...door, hostKey: publicKey },
   }))
   await until(other, "refused")
-  expect(other.status).toMatchObject({ refusal: { code: "forbidden" } })
+  expect(other.status).toMatchObject({
+    another: true,
+    refusal: { code: "forbidden" },
+  })
 
   // Removed at the console, its session ends, told why.
   banda("devices", "remove", device.id)

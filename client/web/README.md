@@ -59,7 +59,10 @@ PR.
   never the glass, in their own system's light or dark, and pick no
   theme (ADR 0146, decision 4). A page its machine's update left behind
   loads itself again once nothing is being written on it, and says so
-  until then (`door/stale.ts`, `door/writing.ts`; #3928). What a reload
+  until then (`door/stale.ts`, `door/writing.ts`; #3928). Where another
+  machine's key is proved at its address, a page that starts shows a card
+  in the window's place, and one in use a toast; the pairing is forgotten
+  by the Person's press alone (`door/AnotherKey.tsx`; #2057). What a reload
   would lose and no field shows, as a file on its way up, its part holds
   by `@banda/ui/hooks/use-hold`. What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the
