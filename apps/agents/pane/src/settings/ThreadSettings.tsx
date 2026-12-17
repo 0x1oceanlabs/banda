@@ -21,6 +21,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuCheckboxItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import {
@@ -41,7 +42,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
 import { FOOTER_CONTROL } from "../composer/footer"
 import { choose, chosen } from "../thread/state"
-import { fullAccessAbout, reasonOf, warns } from "./fence"
+import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
 
 /** The modes in the order of how freely the Agent acts (ADR 0003,
  * decision 9); `short`, the word the composer's footer shows for a name
@@ -301,28 +302,30 @@ function nameOf(choices: Choice[], value: string, none = value): string {
  * How freely a Thread's Agent acts, as a quiet shield beside the model
  * picker, as Codex shows its permissions (ADR 0031): the mode's icon, its
  * word too once the Thread is wide enough (ADR 0058), and a menu of the
- * modes. The Harness's options the picker does not set are in it too.
- * Plan is not: `/plan`, `/default` and Shift+Tab switch it.
+ * modes. The Harness's options the picker does not set are in it too,
+ * and Plan, Banda's on every Agent, which Shift+Tab, `/plan` and
+ * `/default` switch too (ADR 0200, decision 7).
  */
 export function ModeMenu({
   settings,
-  offer: { options, modes },
+  offer: { options, modes, plans },
   disabled,
   onChange,
   fence,
   named,
-  plans,
 }: {
   settings: Settings
-  /** The Harness's options the model picker leaves out, and its own
-   * modes, which an older engine does not send (ADR 0200). */
-  offer: { options: HarnessOption[]; modes?: readonly OwnMode[] }
+  /** The Harness's options the model picker leaves out, its own modes,
+   * which an older engine does not send (ADR 0200), and whether it plans. */
+  offer: {
+    options: HarnessOption[]
+    modes?: readonly OwnMode[]
+    plans?: boolean
+  }
   disabled: boolean
-  /** Its word shows however wide, where it is outside a Thread. */
+  /** Its word shows however wide, where it is outside a Thread, and
+   * Plan is what a new Task starts with. */
   named?: boolean
-  /** Plan is in it too, where `/plan` is not at hand: what a new Task
-   * starts with. */
-  plans?: boolean
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
@@ -397,7 +400,8 @@ export function ModeMenu({
             checked={settings.plan}
             onCheckedChange={(plan) => onChange({ ...settings, plan })}
           >
-            Starts in Plan
+            {named ? "Starts in Plan" : "Plan"}
+            {!named && <DropdownMenuShortcut>Shift+Tab</DropdownMenuShortcut>}
           </DropdownMenuCheckboxItem>
         )}
         {options.map((option) =>
@@ -617,14 +621,20 @@ function ModeItems({
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  // Full access, Banda's or the Agent's, says what it means with the
-  // fence as it stands.
-  const fenced = (choice: Choice, full: boolean): Choice =>
-    full ? { ...choice, about: fullAccessAbout(fence) } : choice
+  // Full access says what it means with the fence as it stands: Banda's
+  // on its row, the Agent's own once under them, its own line kept.
   const choices = own
-    ? own.map((mode) => fenced(ownChoice(mode), mode.shield === "full"))
-    : MODES.map((mode) => fenced(mode, mode.id === "full_access"))
+    ? own.map(ownChoice)
+    : MODES.map((mode) =>
+        mode.id === "full_access"
+          ? { ...mode, about: fullAccessAbout(fence) }
+          : mode
+      )
+  const full = own?.find((mode) => mode.shield === "full")
   const reason = reasonOf(fence)
+  const note = [full && fullAccessIs(full.name, fence), reason]
+    .filter(Boolean)
+    .join(" ")
   const Icon = warns(fence) ? CircleAlertIcon : InfoIcon
   return (
     <>
@@ -642,7 +652,7 @@ function ModeItems({
           }
         />
       </DropdownMenuGroup>
-      {reason && (
+      {note && (
         <>
           <DropdownMenuSeparator />
           {/* Wraps within the menu's width, never widening it. */}
@@ -653,7 +663,7 @@ function ModeItems({
           >
             <Icon className="mt-px size-3.5" />
             <span>
-              {reason}{" "}
+              {note}{" "}
               <span className="whitespace-nowrap text-foreground">
                 Learn more
               </span>

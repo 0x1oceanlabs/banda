@@ -289,6 +289,14 @@ const MODES: [(&str, &str); 5] = [
     ("auto", "Auto"),
     ("bypassPermissions", "Bypass permissions"),
 ];
+/// Each mode's line, as Claude Code words it.
+const MODE_LINES: [&str; 5] = [
+    "Always ask before making changes",
+    "Automatically accept all file edits",
+    "Claude can analyze but not modify files or execute commands",
+    "Claude handles permission decisions",
+    "Accepts all permissions",
+];
 const MODELS: [(&str, &str); 3] = [("fast", "Fast"), ("smart", "Smart"), ("mini", "Mini")];
 
 /// Its models: the small one only with `FAKE_AGENT_MINI` set.
@@ -312,6 +320,13 @@ fn select(values: &[(&str, &str)]) -> Vec<SessionConfigSelectOption> {
     values
         .iter()
         .map(|(value, name)| SessionConfigSelectOption::new(value.to_string(), *name))
+        .collect()
+}
+
+/// The modes, each with its line.
+fn modes() -> Vec<SessionConfigSelectOption> {
+    (select(&MODES).into_iter().zip(MODE_LINES))
+        .map(|(mode, line)| mode.description(line.to_string()))
         .collect()
 }
 
@@ -346,7 +361,7 @@ impl Fake {
         let mut options = Vec::new();
         if std::env::var_os("FAKE_AGENT_NO_MODES").is_none() {
             options.push(
-                SessionConfigOption::select("mode", "Mode", setup.mode, select(&MODES))
+                SessionConfigOption::select("mode", "Mode", setup.mode, modes())
                     .category(SessionConfigOptionCategory::Mode),
             );
         }

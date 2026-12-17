@@ -21,6 +21,15 @@ export function fullAccessAbout(fence: Fence | undefined): string {
     : "Never asks. This Agent is you, in Banda too."
 }
 
+/** What the Agent's own mode that never asks means here, as the mode
+ * menu says once under its modes, the Agent's own line left on its row
+ * (ADR 0200). */
+export function fullAccessIs(name: string, fence: Fence | undefined): string {
+  return holdsWhole(fence)
+    ? `${name} works with your rights, not Banda's.`
+    : `In ${name}, this Agent is you, in Banda too.`
+}
+
 /** Why a new Thread does not start in Full access here, in one sentence; none where
  * the fence holds whole, or before the engine said. */
 export function reasonOf(fence: Fence | undefined): string | undefined {
