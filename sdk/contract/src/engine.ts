@@ -103,9 +103,10 @@ export type Status =
   /** The engine said goodbye, for example to an older window. */
   /** `signed`: at the door, the machine's own word, by the host key the
    * device paired with over this connection's nonce (ADR 0124). Only on
-   * that does a device forget its key or pair again: a pipe on the way
-   * can say an unsigned one. */
-  | { state: "refused"; refusal: Refusal; signed?: true }
+   * that does a device forget its key or pair again by itself: a pipe on
+   * the way can say an unsigned one. `another`: the door proved a host
+   * key, and not the paired one (#2057). */
+  | { state: "refused"; refusal: Refusal; signed?: true; another?: true }
 
 /**
  * Whether `method` acts, as the contract says of each of its methods (ADR
@@ -1142,6 +1143,7 @@ export class Engine {
       state: "refused",
       refusal: said.refused,
       ...(said.signed && { signed: true }),
+      ...(said.another && { another: true }),
     })
     socket.close()
   }

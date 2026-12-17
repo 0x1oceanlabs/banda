@@ -167,11 +167,19 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await tab.setViewportSize({ width: 390, height: 780 })
   await shot(tab, "door-another-key", { at: { x: 1, y: 1 } })
   await tab.setViewportSize({ width: 1280, height: 800 })
-  await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
+  // A mark on the page as it is now: gone once it is loaded again.
+  const loadedAgain = async () => {
+    await tab.evaluate(() => Object.assign(globalThis, { old: true }))
+    await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
+    await expect
+      .poll(() => tab.evaluate(() => "old" in globalThis).catch(() => true))
+      .toBe(false)
+  }
+  await loadedAgain()
   await expect(card).toHaveAttribute("data-pairing", "another")
   expect(await holds(its)).not.toBe(its)
   // The machine it knows answers there again.
-  await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
+  await loadedAgain()
   await expect(shown).toBeAttached({ timeout: 30_000 })
   await expect(card).toHaveCount(0)
 

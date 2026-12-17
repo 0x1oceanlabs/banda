@@ -186,14 +186,16 @@ export async function signed(
  * - `refused`: the door is not that machine's, or it said `goodbye`: the
  *   connection ends there, and nothing it says after counts. `signed`
  *   where the host key signed that `goodbye`: the machine's own word, on
- *   which alone a device forgets a key or pairs again;
+ *   which alone a device forgets a key or pairs again by itself.
+ *   `another` where the door proved a host key that is not the paired
+ *   one: another machine's, or that machine's made anew;
  * - `lost`: this device could not sign now: the connection ends, to be
  *   tried again;
  * - nothing, for a frame that counts for nothing before the proof.
  */
 export type AtDoorSaid =
   | { hello: Hello }
-  | { refused: Refusal; signed?: true }
+  | { refused: Refusal; signed?: true; another?: true }
   | "proved"
   | "lost"
   | undefined
@@ -288,14 +290,14 @@ export class AtDoor {
     challenge: Extract<DoorFrame, { type: "challenge" }>
   ): Promise<AtDoorSaid> {
     const { nonce, host_key, time, protocol, sig } = challenge
-    const theirs =
-      host_key === this.#key.hostKey &&
-      (await signed(
-        host_key,
-        challengeMessage(nonce, host_key, time, protocol),
-        sig
-      ))
+    const theirs = await signed(
+      host_key,
+      challengeMessage(nonce, host_key, time, protocol),
+      sig
+    )
     if (!theirs) return { refused: NOT_THE_MACHINE }
+    if (host_key !== this.#key.hostKey)
+      return { refused: NOT_THE_MACHINE, another: true }
     const mine = base64url(crypto.getRandomValues(new Uint8Array(32)))
     const origin = globalThis.location?.origin ?? ""
     let signature: string
