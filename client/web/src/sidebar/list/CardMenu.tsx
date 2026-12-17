@@ -127,14 +127,16 @@ export type Entry =
  * 0125). Move to Project only where `moves`, another Project to go to,
  * on this machine or another (ADR 0116, decision 1); one in No Project (`scratch`)
  * has Make a Project from it… (ADR 0046), whatever it does. Under it,
- * Make this Arc…, where the menu offers it (`arc`, #2742, row 74). One on
+ * Make this Arc…, where the menu offers it (`arc`, #2742, row 74). An
+ * Arc's line in the Arcs' folder has those that fit a chat the folder
+ * keeps (`TASKS`), and the main one no Archive (#3924). One on
  * another machine (`far`) has what its host does, and nothing of this
  * machine's folders nor the title's field, which its card has not. Pure,
  * so plain tests cover it.
  */
 export function entriesOf(
   stand: Stand,
-  listed: Pick<Listed, "mark" | "seen" | "waitsOn" | "pinned">,
+  listed: Pick<Listed, "mark" | "seen" | "waitsOn" | "pinned" | "arc">,
   {
     moves,
     scratch,
@@ -182,10 +184,33 @@ export function entriesOf(
     ["copy", "folder"],
     stand === "archived" ? ["delete"] : [],
   ]
+  const line = isLine(stand, listed, pins)
+  const has = (entry: Entry) =>
+    !(far && HERE.has(entry)) &&
+    !(line && TASKS.has(entry)) &&
+    !(entry === "archive" && listed.arc?.main)
   return groups
-    .map((group) => group.filter((entry) => !far || !HERE.has(entry)))
+    .map((group) => group.filter(has))
     .filter((group) => group.length > 0)
 }
+
+/** Whether it is a line of the Arcs' folder, which the list with Pinned
+ * (`pins`) has, and an archived Arc has left. */
+const isLine = (stand: Stand, { arc }: Pick<Listed, "arc">, pins?: boolean) =>
+  pins === true && arc !== undefined && stand !== "archived"
+
+/** What an Arc's line has not: the folder is its place, whenever it
+ * sleeps till, and it is one chat with what it hears, neither forked nor
+ * moved (ADR 0187, decision 6). */
+const TASKS: ReadonlySet<Entry> = new Set([
+  "later",
+  "done",
+  "pin",
+  "unpin",
+  "fork",
+  "move",
+  "make",
+])
 
 /** What only a Task of this machine has: what works on its folders, and
  * the title's field. */
@@ -268,7 +293,10 @@ export function CardMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger ref={card}>{children}</ContextMenuTrigger>
-      <ContextMenuContent aria-label="Task menu" className="min-w-60">
+      <ContextMenuContent
+        aria-label={row.listed.arc ? "Arc menu" : "Task menu"}
+        className="min-w-60"
+      >
         <Entries row={row} card={card} />
       </ContextMenuContent>
     </ContextMenu>
@@ -332,6 +360,7 @@ function Entries({
   const offer = useArcOffer(listed)
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
+  const line = isLine(row.stand, listed, sections)
   const groups = entriesOf(row.stand, listed, {
     moves: projects.length > 0 || there.length > 0,
     scratch: row.project.scratch,
@@ -412,7 +441,8 @@ function Entries({
             key={entry}
             icon={Icon}
             title={title}
-            shortcut={key && keyFor(keyId(key))}
+            // Of the list's keys an Arc's line hears the one that opens it.
+            shortcut={key && (!line || key === "open") && keyFor(keyId(key))}
             danger={entry === "delete"}
             onClick={runs[entry]}
           />

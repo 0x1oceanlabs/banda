@@ -161,6 +161,33 @@ test("Make this Arc… where the menu offers it, after Make a Project, on anothe
   ])
 })
 
+test("an Arc's line: what fits a chat its folder keeps, and the main one is never archived; an archived one, and a list with no folder, have a Task's (#3924)", () => {
+  const folder = { moves: true, scratch: true, pins: true, arc: true }
+  const rest = { mark: "done", seen: true } as const
+  const arc = { ...rest, arc: {} }
+  const main = { ...rest, arc: { main: true } } as const
+  expect(entriesOf("open", arc, folder)).toEqual([
+    ["open", "beside"],
+    ["archive", "unread"],
+    ["rename", "arc"],
+    ["copy", "folder"],
+  ])
+  expect(entriesOf("open", main, { ...folder, arc: false })).toEqual([
+    ["open", "beside"],
+    ["unread"],
+    ["rename"],
+    ["copy", "folder"],
+  ])
+  expect(entriesOf("working", { ...arc, mark: "working" }, folder)[1]).toEqual([
+    "stop",
+  ])
+  expect(entriesOf("later", arc, folder)[1]).toEqual(["wake"])
+  expect(entriesOf("archived", arc, folder)).toEqual(
+    entriesOf("archived", rest, folder)
+  )
+  expect(entriesOf("open", arc, MOVES)).toEqual(entriesOf("open", rest, MOVES))
+})
+
 test("Move to Project lists each other machine under its name, an away one with no Projects", () => {
   const project = (id: string) => ({ id, name: id }) as ProjectSummary
   const arc = { name: "arc", icon: "server" as const }
