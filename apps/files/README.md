@@ -14,8 +14,9 @@ the same PR.
   goes through the kernel's path guard, `Reach`: a relative path starts
   at the Project's folder, an admin of the machine reaches any, a member,
   a viewer and an Agent only the Project's (#3112): their `files.places`
-  is that folder, and their `files.recent` only what is in it. It only
-  reads; writing comes later.
+  is that folder, and their `files.recent` only what is in it. One who
+  only reads, a viewer, reaches nothing inside a `.git` folder of it
+  (#3418). It only reads; writing comes later.
 - **It keeps what the Person opened**, in `files_recent` (path, last
   time, count): `files.file` says each file it shows with the command
   `files.opened`, `files.recent` lists them, and `files.find` raises them

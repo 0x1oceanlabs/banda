@@ -30,13 +30,13 @@ agents.visual	a Visual of a Task	-
 agents.visual_link	a token for a Visual's page	-
 apps.describe	the methods of this machine's Apps	-
 apps.installed	the Apps installed, without the values of their secret settings	-
-browser.following	the Project's tabs on this machine, by address and title	-
+browser.following	the Project's tabs on this machine, by address and title; one handed to a Person only to one who works here	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.setup	how this machine's browser is set up	-
 browser.setup_watch	how this machine's browser is set up, as it changes	-
-browser.tabs	the Project's tabs on this machine, by address and title	-
-browser.watch	a tab of the Project as it looks, its secret fields masked	-
+browser.tabs	the Project's tabs on this machine, by address and title; one handed to a Person only to one who works here	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
+browser.watch	a tab of the Project as it looks, its secret fields masked; one handed to a Person only to one who works here, whose watch alone lays the page out	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.watched	nothing: it paces the caller's own watch	-
-bytes.issue	a token for a file of the Project	-
+bytes.issue	a token for a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
 files.archive	the names in an archive of the Project	-
 files.find	paths in the Project	-
 files.info	what a file of the Project is, and its last commit	-
@@ -44,7 +44,7 @@ files.list	a folder of the Project	-
 files.locate	which paths are files of the Project	-
 files.piece	nothing to a Person: a piece of a file, to the Project it is brought to	-
 files.places	the Project's folder	-
-files.read	a file of the Project	-
+files.read	a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file kernel/tests/kernel.rs::one_who_only_reads_opens_nothing_of_a_repositorys_own_folder
 files.recent	the files opened in the Project, with no one named	-
 files.search	lines of the Project's files	-
 files.sheet	rows of a workbook of the Project	-
@@ -64,10 +64,10 @@ git.rewindable	how many files a rewind would change	-
 git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
-harnesses.limits	how much of each Account's limits is spent, as last read	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
+harnesses.limits	how much of each Account's limits is spent, as last read; its address only to one who works here	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
 harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member
-harnesses.sign_ins	who this machine's Accounts are signed in as	-
+harnesses.sign_ins	who this machine's Accounts are signed in as; their addresses only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
 harnesses.starts_on	the Account a new Task starts on	-
 harnesses.usage	tokens used on this machine and their price, as last collected	platform/harnesses/engine/tests/usage.rs::a_viewer_reads_the_usage_kept_and_starts_no_scan
 keys.list	this machine's keys of the keyboard	-

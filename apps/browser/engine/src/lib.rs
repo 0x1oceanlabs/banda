@@ -32,6 +32,7 @@ pub mod driver;
 mod following;
 pub mod given;
 mod machine;
+mod readers;
 pub mod settings;
 pub mod setup;
 mod site;
@@ -761,11 +762,11 @@ impl Browser {
     /// The fact `browser.lent` about the Thread, with its line, which the
     /// agents module posts in it.
     async fn watch(&self, call: Call, watch: Watch) -> Result<Stream, Refusal> {
-        self.machine.watch(&call, &watch).await
+        self.machine.watch(call, &watch).await
     }
 
     async fn following(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        self.machine.following(&call)
+        self.machine.following(call)
     }
 
     async fn watched(&self, call: Call, seen: Seen) -> Result<(), Refusal> {

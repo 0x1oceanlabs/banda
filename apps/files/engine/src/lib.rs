@@ -710,12 +710,12 @@ impl Files {
         let folder = call.project().folder();
         let home = dirs::home_dir();
         let walled = !call.reaches_whole();
-        reaching(&call, move || {
+        reaching_in(walls(&call), move || {
             // A walled call looks only where its own reads reach, each path
             // checked before it is looked at: the fence does not keep a
             // stat out, and an answer filtered after the search would
             // still tell what is outside.
-            let reaches = |path: &Path| !walled || Reach::resolve(&folder, path, true).is_ok();
+            let reaches = |path: &Path| !walled || Reach::of(&call, path).is_ok();
             let look = locate::Look {
                 folder: &folder,
                 home: home.as_deref(),

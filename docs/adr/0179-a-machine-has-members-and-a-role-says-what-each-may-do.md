@@ -173,6 +173,14 @@ the last comment). What was not chosen is said in a line.
     window shows a viewer no terminal Pane and no composer.
     _Not chosen:_ `watch` as `Read`, with only typing (`write`, `open`)
     left `Run`.
+
+    _Added on 2026-12-17, after this ADR merged
+    ([#3418](https://github.com/0x1oceanlabs/banda/issues/3418#issuecomment-7800583387)):_
+    Roma's word on what a viewer is given. A Project's files, `.env`
+    among them, and the invitation tells the admin so; nothing inside a
+    `.git` folder, the repository's own. An Agent's tab in the browser,
+    live; not one handed to a Person to sign in. The Agents' Accounts by
+    their names, never their addresses.
 17. **A Question is asked of the Person the turn works for,** who is
     called; another member's `Decide` is refused with "the Person this
     turn works for answers it". A Project's setting, `questions = "turn"

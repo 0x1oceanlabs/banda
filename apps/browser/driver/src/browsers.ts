@@ -761,10 +761,17 @@ export function browsers(options: Options, log = console.error): Calls {
   /** The watch `watch` of `tab` begins: the page is laid out for
    * `viewer`, as for whoever came last. The screencast starts with the
    * tab's first watcher. Not in the tab's turn: a call that waits there
-   * holds up no watcher. */
-  const begun = async (tab: Tab, watch: number, viewer: Viewer) => {
+   * holds up no watcher. One who only `looks` is sent its pictures and
+   * changes nothing of the tab: its layout, its sharpness and its file
+   * chooser stay as they are (#3418). */
+  const begun = async (
+    tab: Tab,
+    watch: number,
+    viewer: Viewer,
+    looks: boolean
+  ) => {
     const session = await tab.session()
-    await laid(tab, viewer)
+    if (!looks) await laid(tab, viewer)
     tab.watch ??= await watched(
       session,
       tab.dialogs,
@@ -779,8 +786,9 @@ export function browsers(options: Options, log = console.error): Calls {
     }
     // It stopped while that started: what stops it comes next.
     if (watching.get(watch) !== tab) return null
-    tab.watch.sharpen(viewer.scale)
     tab.watch.add(watch)
+    if (looks) return null
+    tab.watch.sharpen(viewer.scale)
     tab.viewers.set(watch, viewer)
     // The Person watching answers the page's file chooser (#3559).
     void tab.dialogs.hold(true)
@@ -802,7 +810,8 @@ export function browsers(options: Options, log = console.error): Calls {
       return null
     }
     const viewer = [...tab.viewers.values()].at(-1)
-    if (!viewer) return null
+    // Those left only look: none answers a chooser.
+    if (!viewer) return tab.dialogs.hold(false).then(() => null)
     // A tab that closed meanwhile is laid out for no one.
     await laid(tab, viewer).catch(() => {})
     tab.watch?.sharpen(viewer.scale)
@@ -1003,10 +1012,11 @@ export function browsers(options: Options, log = console.error): Calls {
         const tab = named(params)
         const watch = countOf(params, "watch")
         const viewer = layoutFor(viewerOf(params))
+        const looks = params.looks === true
         if (watching.has(watch))
           throw invalid(`The watch ${watch} is open already.`)
         watching.set(watch, tab)
-        return viewing(tab, () => begun(tab, watch, viewer)).catch(
+        return viewing(tab, () => begun(tab, watch, viewer, looks)).catch(
           (error: unknown) => {
             watching.delete(watch)
             throw tab.page.isClosed() ? noTab(tab.id) : error

@@ -232,7 +232,11 @@ PR.
     was. Both waits are the engine's, with the tab (`machine.rs`): an
     Agent's call that meets one is refused in the window's words, and a
     watch's `state` says `stopped` and `handed`, and the `question` to
-    answer for a site. `browser.close`, the tool `browser_close`,
+    answer for a site. One who only looks, a viewer, watches an
+    Agent's tab live and never one handed to a Person: `tabs` and
+    `following` leave it out for them, their watch of it ends as it is
+    handed, and their watch lays no page out, answers no chooser and
+    keeps no tab open (#3418). `browser.close`, the tool `browser_close`,
     closes a machine's tab for everyone. A file chooser a page opens
     there waits in the driver, as its dialog does, and a watch's
     `state` says it (`chooser`): the Pane asks over the picture for

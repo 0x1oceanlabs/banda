@@ -7,13 +7,15 @@
 //! member's call, a viewer's, a guest machine's and an Agent's reach only
 //! inside the Project's folder: the path is read as the system reads it,
 //! links and `..` followed, and refused at its first step outside, in the
-//! same words whatever is there, also when it would come back. A path
+//! same words whatever is there, also when it would come back. One who
+//! only reads reaches nothing inside a `.git` folder of the Project, the
+//! repository's own, wherever the path leads there (#3418). A path
 //! that is not there yet, as one about to be written, is read through the
 //! nearest folder above it that is, and none of the names after it is one
 //! the host refuses: Windows would read `.git.` or `.git::$DATA` as `.git`
 //! (ADR 0090, decision 3).
 
-use crate::{Call, Refusal};
+use crate::{Call, Refusal, Right};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
@@ -44,8 +46,19 @@ impl Reach {
     /// The path `asked` of `call`: from its Project's folder when it is
     /// relative, and held inside that folder unless its caller reaches
     /// the machine's own.
+    /// One who only reads reaches nothing inside a `.git` folder of it,
+    /// the repository's own, wherever the path leads there (#3418).
     pub fn of(call: &Call, asked: impl AsRef<Path>) -> Result<Reach, Refusal> {
-        Reach::resolve(&call.project().folder(), asked, !call.reaches_whole())
+        let asked = asked.as_ref();
+        let reach = Reach::resolve(&call.project().folder(), asked, !call.reaches_whole())?;
+        let reads = || call.allows(Right::Write, false).is_err();
+        if reads() && Reach::held_to(call).is_some_and(|folder| in_git(&reach.path, &folder)) {
+            return Err(Refusal::forbidden(format!(
+                "{} is in the repository's own folder, which one who only reads does not open.",
+                asked.display()
+            )));
+        }
+        Ok(reach)
     }
 
     /// The folder `call` is held to, resolved: its Project's, or none
@@ -114,6 +127,14 @@ impl Reach {
     pub fn inside(&self) -> bool {
         self.inside
     }
+}
+
+/// Whether `path`, as the system reads it, is inside a `.git` folder of
+/// `folder`, resolved.
+fn in_git(path: &Path, folder: &Path) -> bool {
+    crate::host::within(path, folder)
+        && (path.components().skip(folder.components().count()))
+            .any(|part| crate::host::same_name(part.as_os_str(), ".git".as_ref()))
 }
 
 /// Why a path cannot be read as the system reads it.

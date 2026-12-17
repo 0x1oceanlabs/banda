@@ -1540,6 +1540,42 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(await tree(calls, tab)).not.toContain("Clicked")
   }, 30_000)
 
+  test("one who only looks is pictured the page and changes nothing of it: its layout, nor a file chooser, which they do not answer (#3418)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/layout")
+    const desk = { width: 1000, height: 700 }
+    const looks = {
+      width: 390,
+      height: 844,
+      scale: 3,
+      phone: true,
+      looks: true,
+    }
+    const DESK = "wide 1000 high 700 ratio 1.00 mouse"
+    await seen.watch(tab, 1, desk)
+    await laidOut(calls, tab, DESK)
+    await seen.watch(tab, 2, looks)
+    await until(() => seen.frames(2).length > 0)
+    await laidOut(calls, tab, DESK)
+    await calls.call("unwatch", { watch: 1 })
+    await laidOut(calls, tab, DESK)
+    // Watched by one who only looks, a chooser an Agent's click opens is
+    // cancelled, as with no watcher.
+    const other = (await open(calls, "/act")).tab
+    await seen.watch(other, 3, looks)
+    const { tree: read } = await snapshot(calls, other)
+    await act(calls, other, {
+      action: "click",
+      ref: refOf(read, 'button "File"'),
+    })
+    await until(async () =>
+      (await tree(calls, other)).includes("No file chosen")
+    )
+    expect(seen.state(3)?.chooser).toBeUndefined()
+  }, 30_000)
+
   test("a page's file chooser is said to its watches and takes the machine's file the Person gives it, or none, once (#3559)", async () => {
     fresh()
     const calls = driver()

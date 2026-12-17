@@ -22,7 +22,7 @@ use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
-use crate::{LISTING, MOVING, READING, SeenTab, TabPlace, following};
+use crate::{LISTING, MOVING, READING, SeenTab, TabPlace, following, readers};
 use banda_kernel::{AgentId, Call, Can, ModuleProject, Participant, ProjectId, Refusal, Stream};
 use banda_system::host::{Node, write_private};
 use serde::Deserialize;
@@ -763,24 +763,21 @@ impl Machine {
         let asks = by.agent().is_none().then_some(&*self.asks);
         let project = call.project();
         let (project, profile) = (project.id(), profile_of(project));
-        self.tabs.list(project, &profile, asks).await
+        let tabs = self.tabs.list(project, &profile, asks).await?;
+        Ok(readers::shown(call, tabs).await)
     }
 
     /// The machine's tabs of `call`'s Project as they change, for the
-    /// Person's Pane (`following.rs`). An Agent follows none: it lists
-    /// them.
-    pub(crate) fn following(&self, call: &Call) -> Result<Stream, Refusal> {
+    /// Person's Pane (`following.rs`).
+    pub(crate) fn following(&self, call: Call) -> Result<Stream, Refusal> {
         if call.participant().agent().is_some() {
             return Err(Refusal::forbidden(
                 "Only your Person follows a Project's tabs. browser_tabs lists them for you.",
             ));
         }
-        let (hears, stream) = mpsc::channel(1);
-        let project = call.project();
-        let (project, profile) = (project.id(), profile_of(project));
-        let (tabs, asks) = (self.tabs.clone(), self.asks.clone());
-        tokio::spawn(following::follow(project, profile, tabs, asks, hears));
-        Ok(stream)
+        let profile = profile_of(call.project());
+        let tabs = self.tabs.clone();
+        Ok(following::start(call, profile, tabs, self.asks.clone()))
     }
 
     /// The driver of the machine's tab `tab`, for what only the Person
@@ -939,7 +936,7 @@ impl Machine {
     /// What the machine's tab `watch` names shows from now on, for the
     /// Person's Pane: no switch of `browser.toml` and no site's rule is
     /// asked, which are for Agents.
-    pub(crate) async fn watch(&self, call: &Call, watch: &Watch) -> Result<Stream, Refusal> {
+    pub(crate) async fn watch(&self, call: Call, watch: &Watch) -> Result<Stream, Refusal> {
         let sizes = [watch.width, watch.height, watch.scale];
         if !sizes.iter().all(|size| size.is_finite() && *size > 0.0) {
             return Err(Refusal::invalid(
@@ -947,22 +944,25 @@ impl Machine {
             ));
         }
         let tab = watch.tab;
-        let driver = self.watcher(call, tab)?;
+        let driver = self.watcher(&call, tab)?;
+        let looks = readers::watching(&call, &self.tabs, tab).await?;
         let id = WATCHES.fetch_add(1, Ordering::Relaxed);
         let told = driver.watch(id).ok_or_else(|| no_tab(tab))?;
         let mut params = serde_json::to_value(watch).map_err(|_| Refusal::internal())?;
         params["watch"] = json!(id);
+        params["looks"] = json!(looks);
         let (hears, stream) = mpsc::channel(1);
         let (asks, tabs) = (self.asks.clone(), self.tabs.clone());
         let held = self.held.clone();
+        let project = call.project().clone();
         // In a task of its own: a call dropped while the driver begins
         // still has its watch followed, and so stopped.
         let began = tokio::spawn(async move {
             match driver.ask("watch", params, READING, false).await {
                 Ok(_) => {
-                    let follow = watching::follow(id, tab, told, driver, asks, tabs, hears);
-                    // The tab is held while it is watched, from any device.
-                    let watched = held.watched(tab);
+                    let follow = watching::follow((id, tab), call, told, driver, asks, tabs, hears);
+                    // The tab is held while one who works here watches it.
+                    let watched = (!looks).then(|| held.watched(tab));
                     tokio::spawn(async move {
                         let _watched = watched;
                         follow.await;
@@ -977,7 +977,7 @@ impl Machine {
         });
         let began = began.await.map_err(|_| Refusal::internal())?;
         if matches!(&began, Err(refused) if refused.code == banda_kernel::Code::NotFound) {
-            self.gone(Some(call.project()), tab).await;
+            self.gone(Some(&project), tab).await;
         }
         began.map(|()| stream)
     }

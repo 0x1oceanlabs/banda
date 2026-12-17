@@ -22,7 +22,7 @@
 use crate::asks::Asks;
 use crate::machine::Tabs;
 use crate::{Driving, SeenTab, TabPlace};
-use banda_kernel::ProjectId;
+use banda_kernel::{Call, ProjectId, Stream};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -54,15 +54,24 @@ fn lent_asking(asks: &Asks, project: ProjectId) -> Vec<SeenTab> {
         .collect()
 }
 
-/// Says the machine's tabs of `project`, whose profile is in `profile`,
+/// The machine's tabs of `call`'s Project as they change, for the
+/// Person's Pane.
+pub(crate) fn start(call: Call, profile: PathBuf, tabs: Arc<Tabs>, asks: Arc<Asks>) -> Stream {
+    let (hears, stream) = mpsc::channel(1);
+    tokio::spawn(follow(call, profile, tabs, asks, hears));
+    stream
+}
+
+/// Says the machine's tabs of `call`'s Project, whose profile is in `profile`,
 /// to `hears` as they change, until it goes.
-pub(crate) async fn follow(
-    project: ProjectId,
+async fn follow(
+    call: Call,
     profile: PathBuf,
     tabs: Arc<Tabs>,
     asks: Arc<Asks>,
     hears: mpsc::Sender<Value>,
 ) {
+    let project = call.project().id();
     let (mut listed, mut asked) = (tabs.lists(), asks.changes());
     let mut said = None::<Vec<SeenTab>>;
     loop {
@@ -83,6 +92,7 @@ pub(crate) async fn follow(
         // The last list said, standing in for one not read, has the lent
         // tabs too: they are said anew.
         now.retain(|tab| tab.place == TabPlace::Machine);
+        let mut now = crate::readers::shown(&call, now).await;
         now.extend(lent_asking(&asks, project));
         if said.as_ref() != Some(&now) {
             let Ok(list) = serde_json::to_value(&now) else {

@@ -204,11 +204,8 @@ impl Bytes {
             &call,
             "A token for a file's bytes is for a window to draw it: an Agent reads a file with files.read.",
         )?;
-        // Held to the Project's folder as Files holds its caller: only the
-        // machine's admin names a path outside it.
-        let (folder, walled) = (call.project().folder(), !call.reaches_whole());
         let now = (self.clock)();
-        let claim = tokio::task::spawn_blocking(move || claim_of(&folder, walled, &ask, now))
+        let claim = tokio::task::spawn_blocking(move || claim_of(&call, &ask, now))
             .await
             .map_err(|_| Refusal::internal())??;
         self.give(claim, now)
@@ -301,11 +298,12 @@ async fn pinned(
     claim.await.map_err(|_| Refusal::internal())?
 }
 
-/// The claim on `ask.path` of the Person's call in the Project at
-/// `folder`, as the window's byte host made one: a path it looks at only
-/// on this machine, of a kind the use serves, through a link only to a
-/// file of the kind it names, and a file; inside `folder` where `walled`.
-fn claim_of(folder: &Path, walled: bool, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
+/// The claim on `ask.path` of the Person's `call`, as the window's byte
+/// host made one: a path it looks at only on this machine, of a kind the
+/// use serves, through a link only to a file of the kind it names, and a
+/// file; reached as Files reaches it ([`Reach::of`]).
+fn claim_of(call: &Call, ask: &Issue, now: i64) -> Result<Claim, Refusal> {
+    let folder = call.project().folder();
     let Issue { path: asked, used } = ask;
     let used = *used;
     let elsewhere = || {
@@ -325,7 +323,7 @@ fn claim_of(folder: &Path, walled: bool, ask: &Issue, now: i64) -> Result<Claim,
     };
     // Its links followed once, now, as `realpath` did: the token serves
     // the file they lead to, and never follows one again.
-    let path = Reach::resolve(folder, asked, walled)?.into_path();
+    let path = Reach::of(call, asked)?.into_path();
     if !on_this_machine(&path) {
         return Err(elsewhere());
     }
