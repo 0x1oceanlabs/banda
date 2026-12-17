@@ -332,8 +332,10 @@
       "type": "object",
       "properties": {
         "tasks": {
-          "description": "Show Arc's Tasks in the sidebar. Off, a Task an Arc leads leaves\nthe list unless you pinned it; its Arc's Tasks still show it.",
-          "type": "boolean"
+          "title": "Show Arc's Tasks in the sidebar",
+          "description": "Off, a Task an Arc leads leaves the list unless you pinned it; its\nArc's Tasks still show it.",
+          "type": "boolean",
+          "x-person": true
         }
       },
       "additionalProperties": false
