@@ -421,7 +421,7 @@
           }
         },
         "off": {
-          "description": "Banda's own the Person took off the bar in the new window, by id:\nthe update, the look's problems or the engine's connection. One no\npart lists stands last on the right unless it is named here (ADR\n0064, decision 3). The old window keeps them all.",
+          "description": "What the new window keeps off its bar, in Edit bar's tray, by id,\nthough a part lists it: Banda's own the Person took off, the update,\nthe look's problems or the engine's connection, of which one no part\nlists stands last on the right unless it is named here (ADR 0064,\ndecision 3); and by default the clock, `\"clock.now\"` (#2742, row\n57). The old window reads none of it.",
           "type": "array",
           "items": {
             "type": "string"
