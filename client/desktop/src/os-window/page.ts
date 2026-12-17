@@ -47,20 +47,27 @@ export const DEV_PAGE = devPage(app.isPackaged, process.env.BANDA_PAGE)
 export const PAGE = DEV_PAGE ?? `${ORIGIN}/index.html`
 
 /**
- * What the main window's page is asked to draw on a device that never
- * chose (#4057): the old window, where `BANDA_WINDOW=old` and the window
- * is not packaged, as the end-to-end tests start it; else nothing, and the
- * page's own default, the new window. A choice written wins.
+ * The main window's page: `page`, asking the old window of a device that
+ * never chose (#4057) where `BANDA_WINDOW=old` and the window is not
+ * packaged, as the end-to-end tests start it; else `page` as it is, and
+ * the page's own default, the new window. A choice written wins.
  */
-export function windowAsked(
+export function mainPage(
+  page: string,
   packaged: boolean,
   window: string | undefined
 ): string {
-  return !packaged && window === "old" ? "?window=old" : ""
+  if (packaged || window !== "old") return page
+  const url = new URL(page)
+  url.searchParams.set("window", "old")
+  return url.toString()
 }
 
-/** The main window's page. */
-export const MAIN_PAGE = `${PAGE}${windowAsked(app.isPackaged, process.env.BANDA_WINDOW)}`
+export const MAIN_PAGE = mainPage(
+  PAGE,
+  app.isPackaged,
+  process.env.BANDA_WINDOW
+)
 
 /** Whether `url` is of Banda's own page: only it is answered on the
  * bridge, and only its warnings are logged. */

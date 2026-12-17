@@ -167,6 +167,15 @@ export function lendChromium(data: string): void {
   symlinkSync(version, join(data, "browser", PINNED))
 }
 
+/** What a page the tests open asks of a device that never chose: the old
+ * window, as every window they start draws (#4057). */
+export const OLD_WINDOW = "?window=old"
+
+/** The door's page of the engine at `url`, its socket's address, as the
+ * tests open it: on the old window. */
+export const doorOf = (url: string) =>
+  `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}${OLD_WINDOW}`
+
 /** With `account`, the fake agent has one in the throwaway folders, signed
  * out. With `oldCli`, it runs a CLI that says 1.0.0 where its entry asks for
  * 2.0.0 at least. With `other`, a second fake Harness, "Other AI", is
@@ -506,7 +515,7 @@ async function atTheDoor(
   // has no Window to close.
   try {
     await page.goto(
-      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? "?window=old" : ""}`
+      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? OLD_WINDOW : ""}`
     )
     const card = page.locator('[data-pairing="asked"]')
     const code = (await card.getByLabel("Code").textContent())!

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import {
+  doorOf,
   firstThread,
   send,
   startWindow,
@@ -30,7 +31,7 @@ async function atDoor({ app, page }: Window): Promise<{
       }
     ).banda.engine()
   )
-  const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+  const door = doorOf(url)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {

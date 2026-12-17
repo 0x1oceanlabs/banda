@@ -78,7 +78,7 @@ import {
   pageLayer,
   pictureOf,
   reaches,
-  windowAsked,
+  mainPage,
 } from "./page"
 
 const FOLDER = join(sep, "app", "web", "dist")
@@ -301,8 +301,13 @@ it.live("before the first look there is no wallpaper", () =>
 )
 
 it("the old window is asked of a device that never chose only by BANDA_WINDOW=old, and never in a packaged window (#4057)", () => {
-  expect(windowAsked(false, "old")).toBe("?window=old")
-  expect(windowAsked(true, "old")).toBe("")
-  expect(windowAsked(false, "new")).toBe("")
-  expect(windowAsked(false, undefined)).toBe("")
+  const page = "app://banda/index.html"
+  expect(mainPage(page, false, "old")).toBe(`${page}?window=old`)
+  expect(mainPage(page, true, "old")).toBe(page)
+  expect(mainPage(page, false, "new")).toBe(page)
+  expect(mainPage(page, false, undefined)).toBe(page)
+  // A page with a query of its own keeps it.
+  expect(mainPage("http://localhost:5173/?debug", false, "old")).toBe(
+    "http://localhost:5173/?debug=&window=old"
+  )
 })

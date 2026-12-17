@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { doorOf, firstThread, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -19,9 +19,7 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
       }
     ).banda.engine()
   )
-  // As every window the tests start, it draws the old window unless
-  // switched (#4057).
-  const door = `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}?window=old`
+  const door = doorOf(url)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
