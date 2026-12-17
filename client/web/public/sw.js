@@ -18,17 +18,25 @@ self.addEventListener("push", (event) => {
   } catch {
     // A push that does not read still shows: the browser asks for one.
   }
-  event.waitUntil(
-    takeBack(said).then(() =>
-      self.registration.showNotification(said.title ?? "Banda", {
-        body: said.body,
-        tag: said.tag,
-        icon: "./icon-192.png",
-        data: { to: said.to, by: said.calls?.[0], at: said.at },
-      })
-    )
-  )
+  // One after another: a device that was away gets several at once, and
+  // each looks at what the one before shows.
+  last = last.then(() => show(said))
+  event.waitUntil(last)
 })
+
+let last = Promise.resolve()
+async function show(said) {
+  // Shown whatever comes of the others: the browser asks for one.
+  await takeBack(said).catch(() => {})
+  await self.registration
+    .showNotification(said.title ?? "Banda", {
+      body: said.body,
+      tag: said.tag,
+      icon: "./icon-192.png",
+      data: { to: said.to, by: said.calls?.[0], at: said.at },
+    })
+    .catch(() => {})
+}
 
 // Takes back what this device shows of the push's Task, under `<Task>` or
 // `<Task>:<call>`, that calls no more as the machine sent it: it was
@@ -37,18 +45,13 @@ self.addEventListener("push", (event) => {
 // under the push's own tag is replaced by it, so it is not closed first.
 async function takeBack({ tag, calls, at }) {
   if (!tag || !calls) return
-  const taskOf = (tag) => tag.split(":")[0]
+  const [task] = tag.split(":")
   const shown = await self.registration.getNotifications()
   for (const one of shown) {
-    const { by, at: since } = one.data ?? {}
-    if (
-      one.tag !== tag &&
-      taskOf(one.tag) === taskOf(tag) &&
-      by &&
-      !calls.includes(by) &&
-      since < at
-    )
-      one.close()
+    const [its, call] = one.tag.split(":")
+    if (one.tag === tag || its !== task) continue
+    const { by = call, at: since = 0 } = one.data ?? {}
+    if (by && !calls.includes(by) && since < at) one.close()
   }
 }
 
