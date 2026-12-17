@@ -99,14 +99,11 @@ jobs:
       #   but is not yet reaped: off Linux, `alive` asks kill(pid, 0), and
       #   a zombie answers it (engine/src/control.rs).
       # - Git reads the repository the test says another user owns.
-      # - FSEvents: a new file in one of two watched folders is not heard
-      #   within 5 s.
       # - A promoted folder comes back as /private/var/…, the temporary
       #   folder it was given as /var/….
       SKIP: >-
         --skip banda_status_says_whether_the_engine_runs_and_banda_stop_quits_it
         --skip a_repository_another_user_owns_says_why_git_will_not_read_it
-        --skip a_new_file_is_heard_in_its_folder_and_only_there
         --skip promotion_moves_files_and_keeps_the_open_project_and_log
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
