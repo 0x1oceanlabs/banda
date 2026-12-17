@@ -1,5 +1,11 @@
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto"
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { challengeMessage } from "@banda/contract/door"
@@ -21,12 +27,8 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-/** A browser at the machine's door: a window with no desktop behind its
- * page. */
-async function atDoor({ app, page }: Window): Promise<{
-  tab: Page
-  door: string
-}> {
+/** The page of the machine's door. */
+async function doorAt({ page }: Window): Promise<string> {
   const { url } = await page.evaluate(() =>
     (
       globalThis as unknown as {
@@ -34,7 +36,17 @@ async function atDoor({ app, page }: Window): Promise<{
       }
     ).banda.engine()
   )
-  const door = doorOf(url)
+  return doorOf(url)
+}
+
+/** A browser at the machine's door: a window with no desktop behind its
+ * page. */
+async function atDoor(window: Window): Promise<{
+  tab: Page
+  door: string
+}> {
+  const { app } = window
+  const door = await doorAt(window)
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -699,4 +711,98 @@ test("a browser let in for the first time tells of no Task that was done already
   const next = await done("third")
   await expect.poll(() => told(next), { timeout: 30_000 }).toHaveLength(1)
   expect(old.flatMap(told)).toEqual([])
+})
+
+test("a member sees their own devices and invites one, a viewer sees theirs alone (#4060)", async () => {
+  test.setTimeout(180_000)
+  // A `tailscale` of the test's own, which says it serves this door.
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  mkdirSync(join(dir, "bin"))
+  writeFileSync(
+    join(dir, "bin/tailscale"),
+    `#!/bin/sh
+port=$(sed -n 's/.*"door": *\\([0-9]*\\).*/\\1/p' "$BANDA_STATE/engine.json")
+printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}}}}}' "$port"
+`
+  )
+  chmodSync(join(dir, "bin/tailscale"), 0o755)
+  window = await startWindow({
+    dir,
+    next: true,
+    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
+  })
+  const call = (method: string, params = {}) =>
+    (
+      JSON.parse(window.banda("call", method, JSON.stringify(params))) as {
+        ok: never
+      }
+    ).ok as unknown
+
+  /** A browser of its own, which opens invitation `link` at this door. */
+  const opens = async (link: string, who: string) => {
+    const door = new URL(await doorAt(window))
+    const at = `${door.origin}/${new URL(link).hash}`
+    const [tab] = await Promise.all([
+      window.app.waitForEvent("window"),
+      window.app.evaluate(
+        ({ BrowserWindow }, { at, who }) => {
+          const browser = new BrowserWindow({
+            show: false,
+            webPreferences: { partition: who },
+          })
+          void browser.loadURL(at)
+        },
+        { at, who }
+      ),
+    ])
+    await tab.setViewportSize({ width: 1280, height: 800 })
+    await expect(tab.locator("[data-pairing]")).toHaveCount(0, {
+      timeout: 30_000,
+    })
+    return tab
+  }
+  /** `tab`'s Settings, at Devices. */
+  const devices = async (tab: Page) => {
+    await expect(tab.locator("html[data-phone]")).toHaveCount(0)
+    const settings = tab.getByRole("region", { name: "Settings", exact: true })
+    await expect(async () => {
+      await tab.keyboard.press("Alt+Comma")
+      await expect(settings).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
+    await toSection(settings, "Devices")
+    return settings
+  }
+
+  const { id } = call("network.invite", { role: "member", name: "Lena" }) as {
+    id: string
+  }
+  const { links } = call("network.invitation", { id }) as { links: string[] }
+  const lena = await opens(links[0]!, "lena")
+  const settings = await devices(lena)
+  // Hers alone: not this window, which is the owner's.
+  await expect(settings.locator("[data-device]")).toHaveCount(1)
+  await expect(settings.getByText(/^Yours on/)).toBeVisible()
+  await shot(lena, "devices-member")
+
+  // Her phone comes in by an invitation of hers, and the dialog says so.
+  await settings.getByRole("button", { name: "Invite a device…" }).click()
+  const dialog = lena.locator("[data-invite]")
+  await expect(dialog).toHaveAttribute("data-invite", "made")
+  await opens((await dialog.getByText(/^https:/).textContent())!, "phone")
+  await expect(dialog).toHaveAttribute("data-invite", "joined", {
+    timeout: 30_000,
+  })
+  await dialog.getByRole("button", { name: "Done" }).click()
+  await expect(settings.locator("[data-device]")).toHaveCount(2)
+  await shot(lena, "devices-member-two")
+
+  // Lowered to a viewer, she sees hers, and invites none.
+  const members = call("members.list") as { person: string; name?: string }[]
+  const { person } = members.find((one) => one.name === "Lena")!
+  call("members.role", { person, role: "viewer" })
+  await lena.reload()
+  const read = await devices(lena)
+  await expect(read.locator("[data-device]")).toHaveCount(2)
+  await expect(read.getByRole("button", { name: /Invite/ })).toHaveCount(0)
+  await shot(lena, "devices-viewer")
 })

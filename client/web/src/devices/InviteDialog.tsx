@@ -70,6 +70,7 @@ export function InviteDialog({
   at,
   others,
   relay,
+  own = false,
   member,
   nameYourself,
   onClose,
@@ -80,6 +81,9 @@ export function InviteDialog({
   others: readonly Reached[]
   /** The relay the machine says its invitation goes through, if any. */
   relay?: string
+  /** The caller is no admin of `at`, which says them their own devices
+   * alone (`devicesOf`; #4060). */
+  own?: boolean
   /** It invites a member, a Person new to `at`, as the role they are
    * given: it asks for it and their name first. */
   member?: boolean
@@ -162,7 +166,10 @@ export function InviteDialog({
     if (!made) return
     const look = async () => {
       if (spreading.current !== undefined) return
-      const { devices, invited } = await engine.call("network.list", {})
+      const { devices, invited } = await engine.call(
+        own ? "network.mine" : "network.list",
+        {}
+      )
       // The machine says which device an invitation let in: one that
       // another invitation of this window's let in is not it. The ones
       // this dialog made before count too, as the machine may hold one
@@ -205,7 +212,7 @@ export function InviteDialog({
     }
     const timer = setInterval(() => void look().catch(() => {}), LOOK_EVERY)
     return () => clearInterval(timer)
-  }, [engine, made, offer])
+  }, [engine, made, offer, own])
 
   const links = made?.invitation.links ?? []
   const link = links[0]
