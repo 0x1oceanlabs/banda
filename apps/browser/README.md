@@ -236,10 +236,13 @@ PR.
     the Person, until `browser.hand_back`, which answers whose step it
     was. Both waits are the engine's, with the tab (`machine.rs`): an
     Agent's call that meets one is refused in the window's words, one
-    that runs still as it begins too, and the driver is told to `cut`
-    that Agent's calls in the tab: they end in its turn, so the
-    Person's own calls wait for none, and an act not done yet clicks or
-    types nothing (#2023). A watch's `state` says `stopped` and
+    that runs still as it begins too. Each request the engine gives up
+    on, refused so, dropped or late, it cancels by its id
+    (`{"cancel": id}`), and an Agent's `navigate`, `snapshot`,
+    `screenshot`, `act` or `wait_for` ends there in the tab's turn: the
+    Person's own calls wait for none, a load stops, and an act not done
+    yet clicks or types nothing (#2023). A Person's call runs on, as in
+    their own browser. A watch's `state` says `stopped` and
     `handed`, and the `question` to answer for a site. One who only looks, a viewer, watches an
     Agent's tab live and never one handed to a Person: `tabs` and
     `following` leave it out for them, their watch of it ends as it is

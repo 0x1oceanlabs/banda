@@ -192,6 +192,19 @@ impl Machine {
             .collect()
     }
 
+    /// The params of the request of `method` the driver heard cancelled
+    /// last, once it heard one.
+    async fn cancelled(&self, method: &str) -> Value {
+        for _ in 0..200 {
+            let mut heard = self.heard().into_iter().rev();
+            if let Some(mut line) = heard.find(|line| line["cancelled"]["method"] == method) {
+                return line["cancelled"]["params"].take();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the driver heard no {method} cancelled");
+    }
+
     /// The methods the driver was asked, in order.
     fn asked(&self) -> Vec<String> {
         (self.heard().iter())
@@ -1786,11 +1799,10 @@ async fn the_person_stops_the_agent_that_drives_a_machine_s_tab_and_lets_it_driv
     );
     stopped.unwrap();
     refused(cut, Code::Forbidden, STOPPED);
-    // The driver ends that Agent's calls in the tab too, so the tab's
-    // turn goes on and nothing it began follows (#2023).
-    let cut = machine.heard().pop().unwrap();
-    assert_eq!(cut["method"], "cut");
-    assert_eq!(cut["params"], json!({ "tab": tab, "by": by.to_string() }));
+    // The driver hears that call cancelled, and ends what it began of
+    // it, so the tab's turn goes on and nothing follows (#2023).
+    let cancelled = machine.cancelled("navigate").await;
+    assert_eq!(cancelled["to"], "http://localhost/hang");
 }
 
 /// An Agent hands a machine's tab to the Person: no Agent uses it until
@@ -3161,6 +3173,9 @@ async fn a_driver_that_does_not_answer_in_time_is_refused_as_the_window_is() {
         Code::MayHaveRun,
         "Banda's browser did not answer within 40 s. What was asked may have been done.",
     );
+    // The driver hears it cancelled, and stops the load (#2023).
+    tokio::time::resume();
+    assert_eq!(machine.cancelled("navigate").await["tab"], 100_001);
 }
 
 #[tokio::test]

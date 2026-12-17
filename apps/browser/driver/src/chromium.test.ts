@@ -24,6 +24,7 @@ import type { Input, ReadTab, Screenshot, Shown } from "@banda/contract/browser"
 import { DRESS } from "@banda/contract/visual"
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Options } from "./browsers"
+import type { Fields } from "./decode"
 import { UNPASTED } from "./input"
 import type { Watching } from "./watch"
 import { serve } from "./lines"
@@ -1594,7 +1595,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(await name()).toBe("日本")
   }, 30_000)
 
-  test("a stopped Agent's calls in a tab end as the engine cuts them: the tab's turn goes on, and what it began clicks nothing (#2023)", async () => {
+  test("a call the engine gives up on ends where it is: the tab's turn goes on, and what it began clicks nothing (#2023)", async () => {
     fresh()
     const calls = driver()
     const { tab } = await open(calls, "/later")
@@ -1603,40 +1604,37 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const later = refOf(tree, 'button "Later"')
     const ready = refOf(tree, 'button "Ready"')
     const other = { by: "agent-2", agent: true }
-    const cut = () => calls.call("cut", { tab, by })
-    const ended = "The Person took the tab, and this call ended."
-    // A click waits for its button, which is ready only later: cut
+    const ended = "Banda gave up on this call, and it ended."
+    /** An Agent's call in the tab, and what gives it up, as the engine
+     * cancels it. */
+    const given = (method: string, params: Fields = {}) => {
+      const cut = new AbortController()
+      const call = calls.call(method, { tab, ...params, ...agent }, cut.signal)
+      return [call, () => cut.abort(new Error(ended))] as const
+    }
+    // A click waits for its button, which is ready only later: given up
     // meanwhile, it ends, and once the button is ready no click comes.
-    const clicking = calls.call("act", {
-      tab,
-      action: "click",
-      ref: later,
-      ...agent,
-    })
+    const [clicking, cut] = given("act", { action: "click", ref: later })
     await sleep(1_000)
-    await cut()
+    cut()
     await expect(clicking).rejects.toThrow(ended)
     await calls.call("act", { tab, action: "click", ref: ready, ...other })
     await sleep(1_500)
     expect(await snapshot(calls, tab)).toMatchObject({ title: "Later" })
     // A wait holds the tab's turn, and the calls after it wait: once
-    // cut, the Agent's end at once, and the Person's goes on.
-    const waiting = calls.call("wait_for", {
-      tab,
-      text: "Never",
-      seconds: 20,
-      ...agent,
-    })
-    const after = calls.call("snapshot", { tab, ...agent })
+    // given up, the Agent's end at once, and the Person's goes on.
+    const [waiting, unwait] = given("wait_for", { text: "Never", seconds: 20 })
+    const [after, unread] = given("snapshot")
     const theirs = snapshot(calls, tab)
     await sleep(300)
     const from = Date.now()
-    await cut()
+    unwait()
+    unread()
     await expect(waiting).rejects.toThrow(ended)
     await expect(after).rejects.toThrow(ended)
     await theirs
     expect(Date.now() - from).toBeLessThan(2_000)
-    // The one cut drives again, as its next calls are its own.
+    // Its next calls are not given up.
     await calls.call("act", { tab, action: "click", ref: later, ...agent })
     expect(await snapshot(calls, tab)).toMatchObject({ title: "Clicked" })
   }, 30_000)

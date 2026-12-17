@@ -88,6 +88,49 @@ test("a request is answered by its id: ok with what the call gave, or refused by
   ])
 })
 
+test("a cancel ends the call its id names, and one that is done or unknown ends nothing (#2023)", async () => {
+  const cuts = new Map<number, AbortSignal | undefined>()
+  const driver = lines({
+    call: (method, params, cut) => {
+      const id = params.n as number
+      cuts.set(id, cut)
+      if (method === "done") return Promise.resolve("done")
+      return new Promise((_, refuse) =>
+        cut?.addEventListener("abort", () => refuse(cut.reason), {
+          once: true,
+        })
+      )
+    },
+  })
+  driver.send(
+    { id: 1, method: "act", params: { n: 1 } },
+    { id: 2, method: "act", params: { n: 2 } },
+    { id: 3, method: "done", params: { n: 3 } }
+  )
+  await sleep(10)
+  driver.send({ cancel: 1 }, { cancel: 3 }, { cancel: 99 })
+  await sleep(10)
+  expect([1, 2, 3].map((n) => cuts.get(n)?.aborted)).toEqual([
+    true,
+    false,
+    false,
+  ])
+  // Its answer is said all the same: the engine lets it go.
+  expect(driver.answers).toEqual([
+    { id: 3, ok: "done" },
+    {
+      id: 1,
+      refused: {
+        code: "conflict",
+        message: "Banda gave up on this call, and it ended.",
+      },
+    },
+  ])
+  expect(driver.said).toEqual([])
+  driver.send({ cancel: 2 })
+  await driver.end()
+})
+
 test("what is no request is skipped and said; one with an id and no method is invalid", async () => {
   const called: string[] = []
   const driver = lines({

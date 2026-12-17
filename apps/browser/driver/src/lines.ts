@@ -3,7 +3,10 @@
  * JSON, `{"id", "method", "params"}`, and its answer one line,
  * `{"id", "ok"}` or `{"id", "refused": {"code", "message"}}`, by the
  * engine's own codes. Requests are answered as each is done, not in the
- * order they came. What a watch of a tab is told is a line with no `id`,
+ * order they came. An Agent's request the engine gave up on, late or
+ * let go of, it cancels by a line of its own, `{"cancel": id}`: the call
+ * ends where it can, and its answer is said all the same (#2023). What a watch of a
+ * tab is told is a line with no `id`,
  * `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
  * That something of its tabs changed is a line that says only so,
  * `{"changed": "tabs"}`: the engine lists them again (browsers.ts).
@@ -41,6 +44,8 @@ export async function serve(
     output.write(`${JSON.stringify({ watch, event })}\n`)
   )
   calls.follows(() => output.write(`${JSON.stringify({ changed: "tabs" })}\n`))
+  // What ends each call that runs, by its request's id.
+  const running = new Map<number, AbortController>()
   const lines = createInterface({ input, crlfDelay: Infinity })
   lines.on("line", (line) => {
     if (!line.trim()) return
@@ -49,6 +54,12 @@ export async function serve(
       request = fieldsOf(JSON.parse(line))
     } catch {
       request = undefined
+    }
+    // One that is done, or was never asked, has nothing to end.
+    if (request && typeof request.cancel === "number") {
+      const message = "Banda gave up on this call, and it ended."
+      running.get(request.cancel)?.abort(new Refusal({ message }))
+      return
     }
     const id = request?.id
     if (!request || typeof id !== "number") {
@@ -67,11 +78,16 @@ export async function serve(
       })
       return
     }
-    calls.call(method, params).then(
-      // A call that answers nothing answers null: a line has its `ok`.
-      (ok) => answer({ id, ok: ok ?? null }),
-      (error: unknown) => answer({ id, refused: refused(error) })
-    )
+    const cut = new AbortController()
+    running.set(id, cut)
+    calls
+      .call(method, params, cut.signal)
+      .then(
+        // A call that answers nothing answers null: a line has its `ok`.
+        (ok) => answer({ id, ok: ok ?? null }),
+        (error: unknown) => answer({ id, refused: refused(error) })
+      )
+      .finally(() => running.delete(id))
   })
   await new Promise<void>((done) => lines.once("close", done))
   await calls.close()
