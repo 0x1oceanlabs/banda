@@ -204,6 +204,11 @@ export function Card({ card }: { card: Drawn }) {
   )
 }
 
+/** A right that says what its card waits on takes a third of the line at
+ * most, and cuts the label: the card's own title is read first (#3446). */
+const WAITS =
+  "has-data-[waits]:max-w-1/3 has-data-[waits]:min-w-0 has-data-[waits]:shrink"
+
 /**
  * A card's line (decision 8): a left and a right. The acts and line 1's
  * right share one cell, which keeps the acts' room while they show: the
@@ -240,12 +245,13 @@ function Line({
         <span
           className={cn(
             !line.stays && "ml-auto",
-            "grid shrink-0 items-center justify-items-end"
+            "grid shrink-0 items-center justify-items-end",
+            WAITS
           )}
         >
           <span
             data-acts-time=""
-            className="flex items-center gap-1.5 [grid-area:1/1]"
+            className="flex min-w-0 items-center gap-1.5 [grid-area:1/1]"
           >
             {line.right}
           </span>
@@ -256,7 +262,8 @@ function Line({
           <span
             className={cn(
               !line.stays && "ml-auto",
-              "flex shrink-0 items-center justify-end gap-1.5"
+              "flex shrink-0 items-center justify-end gap-1.5",
+              WAITS
             )}
           >
             {line.right}
