@@ -309,7 +309,7 @@ impl News {
             known.set_back(at);
         }
         let began = (read.iter())
-            .flat_map(|(project, calls)| calls.iter().map(|call| (*project, call, calls)))
+            .flat_map(|(project, calls)| calls.iter().map(move |call| (*project, call, calls)))
             .filter(|(project, call, _)| !first && known.is_new(*project, call, now))
             .map(|(_, call, calls)| (call.tell(), said(call, calls, now, machine)))
             .collect();

@@ -16,4 +16,16 @@ tag: string,
  * Where a tap goes, as an address in the page, `./#go/<what>`: none
  * for the page as it opens.
  */
-to?: string, };
+to?: string, 
+/**
+ * What calls for the same thing as this is sent, as a Task's
+ * Questions do, each by its ID, what this tells of first: the device
+ * takes back what it shows of the others. None said, it takes back
+ * none.
+ */
+calls?: Array<string>, 
+/**
+ * When `calls` was so, in ms since the epoch by this machine's clock:
+ * what came later than that stays.
+ */
+at?: number, };
