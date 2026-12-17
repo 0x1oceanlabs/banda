@@ -478,6 +478,9 @@ export type Sources = {
   actions: readonly Action<Shell>[]
   /** How the sidebar's list is grouped now. */
   group: GroupBy
+  /** Whether the sidebar's list is in sections, the new window's, which
+   * has no groups: then no row leads to the sidebar's view (#3957). */
+  sections?: boolean
   /** The theme in force, and the themes there are; none in a device
    * with no pick of a theme, which shows its machine's look and offers
    * no row that would only refuse (ADR 0146, decision 4). */
@@ -560,9 +563,10 @@ export function menuOf({
   const byWeight = (row: Choice) => weight(row.id)
   // The actions, and the branches among them, as one list.
   const actions = sources.actions.filter((action) => !action.unlisted)
+  const views = sources.sections ? [] : [VIEWS_BRANCH]
   const actionRows: Choice[] = [
     ...actions.map(actionRow),
-    VIEWS_BRANCH,
+    ...views,
     ADD_BRANCH,
     ...(theme ? [THEME_BRANCH] : []),
   ]
@@ -714,7 +718,7 @@ export function menuOf({
         })
       }
     }
-    sections.get("Tasks")?.push(VIEWS_BRANCH)
+    sections.get("Tasks")?.push(...views)
     sections.get("Banda")?.push(ADD_BRANCH, ...(theme ? [THEME_BRANCH] : []))
     return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
   }

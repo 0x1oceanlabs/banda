@@ -147,6 +147,7 @@ export const BandaMenu = memo(function BandaMenu({
   laterClock,
   projects,
   actions,
+  sections,
   binds,
 }: {
   /** Where it opens; closed when none. */
@@ -164,6 +165,8 @@ export const BandaMenu = memo(function BandaMenu({
   laterClock: number
   projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
+  /** Whether the sidebar's list is in sections (`Sources.sections`). */
+  sections: boolean
   /** The Person's keys in force, from keys.toml. */
   binds: readonly Bind[]
 }) {
@@ -282,6 +285,7 @@ export const BandaMenu = memo(function BandaMenu({
               laterClock={laterClock}
               projects={projects}
               actions={actions}
+              sections={sections}
               binds={binds}
               found={found}
               onLooking={setLooking}
@@ -413,6 +417,7 @@ function Menu({
   laterClock,
   projects,
   actions,
+  sections,
   binds,
   found,
   onLooking,
@@ -425,6 +430,7 @@ function Menu({
   laterClock: number
   projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
+  sections: boolean
   /** The Person's keys in force, from keys.toml. */
   binds: readonly Bind[]
   /** What the sources found for what it looks for. */
@@ -506,6 +512,7 @@ function Menu({
       projects,
       actions,
       group,
+      sections,
       theme,
       now: laterClock,
       items: itemActionsOf,
@@ -519,6 +526,7 @@ function Menu({
       projects,
       actions,
       group,
+      sections,
       theme,
       laterClock,
       found,
