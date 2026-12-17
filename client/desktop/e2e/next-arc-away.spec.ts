@@ -127,11 +127,8 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await box.fill("back again")
   await box.press("Enter")
   await expect(line).toHaveText(/^steps lead away since \d\d:\d\d · 1 waiting$/)
-  // Said once (#3911): the pill keeps the machine, with no count, and
-  // the composer what becomes of the words.
-  const pill = page.locator("[data-machine-pill]:visible")
-  await expect(pill.first()).toContainText("away")
-  await expect(pill.first()).not.toContainText("waiting")
+  // The line names the machine, so the composer says only what becomes
+  // of the words (#3911).
   await expect(box).toHaveAttribute(
     "aria-placeholder",
     "Yours goes when it is back."

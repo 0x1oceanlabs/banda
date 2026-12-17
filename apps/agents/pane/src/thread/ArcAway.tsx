@@ -1,9 +1,8 @@
 /** Where the chat of an Arc whose machine is away stopped: one quiet line
  * between two rules, since when and how many messages wait for it (#3889;
  * #2742, row 67). It is gone as the machine answers again. The pill over
- * the Pane says the machine's own state and has the way to try it again;
- * it counts what waits for it only where another Task's waits too
- * (#3911). */
+ * the Pane says the machine's own state, counts what waits for it from
+ * every Task, and has the way to try it again. */
 import type { ProjectId } from "@banda/contract"
 import { useMachineOf, useWaiting } from "@banda/core/react"
 import { useMinute } from "@banda/ui/hooks/use-now"
