@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Pull } from "@banda/contract/pulls"
 import type { Listed } from "@banda/ui/pane"
-import { itemsOf, sumOf, threadsIn } from "./items"
+import { itemsOf, nextStep, sumOf, threadsIn } from "./items"
 
 const pane = { kind: "agents.task", args: {} }
 
@@ -96,16 +96,59 @@ test("a Task's pull requests come to a few words: how the one stands, or how man
     return { ...one, snapshot: { ...one.snapshot!, ...snapshot } }
   }
   const unread: Pull = { ...pull(9, ["t1"]), snapshot: undefined }
-  expect(sumOf([as(41)])).toBe("#41 running")
-  expect(sumOf([as(41, { state: "merged" })])).toBe("#41 merged")
-  expect(sumOf([as(41, { checks: undefined })])).toBe("#41 open")
-  expect(sumOf([unread])).toBe("#9")
-  expect(sumOf([as(1), unread, as(3, { state: "merged" })])).toBe("2 open")
+  expect(sumOf([as(41)], false)).toBe("2 running")
+  expect(sumOf([as(41)], true)).toBe("#41 · 2 running")
+  expect(sumOf([as(41, { state: "merged" })], true)).toBe("#41 · merged")
+  const none = { passed: 0, failed: 0, running: 0, total: 0 }
+  const empty = { checks: undefined, counted: none }
+  expect(sumOf([as(41, empty)], false)).toBe("No checks")
+  expect(sumOf([as(41, { ...empty, checks_due: 100 })], false)).toBe(
+    "Awaiting checks"
+  )
   expect(
-    sumOf([
-      as(1, { state: "merged" }),
-      as(2, { state: "closed" }),
-      as(3, { state: "merged" }),
-    ])
+    sumOf(
+      [as(41, { checks: undefined, counted: { ...none, total: 2 } })],
+      false
+    )
+  ).toBe("Checks skipped")
+  expect(sumOf([unread], false)).toBe("")
+  expect(sumOf([unread], true)).toBe("#9")
+  const failed = as(1, {
+    checks: "failing",
+    counted: { passed: 0, failed: 2, running: 0, total: 2 },
+  })
+  expect(sumOf([failed], false)).toBe("2 failed")
+  const several = [
+    failed,
+    unread,
+    as(3, { state: "merged", checks: "failing" }),
+  ]
+  expect(sumOf(several, false)).toBe("2 open")
+  expect(sumOf(several, true)).toBe("2 open · 1 failed")
+  expect(
+    sumOf(
+      [
+        as(1, { state: "merged" }),
+        as(2, { state: "closed" }),
+        as(3, { state: "merged" }),
+      ],
+      true
+    )
   ).toBe("2 merged, 1 closed")
+})
+
+test("a row says whose turn the engine gave it only when needed", () => {
+  const pr = pull(1, ["t1"])
+  expect(nextStep(pr)).toBeUndefined()
+  expect(nextStep({ ...pr, need: "ready", turn: "person" })).toBeUndefined()
+  expect(nextStep({ ...pr, need: "failing", turn: "agent" })).toBe(
+    "Agent’s turn"
+  )
+  expect(nextStep({ ...pr, need: "failing", turn: "person" })).toBe("Your turn")
+  expect(nextStep({ ...pr, need: "review", turn: "person" })).toBe(
+    "Your review"
+  )
+  expect(nextStep({ ...pr, need: "review" })).toBe("Review")
+  expect(nextStep({ ...pr, need: "conflicts" })).toBe("Conflict")
+  expect(nextStep({ ...pr, need: "changes" })).toBe("Needs edits")
 })

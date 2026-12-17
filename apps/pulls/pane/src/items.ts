@@ -52,22 +52,52 @@ export function itemsOf(pulls: Pulls, threads: readonly Thread[]): Listed[] {
   })
 }
 
-/** Whether `pull` is open still, as GitHub last said; one not read yet
- * counts as open. */
-export const isOpen = ({ snapshot }: Pull) =>
-  snapshot === undefined || snapshot.state === "open"
+/** Only a handoff or a blocker takes space beside the title. The engine
+ * decides what is needed and whose turn it is (ADR 0076). */
+export function nextStep({ need, turn }: Pull): string | undefined {
+  switch (need) {
+    case "failing":
+      if (turn === "agent") return "Agent’s turn"
+      if (turn === "person") return "Your turn"
+      return
+    case "review":
+      return turn === "person" ? "Your review" : "Review"
+    case "conflicts":
+      return "Conflict"
+    case "changes":
+      return "Needs edits"
+  }
+}
 
-/** What a Task's `pulls` come to, in a few words (#2742, row 47): "#41
- * running" of one; "3 open" of several; none of those open, how many were
- * merged and how many closed. */
-export function sumOf(pulls: readonly Pull[]): string {
+/** No verdict yet. GitHub may have reported only skipped checks. */
+export function noVerdict({ snapshot }: Pull): string {
+  if (!snapshot) return ""
+  if (snapshot.counted.total) return "Checks skipped"
+  return snapshot.checks_due ? "Awaiting checks" : "No checks"
+}
+
+/** Folded, the head keeps the single number or the number of failing
+ * pull requests. While open, the rows themselves show these. */
+export function sumOf(pulls: readonly Pull[], folded: boolean): string {
   const [first] = pulls
   if (first && pulls.length === 1) {
-    const state = pullStateOf(first) ?? first.snapshot?.state
-    return `#${first.number}${state ? ` ${state}` : ""}`
+    const { snapshot, number } = first
+    if (!snapshot) return folded ? `#${number}` : ""
+    const state = pullStateOf(first)
+    const status =
+      state === "failed" || state === "running"
+        ? `${snapshot.counted[state]} ${state}`
+        : (state ?? noVerdict(first))
+    return folded ? `#${number} · ${status}` : status
   }
-  const open = pulls.filter(isOpen).length
-  if (open) return `${open} open`
+  const open = pulls.filter(
+    ({ snapshot }) => !snapshot || snapshot.state === "open"
+  )
+  if (open.length) {
+    const failed =
+      folded && open.filter((pull) => pullStateOf(pull) === "failed").length
+    return `${open.length} open` + (failed ? ` · ${failed} failed` : "")
+  }
   return (["merged", "closed"] as const)
     .map((state) => ({
       state,
