@@ -539,4 +539,8 @@ and that Pane reads only its top folder there.
   more than read again, only in the files listed, each with its parity
   test or the issue that asks for one; and no source file of the client,
   a Pane or the SDK over 1,000 lines grows past its ceiling, which falls
-  with it (the deep refactor plan's §7, checks 8 and 9).
+  with it (the deep refactor plan's §7, checks 8 and 9);
+  only the files listed read an Item (`useItem`, `web-item-readers`), as it
+  lets an App read every one, or the Tasks the Agent of a Thread it names
+  started (`useStarted`, `web-started-readers`), which gives those alone,
+  for the tab of the Tasks an Arc leads (#3886).
