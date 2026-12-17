@@ -384,7 +384,10 @@ carries it), which a receipt would replay stale.
   `refused { code, why }`. `network.machines` gives each machine with
   the calling device's own `reach`, and none before its own go.
   Both `network.machines` and a hold follow the device by its key: a
-  join that gives it another id here moves neither.
+  join that gives it another id here moves neither. Where the device's
+  hold is live there by the door or the relay, a go answers the hold's
+  road and dials nothing, `retry` or not, so a go of its own neither
+  starts that state anew nor says away over it (#3274).
 - **Refused.** Only the door's own goodbye `revoked`, signed by its host
   key over the hello it answers, is `refused`; another refusal of its
   waits as an away does. A refused device is

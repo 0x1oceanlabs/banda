@@ -226,6 +226,20 @@ impl Paired {
         (there.clone().find(live).or_else(|| there.clone().next()))
             .map(|kept| (kept.asks.clone(), kept.said.subscribe()))
     }
+
+    /// The road the hold of the device of key `at.0` is live on at the
+    /// machine of `at.1`, by its door or its relay, where one is: what a
+    /// go there answers, as it dials nothing that would start that state
+    /// anew (#3274). Ssh's is no road a go knows.
+    pub(crate) fn held_live(&self, at: &At) -> Option<Reach> {
+        let holds = self.0.holds.lock().unwrap();
+        match holds.get(at)?.said.borrow().reach {
+            Reach::Live {
+                road: road @ (Road::Door | Road::Relay),
+            } => Some(Reach::Live { road }),
+            _ => None,
+        }
+    }
 }
 
 /// One device held at one machine.
@@ -1342,6 +1356,23 @@ mod tests {
         assert_eq!(retried.reach, Some(Reach::Live { road: Road::Door }));
         let held = heard(&mut hears, |held| held.address.is_some()).await;
         assert_eq!(held.reach, Reach::Live { road: Road::Door });
+    }
+
+    /// A go to a machine a hold is live at answers the hold's state, and
+    /// dials nothing that would start it anew or overwrite it (#3274).
+    #[tokio::test(start_paused = true)]
+    async fn a_go_where_a_hold_is_live_answers_the_hold_and_dials_nothing() {
+        let roads = Arc::new(Roads::default());
+        let (_dir, paired, _, _) = here(roads.clone(), None);
+        let mut hears = hears(&paired);
+        heard(&mut hears, |held| held.address.is_some()).await;
+        for retry in [false, true] {
+            let went = paired.go(None, host(), Seed([1; 32]), retry).await;
+            assert_eq!(went.unwrap().reach, Some(Reach::Live { road: Road::Door }));
+        }
+        assert_eq!(*roads.asked.lock().unwrap(), [DOOR], "the hold's go alone");
+        let reach = paired.0.dialler.reaches.of(&at());
+        assert_eq!(reach, Some(Reach::Live { road: Road::Door }));
     }
 
     #[tokio::test(start_paused = true)]
