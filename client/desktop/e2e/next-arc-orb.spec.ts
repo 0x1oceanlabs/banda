@@ -122,7 +122,8 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await sidebar.locator("[data-arc]").click()
   await expect(page.locator("[data-next-card] [data-led]")).toHaveCount(2)
 
-  // On again, they are back.
+  // On again, they are back. A click in the list took Settings away.
+  await page.keyboard.press("Alt+Comma")
   await shows.click()
   await expect(task(/^Write the release notes/)).toHaveCount(1)
 })
