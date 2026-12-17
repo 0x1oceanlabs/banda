@@ -76,9 +76,9 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await pictures(window, "next-arc-orb")
 
   // Narrow, the list stands across the window in the card's place, with
-  // the orbs as wide.
+  // the orbs as wide; a wide window would put the card back.
   await page.setViewportSize({ width: 728, height: 900 })
   await page.getByRole("button", { name: /^Back to the list/ }).click()
   await expect(orbOf(/^Write the release notes/)).toBeVisible()
-  await pictures(window, "next-arc-orb-side")
+  await pictures(window, "next-arc-orb-side", [728])
 })
