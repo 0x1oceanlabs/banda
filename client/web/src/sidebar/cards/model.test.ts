@@ -184,6 +184,30 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
       view: { group: "none", lines: 3, sections: true },
     }).lines.length
   expect(placed(waitsOn)).toBe(2)
+  // One whose turn still works says what it does there, in one line,
+  // its label on line 1 as any.
+  const busy = card(
+    row("waits_on", { mark: "working", pulls: [pull(3698)], waitsOn }),
+    {
+      place: "working",
+      view: { group: "none", lines: 3, sections: true },
+    }
+  )
+  expect(busy.lines).toHaveLength(1)
+  expect(busy.time).toEqual({ kind: "on", label: "#3698", more: 1 })
+  // The Agent's own note to its Person stays in the tip.
+  expect(
+    card(
+      row("waits_on", {
+        mark: "rest",
+        waitsOn,
+        waitNote: "merges on green",
+      }),
+      { view: { group: "none", lines: 3 } }
+    ).lines[1]!.left[0]
+  ).toMatchObject({
+    tip: "Waits: merge it and tell you · #3698, Engine move · merges on green",
+  })
   const none = waitsOn.map(({ label, since }) => ({ label, since }))
   expect(placed(none)).toBe(1)
   expect(

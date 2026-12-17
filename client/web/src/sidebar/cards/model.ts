@@ -289,9 +289,8 @@ export function cardOf(input: CardOf): CardModel {
   // In sections its place says how many lines it has, and its time is
   // grey: the call's colour is its mark's alone. One that waits with its
   // Agent's words has line 2 for them, wherever it stands (#3446).
-  const two = view.sections
-    ? place === "turn" || (stand === "waits_on" && meant(listed) !== "")
-    : view.lines > 1
+  const words = !does && stand === "waits_on" && meant(listed) !== ""
+  const two = view.sections ? place === "turn" || words : view.lines > 1
   return {
     stand,
     place,
@@ -307,7 +306,12 @@ export function cardOf(input: CardOf): CardModel {
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
-    time: timeOf(row, at, view.sections ? undefined : tone, two),
+    time: timeOf(
+      row,
+      at,
+      view.sections ? undefined : tone,
+      two && (words ? "words" : true)
+    ),
     ...(does ? { does } : {}),
     ...(subagents ? { subagents } : {}),
     ...(away === undefined
@@ -476,7 +480,9 @@ function saysOf(
           kind: "says",
           word: "Waits:",
           text: words,
-          tip: `Waits: ${words} · ${on}`,
+          tip: [`Waits: ${words}`, on, listed.waitNote]
+            .filter(Boolean)
+            .join(" · "),
         }
       }
       const text =
@@ -583,26 +589,26 @@ export function timeShown({ does, time }: CardModel): Time {
 
 /** The time a Thread that stands as `row` says, counted from `at` (§2.5):
  * how long ago, in its call's `tone`; put off, when it wakes; waiting on
- * a fact, on what, unless its second line `says` so already. */
+ * a fact, on what, unless its second line `says` so already; where it
+ * says its Agent's `"words"` instead, the label stays here. */
 export function timeOf(
   { listed, stand }: Pick<Row, "listed" | "stand">,
   at: number,
   tone?: Tone,
-  says = false
+  says: boolean | "words" = false
 ): Time {
   if (stand === "later") {
     const { later } = listed
     if (later?.until !== undefined) return { kind: "wakes", at: later.until }
     return later?.someday ? { kind: "someday" } : { kind: "when done" }
   }
-  // Line 2 says what it waits on, but where its Agent's words stand
-  // there: then its label stays here, as on a card of one line, unless
-  // its pull's chip shows it already (#3446).
+  // Where line 2 says its Agent's words, the label stays here, as on a
+  // card of one line, unless its pull's chip shows it already (#3446).
   const waits = (stand === "waits_on" && listed.waitsOn) || []
   const chip = listed.pulls?.length === 1 && `#${listed.pulls[0]!.number}`
   const [on, ...more] = !says
     ? waits
-    : meant(listed)
+    : says === "words"
       ? waits.filter(({ label }) => label !== chip)
       : []
   if (on) return { kind: "on", label: on.label, more: more.length }
