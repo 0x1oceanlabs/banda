@@ -72,7 +72,7 @@ export type ThreadState = {
   held: boolean
   /** What a message sent now does, as the engine says it with what may be
    * done with each turn (ADR 0170). An engine from before says none, and
-   * the Pane works both out ({@link withCan}). */
+   * then the Pane offers nothing of the queue ({@link withCan}). */
   now?: Now
   /** The Thread it was forked from, by its ID, if it was. */
   forkedFrom?: string
@@ -317,20 +317,13 @@ export function apply(state: ThreadState, event: Event): ThreadState {
  * (`thread.can`, ADR 0170), but whether a turn forks or is gone back to
  * (ADR 0027), which turn for every turn at once as the Task's work starts
  * and ends: the Pane works those two out, as the engine's rules say
- * (`rules::can`), and the checkpoints keep the two equal. For a Task
- * whose engine says no `now`, one from before, it works out the rest too
- * (decision 4), as those engines said, which took no message into a turn
- * a notice opened. A turn whose `can` stays the same stays the same
+ * (`rules::can`), and the checkpoints keep the two equal. The rest is
+ * the engine's alone (decision 3), and nothing where an engine from
+ * before says no `now`. A turn whose `can` stays the same stays the same
  * object.
  */
 function withCan(state: ThreadState): ThreadState {
-  const notices = new Set(
-    state.items
-      .filter((item) => item.body.kind === "notice")
-      .map((item) => item.id)
-  )
   const counted = state.turns.filter((turn) => turn.state !== "withdrawn")
-  const begun = counted.findLast((turn) => turn.state !== "queued")?.id
   const works = state.turns.some((turn) => turn.state === "running")
   const anyWaits = state.turns.some((turn) => turn.state === "queued")
   // Fork and rewind wait for any sub-agent or Crew at work (ADR 0103).
@@ -339,7 +332,6 @@ function withCan(state: ThreadState): ThreadState {
     state.crews.some((crew) => crew.state === "working")
   const turns = state.turns.map((turn) => {
     const its = counted.filter((t) => t.message === turn.message)
-    const byNotice = notices.has(turn.message)
     const waits = turn.state === "queued"
     const fork = !works && !lanes && !waits && turn.state !== "withdrawn"
     // Whether a Person opened it, as the engine says (#2285); where an
@@ -349,22 +341,10 @@ function withCan(state: ThreadState): ThreadState {
       state.items.find((item) => item.id === turn.message)?.author.kind ===
         "person"
     const rewind = fork && !anyWaits && byPerson && its[0]?.id === turn.id
-    const said = state.now !== undefined
-    const can: Can = said
-      ? { ...turn.can, fork, rewind }
-      : {
-          stop: waits || turn.state === "running",
-          retry:
-            !byNotice &&
-            (turn.state === "failed" || turn.state === "interrupted") &&
-            begun === turn.id &&
-            its.at(-1)?.id === turn.id,
-          edit: waits && its[0]?.id === turn.id,
-          withdraw: waits,
-          steer: turn.state === "running" && !state.held && !byNotice,
-          fork,
-          rewind,
-        }
+    // An engine from before says no `now` and never says `can` again:
+    // nothing of the queue is offered there, where it would go stale.
+    const said = state.now === undefined ? NOTHING : turn.can
+    const can: Can = { ...said, fork, rewind }
     const same = (Object.keys(can) as (keyof Can)[]).every(
       (key) => turn.can[key] === can[key]
     )

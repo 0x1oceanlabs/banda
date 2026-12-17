@@ -3,7 +3,6 @@ import type { Subagent, TurnView } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { event, person, subagent } from "../testing"
 import { delegations, laneThread } from "./beside"
-import { steerable } from "./queued"
 import { apply, EMPTY, NOTHING } from "./state"
 import {
   awaiting,
@@ -1150,8 +1149,6 @@ test("sub-agents at work after the turn keep a live line with no clock at the Th
     words: "1 sub-agent at work",
     then: "Claude goes on when it ends",
   })
-  // No turn runs: the composer is an idle Thread's.
-  expect(steerable(state)).toBe(false)
 
   const over = apply(
     state,

@@ -37,7 +37,7 @@ usage?: Usage,
 held: boolean, 
 /**
  * What a message sent now does (ADR 0170). An engine from before
- * says none, and its window works it out.
+ * says none, and its window then offers nothing of the queue.
  */
 now?: Now, 
 /**

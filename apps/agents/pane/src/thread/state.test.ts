@@ -1,10 +1,10 @@
 import type { Event, Participant } from "@banda/contract"
 import type {
+  Can,
   Item,
   ListedThread,
   Now,
   ThreadView,
-  TurnView,
 } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { agent, event, person, subagent as lane } from "../testing"
@@ -31,10 +31,6 @@ import {
 } from "./state"
 import { steerable, waiting, whyWaits } from "./queued"
 import { timeline } from "./timeline"
-
-/** `turn` as `state` has it now. */
-const turnIn = (state: ThreadState, turn: TurnView) =>
-  state.turns.find((t) => t.id === turn.id)!
 
 function play(...events: Event[]) {
   return events.reduce(apply, EMPTY)
@@ -375,7 +371,7 @@ test("the Agent's words that only say its limit ran out are not said twice", () 
   ).toEqual(["m", "u1"])
 })
 
-test("a failed turn is tried again in a new turn, and only the latest can be", () => {
+test("a failed turn is tried again in a new turn", () => {
   const failed = play(
     event(
       "message.posted",
@@ -391,14 +387,12 @@ test("a failed turn is tried again in a new turn, and only the latest can be", (
     })
   )
   expect(failed.turns[0].failure).toEqual({ class: "sign_in" })
-  expect(turnIn(failed, failed.turns[0]).can.retry).toBe(true)
 
   const again = apply(
     failed,
     event("turn.queued", { turn: "u2", message: "m" }, { author: person })
   )
   expect(working(again)?.id).toBe("u2")
-  expect(turnIn(again, again.turns[0]).can.retry).toBe(false)
   const state = [
     event("turn.started", { turn: "u2" }),
     event("reply.grew", { item: "r", turn: "u2", text: "Done." }),
@@ -407,7 +401,6 @@ test("a failed turn is tried again in a new turn, and only the latest can be", (
   expect(
     rows(state).map((row) => (row.kind === "item" ? row.item.id : row.turn.id))
   ).toEqual(["m", "u1", "r"])
-  expect(turnIn(state, state.turns[1]).can.retry).toBe(false)
 })
 
 test("the Thread's settings and the Harness's offer follow their facts", () => {
@@ -556,6 +549,21 @@ test("an Agent's plan is one item its steps change, and the context follows", ()
 const ids = (state: ReturnType<typeof play>) =>
   rows(state).map((row) => (row.kind === "item" ? row.item.id : row.turn.id))
 
+/** What the engine says may be done with each of `turns`, and what a
+ * message sent now does (`thread.can`, ADR 0170): the Pane works none of
+ * it out but fork and rewind. */
+const canSays = (turns: Record<string, Partial<Can>>, now: Now = "joins") =>
+  event("thread.can", {
+    thread: "t",
+    now,
+    turns: Object.entries(turns).map(([turn, can]) => ({
+      turn,
+      can: { ...NOTHING, ...can },
+    })),
+  })
+/** A turn that waits, as the engine says it. */
+const WAITS = { stop: true, edit: true, withdraw: true }
+
 /** A Thread whose turn `u1` runs and has said "Waiting.", then `more`,
  * made after it so the log's order holds. */
 function aTurnRuns(more: () => Event[] = () => []) {
@@ -598,6 +606,7 @@ test("a waiting message shows after the Thread until its turn starts", () => {
       { item: "m3", turn: "u3", text: "third" },
       { author: person }
     ),
+    canSays({ u2: WAITS, u3: WAITS }),
   ])
   expect(running(queued)?.id).toBe("u1")
   expect(waiting(queued).map(({ item }) => item.id)).toEqual(["m2", "m3"])
@@ -610,6 +619,7 @@ test("a waiting message shows after the Thread until its turn starts", () => {
       { author: person }
     ),
     event("turn.ended", { turn: "u3", state: "withdrawn" }),
+    canSays({ u3: {} }),
   ].reduce(apply, queued)
   expect(waiting(changed).map(({ item }) => item.body)).toEqual([
     { kind: "message", text: "second, changed" },
@@ -637,9 +647,29 @@ test("a waiting message shows after the Thread until its turn starts", () => {
   const started = [
     event("turn.ended", { turn: "u1", state: "done" }),
     event("turn.started", { turn: "u2" }),
+    canSays({ u2: { stop: true } }),
   ].reduce(apply, changed)
   expect(waiting(started)).toEqual([])
   expect(ids(started)).toEqual(["m1", "r1", "m2"])
+})
+
+test("for an engine from before, which says no `now`, nothing of the queue is offered", () => {
+  const said = aTurnRuns(() => [
+    event(
+      "message.posted",
+      { item: "m2", turn: "u2", text: "second" },
+      { author: person }
+    ),
+    canSays({ u1: { stop: true }, u2: WAITS }),
+  ])
+  // As its view gives it: what may be done, and no `now` to say it again.
+  const old = apply(
+    { ...said, now: undefined },
+    event("turn.ended", { turn: "u1", state: "done" })
+  )
+  expect(waiting(old)).toEqual([])
+  expect(steerable(old)).toBe(false)
+  expect(old.turns.map((turn) => turn.can.stop)).toEqual([false, false])
 })
 
 test("a held queue works on nothing until a Person lets it go", () => {
@@ -649,7 +679,9 @@ test("a held queue works on nothing until a Person lets it go", () => {
       { item: "m2", turn: "u2", text: "second" },
       { author: person }
     ),
+    canSays({ u2: WAITS }),
     event("thread.held", { thread: "t", held: true }, { author: person }),
+    canSays({}, "stopping"),
     event("turn.ended", { turn: "u1", state: "stopped" }),
   ])
   expect(stopped.held).toBe(true)
@@ -669,8 +701,10 @@ test("a waiting message sent now joins the running turn", () => {
       { item: "m2", turn: "u2", text: "now this" },
       { author: person }
     ),
+    canSays({ u2: WAITS }),
     event("reply.grew", { item: "r1", turn: "u1", text: " Still." }),
     event("turn.ended", { turn: "u2", state: "withdrawn" }),
+    canSays({ u2: {} }),
     event(
       "message.steered",
       { item: "m2", turn: "u1", text: "now this", images: [] },
@@ -690,6 +724,7 @@ test("a message its turn could not take waits for a turn of its own", () => {
     ),
     event("turn.ended", { turn: "u1", state: "done" }),
     event("turn.queued", { turn: "u2", message: "s" }, { author: person }),
+    canSays({ u2: WAITS }, "starts"),
   ])
   expect(state.items.find((i) => i.id === "s")?.turn).toBeUndefined()
   expect(waiting(state).map(({ item }) => item.id)).toEqual(["s"])
@@ -711,40 +746,10 @@ test("a message sent now that its turn could not take waits again", () => {
     ),
     event("turn.ended", { turn: "u1", state: "done" }),
     event("turn.queued", { turn: "u3", message: "m2" }, { author: person }),
+    canSays({ u3: WAITS }, "starts"),
   ])
   expect(waiting(state).map(({ turn }) => turn.id)).toEqual(["u3"])
   expect(ids(state)).toEqual(["m1", "r1"])
-})
-
-test("a failed turn can go again past messages that wait or were taken back", () => {
-  const failed = play(
-    event(
-      "message.posted",
-      { item: "m1", turn: "u1", text: "first" },
-      { author: person }
-    ),
-    event(
-      "message.posted",
-      { item: "m2", turn: "u2", text: "second" },
-      { author: person }
-    ),
-    event(
-      "message.posted",
-      { item: "m3", turn: "u3", text: "third" },
-      { author: person }
-    ),
-    event("turn.started", { turn: "u1" }),
-    event("turn.ended", { turn: "u1", state: "failed" }),
-    event("thread.held", { thread: "t", held: true }),
-    event("turn.ended", { turn: "u3", state: "withdrawn" })
-  )
-  const u1 = failed.turns[0]
-  expect(turnIn(failed, u1).can.retry).toBe(true)
-  const again = apply(
-    failed,
-    event("turn.queued", { turn: "u4", message: "m1" }, { author: person })
-  )
-  expect(turnIn(again, u1).can.retry).toBe(false)
 })
 
 test("once the engine says what may be done, the Pane works out only fork and rewind", () => {
@@ -837,14 +842,7 @@ test("what the Agent does by itself is a turn its notice starts", () => {
   )
   const own = goes.turns[1]
   expect(ids(goes)).toEqual(["m1", "r1", "n", "r2"])
-  expect(waiting(goes)).toEqual([])
   expect(running(goes)?.id).toBe("u2")
-  expect(steerable(goes)).toBe(false)
-  const cut = apply(
-    goes,
-    event("turn.ended", { turn: "u2", state: "interrupted" })
-  )
-  expect(turnIn(cut, cut.turns[1]).can.retry).toBe(false)
   expect(own.message).toBe("n")
 })
 
