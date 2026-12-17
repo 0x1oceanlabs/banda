@@ -100,3 +100,17 @@ test("a new Thread's draft is kept under the key its Pane keeps once something i
   expect(again.drafted("new-p1")).toBe(true)
   expect(drafted("new-p2")).toBe(false)
 })
+
+test("what goes with Tasks says how many, and how many hold a message not sent, so none typed is lost unsaid as their Project is removed (#3970)", async () => {
+  vi.resetModules()
+  stored.set("banda.agents.draft.t1", "half a thought")
+  stored.set("banda.agents.draft-images", JSON.stringify({ t2: [image("i1")] }))
+  const { goingWith } = await import("./drafts")
+  expect(goingWith([])).toBe("0 Tasks")
+  expect(goingWith(["t3"])).toBe("1 Task")
+  expect(goingWith(["t1"])).toBe("1 Task with an unsent message")
+  expect(goingWith(["t1", "t3", "t4"])).toBe(
+    "3 Tasks, one with an unsent message"
+  )
+  expect(goingWith(["t1", "t2", "t3"])).toBe("3 Tasks, 2 with unsent messages")
+})

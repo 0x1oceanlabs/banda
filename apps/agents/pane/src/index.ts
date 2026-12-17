@@ -30,7 +30,7 @@ import { ledPane, openLed } from "./thread/LedPane"
 import { threadsWatch } from "./list/ThreadsWatch"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
-import { draftKey, holds, putBack } from "./composer/drafts"
+import { draftKey, goingWith, holds, putBack } from "./composer/drafts"
 import { hearBack } from "./thread/WhenBack"
 import { makeArc, threadItems } from "./list/items"
 import { moveThread } from "./list/MoveThread"
@@ -279,7 +279,7 @@ export const agents = defineModule({
   // A Project's Tasks go with it, as its removal says.
   goesWith: (engine, project) =>
     engine.call("agents.tasks", {}, { project }).then(
-      ({ tasks }) => `${tasks.length} ${tasks.length === 1 ? "Task" : "Tasks"}`,
+      ({ tasks }) => goingWith(tasks.map((task) => task.id)),
       () => "Tasks"
     ),
   slots: [threadHeader, waitingThreads, inboundRows],

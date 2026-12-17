@@ -446,6 +446,13 @@ export class KeptHosts implements Readable<readonly Shown[]> {
 
   /** Which machine has each Project, as this device found it last. */
   readonly #directory: DirectoryMemory
+  /** The ID of the machine that listed each Project this window knows: as
+   * the directory said as it began, and as listed here since. Not what
+   * another window of the device found meanwhile, ahead of this one's
+   * lists (`removed`). */
+  readonly #had = new Map<string, ProjectId>()
+  /** The hosts whose engine listed their Projects in this window. */
+  readonly #heard = new Set<string>()
   /** A host's rows as this device kept them, none where it kept none. */
   readonly #asOf: (host: HostState) => RowsAsOf | undefined
 
@@ -483,6 +490,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     this.#names = names
     this.#here = here
     this.#directory = directory
+    for (const [project, { machine }] of Object.entries(directory.read()))
+      if (machine !== undefined) this.#had.set(project, machine)
     this.#shown.subscribe(() => this.#sayMachines())
     this.#hereShown.subscribe(() => this.#sayMachines())
     this.waiting = new Waiting(waiting, {
@@ -667,7 +676,10 @@ export class KeptHosts implements Readable<readonly Shown[]> {
         this.#shownNow(was.get(host.name) ?? this.#keptOf(host), host, at)
       )
     for (const one of now) {
-      if (!holds(one)) this.#listed.delete(one.name)
+      if (!holds(one)) {
+        this.#listed.delete(one.name)
+        this.#heard.delete(one.name)
+      }
       // An engine that said goodbye tries no more: a host live again gets
       // a new one.
       if (live(one) && this.#engines.get(one.name)?.status.state === "refused")
@@ -759,6 +771,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     const host = this.get().find((one) => one.name === name)
     if (!host || !holds(host)) return
     this.#listed.set(name, listed)
+    this.#heard.add(name)
     this.#shown.set(this.#placed(this.get()))
   }
 
@@ -916,9 +929,30 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     return host
   }
 
+  /**
+   * Whether `project` was removed from its machine: the one that had it
+   * listed its Projects in this window, without it, and no machine lists
+   * it now. A machine away, or not heard yet, says nothing, nor does a
+   * Project no list ever held, as one just made; an archived one is
+   * listed still, and a machine's No Project is never removed.
+   */
+  removed(project: ProjectId): boolean {
+    const machine = this.#had.get(project)
+    if (machine === undefined || machine === project) return false
+    const lists = [this.#ours.projects, ...this.#listed.values()]
+    if (lists.some((listed) => listed.some((one) => one.id === project)))
+      return false
+    return (
+      machine === this.#ours.machine ||
+      [...this.#heard].some((name) => this.#scopes.get(name) === machine)
+    )
+  }
+
   /** Keeps `placed` for those of `projects` the directory says something
    * else of, in one write. */
   #learn(projects: Iterable<ProjectId>, placed: Placed): void {
+    if (placed.machine !== undefined)
+      for (const id of projects) this.#had.set(id, placed.machine)
     const kept = this.#directory.read()
     const fresh = [...projects]
       .filter((id) => !sameData(kept[id], placed))
