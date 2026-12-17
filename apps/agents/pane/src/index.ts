@@ -16,7 +16,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { INTENTS } from "@banda/ui/intents"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
 import type { Key } from "@banda/ui/lib/keys"
-import { hasMainArc } from "@banda/ui/status"
+import { hasMainArc, noArcYet } from "@banda/ui/status"
 import { COMPOSER, CREW, SUBAGENT, THREAD, VISUAL } from "./scopes"
 import { paneOf } from "@banda/ui/pane"
 import { threadPane } from "./ThreadPane"
@@ -79,10 +79,12 @@ const newThread: Action = {
 /**
  * A new Arc's page, its draft (#3842; #2742, row 73): the Project it
  * hears, its name and its first message, which starts it. "New Arc" in
- * the Arcs' folder asks it. For a Person with no main Arc listed it is
+ * the Arcs' folder asks it. For a Person with no Arc listed at all it is
  * their first Arc's, whatever Project was asked: it is their main one and
  * hears every Project, and it lives in a Project "Arc" its first message
  * makes, so its draft is in this machine's No Project till then (#3892).
+ * With Arcs and none of them main, as its machine is away, nothing: a
+ * toast tells who asked by the verb.
  */
 const newArc: Action = {
   id: "agents.arc.new",
@@ -92,7 +94,8 @@ const newArc: Action = {
   section: "Tasks",
   unlisted: true,
   run: (window, args) => {
-    if (!hasMainArc(window.items.get())) {
+    const items = window.items.get()
+    if (noArcYet(items)) {
       const here = window.machines().find((one) => one.host === undefined)
       if (here?.machine === undefined) {
         toast("This machine has not answered yet")
@@ -102,6 +105,10 @@ const newArc: Action = {
         paneOf(threadPane, { ...NEW_THREAD, arc: true, first: true }),
         here.machine
       )
+      return
+    }
+    if (!hasMainArc(items)) {
+      toast("Your first Arc is not made yet")
       return
     }
     window.open(

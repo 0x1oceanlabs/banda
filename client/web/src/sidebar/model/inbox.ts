@@ -408,7 +408,12 @@ export function inboxOf(
       const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
-        ...folderOf(rows.filter(inFolder), folded, arcs),
+        ...folderOf(
+          rows.filter(inFolder),
+          folded,
+          arcs,
+          !rows.some((row) => row.listed.arc !== undefined)
+        ),
         // A first run is the first Arc's line alone, and its draft (#3892).
         ...(zero && !zero.first
           ? [{ kind: "zero" as const, key: "zero", ...zero }]
@@ -512,21 +517,26 @@ export function inboxOf(
 function folderOf(
   arcs: readonly Row[],
   turned: ReadonlySet<string>,
-  { sum, focus, draft }: ArcsHeard
+  { sum, focus, draft }: ArcsHeard,
+  none: boolean
 ): Block[] {
   const main = arcs.find((row) => row.listed.arc?.main)
   const [head, ...under] = main
     ? [main, ...arcs.filter((row) => row !== main)]
     : arcs
+  // With no Arc listed at all, archived or not, the first one's line
+  // alone (#3892); with some only archived, nothing.
   if (!head)
-    return [
-      {
-        kind: "new-arc",
-        key: NEW_ARC,
-        first: true,
-        ...(draft ? { draft } : {}),
-      },
-    ]
+    return none
+      ? [
+          {
+            kind: "new-arc",
+            key: NEW_ARC,
+            first: true,
+            ...(draft ? { draft } : {}),
+          },
+        ]
+      : []
   const line = (row: Row, count?: number) => ({
     kind: "arc" as const,
     key: itemKey(row),

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { Listed } from "./pane"
+import type { Listed, Lists } from "./pane"
 import type { MarkDoing, MarkState } from "./lib/mark-state"
 import {
   attentionOf,
@@ -14,6 +14,7 @@ import {
   lookOf,
   markSaid,
   mayArchive,
+  noArcYet,
   sameDoes,
   type Stand,
   standOf,
@@ -494,4 +495,14 @@ test("a Task stands where its engine says, and its mark is made of that word", (
   expect(standOf(thing({ mark: "asking" }), 0)).toBe("turn")
   const away = thing({ mark: "failed", later: { at: 0, until: 1e9 } })
   expect(standOf(away, 0)).toBe("later")
+})
+
+test("the Arc offered is the first only where no Arc is listed at all, on any machine, archived or not (#3892)", () => {
+  const lists = (...items: Partial<Listed>[]) =>
+    ({ p1: [thing()], p2: items.map(thing) }) as Lists
+  expect(noArcYet({})).toBe(true)
+  expect(noArcYet(lists())).toBe(true)
+  expect(noArcYet(lists({ arc: {} }))).toBe(false)
+  expect(noArcYet(lists({ arc: { main: true }, archived: true }))).toBe(false)
+  expect(noArcYet(lists({ arc: {}, host: "mac", away: true }))).toBe(false)
 })

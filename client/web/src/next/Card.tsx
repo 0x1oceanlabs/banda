@@ -24,7 +24,7 @@ import {
 import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import { hasMainArc } from "@banda/ui/status"
+import { noArcYet } from "@banda/ui/status"
 import {
   type CSSProperties,
   memo,
@@ -162,8 +162,8 @@ export const Card = memo(function Card({
   // A first run shows the first Arc's draft, once (#3892).
   const run = useRun()
   const offered = useRef(false)
-  const main = useItems(hasMainArc)
-  const empty = first && !main && shown === undefined
+  const none = useItems(noArcYet)
+  const empty = first && none && shown === undefined
   useEffect(() => {
     if (!empty || offered.current) return
     offered.current = true
