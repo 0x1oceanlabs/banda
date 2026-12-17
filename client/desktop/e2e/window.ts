@@ -1639,10 +1639,15 @@ export async function toSection(settings: Locator, name: string) {
 }
 
 /** Pictures of the window, `test-results/<name>-<width>-<mode>.png`, wide
- * and narrow, in the light and the dark, on glass and with no motion. */
-export async function pictures({ page, dir }: Window, name: string) {
+ * and narrow, in the light and the dark, on glass and with no motion; at
+ * `widths` alone where a width undoes what the picture is of. */
+export async function pictures(
+  { page, dir }: Window,
+  name: string,
+  widths: readonly number[] = [1440, 728]
+) {
   wallpaper(dir)
-  for (const width of [1440, 728]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 })
     for (const mode of ["light", "dark"] as const) {
       writeFileSync(
