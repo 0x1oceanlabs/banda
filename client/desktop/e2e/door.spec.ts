@@ -318,13 +318,14 @@ test("another machine answers at the address of a browser's: the window in use s
   await expect(card).toHaveCount(0)
   expect(await knows()).toBe(its)
 
-  // Told to pair with what answers there, it forgets, and asks with a code.
+  // Told to pair with what answers there, it forgets, and asks that one
+  // as a first time. (The machine it knew would let its key in at once.)
   there = true
   await tab.reload()
   await expect(card).toHaveAttribute("data-pairing", "another")
-  there = false
   await press("Pair with it")
-  await expect(card).toHaveAttribute("data-pairing", "asked")
+  await expect(card).toHaveAttribute("data-pairing", "asking")
+  await expect(card.getByLabel("This browser")).toBeVisible()
   expect(await knows()).toBeUndefined()
 })
 
