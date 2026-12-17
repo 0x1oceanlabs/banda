@@ -2,7 +2,7 @@
 //! ADR 0187), and how what Projects answered everywhere reads. Kept apart
 //! from `model.rs` for its size; the model's, as the rest.
 
-use super::ThreadId;
+use super::{ItemId, ThreadId};
 use banda_kernel::{ProjectId, ReadEverywhere, decode};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -79,4 +79,15 @@ pub fn gathered<T: DeserializeOwned>(read: ReadEverywhere) -> (Vec<T>, bool, boo
         }
     }
     (all, answered, reached)
+}
+
+/// Another Task's Question a Task points at in its own Thread (ADR 0191,
+/// decision 4; #3493): by its ids alone, no copy of its words. The window
+/// reads the Question where it is and draws it in place.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Pointer {
+    pub project: ProjectId,
+    pub task: ThreadId,
+    pub item: ItemId,
 }

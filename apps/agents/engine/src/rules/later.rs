@@ -377,6 +377,7 @@ mod tests {
             turn: TurnId::new(),
             text: "more".into(),
             sub: None,
+            points: None,
         };
         assert_eq!(wake_of(&delta, agent), None, "a reply that grows");
     }

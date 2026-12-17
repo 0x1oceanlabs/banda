@@ -65,6 +65,7 @@ mod old_agents;
 mod own_asks;
 mod pages;
 mod plans;
+mod points;
 mod questions;
 mod queue;
 mod queued;
@@ -967,6 +968,10 @@ banda_kernel::methods! {
         /// in your Task and stays open past your turn: end the turn, and
         /// their answer comes as a message.
         command ask(own_asks::AskPerson) -> String, Write, tool "ask";
+        /// Shows your Person a Question a Task you lead asked, where you
+        /// are in your reply, by its entry: they answer it there or in its
+        /// Task. Point at it; never retell it.
+        command point(points::Point) -> String, Write, tool "point";
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
@@ -2343,6 +2348,17 @@ impl Agents {
     async fn ask(&self, call: Call, ask: own_asks::AskPerson) -> Result<String, Refusal> {
         let author = call.participant();
         call.command(move |tx| own_asks::ask(tx, author, ask)).await
+    }
+
+    async fn point(&self, call: Call, point: points::Point) -> Result<String, Refusal> {
+        let Participant::Agent(agent) = call.participant() else {
+            return Err(Refusal::forbidden(
+                "Only a Task's Agent points at a Question.",
+            ));
+        };
+        let here = call.project().id();
+        call.command(move |tx| points::point(tx, agent, here, point))
+            .await
     }
 
     async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {

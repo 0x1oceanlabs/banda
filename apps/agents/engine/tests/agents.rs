@@ -7871,6 +7871,12 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
             &json!("call")
         )
     );
+    // Before it: another Task's Question pointed at in its turn (#3493).
+    let point = tools.as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&point["name"], &point["method"]),
+        (&json!("point"), &json!("agents.point"))
+    );
     // Before it: its Person asked to decide, with what it is about (ADR
     // 0191).
     let decide = tools.as_array_mut().unwrap().pop().unwrap();
@@ -13638,6 +13644,80 @@ async fn what_tells_an_answer_names_its_question_until_its_person_changes_it() {
     let view = world.thread(&busy).await;
     assert!(texts(&view).contains(&"message: Neither, a slider".to_owned()));
     assert!(answers_told(&view).is_empty());
+}
+
+/// A Task points at another's Question in its own turn (#3493): an entry
+/// of its Agent's that names it by its ids alone, and says it in a line a
+/// window from before reads instead. Only a Question that waits, of
+/// another Task, is pointed at.
+#[tokio::test]
+async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let asked = json!({ "title": "Which layout?", "about": "Both are built.", "choices": [{ "name": "Two plans" }, { "name": "Three columns" }] });
+    let (task, view) = world.finish(None, "hi there").await;
+    world.rename(&task, Some("Pricing")).await.unwrap();
+    let asker = agent_of(&view);
+    (world.call(asker, "agents.ask", asked).await).unwrap();
+    let view = world.until(&task, |v| own_asked(v).is_some()).await;
+    let (question, ..) = own_asked(&view).unwrap();
+    let (arc, agent) = world.at_work().await;
+    let point = |who, entry: Value| {
+        world.call(who, "agents.point", json!({ "task": task, "entry": entry }))
+    };
+
+    let said = point(agent, json!(question)).await.unwrap();
+    assert!(
+        said.as_str()
+            .unwrap()
+            .starts_with("Your Person sees that Question here")
+    );
+    let view = world.thread(&arc).await;
+    let item = view.items.last().unwrap();
+    assert_eq!(item.author, agent);
+    let Body::Message { text, points, .. } = &item.body else {
+        panic!("a message")
+    };
+    assert_eq!(text, "Pricing asks you a Question: answer it there.");
+    let points = json!(points.as_deref().unwrap());
+    assert_eq!(
+        (&points["task"], &points["item"]),
+        (&task, &json!(question))
+    );
+    assert!(points["project"].is_string());
+
+    // Its own Question shows in its own Task; an entry that is no Question
+    // and one answered are refused, and nothing more is written.
+    let own = point(asker, json!(question)).await.unwrap_err();
+    assert!(own.message.contains("Your own Question"), "{own:?}");
+    let reply = view_of_reply(&world.thread(&task).await);
+    let not = point(agent, json!(reply)).await.unwrap_err();
+    assert!(not.message.contains("no Question"), "{not:?}");
+    let answer = json!({ "item": question, "choice": "accept", "values": { "answer": "1" } });
+    (world.call(world.person(), "agents.answer", answer).await).unwrap();
+    let ended = point(agent, json!(question)).await.unwrap_err();
+    assert!(ended.message.contains("no longer asked"), "{ended:?}");
+    let pointed = |v: &ThreadView| {
+        (v.items.iter())
+            .filter(|item| {
+                matches!(
+                    &item.body,
+                    Body::Message {
+                        points: Some(_),
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    assert_eq!(pointed(&world.thread(&arc).await), 1);
+}
+
+/// The first reply of `view`'s Agent, by its entry.
+fn view_of_reply(view: &ThreadView) -> ItemId {
+    let agent = agent_of(view);
+    let reply = |item: &&Item| item.author == agent && matches!(item.body, Body::Message { .. });
+    view.items.iter().find(reply).unwrap().id
 }
 
 /// Each message of `view` that tells its Agent an answer: its words, and

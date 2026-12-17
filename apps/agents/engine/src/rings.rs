@@ -192,6 +192,7 @@ mod tests {
                 from: None,
                 question: None,
                 edited_by,
+                points: None,
             },
         }
     }

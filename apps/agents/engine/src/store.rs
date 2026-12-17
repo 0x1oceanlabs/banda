@@ -3480,6 +3480,7 @@ mod tests {
             from: None,
             question: None,
             edited_by: Vec::new(),
+            points: None,
         });
         let own = old(Body::Notice {
             text: "It went on by itself.".to_owned(),
@@ -3904,6 +3905,7 @@ mod tests {
                     from: None,
                     question: None,
                     edited_by: Vec::new(),
+                    points: None,
                 }
             };
             let item = Item {
@@ -4010,6 +4012,7 @@ mod tests {
             from: None,
             question: None,
             edited_by: Vec::new(),
+            points: None,
         }
     }
 
@@ -4939,6 +4942,7 @@ mod tests {
             from: None,
             question: None,
             edited_by: Vec::new(),
+            points: None,
         });
         insert_item(&sql, gone, &message, None).unwrap();
         for one in [&shot, &shown] {
@@ -4953,6 +4957,7 @@ mod tests {
             from: None,
             question: None,
             edited_by: Vec::new(),
+            points: None,
         });
         insert_item(&sql, fork, &copy, None).unwrap();
         let turn = Turn {
@@ -5062,6 +5067,7 @@ mod tests {
                 from: None,
                 question: None,
                 edited_by: Vec::new(),
+                points: None,
             },
         };
         insert_item(sql, summary.id, &message, None).unwrap();
@@ -5292,6 +5298,7 @@ mod tests {
                 from: None,
                 question: None,
                 edited_by: Vec::new(),
+                points: None,
             },
         };
         insert_item(sql, fork.id, &message, None).unwrap();
