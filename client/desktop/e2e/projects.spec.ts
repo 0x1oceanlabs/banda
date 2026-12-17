@@ -176,8 +176,9 @@ test("a new Task with words not sent stays open as its Project is removed, for t
   const { pane } = (await window.asWindow("workspaces.open", {
     project,
     kind: "agents.task",
-    args: {},
+    args: { thread: null },
   })) as { pane: string }
+  window.banda("act", "pane.pick", "--args", JSON.stringify({ entry: pane }))
   const its = () => panesOf(project).then((panes) => panes.its)
   await expect.poll(its).toEqual(["agents.task", "agents.task"])
   const fresh = card
