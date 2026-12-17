@@ -5,7 +5,7 @@
  * by where the Pane is (ADR 0106, law 6); the Window, which shows the
  * machines, by machine.
  */
-import { useCallback, useContext, useEffect } from "react"
+import { useCallback, useContext, useLayoutEffect } from "react"
 import type { ProjectId, Status } from "@banda/contract"
 import { waitedName } from "../hosts"
 import { HERE, paneHost, type PaneState } from "../pane"
@@ -75,11 +75,13 @@ export function useWaitingFor(
 /**
  * Says, while the part that calls it is drawn, that it tells the Person
  * what waits for Item `item` of Project `project` (`Waiting.say`), as an
- * Arc's line where its chat stopped (#3911).
+ * Arc's line where its chat stopped (#3911): before the window paints, so
+ * the pill never counts them beside it for a frame, nor drops them a
+ * frame after the line went.
  */
 export function useSayWaiting(project: ProjectId, item: string): void {
-  const queue = useQueue()
-  useEffect(() => queue.say(project, item), [queue, project, item])
+  const { waiting } = useContext(HostsContext)
+  useLayoutEffect(() => waiting.say(project, item), [waiting, project, item])
 }
 
 /**
@@ -96,7 +98,7 @@ export function useSaidWaiting(
       item !== null && said.has(`${project} ${item}`),
     [project, item]
   )
-  return useStore(useQueue().said, select)
+  return useStore(useContext(HostsContext).waiting.said, select)
 }
 
 /**
