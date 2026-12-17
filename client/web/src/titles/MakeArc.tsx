@@ -29,16 +29,13 @@ import {
   shownProjects,
 } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
-import type { Listed, Lists } from "@banda/ui/pane"
+import type { Listed } from "@banda/ui/pane"
+import { hasMainArc } from "@banda/ui/status"
 import { useItems } from "../calls/stores"
 import { answerOf } from "../registry"
 
 /** What a Task's menu offers of Arcs: to make it one, or the way back. */
 export type ArcOffer = "make" | "back"
-
-/** Whether a main Arc is listed, on any machine. */
-const hasMain = (lists: Lists) =>
-  Object.values(lists).some((items) => items?.some((one) => one.arc?.main))
 
 /** What the menu of `listed` offers, where a main Arc is there (`main`);
  * none for one put away. */
@@ -54,7 +51,7 @@ export function arcOfferOf(
  * answers. */
 export function useArcOffer(listed: Listed): ArcOffer | undefined {
   const next = useHere((here) => here.next === true)
-  const main = useItems(hasMain)
+  const main = useItems(hasMainArc)
   if (!next || answerOf("make.arc@1") === undefined) return undefined
   return arcOfferOf(listed, main)
 }
