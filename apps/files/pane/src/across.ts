@@ -9,12 +9,15 @@
  * after, and one that changed meanwhile is not placed ({@link Changed}).
  * Each call goes `once`: a copy said to have failed never lands later.
  */
-import { type Engine, newId, type ProjectId, Refused } from "@banda/contract"
+import {
+  type Engine,
+  newId,
+  PIECE,
+  type ProjectId,
+  Refused,
+} from "@banda/contract"
 import type { Mint } from "@banda/ui/hooks/use-file-url"
 import { nameOf } from "./where"
-
-/** The most bytes of a file one piece carries, as the engine takes it. */
-export const PIECE = 512 * 1024
 
 /** How long a piece may take to read, in ms. */
 const SLOW = 60_000

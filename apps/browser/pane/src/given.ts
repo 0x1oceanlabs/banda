@@ -7,11 +7,8 @@
  * own, and whose watch says it (`watching.ts`); an input then gives
  * the page the file by its job.
  */
-import { type Engine, newId, type ProjectId } from "@banda/contract"
+import { type Engine, newId, PIECE, type ProjectId } from "@banda/contract"
 import { base64Of, dataUrl } from "@banda/ui/lib/files"
-
-/** The most bytes of a file one piece carries, as the engine takes it. */
-const PIECE = 512 * 1024
 
 /** Gives `files` to the machine's tab `tab`, each in its pieces in their
  * order: answers their jobs, by which an input gives the page them. The
