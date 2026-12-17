@@ -891,7 +891,7 @@ const LONG_FILES: [string, number][] = [
   ["client/web/src/settings/MachinesSettings.tsx", 1950],
   ["client/web/src/tiling/model.ts", 1300],
   ["client/web/src/tiling/Overview.tsx", 1050],
-  ["sdk/contract/src/engine.ts", 1650],
+  ["sdk/contract/src/engine.ts", 1550],
 ]
 
 /** The step of the deep refactor plan that cuts a listed file, where it
