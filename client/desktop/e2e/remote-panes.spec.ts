@@ -87,6 +87,40 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
   return { page, thread, composer, project }
 }
 
+test("+ beside an Agent on arc, in the new window, opens what opens on arc and dims the rest, not on arc yet; while arc is away nothing is picked (#3968)", async () => {
+  test.setTimeout(SHOTS ? 300_000 : 180_000)
+  const { page } = await onArc()
+  window!.banda("act", "window.next")
+  const card = page.locator("[data-next-card]")
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
+  const plus = async (name: string) => {
+    await expect(async () => {
+      if (!(await item(name).isVisible()))
+        await card
+          .getByRole("button", { name: "Open beside the Agent" })
+          .click({ timeout: 2000 })
+      await expect(item(name)).toBeVisible({ timeout: 2000 })
+    }).toPass()
+    return item(name)
+  }
+  const browser = await plus("Browser")
+  await expect(browser).toBeDisabled()
+  await expect(browser).toContainText("Not on arc yet")
+  await expect(item("Terminal")).toBeEnabled()
+  await shot(page, "next-plus-arc")
+  await item("Files").click()
+  await expect(
+    card.locator("[data-tabs='0'] [data-carries]").getByRole("tab")
+  ).toHaveCount(1)
+
+  arc!.blackhole(true)
+  await expect(
+    card.getByRole("status").filter({ hasText: "arc is away" }).first()
+  ).toBeVisible({ timeout: 60_000 })
+  await expect(await plus("Terminal")).toBeDisabled()
+})
+
 test("a new tile on arc's Project offers what opens on arc and dims the rest, not on arc yet; while arc is away nothing is picked", async () => {
   // A silent link is ended in about 15 s, as its hold's pings go
   // unanswered, and comes back after its waits.

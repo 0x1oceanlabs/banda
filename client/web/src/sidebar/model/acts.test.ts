@@ -1,7 +1,7 @@
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { Stand } from "@banda/ui/status"
 import { expect, test } from "vitest"
-import { actsOf, actsWidth } from "./acts"
+import { actsOf } from "./acts"
 
 const acts = (stand: Stand, mark: MarkState) => actsOf(stand, { mark })
 
@@ -21,10 +21,4 @@ test("each place offers d10's acts, Later first (ADR 0098, decision 10)", () => 
 
 test("a Woke card that asks again is never archived while it asks (decision 11)", () => {
   expect(acts("turn", "asking")).not.toContain("archive")
-})
-
-test("the acts take 20 px each, 2 px apart (spec §2.5)", () => {
-  expect(actsWidth(0)).toBe(0)
-  expect(actsWidth(1)).toBe(20)
-  expect(actsWidth(2)).toBe(42)
 })

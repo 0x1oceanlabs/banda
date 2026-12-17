@@ -27,11 +27,14 @@ import { useLookColumns, useLookSidebar } from "../look"
 import {
   Dismiss,
   Edge,
+  QuietBell,
   Sections,
   sectionsView,
   type SidebarView,
   useOpen,
 } from "../sidebar"
+import { PushAsk } from "../devices/PushAsk"
+import { usePhone } from "../phone"
 import { AskedTrust } from "../trust/TrustCard"
 import { FLOATING } from "../window/Peek"
 import type { Sides } from "./sides"
@@ -144,6 +147,7 @@ const List = memo(function List({
   place: "beside" | "across" | "out"
 }) {
   const look = useLookSidebar()
+  const phone = usePhone()
   // Over the card, what opens lets the list go first, as its rows do.
   const run = useOpen()
   const keyFor = useKeyLabel()
@@ -162,6 +166,7 @@ const List = memo(function List({
         hiding && "*:opacity-40"
       )}
     >
+      {phone && <PushAsk engine={engine} />}
       <Sections
         engine={engine}
         projects={projects}
@@ -196,6 +201,8 @@ const List = memo(function List({
         </div>
       </Sections>
       <div className="flex justify-end px-1.5 pt-0.5">
+        {/* A phone has no Bar, where the bell is. */}
+        {phone && <QuietBell />}
         <Button
           variant="ghost"
           size="icon-sm"

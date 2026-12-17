@@ -425,7 +425,7 @@ test("the acts and line 1's right share one cell, which keeps the acts' room whi
   )
   // The time and the acts' room, in the same grid cell at line 1's right.
   expect(html).toMatch(
-    /class="ml-auto grid shrink-0[^"]*"><span data-acts-time="" class="[^"]*\[grid-area:1\/1\][^"]*"><span data-time[^>]*>14m<\/span><\/span><span data-acts-room="" style="--room:42px" class="\[grid-area:1\/1\]"><\/span>/
+    /class="ml-auto grid shrink-0[^"]*"><span data-acts-time="" class="[^"]*\[grid-area:1\/1\][^"]*"><span data-time[^>]*>14m<\/span><\/span><span data-acts-room="" style="--acts:2" class="\[grid-area:1\/1\]"><\/span>/
   )
   // Only line 1 keeps a room.
   expect(html.match(/data-acts-room/g)).toHaveLength(1)

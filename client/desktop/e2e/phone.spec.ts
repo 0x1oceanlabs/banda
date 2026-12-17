@@ -75,6 +75,41 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
   await expect(list).toBeAttached()
 })
 
+test("the new window on a phone: a row's acts stand beside its Project's sign, and the bell, which has no Bar there, is in the list's foot (#3968)", async () => {
+  test.setTimeout(120_000)
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("read one")
+  await composer.press("Enter")
+  await expect(page.getByText("You said: read one")).toBeVisible()
+  const tab = await phoneAt(window)
+  await tab.keyboard.press("Alt+Space")
+  const menu = tab.getByRole("dialog", { name: "Banda menu" })
+  await menu.getByRole("combobox").fill("new window")
+  await tab.keyboard.press("Enter")
+  const list = tab.locator("[data-next-side]")
+  await expect(list).toBeAttached()
+  await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
+  await expect(list.getByRole("button", { name: /^Quiet/ })).toBeAttached()
+
+  // A finger has no hover: the acts are there always, a thumb wide each.
+  const cdp = await tab.context().newCDPSession(tab)
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+  const row = list.locator("[data-row]").filter({ hasText: "read one" })
+  const room = () =>
+    row.evaluate((row) => {
+      const acts = row.querySelector("[data-acts]")!.getBoundingClientRect()
+      const signs = [...row.querySelectorAll("[data-sign]")]
+      const ends = signs
+        .filter((sign) => !sign.closest("[data-acts-time]"))
+        .map((sign) => sign.getBoundingClientRect().right)
+      return { wide: acts.width, clear: acts.left - Math.max(0, ...ends) }
+    })
+  await expect.poll(async () => (await room()).wide).toBeGreaterThan(70)
+  await expect.poll(async () => (await room()).clear).toBeGreaterThanOrEqual(0)
+})
+
 test("from a phone, a Task at work is asked to move: its menu opens Move Task, its line says it waits, and Move now moves it (ADR 0125, SE12)", async () => {
   test.setTimeout(120_000)
   window = await startWindow()
