@@ -7,7 +7,9 @@
 //!   browser's as the Person lends the Task a tab and the lend ends
 //!   (`browser.lent`). The Task shows it at once, and the Agent reads it
 //!   before the next message it gets, so a commit it did not make, or a
-//!   tab it may use now, is no surprise. It starts no turn.
+//!   tab it may use now, is no surprise. It starts no turn. Where the
+//!   Agent is told what to do, and where, as a Task made an Arc is told its
+//!   Memory, it reads that in place of the Person's line ([`put_for`]).
 //! - **What a Task waits on** (ADR 0159), about a subject of the App's,
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
