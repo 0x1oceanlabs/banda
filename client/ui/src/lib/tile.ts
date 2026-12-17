@@ -180,9 +180,9 @@ const TILE = "[data-tile]"
 
 const boxes = new WeakMap<Element, TileBox>()
 
-/** The Tile of a Pane outside the Tiling, for `useTile`: always shown, but
- * while the window is away; of no size, as it stands for none. */
-const ALONE = new TileBox()
+/** The Tile of what is drawn outside the Tiling, for `useTile`: always
+ * shown, but while the window is away; of no size, as it stands for none. */
+export const ALONE = new TileBox()
 held.add(ALONE)
 
 /** The resize gate's observer, made as the first Tile is held: one for

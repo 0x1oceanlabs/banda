@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react"
 import { cancelFrame, onDraw } from "../lib/frames"
-import { TileContext, type TileState } from "../lib/tile"
+import { ALONE, TileContext, type TileState } from "../lib/tile"
 import { useMachine } from "./use-status"
 import {
   type Engine,
@@ -88,9 +88,10 @@ const HELD: Record<Exclude<TileState, "shown">, number> = {
  * decision 5). The view stays current across reconnects; when the engine
  * asks for a fresh read, it reads again. Events that arrive within one
  * tick render once; while the Tile it is drawn in moves or is hidden,
- * they are held longer (`HELD`), and what is held renders as soon as the
- * Tile shows. A new `round` reads again too, the view kept until the read
- * answers: for what no event tells, as files changed on disk.
+ * they are held longer (`HELD`), as a view read again is, and what is
+ * held renders as soon as the Tile shows. A new `round` reads again too,
+ * the view kept until the read answers: for what no event tells, as files
+ * changed on disk.
  */
 export function useLive<S extends { at: number }>(
   engine: Engine,
@@ -124,19 +125,23 @@ export function useLive<S extends { at: number }>(
     // Each read is numbered: only the newest one's answer is held, and
     // only it follows.
     let newest = 0
-    const hold = (live: Live<S>) => {
-      if (!stopped) setHeld({ source, live })
-    }
-    // The view followed, not yet drawn.
+    // Whether a view is drawn, which one read again then waits behind.
+    let drawn = false
+    // The view followed, not yet drawn. It stays while the view is read
+    // again, so facts that come often never keep a Tile from drawing.
     let due: S | null = null
+    const hold = (live: Live<S>) => {
+      if (stopped) return
+      // What waits to be drawn is older.
+      cancel()
+      due = null
+      drawn = live.state === "ready"
+      setHeld({ source, live })
+    }
     // How the view the newest read follows is changed from outside.
     let change: (how: (view: S) => S) => boolean = () => false
     const draw = () => {
-      cancel()
-      if (due === null) return
-      const view = due
-      due = null
-      hold({ state: "ready", view, change })
+      if (due !== null) hold({ state: "ready", view: due, change })
     }
     const cancel = () => {
       cancelFrame(frame)
@@ -165,8 +170,6 @@ export function useLive<S extends { at: number }>(
       const read = ++newest
       unfollow()
       unfollow = () => {}
-      cancel()
-      due = null
       const stale = () => stopped || read !== newest
       let view: S
       try {
@@ -192,7 +195,13 @@ export function useLive<S extends { at: number }>(
         take(how(view))
         return true
       }
-      hold({ state: "ready", view, change })
+      // The first is drawn at once. One read again waits as a change does,
+      // so a hidden Tile draws none before its time (#2540); but outside a
+      // Tile, as the window's own Projects, which it acts on while away.
+      if (drawn && tile !== ALONE) {
+        due = view
+        pace()
+      } else hold({ state: "ready", view, change })
       // The events that came while a part was read, applied after it.
       let waiting: Event[] | null = null
       const hear = (event: Event) => {
@@ -232,9 +241,6 @@ export function useLive<S extends { at: number }>(
         hear,
         (refusal) => {
           if (stale()) return
-          // What waits to be drawn is older than the refusal.
-          cancel()
-          due = null
           if (refusal) hold({ state: "refused", refusal })
           else void start()
         }

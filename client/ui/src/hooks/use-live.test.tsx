@@ -11,6 +11,7 @@ import {
   type Source,
   useLive,
 } from "./use-live"
+import { TileBox, TileContext } from "../lib/tile"
 
 const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 beforeEach(() => {
@@ -72,7 +73,7 @@ function sourceOf() {
   return { source, reads, parts }
 }
 
-async function mount(engine: Engine, source: Source<View>) {
+async function mount(engine: Engine, source: Source<View>, tile?: TileBox) {
   const seen: { now?: Live<View> } = {}
   function Probe() {
     seen.now = useLive(engine, PROJECT, source)
@@ -80,7 +81,10 @@ async function mount(engine: Engine, source: Source<View>) {
   }
   const root = createRoot(document.createElement("div"))
   mounted.push(root)
-  await act(async () => root.render(<Probe />))
+  const probe = <Probe />
+  await act(async () =>
+    root.render(tile ? <TileContext value={tile}>{probe}</TileContext> : probe)
+  )
   return () => {
     const now = seen.now!
     return now.state === "ready" ? now.view.heard : null
@@ -135,4 +139,32 @@ test("a fact that waited and reads the view whole ends those after it", async ()
     parts[0]!.answer({ view: (view) => view, covers: () => false })
   )
   await vi.waitFor(() => expect(reads).toHaveLength(2))
+})
+
+test("a view read again in a hidden Tile is held, and drawn as the Tile shows, though it is read once more then", async () => {
+  const { engine, says } = engineOf()
+  let reads = 0
+  let answers = true
+  const again: Source<View> = {
+    read: async () => {
+      const heard = [`read ${++reads}`]
+      return answers ? { at: 0, heard } : new Promise<View>(() => {})
+    },
+    filter: { module: "test" },
+    apply: () => READ_AGAIN,
+  }
+  const tile = new TileBox()
+  tile.configure("hidden")
+  const heard = await mount(engine, again, tile)
+  // The first is drawn at once, hidden or not.
+  await vi.waitFor(() => expect(heard()).toEqual(["read 1"]))
+  await says("a")
+  await says("b")
+  expect(reads).toBe(3)
+  await act(() => new Promise((done) => setTimeout(done, 100)))
+  expect(heard()).toEqual(["read 1"])
+  answers = false
+  await says("c")
+  await act(async () => tile.configure("shown"))
+  await vi.waitFor(() => expect(heard()).toEqual(["read 3"]))
 })
