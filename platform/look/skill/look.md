@@ -68,10 +68,13 @@ Every key, with its default:
   in its accessibility settings, and back once it stops (ADR 0100,
   decision 4); `[desk]` `glass` stays as the Person set it.
 - The corners are the theme's (ADR 0100, decision 11): `banda` is round,
-  window 28 and control 14; `omarchy` takes Hyprland's rounding as the
-  window's and a third of it as a control's, so a square Hyprland makes
-  Banda square; `macos` has the Mac's window, 18, and Banda's corners
-  inside it, a tile 20, a card and a control 14.
+  window 28, card 14, control 11 and a chip 8 (`[shape]` `card` and
+  `small`); `omarchy` takes Hyprland's rounding as the window's and a
+  third of it as a control's, so a square Hyprland makes Banda square;
+  `macos` has the Mac's window, 18, and Banda's corners inside it, a
+  tile 20, a card 14, a control 11, a chip 8. A layer that says a
+  window, a tile or a control, as a Person's `look.toml`, works its card
+  and chip out of them unless it says those too.
 - `banda look themes` lists every theme there is, one JSON line each; a
   theme of light and dark as `<name>-light` and `<name>-dark`. Each has
   its `preview`, the colours and corners Settings draws its card with,

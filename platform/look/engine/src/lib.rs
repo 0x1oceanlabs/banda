@@ -1059,20 +1059,7 @@ fn laid(picked: Picked, problems: &mut Vec<Problem>) -> Picked<Laid> {
         } else {
             read_settings(path, &layer.text, problems)
         };
-        let read = read.unwrap_or_default();
-        // A theme that says its own window, tile or control works its
-        // card and chip out of them, unless it says them too: not the
-        // numbers of the theme it extends, made for another ladder.
-        let (shape, tile) = (&read.shape, read.tile.radius.is_some());
-        let own = tile || shape.window.is_some() || shape.control.is_some();
-        let (card, small) = (shape.card.is_none(), shape.small.is_none());
-        settings = read.over(settings);
-        if own && card {
-            settings.shape.card = None;
-        }
-        if own && small {
-            settings.shape.small = None;
-        }
+        settings = read.unwrap_or_default().over(settings);
     }
     let file = (first.layers.iter().rev())
         .find_map(|layer| Some((layer.path.clone()?, layer.text.to_string())));
