@@ -342,6 +342,14 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   closed?: (left: { project: ProjectId; args: A }) => void
   /**
+   * What the Pane keeps running on its Project's machine, which ends there
+   * as no Pane shows it, by its ID there: a terminal's shell, a browser's
+   * tabs there, but one this window heard close. The Window says in a
+   * toast where the Pane's close did not reach it (#3936). None for a kind
+   * that says nothing, as a file's, which only shows what is there.
+   */
+  running?: (args: A) => readonly string[]
+  /**
    * What it shows once the Task it stands beside, in its Group, moved to
    * another Project (ADR 0150, decision 8): its args there, whose `copy`
    * the Window sets to the Copy of that Project's folder the Task works in

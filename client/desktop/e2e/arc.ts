@@ -724,6 +724,17 @@ export async function openedFromArc(
   return { toast, here: moved ? Number(moved[1]) : port }
 }
 
+/** The toast that a close did not reach arc, where what it shows runs on. */
+export const runsOn = (page: Page) =>
+  toastsOf(page).getByText(/^Still running on arc: /)
+
+/** That no such toast came of what `page` did last. Counted once: a check
+ * that waits outlasts the toast (#3765). */
+export async function leftNothingRunning(page: Page): Promise<void> {
+  await page.waitForTimeout(1000)
+  expect(await runsOn(page).count()).toBe(0)
+}
+
 /** Where the pictures for the Person go, when they asked for them. */
 export const SHOTS = process.env.BANDA_E2E_SHOTS
 

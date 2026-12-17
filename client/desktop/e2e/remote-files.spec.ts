@@ -16,7 +16,15 @@
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, openedFromArc, put, shot, withArc } from "./arc"
+import {
+  type Arc,
+  leftNothingRunning,
+  newArc,
+  openedFromArc,
+  put,
+  shot,
+  withArc,
+} from "./arc"
 import { pdfOf } from "./pdf"
 import { PNG_1X1, PNG_3X2, projectId, type Window } from "./window"
 
@@ -172,6 +180,14 @@ test("files: arc's tree lists arc's folder, its places are arc's, a file opens f
     "arc edited\n"
   )
   expect(readFileSync(join(here, "who.txt"), "utf8")).toBe("mac\n")
+
+  // Its Pane only showed it: closed, nothing runs on there (#3936).
+  await who
+    .getByRole("button", { name: /^Close / })
+    .first()
+    .click()
+  await expect(who).toHaveCount(0)
+  await leftNothingRunning(page)
 })
 
 test("files: arc's Agent writes the file under unsaved text, and the conflict bar names it; the text stays and nothing goes over the Agent's write", async () => {

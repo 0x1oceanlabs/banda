@@ -492,6 +492,12 @@ export function closedOf({ project, pane }: Pick<Entry, "project" | "pane">) {
   )
 }
 
+/** What a Pane keeps running on its Project's machine, as its kind names
+ * it (`PaneKind.running`). */
+export function runningOf(pane: PaneState): readonly string[] {
+  return told(() => kindOf(pane.kind)?.running?.(pane.args) ?? [], [])
+}
+
 /** Whether `module` runs: always, with no engine part; else while the
  * engine runs it. */
 export function runs(module: Module, engineModules: readonly string[]) {

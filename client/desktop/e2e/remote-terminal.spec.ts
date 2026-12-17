@@ -19,9 +19,11 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   type Arc,
+  leftNothingRunning,
   newArc,
   openedFromArc,
   put,
+  runsOn,
   SHOTS,
   shot,
   withArc,
@@ -265,6 +267,8 @@ test("a terminal closed on arc, in no network of this machine's, says its shell 
   test.setTimeout(SHOTS ? 300_000 : 180_000)
   const { page, composer, folder } = await onArc()
   const screen = await terminalOn(page, composer)
+  // It took the place of an empty tile, which ran nothing (#3936).
+  await leftNothingRunning(page)
   await screen.click()
   await run(page, "echo $$ > shell.pid")
   await expect.poll(() => inFolder(folder, "shell.pid")).toMatch(/^\d+\n$/)
@@ -282,13 +286,9 @@ test("a terminal closed on arc, in no network of this machine's, says its shell 
     .first()
     .click()
   await expect(tile).toHaveCount(0)
-  await expect(
-    page
-      .getByRole("region", { name: "Notifications" })
-      .getByText(
-        "Still running on arc: it is not in your network. Add it in Settings → Machines."
-      )
-  ).toBeVisible()
+  await expect(runsOn(page)).toHaveText(
+    "Still running on arc: it is not in your network. Add it in Settings → Machines."
+  )
   await shot(page, "close-while-away", { toasts: true })
   // Still away, the shell runs on there.
   expect(runs()).toBe(true)
