@@ -13928,6 +13928,61 @@ async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
     assert_eq!(text, "Release asks you a Question: answer it there.");
 }
 
+/// A window reads a Question of another machine's Task where an Agent
+/// pointed at it (#4091), through its own engine, which asks it there as
+/// the Agent that pointed: by the entry that points alone, and only a
+/// Question asked with `ask`. Answered, it reads answered, and an answer
+/// again is refused in a plain word. A Project whose Person holds this one
+/// out by name answers no more.
+#[tokio::test]
+async fn a_pointed_question_of_another_machine_is_read_where_it_is() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (far, view) = on_mac.finish(None, "hi there").await;
+    on_mac.rename(&far, Some("Release")).await.unwrap();
+    let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
+    (on_mac.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = on_mac.until(&far, |v| own_asked(v).is_some()).await;
+    let (question, ..) = own_asked(&view).unwrap();
+    let reply = view_of_reply(&view);
+    let (arc_task, agent) = on_arc.at_work().await;
+    let there = json!({ "task": far, "entry": question, "project": on_mac.project });
+    (on_arc.call(agent, "agents.point", there).await).unwrap();
+    let entry = on_arc.thread(&arc_task).await.items.pop().unwrap().id;
+    let person = on_arc.person();
+    let read = |params: Value| on_arc.call(person, "agents.pointed", params);
+
+    let pointed = read(json!({ "entry": entry })).await.unwrap();
+    assert_eq!(pointed["title"], "Release", "{pointed}");
+    assert!(pointed["machine"].is_string(), "{pointed}");
+    assert_eq!(pointed["question"]["id"], json!(question));
+    assert_eq!(pointed["question"]["body"]["state"], "open");
+    // Only an entry that points is read so, and a Question named by hand
+    // is not: that comes only carried, from another Project.
+    let not = read(json!({ "entry": reply })).await.unwrap_err();
+    assert_eq!(not.code, Code::NotFound, "{not:?}");
+    let by_hand = read(json!({ "entry": question, "task": far })).await;
+    assert_eq!(by_hand.unwrap_err().code, Code::Invalid);
+
+    let answer = json!({ "item": question, "choice": "accept", "values": { "answer": "1" } });
+    (on_mac
+        .call(on_mac.person(), "agents.answer", answer.clone())
+        .await)
+        .unwrap();
+    let pointed = read(json!({ "entry": entry })).await.unwrap();
+    assert_eq!(pointed["question"]["body"]["state"], "answered");
+    let again = on_mac.call(on_mac.person(), "agents.answer", answer).await;
+    assert!(again.unwrap_err().message.contains("has its answer"));
+
+    let refuse = json!({ "project": on_arc.project, "says": "refuse" });
+    (on_mac
+        .call(on_mac.person(), "agents.set_inbound", refuse)
+        .await)
+        .unwrap();
+    let out = read(json!({ "entry": entry })).await.unwrap_err();
+    assert_eq!(out.code, Code::Forbidden, "{out:?}");
+}
+
 /// The first reply of `view`'s Agent, by its entry.
 fn view_of_reply(view: &ThreadView) -> ItemId {
     let agent = agent_of(view);

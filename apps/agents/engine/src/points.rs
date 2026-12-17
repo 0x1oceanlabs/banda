@@ -18,14 +18,23 @@
 //!   answer tells the Agent which.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
+//! - A window that cannot read another machine's Project asks `pointed`
+//!   of its own engine with the entry that points (#4091). That engine
+//!   asks the asker's Project, by its own `ask`, as the Agent that pointed,
+//!   who reads that Question with `read` already: no right is made. There
+//!   it answers for a Question asked with `ask` alone, and not to a
+//!   Project its Person holds out by name.
 
 use crate::cards::{self, CardsOf};
-use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, Scope, ThreadId, UNTITLED};
+use crate::model::{
+    Body, Fact, Item, ItemId, Pointer, QuestionState, Scope, ThreadId, ThreadSummary, UNTITLED,
+};
 use crate::own_asks;
 use crate::store;
-use banda_kernel::{Call, Error, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
+use rusqlite::Connection;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Which Question to point at.
@@ -150,6 +159,158 @@ const HERE: &str = "Your Person sees that Question here, and answers it here or 
 /// law 3).
 const AWAY: &str = "Your Person sees a line here about that Question, not the Question \
      itself, and answers it in its Task.";
+
+/// The line a window from before `points` says: Task `title`, on
+/// `machine` where it is another's.
+fn asks(title: &str, machine: Option<&str>) -> String {
+    match machine {
+        Some(machine) => {
+            format!("{title} on {machine} asks you a Question: answer it in its Task.")
+        }
+        None => format!("{title} asks you a Question: answer it there."),
+    }
+}
+
+/// A Task's title, or what one with none is called.
+fn titled(title: String) -> String {
+    if title.is_empty() {
+        UNTITLED.to_owned()
+    } else {
+        title
+    }
+}
+
+/// The title of Task `task` of this Project, whose Question `item` waits;
+/// refused for anything else.
+fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
+    let (asker, question) = asked(tx.sql(), task, item)?;
+    if !matches!(
+        question.body,
+        Body::Question {
+            state: QuestionState::Open,
+            ..
+        }
+    ) {
+        let ended = "That Question is no longer asked: its Task shows how it ended.";
+        return Err(Refusal::conflict(ended).into());
+    }
+    Ok(titled(asker.title))
+}
+
+/// Task `task` of this Project and its Question `item`, one asked with
+/// `ask`; refused for anything else.
+fn asked(sql: &Connection, task: ThreadId, item: ItemId) -> Result<(ThreadSummary, Item), Error> {
+    let Some(asker) = store::thread(sql, task)? else {
+        return Err(Refusal::not_found("There is no such Task in this Project.").into());
+    };
+    let found = store::item(sql, item)?.filter(|(of, _)| *of == task);
+    match found.map(|(_, item)| item) {
+        Some(
+            item @ Item {
+                body: Body::Question {
+                    app: Some(ref app), ..
+                },
+                ..
+            },
+        ) if app == own_asks::APP => Ok((asker, item)),
+        Some(Item {
+            body: Body::Question { .. },
+            ..
+        }) => Err(Refusal::invalid("Only a Question asked with `ask` is pointed at.").into()),
+        Some(_) => Err(Refusal::invalid("That entry is no Question.").into()),
+        None => Err(Refusal::not_found("That Task has no such entry.").into()),
+    }
+}
+
+/// What `pointed` is asked.
+#[derive(Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct PointedAsk {
+    /// A window's: the entry of this Project that points. Carried from
+    /// the pointing Project, with `task`: the Question.
+    pub entry: ItemId,
+    /// Carried alone: the Task that asks.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<ThreadId>,
+}
+
+/// A pointed Question as its own Project reads it, for a card to draw:
+/// its Task's title and Harness, and the Question, open or answered.
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Pointed {
+    pub title: String,
+    pub harness: String,
+    pub question: Item,
+    /// Read from another machine: the name that machine gives itself.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+/// What a pointer of this Project shows, asked by a window with its
+/// entry; or, carried from the pointing Project, its Question here, which
+/// says `machine`, this one's name, where it was carried from another.
+pub async fn pointed(
+    call: &Call,
+    ask: PointedAsk,
+    machine: Option<String>,
+) -> Result<Pointed, Refusal> {
+    let here = call.project();
+    let read = |task, item| here.read(move |sql| asked(sql, task, item));
+    let (asker, question) = match (ask.task, call.delivered_from()) {
+        (Some(task), Some(_)) => {
+            crate::elsewhere::reads_cards(call).await?;
+            read(task, ask.entry).await?
+        }
+        (None, None) => {
+            let entry = ask.entry;
+            let (author, pointer) = here.read(move |sql| pointer(sql, entry)).await?;
+            if pointer.project == here.id() {
+                read(pointer.task, pointer.item).await?
+            } else {
+                // An Agent reads by its own rights, a Person by those of
+                // the Agent that pointed.
+                let by = Participant::Agent(call.participant().agent().unwrap_or(author));
+                let asked = PointedAsk {
+                    entry: pointer.item,
+                    task: Some(pointer.task),
+                };
+                let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
+                let read = here.ask(pointer.project, "pointed", by, params).await?;
+                return banda_kernel::decode(read);
+            }
+        }
+        _ => {
+            let only = "A window asks `pointed` with the entry that points; another Project, \
+                        with the Task too.";
+            return Err(Refusal::invalid(only));
+        }
+    };
+    Ok(Pointed {
+        title: titled(asker.title),
+        harness: asker.harness,
+        question,
+        machine: machine.filter(|_| call.delivered_from_machine().is_some()),
+    })
+}
+
+/// The pointer entry `entry` of this Project holds, and the Agent that
+/// wrote it.
+fn pointer(sql: &Connection, entry: ItemId) -> Result<(AgentId, Pointer), Error> {
+    let found = store::item(sql, entry)?.map(|(_, item)| (item.author, item.body));
+    match found {
+        Some((
+            Participant::Agent(agent),
+            Body::Message {
+                points: Some(points),
+                ..
+            },
+        )) => Ok((agent, *points)),
+        _ => Err(Refusal::not_found("That entry points at no Question.").into()),
+    }
+}
 
 /// The line a window from before `points` says: Task `title`, on
 /// `machine` where it is another's.
