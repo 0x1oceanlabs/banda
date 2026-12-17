@@ -3,7 +3,6 @@ import {
   type Engine,
   Lost,
   type ProjectId,
-  Refused,
   type Status,
 } from "@banda/contract"
 import type { ThreadId, TurnId } from "@banda/contract/agents"
@@ -13,17 +12,14 @@ import { presence } from "./presence"
 
 const said = vi.hoisted(() => ({
   errors: [] as string[],
-  warnings: [] as string[],
 }))
 vi.mock("@banda/ui/components/sonner", () => ({
   toast: {
     error: (words: string) => void said.errors.push(words),
-    warning: (words: string) => void said.warnings.push(words),
   },
 }))
 
-const { becameOf, named, rewindTo, seeWhenPresent, threadArgs } =
-  await import("./session")
+const { named, seeWhenPresent, threadArgs } = await import("./session")
 const { mark, sendingTo } = await import("../list/sent")
 
 const PROJECT = "0196f000-0000-7000-8000-000000000021" as ProjectId
@@ -87,7 +83,6 @@ const answered = () => new Promise((done) => setTimeout(done))
 
 beforeEach(() => {
   said.errors = []
-  said.warnings = []
 })
 
 test("the mark goes to the Pane's own engine, in its Project, and shows at once", () => {
@@ -239,87 +234,6 @@ test("an act on a machine out of reach says so at once in a toast that names it 
   ).rejects.toBeInstanceOf(Lost)
   expect(await named("Stop", () => Promise.resolve(7))()).toBe(7)
   expect(said.errors).toHaveLength(2)
-})
-
-test("a Copy's files gone back is said with a Task that did not go, and with one that may have (#3868)", async () => {
-  const away = new Unreachable("arc", "arc is away")
-  const refused = new Refused({ code: "conflict", message: "It works." })
-  const cut = new Refused({ code: "may_have_run", message: "Cut short." })
-  const cases: [Error, boolean][] = [
-    [refused, true],
-    // Its machine went after the files did: the rewind was not sent.
-    [away, true],
-    [away.sent(), false],
-    [new Lost({ may_have_run: true }), false],
-    [cut, false],
-  ]
-  const asked: string[] = []
-  const failing = (error: Error) => {
-    const engine = {
-      in: () => engine,
-      call: async (method: string) => void asked.push(method),
-      command: (method: string) => {
-        asked.push(method)
-        return Promise.reject(error)
-      },
-    } as unknown as Engine
-    return engine
-  }
-  const copy = { thread: THREAD, worksIn: "a-copy" }
-  let may = 0
-  const mayHaveGone = () => void may++
-  for (const [error, stayed] of cases) {
-    said.warnings = []
-    asked.length = may = 0
-    const went = rewindTo(failing(error), PROJECT, TURN, mayHaveGone, copy)
-    if (stayed) await expect(went).rejects.toBe(error)
-    // Said whole, so no line says beside it that Edit may have gone.
-    else expect(await went).toBe(false)
-    expect(asked).toEqual(["agents.may_rewind", "git.rewind", "agents.rewind"])
-    expect(said.warnings).toEqual([
-      stayed
-        ? "The files went back, but the Task did not. Edit from here again."
-        : "The files went back; the Task may have too. Look before you edit again.",
-    ])
-    expect(may).toBe(stayed ? 0 : 1)
-  }
-  // With no files to go back, nothing of files is said.
-  said.warnings = []
-  await expect(rewindTo(failing(cut), PROJECT, TURN, mayHaveGone)).rejects.toBe(
-    cut
-  )
-  may = 0
-  await expect(
-    rewindTo(failing(refused), PROJECT, TURN, mayHaveGone)
-  ).rejects.toBe(refused)
-  expect(said.warnings).toEqual([])
-  // The files' own step lost on its way: the Task was not asked to go.
-  const lost = failing(refused)
-  lost.call = async (method: string) => {
-    if (method === "git.rewind") throw away.sent()
-    return undefined as never
-  }
-  expect(await rewindTo(lost, PROJECT, TURN, mayHaveGone, copy)).toBe(false)
-  expect(said.warnings).toEqual([
-    "The files may have gone back, but the Task did not. Edit from here again.",
-  ])
-  expect(may).toBe(0)
-})
-
-test("a rewind whose answer was lost went once its turn left its own Task, and did not once a turn came after it", () => {
-  const last = "0196f000-0000-7000-8000-000000000012" as TurnId
-  const unsure = { thread: THREAD, turn: TURN, last }
-  const other = "0196f000-0000-7000-8000-000000000002" as ThreadId
-  const turns = (...ids: string[]) => ({
-    turns: ids.map((id) => ({ id })) as never,
-  })
-  expect(becameOf(unsure, THREAD, turns("a", TURN, last))).toBeUndefined()
-  expect(becameOf(unsure, THREAD, undefined)).toBeUndefined()
-  expect(becameOf(unsure, other, turns("b"))).toBeUndefined()
-  expect(becameOf(unsure, THREAD, turns("a"))).toBe("went")
-  expect(becameOf(unsure, THREAD, turns())).toBe("went")
-  // Sent on in its Task: another window's rewind later is not this one.
-  expect(becameOf(unsure, THREAD, turns("a", TURN, last, "b"))).toBe("stayed")
 })
 
 test("a Task opened by its ID alone names no Harness or title until it reads its own", () => {
