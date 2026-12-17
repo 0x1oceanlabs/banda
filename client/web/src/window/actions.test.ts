@@ -170,20 +170,38 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 12)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 12 - 4)
+  // Nor have the old sidebar's tabs, which a list in sections has none of.
+  expect(
+    IN_OLD.filter(({ id, scope }) => scope === "sidebar" && !left.has(id)).map(
+      ({ id }) => id
+    )
+  ).toEqual([
+    "sidebar.tab-inbox",
+    "sidebar.tab-working",
+    "sidebar.tab-later",
+    "sidebar.tab-archive",
+  ])
+  // None left there is named for a column or a workspace: it has neither.
+  expect(
+    IN_NEXT.filter(({ title }) => /column of|the column|workspace/i.test(title))
+  ).toEqual([])
   // What brings back the Pane closed last, and the pin of the card picked,
   // are the new window's alone: the one the Person knows, frozen, has no
   // key for them (decision 7).
   expect(
     ACTIONS.filter((action) => !IN_OLD.includes(action)).map(({ id }) => id)
   ).toEqual(["pane.reopen", "sidebar.pin-picked"])
+  const runOf = new Map(ACTIONS.map(({ id, run }) => [id, run]))
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.
   const close = (list: typeof ACTIONS) =>
     list.find((action) => action.id === "pane.close")
   expect(close(IN_NEXT)?.run).not.toBe(close(ACTIONS)?.run)
   expect(
-    IN_NEXT.filter((action) => !ACTIONS.includes(action)).map(({ id }) => id)
+    IN_NEXT.filter((action) => action.run !== runOf.get(action.id)).map(
+      ({ id }) => id
+    )
   ).toEqual(["pane.close"])
   // Alt+Shift+R steps back there, where no Pane has a height, and is a
   // height's still in the window the Person knows (row 53): Banda's own

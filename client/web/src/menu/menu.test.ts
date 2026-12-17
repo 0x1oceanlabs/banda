@@ -473,6 +473,17 @@ describe("its branches and acts", () => {
     expect(labels("group by", "root", views)[0]?.[1]).toHaveLength(2)
   })
 
+  test("no row leads to the sidebar's view where its list is in sections, which know no groups (#3957)", () => {
+    const sections = { sections: true }
+    expect(labels("view", "root", undefined, sections).flat(2)).not.toContain(
+      "Sidebar view"
+    )
+    expect(labels("", "actions").flat(2)).toContain("Sidebar view")
+    expect(labels("", "actions", undefined, sections).flat(2)).not.toContain(
+      "Sidebar view"
+    )
+  })
+
   test("the theme holds its schemes, the one in force ticked, then Themes…", () => {
     const theme: Branch = { kind: "theme", id: "theme" }
     expect(labels("", "root", theme)).toEqual([

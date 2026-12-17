@@ -55,7 +55,7 @@ export function useKeys(next = false) {
 
 /**
  * The actions in force in the new window: all but the Tiling's that one
- * card has no use for. The new
+ * card has no use for, and the old sidebar's tabs' (`OLD_ALONE`). The new
  * window (ADR 0188) draws the Group in focus alone, so there a key that
  * moves a column, sizes it or goes to a workspace is not in force and
  * its menu lists none: a press moves nothing the Person does not see.
@@ -98,12 +98,35 @@ const NEXT_ALONE: ReadonlySet<string> = new Set([
   "sidebar.pin-picked",
 ])
 export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
+/**
+ * The actions of the old window's sidebar alone: its tabs' digits, where
+ * the new one's list is in sections and shows them all (#3957).
+ */
+const OLD_ALONE: ReadonlySet<string> = new Set([
+  "sidebar.tab-inbox",
+  "sidebar.tab-working",
+  "sidebar.tab-later",
+  "sidebar.tab-archive",
+])
+/** What the new window's menus call an action the old one names for its
+ * columns and its workspaces, which the new has none of, until the old
+ * one goes and the action takes the name (#3957). */
+const NEXT_TITLES: Readonly<Record<string, string>> = {
+  "column.next-width": "The Agent's next width, round",
+  "column.previous-width": "The Agent's previous width, round",
+  "column.maximize": "The Agent or the side panel over the whole card, or back",
+  "drawer.toggle": "The drawer: a quick Task over the card",
+}
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
-  ({ id }) => !TILING.has(id) || IN_CARD.has(id)
+  ({ id }) => (!TILING.has(id) || IN_CARD.has(id)) && !OLD_ALONE.has(id)
+).map((action) => {
+  const title = NEXT_TITLES[action.id]
+  if (title) return { ...action, title }
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
-).map((action) => (action.id === "pane.close" ? asking(action) : action))
+  return action.id === "pane.close" ? asking(action) : action
+})
 
 /**
  * The keys an action of the new window takes from one of the old's it has

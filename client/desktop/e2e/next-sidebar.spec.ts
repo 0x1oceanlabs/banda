@@ -268,3 +268,21 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
   await expect(sidebar).toBeVisible()
   expect((await main.boundingBox())!.x).toBeGreaterThan(card.x)
 })
+
+test("the list of every action and its key names what the new window has: no digit of the old sidebar's tabs, no view of its groups, no column (#3957)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "read one")
+  window.banda("act", "window.next")
+  await expect(placeOf(sidebarOf(page), "Your turn")).toBeVisible()
+  await page.keyboard.press("Alt+KeyK")
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  const row = (name: string | RegExp) => menu.getByRole("option", { name })
+  await expect(row(/^Archive the card picked/)).toBeAttached()
+  for (const gone of [/^Show the Inbox/, /^Show Working/, /^Sidebar view/])
+    await expect(row(gone)).toHaveCount(0)
+  await expect(row(/column|workspace/i)).toHaveCount(0)
+  await row(/^The Agent or the side panel over the whole card/).hover()
+  await shoot("keys")
+})

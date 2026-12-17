@@ -332,6 +332,7 @@ export function Shell({
                     laterClock={laterClock}
                     projects={chosen.projects}
                     actions={keyed}
+                    sections={next}
                     binds={binds}
                   />
                   {/* Each on its layer, in the layers' order (`top/layers.ts`). */}
