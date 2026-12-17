@@ -128,7 +128,8 @@ export function useLive<S extends { at: number }>(
     // Whether a view is drawn, which one read again then waits behind.
     let drawn = false
     // The view followed, not yet drawn. It stays while the view is read
-    // again, so facts that come often never keep a Tile from drawing.
+    // again for a fact, so those that come often never keep a Tile from
+    // drawing.
     let due: S | null = null
     const hold = (live: Live<S>) => {
       if (stopped) return
@@ -247,7 +248,13 @@ export function useLive<S extends { at: number }>(
       )
     }
 
-    again.current = () => void start()
+    // A new round's answer is the next view drawn: who asked for it waits
+    // for that one.
+    again.current = () => {
+      cancel()
+      due = null
+      void start()
+    }
     void start()
     return () => {
       again.current = () => {}

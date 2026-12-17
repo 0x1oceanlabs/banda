@@ -278,7 +278,7 @@ export function useThread(
     [engine, project, thread, before, change, heldOf]
   )
   /** Reads whole `was`, an entry a page cut, one read at a time each
-   * (P4-1a-2), and says whether it came. */
+   * (P4-1a-2), and says whether it took, as `readEarlier` does. */
   const wholes = useRef(new Map<ItemId, Promise<boolean>>())
   const readWhole = useCallback(
     (was: Item): Promise<boolean> => {
@@ -288,10 +288,10 @@ export function useThread(
       const asked = { thread, entry: was.id }
       const done = engine
         .call("agents.task", asked, { project })
-        .then(({ items: [whole] }) => {
-          if (whole) change((view) => withWhole(view, whole, was))
-          return whole !== undefined
-        })
+        .then(
+          ({ items: [whole] }) =>
+            whole !== undefined && change((view) => withWhole(view, whole, was))
+        )
         .catch((error: unknown) => {
           console.warn("agents: the entry could not be read whole", error)
           return false
