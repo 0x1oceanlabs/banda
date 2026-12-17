@@ -1205,3 +1205,77 @@ test("a dialog whose button is off as it opens leaves Settings open as it closes
     await expect(page.locator("[data-sheet]:focus-within")).toBeVisible()
   }
 })
+
+test("on a machine with other members, a key's field and a sign-in say that their Agents can read it (#3383)", async () => {
+  window = await startWindow({ account: true })
+  const { page, dir } = window
+  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  // A Codex Harness, whose accounts a gateway may pay for.
+  const harnesses = join(dir, "config/harnesses.toml")
+  writeFileSync(
+    harnesses,
+    `${readFileSync(harnesses, "utf8")}\n[[harness]]\nid = "codex"\n`
+  )
+  // `members.list` answers as the engine does, with `others` besides, and
+  // counts its answers.
+  let others: object[] = []
+  let answered = 0
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    const asked = new Set<number>()
+    socket.onMessage((message) => {
+      const { method, id } = JSON.parse(String(message)) as {
+        method?: string
+        id: number
+      }
+      if (method === "members.list") asked.add(id)
+      engine.send(message)
+    })
+    engine.onMessage((message) => {
+      const said = JSON.parse(String(message)) as {
+        type: string
+        id?: number
+        ok?: unknown[]
+      }
+      if (said.type !== "result" || !asked.has(said.id!) || !said.ok)
+        return socket.send(message)
+      socket.send(JSON.stringify({ ...said, ok: [...said.ok, ...others] }))
+      answered += 1
+    })
+  })
+  await page.reload()
+  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  const key = "Agents of this machine’s members can read this key."
+  const signIn = "Agents of this machine’s members can read this sign-in."
+  const look = async (says: boolean) => {
+    const settings = await openSettings(page)
+    await toSection(settings, "Agents")
+    await settings.getByRole("button", { name: "Add a Codex account" }).click()
+    const adding = page.getByRole("dialog", { name: "Add a Codex account" })
+    let had = answered
+    await adding.getByRole("button", { name: /^Gateway/ }).click()
+    await expect(adding.getByLabel("Key")).toBeVisible()
+    await expect.poll(() => answered).toBeGreaterThan(had)
+    await expect(adding.getByText(key)).toHaveCount(says ? 1 : 0)
+    await adding.getByRole("button", { name: "Back" }).click()
+    await page.keyboard.press("Escape")
+    await expect(adding).toBeHidden()
+    had = answered
+    await settings.getByRole("button", { name: "Open Fake AI" }).click()
+    await expect(
+      settings.getByRole("button", { name: "Sign in with Fake browser" })
+    ).toBeVisible()
+    await expect.poll(() => answered).toBeGreaterThan(had)
+    await expect(settings.getByText(signIn)).toHaveCount(says ? 1 : 0)
+    await page.keyboard.press("Escape")
+  }
+  // Alone here, or with a viewer, whose Agents run nothing here: nothing
+  // to say.
+  await look(false)
+  const ann = { person: crypto.randomUUID(), name: "Ann" }
+  others = [{ ...ann, role: "viewer" }]
+  await look(false)
+  // A member, who may run Tasks.
+  others = [{ ...ann, role: "member" }]
+  await look(true)
+})

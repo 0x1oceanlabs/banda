@@ -17,6 +17,7 @@ import { Input } from "@banda/ui/components/input"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { Problem } from "../thread/SignIn"
 import { type Gateway, gatewaysOf } from "./accounts"
+import { ReadBy } from "./ReadBy"
 
 /** Where a gateway's key went, in words. */
 export const KEPT_WORDS: Readonly<Record<Kept, string>> = {
@@ -126,6 +127,7 @@ export function GatewayForm({
           shows it again: {harness} asks for it with{" "}
           <code>banda secret get</code> and its Account’s ID.
         </FieldDescription>
+        <ReadBy engine={engine} what="key" />
       </Field>
       <Button type="submit" className="self-end" disabled={!ready}>
         {busy ? "Adding…" : "Add gateway"}
@@ -174,6 +176,7 @@ export function ApiKeyForm({
           Banda hands it to <code>codex login --with-api-key</code> and forgets
           it: Codex keeps it in this account’s own folder.
         </FieldDescription>
+        <ReadBy engine={engine} what="key" />
       </Field>
       <Button type="submit" className="self-end" disabled={!ready}>
         {busy ? "Signing in…" : "Sign in with this key"}

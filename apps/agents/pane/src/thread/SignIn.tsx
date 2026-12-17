@@ -23,6 +23,7 @@ import {
   SquareTerminalIcon,
 } from "lucide-react"
 import { AccountLogin } from "../settings/AccountLogin"
+import { ReadBy } from "../settings/ReadBy"
 import { commandLine, waysShown } from "./sign-in"
 
 /** How a Pane opens another, as the window gives it. */
@@ -176,6 +177,7 @@ export function Ways({
             : "Sign in from a terminal, then try again."}
         </span>
       )}
+      {shown.ways.length > 0 && <ReadBy engine={engine} what="sign-in" />}
       {shown.ways.map((way) =>
         way.terminal ? (
           <TerminalWay

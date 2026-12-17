@@ -539,6 +539,12 @@ PR.
     for the same way answers the sign-in that runs, and `account_status`
     says the one that runs (`login`): a card that comes back to it, as
     after a reload, watches it on and still sends the turn again.
+  - On a machine where another member may run Tasks, a viewer not, the
+    window says so where a sign-in is offered, and under a gateway's key
+    and Codex's OpenAI key: "Agents of this machine's members can read
+    this sign-in" (or "this key"), as each runs on the machine's accounts
+    (ADR 0179, decision 18; #3383). One part says it,
+    `settings/ReadBy.tsx`.
   - For another machine, in its Task or in Settings for it, only the
     ways that work from this
     computer show, as `account_status` marks them (`anywhere`): each of
