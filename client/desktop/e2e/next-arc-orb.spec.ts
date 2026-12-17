@@ -85,4 +85,11 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await expect(card.locator('[data-led] [data-slot="arc-orb"]')).toHaveCount(0)
   await leaveSidebar(page)
   await pictures(window, "next-arc-orb")
+
+  // Narrow, the sidebar slides out over the card from the logo, with the
+  // orbs as wide.
+  await page.setViewportSize({ width: 728, height: 900 })
+  await page.getByRole("button", { name: /^Banda(:|$)/ }).hover()
+  await expect(orbOf(/^Write the release notes/)).toBeVisible()
+  await pictures(window, "next-arc-orb-side")
 })
