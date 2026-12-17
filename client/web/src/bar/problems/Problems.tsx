@@ -45,6 +45,9 @@ function LookProblems() {
 
 export const problemsWidget: Widget = {
   id: PROBLEMS,
+  name: "Problems",
+  icon: TriangleAlertIcon,
+  when: "shows only while there is one",
   about:
     "Says when a file of the look is wrong, and where; the last good look stays.",
   Widget: LookProblems,

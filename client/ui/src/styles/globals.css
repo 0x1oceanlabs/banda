@@ -1243,29 +1243,30 @@ a[data-file][data-kind="text"] {
   /* Without it, not the head's gap either. */
   margin-left: calc((var(--section-tools) - 1) * 0.375rem);
 }
-/* A section of a Task's details while the Person puts them in order
-   (#2742, row 45): it sways, every other one against its neighbours. By
-   `rotate`, as a dragged one goes by `transform`. */
-@keyframes section-sway {
+/* What the Person puts in order, a section of a Task's details or a
+   widget of the Bar (#2742, rows 32 and 45): it sways, every other one
+   against its neighbours, a small one by more (`--sway`). By `rotate`, as
+   a dragged one goes by `transform`. */
+@keyframes sway {
   0%,
   100% {
-    rotate: -0.35deg;
+    rotate: calc(-1 * var(--sway, 0.35deg));
   }
   50% {
-    rotate: 0.35deg;
+    rotate: var(--sway, 0.35deg);
   }
 }
-[data-section-sways] {
-  animation: section-sway 0.52s ease-in-out infinite;
+[data-sways] {
+  animation: sway 0.52s ease-in-out infinite;
 }
-[data-section-sways]:nth-of-type(even) {
+[data-sways]:nth-of-type(even) {
   animation-delay: -0.26s;
 }
-html[data-still] [data-section-sways] {
+html[data-still] [data-sways] {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-section-sways] {
+  [data-sways] {
     animation: none;
   }
 }

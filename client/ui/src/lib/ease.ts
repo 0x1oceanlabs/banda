@@ -21,3 +21,20 @@ export function bezierAt(points: readonly number[], t: number): number {
   }
   return at(y1, y2, (low + high) / 2)
 }
+
+/** How `element` slides to its place, by the look's tokens; none where
+ * nothing is to move: the Person's `[motion] off`, or less motion asked of
+ * the system. */
+export function slideOf(element: HTMLElement): KeyframeAnimationOptions | null {
+  if (
+    document.documentElement.hasAttribute("data-still") ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return null
+  const look = getComputedStyle(element)
+  const dur = look.getPropertyValue("--dur")
+  return {
+    duration: parseFloat(dur) * (dur.trim().endsWith("ms") ? 1 : 1000),
+    easing: look.getPropertyValue("--ease").trim(),
+  }
+}

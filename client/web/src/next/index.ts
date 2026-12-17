@@ -5,10 +5,12 @@
  * the Window's root takes it, and nothing here takes the old layout
  * (`architecture.test.ts`): what both need is the page's shared part.
  *
- *   draws   `Side`, the sidebar's place on the glass at the left, and
+ *   draws   `NextBar`, the Bar, which the Person arranges in place;
+ *           `Side`, the sidebar's place on the glass at the left, and
  *           `Card`, the one card beside it: the Group the focus is in
  *   says    `sidesOf`, what is drawn beside the card by the room it has
  */
+export { Bar as NextBar } from "./bar/Bar"
 export { Card } from "./Card"
 export { Side } from "./Side"
 export { sidesOf } from "./sides"

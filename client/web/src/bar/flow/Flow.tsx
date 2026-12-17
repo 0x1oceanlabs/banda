@@ -142,6 +142,8 @@ function FlowWidget() {
  * compact form: a narrow Bar reaches the Flow by its key, `flow.solo`. */
 export const flowWidget: Widget = {
   id: FLOW,
+  name: "Flow",
+  icon: LayoutDashboardIcon,
   about:
     "How the Agents' windows stand, free, in a row or solo, by its icon; click to pick one.",
   Widget: FlowWidget,

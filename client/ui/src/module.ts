@@ -4,6 +4,7 @@
  * registries from these and names the modules in one list alone; what a
  * module's engine part offers, its `methods!` table says.
  */
+import type { LucideIcon } from "lucide-react"
 import type { ComponentType, ReactNode } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Args, HereStore, Machine, Queue, Readable } from "@banda/core"
@@ -569,6 +570,14 @@ export type WidgetMachine = {
 export type Widget = {
   /** Unique, its module's id first: `harnesses.limits`. */
   id: string
+  /** What the Person calls it where they arrange the Bar: "Limits". */
+  name: string
+  /** It stands for the widget there while it draws nothing (#3920): a
+   * widget with nothing to say now is seen, and can be moved. */
+  icon: LucideIcon
+  /** When it shows, for one that may draw nothing: "shows only while
+   * there is one". */
+  when?: string
   /** What it shows, in a line, as `banda modules` and the skill say it:
    * how the Person tells which id to write in `[bar]`. */
   about: string

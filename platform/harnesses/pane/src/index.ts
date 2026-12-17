@@ -1,5 +1,6 @@
 import { type Action, defineModule } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
+import { GaugeIcon } from "lucide-react"
 import { startWordAhead } from "./ahead"
 import { LimitsWidget } from "./LimitsWidget"
 import { pickLook } from "./look"
@@ -29,6 +30,9 @@ export const harnesses = defineModule({
   bar: [
     {
       id: "harnesses.limits",
+      name: "Limits",
+      icon: GaugeIcon,
+      when: "shows once an Agent says its limits",
       about:
         "The room left of each Agent's best account; click for each account's limits.",
       Widget: LimitsWidget,

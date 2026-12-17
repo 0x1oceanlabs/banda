@@ -17,6 +17,18 @@ export function layoutOf(
   return { left: ids("left"), center: ids("center"), right: ids("right") }
 }
 
+/** The layout the bar draws: what the Person's last move made stands
+ * (`stand`) until the look reads the file back, or a while. */
+export function useStanding(shown: Layout): [Layout, (after: Layout) => void] {
+  const [pending, setPending] = useState<Layout | null>(null)
+  useEffect(() => {
+    if (!pending) return
+    const late = setTimeout(() => setPending(null), 3000)
+    return () => clearTimeout(late)
+  }, [pending])
+  return [pending && !same(pending, shown) ? pending : shown, setPending]
+}
+
 /** A widget picked up with the mod: where it would go, and where the pointer
  * holds it. */
 type Drag = {
@@ -43,14 +55,7 @@ export function useArranging(
 ) {
   const holdsMod = useHoldsMod()
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [pending, setPending] = useState<Layout | null>(null)
-  const base = pending && !same(pending, shown) ? pending : shown
-  // What it wrote stands a while, until the look reads the file back.
-  useEffect(() => {
-    if (!pending) return
-    const late = setTimeout(() => setPending(null), 3000)
-    return () => clearTimeout(late)
-  }, [pending])
+  const [base, stand] = useStanding(shown)
   const layout = drag ? moved(base, drag.id, drag.part, drag.index) : base
   // The widget held follows the pointer from the place it would take.
   useLayoutEffect(() => {
@@ -130,7 +135,7 @@ export function useArranging(
       )
       const after = moved(base, drag.id, part, index)
       if (away || same(after, base)) return
-      setPending(after)
+      stand(after)
       write(after)
     }
     const cancel = () => setDrag(null)
@@ -161,7 +166,7 @@ export function useArranging(
       bar.removeEventListener("click", click, { capture: true })
       window.removeEventListener("keydown", key, { capture: true })
     }
-  }, [header, base, drag, write, holdsMod])
+  }, [header, base, drag, write, stand, holdsMod])
   return {
     layout,
     dragging: drag?.id,

@@ -35,6 +35,7 @@ import { type Here, useHere } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
 import type { Lists } from "@banda/ui/pane"
+import { LoaderCircleIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useLookSidebar } from "../../look"
 import { SmallInbox } from "./SmallInbox"
@@ -153,6 +154,9 @@ function Counts({ engine, projects }: WidgetProps) {
  * lists. */
 export const countsWidget: Widget = {
   id: "sidebar.counts",
+  name: "Agents",
+  icon: LoaderCircleIcon,
+  when: "shows while the sidebar is hidden",
   about:
     "Your turn and who is at work, by their marks; click for the small inbox, Your turn in the sidebar's cards.",
   Widget: Counts,

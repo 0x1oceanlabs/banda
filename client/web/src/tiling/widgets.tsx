@@ -10,6 +10,7 @@
  */
 import { sameData, useRun } from "@banda/core/react"
 import type { Widget, WidgetProps } from "@banda/ui/module"
+import { ArchiveRestoreIcon, Columns3Icon } from "lucide-react"
 import { useContext, useMemo } from "react"
 import { AsidePill } from "./AsidePill"
 import { AsideContext, useTiled } from "./kept"
@@ -40,6 +41,8 @@ function AsideWidget({ engine }: WidgetProps) {
 export const tilingWidgets: readonly Widget[] = [
   {
     id: WORKSPACES,
+    name: "Workspaces",
+    icon: Columns3Icon,
     about:
       "The Pager: the workspaces, a free one by its number, a Project's by its Sign; click one to go there.",
     Widget: PagerWidget,
@@ -47,6 +50,9 @@ export const tilingWidgets: readonly Widget[] = [
   },
   {
     id: ASIDE,
+    name: "Workspaces set aside",
+    icon: ArchiveRestoreIcon,
+    when: "shows only after a start that went wrong",
     about:
       "Says the workspaces are set aside after a start that went wrong, and brings them back.",
     Widget: AsideWidget,

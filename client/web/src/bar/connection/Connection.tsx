@@ -15,6 +15,7 @@
 import { Spinner } from "@banda/ui/components/spinner"
 import { useStatus } from "@banda/ui/hooks/use-status"
 import type { Widget, WidgetProps } from "@banda/ui/module"
+import { CircleAlertIcon } from "lucide-react"
 import { CONNECTION } from "../widget-ids"
 
 function Connection({ engine }: WidgetProps) {
@@ -40,6 +41,9 @@ function Connection({ engine }: WidgetProps) {
 
 export const connectionWidget: Widget = {
   id: CONNECTION,
+  name: "Connection",
+  icon: CircleAlertIcon,
+  when: "shows only while the engine does not answer",
   about: "Says when this machine's engine does not answer, and why.",
   Widget: Connection,
 }
