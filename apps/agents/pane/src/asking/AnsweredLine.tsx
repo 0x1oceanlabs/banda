@@ -9,7 +9,8 @@
  *
  *   draws  `answered`, as `answeredOf` reads the Question; `about`, the
  *          note it asked with; `askedAt` and `answeredAt`, when, and
- *          `answeredBy`, who; `agent`, who asked, "Claude"
+ *          `answeredBy`, who; `agent`, who asked, "Claude"; `task`,
+ *          the Task that asked, in another's chat
  *   holds  whether it is open, as a click left it
  */
 import type { Participant } from "@banda/contract"
@@ -49,6 +50,7 @@ export function AnsweredLine({
   answeredAt,
   answeredBy,
   agent,
+  task,
 }: {
   answered: Answered
   about?: string
@@ -56,6 +58,9 @@ export function AnsweredLine({
   answeredAt?: number
   answeredBy?: Participant
   agent?: string
+  /** The Task that asked, where the line stands in another's chat: its
+   * name goes first (#3493). */
+  task?: string
 }) {
   const [open, setOpen] = useState(false)
   const { kind, asked, decided, sub, move } = answered
@@ -81,14 +86,16 @@ export function AnsweredLine({
       >
         <span className="flex w-full min-w-0 items-start gap-2 text-muted-foreground">
           <Asked aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          <span
-            title={asked}
-            className={cn(
-              "line-clamp-2 min-w-0 flex-1",
-              kind === "closed" && "line-through decoration-muted-foreground/50"
-            )}
-          >
-            {asked}
+          <span title={asked} className="line-clamp-2 min-w-0 flex-1">
+            {task && <span className="font-medium">{`${task} · `}</span>}
+            <span
+              className={cn(
+                kind === "closed" &&
+                  "line-through decoration-muted-foreground/50"
+              )}
+            >
+              {asked}
+            </span>
           </span>
         </span>
         <span

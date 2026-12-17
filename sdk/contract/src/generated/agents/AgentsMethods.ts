@@ -65,6 +65,7 @@ import type { Piece } from "./Piece";
 import type { PieceAsk } from "./PieceAsk";
 import type { PinAsk } from "./PinAsk";
 import type { PlanAsk } from "./PlanAsk";
+import type { Point } from "./Point";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { ReadAsk } from "./ReadAsk";
@@ -584,6 +585,12 @@ ask_switch: CommandMethod<AskSwitch, string>,
  * their answer comes as a message.
  */
 ask: CommandMethod<AskPerson, string>, 
+/**
+ * Shows your Person a Question a Task you lead asked, where you
+ * are in your reply, by its entry: they answer it there or in its
+ * Task. Point at it; never retell it.
+ */
+point: CommandMethod<Point, string>, 
 /**
  * What your Person decided in this Project: the latest 50
  * Questions its Agents asked with `ask`, open or answered, with

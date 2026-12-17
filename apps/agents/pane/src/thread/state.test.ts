@@ -78,6 +78,19 @@ test("a turn's facts build the Thread a Person reads", () => {
   expect(working(state)).toBeUndefined()
 })
 
+test("an entry that points at another Task's Question carries its ids, and the line a window from before says", () => {
+  // #3493: the Agent's `point`, as its fact comes.
+  const points = { project: "p2", task: "t2", item: "q2" }
+  const said = "Pricing asks you a Question: answer it there."
+  const state = play(
+    event("turn.started", { turn: "u" }),
+    event("reply.grew", { item: "r", turn: "u", text: said, points })
+  )
+  expect(state.items.map((i) => i.body)).toEqual([
+    { kind: "message", text: said, images: [], points },
+  ])
+})
+
 test("a message names the other Thread whose Agent wrote it, and whether it answers", () => {
   const other: Participant = { kind: "agent", id: "b" }
   const state = play(

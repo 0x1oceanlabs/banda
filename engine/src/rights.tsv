@@ -46,6 +46,7 @@ agents.pack_task	write	act	command	-	-	-	-
 agents.packed	write	read	call	-	-	-	-
 agents.pin	manage	act	command	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
+agents.point	write	act	command	point	-	-	-
 agents.preview_visual	write	read	call	preview_visual	-	-	-
 agents.read	write	act	command	-	-	-	-
 agents.rename	manage	act	command	-	-	-	-

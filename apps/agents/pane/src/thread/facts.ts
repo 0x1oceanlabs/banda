@@ -56,9 +56,11 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
     case "reply.grew":
     case "thought.grew": {
       const { item, turn, text } = fact.payload
+      const points =
+        fact.kind === "reply.grew" ? fact.payload.points : undefined
       const body: Body =
         fact.kind === "reply.grew"
-          ? { kind: "message", text, images: [] }
+          ? { kind: "message", text, images: [], ...(points && { points }) }
           : { kind: "thought", text }
       return at(item, body, turn)
     }

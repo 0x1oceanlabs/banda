@@ -84,6 +84,7 @@ export function Question({
   card,
   askedAt,
   agent,
+  task,
 }: {
   question: QuestionBody
   card?: React.ReactNode
@@ -91,6 +92,8 @@ export function Question({
   askedAt?: number
   /** Who it asked for, which its line says opened: "Claude". */
   agent?: string
+  /** The Task that asked, where it stands in another's chat (#3493). */
+  task?: string
 }) {
   const answers = question.state === "open" ? card : undefined
   const line = answers ? undefined : question.state === "open" ? (
@@ -103,6 +106,7 @@ export function Question({
       answeredAt={question.answered_at}
       answeredBy={question.answered_by}
       agent={agent}
+      task={task}
     />
   )
   if (question.plan === undefined) return answers ?? line
