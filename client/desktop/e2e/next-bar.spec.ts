@@ -63,12 +63,19 @@ test("by default the clock waits in Edit bar's tray, off the Bar, and put on it 
   // No file of the Person's was written for it.
   expect(lists()).not.toMatch(/^\[bar\]/m)
 
+  // Another moved, the clock stays in the tray: its lists name it for
+  // the old window, and `off` keeps it here.
+  await carry(page, cup, bar.locator("[data-zone='left']"))
+  await page.mouse.up()
+  await expect.poll(lists).toMatch(/^off = \["clock\.now"\]$/m)
+  await expect(at(bar.locator("[data-zone='off']"), "clock.now")).toBeVisible()
+
   await carry(page, clock, right)
   await page.mouse.up()
   await expect(at(right, "clock.now")).toBeVisible()
-  await expect.poll(lists).toMatch(/^right = \[.*"clock\.now".*\]$/m)
+  await expect.poll(lists).toMatch(/^off = \[\]$/m)
+  expect(lists()).toMatch(/^right = \[.*"clock\.now".*\]$/m)
   expect(lists().match(/clock\.now/g)).toHaveLength(1)
-  expect(lists()).not.toMatch(/^off = /m)
 })
 
 test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
@@ -197,7 +204,7 @@ async function editing(page: Page) {
   }
 }
 
-test("Banda's own stand on a right of the Person's own that names none of them, and are off only where the Person took them off: after a restart too, and given back, `off` is gone (#3920)", async () => {
+test("Banda's own stand on a right of the Person's own that names none of them, and are off only where the Person took them off: after a restart too, and given back, `off` names none (#3920)", async () => {
   window = await startWindow({ look: '[bar]\nright = ["clock.now"]\n' })
   const { page, dir } = window
   await firstThread(page)
@@ -224,11 +231,12 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
   await expect(at(off, "window.update")).toBeVisible()
   await expect(at(right, "window.problems")).toHaveCount(1)
   await expect(at(right, "window.connection")).toHaveCount(1)
-  // Given back, the key is gone.
+  // Given back, it names none: a right of the Person's own that names the
+  // clock keeps it on the Bar all along (#2742, row 57).
   await carry(again, at(off, "window.update"), right)
   await again.mouse.up()
   await expect(at(right, "window.update")).toHaveCount(1)
-  await expect.poll(file).not.toMatch(/^off = /m)
+  await expect.poll(file).toMatch(/^off = \[\]$/m)
 })
 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {

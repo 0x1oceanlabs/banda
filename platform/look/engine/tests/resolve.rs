@@ -553,7 +553,10 @@ fn the_bar_s_widgets_stand_where_look_toml_lists_them() {
     machine.look_toml("[bar]\noff = []\n");
     assert_eq!(machine.look().bar.off, None);
     machine.look_toml("[bar]\noff = [\"window.update\"]\n");
-    assert_eq!(machine.look().bar.off, Some(vec!["window.update".to_owned()]));
+    assert_eq!(
+        machine.look().bar.off,
+        Some(vec!["window.update".to_owned()])
+    );
     // Banda's right lists it all the same, for the old window.
     assert!(machine.look().bar.right.contains(&"clock.now".to_owned()));
 

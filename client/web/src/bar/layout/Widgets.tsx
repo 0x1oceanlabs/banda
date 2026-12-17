@@ -57,7 +57,9 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched;
  * the old one so takes what came after it (`NEXT_ONLY`).
  * `off` is every other one it could show: no list names it, and for
- * Banda's own in the new window `[bar]`'s `off` too (`takenOff`, #3920).
+ * Banda's own in the new window `[bar]`'s `off` too (`takenOff`, #3920),
+ * and what else `off` names though a list does, as Banda's clock (#2742,
+ * row 57).
  */
 export function useWidgets(
   running: readonly string[],
@@ -67,7 +69,9 @@ export function useWidgets(
   widgets: Record<Part, Drawn[]>
   off: Drawn[]
   listed: Layout
-  /** `[bar]`'s `off`: Banda's own the Person took off in the new window. */
+  /** `[bar]`'s `off`, as the engine decides it: what the new window keeps
+   * in its tray, Banda's own the Person took off and by default the
+   * clock. */
   takenOff: readonly string[]
 } {
   const bar = useLookBar()
@@ -150,18 +154,20 @@ export function useArrangeBar(
     (after, off) => {
       // `off` first: so the file never holds one taken off that no list
       // names and `off` does not, which would stand last on the right.
+      // The new window writes it whole with any list, `[]` too: a list
+      // of the file's that names the clock and no `off` would put it on
+      // the Bar, which the engine takes for the Person's word (#2742,
+      // row 57).
+      const lists = PARTS.filter(
+        (part) => !sameOrder(after[part], listed[part])
+      )
       const writes: (() => Promise<string[]>)[] = []
-      if (off && !sameOrder(off, takenOff))
+      if (off && (lists.length > 0 || !sameOrder(off, takenOff)))
+        writes.push(() => writer.set("look.toml", "bar.off", tomlOf([...off])))
+      for (const part of lists)
         writes.push(() =>
-          off.length > 0
-            ? writer.set("look.toml", "bar.off", tomlOf([...off]))
-            : writer.reset("look.toml", "bar.off")
+          writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
         )
-      for (const part of PARTS)
-        if (!sameOrder(after[part], listed[part]))
-          writes.push(() =>
-            writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
-          )
       writing = writes
         .reduce(
           (before, write) =>
