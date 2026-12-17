@@ -348,13 +348,22 @@ pub struct AtTurn {
 /// This Project's Tasks of its caller's Person at their turn, but Arcs
 /// and those in the Archive, as `agents.at_turn` answers: in a Project
 /// trusted or not, as such a Task wakes an Arc while its engine runs.
-/// None to a caller whose Person this machine does not know.
+/// None to a caller whose Person this machine does not know, nor to an
+/// Arc of a Project whose words this one's Person holds or refuses by
+/// name, as none of its Tasks wakes it (#3518).
 pub async fn at_turn(call: &Call) -> Result<Vec<AtTurn>, Refusal> {
     let Ok(person) = call.own(Right::Read).await else {
         return Ok(Vec::new());
     };
-    let here = call.project().id();
-    let read = move |sql: &Connection| at_turn_in(sql, here, person);
+    let (here, from) = (call.project().id(), call.delivered_from());
+    let read = move |sql: &Connection| {
+        if let Some(from) = from
+            && elsewhere::named(sql, from)?
+        {
+            return Ok(Vec::new());
+        }
+        at_turn_in(sql, here, person)
+    };
     Ok(call.project().read(read).await?)
 }
 
@@ -518,12 +527,12 @@ async fn carry(
         // too.
         told: told.clone().filter(|_| project.trusted()),
     };
-    to_arcs(&project, known, (agent, person), Some(task), wake, bound).await;
-    Outcome::Done
+    to_arcs(&project, known, (agent, person), Some(task), wake, bound).await
 }
 
 /// Carries a fact of `project` to the Arcs of `person` it picks, as `wake`
 /// says it to each, for `agent`, whose Task it is of; never to `task`.
+/// Retried where what this Project takes from others went unread.
 async fn to_arcs<W: Wake>(
     project: &ModuleProject,
     known: &Known,
@@ -531,8 +540,15 @@ async fn to_arcs<W: Wake>(
     task: Option<ThreadId>,
     wake: impl Fn(ThreadId) -> W,
     bound: Option<u32>,
-) {
-    let arcs = known.of(project, agent, person).await;
+) -> Outcome {
+    let mut arcs = known.of(project, agent, person).await;
+    // An Arc of a Project whose words this one holds or refuses by name
+    // hears none of its facts (#3518).
+    let out = match named_out(project).await {
+        Ok(out) => out,
+        Err(retry) => return retry,
+    };
+    arcs.retain(|arc| !out.contains(&arc.project));
     let (first, then) = picked(&arcs, task, project.id());
     let mut silent = false;
     for arc in first {
@@ -543,6 +559,7 @@ async fn to_arcs<W: Wake>(
             wake_one(project, agent, person, arc.project, wake(arc.task), bound).await;
         }
     }
+    Outcome::Done
 }
 
 /// Wakes `wake`'s Arc, of Project `to`: whether its machine was reached.
@@ -577,7 +594,16 @@ async fn wake_one<W: Wake>(
     }
 }
 
-/// Takes a wake carried from another Project (ADR 0185, decision 7).
+/// `elsewhere::named_out` of `project`, or the retry of an effect that
+/// could not read it.
+async fn named_out(project: &ModuleProject) -> Result<Vec<ProjectId>, Outcome> {
+    let read = project.read(elsewhere::named_out).await;
+    read.map_err(|error| Outcome::Retry(error.to_string()))
+}
+
+/// Takes a wake carried from another Project (ADR 0185, decision 7): none
+/// of a Project whose words this one's Person holds or refuses by name
+/// (#3518).
 pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<(), Refusal> {
     elsewhere::from_elsewhere(&call, None)?;
     let Some(from) = call.delivered_from() else {
@@ -589,8 +615,13 @@ pub async fn wake<W: Wake>(call: Call, wake: W, bound: Option<u32>) -> Result<()
         return Ok(());
     };
     let trusted = call.project().trusted();
-    call.command(move |tx| woken(tx, from, trusted, person, &wake, bound))
-        .await
+    call.command(move |tx| {
+        if elsewhere::named(tx.sql(), from)? {
+            return Ok(());
+        }
+        woken(tx, from, trusted, person, &wake, bound)
+    })
+    .await
 }
 
 /// Opens a turn of `wake`'s Arc, one of `person` in this Project, for a
@@ -733,8 +764,12 @@ async fn catch_up(
         return Outcome::Retry("a machine of the Person's did not answer".into());
     }
     found.extend(mine.unwrap_or_default());
-    // A Task goes to the Arcs a wake of it would pick (decision 7); while
-    // this Arc is not among those read, by what it hears.
+    // None of a Project whose words this one holds or refuses by name, as
+    // no wake of it comes in (#3518).
+    let out = match named_out(&project).await {
+        Ok(out) => out,
+        Err(retry) => return retry,
+    };
     // A Task goes to the Arcs a wake of it would pick (decision 7), this
     // one among them though those read are older than it.
     let mut arcs = known.of(&project, agent, person).await;
@@ -742,7 +777,7 @@ async fn catch_up(
         arcs.push(this);
     }
     let to = |one: &AtTurn| picked(&arcs, Some(one.task), one.project).0;
-    found.retain(|one| to(one).iter().any(|to| to.task == arc));
+    found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
     let caught = move |tx: &mut Tx<'_>| {
         if !live(tx.sql(), arc, person)? {
             return Ok(());

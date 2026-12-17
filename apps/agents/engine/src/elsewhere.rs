@@ -376,6 +376,45 @@ fn watches(sql: &Connection, project: ProjectId, trusted: bool) -> Result<bool, 
     Ok(door(sql, Some(project), Some(trusted))? == Door::In && trusted)
 }
 
+/// Whether `call`, carried from another Project, reads this Project's
+/// Tasks as cards (#3518): not where this one's Person holds or refuses
+/// that Project's words by name, as it lets it watch none of them. Of a
+/// Project not trusted no Agent asks ([`untrusted_agent`]). A call not
+/// carried is not judged here.
+pub(crate) async fn reads_cards(call: &Call) -> Result<(), Refusal> {
+    let Some(from) = call.delivered_from() else {
+        return Ok(());
+    };
+    if call.project().read(move |sql| named(sql, from)).await? {
+        return Err(Refusal::forbidden(
+            "This Project's Tasks are not shown to yours, as its Person said.",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether this Project's Person holds or refuses the words of
+/// `project` by name, as [`door`] says of one trusted (#3518): no card
+/// nor wake goes between them.
+pub(crate) fn named(sql: &Connection, project: ProjectId) -> Result<bool, Error> {
+    Ok(door(sql, Some(project), Some(true))? != Door::In)
+}
+
+/// The Projects whose words this one holds or refuses by its Person's
+/// own word (#3518), as [`named`] says of each. None of their Tasks'
+/// cards come in, nor their wakes, and their Arcs hear none of this
+/// Project's Tasks. Those not trusted and not named give their cards
+/// still, as they always have.
+pub(crate) fn named_out(sql: &Connection) -> Result<Vec<ProjectId>, Error> {
+    let mut out = Vec::new();
+    for (project, _) in store::inbounds(sql)? {
+        if named(sql, project)? {
+            out.push(project);
+        }
+    }
+    Ok(out)
+}
+
 /// What this Project does with messages from Projects not trusted.
 pub async fn inbound(call: &Call) -> Result<Inbounds, Refusal> {
     let here = call.project();

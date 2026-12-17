@@ -19,7 +19,7 @@ use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
 use crate::store;
 use crate::{counts, plans};
-use banda_kernel::{AgentId, Call, Error, ModuleProject, PersonId, Refusal, decode};
+use banda_kernel::{AgentId, Call, Error, ModuleProject, PersonId, ProjectId, Refusal, decode};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -272,7 +272,11 @@ pub struct Found {
 /// now, or is slow to answer, is left out. An Agent of a Project its Person has not trusted
 /// gets none, as it is told of no turn of theirs
 /// ([`crate::elsewhere::watched`]), and `withheld` says so: it writes to a
-/// Task whose ID its Person gave it.
+/// Task whose ID its Person gave it. Between two Projects where either
+/// Person holds or refuses the other's words by name, no card goes
+/// ([`crate::elsewhere::named_out`]): the one asked refuses
+/// ([`crate::elsewhere::reads_cards`]), and so gave nothing, and none
+/// of one named so comes in here.
 pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     let waits = asked.waits;
     let (here, author) = (call.project(), call.participant());
@@ -291,7 +295,16 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
     } else {
         serde_json::to_value(asked).unwrap_or(Value::Null)
     };
-    let read = here.read_everywhere("cards", author, params).await;
+    // Of a Project whose words this one's Person holds or refuses by name,
+    // no card comes in; where that rule could not be read, none, and no
+    // machine answered whole.
+    let out = async {
+        (here.read(crate::elsewhere::named_out).await)
+            .inspect_err(|error| tracing::warn!(%error, "what this Project takes went unread"))
+            .ok()
+    };
+    let (read, out) = tokio::join!(here.read_everywhere("cards", author, params), out);
+    let shut = |project: &ProjectId| out.as_ref().is_none_or(|out| out.contains(project));
     // What one Project gave, and whether it is whole: one that gave none
     // (null) or amiss is not, nor one asked `waits` or for Tasks by name
     // that sent its latest, which is sorted here, nor one that had more
@@ -317,7 +330,7 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
         };
         let kept = cards
             .into_iter()
-            .filter(|card| asked.keeps(card.task, card.parent));
+            .filter(|card| !shut(&card.project) && asked.keeps(card.task, card.parent));
         (kept.collect::<Vec<_>>(), whole)
     };
     // Each machine's, whole or not: this one's first, whose cards say no
@@ -332,7 +345,7 @@ pub async fn everywhere(call: &Call, scope: Scope, asked: CardsOf) -> Found {
             found.away.push(name());
             continue;
         };
-        let mut whole = true;
+        let mut whole = out.is_some();
         for (cards, all) in answers.into_iter().map(read_one) {
             whole &= all;
             for mut card in cards {

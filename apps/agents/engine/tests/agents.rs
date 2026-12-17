@@ -8586,6 +8586,71 @@ async fn an_agent_finds_the_tasks_of_its_persons_other_projects() {
     assert!(own.get("withheld").is_none(), "{own}");
 }
 
+/// A Project whose Person takes no word from another by name, or holds
+/// its words, shows that one none of its Tasks either, as it lets it
+/// watch none (#3518): its cards are not given, to the Agent nor the
+/// Person there, and under `waits` the list says this machine answered
+/// only in part. With the word taken back, they are.
+#[tokio::test]
+async fn a_project_that_takes_no_word_from_another_shows_it_no_cards() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (_, agent_a) = work.at_work().await;
+    let says = |says: Value| {
+        let said = json!({ "project": work.project, "says": says });
+        home.call(home.person(), "agents.set_inbound", said)
+    };
+    let cards = |by: Participant, params: Value| {
+        let listed = work.call(by, "agents.tasks", params);
+        async move {
+            let listed = listed.await.unwrap();
+            let elsewhere = listed["elsewhere"].as_array().cloned().unwrap_or_default();
+            let tasks: Vec<_> = elsewhere.iter().map(|card| card["task"].clone()).collect();
+            (tasks, listed["partly"].clone())
+        }
+    };
+    let (scope, waits) = (
+        json!({ "scope": "person" }),
+        json!({ "scope": "person", "waits": true }),
+    );
+    let only_b = std::slice::from_ref(&b);
+    assert_eq!(cards(agent_a, scope.clone()).await.0, only_b);
+
+    for word in ["refuse", "hold"] {
+        says(json!(word)).await.unwrap();
+        let (tasks, partly) = cards(agent_a, scope.clone()).await;
+        assert!(tasks.is_empty(), "{word}: {tasks:?}");
+        assert_eq!(partly, Value::Null, "{word}: the latest claim no whole");
+        let (tasks, partly) = cards(agent_a, waits.clone()).await;
+        assert!(tasks.is_empty(), "{word}: {tasks:?}");
+        assert_eq!(partly, json!(["this machine"]), "{word}");
+        let person = cards(work.person(), scope.clone()).await;
+        assert!(person.0.is_empty(), "{word}: {person:?}");
+    }
+    says(json!("accept")).await.unwrap();
+    assert_eq!(
+        cards(agent_a, waits.clone()).await,
+        (vec![b.clone()], Value::Null)
+    );
+    says(Value::Null).await.unwrap();
+    assert_eq!(cards(agent_a, scope.clone()).await.0, only_b);
+
+    // And none comes in of a Project this one takes no word from by name.
+    let refuse = json!({ "project": home.project, "says": "refuse" });
+    (work.call(work.person(), "agents.set_inbound", refuse))
+        .await
+        .unwrap();
+    let (tasks, partly) = cards(agent_a, waits).await;
+    assert!(tasks.is_empty(), "{tasks:?}");
+    assert_eq!(partly, Value::Null, "its Person's word, not a gap");
+    assert!(
+        cards(work.person(), scope).await.0.is_empty(),
+        "nor to its Person"
+    );
+}
+
 /// One who leads reads where the Tasks it started stand, with no report
 /// from them (#3447): a card says its Plan's now, next and what it needs,
 /// what it waits on and who started it, and `tasks` answers for one Task
@@ -20567,6 +20632,56 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
         .until(&arc, |v| woken_for(v, &c) == 1 && woken_for(v, &d) == 1)
         .await;
     assert_eq!(warned(&view).len(), 1, "{a} {b}");
+}
+
+/// A Project that holds another's words by name wakes none of that one's
+/// Arcs, as it lets it watch none of its Tasks (#3518): its Task goes to
+/// the Arc that hears every Project, as though none named it.
+#[tokio::test]
+async fn a_project_that_holds_anothers_words_wakes_none_of_its_arcs() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (other, _) = work.beside("Other").await;
+    let (all, _) = other.finish(None, "all of it").await;
+    make_arc(&other, &all, None).await;
+    other.until(&all, |v| v.thread.main).await;
+    let (naming, _) = home.finish(None, "work's").await;
+    make_arc(&home, &naming, Some(vec![work.project])).await;
+    let hold = json!({ "project": home.project, "says": "hold" });
+    (work.call(work.person(), "agents.set_inbound", hold))
+        .await
+        .unwrap();
+
+    let (task, _) = work.finish(None, "for work").await;
+    other.until(&all, |v| woken_for(v, &task) == 1).await;
+    let view = home.thread(&naming).await;
+    assert_eq!(woken_for(&view, &task), 0);
+}
+
+/// An Arc is not woken for a Task of a Project whose words its own
+/// Project holds or refuses by name (#3518): Banda's line would name a
+/// Task `tasks` shows it no card of. A Task of another Project still
+/// wakes it.
+#[tokio::test]
+async fn an_arc_is_not_woken_by_a_project_its_own_takes_no_word_from() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (third, _) = work.beside("Third").await;
+    let (arc, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc, None).await;
+    for word in ["hold", "refuse"] {
+        let said = json!({ "project": work.project, "says": word });
+        (home.call(home.person(), "agents.set_inbound", said))
+            .await
+            .unwrap();
+        let (task, _) = work.finish(None, word).await;
+        let (control, _) = third.finish(None, "control").await;
+        home.until(&arc, |v| woken_for(v, &control) == 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(woken_for(&home.thread(&arc).await, &task), 0, "{word}");
+    }
 }
 
 /// With `[arc] turns-a-day = 1`, the Arc's second wake of the day opens
