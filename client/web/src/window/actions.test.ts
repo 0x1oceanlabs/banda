@@ -146,7 +146,7 @@ test("bar.edit starts Edit bar in the new window alone, on the widget it names (
   expect(editBar).toHaveBeenLastCalledWith({ card: "clock.now" })
 })
 
-test("window.next draws the new window on this device and back, and writes no file nor calls the engine, as the choice is the device's (ADR 0188, decision 2)", () => {
+test("window.next draws the old window on this device and back to the new one, its default, and writes no file nor calls the engine, as the choice is the device's (ADR 0188, decision 2; #4057)", () => {
   const writeSetting = vi.fn(() => Promise.resolve([] as string[]))
   const command = vi.fn(() => Promise.resolve({}))
   const which = new Which()
@@ -155,11 +155,11 @@ test("window.next draws the new window on this device and back, and writes no fi
     writeSetting,
     engine: { command },
   })
-  expect(which.get()).toBe(false)
-  runAction(shell, "window.next")
   expect(which.get()).toBe(true)
   runAction(shell, "window.next")
   expect(which.get()).toBe(false)
+  runAction(shell, "window.next")
+  expect(which.get()).toBe(true)
   expect(writeSetting).not.toHaveBeenCalled()
   expect(command).not.toHaveBeenCalled()
 })
