@@ -90,6 +90,8 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
   await tab.keyboard.press("Enter")
   const list = tab.locator("[data-next-side]")
   await expect(list).toBeAttached()
+  // A window never shown may be laid out a pixel wide.
+  await tab.setViewportSize({ width: 390, height: 844 })
   await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
   await expect(list.getByRole("button", { name: /^Quiet/ })).toBeAttached()
 
