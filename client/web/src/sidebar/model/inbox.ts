@@ -31,7 +31,7 @@ export type EmptyAt = Exclude<Tab, "inbox">
  * it: how it is grouped, and Your turn's order and whether the Inbox
  * shows Open and the Working shelf, each as by default when left out. */
 export type InboxView = SidebarInput["view"] &
-  Partial<Pick<Settings, "group">> &
+  Partial<Pick<Settings, "group" | "arcs">> &
   Partial<Settings["inbox"]>
 
 /** A row as its place draws it, with the moment its time counts from:
@@ -321,9 +321,25 @@ export function inboxOf(
     view.sections === true &&
     row.listed.arc !== undefined &&
     row.stand !== "archived"
-  for (const row of rows) if (!inFolder(row)) by[row.stand].push(row)
   const keyed = new Map(rows.map((row) => [itemKey(row), row]))
   const parentOf = (row: Row) => keyed.get(parentKey(row) ?? "")
+  // The Arc that leads it: an archived Arc leads no more, as it is filed
+  // as a Task.
+  const ledBy = (row: Row) => {
+    const parent = parentOf(row)
+    return parent?.listed.arc && parent.stand !== "archived"
+      ? parent
+      : undefined
+  }
+  // In sections, one an Arc leads leaves the list where the Person asked
+  // so (#2742, row 17), unless pinned: its Arc's Tasks show it.
+  const hidden = (row: Row) =>
+    view.sections === true &&
+    view.arcs?.tasks === false &&
+    !isPinned(row) &&
+    ledBy(row) !== undefined
+  for (const row of rows)
+    if (!inFolder(row) && !hidden(row)) by[row.stand].push(row)
   const entryOf = (row: Row): Entry => {
     const parent = parentOf(row)
     return {
@@ -333,11 +349,9 @@ export function inboxOf(
         ? {
             child: {
               parent: parent.listed.title,
-              // An archived Arc leads no more: it is filed as a Task.
-              ...(parent.listed.arc &&
-                parent.stand !== "archived" && {
-                  arc: { away: parent.listed.away === true },
-                }),
+              ...(ledBy(row) && {
+                arc: { away: parent.listed.away === true },
+              }),
             },
           }
         : {}),

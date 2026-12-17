@@ -53,7 +53,7 @@ export type SidebarInput = {
   elsewhere: readonly Elsewhere[]
   /** `sidebar.toml` as `banda look` resolves it: how the list is grouped,
    * and what the Inbox shows in what order. */
-  settings: Pick<Settings, "group" | "inbox">
+  settings: Pick<Settings, "group" | "inbox"> & Partial<Pick<Settings, "arcs">>
   /** The open Panes of this device's arrangement, in the order of the
    * workspaces and of each Strip; none where they are not listed, as in
    * the bar's small inbox. */
@@ -145,7 +145,7 @@ export function sidebarOf({
   const draft = open.find((one) => one.draft === "arc")?.id
   const { blocks, ...inbox } = inboxOf(
     rows,
-    { ...view, group: settings.group, ...settings.inbox },
+    { ...view, group: settings.group, arcs: settings.arcs, ...settings.inbox },
     now,
     {
       calls,

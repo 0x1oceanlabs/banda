@@ -3,7 +3,8 @@
  * small orb before its Project's sign, the Arc's name in its tip. A Task
  * an ordinary Task started has none, and the Arc's own Tasks tab, which
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
- * and narrow, in the dark and the light.
+ * and narrow, in the dark and the light. With "Show Arc's Tasks in the
+ * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -16,6 +17,7 @@ import {
   send,
   sidebarOf,
   startWindow,
+  toSection,
   threadNamed,
   type Window,
 } from "./window"
@@ -26,7 +28,9 @@ test.afterEach(async () => {
   window = undefined
 })
 
-test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; one a Task started has none, nor has the Arc's own Tasks tab (#3188)", async () => {
+/** A window whose Arc leads two Tasks, one at work and one done, beside
+ * a Task an ordinary Task started, in the new window. */
+async function led(): Promise<Window> {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -49,6 +53,12 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await start(arc, "Fix the build, await CI", "running")
   await start(arc, "Write the release notes", "done")
   window.banda("act", "window.next")
+  return window
+}
+
+test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; one a Task started has none, nor has the Arc's own Tasks tab (#3188)", async () => {
+  const shown = await led()
+  const { page } = shown
   const sidebar = sidebarOf(page)
   const orbOf = (name: RegExp) =>
     sidebar.getByRole("option", { name }).locator('[data-slot="arc-orb"]')
@@ -73,7 +83,7 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await expect(card.locator("[data-led]")).toHaveCount(2)
   await expect(card.locator('[data-led] [data-slot="arc-orb"]')).toHaveCount(0)
   await leaveSidebar(page)
-  await pictures(window, "next-arc-orb")
+  await pictures(shown, "next-arc-orb")
 
   // Narrow, the list stands across the window in the card's place, with
   // the orbs as wide; a wide window would put the card back.
@@ -82,5 +92,37 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await expect(orbOf(/^Write the release notes/)).toBeVisible()
   // The card under it is not drawn: on glass it would show through.
   await expect(page.locator("[data-next-card]")).toBeHidden()
-  await pictures(window, "next-arc-orb-side", [728])
+  await pictures(shown, "next-arc-orb-side", [728])
+})
+
+test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an Arc leads out of the list, and the Arc's Tasks still show them (#2742, row 17)", async () => {
+  const shown = await led()
+  const { page } = shown
+  const sidebar = sidebarOf(page)
+  const task = (name: RegExp) => sidebar.getByRole("option", { name })
+  await expect(task(/^Write the release notes/)).toHaveCount(1)
+
+  await page.keyboard.press("Alt+Comma")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await toSection(settings, "Sidebar")
+  const row = settings.locator('[data-key="arcs.tasks"]')
+  await expect(row).toContainText("Show Arc's Tasks in the sidebar")
+  const shows = row.getByRole("switch")
+  await expect(shows).toHaveAttribute("aria-checked", "true")
+  await shows.click()
+  await expect(shows).toHaveAttribute("aria-checked", "false")
+  await row.scrollIntoViewIfNeeded()
+  await pictures(shown, "next-arc-tasks-setting")
+
+  // Out of the list, the ordinary Task's child stays; the Arc's line and
+  // its own Tasks tab still have them.
+  await expect(task(/^Write the release notes/)).toHaveCount(0)
+  await expect(task(/^Fix the build/)).toHaveCount(0)
+  await expect(task(/^Read the docs/)).toHaveCount(1)
+  await sidebar.locator("[data-arc]").click()
+  await expect(page.locator("[data-next-card] [data-led]")).toHaveCount(2)
+
+  // On again, they are back.
+  await shows.click()
+  await expect(task(/^Write the release notes/)).toHaveCount(1)
 })

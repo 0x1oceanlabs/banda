@@ -1311,3 +1311,49 @@ test("the list of tabs, the window the Person knows, has no folder: an Arc stand
   expect(now.keys).toEqual(was.keys)
   expect(pieces(now).some((piece) => piece.kind === "arc")).toBe(false)
 })
+
+test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list unless pinned; an archived Arc leads none (#2742, row 17)", () => {
+  const lists: Lists = {
+    p1: [
+      arc("ops"),
+      arc("old", 0, { archived: true }),
+      listed("led", "asking", ago(MINUTE), { parent: "ops" }),
+      listed("kept", "asking", ago(2 * MINUTE), { parent: "ops", pinned: 1 }),
+      listed("loose", "asking", ago(3 * MINUTE), { parent: "old" }),
+      listed("own", "asking", ago(4 * MINUTE)),
+    ],
+  }
+  const drawn = (tasks: boolean) =>
+    shape(
+      sidebarOf({
+        lists,
+        now: NOW,
+        projects: HERE,
+        elsewhere: [MAC],
+        settings: {
+          group: "none",
+          inbox: { order: "oldest", open: true, working: true },
+          arcs: { tasks },
+        },
+        view: SECTIONS,
+      })
+    )
+  expect(drawn(true)).toEqual([
+    "arc: ops",
+    "## Pinned",
+    "turn: kept",
+    "## Your turn · 3",
+    "turn: own loose led",
+    "## Archive, folded",
+  ])
+  // Off, the one it leads leaves; pinned, it stays; one an archived Arc
+  // started stands as any Task.
+  expect(drawn(false)).toEqual([
+    "arc: ops",
+    "## Pinned",
+    "turn: kept",
+    "## Your turn · 2",
+    "turn: own loose",
+    "## Archive, folded",
+  ])
+})

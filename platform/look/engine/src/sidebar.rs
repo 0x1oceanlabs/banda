@@ -214,6 +214,17 @@ pub struct SidebarSettings {
     /// (ADR 0095).
     #[serde(default)]
     pub machines: MachinesSettings,
+    /// The Tasks an Arc leads (#2742, row 17).
+    #[serde(default)]
+    pub arcs: ArcsSettings,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ArcsSettings {
+    /// Show Arc's Tasks in the sidebar. Off, a Task an Arc leads leaves
+    /// the list unless you pinned it; its Arc's Tasks still show it.
+    pub tasks: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -302,6 +313,16 @@ pub struct Sidebar {
     pub bar: BarCounts,
     pub later: Later,
     pub machines: Machines,
+    pub arcs: Arcs,
+}
+
+/// The Tasks an Arc leads (#2742, row 17).
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export, export_to = "sidebar/")]
+pub struct Arcs {
+    /// They stand in the list; else only one pinned does, and the Arc's
+    /// Tasks show them all.
+    pub tasks: bool,
 }
 
 /// What the Inbox shows, and in what order (ADR 0098, decision 3).
@@ -446,6 +467,9 @@ impl OneFile for SidebarSettings {
                 rows: self.machines.rows.or(under.machines.rows),
                 this_too: self.machines.this_too.or(under.machines.this_too),
             },
+            arcs: ArcsSettings {
+                tasks: self.arcs.tasks.or(under.arcs.tasks),
+            },
         }
     }
 
@@ -484,6 +508,7 @@ impl OneFile for SidebarSettings {
                 rows: Some(MachineRows::Named),
                 this_too: Some(false),
             },
+            arcs: ArcsSettings { tasks: Some(true) },
         }
     }
 
@@ -522,6 +547,9 @@ impl OneFile for SidebarSettings {
             machines: Machines {
                 rows: all.machines.rows.unwrap_or(MachineRows::Named),
                 this_too: all.machines.this_too.unwrap_or(false),
+            },
+            arcs: Arcs {
+                tasks: all.arcs.tasks.unwrap_or(true),
             },
         }
     }
@@ -624,6 +652,7 @@ mod tests {
         );
         assert_eq!(sidebar.machines.rows, MachineRows::Named);
         assert!(!sidebar.machines.this_too, "this machine is not named");
+        assert!(sidebar.arcs.tasks, "an Arc's Tasks stand in the list");
     }
 
     #[test]
@@ -763,6 +792,13 @@ mod tests {
     }
 
     #[test]
+    fn whether_an_arc_s_tasks_stand_in_the_list_is_the_person_s() {
+        let (sidebar, problems) = with("[arcs]\ntasks = false\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(!sidebar.arcs.tasks);
+    }
+
+    #[test]
     fn a_way_to_show_a_machine_that_is_none_is_named_at_its_line() {
         let (sidebar, problems) = with("[machines]\nrows = \"chip\"\nthis-too = true\n");
         assert_eq!(problems.len(), 1, "{problems:?}");
@@ -815,7 +851,8 @@ mod tests {
         assert_eq!(
             keys(&schema),
             [
-                "bar", "card", "group", "inbox", "later", "machines", "projects", "sort"
+                "arcs", "bar", "card", "group", "inbox", "later", "machines", "projects",
+                "sort"
             ]
         );
         assert_eq!(schema["properties"]["group"]["$ref"], "#/$defs/GroupBy");
@@ -824,6 +861,7 @@ mod tests {
         assert_eq!(keys(def("InboxSettings")), ["open", "order", "working"]);
         assert_eq!(consts("InboxOrder"), ["oldest", "newest"]);
         assert_eq!(keys(def("ProjectsSettings")), ["order", "rollup"]);
+        assert_eq!(keys(def("ArcsSettings")), ["tasks"]);
     }
 
     #[test]
