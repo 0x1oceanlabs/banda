@@ -152,8 +152,8 @@ pub struct Bar {
     /// part lists: none stands last on the right by itself (ADR 0064,
     /// decision 3). None is said where none is.
     #[ts(optional)]
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub off: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<String>>,
 }
 
 /// The drawer, a quick Thread over the workspace (ADR 0025, decision 8).
@@ -846,7 +846,7 @@ pub fn resolve(
                     .right
                     .clone()
                     .unwrap_or_else(|| settings::owned(settings::BAR_RIGHT)),
-                off: all.bar.off.clone().unwrap_or_default(),
+                off: all.bar.off.clone().filter(|off| !off.is_empty()),
             },
             drawer: Drawer {
                 height: all.drawer.height.unwrap_or(0.6),
