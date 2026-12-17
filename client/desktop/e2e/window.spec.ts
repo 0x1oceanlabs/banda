@@ -75,10 +75,13 @@ function sent(thread: Locator, words: string) {
     has: window.page.locator("[data-slot=bubble]", { hasText: words }),
   })
   return async () => {
-    // By keys, as its button shows only while the message is hovered.
+    // By keys, as its button shows only while the message is hovered;
+    // the focus goes back where it was, as the test types on there.
+    const was = await window.page.evaluateHandle(() => document.activeElement)
     await message
       .getByRole("button", { name: "Copy the message" })
       .press("Enter")
+    await was.evaluate((el) => (el as HTMLElement | null)?.focus())
     return window.app.evaluate(({ clipboard }) => clipboard.readText())
   }
 }
