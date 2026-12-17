@@ -66,6 +66,17 @@ export function DevicesSettings({ engine }: SectionProps) {
   const now = useNow(60_000)
 
   if (listed.state === "loading") return <Spinner />
+  // The engine lets an admin alone read them: to another this is no
+  // error, and the pushes of their own device are still theirs.
+  if (listed.state === "refused" && listed.refusal.code === "forbidden")
+    return (
+      <div className="flex flex-col gap-3">
+        <Pushes at={at} all={[at, ...others]} />
+        <p className="px-1 text-meta text-muted-foreground">
+          An admin of {at.name} sees the devices that reach it.
+        </p>
+      </div>
+    )
   if (listed.state === "refused")
     return <p className="text-ui text-destructive">{listed.refusal.message}</p>
   const { devices, pushed, guests, doors, relay } = listed.value
