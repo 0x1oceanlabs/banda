@@ -107,7 +107,9 @@ export function Bar({
   widgets: Record<Part, readonly Drawn[]>
   off: readonly Drawn[]
   listed: Layout
-  /** `[bar]`'s `off`: Banda's own the Person took off (#3920). */
+  /** `[bar]`'s `off`: what stands in the tray though a list may name it,
+   * Banda's own the Person took off (#3920) and by default the clock
+   * (#2742, row 57). */
   takenOff: readonly string[]
   edit: BarEdit | undefined
   onEdit: (edit: BarEdit | undefined) => void
