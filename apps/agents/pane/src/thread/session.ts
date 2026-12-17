@@ -515,8 +515,7 @@ export function useThreadSession({
   // fence (ADR 0083), and with nothing chosen the engine decides it all.
   const drafted = async (target: ProjectId): Promise<Settings | null> => {
     const draft = drafts[harness]
-    const read = everyDefaults?.[harness]?.settings
-    if (read) return draft ?? read
+    if (everyDefaults?.[harness]) return draftOf(harness) ?? null
     if (!draft) return null
     const { settings: there } = await engine.call(
       "agents.defaults",
