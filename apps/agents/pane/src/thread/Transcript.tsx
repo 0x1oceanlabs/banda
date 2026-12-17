@@ -175,10 +175,12 @@ export function Transcript({
   // 25).
   const about = useMemo(() => byLabel(state.subagents), [state.subagents])
   // A message to a sub-agent after its brief: in its own Pane who wrote
-  // it, elsewhere the label of the one it went to.
+  // it, elsewhere the label of the one it went to. A Question names who
+  // asked, as its card does.
   const subagentFacts = useCallback(
-    (item: Item): Pick<EntryFacts, "about" | "to" | "wrote"> => {
+    (item: Item): Pick<EntryFacts, "about" | "to" | "wrote" | "agent"> => {
       const { body } = item
+      if (body.kind === "question") return { agent: short }
       if (body.kind === "message")
         return item.author.kind === "person" && namesSubagent(body.text)
           ? { about }
@@ -188,7 +190,7 @@ export function Transcript({
       const to = askerOf(body.subagent, state.subagents)
       return to === undefined ? {} : { to }
     },
-    [about, lane, state.subagents]
+    [about, lane, state.subagents, short]
   )
   // What the Thread knows that its lines show (ADR 0091, decision 3).
   const known = useMemo(() => knownOf(state), [state])

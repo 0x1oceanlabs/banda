@@ -54,6 +54,9 @@ export type EntryFacts = {
   /** The Task of this Project a message the Agent sent went to, or
    * `"gone"` (ADR 0166, decision 11); none for any other entry. */
   goesTo?: ListedThread | "gone"
+  /** Who a Question asked for, as its card names them: "Claude" (#3439);
+   * none for any other entry. */
+  agent?: string
 }
 
 /** A sub-agent where it started (ADR 0103, decision 15): the same object

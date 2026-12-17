@@ -4,12 +4,13 @@ import { useCardInChat } from "../asking/InChat"
 import { Question } from "../asking/Questions"
 import type { EntryProps } from "./types"
 
-export function QuestionEntry({ item }: EntryProps<"question">) {
+export function QuestionEntry({ item, agent }: EntryProps<"question">) {
   return (
     <Question
       question={item.body}
       card={useCardInChat(item.id)}
       askedAt={item.at}
+      agent={agent}
     />
   )
 }
