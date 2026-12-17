@@ -16,6 +16,7 @@ import {
   seenNamed,
   useMachine,
   useModules,
+  useStatus,
 } from "@banda/ui/hooks/use-status"
 import { shownProjects } from "@banda/ui/lib/projects"
 import { Slots } from "@banda/ui/slots"
@@ -32,6 +33,7 @@ import { DevicesAsking } from "./devices/AskingDialog"
 import { Looking, PushKept, SealKept, Told } from "./devices/PushAsk"
 import { relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import { Updates } from "./bar/update/heard"
+import { NoAnswer } from "./door/NotCome"
 import { NotLetInCard, notLetInOf } from "./safe/NotLetIn"
 
 /**
@@ -79,7 +81,8 @@ export function App({ engine }: { engine: Engine }) {
 
   // Nothing drawn yet leaves the logo showing that the window starts
   // (index.html); not let in, why, in its place.
-  if (listed.state === "loading") return <NotLetIn hosts={hosts} />
+  if (listed.state === "loading")
+    return <NotLetIn hosts={hosts} engine={engine} />
   if (listed.state === "refused") {
     return (
       <p role="alert" className="p-6 text-ui text-muted-foreground">
@@ -129,10 +132,22 @@ export function App({ engine }: { engine: Engine }) {
 
 /** Why this machine's engine has not let this window in, while it has
  * not, as the hosts judge it: a card where the desktop says why (#3591),
- * else their words (P1-12); else nothing, and the logo shows. */
-function NotLetIn({ hosts }: { hosts: KeptHosts }) {
+ * else their words (P1-12); else nothing, and the logo shows. A browser
+ * shows the logo until it has waited long, then a card of its own, which
+ * stays until it is let in (#2241). */
+function NotLetIn({ hosts, engine }: { hosts: KeptHosts; engine: Engine }) {
   const notLetIn = useStore(hosts.here, notLetInOf)
   const why = useStore(hosts.here, awayWhy)
+  const status = useStatus(engine)
+  if (!device.has("webview"))
+    return (
+      <NoAnswer
+        refused={
+          status.state === "refused" ? status.refusal.message : undefined
+        }
+        answers={status.state === "open" && !why}
+      />
+    )
   if (notLetIn) return <NotLetInCard key={notLetIn.cause} notLetIn={notLetIn} />
   return why ? (
     <p role="alert" className="p-6 text-ui text-muted-foreground">

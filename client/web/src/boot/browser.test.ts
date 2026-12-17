@@ -119,6 +119,17 @@ test("a browser names itself by what it knows, its browser and its system, and a
   expect(selfOf("curl/8")).toEqual({ name: "A browser", kind: "browser" })
 })
 
+test("a browser says whether it paired with an invitation's machine, and takes no invitation to say it (#2241)", async () => {
+  const mine = kept()
+  const taken = vi.fn(() => undefined)
+  const device = browserDevice(mine, () => "ws://door/ws", taken)
+  expect(await device.knows("k")).toBe(false)
+  await mine.set("door", { device: "d", hostKey: "k" })
+  expect(await device.knows("k")).toBe(true)
+  expect(await device.knows("another")).toBe(false)
+  expect(taken).not.toHaveBeenCalled()
+})
+
 test("the door is the page's own address, by wss where the page came by https", () => {
   const at = (href: string) => doorOf(new URL(href) as unknown as Location)
   expect(at("https://arc.example.ts.net/")).toBe("wss://arc.example.ts.net/ws")

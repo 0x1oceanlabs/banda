@@ -8,6 +8,7 @@
  * older than that machine's Banda loads itself again (`stale.ts`).
  */
 import { type Engine, MINE } from "@banda/contract"
+import { invitedIn } from "@banda/contract/door"
 import { ownEngine } from "@banda/core"
 import { toastsShow } from "@banda/ui/components/sonner"
 import type { ReactNode } from "react"
@@ -72,8 +73,17 @@ export async function atDoor(
   // The card's code is asked for with the pairing: a page that has
   // paired never draws it.
   const card = import("./Pairing")
+  const asks = () => Promise.all([card, machineAtDoor()])
+  // Reading an invitation takes it out of the address: not before all its
+  // card needs is here, so a page loaded again until then has it still. One
+  // of the machine this browser paired with draws no card, and waits for none.
+  const invited = invitedIn(location.hash)
+  const ready =
+    invited && invited !== "cut" && !(await browser.knows(invited.hostKey))
+      ? await asks()
+      : undefined
   if (await browser.paired()) return paired()
-  const [{ Pairing }, machine] = await Promise.all([card, machineAtDoor()])
+  const [{ Pairing }, machine] = ready ?? (await asks())
   show(
     <Pairing
       machine={machine}

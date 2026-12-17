@@ -428,6 +428,10 @@ export function browserDevice(
     },
     /** The machine this device paired with, if it has. */
     paired,
+    /** Whether that is the machine of `hostKey`, read with the link's
+     * invitation left in the address, where `paired` takes it out. */
+    knows: async (hostKey: string): Promise<boolean> =>
+      (await kept.get<Paired>(DOOR))?.hostKey === hostKey,
     /**
      * Where a file's bytes are, by the token a machine's engine gave: at
      * the door that served this page for its own machine's, and at the
