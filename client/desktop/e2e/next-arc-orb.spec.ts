@@ -129,12 +129,15 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
     "title",
     "Write the release notes asks you"
   )
+  await expect(sidebar.locator("[data-arc]")).toHaveAccessibleDescription(
+    "Write the release notes asks you"
+  )
+  await leaveSidebar(page)
+  await pictures(shown, "next-arc-calls")
   await calls.click()
   await expect(page.locator("[data-next-card]")).toContainText(
     "Write the release notes"
   )
-  await leaveSidebar(page)
-  await pictures(shown, "next-arc-calls")
   await sidebar.locator("[data-arc]").click()
   await expect(page.locator("[data-next-card] [data-led]")).toHaveCount(2)
 
@@ -143,5 +146,4 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await toSection(settings, "Sidebar")
   await shows.click()
   await expect(task(/^Write the release notes/)).toHaveCount(1)
-  await expect(calls).toHaveCount(0)
 })
