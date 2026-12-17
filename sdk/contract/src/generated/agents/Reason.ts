@@ -5,4 +5,4 @@
  * Project says it: a closed word, and none of its own (#3035). The
  * sender's Project words Banda's line and its entry from it.
  */
-export type Reason = "by_person" | "no_answer" | "task_went_on" | "not_taken";
+export type Reason = "by_person" | "no_answer" | "task_went_on" | "not_taken" | "not_delivered" | "unsure";

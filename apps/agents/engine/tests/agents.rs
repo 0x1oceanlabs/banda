@@ -9164,6 +9164,26 @@ async fn two_for_an_older_mac(on_arc: &World, on_mac: &World, to_mac: &Switches)
     (a, b)
 }
 
+/// The Mac is in the network no more: neither of [`two_for_an_older_mac`]
+/// goes, and their Task `a`, in `at` by now, hears so of each. Asked until
+/// both ended, with a Mac that takes nothing: on a slow machine the second
+/// may not have run yet, and is then held by itself, and let go at the
+/// next round.
+async fn mac_gone(on_arc: &World, to_mac: &Switches, at: &World, a: &Value) -> ThreadView {
+    to_mac.older.store(true, SeqCst);
+    let neither = sent_stand(2, "(Undelivered)");
+    let mut view = at.thread(a).await;
+    for _ in 0..1_000 {
+        on_arc.kernel.others_are(&[]).await;
+        view = at.thread(a).await;
+        if neither(&view) {
+            return view;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("both end: {:?}", sent(&view));
+}
+
 #[tokio::test]
 async fn a_message_behind_one_held_for_an_older_banda_goes_after_it_once_it_is_updated() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -9183,22 +9203,7 @@ async fn a_message_behind_one_held_for_an_older_banda_is_not_delivered_with_it()
     let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
     let (a, b) = two_for_an_older_mac(&on_arc, &on_mac, &to_mac).await;
 
-    // The Mac is in the network no more: neither goes, and the Agent
-    // hears so of each. Asked until both ended, with a Mac that takes
-    // nothing: on a slow machine the second may not have run yet, and
-    // is then held by itself, and let go at the next round.
-    to_mac.older.store(true, SeqCst);
-    let neither = sent_stand(2, "(Undelivered)");
-    let mut view = on_arc.thread(&a).await;
-    for _ in 0..500 {
-        on_arc.kernel.others_are(&[]).await;
-        view = on_arc.thread(&a).await;
-        if neither(&view) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(neither(&view), "{:?}", sent(&view));
+    let view = mac_gone(&on_arc, &to_mac, &on_arc, &a).await;
     let told = texts(&view).into_iter();
     let told = told.filter(|said| said.contains("was not delivered: the machine it was held for"));
     assert_eq!(told.count(), 2);
@@ -9281,6 +9286,13 @@ impl World {
         // fake one would read as its word to wait.
         self.rename(&thread, Some("notes")).await.unwrap();
         (thread, agent_of(&view))
+    }
+
+    /// Stops `thread`'s first turn, so it may move.
+    async fn rests(&self, thread: &Value) {
+        let turn = json!(self.thread(thread).await.turns.last().unwrap().id);
+        self.on_turn("agents.stop", &turn).await.unwrap();
+        self.until(thread, settled(1)).await;
     }
 }
 
@@ -9420,6 +9432,80 @@ async fn what_an_agent_sends_a_machine_away_waits_and_is_named_as_it_arrives() {
     assert_eq!(to.machine.as_deref(), Some("m1pro"));
     let answered = |view: &ThreadView| sent(view) == ["sent to hi there: count (Answered)"];
     on_arc.until(&a, answered).await;
+}
+
+/// A Task that moved, to another Project or to another machine's, while
+/// its messages waited for a machine away hears how they went as that one
+/// answers again (#3461): its entries say so, and its Agent is told of the
+/// one that came to nothing. The answer of the other follows it within its
+/// machine alone.
+#[tokio::test]
+async fn a_task_that_moved_while_its_message_waited_hears_how_it_went() {
+    for to_the_mac in [false, true] {
+        let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+        let (b, _) = on_mac.finish(None, "hi there").await;
+        let (a, agent_a) = on_arc.at_work().await;
+
+        away.store(true, SeqCst);
+        let none = json!(banda_agents::model::ThreadId::new());
+        for (to, text) in [(&b, "count"), (&none, "nobody")] {
+            let ask = json!({ "thread": to, "project": on_mac.project, "text": text });
+            on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+        }
+        on_arc.rests(&a).await;
+        let home = if to_the_mac {
+            let (home, _) = on_mac.beside("Home").await;
+            move_across(&on_arc, &home, &a).await.unwrap();
+            home
+        } else {
+            let (home, _) = on_arc.beside("Home").await;
+            let goes = on_arc.move_to(on_arc.person(), &a, home.project);
+            goes.await.unwrap();
+            home
+        };
+        assert!(sent_stand(2, "(Waits)")(&home.thread(&a).await));
+
+        away.store(false, SeqCst);
+        let told = |view: &ThreadView| {
+            let arrived = if to_the_mac {
+                "(Delivered)"
+            } else {
+                "(Answered)"
+            };
+            sent_stand(1, arrived)(view) && sent_stand(1, "(Undelivered)")(view)
+        };
+        let view = home.until(&a, told).await;
+        let line = format!(
+            "Your message to Task {} was not delivered.",
+            none.as_str().unwrap()
+        );
+        let says = notices(&view);
+        let says = says.iter().filter(|said| said.starts_with(&line));
+        assert_eq!(says.count(), 1, "{:?}", texts(&view));
+    }
+}
+
+/// And so where they come to nothing here, as the machine they were held
+/// for left the network: `queued::settle`, not `carry`.
+#[tokio::test]
+async fn a_task_that_moved_hears_of_its_messages_for_a_machine_that_left() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (a, _) = two_for_an_older_mac(&on_arc, &on_mac, &to_mac).await;
+    on_arc.rests(&a).await;
+    let (home, _) = on_arc.beside("Home").await;
+    let goes = on_arc.move_to(on_arc.person(), &a, home.project);
+    goes.await.unwrap();
+
+    let view = mac_gone(&on_arc, &to_mac, &home, &a).await;
+    let told = notices(&view);
+    let told = told
+        .iter()
+        .filter(|said| said.contains(" was not delivered. "));
+    assert_eq!(told.count(), 2, "{:?}", texts(&view));
+    let why = sent_why(&view).unwrap();
+    assert!(why.contains("the machine it was held for"), "{why}");
 }
 
 /// Between machines, a message from a Project not trusted is held as on
@@ -10190,9 +10276,7 @@ async fn a_message_held_by_a_task_that_moved_to_its_senders_project_is_told_of()
         }
         let mut sender = &work;
         if sender_goes {
-            let turn = json!(work.thread(&a).await.turns.last().unwrap().id);
-            work.on_turn("agents.stop", &turn).await.unwrap();
-            work.until(&a, settled(1)).await;
+            work.rests(&a).await;
             let goes = work.move_to(work.person(), &a, third.project);
             goes.await.unwrap();
             sender = &third;

@@ -141,6 +141,11 @@ impl SentWent {
         }
     }
 
+    /// Whether it came to nothing.
+    fn nothing(&self) -> bool {
+        matches!(self.state, SentState::Refused | SentState::Undelivered)
+    }
+
     /// It came to nothing as `state`, for `why`.
     pub fn because(state: SentState, why: impl Into<String>) -> SentWent {
         SentWent {
@@ -440,29 +445,18 @@ const ABANDONED: &str = "this Project came from a file, restored or moved, and w
                              to go as the file was made is not sent from here; send it again if \
                              it still matters";
 
-/// `asked` did not arrive, as `settled` says: its machine left the
-/// network while it was held for it (ADR 0183, decision 5); this Project
-/// came from a file ([`ABANDONED`]); or its machine did not answer within
-/// `minutes`. Its entry says it was not delivered, and why, which this
-/// answers.
-pub fn unanswered(
-    tx: &mut Tx<'_>,
-    asked: &Asked,
-    settled: &Settled,
-    minutes: u64,
-) -> Result<String, Error> {
-    let why = match settled {
+/// Why a message that waited did not arrive, as `settled` says: its
+/// machine left the network while it was held for it (ADR 0183, decision
+/// 5); this Project came from a file ([`ABANDONED`]); or its machine did
+/// not answer within `minutes`.
+pub fn unanswered(settled: &Settled, minutes: u64) -> String {
+    match settled {
         Settled::Failed(why) if why == banda_kernel::LEFT => why.clone(),
         // Only a Project's file abandons an ask: a restart replays it, as
         // `elsewhere::CARRIED` holds it (#3555).
         Settled::Abandoned => ABANDONED.to_owned(),
         Settled::Failed(_) => format!("its machine did not answer within {minutes} minutes"),
-    };
-    let went = SentWent::because(SentState::Undelivered, why.clone());
-    if let Some(entry) = asked.asker.sent {
-        stands(tx, entry, asked.thread, went)?;
     }
-    Ok(why)
 }
 
 /// The effect that carries Banda's word to a Task of another Project.
@@ -484,6 +478,12 @@ pub enum Reason {
     TaskWentOn,
     /// It was let in, and a rule of that Task did not take it.
     NotTaken,
+    /// It waited for that Task's machine, and did not arrive (#3461):
+    /// its entry says why, as the Project it was sent from knows.
+    NotDelivered,
+    /// It went as that machine answered again, and whether it arrived is
+    /// not known (#3461).
+    Unsure,
 }
 
 impl Reason {
@@ -496,6 +496,18 @@ impl Reason {
             Reason::NoAnswer => format!("not let in: {whose} Person did not answer within a day"),
             Reason::TaskWentOn => format!("not let in: {whose} Task went on without it"),
             Reason::NotTaken => "let in, but not taken".to_owned(),
+            Reason::NotDelivered => "not delivered".to_owned(),
+            Reason::Unsure => "perhaps not delivered".to_owned(),
+        }
+    }
+
+    /// Why, as an entry says it; none where the word brings its own.
+    fn why(self) -> Option<String> {
+        match self {
+            Reason::NotDelivered | Reason::Unsure => None,
+            Reason::ByPerson | Reason::NoAnswer | Reason::TaskWentOn | Reason::NotTaken => {
+                Some(self.how("its"))
+            }
         }
     }
 }
@@ -511,7 +523,11 @@ fn line(of: ThreadId, reason: Option<Reason>) -> String {
                  your Person"
             .to_owned(),
     };
-    format!("Your message to Task {of} {how}. Nothing more comes of it, and no watch is set.")
+    let rest = match reason {
+        Some(Reason::Unsure) => "Banda could not learn whether it arrived.",
+        _ => "Nothing more comes of it, and no watch is set.",
+    };
+    format!("Your message to Task {of} {how}. {rest}")
 }
 
 /// What `said` takes: the message `thread` sent the Task `of` came to
@@ -535,6 +551,10 @@ pub struct Noticed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     stands: Option<SentStands>,
+    /// How many times it was sent on after its Task ([`HOPS`]).
+    #[serde(default)]
+    #[ts(optional, as = "Option<u8>")]
+    hops: u8,
     /// That line for an engine from before, which tells its Agent what
     /// this holds and takes no call without it: written as the word is
     /// carried ([`carry_said`]), and read by no engine since.
@@ -543,12 +563,28 @@ pub struct Noticed {
     says: String,
 }
 
+impl Noticed {
+    /// This word as it goes on after its Task once more; none once it went
+    /// [`HOPS`] times.
+    fn on(self) -> Option<Noticed> {
+        (self.hops < HOPS).then(|| Noticed {
+            hops: self.hops + 1,
+            ..self
+        })
+    }
+}
+
 /// A reason as it came, and one this engine does not know as none: a
 /// newer engine's word still moves the entry and tells the Agent.
 fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Reason>, D::Error> {
     let said = Option::<Value>::deserialize(from)?;
     Ok(said.and_then(|said| Reason::deserialize(said).ok()))
 }
+
+/// How many times a word follows its Task on. Two Projects that each say
+/// the Task went to the other, as one opened from an older file does,
+/// would send it to and fro with no end.
+const HOPS: u8 = 8;
 
 /// The entry `entry`, which shows what its Task sent `of`, stands as
 /// `went` says.
@@ -590,8 +626,44 @@ pub fn refused(
     say(tx, (thread, agent), sender, Some(reason), went)
 }
 
-/// How much an entry says of why, where an engine from before worded it,
-/// in characters.
+/// Sends Banda's word of `asked` after the Task of `agent` that sent it
+/// and left this Project as it waited (#3461): its entry stands as `went`
+/// says, and its Agent hears of one that came to nothing, and with none,
+/// that it is not known whether it arrived.
+pub(crate) fn after_it(
+    tx: &mut Tx<'_>,
+    asked: &Asked,
+    agent: AgentId,
+    went: Option<SentWent>,
+) -> Result<(), Error> {
+    let reason = match &went {
+        Some(went) => went.nothing().then_some(Reason::NotDelivered),
+        None => Some(Reason::Unsure),
+    };
+    follow(tx, agent, noticed(asked.thread, &asked.asker, reason, went))
+}
+
+/// Banda's word for `sender` of its message to `of`: why it came to
+/// nothing, and how its entry stands now, where that is known.
+fn noticed(
+    of: ThreadId,
+    sender: &Asker,
+    reason: Option<Reason>,
+    went: Option<SentWent>,
+) -> Noticed {
+    let stands = (sender.sent.zip(went)).map(|(entry, went)| SentStands { entry, of, went });
+    Noticed {
+        thread: sender.place.thread,
+        of: Some(of),
+        reason,
+        stands,
+        hops: 0,
+        says: String::new(),
+    }
+}
+
+/// How much an entry says of why, where its own Project worded it, in
+/// characters.
 const WHY: usize = 200;
 
 /// The answer of `answerer` for `thread`, the Task of this Project that
@@ -645,21 +717,10 @@ fn say(
     reason: Option<Reason>,
     went: SentWent,
 ) -> Result<(), Error> {
-    let stands = sender.sent.map(|entry| SentStands {
-        entry,
-        of: thread,
-        went,
-    });
-    if reason.is_none() && stands.is_none() {
+    let said = noticed(thread, sender, reason, Some(went));
+    if said.reason.is_none() && said.stands.is_none() {
         return Ok(());
     }
-    let said = Noticed {
-        thread: sender.place.thread,
-        of: Some(thread),
-        reason,
-        stands,
-        says: String::new(),
-    };
     goes(tx, sender.place.project, agent, said)
 }
 
@@ -714,29 +775,33 @@ pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
     call.command(move |tx| take_said(tx, agent, &said)).await
 }
 
+/// Sends `said`, `agent`'s, on to the Project its Task went to; nowhere
+/// for one deleted, nor once it was sent on too often ([`Noticed::on`]).
+fn follow(tx: &mut Tx<'_>, agent: AgentId, said: Noticed) -> Result<(), Error> {
+    match (store::went_to(tx.sql(), said.thread)?, said.on()) {
+        (Some(went), Some(said)) => goes(tx, went.to, agent, said),
+        _ => Ok(()),
+    }
+}
+
 /// Moves the entry `said` names, and tells its Agent of a message that
 /// came to nothing, in this engine's own words ([`line`]). An engine from
 /// before says no reason: its entry's refusal says there is one, and keeps
 /// its `why` as it came, cut as a title is. Where its Task went to another
-/// Project of this machine meanwhile, the word, `agent`'s, goes on there.
+/// Project meanwhile, the word, `agent`'s, goes on there
+/// ([`follow`]).
 fn take_said(tx: &mut Tx<'_>, agent: AgentId, said: &Noticed) -> Result<(), Error> {
     let (thread, reason, stands) = (said.thread, said.reason, &said.stands);
     if store::thread(tx.sql(), thread)?.is_none() {
-        return match store::went_to(tx.sql(), thread)? {
-            Some(to) => goes(tx, to, agent, said.clone()),
-            None => Ok(()),
-        };
+        return follow(tx, agent, said.clone());
     }
     if let Some(SentStands { entry, of, went }) = stands {
         let mut went = went.clone();
-        went.why = match reason {
-            Some(reason) => Some(reason.how("its")),
-            None => went.why.map(|why| start(&one_line(&why), WHY)),
-        };
+        let came = went.why.map(|why| start(&one_line(&why), WHY));
+        went.why = reason.and_then(Reason::why).or(came);
         self::stands(tx, *entry, *of, went)?;
     }
-    let refused = reason.is_some()
-        || (stands.as_ref()).is_some_and(|stands| stands.went.state == SentState::Refused);
+    let refused = reason.is_some() || (stands.as_ref()).is_some_and(|stands| stands.went.nothing());
     let of = said.of.or(stands.as_ref().map(|stands| stands.of));
     if let Some(of) = of.filter(|_| refused) {
         waits::tell(tx, thread, &line(of, reason))?;
@@ -787,12 +852,35 @@ mod tests {
             says(Some(Reason::NotTaken)),
             format!("Your message to Task {of} was let in, but not taken. {rest}")
         );
+        assert_eq!(
+            says(Some(Reason::NotDelivered)),
+            format!("Your message to Task {of} was not delivered. {rest}")
+        );
+        assert_eq!(
+            says(Some(Reason::Unsure)),
+            format!(
+                "Your message to Task {of} was perhaps not delivered. Banda could not learn \
+                 whether it arrived."
+            )
+        );
         assert!(says(None).contains("is older"), "{}", says(None));
         // An entry says why without "was", and the Agent that asked for an
         // answer hears of its own Person.
         assert_eq!(Reason::ByPerson.how("its"), "refused by its Person");
         assert_eq!(Reason::NotTaken.how("its"), "let in, but not taken");
         assert_eq!(Reason::ByPerson.how("your"), "refused by your Person");
+    }
+
+    /// A word two Projects send each other, as each says the Task went to
+    /// the other, ends; one from an engine before the count starts it.
+    #[test]
+    fn a_word_goes_on_after_its_task_a_few_times_and_then_no_more() {
+        let thread = ThreadId::new();
+        let said = serde_json::from_value::<Noticed>(json!({ "thread": thread })).unwrap();
+        // Carried as JSON each time, as the outbox and the road carry it.
+        let carried = |said: Noticed| serde_json::from_value(json!(said)).unwrap();
+        let on = std::iter::successors(Some(said), |said| said.clone().on().map(carried));
+        assert_eq!(on.count(), 1 + usize::from(super::HOPS));
     }
 
     /// What `said` carries for an engine from before is this engine's line,
