@@ -19,8 +19,10 @@ import {
 let window: Window
 test.afterEach(async () => window?.close())
 
+/** What the line says, and the menu after it: that its Agents reach no
+ * GitHub is said where the fence holds. */
 const SAID =
-  "Work isn't trusted. Its Agents use only your settings here, and can't reach GitHub."
+  /^Work isn't trusted\.? ?Its Agents use only your settings here(, and can't reach GitHub)?\./
 
 test("a Task of a Project not trusted says so over its composer: Trust… opens the trust card by it, Not now leaves a dot on the mode, whose menu says it first and trusts it (#4008)", async () => {
   test.setTimeout(180_000)
@@ -55,7 +57,8 @@ test("a Task of a Project not trusted says so over its composer: Trust… opens 
   window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   const line = card.getByRole("group", { name: "Trust" })
-  await expect(line).toHaveText(`${SAID}Trust…Not now`)
+  await expect(line).toHaveText(SAID)
+  await expect(line).toContainText("Trust…Not now")
   const mode = card.getByRole("button", { name: /^Mode: / })
   await expect(mode.locator("[data-untrusted]")).toHaveCount(0)
   await pictures(window, "next-trust-line")
@@ -92,9 +95,7 @@ test("a Task of a Project not trusted says so over its composer: Trust… opens 
   // The mode's menu says it first, and trusts it from there.
   await mode.click()
   const menu = page.getByRole("menu")
-  await expect(menu).toContainText(
-    "Work isn't trustedIts Agents use only your settings here, and can't reach GitHub."
-  )
+  await expect(menu.locator("[data-untrusted-said]")).toHaveText(SAID)
   await pictures(window, "next-trust-later")
   await menu.getByRole("menuitem", { name: "Trust Work…" }).click()
   await expect(trustCard).toBeVisible()

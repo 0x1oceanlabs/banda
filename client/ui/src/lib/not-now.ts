@@ -11,6 +11,11 @@ import { useMemo } from "react"
 import type { ProjectId } from "@banda/contract"
 import { kept } from "./kept"
 
+/** The attribute what asks of a Project's trust carries, its id: its
+ * card in the sidebar, the line over its Tasks' composer, the mode's
+ * menu. The window's trust card stands by it (`askTrust`). */
+export const PROJECT_CARD = "data-project-card"
+
 /** When the Person put each off, by its id. */
 const putOff = kept(
   "banda.trust.not-now",

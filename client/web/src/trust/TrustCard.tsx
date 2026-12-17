@@ -22,7 +22,7 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { type Read, useRead } from "@banda/ui/hooks/use-read"
 import { useFence } from "@banda/ui/hooks/use-status"
-import { notNow } from "@banda/ui/lib/not-now"
+import { notNow, PROJECT_CARD } from "@banda/ui/lib/not-now"
 import { trustProject } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -95,11 +95,6 @@ const GIVES_ICON = {
 /** A Project to trust, and what the card stands by. */
 export type Trusting = { project: ProjectId; anchor: Element }
 
-/** The attribute what asks of a Project carries, its id: its card in
- * the sidebar (ADR 0098, decision 16), or the line over its Tasks'
- * composer and the mode's menu (#4008). The trust card stands by it. */
-export const PROJECT_CARD = "data-project-card"
-
 /** What `askTrust` sends a Project's card, for the sidebar's trust card
  * to hear: a Window's own, as its page is. */
 const ASKED = "banda:trust"
@@ -148,6 +143,7 @@ export function AskedTrust({
       engine={engine}
       projects={projects}
       target={target}
+      putsOff
       onClose={() => setTarget(undefined)}
     />
   )
@@ -159,19 +155,24 @@ export function AskedTrust({
  * Project trusted only as nothing marked it foreign is said to be trusted
  * here, and the card names it by what that does: it gives its Agents the
  * Person's GitHub token and ssh-agent, or the ssh-agent alone where the
- * fence does not hold. Only this click trusts it; Not now puts its line off
- * on this device, and Esc or a click elsewhere leaves it as it is.
+ * fence does not hold. Only this click trusts it; Not now, where a Task's
+ * line or mode asked, puts that line off on this device; Cancel, Esc or a
+ * click elsewhere leaves it as it is.
  */
 export function TrustCard({
   engine,
   projects,
   target,
   align = "start",
+  putsOff = false,
   onClose,
 }: {
   engine: Engine
   projects: readonly ProjectSummary[]
   target: Trusting | undefined
+  /** It was asked by what Not now puts off, a Task's line or its mode:
+   * Not now, not Cancel. */
+  putsOff?: boolean
   /** Which of the anchor's edges it lines up with: a row's start, or a
    * button's end at the right of a Pane. */
   align?: "start" | "end"
@@ -192,6 +193,7 @@ export function TrustCard({
             key={project.id}
             engine={engine}
             project={project}
+            putsOff={putsOff}
             onClose={onClose}
           />
         </PopoverContent>
@@ -203,10 +205,12 @@ export function TrustCard({
 function Card({
   engine,
   project,
+  putsOff,
   onClose,
 }: {
   engine: Engine
   project: ProjectSummary
+  putsOff: boolean
   onClose: () => void
 }) {
   // What it names now, as Add Project would find it.
@@ -270,7 +274,7 @@ function Card({
         </p>
       )}
       <div className="mt-1 flex justify-end gap-2">
-        {project.trusted ? (
+        {project.trusted || !putsOff ? (
           <Button size="sm" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -298,7 +302,7 @@ function Card({
  * the engine found, that it has none yet, or why it could not look. */
 function loadsOf(read: Read<Foreign>): string {
   if (read.state === "refused") return `${UNSEEN} ${read.refusal.message}`
-  if (read.state !== "ready") return ""
+  if (read.state !== "ready") return "Looking in its folder…"
   const waits = askedOf(read.value).waits
   return waits.length > 0
     ? waits.map((one) => one.name).join(" · ")
