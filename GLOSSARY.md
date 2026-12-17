@@ -1060,7 +1060,9 @@ sidebar list's counts: an icon, maybe a number, that shows only while it
 has something to say. It reads Here for where the Person is, and a click runs an action or
 opens its own list. The look's `[bar]` says which widgets stand on the
 left, in the middle and on the right, and in what order; with Alt held,
-the mouse moves one there and writes it (ADR 0064, ADR 0087).
+the mouse moves one there and writes it (ADR 0064, ADR 0087). In the new
+window it needs no key: **Edit bar**, which a right-click or the drag
+itself starts, arranges them, and its tray holds those off the Bar.
 
 **Pager**:
 The Tiling's widget on the Bar that shows the workspaces, one cell each,

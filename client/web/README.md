@@ -73,7 +73,12 @@ PR.
   Here says which is drawn (`next`). Its Bar leaves out the Pager and
   the Flow's picker, which go to Workspaces it does not show: it takes
   them as off (`OLD_ONLY` of `bar/layout/Widgets.tsx`), and a widget
-  moved there keeps them where they stood for the old one. Its sidebar is the sidebar's own
+  moved there keeps them where they stood for the old one. That Bar is
+  `next/bar/Bar.tsx`, which the Person arranges in place (#3920, ADR 0064
+  as amended): a right-click or a widget dragged starts Edit bar, with a
+  tray of the widgets no list of `[bar]` names; where one would stand is
+  `next/bar/zones.ts`, and what carries it, as it does a tab of the side
+  panel, `next/lifted.ts`. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over the gear, each an action there is. Hidden by the logo,
   it slides out over the card while the pointer rests on the logo, or is
