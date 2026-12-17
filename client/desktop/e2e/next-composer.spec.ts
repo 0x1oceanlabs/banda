@@ -139,7 +139,7 @@ test("while the Task's machine is away the field says so and the message waits f
   arc.blackhole(true)
   await expect(box).toHaveAttribute(
     "aria-placeholder",
-    "arc is away. Yours goes when it is back.",
+    "Yours goes when it is back.",
     { timeout: 30_000 }
   )
   await pictures(window, "next-composer-away")

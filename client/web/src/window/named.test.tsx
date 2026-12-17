@@ -264,11 +264,11 @@ test("the pill counts every message this device has waiting for its machine, fro
       pane: { kind: "agents.task", args: { thread: item, host } },
       at: Date.now(),
     })
-  const words = () =>
+  const words = (count = true) =>
     read(
       renderToStaticMarkup(
         <HostsContext value={kept}>
-          <MachinePill shown={arc} onStart={() => {}} />
+          <MachinePill shown={arc} onStart={() => {}} count={count} />
         </HostsContext>
       )
     )
@@ -279,5 +279,8 @@ test("the pill counts every message this device has waiting for its machine, fro
   // Another machine's does not count here.
   wait("t3", "mini")
   expect(words()).toBe("arc is away · 2 min · 2 waiting")
+  // Over an Arc's chat, whose line says how many wait, it counts none
+  // (#3911).
+  expect(words(false)).toBe("arc is away · 2 min")
   kept.waiting.close()
 })
