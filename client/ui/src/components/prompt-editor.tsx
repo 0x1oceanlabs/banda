@@ -25,7 +25,7 @@ import {
   PROMPT_BLOCKS,
 } from "@banda/ui/components/prompt-blocks"
 import { CodeBlock, codeKey, inCode } from "@banda/ui/components/prompt-code"
-import { Chip } from "@banda/ui/components/prompt-chip"
+import { Chip, KNOWN, UnknownWords } from "@banda/ui/components/prompt-chip"
 import { PROMPT_MARKS, wrap } from "@banda/ui/components/prompt-marks"
 import {
   chip,
@@ -228,11 +228,12 @@ function PromptEditor({
     view.dispatch(tr)
   }, [editor, value])
 
-  // Skills the Harness says, and sub-agents the Thread has, after the
-  // text was written make chips in it, and one gone is text again.
+  // Commands and skills the Harness says, and sub-agents the Thread has,
+  // after the text was written make chips in it, and one gone is text
+  // again; a word like one it has not got is dotted under.
   React.useEffect(() => {
-    const tr = rechip(editor.state, known)
-    if (tr) editor.view.dispatch(tr)
+    const tr = rechip(editor.state, known) ?? editor.state.tr
+    editor.view.dispatch(tr.setMeta(KNOWN, known))
   }, [editor, known])
 
   React.useImperativeHandle(
@@ -478,6 +479,7 @@ const EXTENSIONS = [
   Paragraph,
   Text,
   Chip,
+  UnknownWords,
   ...PROMPT_MARKS,
   ...PROMPT_BLOCKS,
   CodeBlock,

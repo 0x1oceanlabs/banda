@@ -12,6 +12,7 @@ export function MessageEntry({
   forks,
   edits,
   about,
+  known,
 }: EntryProps<"message">) {
   const { reader, acts } = useThreadAround()
   const body = item.body
@@ -45,6 +46,7 @@ export function MessageEntry({
       text={body.text}
       images={body.images}
       about={about}
+      known={known}
       at={item.at}
       reader={reader}
     />

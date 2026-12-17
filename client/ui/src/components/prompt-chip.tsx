@@ -1,7 +1,17 @@
-import { Node } from "@tiptap/core"
+import { Extension, Node } from "@tiptap/core"
 import { closeHistory } from "@tiptap/pm/history"
-import type { Transaction } from "@tiptap/pm/state"
-import { type ChipKind, KINDS, sourceOf } from "@banda/ui/lib/prompt"
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
+import {
+  CHIP_MARK,
+  type ChipKind,
+  KINDS,
+  type Known,
+  NOTHING_KNOWN,
+  sourceOf,
+  type Unknown,
+  unknownIn,
+} from "@banda/ui/lib/prompt"
 
 /**
  * A chip in a prompt (ADR 0015, decision 2): one atom, which the caret
@@ -109,3 +119,65 @@ function icon(paths: readonly string[], filled: boolean): SVGSVGElement {
 }
 
 const SVG = "http://www.w3.org/2000/svg"
+
+/** What the editor is told the Harness and the Thread know, as its owner
+ * says it: `tr.setMeta(KNOWN, known)`. */
+export const KNOWN = new PluginKey<Known>("known")
+
+/** How a word looks that is like a command or a skill the Harness has
+ * not got: dotted under, as a slip is. */
+export const UNKNOWN =
+  "underline decoration-warning decoration-dotted underline-offset-3"
+
+/**
+ * A word that looks like a command or a skill the Harness has not got is
+ * dotted under, and says on hover that it goes as words and which one it
+ * is like (`unknownIn`): a chip is what works, and this is what will not.
+ * Not the word the caret is in, which is still being typed.
+ */
+export const UnknownWords = Extension.create({
+  name: "unknownWords",
+  addProseMirrorPlugins: () => [
+    new Plugin<Known>({
+      key: KNOWN,
+      state: {
+        init: () => NOTHING_KNOWN,
+        apply: (tr, was) => tr.getMeta(KNOWN) ?? was,
+      },
+      props: {
+        decorations(state) {
+          const known = KNOWN.getState(state) ?? NOTHING_KNOWN
+          const caret = state.selection.head
+          const found: Decoration[] = []
+          state.doc.descendants((node, pos) => {
+            if (!node.isTextblock) return true
+            if (node.type.spec.code) return false
+            const line = node.textBetween(0, node.content.size, "", CHIP_MARK)
+            for (const word of unknownIn(line, known)) {
+              const from = pos + 1 + word.start
+              const to = pos + 1 + word.end
+              if (caret >= from && caret <= to) continue
+              found.push(
+                Decoration.inline(from, to, {
+                  class: UNKNOWN,
+                  title: unknownTitle(word, line),
+                })
+              )
+            }
+            return false
+          })
+          return DecorationSet.create(state.doc, found)
+        },
+      },
+    }),
+  ],
+})
+
+/** What a word dotted under says on hover. */
+export function unknownTitle(word: Unknown, line: string): string {
+  const what = line.slice(word.start, word.end)
+  const kind = word.kind === "command" ? "a command" : "a skill"
+  const like =
+    word.like === undefined ? "" : ` Like ${KINDS[word.kind].write(word.like)}?`
+  return `${what} is not ${kind} here: it goes as words.${like}`
+}

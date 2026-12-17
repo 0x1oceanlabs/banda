@@ -44,7 +44,7 @@ export function useSuggestions({
     name,
     onPick: (command) => {
       if (command.planMode === undefined) {
-        field.current?.complete(`/${command.name} `)
+        field.current?.complete({ chip: "command", value: command.name })
       } else {
         onPlanMode(command.planMode)
         field.current?.complete("")

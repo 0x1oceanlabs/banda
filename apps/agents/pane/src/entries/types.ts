@@ -7,6 +7,7 @@ import type {
   Subagent,
   TurnView,
 } from "@banda/contract/agents"
+import type { Known } from "@banda/ui/lib/prompt"
 import type { ComponentType } from "react"
 import type { RowSaid } from "../thread/subagents"
 import type { Asker } from "./parts/Brief"
@@ -42,6 +43,9 @@ export type EntryFacts = {
   /** A Person's message's sub-agents by their labels, for the chips that
    * name them (ADR 0103, decision 25); none for one that names none. */
   about?: ReadonlyMap<string, Subagent>
+  /** What a Person's message's words are chips of: the Harness's commands
+   * and skills, and the Thread's sub-agents; none for any other entry. */
+  known?: Known
   /** What was written to a sub-agent after its brief, where it was sent:
    * the label of the one it went to, if the Thread still has it. */
   to?: string

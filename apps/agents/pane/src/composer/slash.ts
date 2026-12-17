@@ -3,7 +3,8 @@
  * them: the Harness's, and, as in T3 Code, the window's own `/plan` and
  * `/default`, which switch plan mode and send nothing.
  */
-import type { Offer, SlashCommand } from "@banda/contract/agents"
+import type { Offer, Skill, SlashCommand } from "@banda/contract/agents"
+import type { Known } from "@banda/ui/lib/prompt"
 
 /** A slash command the composer suggests. One of the window's own names
  * the plan mode it switches to. */
@@ -66,4 +67,16 @@ export function matching<Named extends { name: string; description: string }>(
     })
     .sort((a, b) => a.rank - b.rank || a.order - b.order)
     .map((found) => found.command)
+}
+
+/** The commands and skills a message's words are chips of, as the
+ * composer and the Thread read them. Until its Harness says commands of
+ * its own, none is known, nor a slip. */
+export function knownOf(commands: Suggested[], skills: Skill[]): Known {
+  return {
+    commands: commands.some((command) => command.planMode === undefined)
+      ? new Set(commands.map((command) => command.name))
+      : undefined,
+    skills: new Set(skills.map((skill) => skill.name)),
+  }
 }

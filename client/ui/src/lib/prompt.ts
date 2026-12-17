@@ -20,9 +20,11 @@ import type { EditorState, Transaction } from "@tiptap/pm/state"
  * delimiter, which is not part of it, then a space or the line's end. */
 const ENDS = String.raw`(?=[.,;:!?)\]*~\`]*(?:\s|$))`
 
-/** What chips in a text point at besides files: the skills a Harness
- * has, by their names, and the sub-agents of its Thread, by their labels. */
+/** What chips in a text point at besides files: the slash commands and
+ * the skills a Harness has, by their names, and the sub-agents of its
+ * Thread, by their labels. */
 export type Known = {
+  commands?: ReadonlySet<string>
   skills?: ReadonlySet<string>
   subagents?: ReadonlySet<string>
 }
@@ -49,6 +51,20 @@ export const KINDS = {
     /** A satellite at work, a dot, filled. */
     icon: ["M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10"],
     filled: true,
+  },
+  command: {
+    write: (name: string) => `/${name}`,
+    /** `/` at a line's start, then a name with no `/` in it, so a path
+     * such as `/home/x` stays text. */
+    read: new RegExp(String.raw`(^)\/([^\s/]+)` + ENDS, "g"),
+    /** Only a command the Harness has is a chip. */
+    known: (name: string, known: Known) => known.commands?.has(name) ?? false,
+    label: (name: string) => name,
+    /** lucide's square-slash. */
+    icon: [
+      "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+      "M9 15 15 9",
+    ],
   },
   file: {
     write: (path: string) => `@${path}`,
@@ -400,9 +416,9 @@ function same(a: StyledMark, b: StyledMark) {
   )
 }
 
-/** The kinds of chips that come and go as a Harness says its skills and
- * a Thread its sub-agents. */
-const SAID = ["subagent", "skill"] as const
+/** The kinds of chips that come and go as a Harness says its commands
+ * and skills and a Thread its sub-agents. */
+const SAID = ["subagent", "command", "skill"] as const
 
 /** What makes the text's skills and sub-agents chips as `known` says
  * them: a skill's name, or a sub-agent's words, written as text is a
@@ -436,6 +452,9 @@ export function rechip(
         const from = found.index + space.length
         const to = found.index + whole.length
         if (!KINDS[kind].known(name, known)) continue
+        // A command is one only at its line's start.
+        if (kind === "command" && state.doc.resolve(pos + from).parentOffset)
+          continue
         if (taken.some(([start, end]) => from < end && to > start)) continue
         taken.push([from, to])
         const made = schema.nodeFromJSON(chip(kind, name)).mark(node.marks)
@@ -625,3 +644,73 @@ const FILE_TYPED = new RegExp(String.raw`(?:^|\s)@([^\s@${CHIP_MARK}]*)$`)
 const SKILL_TYPED = new RegExp(
   String.raw`(?:^|\s)\$((?![0-9])[^\s$${CHIP_MARK}]*)$`
 )
+
+/** A word that looks like a command or a skill the Harness has not got,
+ * where it starts and ends in its line, and the one it is likely meant to
+ * be, if any. */
+export type Unknown = {
+  kind: "command" | "skill"
+  start: number
+  end: number
+  like?: string
+}
+
+/** The words of `line` that look like a command or a skill `known` has
+ * not got: `/` and a name at the line's start, once the Harness has said
+ * its commands; `$` and a name, only where a skill of its is like it, so
+ * `$HOME` stays words. */
+export function unknownIn(line: string, known: Known): Unknown[] {
+  const found: Unknown[] = []
+  const command = /^\/([^\s/]+)(?=\s|$)/.exec(line)
+  if (command && known.commands?.size && !known.commands.has(command[1]))
+    found.push({
+      kind: "command",
+      start: 0,
+      end: command[0].length,
+      like: likest(command[1], known.commands),
+    })
+  if (known.skills?.size)
+    for (const skill of line.matchAll(KINDS.skill.read)) {
+      const [whole, space, name] = skill
+      if (known.skills.has(name)) continue
+      const like = likest(name, known.skills)
+      if (like === undefined) continue
+      const start = skill.index + space.length
+      found.push({
+        kind: "skill",
+        start,
+        end: skill.index + whole.length,
+        like,
+      })
+    }
+  return found
+}
+
+/** Of `names`, the one `word` is likely a slip for: one it starts, or one
+ * two edits away at most. */
+function likest(word: string, names: ReadonlySet<string>): string | undefined {
+  let best: string | undefined
+  let least = 3
+  for (const name of names) {
+    const away =
+      word.length >= 3 && name.startsWith(word) ? 1 : edits(word, name)
+    if (away < least) [best, least] = [name, away]
+  }
+  return best
+}
+
+/** How many letters to add, drop or change to make `a` into `b`. */
+function edits(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, at) => at)
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j += 1)
+      next[j] = Math.min(
+        row[j] + 1,
+        next[j - 1] + 1,
+        row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      )
+    row = next
+  }
+  return row[b.length]
+}

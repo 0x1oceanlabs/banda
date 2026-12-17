@@ -23,7 +23,7 @@ import { fromFolder } from "@banda/ui/lib/paths"
 import type { Chip } from "@banda/ui/module"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { threadPaneOf } from "../list/rows"
-import { suggested } from "../composer/slash"
+import { knownOf, suggested } from "../composer/slash"
 import { type Comment, isComment } from "../composer/comments"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
@@ -199,6 +199,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     moveTo,
   })
   const { moves, who, how, howActs, handoff } = choice
+  // The commands and skills a message can name, for the composer and the
+  // Person's messages alike.
+  const commands = useMemo(() => suggested(offer), [offer])
+  const said = useMemo(
+    () => knownOf(commands, offer.skills),
+    [commands, offer.skills]
+  )
   // Learn more, wherever the fence is spoken of: Settings → General, at
   // the Fence row (ADR 0083).
   const learn = () => run?.("settings.open", { link: FENCE_LINK })
@@ -752,6 +759,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     queue={queue}
                     moves={moves}
                     folder={folder}
+                    said={said}
                     whenBack={
                       waitsHere.length > 0 &&
                       waited && (
@@ -905,7 +913,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           steering={steering}
           takesOver={takesOver}
           usage={state?.usage}
-          commands={suggested(offer)}
+          commands={commands}
           skills={offer.skills}
           about={labels}
           images={images}

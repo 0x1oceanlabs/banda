@@ -1781,11 +1781,26 @@ test("a message starts with a slash command its Agent offers", async () => {
   )
   await page.screenshot({ path: "test-results/12-commands.png" })
   await composer.press("Enter")
-  await expect(composer).toHaveText("/review ")
+  // Picked, it is a chip, as a file is, and goes as its words.
+  const command = composer.locator('[data-chip="command"]')
+  await expect(command).toHaveText("review")
+  await expect(command).toHaveAttribute("title", "review")
   await expect(commands).toBeHidden()
   await composer.pressSequentially("the notes")
   await composer.press("Enter")
   await expect(thread.getByText("You said: /review the notes")).toBeVisible()
+  // Sent, its bubble shows the chip the box did.
+  await expect(
+    thread.locator('[data-slot=prompt-view] [data-chip="command"]')
+  ).toHaveText("review")
+
+  // A slip is dotted under once the caret leaves it, and says which.
+  await composer.fill("/reveiw it")
+  const slip = composer.locator("[title*='is not a command here']")
+  await expect(slip).toHaveText("/reveiw")
+  await expect(slip).toHaveAttribute("title", /Like \/review\?$/)
+  await composer.press("ControlOrMeta+a")
+  await composer.press("Backspace")
 
   // The window's own switch plan mode and send nothing.
   await composer.fill("/pl")
@@ -1813,7 +1828,8 @@ test("a message starts with a slash command its Agent offers", async () => {
   await composer.pressSequentially("/rev")
   await expect(commands).toBeVisible()
   await composer.press("Enter")
-  await expect(composer.locator("p")).toHaveText(["first", "/review"])
+  await expect(composer.locator("p")).toHaveText(["first", "review"])
+  await expect(composer.locator('[data-chip="command"]')).toHaveText("review")
 })
 
 test("a message names a skill its Agent has with $, anywhere in it", async () => {
@@ -1852,6 +1868,10 @@ test("a message names a skill its Agent has with $, anywhere in it", async () =>
   await composer.pressSequentially("this")
   await composer.press("Enter")
   await expect(thread.getByText("You said: then $explain this")).toBeVisible()
+  // Sent, its bubble shows the chip the box did.
+  await expect(
+    thread.locator('[data-slot=prompt-view] [data-chip="skill"]')
+  ).toHaveText("explain")
 
   // A skill's name pasted is a chip, as a file's path is.
   await composer.evaluate((box) => {

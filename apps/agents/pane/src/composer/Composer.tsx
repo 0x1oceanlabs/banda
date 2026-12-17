@@ -35,7 +35,7 @@ import { useIntake } from "./intake"
 import { LONGEST, measure, sendable } from "./message"
 import { placeholder as says } from "./placeholder"
 import { SendButton } from "./SendButton"
-import { ownCommand, type Suggested } from "./slash"
+import { knownOf, ownCommand, type Suggested } from "./slash"
 import { useStray } from "./stray"
 import { useSuggestions } from "./suggestions"
 
@@ -195,11 +195,8 @@ export function Composer({
     onPlanMode,
   })
   const known = useMemo(
-    () => ({
-      skills: new Set(skills.map((skill) => skill.name)),
-      subagents: about,
-    }),
-    [skills, about]
+    () => ({ ...knownOf(commands, skills), subagents: about }),
+    [commands, skills, about]
   )
 
   useImperativeHandle(ref, () => ({
