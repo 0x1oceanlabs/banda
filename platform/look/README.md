@@ -44,6 +44,17 @@ terminal there. The follower hears Hyprland reload its config through it
 too, which changes no file. With none named, as before a window ran there,
 or its socket gone, `look.read` answers without them.
 
+**The corners** are five levels (ADR 0080, decision 6), resolved in
+`corners`: the window's and a control's as the layers say them, a tile's
+the window's less the outer gap, a card's the tile's less 8 but never
+below a control's, a chip's 0.6 of a control's but never above it. A
+theme says a card's or a chip's outright with `[shape] card` and `small`,
+as `banda` and Banda macOS do (card 14, control 11, small 8; ADR 0100,
+decision 11, amended 2026-12-17). A layer that says its own window, tile
+or control, a theme over the one it extends, Hyprland's or the Person's
+`look.toml`, works its card and chip out of them unless it says them too
+(`Settings::over`).
+
 **The desktop's names** are the session's too (`XDG_CURRENT_DESKTOP`),
 and they say which reader finds the desktop's wallpaper for Banda's glass.
 The desktop window writes them in `device.json` on Linux, and the look
