@@ -30,7 +30,7 @@ export function MessageEntry({
   ) : body.points ? (
     // Another Task's Question its Agent pointed at (#3493), in place of
     // the line a window from before says.
-    <Pointed pointer={body.points} />
+    <Pointed pointer={body.points} text={body.text} />
   ) : (
     <AgentMessage
       entry={item.id}
