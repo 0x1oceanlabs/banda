@@ -153,7 +153,10 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     thread.getByRole("button", { name: /^Worked for .*ran a command/ })
   ).toBeVisible()
   await openWork(thread)
-  await expect(thread.getByText("Allowed: Run a check")).toBeVisible()
+  // Answered, it is its line: what was asked over what was decided (#3439).
+  await expect(
+    thread.locator("[data-answered=allowed]", { hasText: "Run a check" })
+  ).toBeVisible()
   // The Person watched it finish, so nothing calls for them: its Mark in
   // the header rests, faint.
   await expect(row).not.toContainText("Asks")
@@ -1431,11 +1434,14 @@ test("a Person fills in the form an Agent asks with", async () => {
   await question.getByRole("radio", { name: /^Blue/ }).click()
   await expect(thread.getByText("You chose Blue.")).toBeVisible()
   await expect(question).toBeHidden()
-  // Answered, it is one line, its answers opening from it.
-  await thread
-    .getByRole("button", { name: "Chose Blue · Which colour?" })
-    .click()
-  await expect(thread.getByText("Colour", { exact: true })).toBeVisible()
+  // Answered, it is its line, the choices opening from it, the one taken
+  // marked (#3439).
+  const lines = (said: string) =>
+    thread.locator("[data-answered]", { hasText: "Which colour?" }).filter({
+      hasText: said,
+    })
+  await lines("Blue").getByRole("button").click()
+  await expect(lines("Blue").getByText("taken")).toBeVisible()
 
   await composer.fill("choose once more")
   await composer.press("Enter")
@@ -1482,9 +1488,7 @@ test("a Person fills in the form an Agent asks with", async () => {
     thread.getByRole("button", { name: /^Worked for/ })
   ).toBeVisible()
   await expect(thread.getByText("Two colours:")).toBeVisible()
-  await expect(
-    thread.getByRole("button", { name: "Chose Red · Which colour?" })
-  ).toBeVisible()
+  await expect(lines("Red")).toBeVisible()
 
   // What it asks reads as a reply does: code is code, and a file's path
   // a link, in a choice's words too (#2361).
@@ -1495,9 +1499,7 @@ test("a Person fills in the form an Agent asks with", async () => {
   await expect(marked.getByRole("link", { name: /sea\.css/ })).toBeVisible()
   await page.screenshot({ path: "test-results/9-marked.png" })
   await marked.getByRole("radio", { name: /^Red/ }).click()
-  await expect(
-    thread.getByRole("button", { name: "Chose Red · Which colour?" })
-  ).toHaveCount(2)
+  await expect(lines("Red")).toHaveCount(2)
 
   // A choice that says what it looks like shows it beside the choices:
   // a pick is a look, and Submit chooses (#2361).
@@ -1516,10 +1518,7 @@ test("a Person fills in the form an Agent asks with", async () => {
   await previews.getByRole("button", { name: "Submit" }).click()
   await expect(chose).toHaveCount(2)
   // Answered, the line opens what was chosen, as it looked.
-  await thread
-    .getByRole("button", { name: "Chose Blue · Which colour?" })
-    .last()
-    .click()
+  await lines("Blue").last().getByRole("button").click()
   await expect(
     thread.getByRole("region", { name: "Preview of Blue" }).getByRole("table")
   ).toBeVisible()
@@ -1578,7 +1577,9 @@ test("a plan Claude Code asks to carry out shows in its card, answered on the co
     .getByRole("button", { name: "Yes, manually approve edits" })
     .click()
   await expect(thread.getByText("The notes are tidy.")).toBeVisible()
-  await expect(proposed).toContainText("You chose: Yes, manually approve edits")
+  await expect(proposed.locator("[data-answered=chose]")).toContainText(
+    "Yes, manually approve edits"
+  )
   // The Thread follows the Harness out of plan mode; nothing waits.
   await expect(planMode).toBeHidden()
   await expect(thread.getByRole("group", { name: "Plan ready" })).toBeHidden()
@@ -1620,7 +1621,9 @@ test("a Question's keys answer it from the composer: Esc says no, Enter allows",
   await composer.press("Escape")
   await expect(question).toBeHidden()
   await openWork(thread)
-  await expect(thread.getByText("Declined: Run a check")).toBeVisible()
+  await expect(
+    thread.locator("[data-answered=declined]", { hasText: "Run a check" })
+  ).toBeVisible()
 
   // Asked again, Enter in the empty composer gives the main answer.
   await composer.fill("please ask first")

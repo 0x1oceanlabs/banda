@@ -202,3 +202,58 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   // Past its turn, it stands on, in no fold.
   await expect(own).toBeVisible()
 })
+
+test("an answered question is its line, once: what was asked over what was decided, no message under it, opened by a click; in an Arc's chat too (#3439)", async () => {
+  const { task, chat, question } = await nextWindow("hello")
+  const lines = chat.locator("[data-answered]")
+  const line = (asked: string) => lines.filter({ hasText: asked })
+
+  // A choice taken.
+  ask(task, "Which layout stays?")
+  const layout = question("Which layout stays?")
+  await layout.getByRole("radio", { name: /^Drop the old one/ }).click()
+  await layout.getByRole("button", { name: /^Submit/ }).click()
+  await expect(line("Which layout stays?")).toHaveAttribute(
+    "data-answered",
+    "chose"
+  )
+  await expect(line("Which layout stays?")).toContainText("Drop the old one")
+  // In the Person's own words.
+  ask(task, "What do we call the plan for teams?")
+  const name = question("What do we call the plan for teams?")
+  await name.getByLabel("In your own words").fill("Crew")
+  await name.getByRole("button", { name: /^Submit/ }).click()
+  await expect(line("What do we call the plan for teams?")).toContainText(
+    "“Crew”"
+  )
+  // Skipped, by its Esc button.
+  ask(task, "Push it today?")
+  const push = question("Push it today?")
+  await push.getByRole("button", { name: /Esc$/ }).click()
+  await expect(line("Push it today?")).toHaveAttribute(
+    "data-answered",
+    "skipped"
+  )
+  await expect(lines).toHaveCount(3)
+  // No message of the Person's says the answer again: the line does.
+  await expect(chat.getByText("Drop the old one")).toHaveCount(1)
+  await expect(chat.getByText("Crew", { exact: false })).toHaveCount(1)
+
+  // A click opens it in place: the choices, the one taken, the Agent's pick.
+  const opened = line("Which layout stays?")
+  await opened.getByRole("button").click()
+  await expect(opened).toHaveAttribute("data-open", "true")
+  await expect(opened.getByText("taken")).toBeVisible()
+  await expect(opened.getByText("its pick")).toBeVisible()
+  await expect(opened).toContainText(/Asked at .*; you answered at /)
+  await pictures(window, "next-answered")
+
+  // The Task made an Arc: its chat draws its Questions the same.
+  call(window, "agents.make_arc", { task, arc: true })
+  ask(task, "Which machine runs the nightly build?")
+  const nightly = question("Which machine runs the nightly build?")
+  await nightly.getByRole("radio", { name: /^Keep both/ }).click()
+  await nightly.getByRole("button", { name: /^Submit/ }).click()
+  await expect(lines).toHaveCount(4)
+  await pictures(window, "next-answered-arc")
+})
