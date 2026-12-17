@@ -56,8 +56,8 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * The new window (`next`) draws no Workspaces, so it takes the Pager and
  * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched;
  * the old one so takes what came after it (`NEXT_ONLY`).
- * `off` is every other one it could show: no list names it, which is all
- * that says it is off the bar.
+ * `off` is every other one it could show: no list names it, and for
+ * Banda's own in the new window `[bar]`'s `off` too (`takenOff`, #3920).
  */
 export function useWidgets(
   running: readonly string[],
@@ -145,18 +145,20 @@ export function useArrangeBar(
 ): (after: Layout, off?: readonly string[]) => void {
   return useCallback(
     (after, off) => {
-      const writes = PARTS.filter(
-        (part) => !sameOrder(after[part], listed[part])
-      ).map(
-        (part) => () =>
-          writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
-      )
+      // `off` first: so the file never holds one taken off that no list
+      // names and `off` does not, which would stand last on the right.
+      const writes: (() => Promise<string[]>)[] = []
       if (off && !sameOrder(off, takenOff))
         writes.push(() =>
           off.length > 0
             ? writer.set("look.toml", "bar.off", tomlOf([...off]))
             : writer.reset("look.toml", "bar.off")
         )
+      for (const part of PARTS)
+        if (!sameOrder(after[part], listed[part]))
+          writes.push(() =>
+            writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
+          )
       void writes.reduce(
         (before, write) =>
           before.then(() =>
