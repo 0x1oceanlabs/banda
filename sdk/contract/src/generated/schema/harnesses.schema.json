@@ -348,7 +348,7 @@
           "default": true
         },
         "every": {
-          "description": "How often it reads them while a window is open, such as `\"15m\"` or\n`\"1h\"`: 5 minutes or more.",
+          "description": "How often it reads them while a window is open, such as `\"15m\"` or\n`\"1h\"`: 5 minutes or more. With none, 15 minutes or more, and only\nwhile Agents work.",
           "type": "string",
           "default": "15m"
         },
