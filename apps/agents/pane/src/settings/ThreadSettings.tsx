@@ -149,14 +149,19 @@ const SHIELDS: Record<Shield, Mode> = {
   full: "full_access",
 }
 
-/** A mode of the Agent's own as a choice of the menu: its name and line,
- * and its shield's icon, or a mark that claims nothing where Banda does
- * not know how freely it acts (ADR 0200, decision 2). */
+/** A mode of the Agent's own's icon: its shield's, or a mark that claims
+ * nothing where Banda does not know how freely it acts (ADR 0200,
+ * decision 2). */
+const ownIcon = (mode: OwnMode): LucideIcon =>
+  mode.shield ? modeOf(SHIELDS[mode.shield]).icon : CircleDashedIcon
+
+/** A mode of the Agent's own as a choice of the menu: its name, line and
+ * icon. */
 const ownChoice = (mode: OwnMode): Choice => ({
   id: mode.id,
   name: mode.name,
   ...(mode.about && { about: mode.about }),
-  icon: mode.shield ? modeOf(SHIELDS[mode.shield]).icon : CircleDashedIcon,
+  icon: ownIcon(mode),
 })
 
 /** The mode in force among the Agent's own: the one the Task chose, else
@@ -326,7 +331,7 @@ export function ModeMenu({
   const ownNow = modes && ownOf(settings, modes)
   const own = ownNow ? modes : undefined
   const mode = ownNow
-    ? { name: ownNow.name, short: undefined, icon: ownChoice(ownNow).icon! }
+    ? { name: ownNow.name, short: undefined, icon: ownIcon(ownNow) }
     : modeOf(settings.mode)
   const untrusted = useUntrusted(fence.project)
   // Once its line is put off, a dot on the mode says it (#4008).
@@ -614,16 +619,11 @@ function ModeItems({
 }) {
   // Full access, Banda's or the Agent's, says what it means with the
   // fence as it stands.
-  const choices = (
-    own
-      ? own.map((mode) => ({
-          ...ownChoice(mode),
-          full: mode.shield === "full",
-        }))
-      : MODES.map((mode) => ({ ...mode, full: mode.id === "full_access" }))
-  ).map(({ full, ...mode }) =>
-    full ? { ...mode, about: fullAccessAbout(fence) } : mode
-  )
+  const fenced = (choice: Choice, full: boolean): Choice =>
+    full ? { ...choice, about: fullAccessAbout(fence) } : choice
+  const choices = own
+    ? own.map((mode) => fenced(ownChoice(mode), mode.shield === "full"))
+    : MODES.map((mode) => fenced(mode, mode.id === "full_access"))
   const reason = reasonOf(fence)
   const Icon = warns(fence) ? CircleAlertIcon : InfoIcon
   return (
