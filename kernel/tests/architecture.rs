@@ -517,8 +517,8 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     ("apps/agents/engine/src/laters.rs", 1),
     // What only a Task's Agent does: it tells a Task, writes across
     // Projects, drafts an issue, tells its Person, keeps its Plan, waits
-    // for a Task and shows a Visual; a Visual's token is a window's.
-    ("apps/agents/engine/src/lib.rs", 8),
+    // for a Task and shows a Visual.
+    ("apps/agents/engine/src/lib.rs", 7),
     ("apps/agents/engine/src/marks.rs", 1),
     ("apps/agents/engine/src/moving.rs", 1),
     ("apps/agents/engine/src/moving/rows.rs", 1),

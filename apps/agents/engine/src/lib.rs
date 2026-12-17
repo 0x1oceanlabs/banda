@@ -2631,21 +2631,17 @@ impl Agents {
         call: Call,
         LinkVisual { visual, dressed }: LinkVisual,
     ) -> Result<VisualLink, Refusal> {
-        // A token is for a window to draw with, as `bytes.issue`'s: the
-        // route that serves it is outside the fence.
-        if let Participant::Agent(_) = call.participant() {
-            return Err(Refusal::forbidden(
-                "A token for a Visual's page is for a window to draw it.",
-            ));
-        }
         let path = Visuals::of(call.project().data()).path(visual);
         let dressed = dressed == Some(true);
         let dress = dressed.then(|| banda_bytes::Dress {
             put: visual_page::dressed,
             policy: visual_page::dressed_policy(),
         });
-        let issued = (self.bytes.page(path, dress).await)
-            .map_err(|_| Refusal::not_found("There is no such Visual."))?;
+        let issued = self.bytes.page(&call, path, dress).await;
+        let issued = issued.map_err(|refusal| match refusal.code {
+            banda_kernel::Code::NotFound => Refusal::not_found("There is no such Visual."),
+            _ => refusal,
+        })?;
         Ok(VisualLink {
             token: issued.token,
             until: issued.until,

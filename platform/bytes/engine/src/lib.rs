@@ -219,9 +219,15 @@ impl Bytes {
     /// A token for the page a module keeps at `path` and shows a window,
     /// as agents keeps a Visual's (ADR 0106, decision 6): served at
     /// `/p/<token>` as `bytes.issue`'s pages are, that file as it is now,
-    /// for an hour, in `dress` if it gives one. The module answers for who
-    /// asks it: no Agent is given one.
-    pub async fn page(&self, path: PathBuf, dress: Option<Dress>) -> Result<Issued, Refusal> {
+    /// for an hour, in `dress` if it gives one. A token is for a window, so
+    /// no Agent is given one.
+    pub async fn page(
+        &self,
+        call: &Call,
+        path: PathBuf,
+        dress: Option<Dress>,
+    ) -> Result<Issued, Refusal> {
+        for_a_window(call, "A token for a page is for a window to draw it.")?;
         let now = (self.clock)();
         let gone = || Refusal::not_found("That page is not there.");
         let claim = pinned(
