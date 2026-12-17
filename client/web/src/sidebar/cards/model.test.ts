@@ -6,7 +6,7 @@ import type { Stand } from "@banda/ui/status"
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 import { describe, expect, test } from "vitest"
 import type { Row } from "../model/rows"
-import { awayShort, unfitSaid } from "../../machines/words"
+import { awayShort, unfitTip } from "../../machines/words"
 import {
   agoSaid,
   type CardModel,
@@ -346,9 +346,9 @@ describe("a machine out of reach (ADR 0098, decision 18)", () => {
     ])
     expect(asks.unfit).toEqual(unfit)
     expect(asks.away).toBeUndefined()
-    const said = unfitSaid(unfit.bandas, unfit.machine)
+    const said = unfitTip(unfit.bandas, unfit.machine)
     expect(said).toBe(
-      "arc runs Banda 1784, older than this window's 1791: update Banda on arc."
+      "Update Banda on arc. arc runs Banda 1784, older than this window's."
     )
     expect(spokenOf(asks, NOW, said).description).toContain(said)
     expect(spokenOf(asks, NOW, said).description).not.toContain("is away")

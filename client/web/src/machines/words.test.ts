@@ -11,6 +11,7 @@ import {
   stateWords,
   unfitSaid,
   unfitShort,
+  unfitTip,
 } from "./words"
 
 const live = (version: string | null, build = "abc1234ff"): HostState => ({
@@ -162,19 +163,29 @@ test("a machine whose Banda this window cannot read: which is older, and which t
   })
   const older = at("0.1784.0", "0.1791.0")
   expect(unfitShort(older)).toBe("older Banda")
-  expect(unfitSaid(older, "devbox")).toBe(
-    "devbox runs Banda 1784, older than this window's 1791: update Banda on devbox."
-  )
+  expect(unfitSaid(older, "devbox")).toEqual({
+    title: "Update Banda on devbox",
+    why: "devbox runs Banda 1784, older than this window's.",
+  })
   const newer = at("0.1791.0", "0.1784.0")
   expect(unfitShort(newer)).toBe("newer Banda")
-  expect(unfitSaid(newer, "devbox")).toBe(
-    "devbox runs Banda 1791, newer than this window's 1784: update this Banda."
+  expect(unfitSaid(newer, "devbox")).toEqual({
+    title: "Update this Banda",
+    why: "devbox runs Banda 1791, newer than this window's.",
+  })
+  expect(unfitTip(newer, "devbox")).toBe(
+    "Update this Banda. devbox runs Banda 1791, newer than this window's."
   )
-  // One release for two systems is one Banda: what broke is ours (#2033).
-  expect(unfitSaid(at("0.1791.0", "0.1791.0", "def5678aa"), "devbox")).toBe(
-    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
-  )
-  expect(otherBanda(at("0.1791.0", "0.1791.0", "def5678aa"))).toBeUndefined()
+  const ours = {
+    title: "devbox's Banda said something this window cannot read",
+    why: "What broke is in Settings → Problems.",
+  }
+  // One release for two systems is one Banda: what broke is ours (#2033),
+  // and the card blames no Banda for it (#3916).
+  const same = at("0.1791.0", "0.1791.0", "def5678aa")
+  expect(unfitSaid(same, "devbox")).toEqual(ours)
+  expect(otherBanda(same)).toBeUndefined()
+  expect(unfitShort(same)).toBe("not checked yet")
   expect(otherBanda(older)).toBe("1784 vs 1791")
   // A page built by hand knows none of its own, so it blames none.
   const browser = {
@@ -183,17 +194,15 @@ test("a machine whose Banda this window cannot read: which is older, and which t
     own: { build: null, version: null },
   }
   expect(otherBanda(browser)).toBeUndefined()
-  expect(unfitSaid(browser, "devbox")).toBe(
-    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
-  )
+  expect(unfitShort(browser)).toBe("not checked yet")
+  expect(unfitSaid(browser, "devbox")).toEqual(ours)
   // Two checkouts of one version: neither is older, both are named.
   const other = at("0.1.0", "0.1.0", "def5678aa")
   expect(unfitShort(other)).toBe("other Banda")
-  expect(unfitSaid(other, "devbox")).toBe(
-    "devbox's Banda said something this window cannot read (def5678 vs abc1234): put both on one build."
-  )
+  expect(unfitSaid(other, "devbox")).toEqual({
+    ...ours,
+    why: "def5678 vs abc1234: put both on one build.",
+  })
   // Nothing known of it: where to look.
-  expect(unfitSaid(undefined, "devbox")).toBe(
-    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
-  )
+  expect(unfitSaid(undefined, "devbox")).toEqual(ours)
 })

@@ -241,7 +241,7 @@ test("an act on a machine out of reach says so at once in a toast that names it 
   expect(said.errors).toHaveLength(2)
 })
 
-test("a Copy's files gone back with a Task that did not is said, and not where the Task may have gone", async () => {
+test("a Copy's files gone back is said with a Task that did not go, and with one that may have (#3868)", async () => {
   const away = new Unreachable("arc", "arc is away")
   const refused = new Refused({ code: "conflict", message: "It works." })
   const cut = new Refused({ code: "may_have_run", message: "Cut short." })
@@ -268,18 +268,26 @@ test("a Copy's files gone back with a Task that did not is said, and not where t
   const copy = { thread: THREAD, worksIn: "a-copy" }
   let may = 0
   const mayHaveGone = () => void may++
-  for (const [error, says] of cases) {
+  for (const [error, stayed] of cases) {
     said.warnings = []
     asked.length = may = 0
-    await expect(
-      rewindTo(failing(error), PROJECT, TURN, mayHaveGone, copy)
-    ).rejects.toBe(error)
+    const went = rewindTo(failing(error), PROJECT, TURN, mayHaveGone, copy)
+    if (stayed) await expect(went).rejects.toBe(error)
+    // Said whole, so no line says beside it that Edit may have gone.
+    else expect(await went).toBe(false)
     expect(asked).toEqual(["agents.may_rewind", "git.rewind", "agents.rewind"])
-    expect(said.warnings).toHaveLength(says ? 1 : 0)
-    expect(may).toBe(says ? 0 : 1)
+    expect(said.warnings).toEqual([
+      stayed
+        ? "The files went back, but the Task did not. Edit from here again."
+        : "The files went back; the Task may have too. Look before you edit again.",
+    ])
+    expect(may).toBe(stayed ? 0 : 1)
   }
   // With no files to go back, nothing of files is said.
   said.warnings = []
+  await expect(rewindTo(failing(cut), PROJECT, TURN, mayHaveGone)).rejects.toBe(
+    cut
+  )
   may = 0
   await expect(
     rewindTo(failing(refused), PROJECT, TURN, mayHaveGone)
@@ -287,10 +295,14 @@ test("a Copy's files gone back with a Task that did not is said, and not where t
   expect(said.warnings).toEqual([])
   // The files' own step lost on its way: the Task was not asked to go.
   const lost = failing(refused)
-  lost.call = () => Promise.reject(cut)
-  await expect(rewindTo(lost, PROJECT, TURN, mayHaveGone, copy)).rejects.toBe(
-    cut
-  )
+  lost.call = async (method: string) => {
+    if (method === "git.rewind") throw away.sent()
+    return undefined as never
+  }
+  expect(await rewindTo(lost, PROJECT, TURN, mayHaveGone, copy)).toBe(false)
+  expect(said.warnings).toEqual([
+    "The files may have gone back, but the Task did not. Edit from here again.",
+  ])
   expect(may).toBe(0)
 })
 

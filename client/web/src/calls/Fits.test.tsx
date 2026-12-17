@@ -11,10 +11,14 @@ import { act, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 
-const toasts: string[] = []
+const toasts: { title: string; why: string }[] = []
 vi.mock("@banda/ui/components/sonner", () => ({
-  toast: { error: (said: string) => toasts.push(said) },
+  toast: {
+    error: (title: string, { description }: { description: string }) =>
+      toasts.push({ title, why: description }),
+  },
 }))
+const SAID = { title: "Update this Banda", why: "arc does not fit" }
 vi.mock("../registry", () => ({ runs: () => true, watches: [] }))
 
 const { Fits, unfitWords } = await import("./Watches")
@@ -63,7 +67,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="arc"
           build="1784"
-          said={() => "arc does not fit"}
+          said={() => SAID}
           bandas={() => OLDER}
         >
           <Older />
@@ -72,7 +76,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
           stores={stores}
           name="devbox"
           build="1784"
-          said={() => "never"}
+          said={() => ({ title: "never", why: "" })}
           bandas={() => OLDER}
         >
           <p>devbox reads</p>
@@ -81,7 +85,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
     )
   )
   expect(document.body.textContent).toBe("devbox reads")
-  expect(toasts).toEqual(["arc does not fit"])
+  expect(toasts).toEqual([SAID])
   expect(stores.away.has("arc")).toBe(true)
   expect(stores.items.get()[p]).toEqual([
     expect.objectContaining({ id: "a", host: "arc", away: true, unfit: true }),
@@ -107,7 +111,7 @@ test("a machine that broke is read again once its build changes, and one that re
           stores={newStores()}
           name="arc"
           build={build}
-          said={() => "arc does not fit"}
+          said={() => SAID}
           bandas={() => OLDER}
         >
           {reads ? <Reads /> : <Older />}
@@ -124,7 +128,7 @@ test("a machine that broke is read again once its build changes, and one that re
   // One that breaks as its build changes is said once.
   toasts.length = 0
   await shown("1800", false)
-  expect(toasts).toEqual(["arc does not fit"])
+  expect(toasts).toEqual([SAID])
   await act(() => root.unmount())
   quiet.mockRestore()
 })
@@ -147,14 +151,14 @@ test("a break over another Banda is the toast's alone, and one over the same Ban
           stores={newStores()}
           name="arc"
           build="1784"
-          said={() => "arc does not fit"}
+          said={() => SAID}
           bandas={() => bandas}
         >
           <Older />
         </Fits>
       )
     )
-    expect(toasts).toEqual(["arc does not fit"])
+    expect(toasts).toEqual([SAID])
     expect(told).toEqual([
       bandas === OLDER ? "arc's Banda (1784 vs 1791) was not read" : undefined,
     ])
@@ -196,10 +200,12 @@ test("the words name the machine, the two Bandas and which to update", () => {
       hostsOf(live({ build: "aaaaaaaaaaaa", version: "0.1784.0" })),
       "arc"
     )
-  ).toBe(
-    "arc runs Banda 1784, older than this window's 1791: update Banda on arc. Its Tasks stand as last heard."
-  )
-  expect(unfitWords(hostsOf(live(OWN)), "arc")).toBe(
-    "arc's Banda said something this window cannot read: what broke is in Settings → Problems. Its Tasks stand as last heard."
-  )
+  ).toEqual({
+    title: "Update Banda on arc",
+    why: "arc runs Banda 1784, older than this window's.",
+  })
+  expect(unfitWords(hostsOf(live(OWN)), "arc")).toEqual({
+    title: "arc's Banda said something this window cannot read",
+    why: "What broke is in Settings → Problems.",
+  })
 })

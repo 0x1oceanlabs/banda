@@ -593,7 +593,7 @@ export function spokenOf(
   card: CardModel,
   now: number,
   /** What its machine's Bandas are, where this window cannot read it
-   * (`unfitSaid`). */
+   * (`unfitTip`). */
   unfit?: string
 ): Spoken {
   // Its call's word, whatever its lines: Held, for a held message.

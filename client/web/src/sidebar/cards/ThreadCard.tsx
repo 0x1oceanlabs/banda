@@ -29,7 +29,7 @@ import {
   useState,
 } from "react"
 import type { Act } from "../model/acts"
-import { awayShort, unfitSaid, unfitShort } from "../../machines/words"
+import { awayShort, unfitShort, unfitTip } from "../../machines/words"
 import { MachineCard } from "../list/MachineCard"
 import { keyOf, type Row } from "../model/rows"
 import { Card, type CardLine, type Drawn, type ShownAct } from "./Card"
@@ -151,7 +151,7 @@ export function ThreadCard({
 }) {
   const card = useHeld(model)
   const now = useMinute()
-  const unfit = card.unfit && unfitSaid(card.unfit.bandas, card.unfit.machine)
+  const unfit = card.unfit && unfitTip(card.unfit.bandas, card.unfit.machine)
   const spoken = spokenOf(card, now, unfit)
   const three = card.lines.length === 3
   const slot = (part: Slot, at: number) => (
