@@ -29,9 +29,9 @@ export function useMachinePins(engine: Engine | undefined): readonly string[] {
   return useMemo(() => pinsOf(read), [read])
 }
 
-/** The last pin asked for, done or not: each begins once the one before
- * it has ended, so it finds what that one wrote. */
-let last: Promise<unknown> = Promise.resolve()
+/** The last pin asked of each machine, done or not: the next one there
+ * begins once it has ended, so it finds what that one wrote. */
+const last = new WeakMap<Engine, Promise<unknown>>()
 
 /** Pins `dir`, as written, on `engine`'s machine, or unpins it, from the
  * pins it keeps as it is done, read there first (#4027): an act, refused
@@ -54,7 +54,12 @@ export function pinThere(
       value: tomlOf(pin ? [...others, dir] : others),
     })
   }
-  const done = last.then(act)
-  last = done.catch(() => undefined)
+  // Its own engine, which every Copy's view of it shares.
+  const machine = engine.in(undefined)
+  const done = (last.get(machine) ?? Promise.resolve()).then(act)
+  last.set(
+    machine,
+    done.catch(() => undefined)
+  )
   return done
 }

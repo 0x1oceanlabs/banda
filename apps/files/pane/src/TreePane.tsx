@@ -334,7 +334,10 @@ function TreePane(props: PaneProps<TreeArgs>) {
     (whole: string, on: boolean) => {
       const dir = tilded(whole, home)
       if (here) props.run?.("files.pin", { dir, pin: on })
-      else void pinThere(engine, dir, on).catch(() => undefined)
+      else
+        pinThere(engine, dir, on).catch((error: unknown) =>
+          toast.warning(problem(error))
+        )
     },
     [props, home, here, engine]
   )
