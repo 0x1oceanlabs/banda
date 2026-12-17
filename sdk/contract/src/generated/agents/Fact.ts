@@ -196,7 +196,12 @@ cut: boolean, } } | { "kind": "plan.made", "payload": { item: ItemId, turn: Turn
 /**
  * A held message's line, as `Asking::held` says it.
  */
-held?: string, crew?: CrewId, start?: CrewStart, app?: string, note?: string, moves_to?: string, about?: string, on?: string, } } | { "kind": "question.answered", "payload": { item: ItemId, choice: string, values?: { [key in string]: FieldValue }, } } | { "kind": "question.closed", "payload": { item: ItemId, why?: string, } } | { "kind": "thread.moved", "payload": { item: ItemId, turn: TurnId, from: string, to: string, how: Moved, changed: Changed, } } | { "kind": "notice.posted", "payload": { item: ItemId, turn?: TurnId, text: string, sub?: SubagentId, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
+held?: string, crew?: CrewId, start?: CrewStart, app?: string, note?: string, moves_to?: string, about?: string, on?: string, } } | { "kind": "question.answered", "payload": { item: ItemId, choice: string, values?: { [key in string]: FieldValue }, } } | { "kind": "question.closed", "payload": { item: ItemId, why?: string, } } | { "kind": "thread.moved", "payload": { item: ItemId, turn: TurnId, from: string, to: string, how: Moved, changed: Changed, } } | { "kind": "notice.posted", "payload": { item: ItemId, turn?: TurnId, text: string, sub?: SubagentId, 
+/**
+ * Its `Body::Notice`'s `agent`, so a view the facts fold is the
+ * engine's (#4129); no window draws it.
+ */
+agent?: string, } } | { "kind": "subagent.started", "payload": { item: ItemId, subagent: Subagent, } } | { "kind": "subagent.changed", "payload": { subagent: SubagentId, state?: SubagentState, 
 /**
  * Empty when the Harness cleared it.
  */
