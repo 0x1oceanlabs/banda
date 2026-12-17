@@ -251,9 +251,10 @@ with Roma._
       54 of #2742 (shadcn Nova's ladder with a large radius); the rest
       stands._ Where ADR 0080's ratio gives a chip 7, `banda` and Banda
       macOS say it (`[shape] small = 8`), and a card 14 (`card`), which
-      the tile's less its padding would make 12. A theme that says its
-      own window, tile or control takes neither from the theme it
-      extends; Banda Omarchy keeps Hyprland's.
+      the tile's less its padding would make 12. A layer that says its
+      own window, tile or control (a theme over the one it extends,
+      Hyprland's, the Person's `look.toml`) takes neither from the one
+      under it, so its ladder holds; Banda Omarchy keeps Hyprland's.
     - **Banda macOS takes the Mac's window and Banda's corners inside
       it**, not the system's shape whole. macOS 27 draws every window at
       17.5, with a toolbar or without (measured on Roma's Mac from a

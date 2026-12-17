@@ -104,8 +104,9 @@ pub enum ModeChoice {
 /// rest follow. A tile's is the window's less the outer gap, a card's the
 /// tile's less its padding but never below a control's, unless `card`
 /// says it, a chip's 0.6 of a control's, in whole pixels, unless `small`
-/// says it. A theme that says its window, tile or control takes no card
-/// or chip of the theme it extends: it says its own, or they follow.
+/// says it. A layer that says its window, tile or control, a theme, the
+/// Person's file or Hyprland's, takes no card or chip of the one under
+/// it: it says its own, or they follow.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Shape {
@@ -689,6 +690,13 @@ impl Settings {
         colors.extend(self.colors);
         let mut tokens = under.tokens;
         tokens.extend(self.tokens);
+        // A layer that says its own window, tile or control works its card
+        // and chip out of them, unless it says them too: not the numbers
+        // of the layer under it, made for another ladder (row 54 of #2742).
+        let own = self.shape.window.is_some()
+            || self.shape.control.is_some()
+            || self.tile.radius.is_some();
+        let under_own = |said: Option<f64>| if own { None } else { said };
         Settings {
             theme: self.theme.or(under.theme),
             mode: self.mode.or(under.mode),
@@ -696,8 +704,8 @@ impl Settings {
             shape: Shape {
                 window: self.shape.window.or(under.shape.window),
                 control: self.shape.control.or(under.shape.control),
-                card: self.shape.card.or(under.shape.card),
-                small: self.shape.small.or(under.shape.small),
+                card: self.shape.card.or(under_own(under.shape.card)),
+                small: self.shape.small.or(under_own(under.shape.small)),
                 pill: self.shape.pill.or(under.shape.pill),
                 roundness,
             },

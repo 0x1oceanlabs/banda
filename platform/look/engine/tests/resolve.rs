@@ -229,14 +229,26 @@ fn under_hyprland_its_rounding_is_the_windows_corner() {
 }
 
 #[test]
-fn a_chip_s_corner_is_the_theme_s_or_the_person_s() {
-    // Banda's chip is 8 under a control of 11 (row 54 of #2742), and stays
-    // so under the Person's own control; their `small` is theirs.
+fn a_card_and_a_chip_are_the_theme_s_or_follow_a_layer_s_own_ladder() {
+    // Banda's card 14 and chip 8 under a control of 11 (row 54 of #2742).
+    // The Person's own window or control works them out again: a card the
+    // tile's less 8, never below a control's, a chip 0.6 of a control's.
     let machine = Machine::new(false);
-    machine.look_toml("[shape]\ncontrol = 14\n");
+    machine.look_toml("[shape]\ncontrol = 4\n");
     let look = machine.look();
-    assert_eq!(look.vars["--control-radius"], "14px");
-    assert_eq!(look.vars["--small-radius"], "8px");
+    assert_eq!(look.vars["--card-radius"], "12px");
+    assert_eq!(look.vars["--control-radius"], "4px");
+    assert_eq!(look.vars["--small-radius"], "2px");
+    machine.look_toml("[shape]\nwindow = 40\n");
+    let look = machine.look();
+    assert_eq!(look.vars["--tile-radius"], "32px");
+    assert_eq!(look.vars["--card-radius"], "24px");
+    assert_eq!(look.vars["--small-radius"], "7px");
+    // What the Person says of them is theirs.
+    machine.look_toml("[shape]\ncontrol = 4\ncard = 10\nsmall = 3\n");
+    let look = machine.look();
+    assert_eq!(look.vars["--card-radius"], "10px");
+    assert_eq!(look.vars["--small-radius"], "3px");
     machine.look_toml("[shape]\nsmall = 5\n");
     assert_eq!(machine.look().vars["--small-radius"], "5px");
     machine.look_toml("[shape]\nsmall = -1\n");
@@ -258,9 +270,14 @@ fn under_hyprland_another_theme_keeps_its_own_shape() {
     machine.look_toml("theme = { light = \"omarchy\", dark = \"banda-dark\" }\nmode = \"dark\"\n");
     assert_eq!(machine.under_hyprland().vars["--gap-inner"], "8px");
 
-    // Asked for, it is taken under any theme.
+    // Asked for, it is taken under any theme, and its corners whole: no
+    // card or chip of Banda's above its tile (row 54 of #2742).
     machine.look_toml("theme = \"banda\"\nhyprland = true\n");
-    assert_eq!(machine.under_hyprland().vars["--gap-inner"], "5px");
+    let look = machine.under_hyprland();
+    assert_eq!(look.vars["--gap-inner"], "5px");
+    assert_eq!(look.vars["--tile-radius"], "7px");
+    assert_eq!(look.vars["--card-radius"], "4px");
+    assert_eq!(look.vars["--small-radius"], "2px");
 }
 
 // Omarchy's background is a link, which Windows makes only in Developer Mode.

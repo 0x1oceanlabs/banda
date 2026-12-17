@@ -27,10 +27,11 @@
 # says two: the window's and a control's. A tile's is the window's less
 # the outer gap, a card's the tile's less 8 but never below a control's,
 # unless `card` says it, a chip's 0.6 of a control's in whole pixels,
-# unless `small` says it, and never above a control's; none below 0. A
-# theme that says its window, tile or control works its card and chip
-# out of them, unless it says them too. The old `radius` still reads, as `roundness` of it over 7:
-# `radius = 7` is the theme's own, `radius = 0` square.
+# unless `small` says it, and never above a control's; none below 0.
+# Saying a window, a tile or a control here works the card and the chip
+# out of them, unless this file says those too. The old `radius` still
+# reads, as `roundness` of it over 7: `radius = 7` is the theme's own,
+# `radius = 0` square.
 # [shape]
 # window = 28                        # the window, the desk
 # control = 11                       # a button, an input, a select
