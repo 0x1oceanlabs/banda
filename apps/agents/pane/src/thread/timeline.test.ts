@@ -880,6 +880,28 @@ test("in the chat a Question that outlives its turn stands out of its fold until
   expect(shape(timeline(answered, "Claude", true))).toEqual(
     shape(timeline(answered, "Claude"))
   )
+  // Answered, its line stands in the chat, out of the fold (#3439).
+  expect(shape(timeline(answered, "Claude"))).toContain("q")
+  // The message that told the Agent the answer is that line: it is left
+  // out. One that names no Question, as an older engine wrote, stays.
+  const told = (question?: string) =>
+    [
+      event(
+        "message.posted",
+        {
+          item: "m2",
+          turn: "u2",
+          text: "Submit",
+          images: [],
+          ...(question && { question }),
+        },
+        { author: person }
+      ),
+      event("turn.started", { turn: "u2" }),
+    ].reduce(apply, answered)
+  expect(shape(timeline(told("q"), "Claude"))).not.toContain("m2")
+  expect(shape(timeline(told(), "Claude"))).toContain("m2")
+  expect(shape(timeline(told("gone"), "Claude"))).toContain("m2")
 })
 
 test("consecutive sub-agents of one turn are one group, and a lone one is its row", () => {

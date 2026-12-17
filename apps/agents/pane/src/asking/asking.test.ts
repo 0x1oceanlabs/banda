@@ -6,7 +6,7 @@ import {
   answersOf,
   beforeLine,
   choiceAt,
-  foldedOf,
+  answeredOf,
   headline,
   holdsOf,
   keyAnswer,
@@ -201,19 +201,27 @@ test("keys 1 to 9 pick the choices in the Harness's order", () => {
   expect(choiceAt(PERMISSION, "Enter")).toBeUndefined()
 })
 
-test("an answered permission folds to what was allowed or declined", () => {
+test("an answered permission is a line of what was allowed or declined, under what it was about (#3439)", () => {
   const answered = (answer: string) =>
-    foldedOf(question({ state: "answered", answer })).text
-  expect(answered("allow")).toBe("Allowed: pnpm test --filter look")
-  expect(answered("always")).toBe("Always allowed: pnpm test --filter look")
-  expect(answered("deny")).toBe("Declined: pnpm test --filter look")
-  expect(foldedOf(question({ state: "closed" }))).toEqual({
+    answeredOf(question({ state: "answered", answer }))
+  expect(answered("allow")).toEqual({
+    kind: "allowed",
+    asked: "pnpm test --filter look",
+    decided: "Allowed",
+  })
+  expect(answered("always").decided).toBe("Always allowed")
+  expect(answered("deny")).toEqual({
+    kind: "declined",
+    asked: "pnpm test --filter look",
+    decided: "Declined",
+  })
+  expect(answeredOf(question({ state: "closed" }))).toMatchObject({
     kind: "closed",
-    text: "No longer asked: pnpm test --filter look",
+    decided: "No longer asked",
   })
 })
 
-test("a choice among more, or a plan's, folds to the choice", () => {
+test("a choice among more, or a plan's, says the choice taken, every choice to open, and the Person's own words in quotes (#3439)", () => {
   const branches = question({
     title: "Which branch?",
     choices: [
@@ -224,7 +232,20 @@ test("a choice among more, or a plan's, folds to the choice", () => {
     state: "answered",
     answer: "release",
   })
-  expect(foldedOf(branches).text).toBe("You chose: release")
+  expect(answeredOf(branches)).toEqual({
+    kind: "chose",
+    asked: "Which branch?",
+    decided: "release",
+    choices: [
+      { name: "main", taken: false },
+      { name: "release", taken: true },
+      { name: "no", taken: false },
+    ],
+  })
+  expect(answeredOf({ ...branches, answer: "the hotfix one" })).toMatchObject({
+    kind: "own",
+    decided: "“the hotfix one”",
+  })
   const plan = question({
     title: "Approve Plan",
     plan: "# Plan",
@@ -232,10 +253,10 @@ test("a choice among more, or a plan's, folds to the choice", () => {
     state: "answered",
     answer: "Yes",
   })
-  expect(foldedOf(plan).text).toBe("You chose: Yes")
+  expect(answeredOf(plan)).toMatchObject({ kind: "chose", decided: "Yes" })
 })
 
-test("an App's question asks in its own words, and folds to its answer and them", () => {
+test("an App's question says its own answer, and a hand-off to another Harness is a move (#3439)", () => {
   // As the browser asks of a site in a machine's tab: none of its answers
   // is under More.
   const choices = [
@@ -254,40 +275,79 @@ test("an App's question asks in its own words, and folds to its answer and them"
     others: [always],
     kept: [],
   })
-  const folded = (answer: string) =>
-    foldedOf({ ...asked, state: "answered", answer })
-  expect(folded("once")).toEqual({ kind: "chose", text: `Once: ${title}` })
-  expect(folded("always").text).toBe(`Always: ${title}`)
-  expect(folded("deny")).toEqual({ kind: "declined", text: `Deny: ${title}` })
-  expect(foldedOf({ ...asked, state: "closed" }).text).toBe(
-    `No longer asked: ${title}`
-  )
+  const answered = (answer: string) =>
+    answeredOf({ ...asked, state: "answered", answer })
+  expect(answered("once")).toMatchObject({
+    kind: "chose",
+    asked: title,
+    decided: "Once",
+  })
+  expect(answered("deny")).toMatchObject({ kind: "declined", decided: "Deny" })
+  const handoff = question({
+    title: "Move to Codex?",
+    choices: [choice("Move", true), choice("No", false)],
+    app: "agents.switch",
+    state: "answered",
+  })
+  expect(answeredOf({ ...handoff, answer: "Move" })).toEqual({
+    kind: "moved",
+    asked: "Move to Codex?",
+    decided: "Allowed",
+    move: true,
+  })
+  expect(answeredOf({ ...handoff, answer: "No" })).toMatchObject({
+    kind: "refused",
+    decided: "Refused",
+  })
 })
 
-test("an answered form folds to its title, its answers opening from it", () => {
+test("an answered form says what was taken, with its line and Claude's pick to open; own words in quotes; a secret never (#3439)", () => {
   const form = question({
-    title: "How should the PR be opened?",
+    title: "Count seats, or machines?",
     choices: [choice("submit", true), choice("skip", false)],
     form: [
       {
-        id: "base",
-        title: "Base branch",
+        id: "count",
+        title: "Count",
         required: true,
         secret: false,
+        other: "words",
         input: {
           kind: "choice",
-          choices: [{ value: "main", name: "main" }],
+          default: "seat",
+          choices: [
+            {
+              value: "seat",
+              name: "Per seat",
+              description: "Servers are free up to 50",
+            },
+            { value: "machine", name: "Per machine" },
+          ],
         },
       },
     ],
     state: "answered",
     answer: "submit",
   })
-  // One question says its answer at once.
-  expect(foldedOf({ ...form, values: { base: "main" } })).toEqual({
+  expect(answeredOf({ ...form, values: { count: "seat" } })).toEqual({
     kind: "chose",
-    text: "Chose main · How should the PR be opened?",
-    values: [{ id: "base", title: "Base branch", value: "main" }],
+    asked: "Count seats, or machines?",
+    decided: "Per seat",
+    sub: "Servers are free up to 50",
+    choices: [
+      {
+        name: "Per seat",
+        sub: "Servers are free up to 50",
+        taken: true,
+        pick: true,
+      },
+      { name: "Per machine", taken: false },
+    ],
+  })
+  // In their own words, in place of a choice.
+  expect(answeredOf({ ...form, values: { words: "Crew" } })).toMatchObject({
+    kind: "own",
+    decided: "“Crew”",
   })
   // A choice that says what it looks like comes with the line.
   const seen = { value: "main", name: "main", preview: "![main](/m.png)" }
@@ -301,61 +361,37 @@ test("an answered form folds to its title, its answers opening from it", () => {
     },
   ]
   expect(
-    foldedOf({ ...form, form: looks, values: { base: "main" } }).chosen
+    answeredOf({ ...form, form: looks, values: { count: "main" } }).chosen
   ).toEqual(seen)
   expect(
-    foldedOf({ ...form, form: looks, values: { base: "dev" } }).chosen
+    answeredOf({ ...form, form: looks, values: { count: "dev" } }).chosen
   ).toBeUndefined()
-  // One ticked of several is the one chosen too; two are not one.
-  const ticked = [
-    {
-      ...form.form![0],
-      input: {
-        kind: "choices" as const,
-        choices: looks[0].input.choices,
-        default: [],
-      },
-    },
-  ]
+  // Several say each answer; a secret's words never show on the line.
+  const token = {
+    ...form.form![0],
+    id: "token",
+    title: "Token",
+    secret: true,
+    other: undefined,
+    input: { kind: "text" as const },
+  }
+  const two = answeredOf({
+    ...form,
+    form: [...looks, token],
+    values: { count: "main", token: "sk-live-1" },
+  })
+  expect(two.decided).toBe("main")
   expect(
-    foldedOf({ ...form, form: ticked, values: { base: ["main"] } }).chosen
-  ).toEqual(seen)
-  expect(
-    foldedOf({ ...form, form: ticked, values: { base: ["main", "dev"] } })
-      .chosen
-  ).toBeUndefined()
-  // Several say only that they were answered.
-  const two = [...form.form!, { ...form.form![0], id: "head", title: "Head" }]
-  expect(
-    foldedOf({ ...form, form: two, values: { base: "main", head: "main" } })
-      .text
-  ).toBe("Answered: How should the PR be opened?")
-  // What was typed stays behind the line: it may be a secret.
-  const typed = [
-    {
-      ...form.form![0],
-      title: "Token",
-      secret: true,
-      input: { kind: "text" as const },
-    },
-  ]
-  expect(
-    foldedOf({ ...form, form: typed, values: { base: "sk-live-1" } }).text
-  ).toBe("Answered: How should the PR be opened?")
-  // Asked in more than a line, it is named by its first.
-  expect(
-    foldedOf({
-      ...form,
-      title: "Which one?\n\n![the mock](/shots/mock.png)",
-      values: { base: "main" },
-    }).text
-  ).toBe("Chose main · Which one?")
-  expect(foldedOf({ ...form, values: {} }).text).toBe(
-    "Answered: How should the PR be opened? · nothing filled in"
-  )
-  expect(foldedOf({ ...form, answer: "skip" })).toEqual({
+    answeredOf({ ...form, form: [token], values: { token: "sk-live-1" } })
+      .decided
+  ).toBe("Answered")
+  expect(answeredOf({ ...form, values: {} })).toMatchObject({
     kind: "skipped",
-    text: "Skipped: How should the PR be opened?",
+    decided: "Nothing filled in",
+  })
+  expect(answeredOf({ ...form, answer: "skip" })).toMatchObject({
+    kind: "skipped",
+    decided: "Skipped",
   })
 })
 
@@ -429,13 +465,12 @@ test("the Question to start a Crew waits and folds as the Crew, not Claude's too
     start,
   }
   expect(aboutWords(question)).toBe("Crew audit-routes")
-  expect(foldedOf(question)).toEqual({
+  expect(answeredOf(question)).toEqual({
     kind: "allowed",
-    text: "Allowed: Crew audit-routes",
+    asked: "Crew audit-routes",
+    decided: "Allowed",
   })
-  expect(foldedOf({ ...question, answer: "no" }).text).toBe(
-    "Declined: Crew audit-routes"
-  )
+  expect(answeredOf({ ...question, answer: "no" }).decided).toBe("Declined")
 })
 
 test("an answered move says how many of its Tasks the Person ticked (#2866)", () => {
@@ -456,7 +491,7 @@ test("an answered move says how many of its Tasks the Person ticked (#2866)", ()
     },
   ]
   const move = (answer: string, values?: QuestionBody["values"]) =>
-    foldedOf(
+    answeredOf(
       question({
         title: "Move 2 Tasks from C1 to C2?",
         state: "answered",
@@ -467,12 +502,17 @@ test("an answered move says how many of its Tasks the Person ticked (#2866)", ()
       })
     )
   expect(move("move", { tasks: ["b"] })).toEqual({
-    kind: "chose",
-    text: "Yes, 1 of 2 · Move 2 Tasks from C1 to C2?",
+    kind: "moved",
+    asked: "Move 2 Tasks from C1 to C2?",
+    decided: "Allowed",
+    sub: "1 of 2 Tasks",
+    move: true,
   })
   expect(move("no")).toEqual({
-    kind: "declined",
-    text: "No: Move 2 Tasks from C1 to C2?",
+    kind: "refused",
+    asked: "Move 2 Tasks from C1 to C2?",
+    decided: "Refused",
+    move: true,
   })
 })
 

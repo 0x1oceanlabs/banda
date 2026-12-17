@@ -5,5 +5,11 @@ import { Question } from "../asking/Questions"
 import type { EntryProps } from "./types"
 
 export function QuestionEntry({ item }: EntryProps<"question">) {
-  return <Question question={item.body} card={useCardInChat(item.id)} />
+  return (
+    <Question
+      question={item.body}
+      card={useCardInChat(item.id)}
+      askedAt={item.at}
+    />
+  )
 }

@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useImperativeHandle,
   useMemo,
@@ -23,23 +22,17 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import {
   Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
-  MinusIcon,
   ShieldQuestionIcon,
-  XIcon,
-  type LucideIcon,
 } from "lucide-react"
+import { AnsweredLine } from "./AnsweredLine"
 import { Docked } from "../entries/parts/Card"
 import { AskMark } from "./AskMark"
 import { CrewStartBody } from "./CrewStart"
@@ -50,8 +43,7 @@ import {
   answersOf,
   beforeLine,
   choiceAt,
-  type Folded,
-  foldedOf,
+  answeredOf,
   headline,
   holdsOf,
   leadOf,
@@ -64,7 +56,6 @@ import type { Values } from "./form"
 import {
   KeyHint,
   KeysReach,
-  Preview,
   QuestionForm,
   useKeyOf,
   Words,
@@ -84,22 +75,30 @@ export type AnswerKeys = (answer: "decline" | "main") => boolean
  * A Question in the Thread. While it waits it is `card`, where its Thread
  * answers it in the chat (ADR 0199); where it docks on the composer (ADR
  * 0058, decision 6), one line in the colour of what waits for the Person.
- * Answered, it is one line of what was said, as an answered Issue. A plan
+ * Answered, it is its line, what was asked over what was decided (#3439). A plan
  * Claude Code asks to carry out is the plan's card, with that line in it,
  * or the Question's card under it.
  */
 export function Question({
   question,
   card,
+  askedAt,
 }: {
   question: QuestionBody
   card?: React.ReactNode
+  /** When it was asked, which its line says opened. */
+  askedAt?: number
 }) {
   const answers = question.state === "open" ? card : undefined
   const line = answers ? undefined : question.state === "open" ? (
     <WaitingLine title={waitsFor(question)} />
   ) : (
-    <FoldedLine folded={foldedOf(question)} />
+    <AnsweredLine
+      answered={answeredOf(question)}
+      about={question.note}
+      askedAt={askedAt}
+      answeredAt={question.answered_at}
+    />
   )
   if (question.plan === undefined) return answers ?? line
   return (
@@ -121,60 +120,6 @@ function WaitingLine({ title }: { title: string }) {
           {`Waiting for you: ${title}`}
         </TraceTitle>
       </TraceLine>
-    </Trace>
-  )
-}
-
-const FOLDED_ICONS: Record<Folded["kind"], LucideIcon> = {
-  allowed: CheckIcon,
-  chose: CheckIcon,
-  answered: CheckIcon,
-  declined: XIcon,
-  skipped: XIcon,
-  closed: MinusIcon,
-}
-
-/** An answered Question, as one line; a form's answers open from it. */
-function FoldedLine({ folded }: { folded: Folded }) {
-  const Icon = FOLDED_ICONS[folded.kind]
-  const line = (
-    <TraceLine>
-      <TraceIcon>
-        <Icon />
-      </TraceIcon>
-      <TraceTitle title={folded.text}>{folded.text}</TraceTitle>
-    </TraceLine>
-  )
-  if (!folded.values) return <Trace>{line}</Trace>
-  return (
-    <Trace>
-      <TraceCollapsible>
-        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
-            {folded.values.map(({ id, title, value, own }) => (
-              <Fragment key={id}>
-                <dt>{title}</dt>
-                <dd className="min-w-0 wrap-break-word text-foreground">
-                  {value}
-                  {own !== undefined && (
-                    <>
-                      {value && " · "}
-                      <span className="text-muted-foreground">own: </span>
-                      {own}
-                    </>
-                  )}
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-          {folded.chosen && (
-            <div className="mt-2 max-w-md">
-              <Preview choice={folded.chosen} />
-            </div>
-          )}
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
     </Trace>
   )
 }
