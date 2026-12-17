@@ -84,7 +84,8 @@ PR.
   moved there keeps them where they stood for the old one. That Bar is
   `next/bar/Bar.tsx`, which the Person arranges in place (#3920; ADR 0064,
   decision 1): a right-click or a widget dragged starts Edit bar, with a
-  tray of the widgets no list of `[bar]` names. A click on a widget there
+  tray of the widgets no list of `[bar]` names; Banda's update, problems
+  and connection go there only as `[bar]`'s `off` names them (#3920). A click on a widget there
   opens its card (`next/bar/WidgetCard.tsx`, #3926): the keys it names as
   its own (`Widget.settings`), drawn as Settings draws them, and where it
   goes; a widget with settings ends its own card with the way to them

@@ -16,7 +16,7 @@
  *         `right`. The sides share what the middle leaves and never go
  *         under their widgets, so the middle stands in the window's while
  *         it can, and a long side pushes it
- *   gives `onArrange` with `[bar]`'s new lists, once a widget is let go
+ *   gives `onArrange` with `[bar]`'s new lists and its `off`, once a widget is let go
  *         or moved by its card; `onEdit` as Edit bar starts, opens a
  *         widget's card, and ends
  *
@@ -25,7 +25,8 @@
  * nothing to say stands as its bare icon, and a tray under the Bar holds
  * those off it, until Done, or an Esc no Pane kept. Let go away from both,
  * a widget goes back. Every widget goes to the tray, what tells of Banda
- * itself too (#3920). A click on a widget there opens
+ * itself too, which `[bar]`'s `off` then names, so it stays there where
+ * no list names it (#3920). A click on a widget there opens
  * its card under it (`WidgetCard.tsx`): its own settings, which a small ▾
  * says it has, and where it goes. The card a widget with settings opens
  * elsewhere ends with the way to them (`bar.edit`).
@@ -44,7 +45,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { type Layout, same, written } from "../../bar/layout/arrange"
+import { type Layout, offAfter, same, written } from "../../bar/layout/arrange"
 import { PARTS, type Part } from "../../bar/layout/placed"
 import { layoutOf, useStanding } from "../../bar/layout/useArranging"
 import type { Drawn } from "../../bar/layout/Widgets"
@@ -96,6 +97,7 @@ export function Bar({
   widgets,
   off,
   listed,
+  takenOff,
   edit,
   onEdit,
   onArrange,
@@ -105,9 +107,11 @@ export function Bar({
   widgets: Record<Part, readonly Drawn[]>
   off: readonly Drawn[]
   listed: Layout
+  /** `[bar]`'s `off`: Banda's own the Person took off (#3920). */
+  takenOff: readonly string[]
   edit: BarEdit | undefined
   onEdit: (edit: BarEdit | undefined) => void
-  onArrange: (bar: Layout) => void
+  onArrange: (bar: Layout, off: readonly string[]) => void
 }) {
   const bar = useRef<HTMLElement>(null)
   const tray = useRef<HTMLDivElement>(null)
@@ -146,7 +150,7 @@ export function Bar({
     const after = arranged(layout, id, spot)
     if (same(after, layout)) return
     stand(after)
-    onArrange(written(listed, shown, after))
+    onArrange(written(listed, shown, after), offAfter(takenOff, after))
   }
 
   /** What is in the Bar, and not in a menu or a card a widget opened,

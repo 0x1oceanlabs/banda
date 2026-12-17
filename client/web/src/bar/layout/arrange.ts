@@ -3,7 +3,7 @@
  * (ADR 0064). Pure, so plain tests cover it.
  */
 import { movedTo, reordered, sameOrder } from "@banda/ui/lib/order"
-import { PARTS, type Part } from "./placed"
+import { OWN_RIGHT, PARTS, type Part } from "./placed"
 
 /** Each part's ids, in order. */
 export type Layout = Record<Part, readonly string[]>
@@ -33,20 +33,24 @@ export function same(a: Layout, b: Layout): boolean {
  * engine does not run now or the Pager in the new window, kept in its
  * part after the shown one it stood after, or first where it stood
  * first: so a move in one window leaves the other's Bar as it was. One
- * whose shown one moved to another part goes last. One shown that no
- * part names, as the old window adds Banda's own, is written only where
- * the Person moved it to another part: the new window takes it as off
- * (#3920).
+ * whose shown one moved to another part goes last.
  */
 export function written(bar: Layout, shown: Layout, after: Layout): Layout {
   const drawn = new Set(PARTS.flatMap((part) => shown[part]))
-  const named = new Set(PARTS.flatMap((part) => bar[part]))
   const next = {} as Record<Part, string[]>
   for (const part of PARTS)
-    next[part] = reordered(
-      bar[part],
-      drawn,
-      after[part].filter((id) => named.has(id) || !shown[part].includes(id))
-    )
+    next[part] = reordered(bar[part], drawn, after[part])
   return next
+}
+
+/** `[bar]`'s `off` once the new window's Bar stands as `after`: Banda's
+ * own (`OWN_RIGHT`) that no part holds are off, as the Person took them
+ * off, and one back on a part is not; any other id it named stays
+ * (#3920). */
+export function offAfter(off: readonly string[], after: Layout): string[] {
+  const on = new Set(PARTS.flatMap((part) => after[part]))
+  return [
+    ...off.filter((id) => !OWN_RIGHT.includes(id)),
+    ...OWN_RIGHT.filter((id) => !on.has(id)),
+  ]
 }

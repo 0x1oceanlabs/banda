@@ -84,8 +84,11 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
     await page.mouse.up()
     await expect(off.locator(`[data-widget='${id}']`)).toBeVisible()
   }
-  await expect.poll(lists).not.toContain("window.connection")
-  expect(lists()).not.toContain("window.update")
+  // No list names them, and `off` says the Person took them off.
+  const rightList = () => /^right = (.*)$/m.exec(lists())?.[1] ?? ""
+  await expect.poll(rightList).not.toContain("window.connection")
+  expect(rightList()).not.toContain("window.update")
+  await expect.poll(lists).toMatch(/^off = \[.*"window\.connection".*\]$/m)
   // The picture that flew is gone once it landed.
   await expect(page.locator("[data-carried]")).toHaveCount(0)
   const connection = off.locator("[data-widget='window.connection']")
@@ -139,6 +142,53 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await expect(tray).toHaveCount(0)
   await clock.getByRole("button").click()
   await expect(page.getByRole("grid")).toBeVisible()
+})
+
+const OWN = ["window.update", "window.problems", "window.connection"]
+const at = (zone: Locator, id: string) => zone.locator(`[data-widget='${id}']`)
+
+/** Edit bar, by a right-click on the clock: its right part and its tray. */
+async function editing(page: Page) {
+  const bar = page.getByRole("banner")
+  await bar.locator("[data-widget='clock.now']").click({ button: "right" })
+  await expect(bar.getByRole("group", { name: "Edit bar" })).toBeVisible()
+  return {
+    right: bar.locator("[data-zone='right']"),
+    off: bar.locator("[data-zone='off']"),
+  }
+}
+
+test("Banda's own stand on a right of the Person's own that names none of them, and are off only where the Person took them off: after a restart too, and given back, `off` is gone (#3920)", async () => {
+  window = await startWindow({ look: '[bar]\nright = ["clock.now"]\n' })
+  const { page, dir } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const file = () => read(join(dir, "config/look.toml")) ?? ""
+  const first = await editing(page)
+  for (const id of OWN) await expect(at(first.right, id)).toHaveCount(1)
+  await carry(page, at(first.right, "window.update"), first.off)
+  await page.mouse.up()
+  await expect(at(first.off, "window.update")).toBeVisible()
+  await expect.poll(file).toMatch(/^off = \["window\.update"\]$/m)
+  await page.keyboard.press("Escape")
+
+  // Started again, it is still off, and the other two still on.
+  await window.close()
+  window = await startWindow({ dir })
+  const again = window.page
+  const banner = again.getByRole("banner")
+  await expect(banner.locator("[data-widget='clock.now']")).toBeVisible()
+  if ((await banner.locator("[data-zone]").count()) === 0)
+    window.banda("act", "window.next")
+  const { right, off } = await editing(again)
+  await expect(at(off, "window.update")).toBeVisible()
+  await expect(at(right, "window.problems")).toHaveCount(1)
+  await expect(at(right, "window.connection")).toHaveCount(1)
+  // Given back, the key is gone.
+  await carry(again, at(off, "window.update"), right)
+  await again.mouse.up()
+  await expect(at(right, "window.update")).toHaveCount(1)
+  await expect.poll(file).not.toMatch(/^off = /m)
 })
 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {

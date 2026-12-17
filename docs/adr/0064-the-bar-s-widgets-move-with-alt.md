@@ -54,10 +54,13 @@ and decided:
    _Roma chose on 2026-12-17, for the new window (#3920,
    https://github.com/0x1oceanlabs/banda/issues/3920#issuecomment-7800674306):_
    every widget can be taken off its Bar, the update, the look's problems
-   and the connection too. All three stand on it by default, and its tray
-   gives them back; there one no part lists is off, and no longer goes
-   last on the right. The Mark still sleeps while the engine does not
-   answer, whatever stands on the Bar. The old window keeps them fixed.
+   and the connection too. Each is off only where the Person took it off
+   (Central, 2026-12-17): `[bar]`'s `off` names it, which the tray and
+   "Take off the bar" write and take out again as it goes back. One no
+   part lists and `off` does not name still goes last on the right, so a
+   `right` of the Person's own written before keeps all three. The Mark
+   still sleeps while the engine does not answer, whatever stands on the
+   Bar. The old window keeps them fixed, and reads no `off`.
 4. **Taking a widget off the bar, or back, stays in the file.** Settings
    shows `[bar]` from the schema (ADR 0016).
 

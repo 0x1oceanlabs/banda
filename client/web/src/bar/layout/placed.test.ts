@@ -125,15 +125,30 @@ describe("the bar's widgets", () => {
     )
     expect(moved.parts.left).toEqual(["workspaces.list", "window.connection"])
     expect(moved.parts.right).toEqual(["window.update", "window.problems"])
-    // In the new window none always stands: one no part lists is off the
-    // Bar, in its tray (#3920). Banda's lists have all three.
-    const next = placed(
-      { ...DEFAULT_BAR, right: ["harnesses.limits", "window.problems"] },
-      known({ "harnesses.limits": "shown" }),
-      {},
-      true
+    // In the new window one no part lists stands where it does in the
+    // old, unless `off` says the Person took it off (#3920): a right of
+    // their own, written before, keeps all three.
+    const own = {
+      ...DEFAULT_BAR,
+      right: ["harnesses.limits", "window.problems"],
+    }
+    const limits = known({ "harnesses.limits": "shown" })
+    expect(placed(own, limits, {}, true).parts.right).toEqual([
+      "harnesses.limits",
+      "window.problems",
+      "window.update",
+      "window.connection",
+    ])
+    const taken = { ...own, off: ["window.update", "window.problems"] }
+    expect(placed(taken, limits, {}, true).parts.right).toEqual([
+      "harnesses.limits",
+      "window.problems",
+      "window.connection",
+    ])
+    // The old window keeps them all, whatever `off` says.
+    expect(placed(taken, limits).parts.right).toEqual(
+      placed(own, limits).parts.right
     )
-    expect(next.parts.right).toEqual(["harnesses.limits", "window.problems"])
     expect(
       placed(DEFAULT_BAR, known({}), {}, true).parts.right.filter((id) =>
         OWN.includes(id)

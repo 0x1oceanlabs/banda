@@ -313,6 +313,11 @@ pub struct Bar {
     /// `"window.connection"`, which stand last here when no part lists
     /// them.
     pub right: Option<Vec<String>>,
+    /// Banda's own the Person took off the bar in the new window, by id:
+    /// the update, the look's problems or the engine's connection. One no
+    /// part lists stands last on the right unless it is named here (ADR
+    /// 0064, decision 3). The old window keeps them all.
+    pub off: Option<Vec<String>>,
 }
 
 /// Banda's widgets in each part of the bar, by id (ADR 0024, decision 4).
@@ -683,6 +688,7 @@ impl Settings {
                 left: self.bar.left.or(under.bar.left),
                 center: self.bar.center.or(under.bar.center),
                 right: self.bar.right.or(under.bar.right),
+                off: self.bar.off.or(under.bar.off),
             },
             drawer: Drawer {
                 height: self.drawer.height.or(under.drawer.height),
@@ -799,6 +805,7 @@ impl Settings {
                 left: Some(owned(BAR_LEFT)),
                 center: Some(owned(BAR_CENTER)),
                 right: Some(owned(BAR_RIGHT)),
+                off: None,
             },
             drawer: Drawer {
                 height: Some(0.6),
