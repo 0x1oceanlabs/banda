@@ -4,10 +4,10 @@ import { sameData, type Shown } from "@banda/core"
 import { HostsContext, useHostsBy } from "@banda/core/react"
 import type { Widget, WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { sameOrder } from "@banda/ui/lib/order"
-import type { SettingsWriter } from "@banda/ui/settings"
 import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
+import { onThisDevice as writer } from "../../settings/write"
 import { WORKSPACES } from "../../tiling/widget-ids"
 import { AWAKE, FLOW } from "../widget-ids"
 import type { Layout } from "./arrange"
@@ -135,13 +135,12 @@ const NONE: readonly string[] = []
 /**
  * What a widget moved with the mod writes (ADR 0064): the parts of `[bar]`
  * it changed, one after another, as they are one file, and its `off` where
- * the new window says it (#3920): gone once it names none. `writer` is the
- * device's writing of a setting.
+ * the new window says it (#3920): gone once it names none. It writes them
+ * on this device.
  */
 export function useArrangeBar(
   listed: Layout,
-  takenOff: readonly string[],
-  writer: Pick<SettingsWriter, "set" | "reset">
+  takenOff: readonly string[]
 ): (after: Layout, off?: readonly string[]) => void {
   return useCallback(
     (after, off) => {
@@ -169,6 +168,6 @@ export function useArrangeBar(
         Promise.resolve()
       )
     },
-    [listed, takenOff, writer]
+    [listed, takenOff]
   )
 }
