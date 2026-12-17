@@ -28,7 +28,9 @@ import {
 import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
+import { INTENTS } from "@banda/ui/intents"
 import {
+  type Action,
   type Args,
   type ItemAction,
   itemArgs,
@@ -310,32 +312,25 @@ const makeProject: ItemAction = {
 }
 
 /**
- * Makes the Task an Arc, which hears the Project `hears` names or every
+ * Makes a Task an Arc, which hears the Project `hears` names or every
  * one, or turns an Arc back into a Task (#3842): the new window's Task
- * menu asks it so. It draws no row: the old window's frame is frozen (ADR
- * 0188, decision 7). Its engine says who may, where, and that the main
- * Arc stays as it is; what it refuses, a toast says. It goes `once`, as a
- * move does. Only the Person runs it or binds a key to it (ADR 0083,
- * decision 3): an Arc is told of other Tasks.
+ * menu asks it by its verb, `make.arc@1`. Its engine says who may, where,
+ * and that the main Arc stays as it is; what it refuses, a toast says. It
+ * goes `once`, as a move does. Only the Person runs it or binds a key to
+ * it (ADR 0083, decision 3): an Arc is told of other Tasks.
  */
-const arc: ItemAction = {
+export const makeArc: Action = {
   id: "agents.arc.make",
-  section: "Tasks",
-  title: "Make a Task an Arc, or turn one back into a Task",
-  unlisted: true,
-  args: {
-    ...itemArgs({
-      arc: { flag: "true makes it an Arc, false a Task again" },
-      hears: "the one Project whose Tasks wake it; none for every Project",
-    }),
-    required: ["arc"],
-  },
+  answers: "make.arc@1",
+  args: INTENTS["make.arc@1"].args,
   runsAsPerson: true,
-  group: "other",
-  does: "arc",
-  row: () => null,
+  title: "Make a Task an Arc, or turn one back into a Task",
+  section: "Tasks",
+  unlisted: true,
   run: (window, args) => {
-    const at = threadAt(window, args)
+    const at =
+      typeof args?.task === "string" &&
+      threadAt(window, { project: args.project, item: args.task })
     const arc = args?.arc
     if (!at || typeof arc !== "boolean") return
     const ask = {
@@ -782,7 +777,6 @@ export const threadItems: readonly ItemAction[] = [
   unread,
   unseen,
   makeProject,
-  arc,
   later,
   wake,
   stopWaiting,

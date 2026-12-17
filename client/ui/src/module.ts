@@ -406,7 +406,6 @@ export type ItemAction<Context = WindowApi> = Action<Context> & {
     | "fork"
     | "copy"
     | "make-project"
-    | "arc"
     | "unread"
     | "unseen"
   /** Where else its row is: the Pane menu, the Banda menu's Tab. Those

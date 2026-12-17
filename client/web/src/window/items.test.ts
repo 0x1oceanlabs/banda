@@ -46,7 +46,6 @@ test("a Thread's item actions are Threads', then the sidebar list's Archive", ()
     "task.unread",
     "agents.task.unseen",
     "agents.make-project",
-    "agents.arc.make",
     "task.later",
     "task.wake",
     "agents.task.stop-waiting",

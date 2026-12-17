@@ -28,7 +28,7 @@ vi.mock("@banda/ui/components/sonner", () => ({
     { error: (words: string) => said.errors.push(words) }
   ),
 }))
-const { threadItems, suggestTitle } = await import("./items")
+const { makeArc, threadItems, suggestTitle } = await import("./items")
 const { sendingTo } = await import("./sent")
 
 const S1 = "s1" as ProjectId
@@ -290,14 +290,12 @@ test("Make a Project is a row of a Thread in No Project alone, and the Window's 
 })
 
 test("a Task becomes an Arc that hears the Project named, or every one, and goes back; without saying which, nothing (#3842)", async () => {
-  const make = action("agents.arc.make")
-  expect(make.row(listed(), AT)).toBeNull()
   const { window, sent } = fake(listed())
-  const at = { project: "s1", item: "t1" }
-  make.run(window, { ...at, arc: true, hears: "s2" })
-  make.run(window, { ...at, arc: true })
-  make.run(window, { ...at, arc: false })
-  make.run(window, at)
+  const at = { project: "s1", task: "t1" }
+  makeArc.run(window, { ...at, arc: true, hears: "s2" })
+  makeArc.run(window, { ...at, arc: true })
+  makeArc.run(window, { ...at, arc: false })
+  makeArc.run(window, at)
   expect(sent).toEqual([
     ["agents.make_arc", { task: "t1", arc: true, hears: ["s2"] }],
     ["agents.make_arc", { task: "t1", arc: true }],
@@ -306,7 +304,7 @@ test("a Task becomes an Arc that hears the Project named, or every one, and goes
   await vi.waitFor(() => expect(said.toasts).toHaveLength(2))
   // What its engine refuses, a toast says.
   const no = fake(listed(), new Error("not here"))
-  make.run(no.window, { ...at, arc: true })
+  makeArc.run(no.window, { ...at, arc: true })
   await vi.waitFor(() => expect(said.errors).toHaveLength(1))
 })
 

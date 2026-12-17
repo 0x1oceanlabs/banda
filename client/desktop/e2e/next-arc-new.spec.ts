@@ -42,6 +42,8 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   await expect(menu.getByRole("menuitem", { name: "Rename…" })).toBeVisible()
   await expect(make).toHaveCount(0)
   await page.keyboard.press("Escape")
+  // Under the pointer the list takes no new line.
+  await leaveSidebar(page)
 
   call(window, "agents.make_arc", {
     task: threadNamed(window, "chief")!.id,
@@ -113,6 +115,7 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   ).toBeVisible()
   await go.click()
   await expect(menu).toBeHidden()
+  await leaveSidebar(page)
   await expect(task).toHaveCount(0)
   await expect(lines).toHaveCount(3)
 
@@ -120,6 +123,7 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   const title = card.locator("header").getByRole("button", { name: "read one" })
   await lines.filter({ hasText: "read one" }).click()
   await expect(card.getByText("You said: read one")).toBeVisible()
+  await leaveSidebar(page)
   await title.click()
   await menu.getByRole("menuitem", { name: "Turn back into a Task" }).click()
   await expect(lines).toHaveCount(2)

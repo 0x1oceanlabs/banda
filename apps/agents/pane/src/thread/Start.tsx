@@ -133,6 +133,12 @@ export function Start({
           {arc.title && `Named “${arc.title}” · `}
           {arc.title ? "leads" : "Leads"} the Tasks it starts
         </p>
+        {/* Where it works stays as it starts, as a Task's. */}
+        {works && (
+          <div className="-mt-3 flex justify-center text-meta text-muted-foreground">
+            {works}
+          </div>
+        )}
       </div>
     )
   return (
