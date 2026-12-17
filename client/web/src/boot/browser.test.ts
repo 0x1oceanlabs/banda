@@ -499,3 +499,17 @@ test("an invitation of another machine than the one paired at this address asks 
   )
   expect(await again.paired()).toEqual({ device: "d", hostKey: "k" })
 })
+
+test("a page that forgets its pairing keeps the one another tab has made since (#2057)", async () => {
+  const mine = kept()
+  mine.held.set("door", { device: "old", hostKey: "the-old-machine" })
+  const device = browserDevice(mine, () => "ws://door/ws")
+  expect(await device.paired()).toMatchObject({ device: "old" })
+  const made = { device: "new", hostKey: "the-machine-there-now" }
+  mine.held.set("door", made)
+  await device.forget()
+  expect(mine.held.get("door")).toEqual(made)
+  // The page starts over, and comes in by it.
+  const again = browserDevice(mine, () => "ws://door/ws")
+  expect(await again.paired()).toEqual(made)
+})

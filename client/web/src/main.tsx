@@ -131,7 +131,8 @@ else
   void import("./door")
     .then(({ atDoor }) =>
       atDoor(open, (card) => {
-        void drawn.then(() => root.render(<StrictMode>{card}</StrictMode>))
+        const draw = () => root.render(<StrictMode>{card}</StrictMode>)
+        void drawn.then(draw, draw)
       })
     )
     .catch(kept)

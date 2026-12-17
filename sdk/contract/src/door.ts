@@ -290,11 +290,15 @@ export class AtDoor {
     challenge: Extract<DoorFrame, { type: "challenge" }>
   ): Promise<AtDoorSaid> {
     const { nonce, host_key, time, protocol, sig } = challenge
-    const theirs = await signed(
-      host_key,
-      challengeMessage(nonce, host_key, time, protocol),
-      sig
-    )
+    // What answers may be anything: a challenge with no protocols is none.
+    const said = protocol as typeof protocol | undefined
+    const theirs =
+      said &&
+      (await signed(
+        host_key,
+        challengeMessage(nonce, host_key, time, said),
+        sig
+      ))
     if (!theirs) return { refused: NOT_THE_MACHINE }
     if (host_key !== this.#key.hostKey)
       return { refused: NOT_THE_MACHINE, another: true }

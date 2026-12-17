@@ -179,13 +179,19 @@ export function selfOf(agent: string): Self {
   }
 }
 
+/** How long a door has to say whose it is. */
+const ANSWERS_IN = 5000
+
 /** The name the machine at this page's door gives itself, as its one
  * line says it to anyone who reaches it; none where nothing answers so. */
 export async function machineAtDoor(
   get: typeof fetch = fetch
 ): Promise<string | undefined> {
   try {
-    const answer = await get("/", { headers: { accept: "text/plain" } })
+    const answer = await get("/", {
+      headers: { accept: "text/plain" },
+      signal: AbortSignal.timeout(ANSWERS_IN),
+    })
     if (!answer.ok) return undefined
     return /^Banda on (.+) · \S+\s*$/.exec(await answer.text())?.[1]
   } catch {
@@ -462,8 +468,12 @@ export function browserDevice(
     pair,
     /** Forgets the pairing, as the machine said this device is its no
      * more, or the Person pairs with another at its address: it asks
-     * again. The key stays this device's. */
+     * again. The key stays this device's. One another tab has paired
+     * since is kept: the page that starts over comes in by it. */
     forget: async () => {
+      const [was, now] = await Promise.all([paired(), kept.get<Paired>(DOOR)])
+      const same = was?.device === now?.device && was?.hostKey === now?.hostKey
+      if (now && !same) return
       forgotten = true
       at = Promise.resolve(undefined)
       others = Promise.resolve(new Map())

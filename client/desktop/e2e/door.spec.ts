@@ -250,8 +250,14 @@ test("another machine answers at the address of a browser's: the window in use s
   let there = false
   const another = await anotherAt(tab, () => there)
   await tab.reload()
-  await letIn(window, tab)
   const card = tab.locator("[data-pairing]")
+  // The window asks about the page as it is now, not as it was before.
+  await expect(card).toHaveAttribute("data-pairing", "asked")
+  await expect(window.page.locator("[data-devices-asking]")).toHaveAttribute(
+    "data-devices-asking",
+    (await card.getByLabel("Code").textContent())!
+  )
+  await letIn(window, tab)
   const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(shown).toBeAttached({ timeout: 30_000 })
   /** The machine this browser keeps as its own, by its host key. */
