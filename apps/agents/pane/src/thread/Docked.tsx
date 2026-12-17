@@ -5,7 +5,7 @@
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import { useSlot } from "@banda/ui/slots"
-import { useCallback, useState } from "react"
+import { startTransition, useCallback, useState } from "react"
 import { withClaim, withoutClaim } from "./claims"
 
 /** The Questions fillers draw themselves now, by their items' ids, and
@@ -18,7 +18,10 @@ export function useClaims(): {
   const [claimed, setClaimed] = useState<readonly string[]>([])
   const claim = useCallback((ask: string) => {
     setClaimed((was) => withClaim(was, ask))
-    return () => setClaimed((was) => withoutClaim(was, ask))
+    // What the Thread heard is drawn before: an answered Question's card
+    // goes as its answer comes, and is not to show here in between.
+    return () =>
+      startTransition(() => setClaimed((was) => withoutClaim(was, ask)))
   }, [])
   return { claimed, claim }
 }
