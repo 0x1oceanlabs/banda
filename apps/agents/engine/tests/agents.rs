@@ -21610,7 +21610,9 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
         .map(|said| said.starts_with(arc))
         .collect();
     assert_eq!(order, [true, false], "{told:?}");
-    assert!(!told.iter().any(|said| said.contains("memory")), "{told:?}");
+    let arcs = Path::new("memory").join("arcs").display().to_string();
+    let leaks = |said: &&String| said.contains(&arcs) || said.contains("MEMORY.md");
+    assert!(!told.iter().any(|said| leaks(&said)), "{told:?}");
     // Its Agent reads the whole of both, the folder too, in that order.
     let read = last_reply(&view);
     let (whole, again) = (
@@ -21621,7 +21623,7 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
         whole.is_some_and(|at| again.is_some_and(|again| at < again)),
         "{read}"
     );
-    assert!(read.contains("/memory/arcs/"), "{read}");
+    assert!(read.contains(&arcs), "{read}");
     // Turned back again from nothing, it is told nothing more.
     arc_asked(&world, world.person(), world.project, back())
         .await

@@ -9,7 +9,7 @@
 //!   before the next message it gets, so a commit it did not make, or a
 //!   tab it may use now, is no surprise. It starts no turn. Where the
 //!   Agent is told what to do, and where, as a Task made an Arc is told its
-//!   Memory, it reads that in place of the Person's line ([`put_for`]).
+//!   Memory, it reads that in place of the Person's line ([`put`]).
 //! - **What a Task waits on** (ADR 0159), about a subject of the App's,
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
@@ -68,25 +68,16 @@ pub async fn follow(mut heard: Listener, waits: bool) {
 /// Posts `text` in `thread`, for its Agent's next prompt; nothing in a
 /// Thread that is not there.
 pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> Result<(), Error> {
-    put(tx, by, thread, a_line(text, NOTICE, "notice")?)
+    put(tx, by, thread, a_line(text, NOTICE, "notice")?, None)
 }
 
 /// [`post`] of a line of Banda's own, whole: its parts are each bounded
 /// where they are made, as news and an Agent's words of a wait
 /// ([`waits`]), or a path of Banda's data.
+///
+/// Where its Agent is told what to do, and where, which the Person need
+/// not read, it reads `agent` in place of `text` (#4129).
 pub(crate) fn put(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    thread: ThreadId,
-    text: &str,
-) -> Result<(), Error> {
-    put_for(tx, by, thread, text, None)
-}
-
-/// [`put`] of a line for the Person whose Agent reads `agent` in its
-/// place, where it is told what to do and where, which the Person need
-/// not read (#4129).
-pub(crate) fn put_for(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
