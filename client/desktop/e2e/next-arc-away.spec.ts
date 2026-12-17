@@ -127,10 +127,12 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await leaveSidebar(page)
   await pictures(window, "next-arc-away")
 
-  // Back, it is gone, and what waited went.
+  // Back, it is gone, and what waited went: the fake agent answers with
+  // all it was sent, the note that it is an Arc first.
   arc.blackhole(false)
-  await expect(card.getByText("You said: back again")).toBeVisible({
-    timeout: 90_000,
-  })
-  await expect(line).toHaveCount(0)
+  await expect(line).toHaveCount(0, { timeout: 90_000 })
+  await expect(card.getByText(/^You said: Since your last turn/)).toBeVisible()
+  await expect(card.getByRole("list", { name: "Waiting for arc" })).toHaveCount(
+    0
+  )
 })
