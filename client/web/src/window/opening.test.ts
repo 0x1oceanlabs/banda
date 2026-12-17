@@ -112,8 +112,9 @@ test("in the card, what a click in a Task opens stands in that Task, though anot
   )
 })
 
-test("in the card, what a key or the Banda menu opens while a Task is there is a tab beside its Agent, and never another Task's; with none it opens alone (#3956)", () => {
+test("in the card, what a key or the Banda menu opens while a Task is there is a tab beside its Agent, and never another Task's; with none it opens alone, as does what no action opens (#3956)", () => {
   const diff: PaneState = { kind: "git.diff", args: {} }
+  const files: PaneState = { kind: "files.tree", args: {} }
   const other: PaneState = { kind: "agents.task", args: { thread: "t2" } }
   const column = (id: string, pane: PaneState, group?: string) => ({
     id: `c-${id}`,
@@ -128,6 +129,7 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
           id: "w",
           columns: [
             column("a", task, "g"),
+            column("f", files, "g"),
             column("b", other, "h"),
             column("x", diff, "h"),
             column("l", terminal),
@@ -137,7 +139,7 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
       ],
       current: 0,
     }) as unknown as Workspaces
-  const key = { again: false } as const
+  const key = { again: false, via: "key" } as const
   // The Diff another Task has opens again in this one, beside its Agent.
   expect(stepOf(diff, key, shown(0), true)).toMatchObject({
     command: {
@@ -145,16 +147,32 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
       params: { kind: "git.diff", from: "a", via: "click" },
     },
   })
-  // A terminal each press, the one there or not.
-  expect(stepOf(terminal, {}, shown(0), true)).toMatchObject({
-    command: { params: { kind: "terminal.terminal", from: "a" } },
-  })
+  // A terminal each press, the one there or not; from a tab of the panel
+  // in focus too, beside the Agent and not below that tab.
+  for (const focus of [0, 1])
+    expect(stepOf(terminal, { via: "key" }, shown(focus), true)).toMatchObject({
+      command: { params: { kind: "terminal.terminal", from: "a" } },
+    })
   // In the Task that has it, it is the one there.
-  expect(focused(stepOf(diff, key, shown(1), true) as Workspaces)?.id).toBe("x")
-  // A Pane alone in the card opens beside no Group; nor does the old
-  // window's key.
-  const alone = stepOf(terminal, {}, shown(3), true) as Plan
-  expect(alone.command?.params).not.toHaveProperty("via", "click")
-  const old = stepOf(terminal, {}, shown(0)) as Plan
-  expect(old.command?.params).not.toHaveProperty("via", "click")
+  expect(focused(stepOf(diff, key, shown(2), true) as Workspaces)?.id).toBe("x")
+  const alone = (step: unknown) =>
+    (step as Plan).command?.params as { via?: string; from?: string }
+  // A Task opens as a key opens it; a Pane alone in the card beside no
+  // Group; what no action opens, as the Sheet's, where the Flow says; and
+  // the old window's key as before.
+  expect(alone(stepOf(other, key, shown(0), true))).not.toHaveProperty(
+    "from",
+    "a"
+  )
+  expect(
+    alone(stepOf(terminal, { via: "key" }, shown(4), true))
+  ).toHaveProperty("via", "key")
+  expect(alone(stepOf(terminal, {}, shown(0), true))).not.toHaveProperty(
+    "via",
+    "click"
+  )
+  expect(alone(stepOf(terminal, { via: "key" }, shown(0)))).toHaveProperty(
+    "via",
+    "key"
+  )
 })

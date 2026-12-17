@@ -5,13 +5,23 @@
 import { inFront } from "@banda/ui/hooks/use-in-front"
 import type { WindowApi } from "@banda/ui/module"
 import type { ProjectId } from "@banda/contract"
+import type { PaneState } from "@banda/ui/pane"
 import { besideOf, sightOf } from "../calls/sight"
 import type { Stores } from "../calls/stores"
 import { columnsOf } from "../look"
-import { besideCopy, copyOf, identityOf, sheetsOf, showsOf } from "../registry"
+import {
+  besideCopy,
+  copyOf,
+  groupedOf,
+  identityOf,
+  leads,
+  sheetsOf,
+  showsOf,
+} from "../registry"
 import { shownOf } from "../tiling/layout"
 import {
   current,
+  entries,
   find,
   focused,
   projectIn,
@@ -108,11 +118,14 @@ export function openerOf({
         })
       // A key, or the Banda menu's line, while a Task is in the card: a
       // tab beside its Agent, as the card's + opens it, and never another
-      // Task's (#3956; ADR 0134, decision 2, as of 2026-12-17). With none
-      // there it opens alone, as below.
-      const task = from === undefined && !at && card() ? focused(w) : null
-      if (task && task.project === into && groupOf(w, task.id) !== undefined)
-        return openingHere(w, into, pane, placing, task.id, undefined, {
+      // Task's (#3956; ADR 0134, decision 2, as of 2026-12-17). A Task
+      // opens as a key opens it, and with none there it opens alone.
+      const lead =
+        how.via === "key" && from === undefined && !at && card()
+          ? leadOf(w, into, pane)
+          : undefined
+      if (lead !== undefined)
+        return openingHere(w, into, pane, placing, lead, undefined, {
           update: update || undefined,
           focus,
           ...(again && { again }),
@@ -129,6 +142,23 @@ export function openerOf({
       })
     })
   }
+}
+
+/** The Agent of the Group the focus is in, in `project`, that a key's
+ * `pane` opens beside in the card; none for a Pane of a kind that is a
+ * Group's own, as a Task, or with the focus in none. */
+function leadOf(
+  w: Workspaces,
+  project: ProjectId,
+  pane: PaneState
+): string | undefined {
+  const near = focused(w)
+  const group = near && groupOf(w, near.id)
+  if (!near || near.project !== project || !group || groupedOf(pane))
+    return undefined
+  return entries(w).find(
+    (entry) => leads(entry) && groupOf(w, entry.id) === group
+  )?.id
 }
 
 /**

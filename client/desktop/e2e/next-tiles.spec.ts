@@ -395,10 +395,12 @@ test("in the card a key, or the Banda menu's line, opens its Pane as a tab besid
   await said.click()
   await page.keyboard.press("Alt+KeyE")
   await expect.poll(names).toEqual(["Work"])
-  // A terminal, asked as the menu's line asks it: one more tab.
-  await said.click()
+  // A terminal, asked as the menu's line asks it, with the focus in the
+  // Files tab: one more tab beside the Agent, and no tile below.
+  await upper.getByRole("tab", { name: "Work", exact: true }).click()
   window.banda("act", "terminal.new")
   await expect.poll(names).toHaveLength(2)
+  await expect(card.locator("[data-tabs='1']")).toHaveCount(0)
   await expect(said).toBeVisible()
   await shoot("key")
 })
