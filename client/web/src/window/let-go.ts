@@ -6,13 +6,15 @@
  * (P1-8); on another machine, this machine's engine carries the word
  * there, and keeps it while that machine is away (ADR 0182). The toast
  * says so then; and that it never reaches a machine in no network of
- * this one's, as one this device reaches only over ssh.
+ * this one's, as one this device reaches only over ssh. A Pane that only
+ * shows other args in its place, as a tab that went to another address,
+ * closed nothing: its module hears of it, and no toast comes (#3765).
  */
 import { useEffect, useRef } from "react"
 import { type KeptHosts, paneHost } from "@banda/core"
 import { toast } from "@banda/ui/components/sonner"
-import { closedOf, identityOf, kindAct } from "../registry"
-import { left, type Workspaces } from "../tiling/model"
+import { closedOf, identityOf, kindAct, showsOf } from "../registry"
+import { entries, type Entry, left, type Workspaces } from "../tiling/model"
 
 export function useLetsGo(standing: Workspaces, kept: KeptHosts): void {
   const before = useRef(standing)
@@ -20,11 +22,33 @@ export function useLetsGo(standing: Workspaces, kept: KeptHosts): void {
     for (const entry of left(before.current, standing, identityOf)) {
       closedOf(entry)
       const host = kept.hostOf(entry.project, paneHost(entry.pane))
-      if (host && kindAct(entry.pane)?.at === "owner")
+      if (
+        host &&
+        kindAct(entry.pane)?.at === "owner" &&
+        !stands(entry, standing)
+      )
         void toldWhere(kept, host)
     }
     before.current = standing
   }, [kept, standing])
+}
+
+/** Whether the place of `entry`, whose Pane left, only shows other args
+ * of it: the same thing still (`PaneKind.shows`), or it showed none yet,
+ * as a new Task's draft. Given another, as another terminal, it left the
+ * first one behind. */
+export const stands = (
+  { id, project, pane }: Entry,
+  standing: Workspaces
+): boolean => {
+  const thing = showsOf(pane)
+  return entries(standing).some(
+    (one) =>
+      one.id === id &&
+      one.project === project &&
+      one.pane.kind === pane.kind &&
+      (thing === null || showsOf(one.pane) === thing)
+  )
 }
 
 /** Says where a close of a Pane of host `host` goes, when not at once:

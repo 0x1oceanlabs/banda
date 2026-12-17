@@ -494,12 +494,27 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   expect(asked("browser.watch")).toBeGreaterThan(0)
   await expect.poll(() => asked("browser.watched")).toBeGreaterThan(0)
 
+  // The tab goes to another address and back: nothing closed, so nothing
+  // says that it runs on there (#3765).
+  const runsOn = toastsOf(shown).getByText(/^Still running on arc: /)
+  for (const path of ["/next", "/"]) {
+    await agentSays({ dir: arc!.dir }, "browser_navigate", {
+      tab: 100001,
+      to: `${at}${path}`,
+    })
+    await expect(address).toHaveValue(`${at.replace("http://", "")}${path}`)
+  }
+  // Counted once: a check that waits outlasts the toast.
+  await shown.waitForTimeout(1000)
+  expect(await runsOn.count()).toBe(0)
+
   // Closing the Pane stops watching here: the tab lives on arc, and
   // nothing streams while no Pane shows it.
   await browser
     .getByRole("button", { name: "Close Pull requests", exact: true })
     .click()
   await expect(watched).toHaveCount(0)
+  await expect(runsOn).toBeVisible()
   const acked = asked("browser.watched")
   await agentSays({ dir: arc!.dir }, "browser_navigate", {
     tab: 100001,
