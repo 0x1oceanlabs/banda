@@ -622,9 +622,7 @@ export function spokenOf(
   // Led where its orb is drawn, in sections; started elsewhere.
   if (card.child) {
     const led = card.lines.some((line) =>
-      [...(line.stays ?? []), ...line.right].some(
-        (slot) => slot.kind === "arc"
-      )
+      [...(line.stays ?? []), ...line.right].some((slot) => slot.kind === "arc")
     )
     said.push(`${led ? "Led" : "Started"} by ${card.child.parent}`)
   }
