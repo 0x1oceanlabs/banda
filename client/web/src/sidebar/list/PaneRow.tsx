@@ -19,8 +19,8 @@ import { useInFocus, usePaneMenus, usePaneNamed } from "../sources"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 
-/** The ×'s room in the row's last cell, as a card keeps its acts'. */
-const ROOM = { "--acts": 1 } as CSSProperties
+/** The × keeps its room in the row's last cell, as a card its acts'. */
+const ONE_ACT = { "--acts": 1 } as CSSProperties
 
 /**
  * An open Pane's row in the section "Panes" (ADR 0143, decision 3): its
@@ -60,7 +60,13 @@ export function PaneRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<div className="group/pane relative" data-pane-row="" />}
+        render={
+          <div
+            className="group/pane relative"
+            data-pane-row=""
+            style={ONE_ACT}
+          />
+        }
       >
         <button
           type="button"
@@ -108,7 +114,7 @@ export function PaneRow({
               )}
               {summary && !under && <ProjectEnd project={summary} />}
             </span>
-            <span data-acts-room="" style={ROOM} className="[grid-area:1/1]" />
+            <span data-acts-room="" className="[grid-area:1/1]" />
           </span>
         </button>
         {/* Over the row's right, as a card's acts: hidden from the keys

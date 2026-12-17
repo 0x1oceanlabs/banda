@@ -162,7 +162,11 @@ export function Card({ card }: { card: Drawn }) {
   )
   if (bare) return drawn
   return (
-    <div data-row={row || undefined} className="relative">
+    <div
+      data-row={row || undefined}
+      style={{ "--acts": acts.length } as CSSProperties}
+      className="relative"
+    >
       {drawn}
       {/* Over line 1's right, whose cell keeps their room: an option holds
           no buttons. Hidden from the keys and a screen reader, which have
@@ -245,11 +249,7 @@ function Line({
           >
             {line.right}
           </span>
-          <span
-            data-acts-room=""
-            style={{ "--acts": acts } as CSSProperties}
-            className="[grid-area:1/1]"
-          />
+          <span data-acts-room="" className="[grid-area:1/1]" />
         </span>
       ) : (
         line.right && (

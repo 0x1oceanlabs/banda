@@ -93,21 +93,30 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
   await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
   await expect(list.getByRole("button", { name: /^Quiet/ })).toBeAttached()
 
-  // A finger has no hover: the acts are there always, a thumb wide each.
-  const cdp = await tab.context().newCDPSession(tab)
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true })
-  const row = list.locator("[data-row]").filter({ hasText: "read one" })
-  const room = () =>
-    row.evaluate((row) => {
+  // Each act is a thumb wide, at its row's end: no sign is under one, and
+  // no row's × reaches into the row beside it.
+  for (const [rows, name, wide] of [
+    ["[data-row]", "read one", 70],
+    ["[data-pane-row]", "New Task", 35],
+  ] as const) {
+    const row = list.locator(rows).filter({ hasText: name })
+    const stands = await row.evaluate((row) => {
       const acts = row.querySelector("[data-acts]")!.getBoundingClientRect()
-      const signs = [...row.querySelectorAll("[data-sign]")]
-      const ends = signs
-        .filter((sign) => !sign.closest("[data-acts-time]"))
-        .map((sign) => sign.getBoundingClientRect().right)
-      return { wide: acts.width, clear: acts.left - Math.max(0, ...ends) }
+      const own = row.getBoundingClientRect()
+      const signs = [...row.querySelectorAll("[data-sign]")].map(
+        (sign) => sign.getBoundingClientRect().right
+      )
+      return {
+        signs: signs.length,
+        wide: acts.width,
+        clear: acts.left - Math.max(...signs),
+        within: acts.top >= own.top && acts.bottom <= own.bottom,
+      }
     })
-  await expect.poll(async () => (await room()).wide).toBeGreaterThan(70)
-  await expect.poll(async () => (await room()).clear).toBeGreaterThanOrEqual(0)
+    expect(stands, name).toMatchObject({ signs: 1, within: true })
+    expect(stands.wide, name).toBeGreaterThan(wide)
+    expect(stands.clear, name).toBeGreaterThanOrEqual(0)
+  }
 })
 
 test("from a phone, a Task at work is asked to move: its menu opens Move Task, its line says it waits, and Move now moves it (ADR 0125, SE12)", async () => {

@@ -178,7 +178,7 @@ const List = memo(function List({
           <button
             type="button"
             onClick={() => run("pane.new")}
-            className="group/new flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="group/new flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 in-data-phone:min-h-(--touch-row)"
           >
             <PlusIcon className="size-3.5 shrink-0" />
             New
