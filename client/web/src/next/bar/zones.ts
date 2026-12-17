@@ -5,7 +5,7 @@
  * which say nothing of the tray: off the Bar is in none of them.
  */
 import { type Layout, moved } from "../../bar/layout/arrange"
-import type { Part } from "../../bar/layout/placed"
+import { type Part, PARTS } from "../../bar/layout/placed"
 
 /** A part of the Bar, or the tray of those off it. */
 export type Zone = Part | "off"
@@ -61,10 +61,8 @@ export function spotAt(
 /** `layout` once the widget `id`, on the Bar or off it, goes to `spot`. */
 export function arranged(layout: Layout, id: string, spot: Spot): Layout {
   if (spot.zone !== "off") return moved(layout, id, spot.zone, spot.at)
-  const without = (ids: readonly string[]) => ids.filter((one) => one !== id)
-  return {
-    left: without(layout.left),
-    center: without(layout.center),
-    right: without(layout.right),
-  }
+  const next = { ...layout }
+  for (const part of PARTS)
+    next[part] = layout[part].filter((one) => one !== id)
+  return next
 }
