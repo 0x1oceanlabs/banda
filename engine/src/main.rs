@@ -65,6 +65,7 @@
 
 mod account;
 mod act;
+mod alive;
 mod app;
 mod apps;
 mod build_id;

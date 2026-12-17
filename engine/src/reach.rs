@@ -54,8 +54,12 @@ const REACHING: Duration = Duration::from_secs(10 * 60);
 /// since, not for its sleep.
 const REACHING_STEADY: Duration = Duration::from_secs(60);
 
-/// The wait between two tries to reach it.
+/// The wait between two tries to reach it, and to ask it the same again.
 const AGAIN: Duration = Duration::from_secs(15);
+
+/// How often a command is asked there, each time the session broke off
+/// before its answer came.
+const TRIES: u32 = 5;
 
 /// What a move's guest says last there: it comes no more.
 const LEAVE: &str = "network.leave";
@@ -130,8 +134,12 @@ impl Kept {
     }
 }
 
-/// Keeps `door` in `slot`, open as `kept`, for [`KEPT`].
+/// Keeps `door` in `slot`, open as `kept`, for [`KEPT`], unless it broke
+/// off.
 fn keep(slot: &Arc<Slot>, kept: &mut Option<Guest>, door: Guest) {
+    if door.gone {
+        return;
+    }
     *kept = Some(door);
     let slot = slot.clone();
     tokio::spawn(async move {
@@ -145,6 +153,9 @@ fn keep(slot: &Arc<Slot>, kept: &mut Option<Guest>, door: Guest) {
 struct Guest {
     client: Client,
     project: ProjectId,
+    /// Its session broke off midway: what was asked last may have run
+    /// there, and nothing more is asked by it.
+    gone: bool,
 }
 
 impl Guest {
@@ -166,10 +177,13 @@ impl Guest {
         let answer = self.client.ask(method, project, command, params);
         answer.await.map_err(|failure| match failure {
             Failure::Refused(refusal) => refusal,
-            other => Refusal::app_unavailable(format!(
-                "The other machine went away as it was carried: {}",
-                other.words()
-            )),
+            other => {
+                self.gone = true;
+                Refusal::app_unavailable(format!(
+                    "The other machine went away as it was carried: {}",
+                    other.words()
+                ))
+            }
         })
     }
 }
@@ -301,8 +315,11 @@ impl Roads {
         // answered; else why none did.
         let why = match go.await.map_err(Gone::refusal) {
             Ok(client) => {
-                let project = to.project;
-                return Ok(Guest { client, project });
+                return Ok(Guest {
+                    client,
+                    project: to.project,
+                    gone: false,
+                });
             }
             Err(Ok(refusal)) => return Err(Unreached::Refused(refusal)),
             Err(Err(why)) => why,
@@ -345,12 +362,18 @@ impl Carrier for Reach {
                 .await?;
             return Ok(());
         };
-        let mut door = reach(&self.roads, watch, to, REACHING).await?;
+        let way = Way {
+            roads: &self.roads,
+            watch,
+            to,
+            within: REACHING,
+        };
+        let mut door = way.reach().await?;
         // An engine from before #3717 names one guest for two moves at
         // once: the second carry keeps none.
         let slot = self.kept.slot(to);
         let kept = slot.try_lock();
-        let went = carry_there(self, moved, to, &mut door, watch).await;
+        let went = carry_there(self, moved, &way, &mut door).await;
         if let Ok(mut kept) = kept {
             keep(&slot, &mut kept, door);
         }
@@ -464,27 +487,60 @@ fn bytes_of(data: &str) -> u64 {
     (data.len() * 3 / 4).saturating_sub(padding) as u64
 }
 
-/// Comes to the other machine's door, trying again while it does not
-/// answer, for as long as `within`: a laptop wakes, a tailnet comes back.
-async fn reach(
-    roads: &Roads,
-    watch: &dyn Watch,
-    to: &There,
+/// The way to another machine's door, while `watch` goes on.
+struct Way<'a> {
+    roads: &'a Roads,
+    watch: &'a dyn Watch,
+    to: &'a There,
+    /// How long that machine is waited for while it does not answer: a
+    /// laptop wakes, a tailnet comes back.
     within: Duration,
-) -> Result<Guest, Stayed> {
-    let until = tokio::time::Instant::now() + within;
-    loop {
-        match roads.there(to).await {
-            Ok(door) => return Ok(door),
-            Err(gone @ (Unreached::Refused(_) | Unreached::NoRoad(_))) => {
-                return Err(Refusal::from(gone).into());
+}
+
+impl Way<'_> {
+    /// Comes to that machine's door, trying again while it does not answer.
+    async fn reach(&self) -> Result<Guest, Stayed> {
+        let until = tokio::time::Instant::now() + self.within;
+        loop {
+            match self.roads.there(self.to).await {
+                Ok(door) => return Ok(door),
+                Err(gone @ (Unreached::Refused(_) | Unreached::NoRoad(_))) => {
+                    return Err(Refusal::from(gone).into());
+                }
+                Err(Unreached::Now(why)) if tokio::time::Instant::now() + AGAIN >= until => {
+                    return Err(Stayed::Cannot(why));
+                }
+                Err(Unreached::Now(_)) => tokio::time::sleep(AGAIN).await,
             }
-            Err(Unreached::Now(why)) if tokio::time::Instant::now() + AGAIN >= until => {
-                return Err(Stayed::Cannot(why));
-            }
-            Err(Unreached::Now(_)) => tokio::time::sleep(AGAIN).await,
+            self.watch.goes_on().await?;
         }
-        watch.goes_on().await?;
+    }
+
+    /// What a command came to there. Where `door` broke off it may have
+    /// run, so that machine is come to again and asked the same command,
+    /// which runs once and answers what it did (`Kernel::answer`).
+    async fn surely(
+        &self,
+        door: &mut Guest,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Refusal> {
+        let command = CommandId::new();
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let said = door.call_as(command, method, params.clone()).await;
+            if !door.gone || tries == TRIES {
+                return said;
+            }
+            if tries > 1 {
+                tokio::time::sleep(AGAIN).await;
+            }
+            match self.reach().await {
+                Ok(anew) => *door = anew,
+                Err(stayed) => return Err(refused(stayed)),
+            }
+        }
     }
 }
 
@@ -493,8 +549,8 @@ async fn reach(
 /// piece that says no more comes. The one piece road of a Task's carry
 /// and a Project's move.
 async fn send_pieces<F, Pieced>(
+    way: &Way<'_>,
     door: &mut Guest,
-    watch: &dyn Watch,
     method: &str,
     take: Value,
     mut next: F,
@@ -505,14 +561,18 @@ where
 {
     let mut at = 0u64;
     loop {
-        watch.goes_on().await?;
+        way.watch.goes_on().await?;
         let piece = next(at).await?;
         let size = bytes_of(&piece.data);
         let mut take = take.clone();
         (take["at"], take["data"]) = (json!(at), Value::String(piece.data));
-        door.call(method, take).await?;
+        if let Err(refusal) = way.surely(door, method, take).await {
+            // Cancelled meanwhile, it says so.
+            way.watch.goes_on().await?;
+            return Err(refusal.into());
+        }
         at += size;
-        watch.carried(size);
+        way.watch.carried(size);
         if !piece.more {
             return Ok(());
         }
@@ -578,18 +638,24 @@ impl banda_kernel::Mover for Roads {
         // Till it is asked to land, nothing landed there.
         let sent = async {
             let to: There = said(door.clone())?;
-            let mut door = reach(self, &Steady, &to, REACHING_STEADY)
-                .await
-                .map_err(refused)?;
+            let way = Way {
+                roads: self,
+                watch: &Steady,
+                to: &to,
+                within: REACHING_STEADY,
+            };
+            let mut door = way.reach().await.map_err(refused)?;
             let next = |at| piece_of(file.to_owned(), at);
             let take = json!({ "project": to.project, "move": id });
-            let sent = send_pieces(&mut door, &Steady, "projects.take_piece", take, next);
+            let sent = send_pieces(&way, &mut door, "projects.take_piece", take, next);
             sent.await.map_err(refused)?;
             Ok::<_, Refusal>(door)
         };
         let mut door = sent.await.map_err(|refusal| (refusal, false))?;
         let arrived = door.call("projects.arrive", arrive).await;
-        let _ = door.call(LEAVE, json!({})).await;
+        if !door.gone {
+            let _ = door.call(LEAVE, json!({})).await;
+        }
         arrived.map(drop).map_err(|refusal| (refusal, true))
     }
 
@@ -602,15 +668,24 @@ impl banda_kernel::Mover for Roads {
     }
 }
 
-/// Carries the Task of `moved` to the machine `to`, through its `door`, as
-/// ADR 0116's decision 4 orders it.
+/// Takes the copy of the move `id` out there, as its Task stayed here.
+async fn give_back(way: &Way<'_>, door: &mut Guest, id: &str) {
+    let back = json!({ "move": id });
+    if let Err(given) = way.surely(door, "agents.give_back", back).await {
+        let machine = &way.to.machine;
+        tracing::warn!(%given, %machine, "a Task that stayed here may be there too");
+    }
+}
+
+/// Carries the Task of `moved` by `way` to another machine, through its
+/// `door`, as ADR 0116's decision 4 orders it.
 async fn carry_there(
     roads: &Reach,
     moved: &Carried,
-    to: &There,
+    way: &Way<'_>,
     door: &mut Guest,
-    watch: &dyn Watch,
 ) -> Result<(), Stayed> {
+    let (to, watch) = (way.to, way.watch);
     let (thread, from) = (moved.thread, moved.from);
     let by = roads.by(moved);
     let here = |project, copy, method, params| {
@@ -693,7 +768,7 @@ async fn carry_there(
             async move { said::<Piece>(packed.await?) }
         };
         let take = json!({ "move": id, "part": part });
-        send_pieces(door, watch, "agents.take_piece", take, next).await?;
+        send_pieces(way, door, "agents.take_piece", take, next).await?;
     }
     // From here the other machine changes: it goes through.
     watch.arriving().await?;
@@ -712,9 +787,24 @@ async fn carry_there(
         "move": id, "sha256": packed.sha256, "from": roads.roads.named(), "on": to.machine,
         "folder": folder.is_some(), "copy": copy, "listening": listening,
     });
-    if let Err(refusal) = door.call("agents.unpack_task", unpack).await {
+    if let Err(refusal) = way.surely(door, "agents.unpack_task", unpack).await {
+        // As its engine ended midway: the copy it may have written goes.
+        let midway = matches!(refusal.code, Code::MayHaveRun | Code::Unknown(_));
+        if midway {
+            give_back(way, door, id).await;
+        }
+        let mut why = refusal.message;
+        // Never heard of again, it may have landed and stay there (#3938).
+        if door.gone {
+            why += &format!(" The Task may be on {} too.", to.machine);
+        }
         let Some(landed) = &landed else {
-            return Err(refusal.into());
+            return Err(Stayed::Cannot(why));
+        };
+        // Given back, a Task takes the Copy made for it along.
+        let is = match midway && landed.copy.is_some() {
+            true => "may be",
+            false => "is",
         };
         let on = match &landed.branch {
             Some(branch) => format!(", on {branch}"),
@@ -725,8 +815,8 @@ async fn carry_there(
             None => String::new(),
         };
         return Err(Stayed::Cannot(format!(
-            "{} The folder's work is on {} already{inside}{on}.",
-            refusal.message, to.machine
+            "{why} The folder's work {is} on {} already{inside}{on}.",
+            to.machine
         )));
     }
     let leave = json!({
@@ -736,9 +826,7 @@ async fn carry_there(
     if let Err(refusal) = here(from, None, "agents.leave_task", leave).await {
         // It stays where it was, so its copy goes: asked only now, as
         // after a Task left its copy is the Task.
-        if let Err(given) = door.call("agents.give_back", json!({ "move": id })).await {
-            tracing::warn!(%given, machine = %to.machine, "a Task that stayed here is there too");
-        }
+        give_back(way, door, id).await;
         return Err(refusal.into());
     }
     // The tabs its Agent opened here close: this machine's browser is

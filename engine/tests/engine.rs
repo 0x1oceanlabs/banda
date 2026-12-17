@@ -3053,6 +3053,62 @@ fn the_engines_carry_a_task_at_work_to_another_machine_when_its_turn_ends() {
     administers(&devbox);
 }
 
+/// The road breaks off once the Task landed on the other machine, before
+/// that machine's answer comes: this one asks again, hears what was done,
+/// and the Task is there alone (#3768).
+#[cfg(unix)]
+#[test]
+fn a_task_whose_landing_was_not_heard_of_is_on_one_machine_all_the_same() {
+    let (arc, devbox) = (Places::new(), Places::new());
+    // Its first start ends as the answer of `agents.unpack_task` comes.
+    let path = ssh_that(
+        arc._dir.path(),
+        r#"#!/bin/bash
+at=${0%/*}/../ssh-starts
+echo started >> "$at"
+while [ "$1" != -W ]; do [ $# -gt 0 ] || exit 255; shift; done
+exec 3<>"/dev/tcp/127.0.0.1/${2#127.0.0.1:}" || exit 255
+if [ "$(wc -l < "$at")" -eq 1 ]; then
+  perl -e 'while (sysread STDIN, my $came, 65536) {
+    $said = substr(($said // "") . $came, -70000);
+    if ($said =~ /"ok":\{"thread":/) { kill "KILL", getppid; exit }
+    syswrite STDOUT, $came }' <&3 &
+else
+  cat <&3 &
+fi
+cat >&3
+kill $!
+"#,
+    );
+    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
+    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
+    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let (devbox_engine, _devbox_stdin, _) = devbox.serve();
+    let _ends = (Ends(arc_engine), Ends(devbox_engine));
+    let here = arc.ok("projects.create", None, json!({ "name": "Work" }));
+    let there = devbox.ok("projects.create", None, json!({ "name": "Work" }));
+    let (here, there) = (text(&here["id"]), text(&there["id"]));
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    let sent = arc.ok("agents.send", Some(here), hello);
+    let task = text(&sent["task"]).to_owned();
+    let expect = json!({ "key": arc_runs["host_key"], "name": "arc", "project": there });
+    let expected = devbox.ok("network.expect", None, expect);
+    let to = json!({
+        "machine": "devbox", "host_key": expected["host_key"],
+        "device": expected["guest"]["id"], "project": there, "port": expected["port"],
+    });
+    let ask = json!({ "thread": task, "project": there, "name": "Work", "there": to });
+    arc.ok("agents.move_to", Some(here), ask);
+
+    let left = common::wait_for(Duration::from_secs(60), || {
+        tasks(&arc, here).is_empty().then_some(())
+    });
+    assert!(left.is_some(), "arc: {:?}", lines(&arc, here, &task));
+    assert_eq!(tasks(&devbox, there), [task]);
+    let starts = std::fs::read_to_string(arc._dir.path().join("ssh-starts")).unwrap();
+    assert_eq!(starts.lines().count(), 2, "{starts}");
+}
+
 /// A Task at work moves to another Project of its machine as its turn
 /// ends, and the message that waits in it gets its turn there (#3718):
 /// with no words for the move, and before them where there are some.
