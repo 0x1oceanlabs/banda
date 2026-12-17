@@ -55,8 +55,8 @@ It gives the questions to ask of a design before choosing a layout.
 6. **Large, nested radii.** Five levels, each inner corner its outer one
    less the room between them, so nothing looks pinched ([0080] d6,
    [0100] d3). Banda's numbers are window 28, tile 20, card 14, control
-   11, small 7, with 8 px gaps, as shadcn's with a large radius has them
-   (Roma, 2026-12-04; control 11 by row 54 of #2742, Roma 2026-12-12;
+   11, small 8, with 8 px gaps, as shadcn's with a large radius has them
+   (Roma, 2026-12-04; control 11 by row 54 of #2742, Roma 2026-12-17;
    [below](#radii-and-spacing)).
 7. **One row, no plates.** Pane headers and the bar are one row of text
    and small icons: no pills, no boxed buttons, no line under a Thread's
@@ -196,7 +196,7 @@ Five levels ([0080] d6), each inside the one above it:
 | tile | 20 | a Pane's tile, the sidebar's panel (window − the 8 px gap) |
 | card | 14 | a card, a Thread's blocks, the bubble, the message box, what docks on it, menus, toasts |
 | control | 11 | a button, an input, a row in a list, a menu's item |
-| small | 7 | a chip, inline code, a kbd, a tag, a tooltip |
+| small | 8 | a chip, inline code, a kbd, a tag, a tooltip |
 | round | full | the send button, satellites, the Mark's dots |
 
 - ADR 0058 d1 gave the chat its own radii: 6 for chips, 8 for buttons
@@ -218,9 +218,11 @@ Five levels ([0080] d6), each inside the one above it:
   `window` and `control` in `[shape]`; the tile is the window less the
   outer gap, the card the tile less 8 but never below a control (Roma,
   2026-11-10: so window ≥ tile ≥ card ≥ control ≥ small), unless the
-  theme says `card`, the small 0.6 of a control, in whole pixels.
-  macOS has the Mac's window, 18, and Banda's corners inside it: a tile
-  20, a card 14, a control 14 ([0100] d11, amended 2026-12-04).
+  theme says `card`, the small 0.6 of a control, in whole pixels,
+  unless the theme says `small`. `banda` and macOS say a card 14 and a
+  small 8; macOS has the Mac's window, 18, and Banda's corners inside
+  it: a tile 20, a card 14, a control 11 ([0100] d11, amended
+  2026-12-04 and 2026-12-17).
   Omarchy takes Hyprland's rounding for the window's corner and a third
   of it for a control's, so Hyprland square is Banda square ([0100] d11,
   way A). shadcn's ladder lands on them: `sm` small, `md` and `lg`
