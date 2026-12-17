@@ -1,7 +1,8 @@
 /**
  * The page's Problems (ADR 0039, decision 1): what breaks in it, thrown
- * and not caught, or caught by an error boundary, is kept by the problems
- * module. It sends nothing anywhere; the engine keeps it on this computer.
+ * and not caught, or caught by an error boundary that did not tell of it
+ * itself (`toldBy`), is kept by the problems module. It sends nothing
+ * anywhere; the engine keeps it on this computer.
  */
 import type { Engine } from "@banda/contract"
 import {
@@ -36,6 +37,14 @@ export function keepProblem(thrown: unknown): void {
   if (keep && !NOT_FAULT.test(message))
     void recordOf(thrown, "page", own, mapOf).then(keep)
 }
+
+/** An error boundary that may tell the Person what it caught itself, and
+ * what to do, where nothing of Banda is at fault: `told` says whether. */
+export type Telling = { told(): boolean }
+
+/** Whether `boundary` told of what it caught, which is then no Problem. */
+export const toldBy = (boundary: unknown): boolean =>
+  (boundary as Partial<Telling> | null | undefined)?.told?.() === true
 
 /** A built script's map, beside it; none from the dev server. */
 const mapOf: MapOf = (script) =>

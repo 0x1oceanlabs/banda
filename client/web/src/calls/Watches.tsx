@@ -38,6 +38,7 @@ import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
 import { runs, watches } from "../registry"
 import { unfitSaid } from "../machines/words"
+import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
 
@@ -189,6 +190,7 @@ function Elsewhere() {
       stores={stores}
       name={name}
       said={() => unfitWords(hosts, name)}
+      other={() => otherBanda(hosts, name)}
     >
       <Remote hosts={hosts} name={name} />
     </Fits>
@@ -202,6 +204,15 @@ const buildsIn = (all: readonly Shown[]): string[] => {
   return all
     .filter((one) => live.has(one.name))
     .map((one) => otherBuild(one.state) ?? "")
+}
+
+/** Whether host `name` runs another Banda than this window's, as far as
+ * both are known: a browser knows none of its own. */
+export function otherBanda(hosts: KeptHosts, name: string): boolean {
+  const state = hosts.get().find((one) => one.name === name)?.state
+  if (state?.state !== "live") return false
+  const { build, version } = state.own
+  return (build ?? version) !== null && otherBuild(state) !== undefined
 }
 
 /** What the window says of host `name` whose engine said what its
@@ -220,13 +231,24 @@ export function unfitWords(hosts: KeptHosts, name: string): string {
  * another version may say what this window's code cannot read. Then its
  * Watches go, its rows stand as last heard (`markAway`), a toast says
  * whose Banda it is and why, and the window and every other machine's
- * rows go on. What broke is kept as a Problem, as anything a boundary
- * catches is (main.tsx).
+ * rows go on. From the same Banda it is a Problem, as anything a boundary
+ * catches is (main.tsx); from another one it is none, as the toast says
+ * which to update (#3525).
  */
-export class Fits extends Component<
-  { stores: Stores; name: string; said: () => string; children: ReactNode },
-  { broke: boolean }
-> {
+export class Fits
+  extends Component<
+    {
+      stores: Stores
+      name: string
+      said: () => string
+      /** Whether that machine runs another Banda. */
+      other: () => boolean
+      children: ReactNode
+    },
+    { broke: boolean }
+  >
+  implements Telling
+{
   state = { broke: false }
 
   static getDerivedStateFromError() {
@@ -237,6 +259,10 @@ export class Fits extends Component<
     const { stores, name, said } = this.props
     markAway(stores, [name], { unfit: true })
     toast.error(said(), { id: `unfit ${name}` })
+  }
+
+  told() {
+    return this.props.other()
   }
 
   render() {

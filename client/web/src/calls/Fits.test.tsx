@@ -17,7 +17,8 @@ vi.mock("@banda/ui/components/sonner", () => ({
 }))
 vi.mock("../registry", () => ({ runs: () => true, watches: [] }))
 
-const { Fits, unfitWords } = await import("./Watches")
+const { Fits, otherBanda, unfitWords } = await import("./Watches")
+const { toldBy } = await import("../problems/keep")
 const { newStores, takeLists } = await import("./stores")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -54,10 +55,20 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
   await act(() =>
     root.render(
       <>
-        <Fits stores={stores} name="arc" said={() => "arc does not fit"}>
+        <Fits
+          stores={stores}
+          name="arc"
+          said={() => "arc does not fit"}
+          other={() => true}
+        >
           <Older />
         </Fits>
-        <Fits stores={stores} name="devbox" said={() => "never"}>
+        <Fits
+          stores={stores}
+          name="devbox"
+          said={() => "never"}
+          other={() => true}
+        >
           <p>devbox reads</p>
         </Fits>
       </>
@@ -70,6 +81,40 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
     expect.objectContaining({ id: "a", host: "arc", away: true, unfit: true }),
   ])
   await act(() => root.unmount())
+  quiet.mockRestore()
+})
+
+test("a break over another Banda is the toast's alone, and one over the same Banda a Problem too (#3525)", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  for (const other of [true, false]) {
+    toasts.length = 0
+    const told: boolean[] = []
+    const root = createRoot(
+      document.body.appendChild(document.createElement("div")),
+      {
+        onCaughtError: (_, { errorBoundary }) =>
+          told.push(toldBy(errorBoundary)),
+      }
+    )
+    await act(() =>
+      root.render(
+        <Fits
+          stores={newStores()}
+          name="arc"
+          said={() => "arc does not fit"}
+          other={() => other}
+        >
+          <Older />
+        </Fits>
+      )
+    )
+    expect(toasts).toEqual(["arc does not fit"])
+    expect(told).toEqual([other])
+    await act(() => root.unmount())
+  }
+  // Any other boundary's catch is a Problem.
+  expect(toldBy(undefined)).toBe(false)
+  expect(toldBy({})).toBe(false)
   quiet.mockRestore()
 })
 
@@ -107,6 +152,16 @@ test("the words name the machine, the two Bandas and which to update", () => {
   ).toBe(
     "arc runs Banda 1784, older than this window's 1791: update Banda on arc. Its Tasks stand as last heard."
   )
+  expect(
+    otherBanda(
+      hostsOf(live({ build: "aaaaaaaaaaaa", version: "0.1784.0" })),
+      "arc"
+    )
+  ).toBe(true)
+  expect(otherBanda(hostsOf(live(own)), "arc")).toBe(false)
+  // A browser knows no build of its own, so it cannot blame another's.
+  const browser = live({ own: { build: null, version: null }, ...own })
+  expect(otherBanda(hostsOf(browser), "arc")).toBe(false)
   expect(unfitWords(hostsOf(live(own)), "arc")).toBe(
     "arc's Banda said something this window cannot read: what broke is in Settings → Problems. Its Tasks stand as last heard."
   )
