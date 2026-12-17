@@ -19,30 +19,37 @@ self.addEventListener("push", (event) => {
     // A push that does not read still shows: the browser asks for one.
   }
   event.waitUntil(
-    overWith(said.tag).then(() =>
+    takeBack(said).then(() =>
       self.registration.showNotification(said.title ?? "Banda", {
         body: said.body,
         tag: said.tag,
         icon: "./icon-192.png",
-        data: { to: said.to, at: Date.now() },
+        data: { to: said.to, by: said.calls?.[0], at: said.at },
       })
     )
   )
 })
 
-// Takes back what a Task asked behind another Question, each under
-// `<Task>:<Question>`, as the Task itself calls again under `tag`: it is
-// answered. One shown this moment came with that call, as two asked at once.
-const AT_ONCE = 10_000
-async function overWith(tag) {
-  if (!tag || tag.includes(":")) return
+// Takes back what this device shows of the push's Task, under `<Task>` or
+// `<Task>:<call>`, that calls no more as the machine sent it: it was
+// answered. What was shown of a later moment stays, as a push may come
+// late; and so does all where the machine does not say what calls. One
+// under the push's own tag is replaced by it, so it is not closed first.
+async function takeBack({ tag, calls, at }) {
+  if (!tag || !calls) return
+  const taskOf = (tag) => tag.split(":")[0]
   const shown = await self.registration.getNotifications()
-  for (const one of shown)
+  for (const one of shown) {
+    const { by, at: since } = one.data ?? {}
     if (
-      one.tag.startsWith(`${tag}:`) &&
-      Date.now() - (one.data?.at ?? 0) > AT_ONCE
+      one.tag !== tag &&
+      taskOf(one.tag) === taskOf(tag) &&
+      by &&
+      !calls.includes(by) &&
+      since < at
     )
       one.close()
+  }
 }
 
 self.addEventListener("notificationclick", (event) => {

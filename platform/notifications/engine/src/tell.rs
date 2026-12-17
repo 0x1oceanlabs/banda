@@ -309,9 +309,9 @@ impl News {
             known.set_back(at);
         }
         let began = (read.iter())
-            .flat_map(|(project, calls)| calls.iter().map(|call| (*project, call)))
-            .filter(|(project, call)| !first && known.is_new(*project, call, now))
-            .map(|(_, call)| (call.tell(), said(call, machine)))
+            .flat_map(|(project, calls)| calls.iter().map(|call| (*project, call, calls)))
+            .filter(|(project, call, _)| !first && known.is_new(*project, call, now))
+            .map(|(_, call, calls)| (call.tell(), said(call, calls, now, machine)))
             .collect();
         // What is not read now stays as it was known: a Task may move out.
         for last in known.calls.values_mut() {
@@ -332,13 +332,22 @@ impl News {
     }
 }
 
-/// What a push says of `call`, on the machine called `machine`.
-fn said(call: &Called, machine: Option<&str>) -> Pushed {
-    let at = machine.map_or(String::new(), |machine| format!(" on {machine}"));
+/// How many calls of a Task a push names: past that it names none, so it
+/// fits what a push holds.
+const MOST: usize = 20;
+
+/// What a push says of `call`, one of its Project's `calls` as they were
+/// read by `at`, on the machine called `machine`.
+fn said(call: &Called, calls: &[Called], at: i64, machine: Option<&str>) -> Pushed {
+    // Its own first: the device keeps it with the notice.
+    let others = (calls.iter()).filter(|one| one.task == call.task && one.by != call.by);
+    let mut of_task = vec![call.by.clone()];
+    of_task.extend(others.map(|one| one.by.clone()));
+    let on = machine.map_or(String::new(), |machine| format!(" on {machine}"));
     let words = (call.words.as_deref()).map_or(String::new(), |words| format!(": {words}"));
     Pushed {
         title: format!("{} · {}", call.title, call.project),
-        body: format!("{}{at}{words}", call.what),
+        body: format!("{}{on}{words}", call.what),
         // A later push of the same tag takes the place of this one.
         tag: match call.behind {
             true => format!("{}:{}", call.task, call.by),
@@ -349,6 +358,8 @@ fn said(call: &Called, machine: Option<&str>) -> Pushed {
             "./#go/{}",
             URL_SAFE_NO_PAD.encode(call.opens.to_string())
         )),
+        calls: (of_task.len() <= MOST).then_some(of_task),
+        at: Some(at),
     }
 }
 
@@ -383,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_push_says_the_task_what_happened_and_where() {
-        let says = |what, words, machine| said(&call("one", 1, what, words), machine);
+        let says = |what, words, machine| said(&call("one", 1, what, words), &[], 2, machine);
         let asks = says(
             "Asks",
             Some("Keep the old rows, or drop them?"),
@@ -406,6 +417,25 @@ mod tests {
         // A machine with no name of its own says none.
         let failed = says("Failed", Some("Out of credit"), None);
         assert_eq!(failed.body, "Failed: Out of credit");
+    }
+
+    /// A push names all of its Task that calls as it is sent, and when:
+    /// its own first, then the others', and no other Task's (#3776).
+    #[test]
+    fn a_push_says_what_of_its_task_calls() {
+        let asks = |task: &str, since| Called {
+            behind: since > 1,
+            ..call(task, since, "Asks", None)
+        };
+        let calls = [asks("one", 1), asks("two", 9), asks("one", 2)];
+        let pushed = said(&calls[2], &calls, 5, None);
+        assert_eq!(pushed.tag, "one:Asks 2");
+        assert_eq!(pushed.calls.unwrap(), ["Asks 2", "Asks 1"]);
+        assert_eq!(pushed.at, Some(5));
+        // Too many to name: it names none, and not some.
+        let many: Vec<_> = (0..21).map(|since| asks("one", since)).collect();
+        assert_eq!(said(&many[0], &many, 5, None).calls, None);
+        assert!(said(&many[0], &many[..20], 5, None).calls.is_some());
     }
 
     /// A minute, in ms: readings so far apart that [`LATE`] tells nothing.
