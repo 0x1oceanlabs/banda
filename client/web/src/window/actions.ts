@@ -84,6 +84,9 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   toggleSidebar: () => void
   /** To the new window on this device, or back (`which.ts`). */
   switchWindow: () => void
+  /** Starts Edit bar, with the card of the widget named open
+   * (`next/bar/Bar.tsx`). */
+  editBar: (edit: { card?: string }) => void
   /** The question before a hand's close, this Window's (`closing.ts`). */
   closing: Closing
   /** Shows the sidebar, as a notice of many calls asks (ADR 0011). */
@@ -791,6 +794,21 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     section: "Banda",
     title: "Switch to the new window, or back",
     run: (shell) => shell.switchWindow(),
+  },
+  {
+    // Edit bar (#2742, rows 32 and 33) is the new window's alone.
+    id: "bar.edit",
+    args: takes({
+      widget: "the widget whose own settings it opens, by its id",
+    }),
+    section: "Banda",
+    title: "Edit the Bar",
+    unlisted: true,
+    run: (shell, args) => {
+      if (!shell.here.get().next) return
+      const card = args?.widget
+      shell.editBar(typeof card === "string" ? { card } : {})
+    },
   },
   {
     // Quiet (ADR 0098, decision 21): on until turned off, or off at once,

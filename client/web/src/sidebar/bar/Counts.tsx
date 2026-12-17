@@ -159,6 +159,10 @@ export const countsWidget: Widget = {
   when: "shows while the sidebar is hidden",
   about:
     "Your turn and who is at work, by their marks; click for the small inbox, Your turn in the sidebar's cards.",
+  settings: {
+    file: "sidebar.toml",
+    keys: ["bar.show", "bar.counts", "bar.color", "bar.words", "bar.empty"],
+  },
   Widget: Counts,
   compact: true,
 }

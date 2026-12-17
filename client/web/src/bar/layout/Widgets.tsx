@@ -20,7 +20,7 @@ const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
  * it. */
 export type Drawn = { id: string; node: ReactNode } & Pick<
   Widget,
-  "name" | "icon" | "when"
+  "name" | "icon" | "when" | "settings"
 >
 
 /** The other machines the Window shows, live or away, as a widget is
@@ -80,12 +80,13 @@ export function useWidgets(
     [shown, hosts]
   )
   const draw = (id: string): Drawn => {
-    const { Widget, name, icon, when } = widgets.get(id)!.widget
+    const { Widget, name, icon, when, settings } = widgets.get(id)!.widget
     return {
       id,
       name,
       icon,
       when,
+      settings,
       node: <Widget engine={engine} projects={projects} machines={machines} />,
     }
   }

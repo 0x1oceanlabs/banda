@@ -134,6 +134,17 @@ test("a Project's verbs and the menu at a route do what the sidebar's buttons di
   expect(settings).toHaveBeenCalledTimes(1)
 })
 
+test("bar.edit starts Edit bar in the new window alone, on the widget it names (#3926)", () => {
+  const editBar = vi.fn()
+  const here = { get: () => ({ project: "a", next: true }) }
+  runAction(shellOf({ editBar }), "bar.edit")
+  expect(editBar).not.toHaveBeenCalled()
+  runAction(shellOf({ editBar, here }), "bar.edit")
+  expect(editBar).toHaveBeenLastCalledWith({})
+  runAction(shellOf({ editBar, here }), "bar.edit", { widget: "clock.now" })
+  expect(editBar).toHaveBeenLastCalledWith({ card: "clock.now" })
+})
+
 test("window.next draws the new window on this device and back, and writes no file nor calls the engine, as the choice is the device's (ADR 0188, decision 2)", () => {
   const writeSetting = vi.fn(() => Promise.resolve([] as string[]))
   const command = vi.fn(() => Promise.resolve({}))

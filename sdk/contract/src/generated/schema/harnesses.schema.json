@@ -361,6 +361,7 @@
           "default": 80
         },
         "look": {
+          "title": "Shows",
           "description": "How the bar's widget shows the room left.",
           "default": "icon",
           "$ref": "#/$defs/LimitsLook"
@@ -372,21 +373,25 @@
       "description": "How the bar's widget shows the room left: `[limits] look` (ADR 0055,\ndecision 2).",
       "oneOf": [
         {
+          "title": "Icon",
           "description": "A gauge.",
           "type": "string",
           "const": "icon"
         },
         {
+          "title": "Meter and share",
           "description": "A thin bar and the share.",
           "type": "string",
           "const": "meter"
         },
         {
+          "title": "Share",
           "description": "The share alone.",
           "type": "string",
           "const": "number"
         },
         {
+          "title": "Share of each Agent",
           "description": "Each Harness's share: `Claude 74% · Codex 12%`.",
           "type": "string",
           "const": "providers"

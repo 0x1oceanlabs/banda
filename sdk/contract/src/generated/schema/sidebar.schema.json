@@ -179,6 +179,7 @@
       "type": "object",
       "properties": {
         "show": {
+          "title": "Shows",
           "description": "When they show.",
           "$ref": "#/$defs/BarShow"
         },
@@ -190,6 +191,7 @@
           }
         },
         "color": {
+          "title": "Colour",
           "description": "A question in the attention colour, a failure in red, done in green.",
           "type": "boolean"
         },
@@ -198,6 +200,7 @@
           "type": "boolean"
         },
         "empty": {
+          "title": "With nothing to count",
           "description": "What shows with nothing to count.",
           "$ref": "#/$defs/BarEmpty"
         }
@@ -208,6 +211,7 @@
       "description": "When the bar's middle shows the sidebar's counts.",
       "oneOf": [
         {
+          "title": "While the sidebar is hidden",
           "description": "While the sidebar is closed: it shows the same.",
           "type": "string",
           "const": "closed"
@@ -228,6 +232,7 @@
       "description": "What the bar's middle counts, each with its mark.",
       "oneOf": [
         {
+          "title": "Ask you",
           "description": "Tasks that ask the Person, or failed: they need an answer.",
           "type": "string",
           "const": "asking"
@@ -238,11 +243,13 @@
           "const": "done"
         },
         {
+          "title": "Your turn",
           "description": "Both of those: every Task that waits for the Person.",
           "type": "string",
           "const": "waiting"
         },
         {
+          "title": "At work",
           "description": "Tasks at work.",
           "type": "string",
           "const": "working"
@@ -253,11 +260,13 @@
       "description": "What the bar's middle shows with nothing to count.",
       "oneOf": [
         {
+          "title": "Nothing",
           "description": "Nothing.",
           "type": "string",
           "const": "hide"
         },
         {
+          "title": "A calm mark",
           "description": "The calm square: the counts stay in their place.",
           "type": "string",
           "const": "mark"

@@ -14,6 +14,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
+import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { focusedTile } from "@banda/ui/pane"
 import { Dismiss } from "../list/open"
 
@@ -196,6 +197,7 @@ function Inbox({
             />
           </Suspense>
         </Dismiss>
+        <WidgetFoot widget="sidebar.counts" onLeave={() => close(false)} />
       </PopoverContent>
     </Popover>
   )

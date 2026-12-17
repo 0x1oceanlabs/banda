@@ -566,6 +566,23 @@
       "keys": []
     },
     {
+      "id": "bar.edit",
+      "title": "Edit the Bar",
+      "section": "Banda",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string",
+            "description": "the widget whose own settings it opens, by its id"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "quiet.toggle",
       "title": "Turn Quiet on or off",
       "section": "Tasks",

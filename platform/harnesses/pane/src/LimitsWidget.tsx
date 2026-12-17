@@ -1,8 +1,8 @@
 /**
  * The usage limits on the bar, the widget `harnesses.limits` (ADR 0043;
  * ADR 0055): the room left of the best account of each Harness, in the
- * look the Person picked. A click shows each account's limits; a right
- * click picks the look.
+ * look the Person picked. A click shows each account's limits; in the old
+ * window a right click picks the look.
  *
  *   in    machines   the other machines the Window shows, each with its
  *                    session: `harnesses.limits` of each, kept as this
@@ -16,8 +16,12 @@
  *                    opens, the same with `read`, which reads them anew,
  *                    and `harnesses.usage` for today's usage; each
  *                    account's Emblem (`useHarnesses`)
- *         picked     what a look picked came to, from its action
- *                    (`look.ts`): read again, or why it was refused
+ *         writtenIn  the look as the file says it (`look.ts`): on a new
+ *                    one, read again
+ *         picked     why the file refused a look the menu picked
+ *         Here       whether the new window is drawn: there the look is
+ *                    picked in Edit bar, which the card's end leads to,
+ *                    and it has no menu of its own (#3926)
  *         Slot       `limits.account`: what the modules put beside a
  *                    spent account, as Threads' "Move all"
  *   draws nothing until a Harness has a window; else the share spent of
@@ -66,9 +70,11 @@ import {
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
-import { clock, useRun } from "@banda/core/react"
+import { clock, type Here, useHere, useRun } from "@banda/core/react"
+import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { cn } from "@banda/ui/lib/utils"
+import { useLook } from "@banda/ui/lib/look"
 import { MINUTE, ago, fullDate, problem } from "@banda/ui/lib/words"
 import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { useSlot } from "@banda/ui/slots"
@@ -97,7 +103,10 @@ import {
   tooltipOf,
   usedOf,
 } from "./limits"
-import { LOOKS, picked } from "./look"
+import { LOOKS, picked, writtenIn } from "./look"
+
+/** Whether the new window is drawn here. */
+const nextOf = (here: Here) => here.next
 
 /** A share's colour on the bar: the bar's own until `warn`. */
 function loudOf(used: number, warn: number): string | undefined {
@@ -149,6 +158,7 @@ function Theirs({
  * So for each other machine the Window shows. */
 export function LimitsWidget({ engine, machines }: WidgetProps) {
   const run = useRun()
+  const next = useHere(nextOf)
   const [round, setRound] = useState(0)
   const now = useNow(MINUTE)
   const live = useLimits(engine, now + round)
@@ -169,17 +179,16 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string>()
   const [usage, setUsage] = useState<UsageNow>()
-  // A look picked is written by its action: once it is, the engine reads
-  // harnesses.toml as it answers, so read again; refused, say why.
-  useEffect(
-    () =>
-      picked.subscribe(() => {
-        const answer = picked.get()
-        if (answer?.refused) setError(answer.refused)
-        else setRound((round) => round + 1)
-      }),
-    []
-  )
+  // The look written in harnesses.toml, from wherever: the engine reads the
+  // file as it answers, so read again.
+  const written = useLook(writtenIn, undefined)
+  const [was, setWas] = useState(written)
+  if (was !== written) {
+    setWas(written)
+    setRound((round) => round + 1)
+  }
+  // One the menu picked and the file refused says why.
+  useEffect(() => picked.subscribe(() => setError(picked.get()?.refused)), [])
   // Followed from one place in the tree whatever the widget draws, so
   // what a machine told stands while it draws nothing.
   const followed = (
@@ -206,141 +215,153 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const share = shareOf(limits, now)
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
-  const pick = (next: LimitsLook) =>
-    run("harnesses.limits.look", { look: next })
+  const pick = (one: LimitsLook) => run("harnesses.limits.look", { look: one })
   const room = mostRoomOf(limits, now)
-  return (
-    <>
-      {followed}
-      <ContextMenu>
-        <ContextMenuTrigger className="flex">
-          <Popover
-            open={open}
-            onOpenChange={(opening) => {
-              setOpen(opening)
-              if (!opening) return
-              setError(undefined)
-              void engine
-                .call("harnesses.limits", { read: true })
-                .then(() => setRound((round) => round + 1))
-                .catch((error) => setError(problem(error)))
-              // Each machine reads its own, and says so in its own log; one
-              // that is away keeps what it said.
-              for (const machine of machines)
-                if (!machine.away)
-                  void machine.engine
-                    .call("harnesses.limits", { read: true })
-                    .catch(() => undefined)
-              void engine
-                .call("harnesses.usage", {})
-                .then(setUsage)
-                .catch(() => setUsage(undefined))
-            }}
-          >
-            <PopoverTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={`Usage limits: ${words}`}
-                  title={words}
-                  className={cn(
-                    "flex h-6 items-center gap-1.5 rounded-control px-2 text-meta text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
-                    staleOf(share.best, now) && "opacity-50"
-                  )}
-                />
-              }
-            >
-              <Look
-                look={look}
-                share={share.share}
-                rooms={roomsOf(limits, now)}
-                warn={warn}
-              />
-              {someOut(limits, now) && (
-                <span
-                  className="-ml-0.5 size-[5px] shrink-0 rounded-full bg-warning"
-                  aria-hidden="true"
-                />
+  const card = (
+    <Popover
+      open={open}
+      onOpenChange={(opening) => {
+        setOpen(opening)
+        if (!opening) return
+        setError(undefined)
+        void engine
+          .call("harnesses.limits", { read: true })
+          .then(() => setRound((round) => round + 1))
+          .catch((error) => setError(problem(error)))
+        // Each machine reads its own, and says so in its own log; one
+        // that is away keeps what it said.
+        for (const machine of machines)
+          if (!machine.away)
+            void machine.engine
+              .call("harnesses.limits", { read: true })
+              .catch(() => undefined)
+        void engine
+          .call("harnesses.usage", {})
+          .then(setUsage)
+          .catch(() => setUsage(undefined))
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Usage limits: ${words}`}
+            title={words}
+            className={cn(
+              "flex h-6 items-center gap-1.5 rounded-control px-2 text-meta text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
+              staleOf(share.best, now) && "opacity-50"
+            )}
+          />
+        }
+      >
+        <Look
+          look={look}
+          share={share.share}
+          rooms={roomsOf(limits, now)}
+          warn={warn}
+        />
+        {someOut(limits, now) && (
+          <span
+            className="-ml-0.5 size-[5px] shrink-0 rounded-full bg-warning"
+            aria-hidden="true"
+          />
+        )}
+      </PopoverTrigger>
+      <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
+        <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
+        <Accounts
+          engine={engine}
+          limits={own}
+          room={room}
+          now={now}
+          warn={warn}
+          spent
+        />
+        {machines.map((machine, i) =>
+          others[i]?.length ? (
+            <section
+              key={machine.name}
+              aria-label={machine.named.name}
+              className={cn(
+                "border-t border-border first-of-type:border-t-0",
+                machine.away && "opacity-60"
               )}
-            </PopoverTrigger>
-            <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
-              <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
+            >
+              <h3 className="flex items-center gap-2 px-4 pt-3 text-meta text-muted-foreground">
+                <MachineMark named={machine.named} form="full" />
+                {machine.away && machine.asOf !== undefined && (
+                  <span className="text-muted-foreground/70">
+                    as of {clock(machine.asOf, now)}
+                  </span>
+                )}
+              </h3>
               <Accounts
-                engine={engine}
-                limits={own}
+                engine={machine.engine}
+                limits={others[i]}
                 room={room}
                 now={now}
                 warn={warn}
-                spent
               />
-              {machines.map((machine, i) =>
-                others[i]?.length ? (
-                  <section
-                    key={machine.name}
-                    aria-label={machine.named.name}
-                    className={cn(
-                      "border-t border-border first-of-type:border-t-0",
-                      machine.away && "opacity-60"
-                    )}
+            </section>
+          ) : null
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="border-t border-border px-4 py-2 text-meta text-muted-foreground"
+          >
+            {error}
+          </p>
+        )}
+        <Foot
+          limits={limits}
+          usage={usage}
+          now={now}
+          onUsage={() => {
+            setOpen(false)
+            run("harnesses.usage")
+          }}
+        />
+        {next && (
+          <div className="flex flex-col border-t border-border p-1.5 pt-0.5">
+            <WidgetFoot
+              widget="harnesses.limits"
+              onLeave={() => setOpen(false)}
+            />
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+  return (
+    <>
+      {followed}
+      {next ? (
+        card
+      ) : (
+        <ContextMenu>
+          <ContextMenuTrigger className="flex">{card}</ContextMenuTrigger>
+          <ContextMenuContent className="min-w-48">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Show the limits as</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={look}
+                onValueChange={(next: LimitsLook) => pick(next)}
+              >
+                {LOOKS.map((one) => (
+                  <DropdownMenuRadioItem
+                    key={one.look}
+                    value={one.look}
+                    closeOnClick
                   >
-                    <h3 className="flex items-center gap-2 px-4 pt-3 text-meta text-muted-foreground">
-                      <MachineMark named={machine.named} form="full" />
-                      {machine.away && machine.asOf !== undefined && (
-                        <span className="text-muted-foreground/70">
-                          as of {clock(machine.asOf, now)}
-                        </span>
-                      )}
-                    </h3>
-                    <Accounts
-                      engine={machine.engine}
-                      limits={others[i]}
-                      room={room}
-                      now={now}
-                      warn={warn}
-                    />
-                  </section>
-                ) : null
-              )}
-              {error && (
-                <p
-                  role="alert"
-                  className="border-t border-border px-4 py-2 text-meta text-muted-foreground"
-                >
-                  {error}
-                </p>
-              )}
-              <Foot
-                limits={limits}
-                usage={usage}
-                now={now}
-                onUsage={() => {
-                  setOpen(false)
-                  run("harnesses.usage")
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-        </ContextMenuTrigger>
-        <ContextMenuContent className="min-w-48">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Show the limits as</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={look}
-              onValueChange={(next: LimitsLook) => pick(next)}
-            >
-              {LOOKS.map((one) => (
-                <DropdownMenuRadioItem
-                  key={one.look}
-                  value={one.look}
-                  closeOnClick
-                >
-                  {one.words}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </ContextMenuContent>
-      </ContextMenu>
+                    {one.words}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </ContextMenuContent>
+        </ContextMenu>
+      )}
     </>
   )
 }

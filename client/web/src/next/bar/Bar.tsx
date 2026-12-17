@@ -8,27 +8,35 @@
  *                   engine runs that no part lists
  *                   (`bar/layout/Widgets.tsx`)
  *         listed    `[bar]`'s lists, which a move rewrites
+ *         edit      Edit bar while it is on, which the Window keeps, as
+ *                   the action `bar.edit` starts it too
  *         engine    this machine's engine, for the Mark
  *   draws the Mark at the left edge; the parts `left`, `center` and
  *         `right`. The sides share what the middle leaves and never go
  *         under their widgets, so the middle stands in the window's while
  *         it can, and a long side pushes it
  *   gives `onArrange` with `[bar]`'s new lists, once a widget is let go
+ *         or moved by its card; `onEdit` as Edit bar starts, opens a
+ *         widget's card, and ends
  *
- * **Edit bar.** A right-click starts it, but on a widget with a menu of
- * its own, and so does a widget dragged, which needs no key: the drag goes
- * on. The parts are outlined, the widgets sway and take no click, one with
+ * **Edit bar.** A right-click starts it, on a widget too, and so does a
+ * widget dragged, which needs no key: the drag goes on. The parts are outlined, the widgets sway and take no click, one with
  * nothing to say stands as its bare icon, and a tray under the Bar holds
  * those off it, until Done, or an Esc no Pane kept. Let go away from both,
  * a widget goes back. What tells of Banda itself moves, and
- * the tray does not take it (`staysOn`).
+ * the tray does not take it (`staysOn`). A click on a widget there opens
+ * its card under it (`WidgetCard.tsx`): its own settings, which a small ▾
+ * says it has, and where it goes. The card a widget with settings opens
+ * elsewhere ends with the way to them (`bar.edit`).
  */
 import type { Engine } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { slideOf } from "@banda/ui/lib/ease"
 import { cn } from "@banda/ui/lib/utils"
+import { ChevronDownIcon } from "lucide-react"
 import {
   type PointerEvent,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -42,7 +50,11 @@ import type { Drawn } from "../../bar/layout/Widgets"
 import { Mark } from "../../bar/mark/Mark"
 import { useTop } from "../../window/top"
 import { carried } from "../lifted"
+import { WidgetCard } from "./WidgetCard"
 import { arranged, type Spot, spotAt, type Zone, type ZoneBox } from "./zones"
+
+/** Edit bar while it is on, and the widget whose card is open in it. */
+export type BarEdit = { card?: string }
 
 /** A widget the pointer carries: its width, and where it would stand. */
 type Held = { id: string; width: number; spot: Spot }
@@ -82,20 +94,25 @@ export function Bar({
   widgets,
   off,
   listed,
+  edit,
+  onEdit,
   onArrange,
 }: {
   engine: Engine
   widgets: Record<Part, readonly Drawn[]>
   off: readonly Drawn[]
   listed: Layout
+  edit: BarEdit | undefined
+  onEdit: (edit: BarEdit | undefined) => void
   onArrange: (bar: Layout) => void
 }) {
   const bar = useRef<HTMLElement>(null)
   const tray = useRef<HTMLDivElement>(null)
-  const [editing, setEditing] = useState(false)
   const [held, setHeld] = useState<Held>()
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [])
+  // It ends with the Bar, as the Person goes back to the old window.
+  useEffect(() => () => onEdit(undefined), [onEdit])
 
   const shown = useMemo(() => layoutOf(widgets), [widgets])
   const [layout, stand] = useStanding(shown)
@@ -114,12 +131,20 @@ export function Bar({
   // Edit bar is a part of the Top layer, the tray its root: it takes the
   // keys, an Esc nothing kept ends it, and the keys go back where they
   // were (`window/top/stack.ts`).
-  const edit = () => setEditing(true)
-  const done = () => setEditing(false)
+  const editing = edit !== undefined
+  const done = () => onEdit(undefined)
   useTop(editing, { part: "bar", layer: "sidebar", keys: true, close: done })
   useEffect(() => {
     if (editing) tray.current?.focus({ preventScroll: true })
   }, [editing])
+
+  /** The widget `id` goes to `spot`, and `[bar]` says so. */
+  const put = (id: string, spot: Spot) => {
+    const after = arranged(layout, id, spot)
+    if (same(after, layout)) return
+    stand(after)
+    onArrange(written(listed, shown, after))
+  }
 
   /** What is in the Bar, and not in a menu or a card a widget opened,
    * whose events come here too. */
@@ -144,7 +169,7 @@ export function Bar({
     let spot = home
     stop.current = carried(event, thing, root, {
       lifted: () => {
-        edit()
+        onEdit({})
         setHeld({ id, width, spot })
       },
       over: (to) => {
@@ -165,11 +190,7 @@ export function Bar({
         setHeld(undefined)
         if (!kept) return undefined
         const cell = root.querySelector("[data-cell]")?.getBoundingClientRect()
-        const after = arranged(layout, id, spot)
-        if (!same(after, layout)) {
-          stand(after)
-          onArrange(written(listed, shown, after))
-        }
+        put(id, spot)
         return cell
       },
     })
@@ -211,7 +232,24 @@ export function Bar({
       .filter((id) => id !== held?.id)
       .flatMap((id) => {
         const one = byId.get(id)
-        return one ? [<Placed key={id} of={one} editing={editing} />] : []
+        if (!one) return []
+        return [
+          <Placed
+            key={id}
+            of={one}
+            zone={zone}
+            editing={editing}
+            carded={edit?.card === id}
+            onCard={(open) => onEdit(open ? { card: id } : {})}
+            onGo={(to) => {
+              onEdit({})
+              put(id, { zone: to, at: to === "off" ? 0 : layout[to].length })
+              // The card goes with the place it was opened in.
+              tray.current?.focus({ preventScroll: true })
+            }}
+            tray={tray}
+          />,
+        ]
       })
     if (held?.spot.zone === zone)
       drawn.splice(
@@ -257,7 +295,7 @@ export function Bar({
         // A widget's own menu opened, or what one opened was clicked.
         if (event.defaultPrevented || !inBar(event.target)) return
         event.preventDefault()
-        edit()
+        onEdit({})
       }}
       className={cn(
         "relative grid h-(--bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center border-b border-(--bar-rule) frame:[-webkit-app-region:drag]",
@@ -299,45 +337,98 @@ export function Bar({
   )
 }
 
-/** A widget in its place. In Edit bar it is held and not clicked, its name
- * stands under the pointer, and where it draws nothing now, its icon is
- * there for it. */
+/** A widget in its place. In Edit bar it is held, a click opens its card
+ * and not what it opens elsewhere, its name stands under the pointer, and
+ * where it draws nothing now, its icon is there for it. */
 function Placed({
-  of: { id, name, icon: Icon, when, node },
+  of,
+  zone,
   editing,
+  carded,
+  onCard,
+  onGo,
+  tray,
 }: {
   of: Drawn
+  zone: Zone
   editing: boolean
+  /** Its card is open. */
+  carded: boolean
+  onCard: (open: boolean) => void
+  onGo: (to: Zone) => void
+  /** Who has the keys once the card closes. */
+  tray: RefObject<HTMLElement | null>
 }) {
+  const { id, name, icon: Icon, when, settings, node } = of
+  const place = useRef<HTMLDivElement>(null)
   return (
-    <div
-      data-widget={id}
-      data-sways={editing ? "" : undefined}
-      className={cn(
-        "relative flex items-center rounded-control",
-        editing && "cursor-grab touch-none [--sway:1.3deg]"
-      )}
-    >
+    <>
       <div
-        inert={editing}
+        ref={place}
+        data-widget={id}
+        data-sways={editing && !carded ? "" : undefined}
+        onClick={(event) => {
+          // A click in a card it opened comes here too, and is not its own.
+          if (editing && event.currentTarget.contains(event.target as Node))
+            onCard(!carded)
+        }}
         className={cn(
-          "peer flex items-center empty:hidden",
-          editing && "rounded-control bg-foreground/5"
+          "relative flex items-center rounded-control",
+          editing && "cursor-grab touch-none bg-foreground/5 [--sway:1.3deg]",
+          carded && "ring-2 ring-ring"
         )}
       >
-        {node}
+        <div inert={editing} className="peer flex items-center empty:hidden">
+          {node}
+        </div>
+        {editing && (
+          <>
+            <span className="grid size-6.5 place-items-center rounded-control text-muted-foreground ring-1 ring-foreground/20 ring-inset peer-not-empty:hidden">
+              <Icon aria-hidden className="size-3.5" />
+            </span>
+            {/* Its card by the keys: a ▾ where it has settings, else the
+             * whole widget. */}
+            <button
+              type="button"
+              aria-label={settings ? `${name} settings` : name}
+              aria-expanded={carded}
+              className={cn(
+                "cursor-[inherit] rounded-control text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                settings
+                  ? "-ml-1 grid h-6 w-5 place-items-center"
+                  : "absolute inset-0"
+              )}
+            >
+              {settings && <ChevronDownIcon aria-hidden className="size-3" />}
+            </button>
+            {!carded && (
+              <span
+                className={cn(
+                  "pointer-events-none absolute top-full z-raised mt-1 hidden gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 in-[[data-widget]:hover]:flex peer-not-empty:*:data-when:hidden",
+                  // At a side it stays in the window.
+                  zone === "left"
+                    ? "left-0"
+                    : zone === "right"
+                      ? "right-0"
+                      : "left-1/2 -translate-x-1/2"
+                )}
+              >
+                <span className="font-medium text-foreground">{name}</span>
+                {when && <span data-when="">· {when}</span>}
+              </span>
+            )}
+          </>
+        )}
       </div>
-      {editing && (
-        <>
-          <span className="grid size-6.5 place-items-center rounded-control text-muted-foreground ring-1 ring-foreground/20 ring-inset peer-not-empty:hidden">
-            <Icon aria-hidden className="size-3.5" />
-          </span>
-          <span className="pointer-events-none absolute top-full left-1/2 z-raised mt-1 hidden -translate-x-1/2 gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 in-[[data-widget]:hover]:flex peer-not-empty:*:data-when:hidden">
-            <span className="font-medium text-foreground">{name}</span>
-            {when && <span data-when="">· {when}</span>}
-          </span>
-        </>
-      )}
-    </div>
+      <WidgetCard
+        of={of}
+        zone={zone}
+        open={carded}
+        onClose={() => onCard(false)}
+        onGo={onGo}
+        under={place}
+        back={tray}
+      />
+    </>
   )
 }

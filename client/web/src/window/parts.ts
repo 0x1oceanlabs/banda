@@ -79,6 +79,7 @@ export function useParts({
   glance,
   pickFlow,
   switchWindow,
+  editBar,
   closing,
   setReveal,
   setQuitting,
@@ -114,6 +115,7 @@ export function useParts({
   glance: () => boolean
   pickFlow: PickFlow
   switchWindow: () => void
+  editBar: Parts["editBar"]
   closing: Closing
   /** Alt+C's column to the middle, and a Pane picked to the left. */
   setReveal: (reveal: Reveal) => void
@@ -211,6 +213,7 @@ export function useParts({
     glance,
     pickFlow: (to) => writeFlow(onThisDevice.set, pickFlow(to)),
     switchWindow,
+    editBar,
     closing,
     peek: (pane, project, how) => {
       // The block that asked for it, if one did: ← and → step from it.

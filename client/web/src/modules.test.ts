@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Look } from "@banda/contract/look"
+import { rowsOf } from "@banda/contract/settings"
 import {
   DEFAULT_TILING,
   type Tiling,
@@ -15,7 +16,7 @@ import { parts } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 import { modules } from "./modules"
 import { WINDOW_ACTIONS } from "./window/actions"
-import { windowModule } from "./registry"
+import { widgets, windowModule } from "./registry"
 import { questionOf, removingOf } from "./settings/RemoveProject"
 import { TILING_ACTIONS } from "./tiling/actions"
 import { widthIn } from "./tiling/engine"
@@ -69,6 +70,22 @@ test("the window foresees a new column as wide as the engine gives it: its kind'
   expect(widthOf("files.tree")).toBe("1/2")
   expect(widthOf("git.diff")).toBeUndefined()
   takeLook({ files: {} } as unknown as Look)
+})
+
+test("each of a widget's own settings is a key of its file that its card can draw (#3926)", () => {
+  const owned = [...widgets.values()].flatMap(({ widget }) =>
+    widget.settings ? [{ id: widget.id, ...widget.settings }] : []
+  )
+  expect(owned.map((one) => one.id).sort()).toEqual([
+    "harnesses.limits",
+    "sidebar.counts",
+  ])
+  for (const { file, keys } of owned) {
+    const drawn = rowsOf(file)
+      .filter((row) => row.control.kind !== "file")
+      .map((row) => row.key)
+    expect(drawn).toEqual(expect.arrayContaining([...keys]))
+  }
 })
 
 test("a Pane shows while the engine runs its module, or always for a module with no engine part", () => {

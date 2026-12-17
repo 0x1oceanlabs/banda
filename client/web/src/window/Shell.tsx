@@ -54,7 +54,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, PhoneForm } from "../phone"
-import { Card, NextBar, Side, sidesOf } from "../next"
+import { type BarEdit, Card, NextBar, Side, sidesOf } from "../next"
 import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
@@ -108,6 +108,7 @@ export function Shell({
   const { sidebar, sidebarWidth, narrow, over, hideOver } = docked
   // The new window's layout, where this device switched to it (ADR 0188).
   const { next, switchWindow } = useWhich()
+  const [edit, editBar] = useState<BarEdit>()
   const [closing] = useState(() => new Closing())
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
@@ -206,6 +207,7 @@ export function Shell({
     glance,
     pickFlow,
     switchWindow,
+    editBar,
     closing,
     setReveal,
     setQuitting,
@@ -228,8 +230,9 @@ export function Shell({
   // The bar's widgets, the window's own and the modules', where the
   // look's `[bar]` puts them (ADR 0024). Where the Person is they read
   // from Here, so a move of the focus draws only those it concerns.
-  const bar = useWidgets(modules, { engine, projects }, next)
-  const arrangeBar = useArrangeBar(bar.listed, parts.writeSetting)
+  const drawn = useWidgets(modules, { engine, projects }, next)
+  const onArrange = useArrangeBar(drawn.listed, parts.writeSetting)
+  const bar = { ...drawn, engine, onArrange }
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
   const menus = useListedMenus(frame, tiling.change)
@@ -255,9 +258,9 @@ export function Shell({
               <Watches engine={engine} modules={modules} projects={open} />
               <Asked engine={engine} />
               {next ? (
-                <NextBar {...bar} engine={engine} onArrange={arrangeBar} />
+                <NextBar {...bar} edit={edit} onEdit={editBar} />
               ) : (
-                <Bar {...bar} engine={engine} onArrange={arrangeBar} />
+                <Bar {...bar} />
               )}
               <div
                 className="relative flex min-h-0 flex-1"
