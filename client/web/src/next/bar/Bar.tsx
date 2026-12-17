@@ -228,6 +228,9 @@ export function Bar({
           "relative flex items-center rounded-control frame:[-webkit-app-region:no-drag]",
           editing &&
             "min-h-7.5 min-w-15 px-1 outline-[1.5px] -outline-offset-1 outline-foreground/25 outline-dashed data-over:bg-foreground/5",
+          // A side takes all the room beside the middle, to let go in.
+          editing && (zone === "left" || zone === "right") && "flex-1",
+          zone === "right" && "justify-end",
           zone === "off" && "min-h-8.5 flex-wrap"
         )}
       >
@@ -310,7 +313,7 @@ function Placed({
       data-widget={id}
       data-sways={editing ? "" : undefined}
       className={cn(
-        "relative flex items-center",
+        "relative flex items-center rounded-control",
         editing && "cursor-grab touch-none [--sway:1.3deg]"
       )}
     >
