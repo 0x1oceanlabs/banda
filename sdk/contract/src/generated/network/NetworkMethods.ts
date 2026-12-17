@@ -403,7 +403,8 @@ mine: CallMethod<Nothing, Mine>,
  * its sessions end at once, and it opens none until it is paired
  * again. Whose it is, the engine says by the Person the call is
  * signed in as; another Person's is answered `not_yours`, and
- * stays an admin's to remove (#4121).
+ * stays an admin's to remove (#4121). The device whose session
+ * asks is kept, answered `this_device` (#4158).
  */
 remove_own: CommandMethod<Remove, RemovedOwn>, 
 /**

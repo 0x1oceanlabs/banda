@@ -1762,7 +1762,8 @@ banda_kernel::methods! {
         /// its sessions end at once, and it opens none until it is paired
         /// again. Whose it is, the engine says by the Person the call is
         /// signed in as; another Person's is answered `not_yours`, and
-        /// stays an admin's to remove (#4121).
+        /// stays an admin's to remove (#4121). The device whose session
+        /// asks is kept, answered `this_device` (#4158).
         command remove_own(Remove) -> RemovedOwn, Write;
         /// Expects another of the Person's machines, by its host key, to
         /// bring one Task into this Project (ADR 0125, decision 4): it
@@ -1893,6 +1894,11 @@ pub struct Listed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub recovery: Option<i64>,
+    /// The device whose session asks (#4158); none for a program on the
+    /// machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub calling: Option<DeviceId>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -2023,7 +2029,7 @@ impl NetworkModule {
         }
     }
 
-    async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
+    async fn list(&self, call: Call, _: Nothing) -> Result<Listed, Refusal> {
         Ok(Listed {
             host_key: self.paired.host_key_text(),
             devices: (self.paired.named().into_iter())
@@ -2036,6 +2042,7 @@ impl NetworkModule {
             relay: self.paired.relay(),
             pushed: self.paired.pushed().into_values().flatten().collect(),
             recovery: self.paired.recovery_made(),
+            calling: call.device(),
         })
     }
 

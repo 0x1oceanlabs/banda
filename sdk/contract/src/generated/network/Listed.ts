@@ -48,4 +48,9 @@ pushed: Array<DeviceId>,
  * in the log, which a machine whose clock ran ahead may have put
  * later. None where none was made yet. Its words are never said again.
  */
-recovery?: number, };
+recovery?: number, 
+/**
+ * The device whose session asks (#4158); none for a program on the
+ * machine.
+ */
+calling?: DeviceId, };

@@ -3,4 +3,4 @@
 /**
  * What `network.remove_own` answers, for the window to word.
  */
-export type RemovedOwn = { "removed": "removed" } | { "removed": "gone" } | { "removed": "not_yours" };
+export type RemovedOwn = { "removed": "removed" } | { "removed": "gone" } | { "removed": "not_yours" } | { "removed": "this_device" };
