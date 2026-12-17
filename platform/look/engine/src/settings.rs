@@ -336,16 +336,20 @@ pub const BAR_RIGHT: &[&str] = &[
     "harnesses.limits",
     "machines.awake",
     "notifications.recent",
-    "clock.now",
+    CLOCK,
     "window.update",
     "window.problems",
     "window.connection",
 ];
 
+/// The clock's widget, which Banda's `right` lists and its `off` names:
+/// one name of the App's, in both.
+const CLOCK: &str = "clock.now";
+
 /// What the new window keeps in Edit bar's tray by default (`Bar::off`):
 /// the clock, which Banda's `right` still lists for the old window, as it
 /// has no tray (#2742, row 57; ADR 0188, decision 4).
-pub const BAR_OFF: &[&str] = &["clock.now"];
+pub const BAR_OFF: &[&str] = &[CLOCK];
 
 /// What the new window keeps in Edit bar's tray (`Bar::off`), as the
 /// engine decides it: the Person's own where their file says it; else
