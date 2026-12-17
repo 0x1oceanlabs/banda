@@ -447,7 +447,7 @@ function ThisMachine({
             </span>
           ) : (
             <>
-              <Keyed dataKey="icon" className="rounded-control">
+              <Keyed around dataKey="icon" className="rounded-control">
                 <Popover>
                   <PopoverTrigger
                     render={

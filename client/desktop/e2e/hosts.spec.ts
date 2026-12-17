@@ -3375,8 +3375,8 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
       .getByRole("navigation", { name: "Settings sections" })
       .getByRole("button", { name: "Machines", exact: true })
   ).toHaveAttribute("aria-current", "page")
-  await expect(show.locator('[data-key="machines.this-too"]')).toHaveClass(
-    /bg-accent\/60/
+  await expect(show.locator('[data-key="machines.this-too"]')).toHaveAttribute(
+    "data-lit"
   )
 
   // How another machine shows on its cards, changed live, in the file: by

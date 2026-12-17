@@ -224,7 +224,7 @@ export function AgentsSettings({
           </HarnessGroup>
         )
       })}
-      <Keyed dataKey="harness" className="flex flex-col rounded-control">
+      <Keyed around dataKey="harness" className="flex flex-col rounded-control">
         <Button
           variant="outline"
           className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
