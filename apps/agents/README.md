@@ -782,6 +782,12 @@ PR.
   session's cost and context. While its machine is away or stopped, one line under
   its chat says since when, and how many messages wait for it
   (`thread/ArcAway.tsx`).
+- **In the new window a Question stands in the chat** (ADR 0199), where it
+  was asked, and is answered there; a sub-agent's too. A line over the
+  composer counts those open, and a row of it goes to its Question
+  (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
+  (`asking/in-view.ts`), and that one alone shows its keys. The old
+  window docks the first on the composer, as ADR 0058 says.
 - **In the new window a Person makes an Arc in two ways** (#3842). New Arc
   (`agents.arc.new`, which answers `new.arc@1`) opens a New Task's page
   asked as an Arc: `ThreadArgs.arc` marks the draft, and `useNewArc`
@@ -793,12 +799,6 @@ PR.
   Neither is offered before a main Arc is listed: the first one hears every
   Project whatever it was asked (#3892). Who may, and where, is the
   engine's.
-- **In the new window a Question stands in the chat** (ADR 0199), where it
-  was asked, and is answered there; a sub-agent's too. A line over the
-  composer counts those open, and a row of it goes to its Question
-  (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
-  (`asking/in-view.ts`), and that one alone shows its keys. The old
-  window docks the first on the composer, as ADR 0058 says.
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.
