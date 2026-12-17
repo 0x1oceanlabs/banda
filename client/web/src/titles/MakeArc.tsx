@@ -119,6 +119,11 @@ export function ArcAsk({
   const hears = chosen ?? (own ? project : EVERY)
   const picked = offered.find((one) => one.id === hears)
   const said = picked ? projectLabel(picked) : "Every Project"
+  const [choosing, setChoosing] = useState(false)
+  const pick = (to: string) => {
+    setHears(to)
+    setChoosing(false)
+  }
   const button = useRef<HTMLDivElement>(null)
   useEffect(() => button.current?.focus(), [])
   return (
@@ -129,7 +134,7 @@ export function ArcAsk({
       </p>
       <div className="flex items-center gap-1 p-1 pl-2 text-ui text-muted-foreground">
         Hears
-        <DropdownMenuSub>
+        <DropdownMenuSub open={choosing} onOpenChange={setChoosing}>
           <DropdownMenuSubTrigger
             aria-label={`Hears: ${said}`}
             className="min-w-0 text-foreground"
@@ -137,8 +142,13 @@ export function ArcAsk({
             {picked && <ProjectSign project={picked} size={14} />}
             <span className="truncate">{said}</span>
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-w-72 min-w-48">
-            <DropdownMenuRadioGroup value={hears} onValueChange={setHears}>
+          {/* Under it, so Make Arc stays in view; a pick closes it. */}
+          <DropdownMenuSubContent
+            side="bottom"
+            alignOffset={0}
+            className="max-w-72 min-w-48"
+          >
+            <DropdownMenuRadioGroup value={hears} onValueChange={pick}>
               <DropdownMenuRadioItem value={EVERY}>
                 Every Project
               </DropdownMenuRadioItem>
