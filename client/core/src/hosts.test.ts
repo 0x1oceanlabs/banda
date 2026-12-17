@@ -2026,20 +2026,16 @@ test("a Project is removed once its machine's engine said it and says it no more
   let heard = 0
   hosts.removed.subscribe(() => void (heard += 1))
   tell([live])
-  const here = (...ids: string[]) => {
-    hosts.ours(list(...ids), M0)
-    hosts.said(M0, list(...ids))
-  }
-  const onArc = (...ids: string[]) => {
-    hosts.projects("arc", list(...ids))
-    hosts.said(M1, list(...ids))
-  }
+  const here = (...ids: string[]) => hosts.said(M0, list(...ids))
+  const onArc = (...ids: string[]) => hosts.said(M1, list(...ids))
   here("mine", "other")
   onArc("r1", "r2", "r3")
 
   // Out of what the window draws, with no engine saying it went, as of a
   // list kept from before.
+  hosts.ours(list("mine", "other"), M0)
   hosts.ours(list("other"), M0)
+  hosts.projects("arc", list("r1", "r2"))
   hosts.projects("arc", list("r2"))
   expect(gone("mine", "r1", "never")).toEqual([])
 

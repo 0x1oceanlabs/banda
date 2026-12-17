@@ -42,9 +42,19 @@ function read(thread: string): string {
 
 /** The Threads whose drafts are typed but not yet written to storage,
  * each written once typing stops for {@link WAIT} ms, and all as the
- * window goes. One whose storage failed stays: `here` alone has it. */
+ * window goes. */
 const unwritten = new Map<string, number>()
 const WAIT = 300
+
+/** The Threads whose drafts the storage would not take: `here` alone has
+ * them. */
+const untaken = new Set<string>()
+
+/** Has `thread`'s draft read as it is kept now: another window may have
+ * changed it since this one read it. What only this one has stays. */
+function readAgain(thread: string) {
+  if (!unwritten.has(thread) && !untaken.has(thread)) here.delete(thread)
+}
 
 /** The new Threads' drafts whose keys their Panes' args do not keep yet,
  * each with how to keep it there, once something is written in it. */
@@ -111,13 +121,14 @@ function keep(thread: string, text: string) {
 
 function write(thread: string) {
   clearTimeout(unwritten.get(thread))
+  unwritten.delete(thread)
   const text = here.get(thread) ?? ""
   try {
     if (text) localStorage.setItem(PREFIX + thread, text)
     else localStorage.removeItem(PREFIX + thread)
-    unwritten.delete(thread)
+    untaken.delete(thread)
   } catch {
-    // `here` holds it.
+    untaken.add(thread)
   }
 }
 
@@ -134,6 +145,7 @@ function listen(hear: () => void): () => void {
     const thread = event.key.slice(PREFIX.length)
     // What is typed here, not yet written, is newer.
     if (unwritten.has(thread)) return
+    untaken.delete(thread)
     here.delete(thread)
     hear()
   }
@@ -229,8 +241,9 @@ export function drafted(thread: string): boolean {
  * an unsent message" (#3970). */
 export function goingWith(threads: readonly string[]): string {
   const tasks = `${threads.length} ${threads.length === 1 ? "Task" : "Tasks"}`
-  // As kept now: another window may have written in one since it was read.
-  for (const thread of threads) if (!unwritten.has(thread)) here.delete(thread)
+  threads.forEach(readAgain)
+  images.readAgain()
+  comments.readAgain()
   const unsent = threads.filter(drafted).length
   if (unsent === 0) return tasks
   if (threads.length === 1) return `${tasks} with an unsent message`
@@ -255,9 +268,7 @@ export function putBack(
   carried: readonly Image[] = []
 ): void {
   if (text !== "") {
-    // As kept now: another window may have changed it since this one read
-    // it, as the one that shows the Thread does.
-    if (!unwritten.has(thread)) here.delete(thread)
+    readAgain(thread)
     const now = read(thread)
     keep(thread, now.trim() === "" ? text : `${text}\n\n${now}`)
   }

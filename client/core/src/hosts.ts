@@ -778,13 +778,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   }
 
   /** Whether a Project was removed while this window is open: its machine
-   * said it and then no more (`said`), and no machine lists it now. Told
-   * again as one goes. */
+   * said it and then no more (`said`), and none says it now. Told again as
+   * one goes. */
   readonly removed: Readable<(project: ProjectId) => boolean> = {
     get: () => (project) =>
       this.#gone.get().has(project) &&
-      !this.#ourIds.has(project) &&
-      ![...this.#listed.values()].flat().some((one) => one.id === project),
+      ![...this.#saidLast.values()].some((ids) => ids.includes(project)),
     subscribe: this.#gone.subscribe,
   }
 

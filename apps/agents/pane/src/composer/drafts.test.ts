@@ -113,9 +113,11 @@ test("what goes with Tasks says how many, and how many hold a message not sent, 
     "3 Tasks, one with an unsent message"
   )
   expect(goingWith(["t1", "t2", "t3"])).toBe("3 Tasks, 2 with unsent messages")
-  // Written in another window since this one read it.
+  // Written in another window since this one read it, words or an image.
   stored.set("banda.agents.draft.t3", "and one more")
   expect(goingWith(["t3"])).toBe("1 Task with an unsent message")
+  stored.set("banda.agents.draft-images", JSON.stringify({ t4: [image("i2")] }))
+  expect(goingWith(["t4"])).toBe("1 Task with an unsent message")
 })
 
 test("a draft whose storage failed is not lost as another window's are read afresh (#3970)", async () => {
