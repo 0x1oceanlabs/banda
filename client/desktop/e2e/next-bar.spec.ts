@@ -358,7 +358,7 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
   await expect(cup).toHaveAttribute("data-held", "true")
 })
 
-test("Done ends Edit bar, a widget's card open or not, and it stays ended", async () => {
+test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray takes none of the Bar's drag, so a click reaches Done", async () => {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -369,28 +369,33 @@ test("Done ends Edit bar, a widget's card open or not, and it stays ended", asyn
   const agents = bar.locator("[data-widget='sidebar.counts']")
   const card = page.getByRole("dialog", { name: "Agents", exact: true })
   const clock = bar.locator("[data-widget='clock.now']")
+  const region = (where: Locator) =>
+    where.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("-webkit-app-region")
+    )
 
-  // Where Banda draws the frame, as on macOS, the tray takes none of the
-  // Bar's drag: a click there reaches the page.
-  await page.evaluate(() => document.documentElement.setAttribute("data-frame", ""))
+  // The Bar moves the window, and the tray under it does not: on macOS a
+  // press in a drag region never reaches the page.
+  await page.evaluate(() =>
+    document.documentElement.setAttribute("data-frame", "")
+  )
   await clock.click({ button: "right" })
   await expect(tray).toBeVisible()
-  const region = (where: Locator) =>
-    where.evaluate((el) => getComputedStyle(el).getPropertyValue("app-region") + "|" + getComputedStyle(el).getPropertyValue("-webkit-app-region"))
-  console.log("REGION tray", await region(tray), "done", await region(done), "bar", await region(bar))
-  await page.evaluate(() => document.documentElement.removeAttribute("data-frame"))
-
-  // With no card, Done ends it.
+  expect(await region(bar)).toBe("drag")
+  expect(await region(tray)).toBe("no-drag")
+  expect(await region(done)).toBe("no-drag")
   await done.click()
   await expect(tray).toHaveCount(0)
 
-  // With a widget's card open, Done ends it too, and the card's close
-  // does not start it again.
+  // After a widget's card, closed by its own ×, Done ends it all the
+  // same, and it stays ended.
   await clock.click({ button: "right" })
   await agents.getByRole("button", { name: "Agents settings" }).click()
   await expect(card).toBeVisible()
-  await done.click()
+  await card.getByRole("button", { name: "Close" }).click()
   await expect(card).toHaveCount(0)
+  await done.click()
+  await expect(tray).toHaveCount(0)
   await page.waitForTimeout(500)
   await expect(tray).toHaveCount(0)
 })

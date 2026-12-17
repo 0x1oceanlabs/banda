@@ -318,13 +318,16 @@ export function Bar({
         {draw("right")}
       </div>
       {editing && (
+        // Under the Bar, it takes none of the drag the Bar gives the
+        // window's frame: there a click would move the window and never
+        // reach Done, as on macOS.
         <div
           ref={tray}
           role="group"
           aria-label="Edit bar"
           data-top="bar"
           tabIndex={-1}
-          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10 outline-none"
+          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10 outline-none frame:[-webkit-app-region:no-drag]"
         >
           <div className="flex items-center gap-2 pb-2 pl-1 text-meta text-muted-foreground">
             <span className="min-w-0 flex-1">
