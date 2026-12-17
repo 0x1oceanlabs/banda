@@ -326,9 +326,9 @@ export function isAway(stand: Stand): boolean {
   return stand === "later" || stand === "archived"
 }
 
-/** Which Threads each of the bar's counts takes (ADR 0035), by where they
- * stand and their mark: the Person's turn, whole or by what asks or failed
- * and what is done, or what works. */
+/** What each of the bar's counts takes (ADR 0035), a Thread or a Project's
+ * card in Your turn, by where it stands and its mark: the Person's turn,
+ * whole or by what asks or failed and what is done, or what works. */
 const TAKES: Record<Count, (stand: Stand, mark: MarkState) => boolean> = {
   asking: (stand, mark) =>
     stand === "turn" && (mark === "asking" || mark === "failed"),
@@ -337,9 +337,8 @@ const TAKES: Record<Count, (stand: Stand, mark: MarkState) => boolean> = {
   working: (stand) => stand === "working",
 }
 
-/** Whether the bar's `count` takes a Thread that stands at `stand` with
- * `mark`. What is put away no count takes: its caller leaves it out
- * (`isAway`). */
+/** Whether the bar's `count` takes what stands at `stand` with `mark`.
+ * What is put away no count takes: its caller leaves it out (`isAway`). */
 export function takes(count: Count, stand: Stand, mark: MarkState): boolean {
   return TAKES[count](stand, mark)
 }
