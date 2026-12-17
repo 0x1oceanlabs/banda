@@ -289,6 +289,8 @@ export type Queue = Pick<
   | "hold"
   | "keepFor"
   | "onBack"
+  | "say"
+  | "said"
 >
 
 /** What sends a message: its machine's engine, and whether it refused
@@ -346,6 +348,10 @@ export class Waiting implements Readable<readonly Wait[]> {
   /** The messages held while their rows are edited here, by how many
    * hold each: they neither go nor come back. */
   readonly #held = new Map<string, number>()
+  /** The Items whose Pane says, in a line of its own, what waits for
+   * them, as `project item`, by how many lines say each: this window's
+   * alone (`say`). */
+  readonly #said = new Store<ReadonlyMap<string, number>>(new Map())
   /** What the other windows hold, each until when. */
   #others: ReadonlyMap<string, number> = new Map()
   /** Those refused `busy`, each until when it waits to go again. */
@@ -480,6 +486,33 @@ export class Waiting implements Readable<readonly Wait[]> {
     if (call.command !== command) return false
     return this.#change(command, (wait) => ({ ...wait, text, call }))
   }
+
+  /** Says that a line of Item `item` of Project `project` tells the
+   * Person what waits for it, as an Arc's chat does where it stopped
+   * while its machine is away (#3911), until the returned function
+   * unsays it: the pill over its Pane leaves those to the line
+   * (`said`). The App that draws the line says it, so the Window never
+   * guesses where one is drawn. */
+  say(project: ProjectId, item: string): () => void {
+    const key = `${project} ${item}`
+    const counted = (change: number) => {
+      const said = new Map(this.#said.get())
+      const left = (said.get(key) ?? 0) + change
+      if (left > 0) said.set(key, left)
+      else said.delete(key)
+      this.#said.set(said)
+    }
+    counted(1)
+    let saying = true
+    return () => {
+      if (!saying) return
+      saying = false
+      counted(-1)
+    }
+  }
+
+  /** The Items a line says what waits for, as `project item` (`say`). */
+  readonly said: Readable<ReadonlyMap<string, number>> = this.#said
 
   /** Holds the message sent as `command` while its row is edited, in this
    * window or another: it neither goes nor comes back until the returned

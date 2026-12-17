@@ -461,6 +461,23 @@ test("what comes back goes to the Window first, to a Pane only where none takes 
   waiting.close()
 })
 
+test("a line says what waits for its Item while it is drawn, by how many lines say it, and each unsays it once; another window does not hear it (#4130)", () => {
+  const waiting = new Waiting(inMemory(), {})
+  const said = () => [...waiting.said.get().keys()]
+  const one = waiting.say("r1" as ProjectId, "t1")
+  const two = waiting.say("r1" as ProjectId, "t1")
+  const other = waiting.say("r2" as ProjectId, "t1")
+  expect(said()).toEqual(["r1 t1", "r2 t1"])
+  one()
+  one()
+  expect(said()).toEqual(["r1 t1", "r2 t1"])
+  two()
+  other()
+  expect(said()).toEqual([])
+  expect(new Waiting(inMemory(), {}).said.get().size).toBe(0)
+  waiting.close()
+})
+
 test("what was kept as on its way may have gone through, as the window starts again", () => {
   const storage = inMemory()
   const first = new Waiting(storage)

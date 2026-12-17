@@ -5,7 +5,7 @@
  * by where the Pane is (ADR 0106, law 6); the Window, which shows the
  * machines, by machine.
  */
-import { useCallback, useContext } from "react"
+import { useCallback, useContext, useEffect } from "react"
 import type { ProjectId, Status } from "@banda/contract"
 import { waitedName } from "../hosts"
 import { HERE, paneHost, type PaneState } from "../pane"
@@ -70,6 +70,33 @@ export function useWaitingFor(
     [host, item]
   )
   return useWaitingBy(pick)
+}
+
+/**
+ * Says, while the part that calls it is drawn, that it tells the Person
+ * what waits for Item `item` of Project `project` (`Waiting.say`), as an
+ * Arc's line where its chat stopped (#3911).
+ */
+export function useSayWaiting(project: ProjectId, item: string): void {
+  const queue = useQueue()
+  useEffect(() => queue.say(project, item), [queue, project, item])
+}
+
+/**
+ * Whether a line tells the Person what waits for Item `item` of Project
+ * `project` (`useSayWaiting`): the Window's pill over its Pane then
+ * counts none of its own. None for no Item.
+ */
+export function useSaidWaiting(
+  project: ProjectId,
+  item: string | null
+): boolean {
+  const select = useCallback(
+    (said: ReadonlyMap<string, number>) =>
+      item !== null && said.has(`${project} ${item}`),
+    [project, item]
+  )
+  return useStore(useQueue().said, select)
 }
 
 /**
