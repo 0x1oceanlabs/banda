@@ -2982,28 +2982,44 @@ async fn a_device_known_by_another_id_has_its_arrangement_there_and_none_by_the_
 }
 
 #[tokio::test]
-async fn an_id_with_panes_already_keeps_them_and_one_come_back_to_takes_its_own() {
+async fn what_a_device_placed_by_its_new_id_first_stays_under_what_comes_with_it() {
     let root = tempfile::tempdir().unwrap();
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let (was, now) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
-    let left = was.open("a").await["pane"].clone();
-    now.open("b").await;
-    let kept = now.list().await;
+    let long = was.open("a").await["pane"].clone();
+    was.command("workspaces.take", json!({ "workspaces": [] }))
+        .await
+        .unwrap();
+    // Its page came in again and opened a Pane before the change is heard.
+    let late = now.open("b").await["pane"].clone();
     let before = machine.said().await.len();
 
     id_changed(&machine, was.device, now.device).await;
-    assert_eq!(now.list().await["workspaces"], kept["workspaces"]);
+    assert_eq!(ids(&now.list().await), [long.clone(), late.clone()]);
     assert_eq!(ids(&was.list().await), [] as [Value; 0]);
     let said = machine.said().await.split_off(before);
-    let (kind, said) = &said[0];
-    assert_eq!((kind.as_str(), &said["pane"]), ("pane.left", &left));
-    assert_eq!(said["device"], json!(was.device));
+    let said: Vec<_> = (said.iter())
+        .filter(|(kind, _)| STOOD.contains(&kind.as_str()))
+        .take(2)
+        .map(|(kind, said)| (kind.as_str(), &said["pane"], &said["device"]))
+        .collect();
+    let (from, to) = (json!(was.device), json!(now.device));
+    assert_eq!(
+        said,
+        [("pane.shown", &long, &to), ("pane.left", &long, &from)]
+    );
 
+    // It was given its first Pane once, also where it stands by none now.
+    for pane in [&long, &late] {
+        let close = json!({ "pane": pane });
+        now.command("workspaces.close", close).await.unwrap();
+    }
     // Known by the first ID again, it goes on there.
     id_changed(&machine, now.device, was.device).await;
-    assert_eq!(was.list().await["workspaces"], kept["workspaces"]);
+    let taken = was.command("workspaces.take", json!({ "workspaces": [] }));
+    assert_eq!(taken.await.unwrap_err().code, Code::Conflict);
     was.open("c").await;
-    assert_eq!(ids(&was.list().await).len(), 2);
+    assert_eq!(ids(&was.list().await).len(), 1);
     let pane = json!({ "project": ProjectId::new(), "kind": "browser.browser",
         "args": { "url": "late" } });
     let refused = now.command("workspaces.open", pane).await.unwrap_err();

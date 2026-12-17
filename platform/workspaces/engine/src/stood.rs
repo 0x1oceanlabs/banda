@@ -5,12 +5,12 @@
 //! so do those another machine said stand here, as that machine goes. A
 //! device known by another ID now takes its arrangement to that one.
 
-use super::{Aside, Change, Changed, Done, VERSION, Whose, load, load_aside};
+use super::{Aside, Change, Changed, Done, VERSION, Whose, keep_aside, load, load_aside};
 use banda_kernel::{
     Call, CommandId, DeviceId, Error, Listener, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx, Undelivered,
 };
-use banda_tiling::model::{self, Arrangement, PaneId, Shown};
+use banda_tiling::model::{self, Arrangement, PaneId, Seed, Shown};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -268,9 +268,10 @@ pub(crate) async fn follow(mut heard: Listener) {
         let device = (said.subject.as_deref()).and_then(|device| device.parse::<DeviceId>().ok());
         let now = (said.payload["now"].as_str()).and_then(|now| now.parse::<DeviceId>().ok());
         let (by, changed) = (said.author, said.kind == ID_CHANGED);
+        let seed = Seed::of(&said.id.to_string());
         let kept = project.write(move |tx| {
             match (device, now) {
-                (Some(was), Some(now)) if changed => go_with(tx, was, now, by)?,
+                (Some(was), Some(now)) if changed => go_with(tx, was, now, by, &seed)?,
                 (Some(device), _) if !changed => let_go(tx, device, by)?,
                 _ => {}
             }
@@ -308,26 +309,50 @@ fn let_go(tx: &mut Tx<'_>, device: DeviceId, by: Participant) -> Result<(), Erro
 }
 
 /// Takes what is kept for the device that was `was` to the ID it stands by
-/// `now`. Where Panes stand under that one already, they stay, and those
-/// of the ID before are let go of. Each Pane taken is said to stand under
-/// the new ID before it leaves the one before, so what it shows always has
-/// a Pane.
-fn go_with(tx: &mut Tx<'_>, was: DeviceId, now: DeviceId, by: Participant) -> Result<(), Error> {
+/// `now`. The device may be in by that one already, a moment before this is
+/// heard: what it placed there stays, under what came. Each Pane taken is
+/// said to stand under the new ID before it leaves the one before, so what
+/// it shows always has a Pane.
+fn go_with(
+    tx: &mut Tx<'_>,
+    was: DeviceId,
+    now: DeviceId,
+    by: Participant,
+    seed: &Seed,
+) -> Result<(), Error> {
     let (from, to) = (Whose(Some(was)), Whose(Some(now)));
-    let list = load(tx.sql(), from)?;
-    let aside = load_aside(tx.sql(), from)?;
-    let there = [load(tx.sql(), to)?, load_aside(tx.sql(), to)?];
-    let there = [&there[0], &there[1]];
     let rows = [from.row(), to.row()];
-    if standing(there).is_empty() && !standing([&list, &aside]).is_empty() {
-        say(tx, to.0, by, there, [&list, &aside])?;
+    let [mut list, mut aside] = [load(tx.sql(), from)?, load_aside(tx.sql(), from)?];
+    let there = [load(tx.sql(), to)?, load_aside(tx.sql(), to)?];
+    // Its Undo comes too, and that it was given its first Pane.
+    let came = tx.sql().execute(
+        "INSERT INTO workspaces_arrangements (device, workspaces, taken, arranged)
+         SELECT ?2, workspaces, taken, arranged
+         FROM workspaces_arrangements WHERE device = ?1
+         ON CONFLICT (device) DO UPDATE
+           SET taken = excluded.taken, arranged = excluded.arranged",
+        rows.clone(),
+    )?;
+    if came > 0 {
+        let mut both = there[0].clone();
+        if model::panes(&both).next().is_some() {
+            // Two that cannot stand together: the one of long standing does.
+            if let Err(refused) = model::take(&mut both, list.clone(), seed) {
+                tracing::warn!(
+                    refused = refused.message,
+                    "a device's two arrangements were not joined"
+                );
+            } else {
+                list = both;
+            }
+        }
+        aside.extend_from_slice(&there[1]);
+        say(tx, to.0, by, [&there[0], &there[1]], [&list, &aside])?;
         tx.sql().execute(
-            "INSERT OR REPLACE INTO workspaces_arrangements
-               (device, workspaces, taken, aside, arranged)
-             SELECT ?2, workspaces, taken, aside, arranged
-             FROM workspaces_arrangements WHERE device = ?1",
-            rows.clone(),
+            "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
+            [to.row(), serde_json::to_string(&list)?],
         )?;
+        keep_aside(tx, to, &aside)?;
         let change = Change::Aside {
             aside: Aside::of(&aside),
             workspaces: list,
