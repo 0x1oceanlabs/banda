@@ -10,6 +10,8 @@ import type { Scope } from "./scope"
  * title stay here. */
 export function asked(scope: Scope): Asked {
   switch (scope.kind) {
+    case "next":
+      return { kind: "unstaged" }
     case "changes":
       return scope.base === null
         ? { kind: "changes" }

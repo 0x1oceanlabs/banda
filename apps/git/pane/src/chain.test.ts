@@ -69,6 +69,21 @@ test("the Harness writes the message, then git.act commits with it", async () =>
   expect(runOf("writes")).not.toHaveProperty("stops")
 })
 
+test("the message and the commit name the same staged selection", async () => {
+  const { engine, streams, calls } = fakeEngine(ANSWERS)
+  const files = { staged: "index at review" }
+  const running = run(engine, "selected", WRITER, "commit", { files })
+  await settled()
+  expect(calls[0]).toMatchObject({ method: "git.prompt", params: { files } })
+  const said = streams[0]!.onPiece as (piece: unknown) => void
+  said({ kind: "reply", text: "Title" })
+  await running
+  expect(streams[1]).toMatchObject({
+    method: "git.act",
+    params: { files, action: "commit", message: "Add the card" },
+  })
+})
+
 test("a new Thread's message is written by the Harness it starts on", async () => {
   const { engine, streams } = fakeEngine(ANSWERS)
   void run(engine, "fresh", { name: "Codex", harness: "codex" }, "commit")

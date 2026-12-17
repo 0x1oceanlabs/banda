@@ -28,14 +28,25 @@ import { useGitStatus } from "./status"
 /** What the Pane draws, as git answers it; a turn's changes from its tool
  * calls come beside git's patch as their files already diffed. A turn's
  * come with the Thread's turns that changed files. */
-export type Drawn = Diff & { drawn?: FileDiffMetadata[]; turns?: ChangedTurn[] }
+export type Drawn = Diff & {
+  index?: Diff
+  drawn?: FileDiffMetadata[]
+  turns?: ChangedTurn[]
+}
 
 /** What makes the Diff read again: an Agent's turn ending. */
 const TURNS = { module: "agents", kinds: ["turn.ended"] }
 
+export const STAGED: DiffAsk = {
+  scope: { kind: "staged" },
+  ignore_whitespace: false,
+}
+
 /** Whether two reads of git's diff say the same. */
-function sameDiff(a: Diff, b: Diff): boolean {
+function sameDiff(a: Drawn, b: Drawn): boolean {
   return (
+    a.staged === b.staged &&
+    (a.index && b.index ? sameDiff(a.index, b.index) : a.index === b.index) &&
     a.patch === b.patch &&
     a.truncated === b.truncated &&
     JSON.stringify([a.files, a.base]) === JSON.stringify([b.files, b.base])
@@ -130,9 +141,10 @@ export function useDiffRead(
   useChanged(seen, again)
 
   // The question's words decide: the same words ask the same.
+  const next = scope.kind === "next"
   const words = JSON.stringify({
     scope: asked(scope),
-    ignore_whitespace: ignoreWhitespace,
+    ignore_whitespace: !next && ignoreWhitespace,
   })
   const question = useMemo(() => JSON.parse(words) as DiffAsk, [words])
   // A read the same as the last keeps its view, so nothing is drawn again.
@@ -143,7 +155,15 @@ export function useDiffRead(
     if (!turn)
       return {
         read: async () => {
-          const read: Drawn = await diff()
+          // Publish both sides together. A stage must never show up on
+          // both sides while one read is still in flight.
+          const [work, index] = await Promise.all([
+            diff(),
+            next ? engine.call("git.diff", STAGED, { project }) : undefined,
+          ])
+          const read: Drawn = index
+            ? { ...work, index, at: Math.min(work.at, index.at) }
+            : work
           const was = last.current
           if (was && sameDiff(was, read)) {
             was.at = read.at
@@ -176,7 +196,7 @@ export function useDiffRead(
       },
       apply: () => READ_AGAIN,
     }
-  }, [engine, project, question])
+  }, [engine, project, question, next])
   const live = useLive(engine, project, source, round)
   const diff = live.state === "ready" ? live.view : undefined
   const fresh = () => {

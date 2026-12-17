@@ -121,6 +121,7 @@ export function ScopeMenu({
           onValueChange={(next) => {
             if (next === "changes") onChange(CHANGES)
             else if (
+              next === "next" ||
               next === "uncommitted" ||
               next === "unstaged" ||
               next === "staged"
@@ -128,6 +129,11 @@ export function ScopeMenu({
               onChange({ kind: next })
           }}
         >
+          <Choice
+            value="next"
+            name="Next commit"
+            about="Choose files and changes to commit"
+          />
           <Choice
             value="changes"
             name="Changes"

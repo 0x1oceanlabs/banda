@@ -36,6 +36,12 @@ and fetch nothing for them.
 
 ## A staged commit
 
+The Changes row opens Next commit in the Diff. It reads Staged and
+Unstaged together, including whitespace. Each file shows both patches
+in index line order. A checkbox stages or unstages through the same calls
+as those scopes. A partial file's control stages what remains. The index
+owns the selection. The message can be left to the Thread's Harness.
+
 A full Staged `git.diff` with changes gives the selection a name (ADR
 0201). Pass `files: { staged }` to both `git.prompt` and `git.act`.
 They compare the index with HEAD again and refuse a different selection.

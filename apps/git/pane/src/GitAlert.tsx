@@ -2,6 +2,9 @@
  * say it: in red, or `quiet` for what is no one's error; with a button
  * that puts it away when `onDismiss` can, and `action`, what the Person
  * can do about it, before that. */
+import type { Engine, ProjectId } from "@banda/contract"
+import { check, dismiss } from "./chain"
+import type { Ended } from "./ended"
 import type { ReactNode } from "react"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
@@ -43,5 +46,36 @@ export function GitAlert({
         </Button>
       )}
     </div>
+  )
+}
+
+/** A failed run follows the Project, whether the card or the Diff shows it. */
+export function RunFailure({
+  engine,
+  project,
+  now,
+}: {
+  engine: Engine
+  project: ProjectId
+  now: Extract<Ended, { is: "failed" }>
+}) {
+  return (
+    <GitAlert
+      className="rounded-control bg-destructive/10 py-1 pr-1 pl-2"
+      onDismiss={() => dismiss(project)}
+      action={
+        now.check && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => void check(engine, project)}
+          >
+            Check
+          </Button>
+        )
+      }
+    >
+      {now.message}
+    </GitAlert>
   )
 }

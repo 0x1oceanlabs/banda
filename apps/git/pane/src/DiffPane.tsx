@@ -31,6 +31,7 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { useNamedOf } from "@banda/core/react"
 import { ChevronDownIcon, ChevronRightIcon, FileDiffIcon } from "lucide-react"
+import { NextCommit, useCommitDraft } from "./NextCommit"
 import { Acts } from "./Acts"
 import { AT_ONCE, viewOf, type View } from "./diff"
 import { DiffToolbar } from "./DiffToolbar"
@@ -55,7 +56,8 @@ import { GitAlert } from "./GitAlert"
  * shows; one that sends or starts something is the Person's, and
  * `AGENT_PANES` in this App's engine part refuses it to an Agent.
  */
-type DiffArgs = {
+export type DiffArgs = {
+  harness?: { id: string; name: string } | null
   scope: Scope
   /** How it draws; none draws as T3 Code's (`VIEW`), as a Diff an Agent
    * or a Thread opens. */
@@ -104,6 +106,7 @@ function DiffPane({
   args,
   update,
   close,
+  run,
 }: PaneProps<DiffArgs>) {
   const scope = args.scope
   // As wide as a Thread holds its card beside the messages, the tree has
@@ -225,6 +228,8 @@ function DiffPane({
   // draws its own.
   const machine = useNamedOf(project, undefined)
 
+  const draft = useCommitDraft()
+  const next = scope.kind === "next"
   return (
     <div ref={root} className="@container/diff flex h-full min-h-0 flex-col">
       <PaneHeader
@@ -251,37 +256,61 @@ function DiffPane({
             }
           />
         )}
-        {count > 0 && (
+        {!next && count > 0 && (
           <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground tabular-nums">
             {filesOf(count)}
             {added + removed > 0 && <span aria-hidden>·</span>}
             <DiffCounts added={added} removed={removed} />
           </span>
         )}
-        {machine && <MachineMark named={machine} form="full" />}
-        <DiffToolbar
-          view={view}
-          onView={set}
-          onAgain={again}
-          folded={shown.length > 0 ? allFolded : null}
-          onFold={foldAll}
-        >
-          {visible.length > 0 && acts.length > 0 && (
-            <Acts
-              acts={acts}
-              words="wide"
-              disabled={busy}
-              what="all"
-              asked={
-                visible.length === 1
-                  ? visible[0]!.path
-                  : `all ${visible.length} files`
-              }
-              about="Every unstaged change in them goes, and an untracked file is deleted."
-              onAct={(what) => act(what, allOf(visible, files.byPath))}
-            />
-          )}
-        </DiffToolbar>
+        {machine && (
+          <MachineMark named={machine} form={next ? "icon" : "full"} />
+        )}
+        {next ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              update({
+                ...args,
+                scope: { kind: "staged" },
+                thread,
+                view: {
+                  ...args.view,
+                  ignoreWhitespace: false,
+                  hideTests: false,
+                },
+              })
+            }
+          >
+            <FileDiffIcon />
+            Staged diff
+          </Button>
+        ) : (
+          <DiffToolbar
+            view={view}
+            onView={set}
+            onAgain={again}
+            folded={shown.length > 0 ? allFolded : null}
+            onFold={foldAll}
+          >
+            {visible.length > 0 && acts.length > 0 && (
+              <Acts
+                acts={acts}
+                words="wide"
+                disabled={busy}
+                what="all"
+                asked={
+                  visible.length === 1
+                    ? visible[0]!.path
+                    : `all ${visible.length} files`
+                }
+                about="Every unstaged change in them goes, and an untracked file is deleted."
+                onAct={(what) => act(what, allOf(visible, files.byPath))}
+              />
+            )}
+          </DiffToolbar>
+        )}
       </PaneHeader>
       {failed !== undefined && (
         <GitAlert
@@ -297,6 +326,22 @@ function DiffPane({
         <div className="flex flex-1 items-center justify-center">
           <Spinner />
         </div>
+      ) : diff.index ? (
+        <NextCommit
+          engine={engine}
+          project={project}
+          thread={thread}
+          harness={args.harness}
+          run={run}
+          work={diff}
+          index={diff.index}
+          files={files}
+          busy={busy}
+          act={act}
+          refresh={fresh}
+          machine={machine?.name}
+          draft={draft}
+        />
       ) : diff.files.length === 0 ? (
         <Blank title="No changes">{EMPTY[scope.kind]}</Blank>
       ) : visible.length === 0 ? (
@@ -402,6 +447,7 @@ function Blank({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const EMPTY: Record<Scope["kind"], string> = {
+  next: "Nothing changed since the last commit.",
   changes: "This branch changes nothing its base does not have.",
   uncommitted: "Nothing changed since the last commit.",
   unstaged: "Everything changed is staged.",
