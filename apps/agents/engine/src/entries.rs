@@ -429,7 +429,7 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
                 form: form.is_some(),
             }
         }
-        Body::Notice { text } => Said::Notice {
+        Body::Notice { text, .. } => Said::Notice {
             text: middle_out(text, TEXT).0,
         },
         Body::Moved {
@@ -538,7 +538,9 @@ fn shorten(body: &mut Body) {
         left = left.saturating_sub(chars(text));
     };
     match body {
-        Body::Message { text, .. } | Body::Thought { text } | Body::Notice { text } => cut(text),
+        Body::Message { text, .. } | Body::Thought { text } | Body::Notice { text, .. } => {
+            cut(text)
+        }
         Body::Tool {
             content, output, ..
         } => {

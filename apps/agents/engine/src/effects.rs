@@ -213,7 +213,9 @@ pub async fn start(
             let told = match store::item(tx.sql(), turn.message)? {
                 _ if goes_on => Some(writer::RESTARTED.to_owned()),
                 Some((_, item)) if turn.opener == Opener::Told => match item.body {
-                    Body::Notice { text } => Some(crate::waits::prompt(&text)),
+                    Body::Notice { text, agent } => {
+                        Some(crate::waits::prompt(&agent.unwrap_or(text)))
+                    }
                     _ => None,
                 },
                 _ => None,

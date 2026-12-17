@@ -395,7 +395,10 @@ fn open(
         turn: None,
         author: by,
         at: tx.now(),
-        body: Body::Notice { text: text.clone() },
+        body: Body::Notice {
+            text: text.clone(),
+            agent: None,
+        },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
     let posted = Fact::NoticePosted {
