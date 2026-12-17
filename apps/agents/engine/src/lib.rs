@@ -2351,14 +2351,8 @@ impl Agents {
     }
 
     async fn point(&self, call: Call, point: points::Point) -> Result<String, Refusal> {
-        let Participant::Agent(agent) = call.participant() else {
-            return Err(Refusal::forbidden(
-                "Only a Task's Agent points at a Question.",
-            ));
-        };
-        let here = call.project().id();
-        call.command(move |tx| points::point(tx, agent, here, point))
-            .await
+        let (author, here) = (call.participant(), call.project().id());
+        (call.command(move |tx| points::point(tx, author, here, point))).await
     }
 
     async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {
