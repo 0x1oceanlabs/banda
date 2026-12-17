@@ -246,7 +246,7 @@ function PathField({
       engine
         .call(
           "files.list",
-          { dir: untilded(typedFolder || ".", home, dir) },
+          { dir: untilded(typedFolder.trim() || ".", home, dir) },
           { project }
         )
         .then(
@@ -329,7 +329,7 @@ function PathField({
             setPicked((n) => (n - 1 + shown.length) % shown.length)
           } else if (event.key === "Enter") {
             event.preventDefault()
-            go(untilded(typed, home, dir))
+            go(untilded(typed.trim(), home, dir))
           }
         }}
         className={cn(

@@ -332,11 +332,11 @@ function TreePane(props: PaneProps<TreeArgs>) {
   const theirs = useMachinePins(here ? undefined : engine)
   const pin = useCallback(
     (whole: string, on: boolean) => {
-      pinOn(engine, whole, on, home).catch((error: unknown) =>
+      pinOn(engine, project, whole, on).catch((error: unknown) =>
         toast.warning(problem(error))
       )
     },
-    [home, engine]
+    [engine, project]
   )
   const pinned = useMemo(
     () =>
@@ -442,8 +442,8 @@ type FolderViewProps = PaneProps<TreeArgs> & {
   onGoTyped: (path: string) => Promise<string | null>
   onOpenFile: (whole: string) => void
   onAttach: (wholes: readonly string[]) => void
-  /** None on another machine, whose pins wait for its settings (5b). */
-  onPin?: (whole: string, on: boolean) => void
+  /** Pins a folder on the machine it is on, or unpins it. */
+  onPin: (whole: string, on: boolean) => void
   /** A whole path as this computer holds it; none for another machine's. */
   local: (whole: string) => DeviceFile | undefined
 }
@@ -1378,7 +1378,7 @@ function FolderView({
                   : undefined
               }
               onAttach={() => onAttach(rowsFor(menu.row).map(named))}
-              onPin={onPin && ((on) => onPin(wholeOf(dir, menu.row ?? ""), on))}
+              onPin={(on) => onPin(wholeOf(dir, menu.row ?? ""), on)}
               acts={{
                 offers: offersOf(menu.row),
                 run: (what) => later(what, menu.row),

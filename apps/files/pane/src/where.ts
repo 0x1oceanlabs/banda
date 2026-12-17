@@ -15,13 +15,13 @@ export function tilded(path: string, home: string | null): string {
 }
 
 /** The whole path of `typed`: `~` is `home`; one that is not whole is
- * from `from`. Repeated and trailing slashes go. */
+ * from `from`. Repeated and trailing slashes go; a space is the name's. */
 export function untilded(
   typed: string,
   home: string | null,
   from: string
 ): string {
-  let path = typed.trim()
+  let path = typed
   if (home && (path === "~" || path.startsWith("~/")))
     path = home + path.slice(1)
   if (!path.startsWith("/")) path = `${from.replace(/\/$/, "")}/${path}`

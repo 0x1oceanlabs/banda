@@ -6,7 +6,7 @@
  * engine of the machine it is on.
  */
 import { useMemo } from "react"
-import type { Engine } from "@banda/contract"
+import type { Engine, ProjectId } from "@banda/contract"
 import { type SettingsRead, tomlOf } from "@banda/contract/settings"
 import { useMachineFiles } from "@banda/ui/hooks/use-machine-files"
 import { tilded, untilded } from "./where"
@@ -35,30 +35,28 @@ export function useMachinePins(engine: Engine | undefined): readonly string[] {
  * begins once it has ended, so it finds what that one wrote. */
 const last = new WeakMap<Engine, Promise<unknown>>()
 
-/** Pins the folder `whole` on `engine`'s machine, this one or another, or
- * unpins it, from the pins it keeps as it is done, read there first
- * (#4027, #4036): an act, refused at once while the machine is away, with
- * nothing written. Kept with `~` for `home`; one kept spelled another way
- * is the same folder. */
+/** Pins `dir`, whole or from `~`, on `engine`'s machine, this one or
+ * another, or unpins it, from the pins and the home folder it says as it
+ * is done (#4027, #4036): an act, refused at once while the machine is
+ * away, with nothing written. One kept spelled another way is the same
+ * folder. */
 export function pinOn(
   engine: Engine,
-  whole: string,
-  pin: boolean,
-  home: string | null
+  project: ProjectId,
+  dir: string,
+  pin: boolean
 ): Promise<unknown> {
   const act = async () => {
-    const read = await engine.call(
-      "keys.settings_read",
-      { file: FILE },
-      { once: true }
-    )
-    const others = pinsOf(read).filter(
-      (one) => untilded(one, home, "/") !== whole
-    )
+    const [read, { home }] = await Promise.all([
+      engine.call("keys.settings_read", { file: FILE }, { once: true }),
+      engine.call("files.places", {}, { project, once: true }),
+    ])
+    const whole = (one: string) => untilded(one, home, "/")
+    const others = pinsOf(read).filter((one) => whole(one) !== whole(dir))
     return engine.command("keys.settings_set", {
       file: FILE,
       key: "pinned",
-      value: tomlOf(pin ? [...others, tilded(whole, home)] : others),
+      value: tomlOf(pin ? [...others, tilded(whole(dir), home)] : others),
     })
   }
   // Its own engine, which every Copy's view of it shares.
