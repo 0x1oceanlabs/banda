@@ -357,3 +357,40 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
   )
   await expect(cup).toHaveAttribute("data-held", "true")
 })
+
+test("Done ends Edit bar, a widget's card open or not, and it stays ended", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const bar = page.getByRole("banner")
+  const tray = bar.getByRole("group", { name: "Edit bar" })
+  const done = tray.getByRole("button", { name: "Done" })
+  const agents = bar.locator("[data-widget='sidebar.counts']")
+  const card = page.getByRole("dialog", { name: "Agents", exact: true })
+  const clock = bar.locator("[data-widget='clock.now']")
+
+  // Where Banda draws the frame, as on macOS, the tray takes none of the
+  // Bar's drag: a click there reaches the page.
+  await page.evaluate(() => document.documentElement.setAttribute("data-frame", ""))
+  await clock.click({ button: "right" })
+  await expect(tray).toBeVisible()
+  const region = (where: Locator) =>
+    where.evaluate((el) => getComputedStyle(el).getPropertyValue("app-region") + "|" + getComputedStyle(el).getPropertyValue("-webkit-app-region"))
+  console.log("REGION tray", await region(tray), "done", await region(done), "bar", await region(bar))
+  await page.evaluate(() => document.documentElement.removeAttribute("data-frame"))
+
+  // With no card, Done ends it.
+  await done.click()
+  await expect(tray).toHaveCount(0)
+
+  // With a widget's card open, Done ends it too, and the card's close
+  // does not start it again.
+  await clock.click({ button: "right" })
+  await agents.getByRole("button", { name: "Agents settings" }).click()
+  await expect(card).toBeVisible()
+  await done.click()
+  await expect(card).toHaveCount(0)
+  await page.waitForTimeout(500)
+  await expect(tray).toHaveCount(0)
+})
