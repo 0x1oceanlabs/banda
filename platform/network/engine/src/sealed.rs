@@ -33,7 +33,6 @@
 use crate::{NetworkModule, Owner, Paired, internal, log};
 use age::x25519;
 use age_core::format::{FileKey, Stanza};
-use banda_kernel::methods::Nothing;
 use banda_kernel::{Call, DeviceId, Opening, PersonId, Refusal, Sealer, Sealing, Wrapped, now_ms};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
@@ -130,6 +129,18 @@ fn phrase_of(words: &str) -> Result<Mnemonic, Refusal> {
     })
 }
 
+/// What `network.phrase` is asked.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Phrasing {
+    /// Makes a new one where a phrase is kept already, to seal the files
+    /// made from then on. Without it, a phrase kept already is refused:
+    /// it holds, and a second window never replaces it (#3231).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub new: bool,
+}
+
 /// The phrase the Person kept (`network.keep_phrase`).
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
@@ -149,10 +160,10 @@ pub struct SealKey {
 
 impl NetworkModule {
     /// `network.phrase`: the owner's alone.
-    pub(crate) async fn phrase(&self, call: Call, _: Nothing) -> Result<Phrase, Refusal> {
+    pub(crate) async fn phrase(&self, call: Call, ask: Phrasing) -> Result<Phrase, Refusal> {
         let owner = self.owners(&call)?;
         let paired = self.paired.clone();
-        crate::written(move || paired.new_phrase(owner)).await
+        crate::written(move || paired.new_phrase(owner, ask.new)).await
     }
 
     /// `network.keep_phrase`: the owner's alone.
@@ -173,12 +184,20 @@ impl NetworkModule {
 impl Paired {
     /// Makes a new recovery phrase, and holds its public half until the
     /// Person kept its words: one shown and not kept never seals a file.
-    fn new_phrase(&self, _: Owner) -> Result<Phrase, Refusal> {
+    /// Where one is kept already, only as `new` asks.
+    fn new_phrase(&self, _: Owner, new: bool) -> Result<Phrase, Refusal> {
+        // Read once: a phrase kept after this read is the one `keep_phrase`
+        // then holds against this one.
+        let follows = self.recovery_made();
+        if !new && follows.is_some() {
+            return Err(Refusal::conflict(
+                "A recovery phrase is kept already, and seals your files: ask for a new one, `new`, to replace it.",
+            ));
+        }
         let mut entropy = Zeroizing::new([0u8; 32]);
         SystemRandom::new().fill(&mut *entropy).map_err(internal)?;
         let phrase = Mnemonic::from_entropy(&*entropy).map_err(internal)?;
         let recipient = identity(&phrase).to_public().to_string();
-        let follows = self.recovery_made();
         *self.0.phrased.lock().unwrap() = Some((recipient.clone(), follows));
         let words = phrase.words().map(str::to_owned).collect();
         Ok(Phrase { words, recipient })
@@ -502,7 +521,7 @@ mod tests {
 
     /// A new phrase on `paired`, kept by the Person.
     fn kept(paired: &Paired) -> Phrase {
-        let phrase = paired.new_phrase(Owner::machine()).unwrap();
+        let phrase = paired.new_phrase(Owner::machine(), true).unwrap();
         (paired.keep_phrase(Owner::machine(), phrase.recipient.clone())).unwrap();
         phrase
     }
@@ -515,9 +534,9 @@ mod tests {
         let paired = Paired::open(at.path(), PersonId::new()).unwrap();
         let held = || paired.0.log.lock().unwrap().read().recovery.clone();
         let keep = |recipient: &str| paired.keep_phrase(Owner::machine(), recipient.to_owned());
-        let shown = paired.new_phrase(Owner::machine()).unwrap();
+        let shown = paired.new_phrase(Owner::machine(), false).unwrap();
         assert!(held().is_none(), "shown, not kept");
-        let last = paired.new_phrase(Owner::machine()).unwrap();
+        let last = paired.new_phrase(Owner::machine(), false).unwrap();
         assert_eq!(keep(&shown.recipient).unwrap_err().code, Code::Conflict);
         keep(&last.recipient).unwrap();
         assert_eq!(held().unwrap().recipient, last.recipient);
@@ -526,8 +545,11 @@ mod tests {
             Code::Conflict,
             "kept once"
         );
+        // Kept, it holds: a new one is made only as asked (#3231).
+        let refused = paired.new_phrase(Owner::machine(), false).unwrap_err();
+        assert_eq!(refused.code, Code::Conflict);
         // Another machine's phrase, said in the log as this one showed.
-        let late = paired.new_phrase(Owner::machine()).unwrap();
+        let late = paired.new_phrase(Owner::machine(), true).unwrap();
         let does = log::Does::Recovery {
             recipient: "age1elsewhere".to_owned(),
         };

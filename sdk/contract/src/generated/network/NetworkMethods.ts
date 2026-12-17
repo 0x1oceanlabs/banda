@@ -32,6 +32,7 @@ import type { Near } from "./Near";
 import type { OpenPort } from "./OpenPort";
 import type { PairedDevice } from "./PairedDevice";
 import type { Phrase } from "./Phrase";
+import type { Phrasing } from "./Phrasing";
 import type { Ping } from "./Ping";
 import type { PortHere } from "./PortHere";
 import type { PushTo } from "./PushTo";
@@ -364,10 +365,11 @@ quiet: CommandMethod<Quieting, Quieted>,
 quieted: StreamMethod<Nothing, Quieted>, 
 /**
  * A new recovery phrase (ADR 0184), to show the Person: it holds
- * once they say they kept it, `keep_phrase`. A `call`, so no
- * receipt keeps it.
+ * once they say they kept it, `keep_phrase`. Where one is kept
+ * already, it is refused unless `new` asks for one to replace it.
+ * A `call`, so no receipt keeps it.
  */
-phrase: CallMethod<Nothing, Phrase>, 
+phrase: CallMethod<Phrasing, Phrase>, 
 /**
  * The phrase `phrase` showed last, kept by the Person: files
  * sealed from now on open by it, those before by the old one
