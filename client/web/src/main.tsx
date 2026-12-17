@@ -61,6 +61,10 @@ const root = createRoot(document.getElementById("root")!, {
   },
 })
 
+/** The window's first drawing, once its code is here: a card of the door
+ * that takes its place comes after it. */
+let drawn: Promise<void> = Promise.resolve()
+
 /** The window, on this machine's engine. */
 function open(engine: Engine) {
   reached = engine
@@ -110,7 +114,7 @@ function open(engine: Engine) {
           )
         })
       : import("./App").then(({ App }) => <App engine={engine} />)
-    void view.then((shown) => root.render(<StrictMode>{shown}</StrictMode>))
+    drawn = view.then((shown) => root.render(<StrictMode>{shown}</StrictMode>))
   }
   // The main window counts its starts; after two that broke, it asks.
   if (!popped && starting() >= OFFER_AFTER)
@@ -126,7 +130,9 @@ if (desktop)
 else
   void import("./door")
     .then(({ atDoor }) =>
-      atDoor(open, (card) => root.render(<StrictMode>{card}</StrictMode>))
+      atDoor(open, (card) => {
+        void drawn.then(() => root.render(<StrictMode>{card}</StrictMode>))
+      })
     )
     .catch(kept)
 

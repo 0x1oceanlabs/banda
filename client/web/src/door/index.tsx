@@ -2,7 +2,9 @@
  * A browser at a machine's door (ADR 0124, decision 6; SE5): the window,
  * once that machine has paired it; until then the card that asks to be.
  * A machine that says this device is its no more, in its own word, is
- * asked again: the page starts over with the pairing forgotten. A page
+ * asked again: the page starts over with the pairing forgotten. A door
+ * that proves another key than that machine's shows a card that says so,
+ * and forgets it as the Person asks (`AnotherKey.tsx`). A page
  * older than that machine's Banda loads itself again (`stale.ts`).
  */
 import { type Engine, MINE } from "@banda/contract"
@@ -17,22 +19,38 @@ import { writingOn } from "./writing"
 /**
  * Opens the window with `open`, on the engine at the door, as the device
  * this machine paired; where it has paired none, `show`s the card that
- * asks, and opens once the Person allowed it.
+ * asks, and opens once the Person allowed it. A card shown after `open`
+ * stands in the window's place.
  */
 export async function atDoor(
   open: (engine: Engine) => void,
   show: (card: ReactNode) => void
 ): Promise<void> {
+  /** Starts over with the pairing forgotten: the page asks anew. */
+  const again = () => browser.forget().then(servedAgain)
   const paired = () => {
     const engine = ownEngine(browser.engine)
     engine.watch((status) => {
-      if (status.state !== "refused" || !status.signed) return
+      if (status.state !== "refused") return
       // Why a door lets a device in no more, for good: it was removed
       // there, or the machine does not know it. A pipe on the way cannot
       // say so: only the host key's signature makes it the machine's.
       const { code } = status.refusal
       if (code !== "revoked" && code !== "forbidden") return
-      void browser.forget().then(servedAgain)
+      if (status.signed) return void again()
+      // Not proved to be the machine this browser paired with: what is
+      // forgotten then is the Person's to say (#2057).
+      if (code === "forbidden")
+        void Promise.all([import("./AnotherKey"), machineAtDoor()]).then(
+          ([{ AnotherKey }, machine]) =>
+            show(
+              <AnotherKey
+                machine={machine}
+                onPair={() => void again()}
+                onAgain={servedAgain}
+              />
+            )
+        )
     })
     // A browser has no look of its own: it shows this machine's, and
     // follows it (ADR 0146, decision 4).

@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
+import { shot } from "./arc"
 import {
   firstThread,
   send,
@@ -134,6 +135,45 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await expect(shown).toBeAttached({ timeout: 30_000 })
   expect(listed().filter((device) => device.kind === "browser")).toHaveLength(1)
 
+  // Another machine answers at that address, or this one was installed
+  // again: the key it proves is not the one this browser paired with. It
+  // says so, and a reload forgets nothing (#2057).
+  const holds = (hostKey?: string) =>
+    tab.evaluate(
+      (hostKey) =>
+        new Promise<string>((done, failed) => {
+          const opening = indexedDB.open("banda")
+          opening.onerror = () => failed(opening.error)
+          opening.onsuccess = () => {
+            const store = opening.result
+              .transaction("device", "readwrite")
+              .objectStore("device")
+            const read = store.get("door")
+            read.onerror = () => failed(read.error)
+            read.onsuccess = () => {
+              if (hostKey) store.put({ ...read.result, hostKey }, "door")
+              done(read.result?.hostKey)
+            }
+          }
+        }),
+      hostKey
+    )
+  const its = await holds(Buffer.alloc(32, 7).toString("base64url"))
+  await tab.reload()
+  await expect(card).toHaveAttribute("data-pairing", "another")
+  await expect(card).toContainText("Not the machine you paired with")
+  await expect(shown).toHaveCount(0)
+  await tab.setViewportSize({ width: 390, height: 780 })
+  await shot(tab, "door-another-key", { at: { x: 1, y: 1 } })
+  await tab.setViewportSize({ width: 1280, height: 800 })
+  await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
+  await expect(card).toHaveAttribute("data-pairing", "another")
+  expect(await holds(its)).not.toBe(its)
+  // The machine it knows answers there again.
+  await card.getByRole("button", { name: "Try again" }).dispatchEvent("click")
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+
   // Handed another machine it was let in on, the browser has it among
   // its machines by the name it was handed under, the page served again
   // so it may connect to that door; none answers there, so it is away.
@@ -208,6 +248,17 @@ test("a browser at this machine's door shows a code; the window asks the Person,
     timeout: 30_000,
   })
   await expect(card.getByLabel("This browser")).toBeVisible()
+
+  // Let in again, at a door that then proves another key: told to pair
+  // with it, the page forgets the machine it knew, and asks with a code.
+  await letIn(window, tab)
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await holds(Buffer.alloc(32, 7).toString("base64url"))
+  await tab.reload()
+  await card
+    .getByRole("button", { name: "Pair with it" })
+    .dispatchEvent("click")
+  await expect(card).toHaveAttribute("data-pairing", "asked")
 })
 
 test("a browser at a machine's door shows that machine's look and follows its files, in solid colours and in its own light or dark (ADR 0146, decision 4)", async () => {
