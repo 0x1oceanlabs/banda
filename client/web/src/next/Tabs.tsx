@@ -6,7 +6,9 @@
  * close it, as the key does, but the Group's Thread where it is a tab:
  * a Task has no close. A tab whose Thread calls the Person carries its
  * mark in its icon's place, so no call hides behind another tab, and one
- * an Agent opened its dot. More tabs than the row holds scroll in it.
+ * an Agent opened its dot. Tabs get narrower together down to a few
+ * letters of their names; more than the row holds so scroll in it, the
+ * one in front always in sight.
  *
  * Before them, pinned, the Task details' tab (row 44): the Thread's own
  * card, which it draws in the panel (the kit's `Aside`). It has no ×,
@@ -32,11 +34,16 @@ import type { Entry } from "../tiling/model"
 import { AgentMark, type Frame } from "../tiling/PaneFrame"
 import { type Carry, slidesOf } from "./carry"
 
-/** A tab's shell, and its button's: a Pane's and the pinned one's. */
+/** A tab's shell, and its button's: a Pane's and the pinned one's. At its
+ * least it holds its icon, some letters and its ×. */
 const TAB =
-  "h-7 min-w-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
+  "h-7 min-w-24 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground group-data-[focused=true]/tabs:data-[shown=true]:bg-muted"
 const TAB_BUTTON =
-  "flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
+  "flex h-full min-w-0 grow items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
+
+/** A tab's, as it comes in front: the row scrolls it into sight. */
+const reveal = (tab: HTMLElement | null) =>
+  tab?.scrollIntoView({ block: "nearest", inline: "nearest" })
 
 export function CardTabs({
   entries,
@@ -95,6 +102,7 @@ export function CardTabs({
     >
       {details && (
         <div
+          ref={details.front ? reveal : undefined}
           role="presentation"
           data-shown={details.front}
           // Only while the Thread drew a row in its place, which the card
@@ -147,6 +155,7 @@ export function CardTabs({
         return (
           <div
             key={entry.id}
+            ref={shown ? reveal : undefined}
             role="presentation"
             data-shown={shown}
             data-carries={carries ? entry.id : undefined}
