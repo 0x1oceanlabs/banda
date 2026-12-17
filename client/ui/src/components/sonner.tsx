@@ -10,6 +10,14 @@ export type { ExternalToast, ToastT } from "sonner"
  * keys are keys.toml's. Its region's name then is only this. */
 const NO_KEY: string[] = []
 
+/** The region's name, by which it is found too. */
+const REGION = "Notifications"
+
+/** Whether a toast shows on the page now: one is drawn only where the
+ * window draws its {@link Toaster}, as no card in its place does. */
+export const toastsShow = () =>
+  document.querySelector(`[aria-label="${REGION}"]`) !== null
+
 const TOKENS = {
   "--normal-bg": "var(--color-popover)",
   "--normal-text": "var(--color-popover-foreground)",
@@ -57,7 +65,7 @@ export function Toaster(props: ComponentProps<typeof Sonner>) {
       position="top-right"
       offset={UNDER_BAR}
       hotkey={NO_KEY}
-      customAriaLabel="Notifications"
+      customAriaLabel={REGION}
       style={TOKENS}
       toastOptions={OPTIONS}
       {...props}

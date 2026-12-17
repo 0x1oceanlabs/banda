@@ -6,6 +6,7 @@
 import { useEffect } from "react"
 import { Button } from "@banda/ui/components/button"
 import { toast } from "@banda/ui/components/sonner"
+import { useAct } from "@banda/ui/hooks/use-act"
 import { servedAgain, WELL, wentWell } from "../safe/starts"
 import { DoorCard } from "./DoorCard"
 
@@ -24,8 +25,9 @@ export function AnotherKey({
   /** The machine at the door now, by the name it gives itself. */
   machine: string | undefined
   /** Forgets the pairing, and asks this door as a first time. */
-  onPair: () => void
+  onPair: () => Promise<void>
 }) {
+  const { busy, problem, act } = useAct()
   // The page did not break: standing a while, it counts as a start that
   // went well, as `NotLetInCard`'s does.
   useEffect(() => {
@@ -44,10 +46,17 @@ export function AnotherKey({
         </p>
       </div>
       <div className="flex flex-col items-center gap-2">
-        <Button onClick={onPair}>Pair with it</Button>
+        <Button disabled={busy} onClick={() => void act(onPair)}>
+          Pair with it
+        </Button>
         <Button variant="ghost" size="sm" onClick={servedAgain}>
           Try again
         </Button>
+        {problem && (
+          <p role="alert" className="text-meta text-destructive">
+            {problem}
+          </p>
+        )}
       </div>
     </DoorCard>
   )

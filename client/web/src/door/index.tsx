@@ -9,6 +9,7 @@
  */
 import { type Engine, MINE } from "@banda/contract"
 import { ownEngine } from "@banda/core"
+import { toastsShow } from "@banda/ui/components/sonner"
 import type { ReactNode } from "react"
 import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
 import { followLook } from "../look"
@@ -41,14 +42,11 @@ export async function atDoor(
       // Another machine's door, or this one's made anew: what is forgotten
       // then is the Person's to say (#2057).
       if (status.another)
-        return void Promise.all([other, machineAtDoor()]).then(
-          ([{ AnotherKey, sayAnotherKey }, machine]) =>
-            used
-              ? sayAnotherKey()
-              : show(
-                  <AnotherKey machine={machine} onPair={() => void again()} />
-                )
-        )
+        return void other.then(async ({ AnotherKey, sayAnotherKey }) => {
+          if (used && toastsShow()) return sayAnotherKey()
+          const machine = await machineAtDoor()
+          show(<AnotherKey machine={machine} onPair={again} />)
+        })
       // Why a door lets a device in no more, for good: it was removed
       // there, or the machine does not know it. A pipe on the way cannot
       // say so: only the host key's signature makes it the machine's.
