@@ -214,6 +214,50 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await expect(card.getByLabel("This browser")).toBeVisible()
 })
 
+test("a code that ended while the page was away, as a phone ends it, is asked anew as the Person comes back, and that one lets it in (#2241)", async () => {
+  window = await startWindow()
+  const { composer } = await firstThread(window.page)
+  await expect(composer).toBeVisible()
+  const { tab } = await atDoor(window)
+  await tab.setViewportSize({ width: 390, height: 844 })
+  // The test says whether the page is in sight, as its window never is.
+  await tab.addInitScript(() => {
+    Object.defineProperty(document, "hidden", {
+      get: () => "away" in globalThis,
+    })
+  })
+  const look = (away: boolean) =>
+    tab.evaluate((away) => {
+      if (away) Object.assign(globalThis, { away })
+      else Reflect.deleteProperty(globalThis, "away")
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, away)
+  const live = new Set<WebSocketRoute>()
+  await tab.routeWebSocket(/.*/, (socket) => {
+    live.add(socket)
+    socket.connectToServer()
+  })
+  await tab.reload()
+  const card = tab.locator("[data-pairing]")
+  const code = card.getByLabel("Code")
+  await expect(code).toHaveText(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/)
+  const first = await code.textContent()
+  await look(true)
+  for (const socket of live) await socket.close()
+  await expect(card).toHaveAttribute("data-pairing", "lost")
+  await look(false)
+  await expect(card).toHaveAttribute("data-pairing", "asked")
+  await expect(code).not.toHaveText(first!)
+  await expect(card).toContainText("This is a new code.")
+  await shot(tab, "door-new-code")
+  await expect(window.page.locator("[data-devices-asking]")).toHaveAttribute(
+    "data-devices-asking",
+    (await code.textContent())!
+  )
+  await letIn(window, tab)
+  await expect(card).toHaveCount(0, { timeout: 30_000 })
+})
+
 /** Puts another machine at the door of `tab` while `there()`: one with a
  * host key of its own, which it proves as a door does. `drop` ends the
  * connections there are, as a machine that goes does. */
