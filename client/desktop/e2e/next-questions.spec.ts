@@ -244,9 +244,11 @@ test("an answered question is its line, once: what was asked over what was decid
   await opened.getByRole("button").click()
   await expect(opened).toHaveAttribute("data-open", "true")
   await expect(opened.getByText("taken")).toBeVisible()
-  await expect(opened.getByText("its pick")).toBeVisible()
+  await expect(opened.getByText("Fake AI's pick")).toBeVisible()
   await expect(opened.getByText("Both are built.")).toBeVisible()
-  await expect(opened).toContainText(/Asked at .*; you answered at /)
+  await expect(opened).toContainText(
+    /Fake AI asked at .*; you answered at .*, and Fake AI was told/
+  )
   await pictures(window, "next-answered")
 })
 

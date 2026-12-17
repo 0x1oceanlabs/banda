@@ -9,7 +9,7 @@
  *
  *   draws  `answered`, as `answeredOf` reads the Question; `about`, the
  *          note it asked with; `askedAt` and `answeredAt`, when, and
- *          `answeredBy`, who
+ *          `answeredBy`, who; `agent`, who asked, "Claude"
  *   holds  whether it is open, as a click left it
  */
 import type { Participant } from "@banda/contract"
@@ -48,12 +48,14 @@ export function AnsweredLine({
   askedAt,
   answeredAt,
   answeredBy,
+  agent,
 }: {
   answered: Answered
   about?: string
   askedAt?: number
   answeredAt?: number
   answeredBy?: Participant
+  agent?: string
 }) {
   const [open, setOpen] = useState(false)
   const { kind, asked, decided, sub, move } = answered
@@ -139,6 +141,7 @@ export function AnsweredLine({
           askedAt={askedAt}
           answeredAt={when}
           answeredBy={answeredBy}
+          agent={agent}
         />
       )}
     </div>
@@ -153,18 +156,21 @@ function Opened({
   askedAt,
   answeredAt,
   answeredBy,
+  agent,
 }: {
   answered: Answered
   about?: string
   askedAt?: number
   answeredAt?: number
   answeredBy?: Participant
+  agent?: string
 }) {
   const { choices, values, chosen } = answered
   const foot = [
-    askedAt !== undefined && `Asked at ${clock(askedAt)}`,
+    askedAt !== undefined &&
+      `${agent ? `${agent} asked` : "Asked"} at ${clock(askedAt)}`,
     answeredAt !== undefined &&
-      `${by(answeredBy)}${answered.kind === "skipped" ? "skipped" : "answered"} at ${clock(answeredAt)}, and it was told`,
+      `${by(answeredBy)}${answered.kind === "skipped" ? "skipped" : "answered"} at ${clock(answeredAt)}, and ${agent ?? "it"} was told`,
   ].filter(Boolean)
   return (
     <div className="mt-2 ml-6 flex flex-col gap-2">
@@ -191,7 +197,7 @@ function Opened({
                 {choice.name}
                 {choice.pick && (
                   <span className="ml-1.5 text-meta text-muted-foreground">
-                    its pick
+                    {agent ? `${agent}'s pick` : "its pick"}
                   </span>
                 )}
                 {choice.sub && (
