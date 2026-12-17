@@ -610,6 +610,8 @@ const awayBy = (why: string): Held => ({ reach: { state: "away", why } })
 const refusedBy = (why: string): Held => ({
   reach: { state: "refused", code: "forbidden", why },
 })
+/** What a row is refused with that says the host key another proved. */
+const ANOTHERS = "it says the host key that another machine proved"
 /** A row whose engine stopped there as asked. */
 const STOPPED: Held = {
   ...awayBy("its Banda was stopped there"),
@@ -1029,7 +1031,7 @@ it.live(
         expect(devbox).toMatchObject({
           name: "devbox",
           state: "refused",
-          why: "it says the host key that another machine proved",
+          why: ANOTHERS,
         })
         expect(yield* hosts.addressNow("devbox")).toBeUndefined()
         expect(existsSync(doors) && readFileSync(doors, "utf8")).not.toContain(
@@ -1040,6 +1042,45 @@ it.live(
           fake.engine.asks.filter((one) => one.name === "devbox").length
         yield* until(() => asks() > 1)
       }).pipe(
+        Effect.scoped,
+        Effect.provide(hostsOn(fake, { refused: 50 }, rows, KEY, proved))
+      )
+    }),
+  20_000
+)
+
+it.live(
+  "a machine this machine's engine refused for the key another row proved is the engine's to ask again: it is heard on, and live once the engine says so",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts({ brings: [[refusedBy(ANOTHERS)]] })
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* reaches((host) => host.state === "refused")
+        expect((yield* hosts.current)[0]).toMatchObject({ why: ANOTHERS })
+        fake.engine.asks[0]!.say(broughtLive("devbox", 0))
+        yield* reaches((host) => host.state === "live")
+        expect(fake.engine.asks).toHaveLength(1)
+      }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
+    }),
+  20_000
+)
+
+it.live(
+  "a machine refused here and by this machine's engine is asked for again from here, as the roads main kept of it are not handed yet",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts({
+        brings: [[refusedBy(ANOTHERS)]],
+      })
+      const proved = join(fake.dir, "host-keys.json")
+      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+      writeFileSync(
+        join(fake.dir, "host-doors.json"),
+        keptDoor(HOST_KEY, "http://127.0.0.1:9")
+      )
+      const rows = `${DEVBOX_TOML}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
+      yield* until(() => fake.engine.of("devbox").length > 1).pipe(
         Effect.scoped,
         Effect.provide(hostsOn(fake, { refused: 50 }, rows, KEY, proved))
       )
