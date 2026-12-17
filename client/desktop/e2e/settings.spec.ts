@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { rowsOf } from "@banda/contract/settings"
 import {
   toSection,
   bandaMenu,
@@ -468,9 +467,16 @@ test("a search brings every key a section draws itself into view, lit (#2431)", 
   const { page } = window
   await firstThread(page)
   const settings = await openSettings(page)
+  const schema = join(
+    import.meta.dirname,
+    "../../../sdk/contract/src/generated/schema/machine.schema.json"
+  )
+  const machine = JSON.parse(readFileSync(schema, "utf8")) as {
+    properties: object
+  }
   const keys = [
     // All of the file, so a key it gains is held too.
-    ...rowsOf("machine.toml").map((row) => row.key),
+    ...Object.keys(machine.properties),
     "harness",
     "start.account",
     "start.fallback",
