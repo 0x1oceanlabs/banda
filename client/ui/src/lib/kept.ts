@@ -12,6 +12,9 @@ import { useSyncExternalStore } from "react"
 export type Kept<V> = {
   /** The record now. */
   read: () => Readonly<Record<string, V>>
+  /** The record as the storage has it now: another window may have changed
+   * it while none here heard. */
+  readAgain: () => Readonly<Record<string, V>>
   /** Keeps `value` for `id`, the latest kept last: an old one falls off. */
   put: (id: string, value: V) => void
   /** Keeps each of `values` as one write of the storage. */
@@ -67,18 +70,17 @@ export function kept<V>(
     }
     heard.forEach((hear) => hear())
   }
-  // A change starts from what is kept now: another window may have
-  // changed it while none here heard. Where the storage would not take
-  // the last one, `here` has what it lacks.
-  const latest = () => (stored ? load() : read())
+  // Where the storage would not take the last change, `here` has what it
+  // lacks. A change starts from it.
+  const readAgain = () => (stored ? load() : read())
   const putAll = (values: readonly (readonly [string, V])[]) => {
     const fresh = new Set(values.map(([id]) => id))
-    const others = Object.entries(latest()).filter(([id]) => !fresh.has(id))
+    const others = Object.entries(readAgain()).filter(([id]) => !fresh.has(id))
     keepAll(Object.fromEntries([...others, ...values].slice(-keep)))
   }
   const put = (id: string, value: V) => putAll([[id, value]])
   const drop = (id: string) => {
-    if (!(id in latest())) return
+    if (!(id in readAgain())) return
     keepAll(
       Object.fromEntries(
         Object.entries(read()).filter(([other]) => other !== id)
@@ -103,6 +105,7 @@ export function kept<V>(
 
   return {
     read,
+    readAgain,
     put,
     putAll,
     drop,

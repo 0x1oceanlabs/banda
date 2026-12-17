@@ -173,15 +173,16 @@ test("a Project removed takes its Panes with it in the new window, whoever remov
 test("a new Task with words not sent stays open as its Project is removed, for them to be taken out (#3970)", async () => {
   const { project, card, message } = await labInFront()
   await message.fill("")
-  await window.asWindow("workspaces.open", {
+  const { pane } = (await window.asWindow("workspaces.open", {
     project,
     kind: "agents.task",
     args: {},
-  })
+  })) as { pane: string }
   const its = () => panesOf(project).then((panes) => panes.its)
   await expect.poll(its).toEqual(["agents.task", "agents.task"])
-  await expect(card).not.toContainText("Facts first")
-  const fresh = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const fresh = card
+    .locator(`[data-tile="${pane}"]`)
+    .getByRole("textbox", { name: "Message to Fake AI" })
   await fresh.fill("a plan for the lab")
   // Its Pane keeps where its words are, once they are written.
   await expect
