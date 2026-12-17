@@ -256,6 +256,11 @@ with Roma._
       worked out from the window's (`[shape] tile.radius`, `card`).
     - Banda Omarchy stays way A: Hyprland's shape whole.
 
+    _Amended 2026-12-17, by row 54 of #2742 (Roma, 2026-12-12, variant
+    A of 3), for both windows:_ a control's corner is 11, in `banda` and
+    Banda macOS, so a chip's is 7 (`control` × 0.6, ADR 0080, decision
+    6); the window, a tile and a card are as they were.
+
 ## Steps
 
 Each step is an issue and a PR.
