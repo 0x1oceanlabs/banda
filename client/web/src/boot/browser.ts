@@ -23,6 +23,7 @@ import {
   type Engine,
   type Invited,
   invitedIn,
+  MINE,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
@@ -71,14 +72,15 @@ const MACHINES = "machines"
 
 /** A machine this device was handed, as the Window's hosts have one:
  * live, as only its own connection says whether it answers; over no
- * ssh, and of no build this device knows. */
-const hostOf = (name: string): HostState => ({
+ * ssh, and of no build this device knows. This page's own is `version`,
+ * as its build says it: the engine that served it may be newer by now. */
+const hostOf = (name: string, version: string | undefined): HostState => ({
   name,
   ssh: "",
   state: "live",
   build: null,
   version: null,
-  own: { build: null, version: null },
+  own: { build: null, version: version || null },
 })
 
 /** A machine a browser reaches: at its door. */
@@ -247,7 +249,8 @@ export function machineLook(
 export function browserDevice(
   kept: Kept,
   door: () => string,
-  invitation: () => Invited | undefined = () => undefined
+  invitation: () => Invited | undefined = () => undefined,
+  version = MINE
 ) {
   /** The link's invitation, read on the first ask: none once it was
    * used, or turned away. */
@@ -356,7 +359,8 @@ export function browserDevice(
   /** The pairing was forgotten: nothing handed is kept after it. */
   let forgotten = false
   const following = new Set<(hosts: HostState[]) => void>()
-  const states = (by: Map<string, Doored>) => [...by.keys()].map(hostOf)
+  const states = (by: Map<string, Doored>) =>
+    [...by.keys()].map((name) => hostOf(name, version))
   return {
     /**
      * The other machines this device was handed, as the Window's hosts

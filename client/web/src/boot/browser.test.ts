@@ -1,4 +1,5 @@
 import { type Asking, base64url, PROTOCOL } from "@banda/contract"
+import type { HostState } from "@banda/core"
 import {
   askMessage,
   challengeMessage,
@@ -288,6 +289,30 @@ test("a browser reads a file's bytes at the door of the machine whose engine gav
   expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
   await device.forget()
   expect(device.bytes("f00d", "media", "M1PRO")).toBeNull()
+})
+
+test("a browser says the version its page was built as, and none of one built by hand (#3919)", async () => {
+  const own = async (version: string | undefined) => {
+    const device = browserDevice(
+      kept(),
+      () => "wss://arc.example.ts.net/ws",
+      undefined,
+      version
+    )
+    const mac = {
+      name: "M1PRO",
+      host_key: "host-mac",
+      door: "https://m1pro.example.ts.net",
+      device: "device-on-mac",
+    }
+    await device.hosts.hand([mac])
+    const told = await new Promise<HostState[]>((take) =>
+      device.hosts.follow(take)
+    )
+    return told.map((one) => one.state === "live" && one.own)
+  }
+  expect(await own("0.1791.0")).toEqual([{ build: null, version: "0.1791.0" }])
+  expect(await own("")).toEqual([{ build: null, version: null }])
 })
 
 test("two machines of one name are two hosts, one handed twice is one, and one by its relay alone is none", () => {

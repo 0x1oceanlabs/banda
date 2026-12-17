@@ -65,7 +65,7 @@ export {
   type Read,
   type Status,
 } from "./engine"
-export { lacks, unspoken } from "./needs"
+export { lacks, MINE, unspoken } from "./needs"
 export {
   ask as askAtDoor,
   type Asker,
