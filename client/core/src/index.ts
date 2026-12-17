@@ -58,6 +58,7 @@ export {
   onBattery,
   type Build,
   buildName,
+  isKnown,
   otherBuild,
   sameBuild,
   type Ours,
