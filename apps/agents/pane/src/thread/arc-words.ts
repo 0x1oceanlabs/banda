@@ -25,12 +25,12 @@ export function awayWords(
 
 /** The Projects an Arc set to hear `hears` does hear: `null` for every
  * one, and `[]` while its own Project is not `trusted`, as it sleeps. None
- * where the window does not know that, or the list did not say. */
+ * where the window does not know that. */
 export function heardBy(
-  hears: Hears | undefined,
+  hears: Hears,
   trusted: boolean | undefined
 ): readonly ProjectId[] | null | undefined {
-  if (!hears || trusted === undefined) return undefined
+  if (trusted === undefined) return undefined
   if (!trusted) return []
   return hears === "every" ? null : hears.projects
 }

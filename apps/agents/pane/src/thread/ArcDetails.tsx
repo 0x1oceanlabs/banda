@@ -10,8 +10,8 @@ import { useMachines } from "@banda/core/react"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { DetailsSection } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
-import { heardBy } from "./arc-words"
 import { contextWords, costWords, shareOf } from "../composer/usage"
+import { heardBy } from "./arc-words"
 
 const ROW = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-ui"
 
