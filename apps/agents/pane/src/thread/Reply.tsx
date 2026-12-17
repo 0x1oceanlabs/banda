@@ -18,7 +18,7 @@ function quoted(item: Item, agent: string): string {
   const who =
     item.author.kind === "person" ? "You" : (body?.from?.title ?? agent)
   const first = body?.text.split("\n").find((line) => line.trim() !== "")
-  return `${who}: ${first?.trim() ?? ""}`
+  return `${who}: ${first?.trim() ?? "(images)"}`
 }
 
 /** The line over the composer while the next message answers `item`. */

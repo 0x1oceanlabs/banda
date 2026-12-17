@@ -113,6 +113,7 @@ export function PersonMessage({
   return (
     <Message align="end" ref={menu}>
       <MessageContent {...clamp.scope}>
+        {!text && quote}
         <MessageImages images={images} reader={reader} />
         {text && (
           <Bubble

@@ -564,7 +564,8 @@ pub fn replies(sql: &Connection, item: ItemId) -> Result<Option<ItemId>, Error> 
 }
 
 /// What the message `item` answers, as its Harness reads it: the first
-/// line of that message's words, cut to [`QUOTED`] characters.
+/// line of that message's words, cut to [`QUOTED`] characters, or that it
+/// was images.
 pub fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
     let Some(answered) = replies(sql, item)? else {
         return Ok(None);
@@ -573,12 +574,13 @@ pub fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
         Some((
             _,
             Item {
-                body: Body::Message { text, .. },
+                body: Body::Message { text, images, .. },
                 ..
             },
         )) => {
             let line = text.lines().map(str::trim).find(|line| !line.is_empty());
-            line.map(|line| line.chars().take(QUOTED).collect())
+            let line = line.map(|line| line.chars().take(QUOTED).collect());
+            line.or_else(|| (!images.is_empty()).then(|| IMAGES.to_owned()))
         }
         _ => None,
     })
@@ -603,6 +605,9 @@ pub fn may_reply(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<(),
 
 /// How much of the message it answers a reply quotes to its Harness.
 const QUOTED: usize = 200;
+
+/// What a reply quotes of a message of images and no words.
+const IMAGES: &str = "(images)";
 
 /// A message its turn could not take waits for a turn of its own, once.
 pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
