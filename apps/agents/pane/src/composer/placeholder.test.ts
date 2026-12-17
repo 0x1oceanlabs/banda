@@ -53,7 +53,7 @@ test("what waits says its own: the machine in the new window, a Question, a plan
       comesBack: true,
       asking: "own",
     })
-  ).toBe("devbox is away. Yours goes when it is back.")
+  ).toBe("Yours goes when it is back.")
   // Stopped or on another build, it does not come back by itself.
   expect(
     whileWaiting("Fake AI", { ...waits, unreached: "devbox: update it there." })

@@ -26,7 +26,9 @@ import {
   useThisNamed,
   useWaitingFor,
 } from "@banda/core/react"
+import { useItem } from "@banda/ui/hooks/use-item"
 import { useUpdateThere } from "../bar/update/heard"
+import { showsOf } from "../registry"
 import { useLookSidebar } from "../look"
 
 /** A pill over the top of a Pane, and its one button. */
@@ -52,14 +54,18 @@ function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
  * so no Agent reaches it. Away, it has Try again, which starts the next
  * go at that machine at once. It takes the pointer only while it has one,
  * so it never blocks the Pane under it otherwise. It counts what waits
- * for that machine on this device, from every Thread (ADR 0105, Q3).
+ * for that machine on this device, from every Thread (ADR 0105, Q3),
+ * unless it does not `count`: over an Arc's chat, whose line where it
+ * stopped says it (#3911).
  */
 export function MachinePill({
   shown,
   onStart,
+  count = true,
 }: {
   shown: Shown
   onStart: () => void
+  count?: boolean
 }) {
   const long = useAwayFor(shown)
   const waiting = useWaitingFor(shown.name).length
@@ -76,7 +82,7 @@ export function MachinePill({
       <span className="min-w-0 truncate">
         <span role="status">{words}</span>
         {long && ` · ${long}`}
-        {waiting > 0 && (
+        {count && waiting > 0 && (
           <>
             {" · "}
             <span className="text-foreground">{waiting} waiting</span>
@@ -114,6 +120,8 @@ export function MachinePill({
  * and offers its update (ADR 0120, decision 7). */
 function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
   const kept = useContext(HostsContext)
+  // An Arc's chat says what waits for it where it stopped (row 67).
+  const arc = useItem(project, showsOf(pane))?.arc !== undefined
   const shown = useMachineOf(project, paneHost(pane))?.shown
   const update = useUpdateThere(shown?.name)
   if (!shown) return null
@@ -133,7 +141,13 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
         </button>
       </p>
     )
-  return <MachinePill shown={shown} onStart={() => kept.start(shown.name)} />
+  return (
+    <MachinePill
+      shown={shown}
+      onStart={() => kept.start(shown.name)}
+      count={!arc}
+    />
+  )
 }
 
 /** "Update arc", under "Not on arc yet" on a Pane whose App arc's build
