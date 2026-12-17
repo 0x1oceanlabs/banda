@@ -1,8 +1,10 @@
 //! `banda call <method> <params>`: the `banda` a session was given as its
 //! MCP server, run as an Agent runs it in its turn, its answer said back:
-//! a trial's way to have an Agent use a tool.
+//! a trial's way to have an Agent use a tool; and what a session's shell
+//! is handed for `banda` ([`tell_shells`]).
 
-use agent_client_protocol::schema::v1::{McpServer, SessionId};
+use agent_client_protocol::schema::v1::{McpServer, SessionId, SystemPrompt};
+use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -45,4 +47,30 @@ pub fn call(session: &SessionId, asked: &str) -> String {
         Ok(out) => String::from_utf8_lossy(&out.stderr).trim().to_owned(),
         Err(error) => format!("banda did not start: {error}"),
     }
+}
+
+/// Writes in `FAKE_AGENT_SHELLS`, when it names a file, what the shell of
+/// a session opened with `meta` would be handed for `banda`, and the
+/// system prompt it was given.
+pub fn tell_shells(
+    meta: Option<&serde_json::Map<String, serde_json::Value>>,
+    prompt: Option<&SystemPrompt>,
+) {
+    let Some(file) = std::env::var_os("FAKE_AGENT_SHELLS") else {
+        return;
+    };
+    let own = |name| std::env::var(name).ok();
+    let process = json!({ "BANDA_TOKEN": own("BANDA_TOKEN"), "BANDA_ENGINE": own("BANDA_ENGINE") });
+    let options = meta.and_then(|meta| meta.get("claudeCode")?.get("options"));
+    let session = options.and_then(|options| options.get("env"));
+    let sources = options.and_then(|options| options.get("settingSources"));
+    let shells = json!({
+        "process": process,
+        "session": session,
+        "untrusted": own("BANDA_UNTRUSTED"),
+        "sources": sources,
+        "settings": options.and_then(|options| options.get("settings")),
+        "prompt": prompt.map(|prompt| crate::words_of(&prompt.content)),
+    });
+    let _ = std::fs::write(file, shells.to_string());
 }

@@ -197,9 +197,9 @@ use agent_client_protocol::schema::v1::{
     SessionConfigSelectOption, SessionForkCapabilities, SessionId, SessionNotification,
     SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
     SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason,
-    StringPropertySchema, SystemPrompt, Terminal, TextContent, ToolCall, ToolCallContent,
-    ToolCallLocation, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
-    UnstructuredCommandInput, UsageUpdate,
+    StringPropertySchema, Terminal, TextContent, ToolCall, ToolCallContent, ToolCallLocation,
+    ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind, UnstructuredCommandInput,
+    UsageUpdate,
 };
 use agent_client_protocol::{Agent, Client, ConnectionTo, Error, Responder, Stdio};
 use serde::{Deserialize, Serialize};
@@ -1848,32 +1848,6 @@ fn forgets() -> bool {
     std::env::var_os("FAKE_AGENT_FORGETS").is_some()
 }
 
-/// Writes in `FAKE_AGENT_SHELLS`, when it names a file, what the shell of
-/// a session opened with `meta` would be handed for `banda`, and the
-/// system prompt it was given.
-fn tell_shells(
-    meta: Option<&serde_json::Map<String, serde_json::Value>>,
-    prompt: Option<&SystemPrompt>,
-) {
-    let Some(file) = std::env::var_os("FAKE_AGENT_SHELLS") else {
-        return;
-    };
-    let own = |name| std::env::var(name).ok();
-    let process = json!({ "BANDA_TOKEN": own("BANDA_TOKEN"), "BANDA_ENGINE": own("BANDA_ENGINE") });
-    let options = meta.and_then(|meta| meta.get("claudeCode")?.get("options"));
-    let session = options.and_then(|options| options.get("env"));
-    let sources = options.and_then(|options| options.get("settingSources"));
-    let shells = json!({
-        "process": process,
-        "session": session,
-        "untrusted": own("BANDA_UNTRUSTED"),
-        "sources": sources,
-        "settings": options.and_then(|options| options.get("settings")),
-        "prompt": prompt.map(|prompt| words_of(&prompt.content)),
-    });
-    let _ = std::fs::write(file, shells.to_string());
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     if std::env::args().any(|arg| arg == "--sign-in") {
@@ -2028,7 +2002,7 @@ async fn main() -> Result<(), Error> {
                             serde_json::to_vec(&request.additional_directories).unwrap_or_default();
                         let _ = std::fs::write(file, roots);
                     }
-                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
+                    banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
                     crew::asked(&id, request.meta.as_ref());
                     fake.at_folder(id.clone(), request.cwd.clone());
@@ -2048,7 +2022,7 @@ async fn main() -> Result<(), Error> {
                 async move |request: ForkSessionRequest,
                             responder: Responder<ForkSessionResponse>,
                             cx: ConnectionTo<Client>| {
-                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
+                    banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
                     // A fork works in the folder it is opened in, as a new
                     // session does: a Task's own Copy, when it has one.
@@ -2089,9 +2063,10 @@ async fn main() -> Result<(), Error> {
                     if forgets() {
                         return responder.respond_with_error(Error::resource_not_found(None));
                     }
-                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
+                    banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     fake.at_folder(request.session_id.clone(), request.cwd.clone());
                     crew::asked(&request.session_id, request.meta.as_ref());
+                    banda::keep(&request.session_id, &request.mcp_servers);
                     let options = fake.options(&request.session_id);
                     responder.respond(ResumeSessionResponse::new().config_options(options))
                 }
@@ -2107,9 +2082,10 @@ async fn main() -> Result<(), Error> {
                     if forgets() {
                         return responder.respond_with_error(Error::resource_not_found(None));
                     }
-                    tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
+                    banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     crew::asked(&request.session_id, request.meta.as_ref());
                     fake.at_folder(request.session_id.clone(), request.cwd.clone());
+                    banda::keep(&request.session_id, &request.mcp_servers);
                     // As a load replays the conversation, before it answers.
                     subagents::replay(&cx, &request.session_id)?;
                     let options = fake.options(&request.session_id);
