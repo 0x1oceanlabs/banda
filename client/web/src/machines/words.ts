@@ -161,33 +161,46 @@ function olderOf({ version, own }: Bandas): "there" | "here" | undefined {
 }
 
 /** What a card of that machine says after its name, dimmed as an away
- * one's (#2026, Roma's A): "older Banda", "newer Banda", or "other
- * Banda". */
+ * one's (#2026, Roma's A): "older Banda", "newer Banda" or "other Banda";
+ * where the two are one as far as is known, "not checked yet" (#3916). */
 export function unfitShort(bandas: Bandas): string {
   const older = olderOf(bandas)
   if (older === "there") return "older Banda"
   if (older === "here") return "newer Banda"
-  return "other Banda"
+  return otherBanda(bandas) ? "other Banda" : "not checked yet"
 }
 
 /** The two, as `otherBuild` says them, where they are known to differ. */
 export const otherBanda = (bandas: Bandas): string | undefined =>
   otherBuild({ state: "live", name: "", ...bandas } as HostState)
 
-/** The whole of it, in the card's tooltip and its toast: both Bandas,
- * and which to update; where they are not known, where to look. */
-export function unfitSaid(bandas: Bandas | undefined, name: string): string {
-  const cannot = `${name}'s Banda said something this window cannot read`
-  if (!bandas) return `${cannot}: what broke is in Settings → Problems.`
-  const older = olderOf(bandas)
-  const there = buildName(bandas)
-  const here = buildName(bandas.own)
-  if (older === "there")
-    return `${name} runs Banda ${there}, older than this window's ${here}: update Banda on ${name}.`
-  if (older === "here")
-    return `${name} runs Banda ${there}, newer than this window's ${here}: update this Banda.`
-  const builds = otherBanda(bandas)
-  return builds
-    ? `${cannot} (${builds}): put both on one build.`
-    : `${cannot}: what broke is in Settings → Problems.`
+/** The whole of it, for the card's tooltip and its toast: first what to
+ * do, which a toast never cuts (#3914), or what happened where there is
+ * nothing to update; then why, or where to look. */
+export function unfitSaid(
+  bandas: Bandas | undefined,
+  name: string
+): { title: string; why: string } {
+  const older = bandas && olderOf(bandas)
+  if (older) {
+    const [title, is] =
+      older === "there"
+        ? [`Update Banda on ${name}`, "older"]
+        : ["Update this Banda", "newer"]
+    const runs = `${name} runs Banda ${buildName(bandas)}`
+    return { title, why: `${runs}, ${is} than this window's.` }
+  }
+  const builds = bandas && otherBanda(bandas)
+  return {
+    title: `${name}'s Banda said something this window cannot read`,
+    why: builds
+      ? `${builds}: put both on one build.`
+      : "What broke is in Settings → Problems.",
+  }
+}
+
+/** The whole of it in one line, the card's tooltip. */
+export function unfitTip(bandas: Bandas | undefined, name: string): string {
+  const { title, why } = unfitSaid(bandas, name)
+  return `${title}. ${why}`
 }

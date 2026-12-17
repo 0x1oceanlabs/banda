@@ -219,9 +219,12 @@ function There({
 
 /** What the window says of host `name` whose engine said what its
  * Watches could not read: its card's tooltip says the same (#2026). */
-export function unfitWords(hosts: KeptHosts, name: string): string {
+export function unfitWords(
+  hosts: KeptHosts,
+  name: string
+): ReturnType<typeof unfitSaid> {
   const named = namedIn(hosts.get(), name, hosts.seen).name
-  return `${unfitSaid(bandasOf(hosts, name), named)} Its Tasks stand as last heard.`
+  return unfitSaid(bandasOf(hosts, name), named)
 }
 
 /** Host `name`'s Banda and this window's, while it is live. */
@@ -248,7 +251,7 @@ export class Fits
       /** That machine's build: as it changes, one that broke is read
        * again, as it was updated. */
       build: string | undefined
-      said: () => string
+      said: () => ReturnType<typeof unfitSaid>
       /** That machine's Banda and this window's. */
       bandas: () => Bandas | undefined
       children: ReactNode
@@ -273,7 +276,8 @@ export class Fits
   componentDidCatch() {
     const { stores, name, said } = this.props
     markAway(stores, [name], { unfit: true })
-    toast.error(said(), { id: `unfit ${name}` })
+    const { title, why } = said()
+    toast.error(title, { id: `unfit ${name}`, description: why })
   }
 
   told() {

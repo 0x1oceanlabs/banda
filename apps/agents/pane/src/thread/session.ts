@@ -255,16 +255,26 @@ export function named<T>(
 const FILES_ONLY =
   "The files went back, but the Task did not. Edit from here again."
 
-/** Takes a Thread back to before `turn`'s message. With `copy`, the Copy
- * it works in, that Copy's files go back first. It fails where the Thread
- * did not go, or may have: `mayHaveGone` is called then. */
+/** Said where the answer was lost on the way, of the files' step and of
+ * the Task's after it: which of the two went back, as far as is known
+ * (#3868). */
+const FILES_PERHAPS =
+  "The files may have gone back, but the Task did not. Edit from here again."
+const TASK_PERHAPS =
+  "The files went back; the Task may have too. Look before you edit again."
+
+/** Takes a Thread back to before `turn`'s message: true once it went.
+ * With `copy`, the Copy it works in, that Copy's files go back first, and
+ * a step of the two cut off on its way is said here, and is false. Else it
+ * fails where the Thread did not go, or may have. `mayHaveGone` is called
+ * where the Thread may have. */
 export async function rewindTo(
   engine: Engine,
   project: ProjectId,
   turn: TurnId,
   mayHaveGone: () => void,
   copy?: { thread: ThreadId; worksIn: string }
-): Promise<void> {
+): Promise<boolean> {
   if (copy) {
     const { thread, worksIn } = copy
     // Asked first whether the Thread may go back: one that may not leaves
@@ -272,15 +282,24 @@ export async function rewindTo(
     // by itself (ADR 0106, law 4).
     const once = { project, once: true }
     await engine.call("agents.may_rewind", { turn }, once)
-    await engine.in(worksIn).call("git.rewind", { thread, turn }, once)
+    try {
+      await engine.in(worksIn).call("git.rewind", { thread, turn }, once)
+    } catch (error) {
+      if (notDone(error)?.outcome !== "may_have_run") throw error
+      toast.warning(FILES_PERHAPS)
+      return false
+    }
   }
   try {
     await engine.command("agents.rewind", { turn }, project)
+    return true
   } catch (error) {
     const outcome = notDone(error)?.outcome
     if (outcome === "may_have_run") mayHaveGone()
     if (copy && outcome === "refused") toast.warning(FILES_ONLY)
-    throw error
+    if (!copy || outcome !== "may_have_run") throw error
+    toast.warning(TASK_PERHAPS)
+    return false
   }
 }
 
@@ -886,9 +905,9 @@ export function useThreadSession({
       if (waits) setUnsure(undefined)
       let lost: Unsure | undefined
       const went = await acting.act(
-        named("Edit", async () => {
+        named("Edit", () => {
           const copy = files && thread !== null && worksIn !== undefined
-          await rewindTo(
+          return rewindTo(
             engine,
             project,
             turn.id,
@@ -899,7 +918,6 @@ export function useThreadSession({
             },
             copy ? { thread, worksIn } : undefined
           )
-          return true
         })
       )
       // Another asked meanwhile may wait by now: it stays.
