@@ -182,6 +182,11 @@ test("an Arc's line: what fits a chat its folder keeps, and the main one is neve
     "stop",
   ])
   expect(entriesOf("later", arc, folder)[1]).toEqual(["wake"])
+  // One that asks is neither archived nor unread, and has no Later to say.
+  expect(entriesOf("turn", { ...arc, mark: "asking" }, folder)[1]).toEqual([
+    "rename",
+    "arc",
+  ])
   expect(entriesOf("archived", arc, folder)).toEqual(
     entriesOf("archived", rest, folder)
   )

@@ -75,7 +75,10 @@ stands what its place gives, the new window's New and Search (rows 31
 and 77), and the pick walks both as one list. It first
 shows folded, as the main Arc's line with the whole folder's count, and
 under it only the Arc that is open; its chevron unfolds it, kept where a
-section's fold is. Its last line is "New Arc" (row 73, #3842), which asks
+section's fold is. A right click on a line, or Shift+F10 on the pick, opens
+the cards' menu with what fits an Arc (#3924; `entriesOf` of
+`list/CardMenu.tsx`): no Pin, Later, Fork nor Move, and no Archive for the
+main one; Rename… opens the field in the line. Its last line is "New Arc" (row 73, #3842), which asks
 for one by its verb, `new.arc@1`. A Pane that says it is a new Arc's
 draft (`PaneKind.draft`) is that line and no row of "Panes": the line says
 "draft", stands in the folded folder too, and goes to it. With no main
