@@ -145,7 +145,9 @@ export const Card = memo(function Card({
   zoomed?: string
   /** The overview, over the card while it is open (row 99). */
   overview?: OverviewShown
-  /** No Project yet, not even No Project's: the first run. */
+  /** No Project yet, not even No Project's: the first run, once the
+   * very first start's arrangement moved over (#4031), so no New Task of
+   * its comes after the first Arc's draft. */
   first?: boolean
 }) {
   const workspaces = useTiled(asIs)

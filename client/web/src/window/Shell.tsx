@@ -295,7 +295,7 @@ export function Shell({
                       inset={sideWidth}
                       zoomed={zoomed}
                       overview={shown}
-                      first={projects.length === 0}
+                      first={tiling.moved && projects.length === 0}
                     />
                   )}
                   {ready && !next && (
