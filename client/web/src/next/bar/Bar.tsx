@@ -11,6 +11,7 @@
  *         edit      Edit bar while it is on, which the Window keeps, as
  *                   the action `bar.edit` starts it too
  *         engine    this machine's engine, for the Mark
+ *         projects  this machine's Projects, for the Mark
  *   draws the Mark at the left edge; the parts `left`, `center` and
  *         `right`. The sides share what the middle leaves and never go
  *         under their widgets, so the middle stands in the window's while
@@ -29,7 +30,7 @@
  * says it has, and where it goes. The card a widget with settings opens
  * elsewhere ends with the way to them (`bar.edit`).
  */
-import type { Engine } from "@banda/contract"
+import type { Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { slideOf } from "@banda/ui/lib/ease"
 import { cn } from "@banda/ui/lib/utils"
@@ -91,6 +92,7 @@ const zoneNow = (zone: HTMLElement, carried: string): ZoneBox => {
 
 export function Bar({
   engine,
+  projects,
   widgets,
   off,
   listed,
@@ -99,6 +101,7 @@ export function Bar({
   onArrange,
 }: {
   engine: Engine
+  projects: readonly ProjectSummary[]
   widgets: Record<Part, readonly Drawn[]>
   off: readonly Drawn[]
   listed: Layout
@@ -305,7 +308,7 @@ export function Bar({
       <div className="flex items-center gap-1 ps-1.5 frame:ps-[calc(var(--frame-inset)+--spacing(1.5))]">
         {/* The Mark stays at the left edge, as the Apple menu does. */}
         <div className="flex frame:[-webkit-app-region:no-drag]">
-          <Mark engine={engine} />
+          <Mark engine={engine} projects={projects} />
         </div>
         {draw("left")}
       </div>

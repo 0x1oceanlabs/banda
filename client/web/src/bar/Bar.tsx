@@ -1,4 +1,4 @@
-import type { Engine } from "@banda/contract"
+import type { Engine, ProjectSummary } from "@banda/contract"
 import { cn } from "@banda/ui/lib/utils"
 import { useCallback, useMemo, useRef } from "react"
 import { type Layout, written } from "./layout/arrange"
@@ -19,6 +19,7 @@ import { Mark } from "./mark/Mark"
  *                   `connection/`)
  *         listed    `[bar]`'s lists, which a move rewrites
  *         engine    this machine's engine, for the Mark
+ *         projects  this machine's Projects, for the Mark
  *   draws <header>: the Mark at the left edge (`mark/`); the parts `left`,
  *         `center` (centred on the window) and `right`, each widget in a
  *         `data-widget` box
@@ -32,12 +33,15 @@ import { Mark } from "./mark/Mark"
  */
 export function Bar({
   engine,
+  projects,
   widgets,
   listed,
   onArrange,
 }: {
   /** This machine's engine, for the Mark. */
   engine: Engine
+  /** This machine's Projects, for the Mark. */
+  projects: readonly ProjectSummary[]
   /** The widgets of each part, drawn. */
   widgets: Partial<Record<Part, readonly Drawn[]>>
   /** `[bar]`'s lists, which a widget moved with the mod rewrites. */
@@ -95,7 +99,7 @@ export function Bar({
       )}
     >
       {/* The Mark stays at the left edge, as the Apple menu does. */}
-      <Mark engine={engine} />
+      <Mark engine={engine} projects={projects} />
       <div data-part="left" className={zone("left")}>
         {draw("left")}
       </div>

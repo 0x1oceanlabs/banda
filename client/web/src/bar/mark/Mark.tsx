@@ -5,6 +5,8 @@
  *   in    engine     this machine's engine: whether it answers
  *         calls      what the modules' work calls the Person for
  *                    (`barAttention`, the Window's stores)
+ *         projects   this machine's: one that waits in Your turn calls
+ *                    too (`useProjectsMark`; ADR 0161, decision 6)
  *         Quiet      whether the Person put calls off (`useQuiet`)
  *         hosts      the machines, for one away with Agents at work
  *   draws the Mark alone, in the loudest state of the work, and a crossed
@@ -18,7 +20,7 @@
  *         which machine is away with Agents at work: then it sleeps,
  *         offline (decision 18)
  */
-import type { Channel, Engine, Status } from "@banda/contract"
+import type { Channel, Engine, ProjectSummary, Status } from "@banda/contract"
 import {
   BandaMark,
   loudest,
@@ -46,14 +48,22 @@ import {
   useItems,
   useLaterClock,
 } from "../../calls/stores"
+import { useProjectsMark } from "../../sidebar"
 
-export function Mark({ engine }: { engine: Engine }) {
+export function Mark({
+  engine,
+  projects,
+}: {
+  engine: Engine
+  projects: readonly ProjectSummary[]
+}) {
   const status = useStatus(engine)
   const channel = useChannel(engine)
   const keyFor = useKeyLabel()
   const run = useRun()
   const attention = useCalls(barAttention)
-  const mark = loudest([attention.mark, markOf(status)])
+  const waiting = useProjectsMark(projects)
+  const mark = loudest([attention.mark, waiting, markOf(status)])
   const quiet = useQuiet() !== "off"
   const away = useAwayAtWork()
   const words = logoWords(

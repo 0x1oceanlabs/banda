@@ -353,7 +353,9 @@ PR.
     Thread Pane with the focus marks its latest ended turn seen, in the
     window's storage (`seen.ts`). The engine never hears of it.
 - **The bar's Mark** shows the loudest of what every Project calls the Person
-  for, with how many things wait for them when more than one does. A
+  for, with how many things wait for them when more than one does, and of
+  this machine's Projects that wait in Your turn, as the sidebar says
+  them (`useProjectsMark`; ADR 0161, decision 6), in its look alone. A
   module offers a `Watch` for this: a component the window draws for
   each Project while the engine runs the module, which shows nothing and
   reports a Mark state, a count and the Project's rows for the sidebar

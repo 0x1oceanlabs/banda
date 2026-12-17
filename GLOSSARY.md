@@ -1090,7 +1090,8 @@ failed (an octagon), finished, woke from Later, is open, sleeps until
 later, or the engine is offline; while it works it shows what its Agent
 does: reads, edits, runs `>_`, waits on sub-agents, which circle it as
 satellites, red for one that failed (ADR 0099, ADR 0103). In the bar
-it shows the loudest of every Task, on its top tile only; in the
+it shows the loudest of every Task, terminal and Project that calls, on
+its top tile only; in the
 sidebar, each Task's own. A finished or failed
 turn settles once the Person has looked at its Task; a Question asks until
 it is answered.
