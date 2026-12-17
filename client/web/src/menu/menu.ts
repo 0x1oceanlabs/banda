@@ -479,7 +479,8 @@ export type Sources = {
   /** How the sidebar's list is grouped now. */
   group: GroupBy
   /** Whether the sidebar's list is in sections, the new window's, which
-   * has no groups: then no row leads to the sidebar's view (#3957). */
+   * has no groups: then no row leads to the sidebar's view (#3957).
+   * "views" as a route still does, which writes the old window's. */
   sections?: boolean
   /** The theme in force, and the themes there are; none in a device
    * with no pick of a theme, which shows its machine's look and offers

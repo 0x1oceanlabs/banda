@@ -9,6 +9,8 @@
 import { useState } from "react"
 import { DEFAULT_KEYS, type Mod } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
+import type { Here } from "@banda/core"
+import { useHere } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { Card } from "@banda/ui/components/card"
 import { Kbd } from "@banda/ui/components/kbd"
@@ -49,21 +51,35 @@ const HELD = [
   { one: "super", name: isMac ? "⌘ Command" : "Super" },
 ] as const
 
-/** Banda's keys Settings shows as they read with the mod, by action: the
- * window's own, with the Apps' usual ones (`Action.usual`) by their own
- * titles before the last two. It names no App's. */
-const SHOWN: readonly (readonly [string, string])[] = [
+const COLUMNS = [
   ["column.next-width", "The column's next width"],
   ["column.maximize", "The column the whole screen wide"],
   ["column.wider", "The column wider"],
   ["workspace.go-1", "Go to workspace 1"],
+] as const
+const CARDS = [
+  ["column.next-width", "The Agent's next width"],
+  ["column.maximize", "The Agent or the side panel over the whole card"],
+  ["pane.zoom", "The Pane over the whole window"],
+  ["overview.toggle", "Overview of every window"],
+] as const
+
+/** Banda's keys Settings shows as they read with the mod, by action: the
+ * window's own, with the Apps' usual ones (`Action.usual`) by their own
+ * titles before the last two. It names no App's. */
+const shownIn = (next: boolean): readonly (readonly [string, string])[] => [
+  // The new window has neither columns nor workspaces (#3957).
+  ...(next ? CARDS : COLUMNS),
   ...usuals.map((action) => [action.id, action.title] as const),
   ["menu.open", "Banda menu"],
   ["pane.close", "Close the Pane"],
 ]
 
+const nextOf = (here: Here) => here.next === true
+
 export function ModCard() {
   const keys = useLookKeys()
+  const next = useHere(nextOf)
   const now = keys.mod
   const keyFor = useKeyLabel()
   const settings = device.settings.writes() ? onThisDevice : undefined
@@ -207,7 +223,7 @@ export function ModCard() {
         </div>
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-1 text-meta">
-        {SHOWN.map(([action, title]) => {
+        {shownIn(next).map(([action, title]) => {
           const key = keyFor(action)
           return (
             key && (

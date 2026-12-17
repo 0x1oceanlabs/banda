@@ -108,21 +108,33 @@ const OLD_ALONE: ReadonlySet<string> = new Set([
   "sidebar.tab-later",
   "sidebar.tab-archive",
 ])
-/** What the new window's menus call an action the old one names for its
- * columns and its workspaces, which the new has none of, until the old
- * one goes and the action takes the name (#3957). */
-const NEXT_TITLES: Readonly<Record<string, string>> = {
-  "column.next-width": "The Agent's next width, round",
-  "column.previous-width": "The Agent's previous width, round",
-  "column.maximize": "The Agent or the side panel over the whole card, or back",
-  "drawer.toggle": "The drawer: a quick Task over the card",
+/** How the new window's menus name an action the old one names for its
+ * columns and its workspaces, or lists under them, which the new has none
+ * of, until the old one goes and the action takes the words (#3957). */
+const NEXT_WORDS: Readonly<
+  Record<string, { title?: string; section?: string }>
+> = {
+  "column.next-width": {
+    title: "The Agent's next width, round",
+    section: "Panes",
+  },
+  "column.previous-width": {
+    title: "The Agent's previous width, round",
+    section: "Panes",
+  },
+  "column.maximize": {
+    title: "The Agent or the side panel over the whole card, or back",
+    section: "Panes",
+  },
+  "overview.toggle": { section: "Tasks" },
+  "drawer.toggle": { title: "The drawer: a quick Task over the card" },
 }
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
   ({ id }) => (!TILING.has(id) || IN_CARD.has(id)) && !OLD_ALONE.has(id)
 ).map((action) => {
-  const title = NEXT_TITLES[action.id]
-  if (title) return { ...action, title }
+  const words = NEXT_WORDS[action.id]
+  if (words) return { ...action, ...words }
   // A close by the hand asks first where the Pane says what it ends
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
   return action.id === "pane.close" ? asking(action) : action

@@ -196,7 +196,9 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   ])
   // None left there is named for a column or a workspace: it has neither.
   expect(
-    IN_NEXT.filter(({ title }) => /column of|the column|workspace/i.test(title))
+    IN_NEXT.filter(({ title, section }) =>
+      /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
+    ).map(({ id }) => id)
   ).toEqual([])
   // What brings back the Pane closed last, and the pin of the card picked,
   // are the new window's alone: the one the Person knows, frozen, has no
