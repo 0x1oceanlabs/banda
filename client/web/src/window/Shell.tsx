@@ -43,6 +43,7 @@ import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { usePanesFollow } from "./moved"
+import { useRemovedClose } from "./removed"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import { Workspaces } from "../tiling/Workspaces"
@@ -131,6 +132,7 @@ export function Shell({
   // terminal stops its program; one moved, or drawn still, has not left.
   const kept = useContext(HostsContext)
   useLetsGo(standing, kept)
+  useRemovedClose(kept, projects, workspaces, change, ready)
 
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws

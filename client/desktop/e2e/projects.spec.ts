@@ -12,6 +12,7 @@ import {
   firstThread,
   groupBy,
   leaveSidebar,
+  pictures,
   sidebarOf,
   startWindow,
   type Window,
@@ -93,4 +94,88 @@ test("a Project added, renamed and removed from a terminal shows in the open win
       return [own.marked, own.fronts]
     })
   ).toEqual([true, 0])
+})
+
+/** A window on one Task of Work, with a Project "lab" beside it of two
+ * Tasks, the first in front in the new window, with a message written in
+ * it and not sent; and what its Message box and the Project are. */
+async function labInFront() {
+  window = await startWindow()
+  const { page, dir } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("Stay here")
+  await composer.press("Enter")
+  const folder = join(dir, "work", "lab")
+  mkdirSync(folder, { recursive: true })
+  const project = JSON.parse(window.banda("project", "add", folder)).ok
+    .id as string
+  for (const text of ["Facts first", "Then words"])
+    window.banda(
+      "call",
+      "agents.send",
+      "--project",
+      project,
+      "--params",
+      JSON.stringify({ harness: "fake", text, settings: null })
+    )
+  window.banda("act", "window.next")
+  await cardOf(sidebarOf(page), "Facts first").click()
+  const card = page.locator("[data-next-card]")
+  await expect(card).toContainText("Facts first")
+  const message = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await message.fill("and then the tests")
+  return { page, folder, project, card, message }
+}
+
+test("a Project removed takes its Panes with it in the new window, whoever removed it, and no other Project's (#3970)", async () => {
+  const { folder, project, card } = await labInFront()
+  type Arranged = {
+    workspaces: { columns: { panes: { project: string; kind: string }[] }[] }[]
+  }
+  /** The kinds of the Project's Panes, and of every other's. */
+  const panes = async () => {
+    const listed = (await window.asWindow("workspaces.list", {})) as Arranged
+    const all = listed.workspaces.flatMap((one) =>
+      one.columns.flatMap((column) => column.panes)
+    )
+    const of = (its: boolean) =>
+      all
+        .filter((pane) => (pane.project === project) === its)
+        .map((pane) => pane.kind)
+        .sort()
+    return { its: of(true), others: of(false) }
+  }
+  await window.asWindow("workspaces.open", {
+    project,
+    kind: "files.tree",
+    args: { dir: folder },
+  })
+  await expect
+    .poll(panes)
+    .toEqual({ its: ["agents.task", "files.tree"], others: ["agents.task"] })
+
+  // From a terminal, as another window or device does.
+  window.banda(
+    "call",
+    "projects.remove",
+    "--params",
+    JSON.stringify({ project })
+  )
+  await expect.poll(panes).toEqual({ its: [], others: ["agents.task"] })
+  await expect(card).not.toContainText("Facts first")
+  await pictures(window, "project-removed")
+})
+
+test("before a Project is removed, the window says a message in one of its Tasks was not sent (#3970)", async () => {
+  const { page, project, message } = await labInFront()
+  window.banda("act", "projects.remove", "--args", JSON.stringify({ project }))
+  const asks = page.getByRole("dialog", {
+    name: 'Remove Project "lab" and delete its 2 Tasks, one with an unsent message?',
+  })
+  await expect(asks).toBeVisible()
+  await pictures(window, "project-removed-asks")
+  // Cancelled, all of it stays.
+  await asks.getByRole("button", { name: "Cancel" }).click()
+  await expect(asks).toBeHidden()
+  await expect(message).toHaveText("and then the tests")
 })

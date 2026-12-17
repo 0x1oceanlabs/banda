@@ -224,6 +224,19 @@ export function drafted(thread: string): boolean {
   )
 }
 
+/** What goes as the Tasks `threads` do, in words: how many, and how many
+ * hold a message on this device that was not sent, as "3 Tasks, one with
+ * an unsent message" (#3970). */
+export function goingWith(threads: readonly string[]): string {
+  const tasks = `${threads.length} ${threads.length === 1 ? "Task" : "Tasks"}`
+  const unsent = threads.filter(drafted).length
+  if (unsent === 0) return tasks
+  if (threads.length === 1) return `${tasks} with an unsent message`
+  return unsent === 1
+    ? `${tasks}, one with an unsent message`
+    : `${tasks}, ${unsent} with unsent messages`
+}
+
 /** Whether `thread`'s draft holds `text` already, as words an App asked
  * for once: asked again, they are not written twice. */
 export function holds(thread: string, text: string): boolean {
