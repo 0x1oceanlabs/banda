@@ -299,6 +299,10 @@ test("another machine answers at the address of a browser's: the window in use s
   await expect(shown).toHaveText("half a thought")
   await expect(card).toHaveCount(0)
   expect(await knows()).toBe(its)
+  // While it lasts, the bar and the Pane say it in the card's words (#4088).
+  const words = "Not the machine you paired with."
+  await expect(tab.locator("[data-bar]").getByText(words)).toBeVisible()
+  await expect(tab.locator("[data-machine-pill]")).toHaveText(words)
   await shot(tab, "door-another-toast", { toasts: true })
 
   // Loaded again, as the toast offers, it starts, and shows the card.

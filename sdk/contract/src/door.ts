@@ -125,6 +125,14 @@ const NOT_THE_MACHINE: Refusal = {
     "This is not the machine this device paired with: it did not prove its host key.",
 }
 
+/** The door proved a host key, and it is not the paired one: where it
+ * proved none, it is `NOT_THE_MACHINE`. In the words of the card a
+ * browser shows then (`client/web/src/door/AnotherKey.tsx`). */
+const ANOTHER_MACHINE: Refusal = {
+  code: "forbidden",
+  message: "Not the machine you paired with.",
+}
+
 const NOT_THE_INVITING_MACHINE: Refusal = {
   code: "forbidden",
   message:
@@ -301,7 +309,7 @@ export class AtDoor {
       ))
     if (!theirs) return { refused: NOT_THE_MACHINE }
     if (host_key !== this.#key.hostKey)
-      return { refused: NOT_THE_MACHINE, another: true }
+      return { refused: ANOTHER_MACHINE, another: true }
     const mine = base64url(crypto.getRandomValues(new Uint8Array(32)))
     const origin = globalThis.location?.origin ?? ""
     let signature: string
