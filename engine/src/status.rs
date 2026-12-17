@@ -118,7 +118,7 @@ pub struct Status {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fence: Option<Fence>,
-    /// The system this machine runs.
+    /// The system this machine runs; none of another machine's (`--host`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub system: Option<String>,
@@ -172,9 +172,9 @@ pub async fn status(places: &Places, follow: bool, with_parent: bool) -> Result<
 
 /// What `banda status` says once, under an Agent's pass (`pass`) or not:
 /// it says what this machine is too, for another machine's Test (ADR 0095,
-/// decision 9), the system it runs and its own name and icon, as the
-/// engine said them in its welcome, else as `machine.toml` says them over
-/// what Banda finds here.
+/// decision 9): its own name and icon, as the engine said them in its
+/// welcome, else as `machine.toml` says them over what Banda finds here,
+/// and the system it runs, where it is this machine (no `--host`).
 async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
     let (line, named) = if pass {
         match tokio::time::timeout(ANSWERS_WITHIN, Client::connect(places)).await {
@@ -266,8 +266,12 @@ async fn named_here(places: &Places) -> Named {
     machine.named().borrow().clone()
 }
 
-/// The system this machine runs.
+/// The system this machine runs, where the line is of this machine.
 fn system() -> Option<String> {
+    // Another machine's engine says none in its welcome (#3761).
+    if crate::there::named().is_some() {
+        return None;
+    }
     banda_machines::about().system
 }
 

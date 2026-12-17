@@ -164,7 +164,9 @@ same PR.
   `stdinEnabled`). With no engine, and once one goes, it says so and
   looks for one each second, so a widget keeps one process, shows no
   icon, and picks Banda up as it starts. Under an Agent's pass, `banda
-  status` leaves `agents` out, and `--follow` is refused. A line, folded:
+  status` leaves `agents` out, and `--follow` is refused. With `--host`,
+  the line is what that machine's engine says in its welcome, with no
+  `system`: the system is this machine's alone (#3761). A line, folded:
 
   ```json
   {"running":true,"protocol":1,"protocols":{"min":1,"max":1},"version":"0.4.0-dev.131","build":"dfbad2fa…",

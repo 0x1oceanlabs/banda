@@ -821,6 +821,7 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     assert!(ok, "{status} {erred}");
     assert_eq!(status["running"], true);
     assert_eq!(status["protocol"], PROTOCOL);
+    assert_eq!(status.get("system"), None, "this machine's is not arc's");
     let (ok, listed, erred) = mine(&["--host", "arc", "call", "network.list"]);
     assert!(ok, "{listed} {erred}");
     assert_eq!(listed["ok"]["host_key"], arc.host_key());
