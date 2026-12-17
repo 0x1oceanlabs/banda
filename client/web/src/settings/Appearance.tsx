@@ -14,7 +14,7 @@ import type { CSSProperties } from "react"
 import type { Look, Preview } from "@banda/contract/look"
 import { type Row, tomlOf } from "@banda/contract/settings"
 import { useHereNamed } from "@banda/core/react"
-import { Choice, Group, Rows } from "@banda/ui/components/setting-row"
+import { Choice, Group, Keyed, Rows } from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { useLook } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
@@ -136,11 +136,12 @@ export function Appearance() {
         <h2 className="px-1 text-meta font-medium text-muted-foreground">
           {THEME_ROW.title}
         </h2>
-        <div
+        <Keyed
+          around
           role="radiogroup"
           aria-label={THEME_ROW.title}
-          data-key={THEME_ROW.key}
-          className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4"
+          dataKey={THEME_ROW.key}
+          className="grid grid-cols-2 items-start gap-3 rounded-card @xl:grid-cols-4"
         >
           {/* A grid of cards, not a row: it writes its key itself. */}
           {cards.map((card) => (
@@ -152,7 +153,7 @@ export function Appearance() {
               }
             />
           ))}
-        </div>
+        </Keyed>
         {refused.map((message) => (
           <p key={message} role="alert" className="text-meta text-destructive">
             {message}
@@ -190,15 +191,15 @@ export function ShownLook() {
         {shownLookWords(machine)}
       </p>
       <Rows>
-        <div
-          data-key={THEME_ROW.key}
+        <Keyed
+          dataKey={THEME_ROW.key}
           className="flex items-baseline gap-3 px-4 py-3 text-ui"
         >
           <span className="flex-1 font-medium">{THEME_ROW.title}</span>
           <span className="min-w-0 text-right text-muted-foreground">
             {themeDetail(now)}
           </span>
-        </div>
+        </Keyed>
       </Rows>
     </>
   )

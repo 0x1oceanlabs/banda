@@ -475,6 +475,8 @@ test("a search brings every key a section draws itself into view, lit (#2431)", 
     "start.account",
     "start.fallback",
     "agents.sites",
+    "theme",
+    "colors.accent",
   ]
   for (const key of keys) {
     await find(settings, key)

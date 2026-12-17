@@ -39,7 +39,7 @@ export type SectionFile = {
   title?: string
   /** What of it the section's Body or Foot draws, not rows: `true`, all
    * it shows (`agents.toml`'s `start`, on each Harness's card, or a whole
-   * file, as `machine.toml`); or the keys it draws, and the rest are rows
+   * file, as `keys.toml`); or the keys it draws, and the rest are rows
    * from the schema. */
   drawn?: true | readonly string[]
   /** The rows of a `drawn` file a search finds in the words its Body

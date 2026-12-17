@@ -5,7 +5,12 @@
  */
 import type { JsonValue } from "@banda/contract"
 import type { From, Option } from "@banda/contract/settings"
-import { createContext, type ReactNode, useContext } from "react"
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+} from "react"
 import { Undo2Icon } from "lucide-react"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -25,22 +30,28 @@ export const LitKey = createContext<string | undefined>(undefined)
  * brings it into view, lit. A `RowFrame` is one already. */
 export function Keyed({
   dataKey,
+  around,
   className,
-  children,
-}: {
+  ...props
+}: ComponentProps<"div"> & {
   /** What a link names it by. */
   dataKey: string
-  className?: string
-  children: ReactNode
+  /** What is in it has a ground of its own, as a button or a card, which
+   * would hide one of the row's: a ring around it says it is lit. */
+  around?: boolean
 }) {
   return (
     <div
+      {...props}
       data-key={dataKey}
       data-lit={useContext(LitKey) === dataKey || undefined}
-      className={cn("transition-colors data-lit:bg-accent/60", className)}
-    >
-      {children}
-    </div>
+      className={cn(
+        around
+          ? "data-lit:ring-2 data-lit:ring-primary/60"
+          : "transition-colors data-lit:bg-accent/60",
+        className
+      )}
+    />
   )
 }
 

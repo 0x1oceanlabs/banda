@@ -26,6 +26,7 @@ export function BrowserSites({ engine, writer }: SectionProps) {
   const all = Object.entries(sites ?? {})
   return (
     <Keyed
+      around
       dataKey="agents.sites"
       className="flex flex-col gap-1.5 rounded-card"
     >
