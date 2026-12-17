@@ -1,6 +1,6 @@
 import type { Pointed } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { answerOf, answering, shownOf } from "./pointed"
+import { answerOf, answering, shownOf } from "./away"
 
 const asked = (state: "open" | "answered") =>
   ({

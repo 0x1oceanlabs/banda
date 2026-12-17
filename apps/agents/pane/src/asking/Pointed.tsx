@@ -29,7 +29,7 @@ import {
   type Reading,
   quietOf,
   shownOf,
-} from "./pointed"
+} from "./away"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
