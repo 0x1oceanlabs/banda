@@ -554,4 +554,7 @@ CREATE TABLE agents_landed (
 );
 "#,
     "ALTER TABLE agents_threads ADD COLUMN ran TEXT;", // what a Task's last turn ran with, which its divider is said against (#3529; `divider.rs`)
+    // The moves the landings a job began are known as where they went, so a
+    // job cut short by a restart asks their copies back (#3938).
+    "ALTER TABLE agents_moves ADD COLUMN landings TEXT NOT NULL DEFAULT '[]';",
 ];

@@ -7,7 +7,8 @@
 //!   key, so it runs after the turn that runs now ([`MOVE`]): with every
 //!   window closed, and after a restart, as the outbox replays it.
 //! - **The ask is a row of the Project's store**, `agents_moves`: where
-//!   the Task goes, and the message that goes with it. It is written with
+//!   the Task goes, the message that goes with it, and each move it began
+//!   to land as on the other machine. It is written with
 //!   its job, which only names it, and goes with the job's end, however
 //!   it ends. Cancelled, it is gone, and the job finds nothing to do. No
 //!   age ends one (#3700): the other machine's door refuses a guest it
@@ -33,20 +34,27 @@
 //!   was not heard of as it landed, or the Task stayed here after it did
 //!   (#3938): a job of its own too ([`BACK`]), before its guest leaves, so
 //!   it is done once that machine answers, within the day it lets the
-//!   guest in. What cannot be taken out is said in the Task.
+//!   guest in. What cannot be taken out is said in the Task. A job a
+//!   restart cut short as its Task landed takes those landings out first,
+//!   and only then carries the Task anew.
 //! - **A job that cannot go on says why in the Task**, as its line, and
 //!   ends: the Task stays where it was.
 //!
 //! A move to another Project of this machine is the same job: it waits
 //! for rest the same way, and its carrier takes the one step.
 
+mod back;
 pub(crate) mod came;
 pub(crate) mod rows;
+
+pub(crate) use back::gone;
+pub use back::{BACK, BACK_WITHIN, run_back, settle_back};
+use back::{asks_back, gone_as};
 
 use crate::images::blocking;
 use crate::live::Live;
 use crate::model::ThreadId;
-use crate::sent::unsure;
+pub use crate::sent::unsure;
 use crate::store;
 use crate::transcript::notice;
 use banda_kernel::{
@@ -68,15 +76,6 @@ pub const MOVE: &str = "task.move";
 /// ask's key. It is tried as long as what else goes to another machine's
 /// Task (`elsewhere::WAITS_FOR`): then that Task waits for its Person.
 pub const OVER: &str = "task.move-over";
-
-/// The effect that takes the copy of a Task that stayed here out where it
-/// went, under its ask's key, as [`OVER`]: before its guest leaves.
-pub const BACK: &str = "task.move-back";
-
-/// How long [`BACK`] waits for that machine: as long as it expects the
-/// guest, and keeps how the copy came ([`came`]).
-pub const BACK_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
-
 /// The other machine a Task moves to, as the device that asks learned it
 /// from that machine's `network.expect`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -207,15 +206,6 @@ enum Last {
     Leaves(There),
 }
 
-/// What [`BACK`] carries: the Task that stayed here, and the move as it is
-/// known where its copy may stand.
-#[derive(Serialize, Deserialize)]
-struct Back {
-    thread: ThreadId,
-    there: There,
-    packed: Uuid,
-}
-
 /// What [`MOVE`] carries: the ask it runs, and its Task, for the line
 /// of a job that never ran to its end.
 #[derive(Serialize, Deserialize)]
@@ -256,13 +246,6 @@ pub enum Stayed {
     Cancelled,
     /// It cannot go on, and the words say why, for the Task's line.
     Cannot(String),
-    /// As `Cannot`, and the machine of `there` may have a copy of it, as
-    /// the move known there as `packed`.
-    MayBeThere {
-        why: String,
-        there: Box<There>,
-        packed: Uuid,
-    },
 }
 
 impl From<Refusal> for Stayed {
@@ -282,8 +265,13 @@ pub trait Watch: Send + Sync {
     /// `more` bytes were carried.
     fn carried(&self, more: u64);
     /// The step comes that nothing undoes, as the other machine unpacks
-    /// it: it goes through from here, or the Person cancelled first.
-    async fn arriving(&self) -> Result<(), Stayed>;
+    /// it as the move `packed`, none within this one: it goes through from
+    /// here, or the Person cancelled first.
+    async fn arriving(&self, packed: Option<Uuid>) -> Result<(), Stayed>;
+    /// No copy stands on the other machine as the move `packed`, though it
+    /// began to land. Where none says so and the Task stays, it is asked
+    /// back.
+    async fn not_there(&self, packed: Uuid);
 }
 
 /// Who carries a Task once it is at rest: the engine's binary, which
@@ -380,9 +368,24 @@ fn keep(sql: &Connection, asked: &Asked) -> Result<bool, Error> {
 
 /// The ask `id`, while its move has not ended.
 fn kept(sql: &Connection, id: Uuid) -> Result<Option<Asked>, Error> {
+    Ok(with_landings(sql, id)?.map(|(asked, _)| asked))
+}
+
+/// As [`kept`], with its [`landings`].
+fn with_landings(sql: &Connection, id: Uuid) -> Result<Option<(Asked, Vec<Uuid>)>, Error> {
     let found = sql.query_row(
-        "SELECT asked FROM agents_moves WHERE id = ?1",
+        "SELECT asked, landings FROM agents_moves WHERE id = ?1",
         params![id.to_string()],
+        |row| Ok((store::column(row, 0)?, store::column(row, 1)?)),
+    );
+    Ok(found.optional()?)
+}
+
+/// The ask of `thread` whose move began to land.
+fn arriving(sql: &Connection, thread: ThreadId) -> Result<Option<Asked>, Error> {
+    let found = sql.query_row(
+        "SELECT asked FROM agents_moves WHERE thread = ?1 AND arriving",
+        params![thread],
         |row| store::column(row, 0),
     );
     Ok(found.optional()?)
@@ -401,24 +404,24 @@ pub(crate) fn left(
     packed: Uuid,
     waits: bool,
 ) -> Result<(), Error> {
-    let found = tx.sql().query_row(
-        "SELECT asked FROM agents_moves WHERE thread = ?1 AND arriving",
-        params![thread],
-        |row| store::column::<Asked>(row, 0),
-    );
-    let mut asked = match found.optional()?.filter(|asked| asked.project == to) {
-        Some(asked) => asked,
-        None if waits => Asked {
-            id: packed,
-            thread,
-            project: to,
-            name: None,
-            there: None,
-            message: None,
-            asked_at: tx.now(),
-            by: None,
-        },
-        None => return Ok(()),
+    let mut asked = match arriving(tx.sql(), thread)? {
+        Some(asked) if asked.project == to => asked,
+        other => {
+            gone_as(tx, thread, other)?;
+            if !waits {
+                return Ok(());
+            }
+            Asked {
+                id: packed,
+                thread,
+                project: to,
+                name: None,
+                there: None,
+                message: None,
+                asked_at: tx.now(),
+                by: None,
+            }
+        }
     };
     let goes_on = |asked: Asked| Last::GoesOn {
         asked,
@@ -778,11 +781,14 @@ impl Watch for Watching<'_> {
         self.step(|one| one.done += more);
     }
 
-    async fn arriving(&self) -> Result<(), Stayed> {
+    async fn arriving(&self, packed: Option<Uuid>) -> Result<(), Stayed> {
         let ask = self.ask.to_string();
         let marked = self.project.write(move |tx| {
-            let mark = "UPDATE agents_moves SET arriving = 1 WHERE id = ?1";
-            Ok(tx.sql().execute(mark, params![ask])?)
+            let mark = "UPDATE agents_moves SET arriving = 1,
+                          landings = iif(?2 IS NULL, landings, json_insert(landings, '$[#]', ?2))
+                        WHERE id = ?1";
+            let packed = packed.map(|packed| packed.to_string());
+            Ok(tx.sql().execute(mark, params![ask, packed])?)
         });
         if marked.await.map_err(Refusal::from)? == 0 {
             return Err(Stayed::Cancelled);
@@ -790,9 +796,28 @@ impl Watch for Watching<'_> {
         self.step(|one| one.step = Step::Arriving);
         Ok(())
     }
+
+    async fn not_there(&self, packed: Uuid) {
+        let ask = self.ask.to_string();
+        let marked = self.project.write(move |tx| {
+            // Not one this machine knows how it went.
+            let not = "UPDATE agents_moves SET landings = (SELECT json_group_array(value)
+                         FROM json_each(landings) WHERE value <> ?2) WHERE id = ?1";
+            tx.sql().execute(not, params![ask, packed.to_string()])?;
+            // With none left, the move may be cancelled again.
+            let none = "UPDATE agents_moves SET arriving = 0
+                          WHERE id = ?1 AND json_array_length(landings) = 0";
+            Ok(tx.sql().execute(none, params![ask])?)
+        });
+        match marked.await {
+            Ok(0) => {}
+            Ok(_) => self.step(|one| one.step = Step::Waiting),
+            // Asked back all the same then, where nothing is to take out.
+            Err(error) => tracing::warn!(%error, "a landing that came to nothing is kept"),
+        }
+    }
 }
 
-/// Runs the job of `effect`: the Task is at rest now, as its turn's
 /// effect ended before this one began.
 pub async fn run(
     moves: &Arc<Moves>,
@@ -803,9 +828,9 @@ pub async fn run(
     let Ok(mut job) = serde_json::from_value::<Job>(effect.payload.clone()) else {
         return Outcome::Fail("The move could not be read.".to_owned());
     };
-    let (ask, thread, ended) = (job.ask, job.thread, moves.clone());
-    let asked = match project.read(move |sql| kept(sql, ask)).await {
-        Ok(Some(asked)) if !job.left => asked,
+    let (ask, ended) = (job.ask, moves.clone());
+    let (asked, landed) = match project.read(move |sql| with_landings(sql, ask)).await {
+        Ok(Some(found)) if !job.left => found,
         // Cancelled while it waited, or its Task is gone; or a job that
         // only lets go of it.
         Ok(_) => return Outcome::done_writing(move |tx| ended.done(tx, &job).map(drop)),
@@ -821,89 +846,43 @@ pub async fn run(
                 ask,
             };
             let moved = asked.carried(project.id());
-            carrier.carry(&moved, &watch).await
+            async {
+                if let Some(there) = &asked.there {
+                    watch.clears(&*carrier, there, landed).await?;
+                }
+                carrier.carry(&moved, &watch).await
+            }
+            .await
         }
         Err(refusal) => Err(refusal.into()),
     };
-    let (why, back) = match carried {
-        Ok(()) | Err(Stayed::Cancelled) => (None, None),
-        Err(Stayed::Cannot(why)) => (Some(why), None),
-        Err(Stayed::MayBeThere { why, there, packed }) => {
-            let machine = &there.machine;
-            let why = format!(
-                "{why} {machine} may have a copy of it: Banda takes it out as soon as {machine} \
-                 answers."
-            );
-            let back = Back {
-                thread,
-                there: *there,
-                packed,
-            };
-            (Some(why), Some(back))
-        }
+    let why = match carried {
+        Ok(()) | Err(Stayed::Cancelled) => None,
+        Err(Stayed::Cannot(why)) => Some(why),
     };
     let line = why.map(|why| format!("This Task did not move to {}. {why}", asked.to()));
-    Outcome::done_writing(move |tx| {
-        // Before the guest leaves, which `done` queues behind it.
-        if let Some(back) = &back {
-            tx.enqueue(BACK, &over_key(ask), back)?;
-        }
-        match (ended.done(tx, &job)?, &line) {
-            (true, Some(line)) => says(tx, thread, line.clone()),
-            _ => Ok(()),
-        }
+    Outcome::done_writing(move |tx| match &line {
+        Some(line) => stayed(&ended, tx, &job, line),
+        None => ended.done(tx, &job).map(drop),
     })
 }
 
-/// Takes out the copy of a Task that stayed here, as `effect` has it: not
-/// once the Task went to that very Project, by a later move or by this one,
-/// whose end was not heard here: there it is the Task.
-pub async fn run_back(carries: &Carries, project: ModuleProject, effect: &Effect) -> Outcome {
-    let Ok(back) = serde_json::from_value::<Back>(effect.payload.clone()) else {
-        return Outcome::Fail("The move could not be read.".to_owned());
-    };
-    let (thread, to) = (back.thread, back.there.project);
-    match project.read(store::left).await {
-        Ok(left) if (left.iter()).any(|went| went.thread == thread && went.to == to) => {
-            return Outcome::Done;
-        }
-        Ok(_) => {}
-        Err(error) => return Outcome::Retry(error.to_string()),
+/// Ends `job`, whose Task stayed here, as `line` says in it, and has each
+/// copy that may stand there taken out: before the guest leaves, which
+/// `done` queues behind it.
+fn stayed(moves: &Moves, tx: &mut Tx<'_>, job: &Job, line: &str) -> Result<(), Error> {
+    let mut line = line.to_owned();
+    if let Some(there) = &job.there
+        && asks_back(tx, (job.ask, job.thread), there)?
+    {
+        let machine = &there.machine;
+        line += &format!(
+            " {machine} may have a copy of it: Banda takes it out as soon as {machine} answers."
+        );
     }
-    let given = match carries.carrier(GIVEN_WITHIN).await {
-        Ok(carrier) => carrier.give_back(&back.there, back.packed).await,
-        Err(refusal) => Err(refusal),
-    };
-    match given {
-        Ok(()) => Outcome::Done,
-        // Asked again where it may have run: gone already, it is as given.
-        Err(refusal) if over_for_good(&refusal) && !unsure(&refusal) => {
-            Outcome::done_writing(move |tx| stays_there(tx, &back, &refusal.message))
-        }
-        Err(refusal) => Outcome::Retry(refusal.message),
-    }
-}
-
-/// Says in the Task of `back` that its copy may stay where it went, for
-/// the log with `why`.
-fn stays_there(tx: &mut Tx<'_>, back: &Back, why: &str) -> Result<(), Error> {
-    let (thread, machine) = (back.thread, &back.there.machine);
-    // Gone to another Project since, the Task takes no line here.
-    tracing::warn!(%thread, machine, why, "a Task that stayed here may have a copy left there");
-    let line = format!(
-        "Banda could not take this Task's copy out of {machine}: if it is there, delete the one \
-         you do not need."
-    );
-    says(tx, thread, line)
-}
-
-/// Ends a job [`BACK`] the outbox gave up on: that machine did not answer
-/// for as long as it lets the guest in. One of a Project opened elsewhere
-/// than where it was queued says nothing, as in [`settle`].
-pub fn settle_back(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
-    match (serde_json::from_value(effect.payload.clone()), settled) {
-        (Ok(back), Settled::Failed(why)) => stays_there(tx, &back, why),
-        _ => Ok(()),
+    match moves.done(tx, job)? {
+        true => says(tx, job.thread, line),
+        false => Ok(()),
     }
 }
 
@@ -987,11 +966,8 @@ pub fn settle(
     if *settled == Settled::Abandoned {
         job.there = None;
     }
-    if !moves.done(tx, &job)? {
-        return Ok(());
-    }
     let line = "This Task did not move: Banda could not carry it. Ask for the move again.";
-    says(tx, job.thread, line.to_owned())
+    stayed(moves, tx, &job, line)
 }
 
 #[cfg(test)]
