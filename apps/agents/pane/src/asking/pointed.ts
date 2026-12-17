@@ -13,22 +13,25 @@ export type Reading =
   | { state: "ready"; view: Pointed }
   | { state: "refused"; code: string }
 
-/** What a read shows: the card, a quiet line, or the line a window from
- * before draws, as while it reads and where that machine answers no
- * `pointed`, as one from before. */
+/** What a read shows: nothing while it reads, so the chat does not jump;
+ * the card; a quiet line where its Question is gone; or the line a window
+ * from before draws, which names its Task and machine, where it is out of
+ * reach or that machine answers no `pointed`, as one from before. */
 export type Shown =
+  | { kind: "none" }
   | { kind: "card"; view: Pointed; task: string }
   | { kind: "quiet"; why: string }
   | { kind: "line" }
 
 export function shownOf(reading: Reading): Shown {
-  if (reading.state === "loading") return { kind: "line" }
+  if (reading.state === "loading") return { kind: "none" }
   if (reading.state === "ready") {
     const { title, machine } = reading.view
     const task = machine ? `${title} on ${machine}` : title
     return { kind: "card", view: reading.view, task }
   }
-  const why = quietOf(reading.code)
+  // Refused to this Person or Project, it still says where to answer.
+  const why = reading.code === "forbidden" ? undefined : quietOf(reading.code)
   return why ? { kind: "quiet", why } : { kind: "line" }
 }
 

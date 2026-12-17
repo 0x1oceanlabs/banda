@@ -24,13 +24,13 @@ test("a Question read there is its card, named by its Task and machine", () => {
   })
 })
 
-test("gone and out of reach are quiet; one from before or unreached, the line", () => {
+test("gone is quiet; out of reach, from before or unreached, the line that says where to answer; nothing while it reads", () => {
   const quiet = (code: string) => shownOf({ state: "refused", code })
   expect(quiet("not_found")).toMatchObject({ kind: "quiet" })
-  expect(quiet("forbidden")).toMatchObject({ kind: "quiet" })
+  expect(quiet("forbidden").kind).toBe("line")
   expect(quiet("unknown").kind).toBe("line")
   expect(quiet("unreached").kind).toBe("line")
-  expect(shownOf({ state: "loading" }).kind).toBe("line")
+  expect(shownOf({ state: "loading" }).kind).toBe("none")
 })
 
 test("the answer names the very Question read, in its Project", () => {
