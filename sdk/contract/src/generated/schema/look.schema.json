@@ -419,6 +419,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "off": {
+          "description": "Banda's own the Person took off the bar in the new window, by id:\nthe update, the look's problems or the engine's connection. One no\npart lists stands last on the right unless it is named here (ADR\n0064, decision 3). The old window keeps them all.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
