@@ -61,6 +61,8 @@ export function ArcRow({
     "data-arc": listed.id,
     "data-current": current || undefined,
     tabIndex: -1,
+    // Heard after its name, which stays the Arc's.
+    "aria-description": calls && callsSaid(calls),
     className: cn(
       "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
       away && "text-muted-foreground",
@@ -82,7 +84,6 @@ export function ArcRow({
             variant="agent"
             state={calls.mark}
             playful={0}
-            label={callsSaid(calls)}
             className="size-3.5"
           />
         </span>
@@ -158,9 +159,7 @@ export function ArcRow({
 
 /** What an Arc's calls' mark says, in its tip and to a screen reader. */
 const callsSaid = ({ count, first }: ArcCalls): string =>
-  count === 1
-    ? `${first.listed.title} asks you`
-    : `${count} of its Tasks ask you`
+  count === 1 ? `${first.listed.title} asks you` : `${count} Tasks ask you`
 
 /**
  * "New Arc", the last line of the Arcs' folder (#2742, row 73): a click,

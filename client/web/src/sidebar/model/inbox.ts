@@ -11,7 +11,7 @@
  * no DOM and no React; its tests go through `sidebarOf`.
  */
 import type { ProjectSummary } from "@banda/contract"
-import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
+import { loudest, MARK_ORDER, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, STAND_WORDS, type Stand } from "@banda/ui/status"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, type Row, rowKey } from "./rows"
@@ -628,12 +628,19 @@ export type ArcCalls = { mark: MarkState; count: number; first: Row }
 
 function callsOf(rows: readonly Row[], now: number): ArcCalls | undefined {
   const looks = rows.map((row) => ({ row, look: lookOf(row.listed, now).look }))
-  const mark = loudest(looks.map(({ look }) => look))
-  const first = looks
-    .filter(({ look }) => look === mark)
-    .map(({ row }) => row)
-    .sort((a, b) => atOf(a) - atOf(b))[0]
-  return first && { mark, count: rows.length, first }
+  // The loudest by its look, the one that asked first among equals: a
+  // look its call does not say, as one put off here still, is the last.
+  const [first] = looks.toSorted(
+    (a, b) =>
+      MARK_ORDER[b.look] - MARK_ORDER[a.look] || atOf(a.row) - atOf(b.row)
+  )
+  return (
+    first && {
+      mark: loudest(looks.map(({ look }) => look)),
+      count: rows.length,
+      first: first.row,
+    }
+  )
 }
 
 /** Whether the Person pinned the Task of `row`. One archived is put away,
