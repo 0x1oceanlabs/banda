@@ -887,6 +887,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             comesBack:
               at?.shown?.state.state === "away" &&
               at.shown.state.notLetIn === undefined,
+            lined: ofArc,
             held: whenBack === undefined ? held : undefined,
             asking:
               asking &&
