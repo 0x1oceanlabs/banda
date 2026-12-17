@@ -28,8 +28,6 @@ import {
   groupLandingAt,
   type Lane,
   landingAt,
-  nudge,
-  pushed,
   type Rect,
   standing,
 } from "./moving"
@@ -38,6 +36,7 @@ import type { Frame } from "./PaneFrame"
 import { THRESHOLD } from "./sizing"
 import { useHoldsMod, useMod } from "@banda/ui/hooks/use-key-of"
 import { modLabel } from "@banda/ui/lib/keys"
+import { nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { swallowClick } from "@banda/ui/lib/swallow-click"
 
 /** Where a carried Pane lands, and the hint that shows it; none where

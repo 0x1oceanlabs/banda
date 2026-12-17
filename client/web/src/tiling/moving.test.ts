@@ -1,12 +1,5 @@
 import { describe, expect, test } from "vitest"
-import {
-  carriesGroup,
-  edgeSpeed,
-  groupLandingAt,
-  type Lane,
-  landingAt,
-  pushed,
-} from "./moving"
+import { carriesGroup, groupLandingAt, type Lane, landingAt } from "./moving"
 
 /** Three columns 12 px apart: A alone, B over C, D alone. */
 const LANES: Lane[] = [
@@ -99,24 +92,6 @@ describe("landingAt", () => {
     expect(left.hint).toEqual({ left: 304, top: 0, width: 4, height: 600 })
     const under = landingAt(LANES, 460, 200, "a", 12)!
     expect(under.hint).toEqual({ left: 312, top: 298, width: 300, height: 4 })
-  })
-})
-
-describe("edgeSpeed", () => {
-  test("from nothing at the edge's start to the fastest against it", () => {
-    expect(edgeSpeed(0)).toBe(0)
-    expect(edgeSpeed(96)).toBe(24)
-    expect(edgeSpeed(200)).toBe(24)
-    expect(edgeSpeed(48)).toBe(6)
-  })
-})
-
-describe("pushed", () => {
-  test("back near the start, on near the end, still between", () => {
-    expect(pushed(100, 100, 1000)).toBe(-24)
-    expect(pushed(500, 100, 1000)).toBe(0)
-    expect(pushed(1100, 100, 1000)).toBe(24)
-    expect(pushed(1052, 100, 1000)).toBe(6)
   })
 
   test("at a Group's end, inside its plate goes in, past it out", () => {

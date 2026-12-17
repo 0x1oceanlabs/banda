@@ -9,6 +9,7 @@
  *
  * The tab under the pointer is a copy of the one lifted, over the page,
  * as a row scrolls and would cut it; the others slide by `translate`.
+ * Near the end of a row that holds more than it shows, the row scrolls.
  */
 import {
   type PointerEvent as ReactPointerEvent,
@@ -18,6 +19,8 @@ import {
   useRef,
   useState,
 } from "react"
+import { nudge, pushed } from "@banda/ui/lib/edge-scroll"
+import { cancelFrame, onMove } from "@banda/ui/lib/frames"
 import type { TabSpot } from "../tiling/card"
 import { carried } from "./lifted"
 
@@ -133,6 +136,21 @@ export function useCarry(
         const within = middle - tops[tile].left + rows[tile].scrollLeft
         return { tile, at: placeIn(held.rows[tile], entry, within) }
       }
+      let at: PointerEvent
+      const place = () => {
+        const spot = spotAt(at.clientX, at.clientY)
+        if (!sameSpot(spot, held.spot)) setCarry((held = { ...held, spot }))
+      }
+      let frame = 0
+      /** Each move of the window's clock: a pointer held still near the
+       * row's end scrolls it too, and the tab goes on along it. */
+      const follow = () => {
+        frame = onMove(follow)
+        if (typeof held.spot !== "object") return
+        const row = rows[held.spot.tile]
+        const { left, width } = row.getBoundingClientRect()
+        if (nudge(row, "scrollLeft", pushed(at.clientX, left, width))) place()
+      }
       // From the press on: a quick one's first move is past the tab, which
       // would not hear it.
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -145,12 +163,14 @@ export function useCarry(
             splits: now.current.splits(entry),
           }
           setCarry(held)
+          frame = onMove(follow)
         },
         over: (to) => {
-          const spot = spotAt(to.clientX, to.clientY)
-          if (!sameSpot(spot, held.spot)) setCarry((held = { ...held, spot }))
+          at = to
+          place()
         },
         dropped: (kept) => {
+          cancelFrame(frame)
           const to = kept ? held.spot : undefined
           const cell = to && landing(root, to)
           setCarry(undefined)
