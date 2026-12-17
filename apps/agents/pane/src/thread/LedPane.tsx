@@ -170,6 +170,7 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
                 key={task.listed.id}
                 task={task}
                 project={projects.get(task.project)}
+                quiet={group === "Working"}
                 now={now}
                 onOpen={() =>
                   run?.("pane.beside", {
@@ -194,11 +195,14 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
 function Row({
   task: { listed },
   project,
+  quiet,
   now,
   onOpen,
 }: {
   task: Started
   project: ProjectSummary | undefined
+  /** At work, it asks nothing of the Person, so it stands back. */
+  quiet: boolean
   now: number
   onOpen: () => void
 }) {
@@ -211,7 +215,15 @@ function Row({
       onClick={onOpen}
     >
       <ThreadMark listed={listed} {...lookOf(listed, now)} />
-      <span className={cn("min-w-0 flex-1", FADES)}>{listed.title}</span>
+      <span
+        className={cn(
+          "min-w-0 flex-1",
+          FADES,
+          quiet && "text-muted-foreground"
+        )}
+      >
+        {listed.title}
+      </span>
       {/* One the machines list no more, as archived, has no sign here:
           the empty one would say it is in no Project. */}
       {project && <ProjectSign project={project} size={14} />}
