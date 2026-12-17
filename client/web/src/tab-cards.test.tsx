@@ -13,9 +13,9 @@ import { Store } from "@banda/core/react"
 import type { WindowApi } from "@banda/ui/module"
 import type { Listed, Lists, PaneState } from "@banda/ui/pane"
 import type { DockedProps, Filler } from "@banda/ui/slots"
-import { act } from "react"
+import { act, useCallback, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { modules } from "./modules"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -119,7 +119,10 @@ function docked(project: string, { running = true, phone = false } = {}) {
     asked,
     opened,
     claims,
+    props,
     says: (...tabs: SeenTab[]) => act(() => say(tabs)),
+    /** `says`, with React left to draw it in its own time. */
+    tells: (...tabs: SeenTab[]) => say(tabs),
     cards,
     /** The words of each button of the card at `at`. */
     acts: (at = 0) =>
@@ -275,6 +278,52 @@ test("a site the Task asks for is its tab's card, which claims the Question whil
   task.says(tab(71, drives()))
   expect(task.claims).toEqual(["claimed q1", "let go q1"])
   expect(task.cards()[0]!.dataset.tabCard).toBe("drives")
+})
+
+test("a Question its Task drew already is never there twice: its card comes as the Task's goes", async () => {
+  const task = docked("once")
+  /** The Task, which draws its Question unless a card claimed it. */
+  function Task() {
+    const [claimed, setClaimed] = useState(false)
+    const claim = useCallback(() => {
+      setClaimed(true)
+      return () => setClaimed(false)
+    }, [])
+    return (
+      <>
+        {!claimed && <p data-chat />}
+        <Fill {...task.props} claim={claim} />
+      </>
+    )
+  }
+  act(() => root!.render(<Task />))
+  const drawn: string[] = []
+  const read = () => {
+    const chat = task.dock.querySelector("[data-chat]") ? ["chat"] : []
+    const card = task.cards().map((card) => card.dataset.tabCard)
+    const now = [...chat, ...card].join(" and ")
+    if (now !== drawn.at(-1)) drawn.push(now)
+  }
+  read()
+  new MutationObserver(read).observe(task.dock, {
+    subtree: true,
+    childList: true,
+  })
+  // As React draws in the window: `act` would draw both steps as one.
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false })
+  try {
+    task.tells(
+      tab(72, {
+        asks: "github.com",
+        question: { thread: "t1", ask: "q2" },
+        ...drives("Opening github.com"),
+      })
+    )
+    await vi.waitFor(() => expect(drawn.at(-1)).toBe("asks"))
+  } finally {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  }
+  expect(drawn).toEqual(["chat", "asks"])
 })
 
 test("two cards show and more fold into one line, which opens them; a tab that waits for the Person shows first", async () => {

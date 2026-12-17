@@ -86,7 +86,8 @@ export type DockedProps = {
   thread: string
   /** Says the filler draws the Question `ask`, one its own App asked,
    * by its item's id, until the function this returns is called: the
-   * Thread draws no drawer for it meanwhile. */
+   * Thread draws no drawer for it meanwhile. Said in a layout effect, so
+   * the Question is never drawn twice. */
   claim: (ask: string) => () => void
 }
 

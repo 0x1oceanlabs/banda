@@ -21,7 +21,13 @@ import { usePhone } from "@banda/ui/hooks/use-phone"
 import { cn } from "@banda/ui/lib/utils"
 import type { DockedProps, Filler } from "@banda/ui/slots"
 import { ChevronRightIcon, EyeIcon, GlobeIcon } from "lucide-react"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { said } from "./MachineView"
 import { useMachineTabs } from "./machine-tabs"
 import { watchHolders } from "./pages"
@@ -184,9 +190,13 @@ function TabCard({
     () => watcherOf(project, tab.id) !== undefined
   )
   const watched = shows && !phone
-  // The site's Question is this card: its Task draws no drawer for it.
+  // The site's Question is this card: its Task draws none for it, from
+  // the frame this one is drawn in.
   const ask = standing === "asks" ? tab.question?.ask : undefined
-  useEffect(() => (ask === undefined ? undefined : claim(ask)), [ask, claim])
+  useLayoutEffect(
+    () => (ask === undefined ? undefined : claim(ask)),
+    [ask, claim]
+  )
   const asks = standing === "asks"
   // A card that says more than a line has its acts under its words.
   const column = asks || standing === "handed"
