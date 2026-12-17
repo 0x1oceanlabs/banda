@@ -125,14 +125,12 @@ export function keyedIn(next: boolean, inForce: readonly ActionKeys[]) {
   const keysOf = new Map(
     withKeys(ACTIONS, inForce).map(({ id, keys }) => [id, keys ?? []])
   )
-  return withKeys(IN_NEXT, inForce).map((action) =>
-    Object.hasOwn(LENT, action.id)
-      ? {
-          ...action,
-          keys: [...(action.keys ?? []), ...keysOf.get(LENT[action.id])!],
-        }
+  return withKeys(IN_NEXT, inForce).map((action) => {
+    const lent = keysOf.get(LENT[action.id])
+    return lent
+      ? { ...action, keys: [...(action.keys ?? []), ...lent] }
       : action
-  )
+  })
 }
 
 /** The action `id` as the hand runs it from what the window draws, a

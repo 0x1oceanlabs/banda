@@ -338,7 +338,7 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     keys: PAST[direction] ? [] : [{ code: ARROWS[direction], mod: true }],
     // In the new window, by what its card draws (#3927); over a card under
     // the overview the arrows are the overview's own.
-    when: (tiling: Tiling) => !tiling.here.get().next || !cardCovered(),
+    when: () => !cardCovered(),
     run: (tiling: Tiling) =>
       tiling.change((w) =>
         tiling.here.get().next
