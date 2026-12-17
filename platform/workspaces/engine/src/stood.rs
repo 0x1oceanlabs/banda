@@ -128,33 +128,22 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
             shows: &word.shows,
         };
         let kind = if word.left { LEFT } else { SHOWN };
-        let row = [
-            machine.to_string(),
-            Whose(word.device).row(),
-            word.pane.to_string(),
-            word.shows.project.to_string(),
-        ];
+        let (machine, device) = (machine.to_string(), Whose(word.device).row());
+        let (pane, project) = (word.pane.to_string(), word.shows.project.to_string());
         tx.sql().execute(
             "DELETE FROM workspaces_theirs
              WHERE machine = ?1 AND device = ?2 AND pane = ?3 AND project = ?4",
-            &row,
+            (&machine, &device, &pane, &project),
         )?;
         if !word.left {
-            let [machine, device, pane, project] = &row;
+            let kept = serde_json::to_string(&word)?;
             tx.sql().execute(
                 "INSERT INTO workspaces_theirs (machine, device, pane, project, word)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
-                [
-                    machine,
-                    device,
-                    pane,
-                    project,
-                    &serde_json::to_string(&word)?,
-                ],
+                (&machine, &device, &pane, &project, &kept),
             )?;
         }
-        tx.emit(kind, 1, Some(&word.pane.to_string()), author, &said)
-            .map(drop)
+        tx.emit(kind, 1, Some(&pane), author, &said).map(drop)
     })
     .await?;
     Ok(Done {})
@@ -224,7 +213,14 @@ fn leave(tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), 
         .query_map([machine.to_string()], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     for word in words {
-        let word: Word = serde_json::from_str(&word)?;
+        // One no longer read keeps none of the others, nor the removal.
+        let word = match serde_json::from_str::<Word>(&word) {
+            Ok(word) => word,
+            Err(error) => {
+                tracing::warn!(%error, "a removed machine's Pane was not said to leave");
+                continue;
+            }
+        };
         let said = Stood {
             machine: Some(machine),
             device: word.device,

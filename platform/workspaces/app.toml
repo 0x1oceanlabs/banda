@@ -19,8 +19,9 @@ settings = ["tiling.toml"]
 # not built yet.
 [needs]
 
-# A device was removed: the arrangement kept for it goes with it (ADR
-# 0127, decision 3).
+# A device or a machine was removed: the arrangement kept for it goes
+# with it (ADR 0127, decision 3), and so do the Panes a machine said stand
+# here.
 [needs.listens.removed-devices]
 from = "network"
 kinds = ["removed"]
