@@ -1,0 +1,113 @@
+//! A Task points at another Task's Question in its own Thread (ADR 0191,
+//! decision 4; #3493): an Arc, or any Task that leads others, shows its
+//! Person the Question where it stands in its reply, and never retells it.
+//!
+//! - The pointer is an entry of the pointing Agent's turn, a message of
+//!   its own whose `points` names the Question by its ids alone
+//!   ([`Pointer`]). No word of the Question is copied: a window reads it
+//!   in its own Task and draws it in place, open or answered.
+//! - The message's `text` is the line a window from before `points` says
+//!   instead (ADR 0183, decision 7): it names the Task, not the Question.
+//! - A Question of this Project is checked here: it is one, of that Task,
+//!   and waits. One of another Project is read only where it is: a window
+//!   that finds it gone says so.
+//! - The Person answers it by the one door, `agents.answer`, in the
+//!   asker's Project (ADR 0191, decisions 5 and 6).
+
+use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId};
+use crate::rules::message::own_thread;
+use crate::store;
+use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal, Tx};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use ts_rs::TS;
+
+/// Which Question to point at.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct Point {
+    /// The Task that asks, as `tasks` lists it.
+    pub task: ThreadId,
+    /// Its Question, by its entry, as `tasks` or `read` names it.
+    pub entry: ItemId,
+    /// That Task's Project, where it is another than yours, as `tasks`
+    /// names it.
+    #[ts(optional)]
+    #[serde(default)]
+    pub project: Option<ProjectId>,
+}
+
+/// Points the Agent's turn at the Question `point` names, in Project
+/// `here` unless it names another; what the tool answers.
+pub fn point(
+    tx: &mut Tx<'_>,
+    agent: AgentId,
+    here: ProjectId,
+    point: Point,
+) -> Result<String, Error> {
+    let Point {
+        task,
+        entry: item,
+        project,
+    } = point;
+    let project = project.unwrap_or(here);
+    let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
+    if project == here && own == task {
+        return Err(Refusal::invalid("Your own Question shows in your Task already.").into());
+    }
+    let text = if project == here {
+        let title = waiting(tx, task, item)?;
+        format!("{title} asks you a Question: answer it there.")
+    } else {
+        "A Task of another Project asks you a Question: answer it there.".to_owned()
+    };
+    let points = Some(Box::new(Pointer {
+        project,
+        task,
+        item,
+    }));
+    let body = Body::Message {
+        text: text.clone(),
+        images: Vec::new(),
+        answers: false,
+        tells: false,
+        from: None,
+        question: None,
+        edited_by: Vec::new(),
+        points: points.clone(),
+    };
+    let refused = "A Question is pointed at in a turn that runs.";
+    let (thread, entry, turn) = crate::agent_item(tx, agent, refused, body)?;
+    let fact = Fact::ReplyGrew {
+        item: entry.id,
+        turn,
+        text,
+        sub: None,
+        points,
+    };
+    crate::emit(tx, Participant::Agent(agent), thread, &fact)?;
+    Ok("Your Person sees that Question here, and answers it here or in its Task.".to_owned())
+}
+
+/// The title of Task `task` of this Project, whose Question `item` waits;
+/// refused for anything else.
+fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
+    let Some(asker) = store::thread(tx.sql(), task)? else {
+        return Err(Refusal::not_found("There is no such Task in this Project.").into());
+    };
+    let found = store::item(tx.sql(), item)?.filter(|(of, _)| *of == task);
+    match found.map(|(_, item)| item.body) {
+        Some(Body::Question {
+            state: QuestionState::Open,
+            ..
+        }) => Ok(Some(asker.title)
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| "A Task".to_owned())),
+        Some(Body::Question { .. }) => Err(Refusal::conflict(
+            "That Question is no longer asked: its Task shows how it ended.",
+        )
+        .into()),
+        Some(_) => Err(Refusal::invalid("That entry is no Question.").into()),
+        None => Err(Refusal::not_found("That Task has no such entry.").into()),
+    }
+}

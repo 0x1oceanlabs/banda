@@ -427,6 +427,7 @@ mod tests {
             from: None,
             question: None,
             edited_by: Vec::new(),
+            points: None,
         };
         let (owner, ann, bo, carl, dan) = (
             PersonId::new(),
@@ -526,6 +527,7 @@ mod tests {
                 from: None,
                 question: None,
                 edited_by: vec![Participant::Person(eve), Participant::Agent(bos)],
+                points: None,
             },
         );
         assert_eq!(

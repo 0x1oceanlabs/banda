@@ -93,6 +93,7 @@ impl Text {
                 from: None,
                 question: None,
                 edited_by: Vec::new(),
+                points: None,
             },
             Text::Thought => Body::Thought { text },
         }
@@ -106,6 +107,7 @@ impl Text {
                 turn,
                 text,
                 sub,
+                points: None,
             },
             Text::Thought => Fact::ThoughtGrew {
                 item,

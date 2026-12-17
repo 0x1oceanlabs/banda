@@ -368,6 +368,7 @@ pub fn post(
             from: from.clone(),
             question,
             edited_by: Vec::new(),
+            points: None,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

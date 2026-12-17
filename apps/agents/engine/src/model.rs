@@ -693,6 +693,12 @@ pub enum Body {
         #[ts(as = "Option<Vec<Participant>>", optional)]
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         edited_by: Vec<Participant>,
+        /// Another Task's Question its Agent points at with `point`
+        /// (#3493), which a window draws in place of `text`: `text` is
+        /// the line a window from before says instead.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        points: Option<Box<Pointer>>,
     },
     Thought {
         text: String,
@@ -2119,6 +2125,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sub: Option<SubagentId>,
+        /// The Question its entry points at, which it starts with (#3493).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        points: Option<Box<Pointer>>,
     },
     #[serde(rename = "thought.grew")]
     ThoughtGrew {

@@ -599,6 +599,7 @@ mod tests {
                 from: None,
                 question: None,
                 edited_by: Vec::new(),
+                points: None,
             };
             Value::Text(json(&body).unwrap())
         };
