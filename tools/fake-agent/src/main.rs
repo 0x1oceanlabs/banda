@@ -1842,6 +1842,14 @@ fn sign_in_in_a_terminal() -> ! {
     std::process::exit(0);
 }
 
+/// Writes `said` as JSON in the file `var` names, when it names one: what
+/// a test reads of what a session was given.
+fn tell_test(var: &str, said: impl FnOnce() -> serde_json::Value) {
+    if let Some(file) = std::env::var_os(var) {
+        let _ = std::fs::write(file, said().to_string());
+    }
+}
+
 /// Whether this run lost the sessions of earlier runs.
 fn forgets() -> bool {
     std::env::var_os("FAKE_AGENT_FORGETS").is_some()
@@ -1992,15 +2000,8 @@ async fn main() -> Result<(), Error> {
                 async move |request: NewSessionRequest,
                             responder: Responder<NewSessionResponse>,
                             cx: ConnectionTo<Client>| {
-                    if let Some(file) = std::env::var_os("FAKE_AGENT_MCP") {
-                        let servers = serde_json::to_vec(&request.mcp_servers).unwrap_or_default();
-                        let _ = std::fs::write(file, servers);
-                    }
-                    if let Some(file) = std::env::var_os("FAKE_AGENT_ROOTS") {
-                        let roots =
-                            serde_json::to_vec(&request.additional_directories).unwrap_or_default();
-                        let _ = std::fs::write(file, roots);
-                    }
+                    tell_test("FAKE_AGENT_MCP", || json!(request.mcp_servers));
+                    tell_test("FAKE_AGENT_ROOTS", || json!(request.additional_directories));
                     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
                     crew::asked(&id, request.meta.as_ref());
