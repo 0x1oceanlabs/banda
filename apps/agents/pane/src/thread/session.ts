@@ -24,6 +24,7 @@ import { problem } from "@banda/ui/lib/words"
 import type {
   Defaults,
   Image,
+  Item,
   ItemId,
   Offer,
   Settings,
@@ -282,7 +283,7 @@ export async function rewindTo(
 /** A rewind of `thread` to before `turn`'s message whose answer was lost,
  * as `last` was the Thread's last turn; `back` is for one that went. */
 type Unsure = {
-  thread: ThreadId | null
+  thread: ThreadId
   turn: TurnId
   last: TurnId | undefined
   back: () => void
@@ -861,17 +862,18 @@ export function useThreadSession({
     moveTo,
     /** Forks the Thread at the end of `turn` and opens the fork. */
     fork,
-    /** Takes the Thread back to before `turn`'s message, and calls `back`
-     * once it went: as the engine answers, or, where its answer was lost,
-     * as the turn leaves (#3868). With `files`, for a Thread in a Copy,
-     * the Copy's files go back first to how they were as the turn began
-     * (ADR 0153): git's to do, before the rewind's fact lets its
-     * checkpoints go. */
-    rewind: async (turn: TurnView, back: () => void, files = false) => {
+    /** Takes the Thread back to before `turn`'s message: true once it
+     * went, and the Pane's to put `message` back. Where the answer was
+     * lost, `message` goes to the draft as the turn leaves (#3868). With
+     * `files`, for a Thread in a Copy, the Copy's files go back first to
+     * how they were as the turn began (ADR 0153): git's to do, before the
+     * rewind's fact lets its checkpoints go. */
+    rewind: async (turn: TurnView, { body }: Item, files = false) => {
       // One that waits is let go while this one is asked, and waits on
       // where this one did not go: else both would put a message back.
-      let waits = unsure
-      setUnsure(undefined)
+      const waits = unsure?.thread === thread ? unsure : undefined
+      if (waits) setUnsure(undefined)
+      let lost: Unsure | undefined
       const went = await acting.act(
         named("Edit", async () => {
           const copy = files && thread !== null && worksIn !== undefined
@@ -879,15 +881,19 @@ export function useThreadSession({
             engine,
             project,
             turn.id,
-            () =>
-              (waits = { thread, turn: turn.id, last: lastOf(state), back }),
+            () => {
+              if (thread === null || body.kind !== "message") return
+              const back = () => putBack(thread, body.text, body.images)
+              lost = { thread, turn: turn.id, last: lastOf(state), back }
+            },
             copy ? { thread, worksIn } : undefined
           )
           return true
         })
       )
-      if (went) back()
-      else setUnsure(waits)
+      // Another asked meanwhile may wait by now: it stays.
+      if (!went) setUnsure((now) => lost ?? now ?? waits)
+      return went
     },
     /** How many of its Copy's files would go back with a rewind to before
      * `turn`'s message, none where Banda kept no checkpoint of them; left
