@@ -971,7 +971,7 @@ banda_kernel::methods! {
         /// Shows your Person another Task's Question, asked with `ask`,
         /// where you are in your reply, by its entry: they answer it there
         /// or in its Task. Point at it; never retell it.
-        command point(points::Point) -> String, Write, tool "point";
+        command point(points::Point) -> String, Write, tool "point", seldom;
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they

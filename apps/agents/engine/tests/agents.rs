@@ -7928,8 +7928,8 @@ async fn threads_one_thread_send_show_visual_and_preview_visual_are_an_agents_to
     // Before it: another Task's Question pointed at in its turn (#3493).
     let point = tools.as_array_mut().unwrap().pop().unwrap();
     assert_eq!(
-        (&point["name"], &point["method"]),
-        (&json!("point"), &json!("agents.point"))
+        (&point["name"], &point["method"], &point["seldom"]),
+        (&json!("point"), &json!("agents.point"), &json!(true))
     );
     // Before it: its Person asked to decide, with what it is about (ADR
     // 0191).
