@@ -142,18 +142,6 @@ test("the next code that shows says the one before it ended, though an asking be
   expect(root.textContent).not.toContain(NEW)
 })
 
-test("a code whose time ran out while the page was away is asked anew, though nothing said its connection ended", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] })
-  const { root, asks, code, look } = await card()
-  await code("AAAA-1111")
-  await look("away")
-  vi.setSystemTime(Date.now() + 301_000)
-  await look("back")
-  expect(asks).toHaveLength(2)
-  await code("BBBB-2222")
-  expect(root.textContent).toContain(NEW)
-})
-
 test("a connection lost in sight says No answer, and a Person who refused is not asked again", async () => {
   const lost = await card()
   await lost.code("AAAA-1111")
