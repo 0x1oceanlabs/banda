@@ -429,8 +429,9 @@ fn said(body: &Body, kept: &Kept) -> Option<Said> {
                 form: form.is_some(),
             }
         }
-        Body::Notice { text, .. } => Said::Notice {
-            text: middle_out(text, TEXT).0,
+        // An Agent reads what its Agent was told, the Memory's folder too.
+        Body::Notice { text, agent } => Said::Notice {
+            text: middle_out(agent.as_ref().unwrap_or(text), TEXT).0,
         },
         Body::Moved {
             from, to, changed, ..
@@ -538,8 +539,10 @@ fn shorten(body: &mut Body) {
         left = left.saturating_sub(chars(text));
     };
     match body {
-        Body::Message { text, .. } | Body::Thought { text } | Body::Notice { text, .. } => {
-            cut(text)
+        Body::Message { text, .. } | Body::Thought { text } => cut(text),
+        Body::Notice { text, agent } => {
+            cut(text);
+            agent.iter_mut().for_each(&mut cut);
         }
         Body::Tool {
             content, output, ..

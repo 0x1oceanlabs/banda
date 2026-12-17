@@ -704,13 +704,13 @@ fn tell_news(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     if told_waits(&openers) {
-        return put(tx, by, thread, says);
+        return put(tx, by, thread, says, None);
     }
     if stays(&openers) {
         let stays = format!(
             "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
         );
-        return put(tx, by, thread, &stays);
+        return put(tx, by, thread, &stays, None);
     }
     let turn = store::Turn {
         id: TurnId::new(),
