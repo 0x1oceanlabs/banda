@@ -21122,6 +21122,49 @@ async fn a_new_arc_is_one_from_its_first_message_with_the_name_it_was_given() {
     assert_eq!(started[0]["title"], words);
 }
 
+/// A Person's first Arc, as the window makes it with their first message
+/// to the line "Arc" (#3892; ADR 0185, decision 3; ADR 0187, decision 1):
+/// a trusted Project "Arc", then the Arc in it, naming nothing to hear. It
+/// is their main one and hears every Project. The Project's command sent
+/// again, as after a first message refused, answers the same Project;
+/// another command is refused, so the window keeps its command.
+#[tokio::test]
+async fn a_persons_first_arc_lives_in_arc_is_main_and_hears_every_project() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let person = work.person();
+    let command = CommandId::new();
+    let create = || {
+        let params = json!({ "name": "Arc", "trusted": true });
+        let kernel = &work.kernel;
+        kernel.call(person, "projects.create", None, Some(command), params)
+    };
+    let made = create().await.unwrap();
+    assert_eq!(
+        (&made["name"], &made["trusted"]),
+        (&json!("Arc"), &json!(true))
+    );
+    assert_eq!(create().await.unwrap()["id"], made["id"]);
+    let again = json!({ "name": "Arc", "trusted": true });
+    let refused = work.call_in(None, person, "projects.create", again).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict);
+
+    let home = work.of(serde_json::from_value(made["id"].clone()).unwrap());
+    let arc = json!({ "title": "Arc" });
+    let first = json!({ "harness": home.harness, "text": "I work on Banda", "arc": arc });
+    let sent = home.call(person, "agents.send", first).await.unwrap();
+    let arc = sent["task"].clone();
+    let view = home.until(&arc, |v| v.thread.main).await;
+    assert_eq!(
+        (view.thread.kind, view.thread.title.as_str()),
+        (TaskKind::Arc, "Arc")
+    );
+
+    // A Task of any Project wakes it.
+    let (task, _) = work.finish(None, "for work").await;
+    home.until(&arc, |v| woken_for(v, &task) == 1).await;
+}
+
 /// A new Arc refused leaves nothing: no Task, no message, no Copy. A
 /// Person starts one, with `Trust`, in a Project they trust, and names no
 /// Task; no Agent does, their main Arc's neither.
