@@ -485,7 +485,9 @@ impl Paired {
     /// refused for a seed that is no paired device's key, or not the
     /// calling device's own, and for a
     /// machine that device does not reach. `retry` dials one that refused
-    /// it, or one away and waiting, now.
+    /// it, or one away and waiting, now. Where that device's hold is live
+    /// there by its door or its relay, the go answers the hold's road and
+    /// dials nothing, `retry` or not: the hold keeps its state (#3274).
     pub(crate) async fn go(
         &self,
         caller: Option<DeviceId>,
@@ -494,10 +496,18 @@ impl Paired {
         retry: bool,
     ) -> Result<Dialled, Refusal> {
         let machine = self.going_as(caller, &host_key, &seed)?;
-        let doors = self.doors()?;
-        // The session its hello made is no one's here: it closes.
-        let went = self.go_as(doors.as_ref(), &machine, &seed, true, retry);
-        let (reach, _) = went.await?;
+        let at = (seed.secret().public(), crate::dialled::host_of(&host_key)?);
+        // A hold live there keeps its state: a go of its own would start
+        // it anew, or say away over it (#3274).
+        let (reach, held) = match self.held_live(&at) {
+            Some(live) => (live, true),
+            None => {
+                let doors = self.doors()?;
+                // The session its hello made is no one's here: it closes.
+                let went = self.go_as(doors.as_ref(), &machine, &seed, true, retry);
+                (went.await?.0, false)
+            }
+        };
         let dialler = &self.0.dialler;
         let port = match (&reach, machine.relay) {
             // The connection the go made is the page's: it is kept.
@@ -507,11 +517,12 @@ impl Paired {
                     .await
                 {
                     Ok(port) => Some(port),
+                    // The hold's road stands: what failed is this port.
+                    Err(refusal) if held => return Err(refusal),
                     Err(refusal) => {
                         let away = Reach::Away {
                             why: refusal.message,
                         };
-                        let at = (seed.secret().public(), crate::dialled::host_of(&host_key)?);
                         let reach = (dialler.reaches).set(at, away);
                         return Ok(Dialled {
                             port: None,
