@@ -605,15 +605,13 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
     opacity var(--dur-out) var(--ease-exit),
     visibility 0s var(--dur-out);
 }
-[data-acts-room] {
-  /* As wide as its row's `--acts` acts, 2px apart; a phone's are a
-     thumb's. */
+:is([data-row], [data-pane-row]) {
+  /* As wide as its `--acts` acts, 2px apart; a phone's are a thumb's. */
   --act: 1.25rem;
   --room: calc(var(--acts) * (var(--act) + 2px) - 2px);
-  width: 0;
 }
-[data-phone] [data-acts-room] {
-  --act: var(--touch-control);
+[data-acts-room] {
+  width: 0;
 }
 [data-acts-time] {
   transition: opacity var(--dur-fast) var(--ease);
@@ -624,10 +622,10 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
     visibility: visible;
     transition: opacity var(--dur-fast) var(--ease);
   }
-  & [data-acts-room] {
+  :root:not([data-phone]) & [data-acts-room] {
     width: var(--room);
   }
-  & [data-acts-time] {
+  :root:not([data-phone]) & [data-acts-time] {
     opacity: 0;
     transition: opacity var(--dur-out) var(--ease-exit);
   }
@@ -694,10 +692,10 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
     opacity: 1;
     visibility: visible;
   }
-  [data-acts-room] {
+  :root:not([data-phone]) [data-acts-room] {
     width: var(--room);
   }
-  [data-acts-time] {
+  :root:not([data-phone]) [data-acts-time] {
     opacity: 0;
   }
 }
@@ -1401,12 +1399,25 @@ html[data-still] #splash::before {
   --touch-text: 16px;
 }
 [data-phone] [data-card],
+[data-phone] [data-pane-row] > button,
 [data-phone] [data-head] {
   min-height: var(--touch-row);
 }
-/* A card of one line has it beside its acts, in its middle. */
+/* A row's acts, a thumb wide each, stand at its end for good, in a place
+   of their own: they are over no line of it. */
 [data-phone] [data-card] {
   justify-content: center;
+}
+[data-phone] :is([data-row], [data-pane-row]) {
+  --act: var(--touch-control);
+}
+[data-phone] [data-acts] {
+  top: 50%;
+  right: 0.25rem;
+  translate: 0 -50%;
+}
+[data-phone] :is([data-row] > [data-card], [data-pane-row] > button) {
+  padding-right: calc(var(--room) + 0.5rem);
 }
 [data-phone] [data-slot="button"] {
   min-width: var(--touch-control);

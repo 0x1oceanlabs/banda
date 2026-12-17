@@ -9,7 +9,7 @@
  * the action its key runs (`pane.reopen`).
  */
 import type { Closed } from "@banda/contract/workspaces"
-import { usePaneOn, useReach } from "@banda/core/react"
+import { HostsContext, usePaneOn, useReach } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -32,7 +32,7 @@ import {
   ShrinkIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
-import { memo, type ReactNode, useMemo } from "react"
+import { memo, type ReactNode, useContext, useMemo } from "react"
 import { othersOf } from "../launcher"
 import { KINDS, nameOf } from "../registry"
 import { paneOf } from "../tiling/card"
@@ -42,9 +42,9 @@ import { type Frame, handleOf, menuOf, useRunsFrom } from "../tiling/PaneFrame"
 /** +: a menu of the Panes a Person can start, but a new Task, which is
  * New's; the list New's start offers as "or open" (`othersOf`). What
  * is picked opens as `from` opens a Pane of its own: into its Group, on
- * its Project's machine. What does not open there is dimmed, with why, and
- * all of it while that machine is away, as the start has it (ADR 0106,
- * decision 2). Its last line brings back the Pane the Task
+ * its Project's machine. What does not open there is dimmed, with why (ADR
+ * 0106, decision 2), and every line while that machine is away, which the
+ * Pane's own pill says. Its last line brings back the Pane the Task
  * `closed` last, by the name it had, with the key that does the same. */
 export const Opens = memo(function Opens({
   modules,
@@ -62,7 +62,9 @@ export const Opens = memo(function Opens({
   const { runs } = useRunsFrom(from, reach, frame.run)
   const paneOn = usePaneOn()
   const keyOf = useKeyLabel()
-  const choices = othersOf(KINDS, modules, runs)
+  const kept = useContext(HostsContext)
+  const there = host ? kept.modulesOf(host) : undefined
+  const choices = othersOf(KINDS, there ?? modules, runs)
   const away = host !== undefined && shown?.state.state !== "live"
   if (choices.length === 0 && !closed) return null
   const was = closed && nameOf(paneOf(closed), undefined, closed.named)
@@ -108,7 +110,10 @@ export const Opens = memo(function Opens({
         {was && (
           <>
             {choices.length > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem onClick={() => frame.run("pane.reopen")}>
+            <DropdownMenuItem
+              disabled={away}
+              onClick={() => frame.run("pane.reopen")}
+            >
               <RotateCcwIcon />
               <span className="max-w-72 min-w-0 truncate">
                 Reopen {was.title}

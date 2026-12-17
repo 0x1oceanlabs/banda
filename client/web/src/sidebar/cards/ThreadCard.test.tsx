@@ -425,14 +425,14 @@ test("the acts and line 1's right share one cell, which keeps the acts' room whi
   )
   // The time and the acts' room, in the same grid cell at line 1's right.
   expect(html).toMatch(
-    /class="ml-auto grid shrink-0[^"]*"><span data-acts-time="" class="[^"]*\[grid-area:1\/1\][^"]*"><span data-time[^>]*>14m<\/span><\/span><span data-acts-room="" style="--acts:2" class="\[grid-area:1\/1\]"><\/span>/
+    /class="ml-auto grid shrink-0[^"]*"><span data-acts-time="" class="[^"]*\[grid-area:1\/1\][^"]*"><span data-time[^>]*>14m<\/span><\/span><span data-acts-room="" class="\[grid-area:1\/1\]"><\/span>/
   )
   // Only line 1 keeps a room.
   expect(html.match(/data-acts-room/g)).toHaveLength(1)
   // The acts stand over it, after the card, never in it: an option holds
   // no buttons, and the row closes right after them.
   expect(html).toMatch(
-    /^<div data-row="true" class="relative"><div id="[^"]+" role="option"/
+    /^<div data-row="true" style="--acts:2" class="relative"><div id="[^"]+" role="option"/
   )
   expect(html).toMatch(/<\/button><\/span><\/div>$/)
 
