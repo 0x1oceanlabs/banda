@@ -1373,8 +1373,8 @@ export function awakeWords(
             }
     case "by-hand":
       return {
-        line: "Kept awake: by hand, set there.",
-        short: "By hand, set there",
+        line: "Kept awake: by hand, on that machine.",
+        short: "Kept awake by hand, on that machine",
       }
     case "plugged-in":
       return {

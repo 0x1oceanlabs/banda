@@ -1559,7 +1559,9 @@ test("why a machine is awake: its Agents by this window's count, its switch, or 
     line: "Kept awake: for its Agents.",
     short: "For its Agents",
   })
-  expect(awakeWords("by-hand", 2).short).toBe("By hand, set there")
+  expect(awakeWords("by-hand", 2).short).toBe(
+    "Kept awake by hand, on that machine"
+  )
   expect(awakeWords("plugged-in", 2)).toEqual({
     line: "Kept awake: plugged in, its switch on.",
     short: "While plugged in, its switch on",
