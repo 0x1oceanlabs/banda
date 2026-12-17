@@ -13717,8 +13717,7 @@ async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
     let (home, _) = world.beside("Home").await;
     let (far, view) = home.finish(None, "hi there").await;
     home.rename(&far, Some("Release")).await.unwrap();
-    let asked =
-        json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }] });
+    let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
     (home.call(agent_of(&view), "agents.ask", asked).await).unwrap();
     let view = home.until(&far, |v| own_asked(v).is_some()).await;
     let (question, ..) = own_asked(&view).unwrap();
