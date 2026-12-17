@@ -128,7 +128,8 @@ export function Transcript({
   folder?: string | undefined
 }) {
   const { card, arc, project, host, thread, reader, acts } = useThreadAround()
-  const away = useAway(project, host)
+  const gone = useAway(project, host)
+  const away = arc ? gone : undefined
   // What is looked for is looked for in the whole Thread: what comes
   // before the entries held is read, in one read (P4-1), and with it the
   // calls a page cut (P4-1a-2).
@@ -243,10 +244,7 @@ export function Transcript({
   // Said here, not asked of the page with `:has`: every row was asked
   // again at each row a Thread gained (#2448).
   const lastRow =
-    turn?.state === "queued" ||
-    waits.length > 0 ||
-    Boolean(whenBack) ||
-    (arc && away)
+    turn?.state === "queued" || waits.length > 0 || Boolean(whenBack) || away
       ? undefined
       : lines.at(-1)
   return (
@@ -356,7 +354,7 @@ export function Transcript({
                 </Trace>
               </MessageScrollerItem>
             )}
-            {arc && away && (
+            {away && (
               <MessageScrollerItem key="away">
                 <ArcAway
                   name={writers.own?.title ?? name}
