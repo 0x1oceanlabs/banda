@@ -1651,7 +1651,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let whole: Vec<_> = (whole.as_array().unwrap().iter())
         .map(|t| text(&t["name"]).to_owned())
         .collect();
-    assert_eq!(whole.len(), names.len() + 24, "{whole:?}");
+    assert_eq!(whole.len(), names.len() + 25, "{whole:?}");
     assert!(whole.iter().any(|name| name == "keys_bind"), "{whole:?}");
     let (error, said) = codex.call(3, "keys_list", json!({ "find": "column whole screen" }));
     assert!(!error && said.contains("column.maximize"), "{said}");

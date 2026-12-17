@@ -224,17 +224,18 @@ test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
 })
 
 test("another Task's Question pointed at stays out of its turn's fold, and is no reply (#3493)", () => {
-  const pointed = event("reply.grew", {
-    item: "q",
-    turn: "u",
-    text: "Pricing asks you a Question: answer it there.",
-    points: { project: "p2", task: "t2", item: "x2" },
-  })
+  const pointed = () =>
+    event("reply.grew", {
+      item: "q",
+      turn: "u",
+      text: "Pricing asks you a Question: answer it there.",
+      points: { project: "p2", task: "t2", item: "x2" },
+    })
   const state = play(
     asked(),
     event("turn.started", { turn: "u" }),
     tool("a"),
-    pointed,
+    pointed(),
     tool("b"),
     reply("r"),
     event("turn.ended", { turn: "u", state: "done" })
