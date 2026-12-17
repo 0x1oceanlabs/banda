@@ -96,6 +96,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
 <div id="drop" style="top: 400px; height: 60px">Drop here</div>
 <textarea id="pasting" style="top: 470px" aria-label="Paste"></textarea>
+<p id="composed" style="top: 510px"></p>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
@@ -113,6 +114,8 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
   })
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
+  for (const kind of ["compositionupdate", "compositionend"])
+    document.querySelector("#name").addEventListener(kind, (event) => composed.textContent = kind + " " + event.data)
   navigator.clipboard.writeText("unasked")
 </script>`
 
@@ -1557,6 +1560,36 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(focus(seen, 1)).toEqual([{ kind: "typing", on: true }])
   }, 30_000)
 
+  test("an input method's draft is the page's as it composes, and what it composed takes its place; one that ends with nothing leaves nothing (#2023)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/act")
+    await seen.watch(tab, 1)
+    await put(calls, tab, 1, ...click(100, 55))
+    const draft = (text: string, start = text.length): Input => ({
+      kind: "draft",
+      text,
+      start,
+      end: text.length,
+    })
+    const name = async () =>
+      (await tree(calls, tab)).match(/textbox "Name".*?(?:: (.*))?$/m)?.[1]
+    await put(calls, tab, 1, draft("にほ"))
+    expect(await name()).toBe("にほ")
+    expect(await tree(calls, tab)).toContain("compositionupdate にほ")
+    // The input method's selection in it, as a clause it converts.
+    await put(calls, tab, 1, draft("にほん", 1))
+    expect(await name()).toBe("にほん")
+    await put(calls, tab, 1, { kind: "text", text: "日本" })
+    expect(await name()).toBe("日本")
+    expect(await tree(calls, tab)).toContain("compositionend 日本")
+    await put(calls, tab, 1, draft("x"))
+    expect(await name()).toBe("日本x")
+    await put(calls, tab, 1, draft(""))
+    expect(await name()).toBe("日本")
+  }, 30_000)
+
   test("the Person's acts wait for no Agent's call, and stop at a dialog the page opens", async () => {
     fresh()
     const calls = driver()
@@ -1642,6 +1675,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       { kind: "pointer", what: "down", x: "1", y: 2 },
       { kind: "key", what: "down", key: "a" },
       { kind: "touch", what: "start", points: [{ x: 1 }] },
+      { kind: "draft", text: "ab", start: 0, end: 3 },
+      { kind: "draft", text: "ab", start: 2, end: 1 },
     ])
       await expect(
         put(calls, tab, 1, none as unknown as Input)

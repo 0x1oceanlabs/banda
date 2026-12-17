@@ -582,6 +582,36 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await shown.keyboard.press("Backspace")
   await reads("Title: Typed Hi ar")
 
+  // An input method's draft is the page's as it composes, where its
+  // caret is, and what it composed takes its place; one that ends with
+  // nothing leaves nothing (#2023). CDP composes in the window's own
+  // field, as an input method of the Person's device does.
+  const ime = await shown.context().newCDPSession(shown)
+  const compose = (text: string) =>
+    ime.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    })
+  await compose("にほ")
+  await reads("Title: Typed Hi arにほ")
+  await compose("にほん")
+  await reads("Title: Typed Hi arにほん")
+  await ime.send("Input.insertText", { text: "日本" })
+  await reads("Title: Typed Hi ar日本")
+  // A click ends a draft where it is, once.
+  await compose("x")
+  await reads("Title: Typed Hi ar日本x")
+  await watched.click({ position: { x: 220, y: 160 } })
+  await shown.keyboard.type("!")
+  await reads("Title: Typed Hi ar日本x!")
+  await compose("y")
+  await reads("Title: Typed Hi ar日本x!y")
+  await compose("")
+  await shown.keyboard.type("?")
+  await reads("Title: Typed Hi ar日本x!?")
+  await ime.detach()
+
   // Over the picture the pointer has the shape the page asks for there,
   // as in any browser (#2023).
   /** The pointer's shape over the picture at `x`, `y` once it went there. */

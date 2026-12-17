@@ -316,3 +316,26 @@ test("a call that fails loses its acts alone, and one call carries what the engi
   await land()
   expect(sent).toHaveLength(8)
 })
+
+test("an input method's drafts that wait become the last, and a draft flies alone (#2023)", async () => {
+  const { acts, sent, land } = sending()
+  const draft = (text: string): Input => ({
+    kind: "draft",
+    text,
+    start: text.length,
+    end: text.length,
+  })
+  acts.did(key("a"))
+  acts.did(key("b"), draft("に"))
+  acts.did(draft("にほ"), draft("にほん"))
+  await land()
+  // An engine older than drafts refuses only the call that has one.
+  expect(sent[1]).toEqual([key("b")])
+  await land()
+  expect(sent[2]).toEqual([draft("にほん")])
+  // The text composed takes the place of a draft that waits.
+  acts.did(draft("にほんご"))
+  acts.did({ kind: "text", text: "日本語" }, key("c"))
+  await land(true)
+  expect(sent[3]).toEqual([{ kind: "text", text: "日本語" }, key("c")])
+})

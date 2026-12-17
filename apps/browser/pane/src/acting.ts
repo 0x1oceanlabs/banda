@@ -191,6 +191,10 @@ function merged(last: Input, next: Input): Input | null {
     return last.mods === next.mods
       ? { ...next, dx: last.dx + next.dx, dy: last.dy + next.dy }
       : null
+  // An input method's draft is the last one, and the text composed
+  // takes its place in the page.
+  if (last.kind === "draft" && (next.kind === "draft" || next.kind === "text"))
+    return next
   if (last.kind === "touch" && next.kind === "touch")
     return last.what === "move" &&
       next.what === "move" &&
@@ -231,11 +235,16 @@ export class Acts {
 
   #go(): void {
     if (this.#flying || !this.#waiting.length) return
-    // One call carries a piece's worth of text at most.
+    // One call carries a piece's worth of text at most, and a draft
+    // goes alone: a machine older than drafts refuses only it.
     let count = 0
     let text = 0
     for (const input of this.#waiting) {
       const more = input.kind === "text" ? input.text.length : 0
+      if (input.kind === "draft") {
+        count ||= 1
+        break
+      }
       if (count === BATCH || (text > 0 && text + more > PIECE)) break
       text += more
       count += 1

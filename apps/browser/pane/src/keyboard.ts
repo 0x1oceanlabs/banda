@@ -4,8 +4,9 @@
  * keyboard comes up for it, and an input method composes in it. A real
  * key goes to the page as it is pressed; what a phone's keyboard or an
  * input method writes into the field goes as what changed in it, text
- * and Backspaces. And how much of the window that keyboard covers, for a
- * Pane that keeps above it.
+ * and Backspaces, and an input method's draft as a draft meanwhile.
+ * And how much of the window that keyboard covers, for
+ * a Pane that keeps above it.
  */
 import type { Input } from "@banda/contract/browser"
 import { useSyncExternalStore } from "react"
@@ -51,6 +52,22 @@ export function typed(was: string, now: string): Input[] {
       if (line) inputs.push({ kind: "text", text: line })
     })
   return inputs
+}
+
+/**
+ * The input method's draft `text`, which begins at `from` in the field,
+ * as the page takes it: with the field's selection in it, a clause the
+ * input method converts or its caret.
+ */
+export function draftOf(
+  text: string,
+  from: number,
+  field: Pick<HTMLTextAreaElement, "selectionStart" | "selectionEnd">
+): Input {
+  const within = (place: number) =>
+    Math.min(Math.max(place - from, 0), text.length)
+  const start = within(field.selectionStart)
+  return { kind: "draft", text, start, end: within(field.selectionEnd) }
 }
 
 /** Whether a press comes from a keyboard that names no key, as a

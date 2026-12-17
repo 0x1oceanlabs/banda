@@ -62,8 +62,15 @@ pub enum Input {
         /// Whether it is held, and comes again.
         repeat: bool,
     },
-    /// Text typed, pasted or composed, put in where the caret is.
+    /// Text typed, pasted or composed, put in where the caret is: in
+    /// place of an input method's draft, while there is one.
     Text { text: String },
+    /// An input method's draft, as it composes it now (#2023): the page
+    /// draws it where its caret is, underlined, and hears it composed,
+    /// until `Text` puts what was composed in its place, or a draft with
+    /// no `text` ends it with nothing. `start` and `end` are the
+    /// selection in it, in UTF-16 units, as the page's are.
+    Draft { text: String, start: u32, end: u32 },
     /// The Person's answer to the page's dialog `dialog`, by its id as
     /// the watch told it: OK (`accept`), with a prompt's `text`, or
     /// Cancel. Refused when that dialog is no longer open (#3502).

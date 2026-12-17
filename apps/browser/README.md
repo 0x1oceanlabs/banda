@@ -325,8 +325,13 @@ PR.
     picture the focus, in a field nobody sees: a key goes as it is
     pressed, but one the window takes, which its router hears first; a
     paste goes as the clipboard's text, what was copied in the page
-    comes to the device's clipboard, and what an input method or a
-    phone's keyboard writes in the field goes as text (`keyboard.ts`).
+    comes to the device's clipboard, and what a phone's keyboard writes
+    in the field goes as text (`keyboard.ts`). An input method's draft
+    goes as `draft`, which the driver composes in the page
+    (`Input.imeSetComposition`), so the page draws it where its caret
+    is, until what it composed goes as text in its place; a draft flies
+    in a call of its own, which a machine older than drafts refuses
+    alone (#2023).
     On an Apple device ⌘ with A, C, X, V or Z goes as Ctrl. Back,
     Forward, Reload and the address go through `browser.navigate`. Over
     the picture are the window's own pills: the Agent's with Stop,
