@@ -324,8 +324,8 @@ pub struct Sidebar {
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export, export_to = "sidebar/")]
 pub struct Arcs {
-    /// They stand in the list; else only one pinned does, and the Arc's
-    /// Tasks show them all.
+    /// They stand in the list; else only one pinned or archived does, and
+    /// the Arc's Tasks show the rest.
     pub tasks: bool,
 }
 

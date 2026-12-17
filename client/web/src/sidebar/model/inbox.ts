@@ -343,10 +343,11 @@ export function inboxOf(
   // One hidden that asks the Person still asks: its Arc's dot says so,
   // and the list says no inbox zero over it.
   let away = 0
-  for (const row of rows)
+  for (const row of rows) {
     if (inFolder(row)) continue
-    else if (!hidden(row)) by[row.stand].push(row)
+    if (!hidden(row)) by[row.stand].push(row)
     else if (row.stand === "turn" || row.stand === "open") away++
+  }
   const entryOf = (row: Row): Entry => {
     const parent = parentOf(row)
     return {

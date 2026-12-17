@@ -5,7 +5,7 @@
  */
 export type Arcs = { 
 /**
- * They stand in the list; else only one pinned does, and the Arc's
- * Tasks show them all.
+ * They stand in the list; else only one pinned or archived does, and
+ * the Arc's Tasks show the rest.
  */
 tasks: boolean, };
