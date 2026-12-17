@@ -46,7 +46,7 @@ so a machine can let go only of what is its own.
    `pane.shown` or `pane.left` there for the sending machine's Pane and
    does nothing else.
 
-   _Amended 2026-12-17 (#2897), once Roma accepts it: the workspaces keep
+   _Amended 2026-12-17 (#2897), by Roma's word: the workspaces keep
    which Panes a machine said stand here until that machine is removed
    from the network, and then say `pane.left` for each. What a machine may
    do does not change: no new right, no new method, and nothing of
