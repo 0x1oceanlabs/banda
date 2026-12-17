@@ -102,7 +102,6 @@ import {
   type AwakeKey,
   awakeValue,
   awayWords,
-  failedWords,
   foundNamed,
   installSteps,
   lidWords,
@@ -1548,7 +1547,9 @@ function AddMachine({
       const done = await settleAdded(there, entry.name, () => shown(entry.name))
       if (!done) return
       setAdded({ name, ...done })
-      const named = done.settled.named.name
+      const { settled, failed } = done
+      // A name that was not written is not what it is called.
+      const named = (failed && settled.sameName) ?? settled.named.name
       // As the window reaches them now, which may be after Settings went.
       const others = reachedNow(kept, engine).filter(
         (one) => one.engine !== there
