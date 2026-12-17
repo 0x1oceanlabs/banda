@@ -19,6 +19,7 @@ import {
   NO_ACTS,
   numbered,
   unmetWords,
+  unwritten,
   pluggedInThere,
   powerRow,
   settle,
@@ -107,6 +108,27 @@ test("Add settles a new machine beside the ones shown, and says what it will wri
   )
   // Before its first welcome, by the name Connect found.
   expect(addedWords("arc")).toBe("Added arc.")
+})
+
+test("a member who adds a machine is told of a name that stays shared, and of no icon (#4078)", () => {
+  const shown = [{ name: "arc", icon: "server" as const }]
+  const member = new Refused({
+    code: "forbidden",
+    message: "Only an admin of this machine changes this.",
+  })
+  const added = (name: string, error: unknown) => {
+    const found = { name, icon: "server" as const }
+    const { settled, failed } = unwritten(found, settle(found, shown), error)
+    return addedWords(name, settled, failed)
+  }
+  expect(added("team", member)).toBe("Added team.")
+  expect(added("arc", member)).toBe(
+    "Added arc, but Banda could not write the name arc 2 and the tower icon on it: Only an admin of this machine changes this."
+  )
+  // What failed otherwise is said.
+  expect(
+    added("team", new Refused({ code: "invalid", message: "Too long." }))
+  ).toMatch(/^Added team, but Banda could not write the tower icon on it: /)
 })
 
 test("a Test says what it found, cleaned, or why it found nothing", () => {
