@@ -42,7 +42,7 @@ function read(thread: string): string {
 
 /** The Threads whose drafts are typed but not yet written to storage,
  * each written once typing stops for {@link WAIT} ms, and all as the
- * window goes. */
+ * window goes. One whose storage failed stays: `here` alone has it. */
 const unwritten = new Map<string, number>()
 const WAIT = 300
 
@@ -111,11 +111,11 @@ function keep(thread: string, text: string) {
 
 function write(thread: string) {
   clearTimeout(unwritten.get(thread))
-  unwritten.delete(thread)
   const text = here.get(thread) ?? ""
   try {
     if (text) localStorage.setItem(PREFIX + thread, text)
     else localStorage.removeItem(PREFIX + thread)
+    unwritten.delete(thread)
   } catch {
     // `here` holds it.
   }

@@ -353,7 +353,8 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * Whether words its Person did not send are kept for this Pane alone, as
    * a new Task's draft under a key its args hold: the Window then leaves
    * it open as its Project is removed, for them to take the words out
-   * (#3970). None for a kind that keeps none so.
+   * (#3970). Its args say it, the same on every device. None for a kind
+   * that keeps none so.
    */
   unsent?: (args: A) => boolean
   /**

@@ -37,7 +37,14 @@ import { Asked } from "../tiling/AskedPanes"
 import type { Reveal } from "../tiling/layout"
 import { useTiling } from "../tiling/useTiling"
 import { useListedMenus } from "../tiling/PaneFrame"
-import { focused, across, focusEntry, projectIn } from "../tiling/model"
+import {
+  across,
+  entries,
+  type Entry,
+  focused,
+  focusEntry,
+  projectIn,
+} from "../tiling/model"
 import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
@@ -47,7 +54,12 @@ import { useRemovedClose } from "./removed"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import { Workspaces } from "../tiling/Workspaces"
-import { focusedIn, placed, strayedIn } from "../tiling/opening"
+import {
+  closing as closingPane,
+  focusedIn,
+  placed,
+  strayedIn,
+} from "../tiling/opening"
 import { useWindowApi } from "./actions"
 import { useAsked } from "./asked"
 import { useFrame } from "./frame"
@@ -152,7 +164,7 @@ export function Shell({
   // The drawer (ADR 0025, decision 8).
   const drawer = useDrawer()
   const drawerLook = useLookDrawer()
-  useRemovedClose(kept, workspaces, change, ready, drawer)
+  useRemovedClose(kept, drawer.drawn, drawer.close)
   // Quick Look's tile over the desk (ADR 0073, decision 7).
   const { peek, setPeek, peekNow, closePeek, fillPeek } = usePeek()
   // The Pane zoomed over the whole window (zoom.ts).
@@ -171,6 +183,20 @@ export function Shell({
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
   // which, and their places here keep stand-ins.
   const { away, awayNow, popOut, togglePopOut } = usePoppedOut(drawnNow)
+  // A popped-out Pane is its own window's to close (`Popped`).
+  const closes = useCallback(
+    (entry: Entry) => change(() => closingPane(entry.id)),
+    [change]
+  )
+  useRemovedClose(
+    kept,
+    useMemo(
+      () =>
+        ready ? entries(workspaces).filter(({ id }) => !away.has(id)) : [],
+      [ready, workspaces, away]
+    ),
+    closes
+  )
   const { goTo, stepBy } = useGoes(change)
   // The actions with the keys in force (keys.ts).
   const { mod, binds, keyed, keys, own } = useKeys(next)

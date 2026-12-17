@@ -117,3 +117,19 @@ test("what goes with Tasks says how many, and how many hold a message not sent, 
   stored.set("banda.agents.draft.t3", "and one more")
   expect(goingWith(["t3"])).toBe("1 Task with an unsent message")
 })
+
+test("a draft whose storage failed is not lost as another window's are read afresh (#3970)", async () => {
+  vi.resetModules()
+  const { drafted, goingWith, putBack } = await import("./drafts")
+  vi.stubGlobal("localStorage", {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("Full.")
+    },
+    removeItem: () => undefined,
+  })
+  putBack("t1", "half a thought")
+  vi.advanceTimersByTime(300)
+  expect(goingWith(["t1"])).toBe("1 Task with an unsent message")
+  expect(drafted("t1")).toBe(true)
+})

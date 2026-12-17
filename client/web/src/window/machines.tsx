@@ -15,7 +15,7 @@ import {
   useHostsBy,
   useMachinesOf,
 } from "@banda/core/react"
-import { useProjects } from "@banda/ui/hooks/use-projects"
+import { type SaidProjects, useProjects } from "@banda/ui/hooks/use-projects"
 
 /** Gives what it draws the machines `hosts` tells, drawn again as they
  * change, and the window not with them. */
@@ -49,14 +49,21 @@ function ListedOn({ hosts, name }: { hosts: KeptHosts; name: string }) {
 }
 
 /** Host `name`'s engine, whose Projects `hosts` takes as it lists them,
- * and again as that machine says one changed (`useProjects`), with those
- * removed there. */
+ * and again as that machine says one changed (`useProjects`). */
 export function useListedOn(hosts: KeptHosts, name: string): Engine {
   const engine = hosts.engine(name)
-  const { listed, removed } = useProjects(engine)
+  const { listed, said } = useProjects(engine)
   useEffect(() => {
     if (listed.state === "ready") hosts.projects(name, listed.value)
   }, [hosts, name, listed])
-  useEffect(() => hosts.lost(name, removed), [hosts, name, removed])
+  useSaidProjects(hosts, said)
   return engine
+}
+
+/** Tells `hosts` the Projects a machine's engine `said`, after the list
+ * the window draws of them, so they know one removed (`KeptHosts.said`). */
+export function useSaidProjects(hosts: KeptHosts, said?: SaidProjects): void {
+  useEffect(() => {
+    if (said) hosts.said(said.machine, said.projects)
+  }, [hosts, said])
 }

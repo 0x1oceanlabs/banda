@@ -9,7 +9,8 @@ import { closing } from "../tiling/opening"
 import { ROUTING } from "./actions"
 import { device } from "../boot"
 import { useKeys, usePoppedKeys } from "./keys"
-import { Listed, Machines } from "./machines"
+import { Listed, Machines, useSaidProjects } from "./machines"
+import { useRemovedClose } from "./removed"
 import { send } from "../tiling/arrange"
 import { keptPane, Naming } from "../tiling/naming"
 import { useArranged } from "../tiling/useArranged"
@@ -31,11 +32,12 @@ import { Toaster } from "@banda/ui/components/sonner"
 export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   const modules = useModules(engine)
   const slots = useMemo(() => slotsOf(modules), [modules])
-  const { listed: projects } = useProjects(engine)
+  const { listed: projects, said: saidHere } = useProjects(engine)
   // This machine's Projects and its Host scope win an ID a host has too,
   // as in the window, and its picker lists the window's machines.
   const hosts = useContext(HostsContext)
   useOurs(hosts, projects, useMachine(engine))
+  useSaidProjects(hosts, saidHere)
   const live = useArranged(engine)
   const kept = live.state === "ready" ? live.view : undefined
   // Its args as it asked for them, drawn until the engine's event is.
@@ -73,6 +75,8 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       console.warn("The Pane did not close:", error)
     )
   }, [engine, pane])
+  // The window leaves it to this one, which knows what is typed in it.
+  useRemovedClose(hosts, entry, close)
   // What it says it shows is kept by the engine, as in the window: by
   // the Pane as the engine has it once that name has stood.
   const [keptNow] = useState(() => new Store(found))
