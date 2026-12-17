@@ -66,6 +66,8 @@ import type { PieceAsk } from "./PieceAsk";
 import type { PinAsk } from "./PinAsk";
 import type { PlanAsk } from "./PlanAsk";
 import type { Point } from "./Point";
+import type { Pointed } from "./Pointed";
+import type { PointedAsk } from "./PointedAsk";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { ReadAsk } from "./ReadAsk";
@@ -591,6 +593,10 @@ ask: CommandMethod<AskPerson, string>,
  * or in its Task. Point at it; never retell it.
  */
 point: CommandMethod<Point, string>, 
+/**
+ * What a pointer shows: its Question, read where it is (#4091).
+ */
+pointed: CallMethod<PointedAsk, Pointed>, 
 /**
  * What your Person decided in this Project: the latest 50
  * Questions its Agents asked with `ask`, open or answered, with

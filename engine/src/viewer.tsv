@@ -20,6 +20,7 @@ agents.keeps	what version of a Task this machine takes	-
 agents.may_move_here	whether a Task may move here	-
 agents.may_rewind	whether a turn may be rewound	-
 agents.moving	the Tasks on their way, without their moves' IDs	-
+agents.pointed	the Question a Task's Agent pointed at, read where it is asked	-
 agents.search	lines of the Project's Tasks	-
 agents.subagent	a sub-agent's entries, part of its Task	-
 agents.task	a Task whole	-
