@@ -219,6 +219,42 @@ test("an invitation shows as a QR code and its link; the device it lets in joins
   expect(arc.call.mock.calls.length).toBe(asked)
 })
 
+test("who is no admin looks for their device among their own, and never asks for every one (#4060)", async () => {
+  vi.useFakeTimers({
+    toFake: [
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+    ],
+  })
+  const team = machine([], {
+    secret: "s".repeat(43),
+    host_key: "h".repeat(43),
+    id: "this-one",
+    until: Date.now() + 5 * 60_000,
+    links: [LINK],
+    by: MAC.id,
+  })
+  await shown(
+    <InviteDialog
+      at={{ engine: team.engine, name: "team" }}
+      others={[]}
+      own
+      onClose={() => {}}
+    />
+  )
+  await tick(0)
+  team.devices.push(PHONE)
+  team.invited.push({ invitation: "this-one", device: PHONE.id })
+  await tick(2000)
+  expect(toasts).toEqual(["Roma's iPhone joined team"])
+  const asked = team.call.mock.calls.map(([method]) => method)
+  expect(asked).toContain("network.mine")
+  expect(asked).not.toContain("network.list")
+})
+
 test("a machine whose door is served nowhere says why it makes no invitation, and one past its time is made anew", async () => {
   const nowhere = machine(
     [],

@@ -4,11 +4,38 @@
  * from every machine, it is found on each by that key, as each machine
  * keeps it under an ID of its own.
  */
-import type { Engine } from "@banda/contract"
-import type { PairedDevice } from "@banda/contract/network"
+import { type Engine, lacks, Refused } from "@banda/contract"
+import type { Listed, PairedDevice } from "@banda/contract/network"
 import { short } from "@banda/ui/lib/words"
 import { addressOf, KINDS, type Reached } from "./asking"
 import { share } from "./network"
+
+/** A machine's devices, as it says them to the caller. */
+export type Seen = Pick<Listed, "devices" | "pushed" | "invited" | "guests"> &
+  Partial<Pick<Listed, "doors" | "relay">> & {
+    /** Only the caller's own: every Person's it says an admin alone. */
+    own: boolean
+  }
+
+/**
+ * The devices `engine`'s machine says the caller: every one to who may
+ * administer it, their own to another Person (#4060). One from before it
+ * says them so refuses as it did.
+ */
+export async function devicesOf(engine: Engine): Promise<Seen> {
+  try {
+    return { ...(await engine.call("network.list", {})), own: false }
+  } catch (error) {
+    if (!(error instanceof Refused && error.refusal.code === "forbidden"))
+      throw error
+    const mine = await engine.call("network.mine", {}).catch((no: unknown) => {
+      throw no instanceof Refused && lacks(no.refusal, "network.mine")
+        ? error
+        : no
+    })
+    return { ...mine, guests: [], own: true }
+  }
+}
 
 /**
  * Removes `device` from the machine of `at`, then from each of `others`

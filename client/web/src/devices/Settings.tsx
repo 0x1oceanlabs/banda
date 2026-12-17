@@ -4,7 +4,8 @@
  * machine keeps them, and Remove, which cuts one from it at once, or from
  * every machine the window reaches. A device joins by asking at a door:
  * the window asks the Person then (`AskingDialog.tsx`), so nothing here adds
- * one.
+ * one. An admin sees every device; a member their own, and invites more; a
+ * viewer their own alone, as the engine says each (`devicesOf`; #4060).
  *
  * Under them, while that machine expects another to bring a Task (ADR
  * 0125, decision 4), which machine, into which Project and until when:
@@ -32,13 +33,15 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useNow } from "@banda/ui/hooks/use-now"
+import { Refused } from "@banda/contract"
 import { useRead } from "@banda/ui/hooks/use-read"
 import type { SectionProps } from "@banda/ui/settings"
 import { clock } from "@banda/core/react"
 import { MonitorUpIcon, PlusIcon } from "lucide-react"
+import { youMay } from "../settings/roles"
 import { hearAsking, named, type Reached } from "./asking"
 import { InviteDialog } from "./InviteDialog"
-import { pairedWords, remove } from "./paired"
+import { devicesOf, pairedWords, remove } from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
 import { type Reach, reachOf, useBesides, Where } from "./Where"
@@ -56,7 +59,21 @@ export function DevicesSettings({ engine }: SectionProps) {
     [engine]
   )
   const read = useCallback(
-    () => engine.call("network.list", {}),
+    async () => {
+      const seen = await devicesOf(engine)
+      // Who may only read invites nothing. A refusal of the right reads as
+      // none, and the devices show still; a connection lost reads again.
+      const works =
+        !seen.own ||
+        (await engine.call("members.list", {}).then(
+          (members) => youMay(members, "write"),
+          (no: unknown) => {
+            if (no instanceof Refused) return false
+            throw no
+          }
+        ))
+      return { ...seen, works }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new round reads again
     [engine, round]
   )
@@ -67,8 +84,8 @@ export function DevicesSettings({ engine }: SectionProps) {
 
   if (listed.state === "loading") return <Spinner />
   // The pushes of the caller's own device are theirs whatever the machine
-  // refuses; its devices the engine lets an admin alone read, which to
-  // another is no error.
+  // refuses. An engine from before it says a Person their own devices lets
+  // an admin alone read them, which to another is no error.
   if (listed.state === "refused")
     return (
       <div className="flex flex-col gap-3">
@@ -82,19 +99,20 @@ export function DevicesSettings({ engine }: SectionProps) {
         )}
       </div>
     )
-  const { devices, pushed, guests, doors, relay } = listed.value
+  const { devices, pushed, guests, doors, relay, own, works } = listed.value
   // A device reaches the machine only where its door is served beyond it
   // (ADR 0152, decision 3), or through its relay (ADR 0177, decision 5):
   // an invitation of one served nowhere is none. An engine from before
   // its doors says none.
-  const invites = (doors?.length ?? 0) > 0 || relay !== undefined
+  const served = (doors?.length ?? 0) > 0 || relay !== undefined
   return (
     <div className="flex flex-col gap-3">
       <Pushes at={at} all={[at, ...others]} />
       <Group
-        title={`On ${at.name}`}
+        title={own ? `Yours on ${at.name}` : `On ${at.name}`}
         action={
-          invites && (
+          served &&
+          works && (
             <Button
               size="sm"
               variant="outline"
@@ -109,11 +127,18 @@ export function DevicesSettings({ engine }: SectionProps) {
         <Rows>
           {devices.length === 0 && (
             <Empty>
-              <EmptyTitle>No device has joined {at.name} yet</EmptyTitle>
-              <EmptyDescription>
-                Open {at.name}'s address in a browser or on the phone. Its
-                request shows in this window.
-              </EmptyDescription>
+              <EmptyTitle>
+                {own
+                  ? `No device of yours has joined ${at.name} yet`
+                  : `No device has joined ${at.name} yet`}
+              </EmptyTitle>
+              {/* The engine asks an admin alone about one that asks. */}
+              {!own && (
+                <EmptyDescription>
+                  Open {at.name}'s address in a browser or on the phone. Its
+                  request shows in this window.
+                </EmptyDescription>
+              )}
             </Empty>
           )}
           {devices.map((device) => {
@@ -144,8 +169,10 @@ export function DevicesSettings({ engine }: SectionProps) {
                   </span>
                 </div>
                 {/* A machine's own window pairs itself again, so
-                    removing it does nothing (ADR 0124, decision 6). */}
-                {!device.here && (
+                    removing it does nothing (ADR 0124, decision 6); the
+                    one of another Person's own is removed with Remove of
+                    its own, which comes next (#4060). */}
+                {!device.here && !own && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -161,8 +188,10 @@ export function DevicesSettings({ engine }: SectionProps) {
         </Rows>
       </Group>
       <p className="px-1 text-meta text-muted-foreground">
-        Each device reaches {at.name} as you, by a key of its own. Remove one
-        and it is cut from {at.name} at once.
+        Each device reaches {at.name} as you, by a key of its own.{" "}
+        {own
+          ? `An admin of ${at.name} sees every device.`
+          : `Remove one and it is cut from ${at.name} at once.`}
       </p>
       {guests.length > 0 && (
         <Expected
@@ -172,7 +201,7 @@ export function DevicesSettings({ engine }: SectionProps) {
           onRemoved={() => setRound((round) => round + 1)}
         />
       )}
-      {!invites && (
+      {!served && !own && (
         <p className="px-1 text-meta text-muted-foreground">
           To invite a device by a link or a QR code, serve {at.name}'s door on
           your tailnet.
@@ -181,8 +210,11 @@ export function DevicesSettings({ engine }: SectionProps) {
       {inviting && (
         <InviteDialog
           at={at}
-          others={others}
+          // An admin alone hands a device the other machines: one of
+          // another Person's joins this machine, and no more.
+          others={own ? [] : others}
           relay={relay}
+          own={own}
           onClose={() => {
             setInviting(false)
             // A device may have come in as it closed: read the list again.
