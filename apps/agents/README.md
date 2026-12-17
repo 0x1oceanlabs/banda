@@ -888,8 +888,12 @@ PR.
   waited, names none. A line over the
   composer counts those open, and a row of it goes to its Question
   (`pane/src/asking/AskBar.tsx`). Enter and Esc answer only one in sight
-  (`asking/in-view.ts`), and that one alone shows its keys. The old
-  window docks the first on the composer, as ADR 0058 says.
+  (`asking/in-view.ts`), and that one alone shows its keys. Another
+  Task's Question an entry points at counts there too, after the
+  Thread's own, each once: its card says to its Thread that it waits
+  (`InChat.tsx`'s `Points`), and the keys answer it by the card's own
+  door (#4099). The old window docks the first on the composer, as ADR
+  0058 says.
 - **In the new window a Person makes an Arc in two ways** (#3842). New Arc
   (`agents.arc.new`, which answers `new.arc@1`) opens a New Task's page
   asked as an Arc: `ThreadArgs.arc` marks the draft, and `useNewArc`

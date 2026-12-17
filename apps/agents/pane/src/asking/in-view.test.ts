@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { inSight, keyedOf } from "./in-view"
+import { inSight, keyedOf, pointedIn } from "./in-view"
 
 const view = { top: 100, bottom: 700 }
 
@@ -33,4 +33,26 @@ test("the keys answer the focused Question in sight, or else the first", () => {
   // Answered, it is open no more, and holds the keys from no other.
   expect(keyedOf(open, both, "gone")?.id).toBe("b")
   expect(keyedOf([], both, "b")).toBeUndefined()
+})
+
+test("those pointed at wait in the order of their entries, each Question once", () => {
+  const items = [{ id: "e1" }, { id: "q" }, { id: "e2" }, { id: "e3" }]
+  const at = (entry: string, question: string) => ({
+    entry,
+    question,
+    who: "Release 2.4",
+    words: "Ship it?",
+    at: 1,
+  })
+  const pointing = new Map([
+    ["e3", at("e3", "p/b")],
+    ["e1", at("e1", "p/a")],
+    ["e2", at("e2", "p/a")],
+    // An entry the Thread no longer holds.
+    ["gone", at("gone", "p/c")],
+  ])
+  expect(pointedIn(items, pointing).map(({ entry }) => entry)).toEqual([
+    "e1",
+    "e3",
+  ])
 })

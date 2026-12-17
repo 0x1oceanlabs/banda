@@ -2,7 +2,8 @@
  * The Questions of a Thread, as its Pane draws and answers them: in the
  * new window each in the chat, with the line that counts them over the
  * composer (ADR 0199); in the old one the first, docked there (ADR 0058,
- * decision 6). The Pane puts them in their places and hands on its keys.
+ * decision 6). The Pane puts them in their places and hands on its keys,
+ * which answer too another Task's Question an entry points at (#4099).
  */
 import { useRef } from "react"
 import { useHere } from "@banda/core/react"
@@ -54,7 +55,7 @@ export function useThreadAsks({
   onGo: (ask: string) => void
 }) {
   const inChat = useHere((here) => here.next === true)
-  const { open, keyed, stands } = useAsksInChat(
+  const { open, pointed, keyed, stands, says } = useAsksInChat(
     inChat,
     state,
     claimed,
@@ -62,11 +63,14 @@ export function useThreadAsks({
     readEarlier
   )
   const docked = inChat ? undefined : drawerOf(state && asked(state), claimed)
-  // The one the keys answer.
-  const its = inChat ? keyed : docked
-  // One the Agent asked with `ask` holds no turn (ADR 0191): while a turn
-  // runs beside it, Esc is that turn's Stop, and not the Question's no.
-  const stops = its !== undefined && kept(its.body) && running
+  // The one the keys answer: the Thread's own, or the entry that points
+  // at another Task's.
+  const own = inChat ? open.find(({ id }) => id === keyed) : docked
+  const its = inChat ? keyed : docked?.id
+  // One the Agent asked with `ask` holds no turn (ADR 0191), as each one
+  // pointed at was: while a turn runs beside it, Esc is that turn's Stop,
+  // and not the Question's no.
+  const stops = its !== undefined && (!own || kept(own.body)) && running
   const keys = useRef<AnswerKeys>(null)
 
   // What names the sub-agent or the Crew's agent that asks.
@@ -86,35 +90,48 @@ export function useThreadAsks({
       short={short}
       answering={answering}
       onAnswer={(choice, values) => onAnswer(ask.id, choice, values)}
-      keys={ask.id === its?.id ? keys : undefined}
-      keyed={ask.id === its?.id}
+      keys={ask.id === its ? keys : undefined}
+      keyed={ask.id === its}
       inChat={inChat}
     />
   )
   return {
     /** The card docked on the composer, in the old window. */
     docked: docked && cardOf(docked),
-    /** The card of Question `id`, for its entry in the chat. */
-    inChat: (id: string) => {
-      const ask = open.find((one) => one.id === id)
-      return (
-        ask && (
-          <StandsInChat id={id} stands={stands}>
-            {cardOf(ask)}
-          </StandsInChat>
+    /** For the entries in the chat: the card of Question `id`, and the
+     * place of those they point at. */
+    inChat: {
+      draw: (id: string) => {
+        const ask = open.find((one) => one.id === id)
+        return (
+          ask && (
+            <StandsInChat id={id} stands={stands}>
+              {cardOf(ask)}
+            </StandsInChat>
+          )
         )
-      )
+      },
+      points: inChat ? { stands, says, keyed: its, keys } : undefined,
     },
     /** The line over the composer that counts those in the chat. */
-    line: open.length > 0 && (
+    line: (open.length > 0 || pointed.length > 0) && (
       <AskBar
-        waits={open.map((ask) => ({
-          id: ask.id,
-          who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
-          other: byOther(ask.body),
-          words: waitsFor(ask.body),
-          at: ask.at,
-        }))}
+        waits={[
+          ...open.map((ask) => ({
+            id: ask.id,
+            who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+            other: byOther(ask.body),
+            words: waitsFor(ask.body),
+            at: ask.at,
+          })),
+          ...pointed.map(({ entry, who, words, at }) => ({
+            id: entry,
+            who,
+            other: true,
+            words,
+            at,
+          })),
+        ]}
         onGo={onGo}
       />
     ),
@@ -126,8 +143,9 @@ export function useThreadAsks({
       const answer = press && keyAnswer(press)
       if (!answer || (answer === "decline" && stops)) return false
       // With none in sight, Enter shows the first, and answers nothing.
-      if (answer === "main" && !its && open.length > 0) {
-        onGo(open[0].id)
+      const first = open[0]?.id ?? pointed[0]?.entry
+      if (answer === "main" && !its && first !== undefined) {
+        onGo(first)
         return true
       }
       return keys.current?.(answer) ?? false
