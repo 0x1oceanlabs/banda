@@ -270,8 +270,9 @@ same PR.
   machine's but Machines, set to the machine of the Pane it was opened
   from (`SettingsArgs.on`). General, Projects and Problems switch too:
   they show what a machine's engine keeps, in no file (`Section.machine`,
-  `switches`; ADR 0124). The machine's rows read through
-  `useMachineSettings`; a section writes through one door, its rows and
+  `switches`; ADR 0124). The page follows a machine's files in one hook,
+  `useMachineFiles` (`@banda/ui/hooks/use-machine-files`), which the
+  machine's rows read through `useMachineSettings`; a section writes through one door, its rows and
   its Body alike (`writerOf`): a key of the machine's through the engine
   of the machine shown (`settings.set`), this machine's too, and the
   rest to this device's files. The section's own Body and Foot take that engine and
@@ -281,7 +282,9 @@ same PR.
   While that machine is away its pill shows
   and a change is refused at once; its file shows its path there, with
   Copy, in place of Open file. Files on arc reads and pins arc's
-  `pinned` the same way (`apps/files/pane/src/pins.ts`).
+  `pinned` the same way (`apps/files/pane/src/pins.ts`); a pin there
+  reads the list on arc first, one pin after another, so none it had is
+  lost.
 - **The Banda skill is text for Agents** (ADR 0012). `banda skill`
   prints its core, `banda skill <topic>` a topic, and
   `banda skill --export <folder>` writes an Agent Skills folder. Each

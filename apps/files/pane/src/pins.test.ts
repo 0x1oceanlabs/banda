@@ -5,12 +5,14 @@ import { pinThere } from "./pins"
 /** A machine whose `files.toml` keeps `pinned`, as its engine reads and
  * writes it; away, it refuses what is sent at once. */
 function machine(...pinned: string[]) {
-  const state = { pinned, away: false, writes: 0 }
+  const state = { pinned, away: false, stalled: false, writes: 0 }
   const reach = async () => {
     await Promise.resolve()
+    if (state.stalled) await new Promise(() => {})
     if (state.away) throw new Error("arc is away")
   }
-  const engine = {
+  const engine: Engine = {
+    in: () => engine,
     call: async (method: string, params: object, options: object) => {
       expect(method).toBe("keys.settings_read")
       expect(params).toEqual({ file: "files.toml" })
@@ -54,6 +56,15 @@ test("two folders pinned at once both stay", async () => {
     pinThere(engine, "~/b", true),
   ])
   expect(state.pinned).toEqual(["~/a", "~/b"])
+})
+
+test("a pin waits for none of another machine's", async () => {
+  const arc = machine()
+  arc.state.stalled = true
+  void pinThere(arc.engine, "~/a", true)
+  const mac = machine()
+  await pinThere(mac.engine, "~/b", true)
+  expect(mac.state.pinned).toEqual(["~/b"])
 })
 
 test("a machine away refuses the pin with nothing written, and the next one goes", async () => {
