@@ -928,7 +928,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               {!unplaced && (
                 <ModeMenu
                   settings={settings}
-                  offer={{ options: choice.picked.rest, modes: offer.modes }}
+                  offer={{ ...offer, options: choice.picked.rest }}
                   disabled={acting}
                   onChange={configure}
                   fence={{ fence, onLearn: learn, project }}

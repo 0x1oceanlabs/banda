@@ -1083,16 +1083,25 @@ test("a Person chooses the model and the mode under the message box", async () =
   await page.keyboard.press("Escape")
 
   // With its first turn the Agent said its own modes too, and the menu
-  // is theirs, by its names (ADR 0200): Supervised reads as its Manual.
-  // Bypass permissions the Person chose runs so, fence or none, and says
-  // what it means with the fence as Full access does.
+  // is theirs, by its names and lines (ADR 0200): Supervised reads as its
+  // Manual. Bypass permissions the Person chose runs so, fence or none;
+  // what it means with the fence is said once under the modes, and Plan
+  // is Banda's beside them.
   await mode("Manual").click()
   await expect(page.getByRole("menuitemradio")).toHaveText([
-    /^Manual/,
-    /^Accept edits/,
-    /^Auto/,
-    /^Bypass permissions.*This Agent is you/,
+    "ManualAlways ask before making changes",
+    "Accept editsAutomatically accept all file edits",
+    "AutoClaude handles permission decisions",
+    "Bypass permissionsAccepts all permissions",
   ])
+  await expect(
+    page.getByRole("menuitem", {
+      name: /^In Bypass permissions, this Agent is you, in Banda too\. No fence/,
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: /^Plan/ })
+  ).toHaveAttribute("aria-checked", "false")
   await page.getByRole("menuitemradio", { name: /Bypass permissions/ }).click()
   await mode("Bypass permissions").click()
   const brief = page.getByRole("menuitemcheckbox", { name: "Brief" })
