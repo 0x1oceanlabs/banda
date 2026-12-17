@@ -2146,13 +2146,15 @@ async fn a_tab_the_driver_has_no_more_is_no_machine_s_tab() {
         Code::NotFound,
         NO_TAB,
     );
-    let asked = machine.asked();
-    // The engine forgot it: the driver is not asked of it again.
+    let asked = machine.asked().len();
+    // The engine forgot it: the driver is not asked of it again. What it
+    // may be asked meanwhile is its list of tabs, as one closed (#4148).
     let read = machine
         .call("browser.snapshot", json!({ "tab": 100_001 }))
         .await;
     refused(read, Code::NotFound, NO_TAB);
-    assert_eq!(machine.asked(), asked);
+    let since = machine.asked().split_off(asked);
+    assert!(since.iter().all(|method| method == "tabs"), "{since:?}");
 }
 
 #[tokio::test]
