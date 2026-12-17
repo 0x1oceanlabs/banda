@@ -154,7 +154,7 @@ import {
 import { holding, moveFile, workedAt, workedIn } from "./work"
 import { peeked } from "./peek"
 import type { Undoable } from "./undo"
-import { pinThere, useMachinePins } from "./pins"
+import { pinOn, useMachinePins } from "./pins"
 
 export type TreeArgs = {
   /** The folder, whole; `""` is the Project's, which it names once read. */
@@ -332,14 +332,11 @@ function TreePane(props: PaneProps<TreeArgs>) {
   const theirs = useMachinePins(here ? undefined : engine)
   const pin = useCallback(
     (whole: string, on: boolean) => {
-      const dir = tilded(whole, home)
-      if (here) props.run?.("files.pin", { dir, pin: on })
-      else
-        pinThere(engine, dir, on).catch((error: unknown) =>
-          toast.warning(problem(error))
-        )
+      pinOn(engine, whole, on, home).catch((error: unknown) =>
+        toast.warning(problem(error))
+      )
     },
-    [props, home, here, engine]
+    [home, engine]
   )
   const pinned = useMemo(
     () =>

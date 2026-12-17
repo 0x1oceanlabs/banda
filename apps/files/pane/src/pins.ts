@@ -1,13 +1,15 @@
 /**
- * Another machine's pinned folders (ADR 0106, decision 7, step 5b):
- * `files.toml`'s `pinned` is the machine's, so Files on arc shows arc's
- * pins, read through arc's engine as they change, and pins there. This
- * machine's Files keeps its own, as the look reads them here.
+ * The pinned folders (ADR 0106, decision 7, step 5b): `files.toml`'s
+ * `pinned` is the machine's, so Files on arc shows arc's pins, read
+ * through arc's engine as they change, and this machine's Files its own,
+ * as the look reads them here. Every pin goes by one road, through the
+ * engine of the machine it is on.
  */
 import { useMemo } from "react"
 import type { Engine } from "@banda/contract"
 import { type SettingsRead, tomlOf } from "@banda/contract/settings"
 import { useMachineFiles } from "@banda/ui/hooks/use-machine-files"
+import { tilded, untilded } from "./where"
 
 const FILE = "files.toml"
 const FILES = [FILE]
@@ -23,7 +25,7 @@ const pinsOf = (read: SettingsRead | undefined): readonly string[] => {
 
 /** The pins `engine`'s machine keeps, as written, read again as it says
  * the file changed; none while unread, and none with no engine. They are
- * to draw: what is written goes by that machine's own (`pinThere`). */
+ * to draw: what is written goes by that machine's own (`pinOn`). */
 export function useMachinePins(engine: Engine | undefined): readonly string[] {
   const read = useMachineFiles(engine, FILES)[FILE]
   return useMemo(() => pinsOf(read), [read])
@@ -33,13 +35,16 @@ export function useMachinePins(engine: Engine | undefined): readonly string[] {
  * begins once it has ended, so it finds what that one wrote. */
 const last = new WeakMap<Engine, Promise<unknown>>()
 
-/** Pins `dir`, as written, on `engine`'s machine, or unpins it, from the
- * pins it keeps as it is done, read there first (#4027): an act, refused
- * at once while it is away, with nothing written. */
-export function pinThere(
+/** Pins the folder `whole` on `engine`'s machine, this one or another, or
+ * unpins it, from the pins it keeps as it is done, read there first
+ * (#4027, #4036): an act, refused at once while the machine is away, with
+ * nothing written. Kept with `~` for `home`; one kept spelled another way
+ * is the same folder. */
+export function pinOn(
   engine: Engine,
-  dir: string,
-  pin: boolean
+  whole: string,
+  pin: boolean,
+  home: string | null
 ): Promise<unknown> {
   const act = async () => {
     const read = await engine.call(
@@ -47,11 +52,13 @@ export function pinThere(
       { file: FILE },
       { once: true }
     )
-    const others = pinsOf(read).filter((one) => one !== dir)
+    const others = pinsOf(read).filter(
+      (one) => untilded(one, home, "/") !== whole
+    )
     return engine.command("keys.settings_set", {
       file: FILE,
       key: "pinned",
-      value: tomlOf(pin ? [...others, dir] : others),
+      value: tomlOf(pin ? [...others, tilded(whole, home)] : others),
     })
   }
   // Its own engine, which every Copy's view of it shares.
