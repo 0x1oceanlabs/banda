@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Acts } from "./acting"
 import { give } from "./given"
 import { readMachineTabs } from "./machine-tabs"
+import { overThere } from "./tabs"
 import { threadOf } from "./threads"
 import {
   type Fit,
@@ -79,16 +80,24 @@ export type Watch = {
 export type Picker = "open" | "closed" | null
 
 /** Watches the machine's tab `tab` of `project` on its machine, `engine`,
- * while this is drawn and its Tile shows; none of it for no tab. */
+ * while this is drawn and its Tile shows; none of it for no tab. `id` is
+ * the Pane's tab that does. */
 export function useWatch(
   engine: Engine,
   project: ProjectId,
-  tab: number | undefined
+  tab: number | undefined,
+  id: string
 ): Watch {
   // What the watch of `tab` told and where its picture is: another
   // tab's is not this one's.
   const [kept, setKept] = useState<Kept>({ tab, ...FRESH })
   const { told, fit: drawn } = kept.tab === tab ? kept : FRESH
+  // Over there, and not only refused to this device: the Pane keeps none
+  // of it running (`PaneKind.running`).
+  const over = told.phase === "closed" || told.phase === "stopped"
+  useEffect(() => {
+    if (over) overThere(id)
+  }, [over, id])
   const change = useCallback(
     (to: (was: Seen) => Seen) =>
       setKept((was) => {

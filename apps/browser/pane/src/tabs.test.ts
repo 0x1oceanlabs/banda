@@ -6,7 +6,9 @@ import {
   keepClosed,
   lastClosed,
   machineTab,
+  overThere,
   readArgs,
+  runningThere,
   showing,
   stepped,
   type Tab,
@@ -151,4 +153,12 @@ test("a machine's tab is in the row as any other, and names the tab it watches",
   expect(withoutTab(alone, 0)).toBeNull()
   // Kept as it is across a reload of the window.
   expect(readArgs(JSON.parse(JSON.stringify(args)))).toEqual(args)
+})
+
+test("what a browser Pane keeps running on its machine is the machine's tabs it watches, but one closed there", () => {
+  const args = withTab(of("ab", 0), machineTab("m1", 100001))
+  const both = withTab(args, machineTab("m2", 100002))
+  expect(runningThere(both)).toEqual(["100001", "100002"])
+  overThere("m1")
+  expect(runningThere(both)).toEqual(["100002"])
 })

@@ -177,6 +177,9 @@ export const terminalPane = definePane<TerminalArgs>({
   closed: ({ args }) => {
     if (args.terminal != null) forgetRuns(args.terminal)
   },
+  // An ended shell's too: it may have left a job there, which its
+  // machine stops as the terminal closes (#464).
+  running: (args) => (args.terminal != null ? [args.terminal] : []),
   // Beside a Task that moved: a shell that waits for what is typed is
   // put again as a fresh one, in the folder there or the Task's Copy of
   // it, and the one it was stops as any Pane's that left. One where a

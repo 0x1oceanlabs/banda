@@ -98,7 +98,9 @@ import {
   keepClosed,
   machineTab,
   NEW_BROWSER,
+  overThere,
   readArgs,
+  runningThere,
   showing,
   type Tab,
   titleOf,
@@ -142,6 +144,7 @@ export const browserPane = definePane<KeptArgs>({
   closed: ({ args }) => {
     for (const tab of readArgs(args).tabs) drop(tab.id)
   },
+  running: (args) => runningThere(readArgs(args)),
   Pane: BrowserPane,
 })
 
@@ -283,8 +286,9 @@ function BrowserPane({
   const tab = args.tabs[args.shown]
   if (!tab) return null
   const change = (next: BrowserArgs | null) => (next ? update(next) : close())
-  /** Takes the tab `id` out of the Pane, where it is by then. */
+  /** Takes the tab `id`, closed there, out of the Pane, where it is. */
   const gone = (id: string) => {
+    overThere(id)
     const { args } = now.current
     const at = args.tabs.findIndex((each) => each.id === id)
     if (at >= 0) change(withoutTab(args, at))
@@ -463,7 +467,7 @@ function Browser({
   // machine's tab has none: its machine has the page.
   const { machine } = tab
   const page = tab.url && machine === undefined ? pageOf(tab.id, tab.url) : null
-  const watch = useWatch(engine, project, machine)
+  const watch = useWatch(engine, project, machine, tab.id)
   const { told, nowhere } = watch
   // The machine that has the Pane's Project, as the directory says.
   const at = useMachineOf(project, undefined)?.shown

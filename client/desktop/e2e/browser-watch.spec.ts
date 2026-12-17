@@ -19,7 +19,16 @@ import {
   type Locator,
   test,
 } from "@playwright/test"
-import { type Arc, newArc, put, shot, SHOTS, withArc } from "./arc"
+import {
+  type Arc,
+  leftNothingRunning,
+  newArc,
+  put,
+  runsOn,
+  shot,
+  SHOTS,
+  withArc,
+} from "./arc"
 import {
   agentAnswers,
   agentCalls,
@@ -496,7 +505,6 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
 
   // The tab goes to another address and back: nothing closed, so nothing
   // says that it runs on there (#3765).
-  const runsOn = toastsOf(shown).getByText(/^Still running on arc: /)
   for (const path of ["/next", "/"]) {
     await agentSays({ dir: arc!.dir }, "browser_navigate", {
       tab: 100001,
@@ -504,9 +512,7 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
     })
     await expect(address).toHaveValue(`${at.replace("http://", "")}${path}`)
   }
-  // Counted once: a check that waits outlasts the toast.
-  await shown.waitForTimeout(1000)
-  expect(await runsOn.count()).toBe(0)
+  await leftNothingRunning(shown)
 
   // Closing the Pane stops watching here: the tab lives on arc, and
   // nothing streams while no Pane shows it.
@@ -514,7 +520,7 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
     .getByRole("button", { name: "Close Pull requests", exact: true })
     .click()
   await expect(watched).toHaveCount(0)
-  await expect(runsOn).toBeVisible()
+  await expect(runsOn(shown)).toBeVisible()
   const acked = asked("browser.watched")
   await agentSays({ dir: arc!.dir }, "browser_navigate", {
     tab: 100001,
@@ -770,6 +776,18 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await expect
     .poll(() => agentSays(agent, "browser_tabs", {}))
     .not.toContain("100002")
+  await leftNothingRunning(shown)
+  // arc's Agent closes the last one, which its Pane says: that Pane
+  // closed, nothing says it runs on there (#3936).
+  await agentSays(agent, "browser_close", { tab })
+  const over = shown
+    .locator("[data-tile]")
+    .filter({ hasText: "This tab was closed on arc." })
+  await over
+    .getByRole("button", { name: /^Close (?!tab$)(?!.* on arc$)/ })
+    .click()
+  await expect(over).toHaveCount(0)
+  await leftNothingRunning(shown)
 })
 
 test("on a phone the Task's card opens arc's tab the whole screen, in the one Pane that watches arc's tabs; the way back leaves the tab open on arc, and Done — hand back goes back to the Task", async () => {

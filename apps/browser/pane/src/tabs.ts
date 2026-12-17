@@ -23,6 +23,19 @@ export type Tab = {
   machine?: number
 }
 
+/** The tabs closed on their machine, or that it has no more. */
+const over = new Set<string>()
+
+/** The tab `id`, which watched a machine's, has nothing there to watch. */
+export const overThere = (id: string) => void over.add(id)
+
+/** The machine's tabs `args` watches that run there still
+ * (`PaneKind.running`). */
+export const runningThere = ({ tabs }: BrowserArgs): string[] =>
+  tabs.flatMap(({ id, machine }) =>
+    machine === undefined || over.has(id) ? [] : [`${machine}`]
+  )
+
 /** A browser Pane's tabs, and which one it shows. */
 export type BrowserArgs = { tabs: Tab[]; shown: number }
 
