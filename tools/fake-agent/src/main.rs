@@ -817,6 +817,10 @@ async fn turn(
     let said = words_of(&prompt.prompt);
     let said = past_machine(&said).to_owned();
     let words = asked(&said).to_owned();
+    if let Some(asked) = words.strip_prefix("banda call ") {
+        let said = SessionUpdate::AgentMessageChunk(text(&banda::call(&session, asked)));
+        return say(&cx, &session, said).map(|()| StopReason::EndTurn);
+    }
     // Before the words its own words hold: `fails` holds `fail`.
     if words.split_whitespace().any(|word| word == "crew") {
         if !fake.signed_in.load(Ordering::Relaxed) {
@@ -1323,10 +1327,6 @@ async fn turn(
             SessionUpdate::AgentMessageChunk(text(" and after.")),
         )?;
         return Ok(StopReason::EndTurn);
-    }
-    if let Some(asked) = words.strip_prefix("banda call ") {
-        let said = SessionUpdate::AgentMessageChunk(text(&banda::call(&session, asked)));
-        return say(&cx, &session, said).map(|()| StopReason::EndTurn);
     }
     if words.contains("look at the screen") {
         // The picture is `screen.png` of the session's folder, where one
