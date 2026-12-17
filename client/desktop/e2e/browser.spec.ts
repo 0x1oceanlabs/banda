@@ -99,6 +99,32 @@ function addressBar(page: Page): Locator {
 }
 
 /**
+ * From now on a webview does not know its web contents as it attaches,
+ * as where Electron says so before it answers with their ID (#3725): the
+ * first ask of each throws. `missed` says how many did.
+ */
+const attachLate = (page: Page) =>
+  page.evaluate(() => {
+    const its = customElements.get("webview")!.prototype as {
+      getWebContentsId(): number
+    }
+    const real = its.getWebContentsId
+    const asked = new Set()
+    Object.assign(globalThis, { attachedLate: asked })
+    its.getWebContentsId = function () {
+      if (asked.has(this)) return real.call(this)
+      asked.add(this)
+      throw new Error("not yet")
+    }
+  })
+const missed = (page: Page) =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { attachedLate: Set<unknown> }).attachedLate
+        .size
+  )
+
+/**
  * A tab of the Person's at `url`, lent to the Task named `task`; its ID,
  * as `browser_tabs` lists it. The window holds no tab of an Agent's own,
  * which are its machine's (ADR 0132, slice 4): an Agent drives a tab
@@ -702,18 +728,21 @@ test("half-typed text in the address waits while the Person is in another window
   expect(start).toBe(end)
 })
 
-test("a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)", async () => {
-  window = await startWindow()
-  const downloads = await downloadsOf(window)
-  await firstThread(window.page)
-  await typeLocalFile(window)
-  await expect(
-    window.page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
-  ).toBeVisible()
-  // A download would have begun by now.
-  await window.page.waitForTimeout(1000)
-  expect(readdirSync(downloads)).toEqual([])
-})
+for (const late of [false, true])
+  test(`a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)${late ? ", in a tab that learns its ID late (#3725)" : ""}`, async () => {
+    window = await startWindow()
+    const downloads = await downloadsOf(window)
+    await firstThread(window.page)
+    if (late) await attachLate(window.page)
+    await typeLocalFile(window)
+    await expect(
+      window.page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
+    ).toBeVisible()
+    if (late) expect(await missed(window.page)).toBe(1)
+    // A download would have begun by now.
+    await window.page.waitForTimeout(1000)
+    expect(readdirSync(downloads)).toEqual([])
+  })
 
 test("a local file typed before No Project's Task is made is saved, and nothing says the Project is not there (#3477)", async () => {
   window = await startWindow()
@@ -1954,22 +1983,9 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
   await expect(card).toHaveCount(0)
   await page.getByRole("button", { name: "Done — hand back" }).click()
   expect(await snapshot()).toContain("Alert done")
-  // A dialog a page shows as it loads is drawn too, and where its webview
-  // does not know its web contents yet as it attaches (#3725).
+  // A dialog a page shows as it loads is drawn too.
   for (const late of [false, true]) {
-    if (late)
-      await page.evaluate(() => {
-        const its = customElements.get("webview")!.prototype as {
-          getWebContentsId(): number
-        }
-        const real = its.getWebContentsId
-        const asked = new WeakSet()
-        its.getWebContentsId = function () {
-          if (asked.has(this)) return real.call(this)
-          asked.add(this)
-          throw new Error("not yet")
-        }
-      })
+    if (late) await attachLate(page)
     await page.getByRole("button", { name: "New tab", exact: true }).click()
     await addressBar(page).fill(`${address}/onload`)
     await addressBar(page).press("Enter")
@@ -1977,6 +1993,7 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
     await card.getByRole("button", { name: "OK", exact: true }).click()
     await expect(card).toHaveCount(0)
   }
+  expect(await missed(page)).toBe(1)
 })
 
 for (const dpr of [1, 2])

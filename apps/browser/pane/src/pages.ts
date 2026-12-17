@@ -430,9 +430,10 @@ export class Page {
     const view = this.view
     type Navigated = Event & { url: string; isMainFrame?: boolean }
     // Its web contents' ID, once the webview has one: at `did-attach`
-    // it may not yet, as Electron says the two apart, so again at
+    // it may not yet, as Electron says the two apart (#3725). So again at
     // `did-navigate`, before a script of the page may hold it with a
-    // dialog (#3725), and at `dom-ready`.
+    // dialog, and at `did-stop-loading`, as a load that shows no page, of
+    // a local file or a download, ends with no other.
     const attach = () => {
       if (this.contents !== null) return
       let contents: number
@@ -450,21 +451,19 @@ export class Page {
       changed()
     }
     view.addEventListener("did-attach", attach)
-    view.addEventListener("dom-ready", () => {
-      this.ready = true
-      attach()
-    })
+    view.addEventListener("dom-ready", () => (this.ready = true))
     view.addEventListener("did-start-loading", () =>
       this.set({ loading: true, failed: undefined })
     )
     // A load that ends says where it can go from there.
-    view.addEventListener("did-stop-loading", () =>
+    view.addEventListener("did-stop-loading", () => {
       this.set({ loading: false, ...this.moves() })
-    )
-    view.addEventListener("did-navigate", (event) => {
       attach()
+    })
+    view.addEventListener("did-navigate", (event) => {
       this.shownAt = (event as Navigated).url
       this.set({ url: this.shownAt })
+      attach()
     })
     view.addEventListener("did-navigate-in-page", (event) => {
       const { url, isMainFrame } = event as Navigated
