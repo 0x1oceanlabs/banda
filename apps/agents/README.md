@@ -233,7 +233,9 @@ PR.
   would change (`git.rewindable`), and with the box on asks whether the
   Thread may go back (`agents.may_rewind`), then git for the
   files (`git.rewind`), then the rewind itself; git's two are asked in
-  the Copy. A Thread in its Project's folder is asked as before.
+  the Copy. A Thread in its Project's folder is asked as before. Where
+  the rewind's answer is lost, the message goes to the composer once its
+  turn leaves the Thread (`becameOf`, `thread/session.ts`).
 - **A Thread is a session with a Harness** (ADR 0006). The first message
   starts it: `agents.send` with a `harness` and no `task`. Its Harness is
   its own from then on, and each Thread gets an Agent ID of its own. A new
