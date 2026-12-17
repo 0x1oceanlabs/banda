@@ -156,6 +156,10 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
   said; one a pipe on the way can say, or get by changing the `hello`,
   only ends the connection. A device forgets a key or pairs again on the
   signed one alone.
+  As built, 2026-12-17 (#2057): by itself a device still forgets on the
+  signed one alone. Another host key at the address forgets nothing; the
+  page says so, and only the Person's "Pair with it" forgets the pairing
+  and asks anew, with a code.
 - **A removed device keeps its record,** marked, so only that device is
   told `revoked`; whoever only knows its ID is told `forbidden`, as a
   stranger is.
