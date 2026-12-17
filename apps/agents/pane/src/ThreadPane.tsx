@@ -10,6 +10,7 @@ import { PaneLinks } from "@banda/ui/components/pane-links"
 import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
+import { drafted, draftKey } from "./composer/drafts"
 import { runLineOf } from "./thread/run-line"
 import { FIRST_ARC, NEW_ARC } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
@@ -30,6 +31,11 @@ export const threadPane = definePane<ThreadArgs>({
   identity: (args) => args.thread ?? args,
   // What opens beside it by a gesture is in its Copy (ADR 0145).
   copy: (args) => args.worksIn ?? null,
+  // A new Task's draft is found by its Pane's args alone.
+  unsent: (args) =>
+    !args.thread &&
+    args.draft !== undefined &&
+    drafted(draftKey(null, args.draft)),
   icon: MessageSquareIcon,
   // No line under it: the messages fade out under it (ADR 0031).
   header: "bare",

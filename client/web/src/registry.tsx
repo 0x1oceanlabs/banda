@@ -500,6 +500,12 @@ export function runningOf(pane: PaneState): readonly string[] {
   return told(() => kindOf(pane.kind)?.running?.(pane.args) ?? [], [])
 }
 
+/** Whether words its Person did not send are kept for a Pane alone, as its
+ * kind says (`PaneKind.unsent`). */
+export function unsentIn(pane: PaneState): boolean {
+  return told(() => kindOf(pane.kind)?.unsent?.(pane.args) ?? false, false)
+}
+
 /** Whether `module` runs: always, with no engine part; else while the
  * engine runs it. */
 export function runs(module: Module, engineModules: readonly string[]) {

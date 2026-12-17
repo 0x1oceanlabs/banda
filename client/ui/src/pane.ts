@@ -350,6 +350,13 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   running?: (args: A) => readonly string[]
   /**
+   * Whether words its Person did not send are kept for this Pane alone, as
+   * a new Task's draft under a key its args hold: the Window then leaves
+   * it open as its Project is removed, for them to take the words out
+   * (#3970). None for a kind that keeps none so.
+   */
+  unsent?: (args: A) => boolean
+  /**
    * What it shows once the Task it stands beside, in its Group, moved to
    * another Project (ADR 0150, decision 8): its args there, whose `copy`
    * the Window sets to the Copy of that Project's folder the Task works in

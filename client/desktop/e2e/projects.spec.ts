@@ -127,24 +127,34 @@ async function labInFront() {
   return { page, folder, project, card, message }
 }
 
-test("a Project removed takes its Panes with it in the new window, whoever removed it, and no other Project's (#3970)", async () => {
-  const { folder, project, card } = await labInFront()
-  type Arranged = {
+/** The kinds of `project`'s Panes, and of every other's. */
+async function panesOf(project: string) {
+  const listed = (await window.asWindow("workspaces.list", {})) as {
     workspaces: { columns: { panes: { project: string; kind: string }[] }[] }[]
   }
-  /** The kinds of the Project's Panes, and of every other's. */
-  const panes = async () => {
-    const listed = (await window.asWindow("workspaces.list", {})) as Arranged
-    const all = listed.workspaces.flatMap((one) =>
-      one.columns.flatMap((column) => column.panes)
-    )
-    const of = (its: boolean) =>
-      all
-        .filter((pane) => (pane.project === project) === its)
-        .map((pane) => pane.kind)
-        .sort()
-    return { its: of(true), others: of(false) }
-  }
+  const all = listed.workspaces.flatMap((one) =>
+    one.columns.flatMap((column) => column.panes)
+  )
+  const of = (its: boolean) =>
+    all
+      .filter((pane) => (pane.project === project) === its)
+      .map((pane) => pane.kind)
+      .sort()
+  return { its: of(true), others: of(false) }
+}
+
+/** Removes `project` from a terminal, as another window or device does. */
+const removeElsewhere = (project: string) =>
+  window.banda(
+    "call",
+    "projects.remove",
+    "--params",
+    JSON.stringify({ project })
+  )
+
+test("a Project removed takes its Panes with it in the new window, whoever removed it, and no other Project's (#3970)", async () => {
+  const { folder, project, card } = await labInFront()
+  const panes = () => panesOf(project)
   await window.asWindow("workspaces.open", {
     project,
     kind: "files.tree",
@@ -154,16 +164,35 @@ test("a Project removed takes its Panes with it in the new window, whoever remov
     .poll(panes)
     .toEqual({ its: ["agents.task", "files.tree"], others: ["agents.task"] })
 
-  // From a terminal, as another window or device does.
-  window.banda(
-    "call",
-    "projects.remove",
-    "--params",
-    JSON.stringify({ project })
-  )
+  removeElsewhere(project)
   await expect.poll(panes).toEqual({ its: [], others: ["agents.task"] })
   await expect(card).not.toContainText("Facts first")
   await pictures(window, "project-removed")
+})
+
+test("a new Task with words not sent stays open as its Project is removed, for them to be taken out (#3970)", async () => {
+  const { project, card, message } = await labInFront()
+  await message.fill("")
+  await window.asWindow("workspaces.open", {
+    project,
+    kind: "agents.task",
+    args: {},
+  })
+  const its = () => panesOf(project).then((panes) => panes.its)
+  await expect.poll(its).toEqual(["agents.task", "agents.task"])
+  await expect(card).not.toContainText("Facts first")
+  const fresh = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await fresh.fill("a plan for the lab")
+  // Its Pane keeps where its words are, once they are written.
+  await expect
+    .poll(async () =>
+      JSON.stringify(await window.asWindow("workspaces.list", {}))
+    )
+    .toContain('"draft":')
+  removeElsewhere(project)
+  await expect.poll(its).toEqual(["agents.task"])
+  await expect(fresh).toHaveText("a plan for the lab")
+  await pictures(window, "project-removed-draft")
 })
 
 test("before a Project is removed, the window says a message in one of its Tasks was not sent (#3970)", async () => {

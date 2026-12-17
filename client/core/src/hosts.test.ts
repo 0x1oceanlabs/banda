@@ -229,78 +229,6 @@ test("a host's Projects are its engine's, none archived, and never one shown bef
   expect(hosts.get()[0]!.projects[0]!.sign).toEqual(picture)
 })
 
-test("a Project is removed once the machine that had it lists its Projects without it: not while that machine is away or not heard yet, nor one no list held yet, and one archived is listed still (#3970)", async () => {
-  vi.useFakeTimers()
-  vi.stubGlobal("WebSocket", Socket)
-  Socket.opened = []
-  const kept = inWindow()
-  const here = ownEngine().engine
-  const opens = () => {
-    const { device, tell } = desktop()
-    const hosts = new KeptHosts(device, FORGETTING, here, { directory: kept })
-    hosts.follow()
-    const gone = (id: string) => hosts.removed(id as ProjectId)
-    return { hosts, tell, gone }
-  }
-  const welcome = async (hosts: KeptHosts, boot: string) => {
-    const arc = hosts.engine("arc")
-    await vi.advanceTimersByTimeAsync(0)
-    Socket.opened.at(-1)!.say({
-      type: "welcome",
-      engine: "0.1.0",
-      modules: [],
-      machine: "m1",
-      boot,
-    })
-    return arc
-  }
-  const ours = (hosts: KeptHosts, ...ids: string[]) =>
-    hosts.ours(
-      ids.map((id) => project(id)),
-      "m0" as ProjectId
-    )
-
-  const { hosts, tell, gone } = opens()
-  tell([live])
-  const arc = await welcome(hosts, "b1")
-  ours(hosts, "mine", "other")
-  hosts.projects("arc", [project("r1"), project("r2"), project("r3")])
-  expect(["mine", "r1"].map(gone)).toEqual([false, false])
-
-  // This machine's, and arc's, each as its own list says it.
-  ours(hosts, "other")
-  expect(["mine", "other", "r1"].map(gone)).toEqual([true, false, false])
-  const archived = project("r2", { archived: true })
-  hosts.projects("arc", [archived, project("r3")])
-  expect(["r1", "r2"].map(gone)).toEqual([true, false])
-  // Neither machine's No Project ever is, nor one no list held yet, though
-  // a Pane on arc opened it there.
-  hosts.paneOn("new" as ProjectId, { kind: "a", args: {} }, "arc")
-  expect(["m0", "m1", "new", "x"].map(gone)).toEqual([
-    false,
-    false,
-    false,
-    false,
-  ])
-  // One another machine lists is there.
-  ours(hosts, "other", "r1")
-  expect(gone("r1")).toBe(false)
-  arc.close()
-
-  // A window that opens later: nothing is removed until each machine
-  // listed its Projects to it, arc not while it is away.
-  const later = opens()
-  later.tell([away])
-  expect(["other", "r3"].map(later.gone)).toEqual([false, false])
-  ours(later.hosts, "mine")
-  expect(["other", "r3"].map(later.gone)).toEqual([true, false])
-  later.tell([live])
-  const again = await welcome(later.hosts, "b2")
-  later.hosts.projects("arc", [])
-  expect(later.gone("r3")).toBe(true)
-  again.close()
-})
-
 test("a host's engine asks the desktop where it listens on each connect, once the host is live", async () => {
   vi.useFakeTimers()
   vi.stubGlobal("WebSocket", Socket)
@@ -2084,4 +2012,45 @@ test("a host is a member of this machine's network by the host key it proved, as
   expect(await hosts.member("arc")).toBeUndefined()
   // No stream is left, a refused one neither: the engine would keep it.
   expect(stopped).toHaveBeenCalledTimes(3)
+})
+
+test("a Project is removed once a machine's list lost it while this window followed it and no machine lists it: never one only missing from a list here, and who waits hears each loss (#3970)", () => {
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING, ownEngine().engine)
+  const stop = hosts.follow()
+  const gone = (...ids: string[]) =>
+    ids.filter((id) => hosts.removed.get()(id as ProjectId))
+  const lost = (key: string, ...ids: string[]) =>
+    hosts.lost(key, ids as ProjectId[])
+  const ours = (...ids: string[]) =>
+    hosts.ours(
+      ids.map((id) => project(id)),
+      "m0" as ProjectId
+    )
+  let heard = 0
+  hosts.removed.subscribe(() => void (heard += 1))
+  tell([live])
+  ours("mine", "other")
+  hosts.projects("arc", [project("r1"), project("r2")])
+
+  // Out of the lists, with no machine saying it went, as part of one kept
+  // from before is.
+  ours("other")
+  hosts.projects("arc", [project("r2")])
+  expect(gone("mine", "r1", "never")).toEqual([])
+  expect(heard).toBe(0)
+
+  // Each as its machine's list lost it.
+  lost(HERE, "mine")
+  expect(gone("mine", "other", "r1")).toEqual(["mine"])
+  lost("arc", "r1")
+  expect(gone("mine", "r1", "r2")).toEqual(["mine", "r1"])
+  expect(heard).toBe(2)
+
+  // One a machine lists, its own again or another, is there.
+  ours("other", "r1")
+  expect(gone("mine", "r1")).toEqual(["mine"])
+  hosts.projects("arc", [project("mine")])
+  expect(gone("mine")).toEqual([])
+  stop()
 })
