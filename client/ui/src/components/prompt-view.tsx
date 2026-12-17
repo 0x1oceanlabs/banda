@@ -5,18 +5,21 @@ import { cn } from "../lib/utils"
 import {
   bulletOf,
   CHECKBOX,
+  DONE,
   HEADING,
   ITEM,
   ITEM_TEXT,
   MARKER,
   QUOTE,
+  RULE,
+  RULE_LINE,
   widthOf,
 } from "./prompt-blocks"
 import { CHIP, CHIP_ICON } from "./prompt-chip"
 import { CODE_BLOCK, CODE_LINES } from "./prompt-code"
 import { CODE } from "./prompt-marks"
 
-/** Draws a chip of the host's own, or nothing for the composer's. */
+/** The icon of a chip of the host's own, or nothing for the composer's. */
 export type DrawChip = (kind: ChipKind, value: string) => ReactNode
 
 /**
@@ -70,8 +73,8 @@ function Block({ block, chip }: { block: JSONContent; chip?: DrawChip }) {
       return <blockquote className={QUOTE}>{words}</blockquote>
     case "rule":
       return (
-        <div className="py-2">
-          <hr className="border-border" />
+        <div className={RULE}>
+          <hr className={RULE_LINE} />
         </div>
       )
     case "item": {
@@ -96,14 +99,7 @@ function Block({ block, chip }: { block: JSONContent; chip?: DrawChip }) {
               />
             )}
           </span>
-          <div
-            className={cn(
-              ITEM_TEXT,
-              done && "text-muted-foreground line-through"
-            )}
-          >
-            {words}
-          </div>
+          <div className={cn(ITEM_TEXT, done && DONE)}>{words}</div>
         </div>
       )
     }
@@ -121,10 +117,10 @@ function Block({ block, chip }: { block: JSONContent; chip?: DrawChip }) {
 }
 
 function Inline({
-  content = [],
+  content,
   chip,
 }: {
-  content?: JSONContent[]
+  content: JSONContent[]
   chip?: DrawChip
 }) {
   return content.map((piece, at) => {
@@ -139,8 +135,10 @@ function Inline({
         piece.text
       )
     // The innermost style first, so the one written outside wraps it.
-    for (const mark of [...(piece.marks ?? [])].reverse())
-      drawn = styled(mark.type, drawn)
+    drawn = (piece.marks ?? []).reduceRight<ReactNode>(
+      (inner, mark) => styled(mark.type, inner),
+      drawn
+    )
     return <Fragment key={at}>{drawn}</Fragment>
   })
 }
@@ -171,30 +169,35 @@ function Chip({
   value: string
   chip?: DrawChip
 }) {
-  const own = chip?.(kind, value)
-  if (own) return own
   const look = KINDS[kind] ?? KINDS.file
   return (
     <span data-chip={kind} title={value} className={CHIP}>
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        className={CHIP_ICON}
-      >
-        {look.icon.map((d) => (
-          <path
-            key={d}
-            d={d}
-            fill={"filled" in look ? "currentColor" : undefined}
-          />
-        ))}
-      </svg>
+      {chip?.(kind, value) || <Icon look={look} />}
       {look.label(value)}
     </span>
+  )
+}
+
+/** A chip's icon, as the editor's (`prompt-chip`'s `icon`). */
+function Icon({ look }: { look: (typeof KINDS)[ChipKind] }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={CHIP_ICON}
+    >
+      {look.icon.map((d) => (
+        <path
+          key={d}
+          d={d}
+          fill={"filled" in look ? "currentColor" : undefined}
+        />
+      ))}
+    </svg>
   )
 }
