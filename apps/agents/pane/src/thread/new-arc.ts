@@ -69,32 +69,32 @@ export function useNewArc(
 
 /** The Project a No Project draft's first message makes, by its one
  * `command`, so the same draft sent again makes none again: the first
- * Arc's "Arc" among the Projects `listed`, else a scratch one (ADR 0046). */
-export function draftsProject(
+ * Arc's "Arc" (#3892), else a scratch one (ADR 0046). The first Arc
+ * takes no Project by its name: one of the Person's own may be called
+ * so. Where a folder "Arc" is there already, it starts in No Project. */
+export async function draftsProject(
   engine: Engine,
   command: string,
-  listed?: readonly ProjectSummary[]
+  first?: boolean
 ): Promise<ProjectId> {
-  if (listed) return arcsProject(engine, listed, command)
-  return engine
-    .command("projects.create", { scratch: true }, undefined, command)
-    .then((made) => made.id)
-}
-
-/** The Project "Arc" the first Arc lives in, on `engine`'s machine
- * (#3892): one of that name listed there, else one made by `command`. */
-export async function arcsProject(
-  engine: Engine,
-  listed: readonly ProjectSummary[],
-  command: string
-): Promise<ProjectId> {
-  const there = listed.find(
-    (one) => one.name === FIRST_ARC && !one.scratch && !one.missing
-  )
-  if (there) return there.id
+  if (first) {
+    const made = await engine
+      .command(
+        "projects.create",
+        { name: FIRST_ARC, trusted: true },
+        undefined,
+        command
+      )
+      .catch((error: unknown) => {
+        if (error instanceof Refused && error.refusal.code === "conflict")
+          return null
+        throw error
+      })
+    if (made) return made.id
+  }
   const made = await engine.command(
     "projects.create",
-    { name: FIRST_ARC, trusted: true },
+    { scratch: true },
     undefined,
     command
   )

@@ -1,6 +1,6 @@
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import { expect, test, vi } from "vitest"
-import { arcNamed, arcsProject, draftsProject } from "./new-arc"
+import { arcNamed, draftsProject } from "./new-arc"
 
 test("an Arc is named by the Project it hears, cut where an engine would not take it", () => {
   expect(arcNamed({ name: "banda" })).toBe("banda arc")
@@ -9,26 +9,39 @@ test("an Arc is named by the Project it hears, cut where an engine would not tak
   expect(long.endsWith(" arc")).toBe(true)
 })
 
-test("the first Arc lives in the Project Arc: one listed is taken, else one is made, trusted, by the draft's one command (#3892)", async () => {
+test("the first Arc's draft makes the Project Arc, trusted, by its one command, and takes none of the Person's by its name (#3892)", async () => {
   const command = vi.fn(() => Promise.resolve({ id: "made" }))
   const engine = { command } as unknown as Engine
-  const project = (more: Partial<ProjectSummary>) =>
-    ({ id: "p1", name: "Arc", ...more }) as ProjectSummary
-  expect(await arcsProject(engine, [project({})], "c1")).toBe("p1")
-  expect(command).not.toHaveBeenCalled()
-  // A scratch Project, or one whose folder is missing, is no place for it.
-  const others = [
-    project({ id: "s" as ProjectId, scratch: true }),
-    project({ id: "m" as ProjectId, missing: true }),
-    project({ id: "w" as ProjectId, name: "Work" }),
-  ]
-  expect(await arcsProject(engine, others, "c1")).toBe("made")
+  expect(await draftsProject(engine, "c1", true)).toBe("made")
+  expect(command).toHaveBeenCalledOnce()
   expect(command).toHaveBeenCalledWith(
     "projects.create",
     { name: "Arc", trusted: true },
     undefined,
     "c1"
   )
+})
+
+test("where a folder Arc is there already, the first Arc starts in No Project, by the same command; another refusal is the draft's (#3892)", async () => {
+  const taken = new Refused({ code: "conflict", message: "taken" })
+  const command = vi
+    .fn()
+    .mockRejectedValueOnce(taken)
+    .mockResolvedValueOnce({ id: "s1" })
+  const engine = { command } as unknown as Engine
+  expect(await draftsProject(engine, "c1", true)).toBe("s1")
+  expect(command).toHaveBeenLastCalledWith(
+    "projects.create",
+    { scratch: true },
+    undefined,
+    "c1"
+  )
+  const denied = new Refused({ code: "forbidden", message: "no" })
+  const refusing = vi.fn().mockRejectedValue(denied)
+  await expect(
+    draftsProject({ command: refusing } as unknown as Engine, "c2", true)
+  ).rejects.toBe(denied)
+  expect(refusing).toHaveBeenCalledOnce()
 })
 
 test("a draft that is no first Arc's makes a scratch Project by its command (ADR 0046)", async () => {

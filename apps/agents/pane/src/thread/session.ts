@@ -352,7 +352,6 @@ export function useThreadSession({
       update({ ...args, scratchCommand: creation.current })
   }, [unplaced, args, update])
   const newArc = useNewArc(engine, project, args, unplaced)
-  const { listed } = useProjects(engine)
   const pending = useRef<Promise<ProjectId> | null>(null)
   const ensureProject = (): Promise<ProjectId> => {
     if (!unplaced) return Promise.resolve(project)
@@ -360,11 +359,7 @@ export function useThreadSession({
     // first one's is "Arc", made as a No Project draft's is (#3892).
     if (newArc && !args.first) return Promise.reject(noProjectYet())
     if (!pending.current)
-      pending.current = draftsProject(
-        engine,
-        creation.current,
-        args.first && (listed.state === "ready" ? listed.value : [])
-      )
+      pending.current = draftsProject(engine, creation.current, args.first)
         .then((made) => {
           update({
             ...args,
