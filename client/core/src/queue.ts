@@ -618,10 +618,7 @@ export class Waiting implements Readable<readonly Wait[]> {
       // Refused unsent, it waits as it was. Lost on its way, or the window
       // refused after it went, it may have gone through, and waits for a
       // window its host speaks to.
-      const unsent =
-        busy ||
-        (error instanceof Refused && error.unsent) ||
-        (error instanceof Unreachable && !error.may_have_run)
+      const unsent = notDone(error)?.outcome === "refused"
       const now = this.#latest(call.command)
       if (now) this.#put(unsent ? still(now) : wentOf(still(now)))
       this.#refresh()

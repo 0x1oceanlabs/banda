@@ -294,7 +294,7 @@ test("a message its host refuses comes back: expired by the host's clock, as one
     new Refused({ code: "not_found", message: "There is no such Task." })
   )
   settles[3]!.fail(new Unreachable("arc", "arc is away"))
-  settles[4]!.fail(new Lost())
+  settles[4]!.fail(new Lost({ may_have_run: true }))
   // Refused busy, nothing of it ran (P2-4): it waits to go again.
   settles[5]!.fail(
     new Refused({ code: "busy", message: "This session holds 128 …" })
