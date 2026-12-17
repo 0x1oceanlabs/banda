@@ -68,7 +68,12 @@ From principle 2.
 
 ### 4. The window knows no App
 
-From principle 3.
+From [principle 3](what-we-build.md#3-everything-is-an-app-with-a-screen-or-without).
+
+For example, choosing **Code** on a pull request opens the Diff beside
+it. The Pull requests App puts both commits in a comparison link that
+Git handles. The Person can review the changes without finding Git or
+picking the commits again.
 
 - **The code:** the Window holds areas and the Tiling holds Panes. An App
   says what it puts where (its Pane kinds, actions, widgets, menu rows and

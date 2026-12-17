@@ -55,6 +55,10 @@ description in words. What is kept is in md, html and json files.
 
 ### 3. Everything is an App, with a screen or without
 
+As in Unix, each App does one job well and works with others through
+small, explicit contracts. **A Person can use everything the Apps offer
+together without knowing how Banda divides the work among them.**
+
 - **The code:** an App is actions, data and events. Its screen is a
   separate part and may be missing. By default Banda gives an App a web
   screen built with shadcn/ui, shown on every client: the desktop, the web
@@ -64,7 +68,9 @@ description in words. What is kept is in md, html and json files.
   any other App. Today Threads still has places of its own in the kernel;
   this principle is where it is going.
 - **The check:** an App with no screen is fully useful through an Agent. An
-  Agent writes a working App in one Thread.
+  Agent writes a working App in one Thread. Where two Apps work together,
+  the Person can take the next step without having to find the other App
+  or enter the same information twice.
 
 ### 4. The engine is the operating system, the client is the browser
 
