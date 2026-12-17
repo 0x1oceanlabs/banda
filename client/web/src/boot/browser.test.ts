@@ -312,7 +312,8 @@ test("a browser says the version its page was built as, and none of one built by
     return told.map((one) => one.state === "live" && one.own)
   }
   expect(await own("0.1791.0")).toEqual([{ build: null, version: "0.1791.0" }])
-  expect(await own("")).toEqual([{ build: null, version: null }])
+  for (const byHand of ["", "0.1.0", "0.0.0-local"])
+    expect(await own(byHand)).toEqual([{ build: null, version: null }])
 })
 
 test("two machines of one name are two hosts, one handed twice is one, and one by its relay alone is none", () => {

@@ -7,7 +7,7 @@ import type { ProjectId } from "@banda/contract"
 import type { HostState } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
 import type { Listed } from "@banda/ui/pane"
-import { act } from "react"
+import { act, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -62,6 +62,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
         <Fits
           stores={stores}
           name="arc"
+          build="1784"
           said={() => "arc does not fit"}
           bandas={() => OLDER}
         >
@@ -70,6 +71,7 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
         <Fits
           stores={stores}
           name="devbox"
+          build="1784"
           said={() => "never"}
           bandas={() => OLDER}
         >
@@ -84,6 +86,41 @@ test("a machine whose Watches break keeps its rows as last heard, says why once,
   expect(stores.items.get()[p]).toEqual([
     expect.objectContaining({ id: "a", host: "arc", away: true, unfit: true }),
   ])
+  await act(() => root.unmount())
+  quiet.mockRestore()
+})
+
+test("a machine that broke is read again once its build changes, and one that reads is not drawn anew", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  )
+  const drawn = vi.fn()
+  function Reads() {
+    useEffect(() => drawn(), [])
+    return <p>reads</p>
+  }
+  const shown = (build: string, reads: boolean) =>
+    act(() =>
+      root.render(
+        <Fits
+          stores={newStores()}
+          name="arc"
+          build={build}
+          said={() => "arc does not fit"}
+          bandas={() => OLDER}
+        >
+          {reads ? <Reads /> : <Older />}
+        </Fits>
+      )
+    )
+  await shown("1784", false)
+  await shown("1784", true)
+  expect(drawn).not.toHaveBeenCalled()
+  await shown("1791", true)
+  expect(drawn).toHaveBeenCalledTimes(1)
+  await shown("1795", true)
+  expect(drawn).toHaveBeenCalledTimes(1)
   await act(() => root.unmount())
   quiet.mockRestore()
 })
@@ -105,6 +142,7 @@ test("a break over another Banda is the toast's alone, and one over the same Ban
         <Fits
           stores={newStores()}
           name="arc"
+          build="1784"
           said={() => "arc does not fit"}
           bandas={() => bandas}
         >
