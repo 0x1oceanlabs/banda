@@ -708,13 +708,19 @@ fn read_but<'a>(
     let mut unseen = HashSet::new();
     // The removals of each device's key, by their entries' hashes.
     let mut removals: HashMap<String, Vec<&str>> = HashMap::new();
+    // The adds a machine removed signed that its removal did not see, by
+    // what each follows.
+    let mut voided: Vec<(&[String], Joined)> = Vec::new();
     for (hash, body) in ordered {
-        if void.contains(hash.as_str()) {
-            continue;
-        }
         let Ok(does) = Does::deserialize(&body.does) else {
             continue;
         };
+        if void.contains(hash.as_str()) {
+            if let Does::Add { device } = does {
+                voided.push((&body.after, device));
+            }
+            continue;
+        }
         if read.begun.is_none() {
             // Nothing counts before the network began.
             if let Does::Begin { network } = &does {
@@ -746,8 +752,7 @@ fn read_but<'a>(
                     .then(|| body.signer.clone());
                 let live = |one: &Member| one.removed_at.is_none() && one.device.key == device.key;
                 // A removal wins over an add it does not come before.
-                let removed = (removals.into_iter().flatten())
-                    .any(|removal| !follows(parents, &body.after, removal));
+                let removed = ended(parents, removals, &body.after);
                 if removed {
                     continue;
                 }
@@ -890,7 +895,33 @@ fn read_but<'a>(
             }
         }
     }
+    // A void add's id was its key's device all the same, as long as it
+    // counted: what was kept by it is that device's, where it counts on
+    // every machine, but where a removal of its key ended it, or another
+    // device has that id (#3712).
+    for (after, device) in voided {
+        let had = (read.devices.iter()).any(|one| one.ids().any(|id| id == device.id));
+        if had || ended(parents, removals.get(&device.key), after) {
+            continue;
+        }
+        let stands = (read.devices.iter_mut()).find(|one| {
+            one.removed_at.is_none() && one.only_at.is_none() && one.device.key == device.key
+        });
+        if let Some(one) = stands {
+            one.also.push(device.id);
+        }
+    }
     (read, unseen)
+}
+
+/// Whether one of `removals` of a key ends an add that follows `after`: a
+/// removal wins over an add it does not come before.
+fn ended(
+    parents: &HashMap<&str, &[String]>,
+    removals: Option<&Vec<&str>>,
+    after: &[String],
+) -> bool {
+    (removals.into_iter().flatten()).any(|removal| !follows(parents, after, removal))
 }
 
 /// Whether the entries `after` names, or those they follow, take in the
@@ -1493,6 +1524,52 @@ mod tests {
         // Its key is admitted no more.
         on_arc.write(&arc, 10, None, admit(&mac)).unwrap();
         assert!(!on_arc.read().signs(&text(&mac)));
+    }
+
+    /// An add that is void later gives its id to the device of its key all
+    /// the same, so what was kept by that id stays the device's; one a
+    /// removal of its key ended gives nothing (#3712).
+    #[test]
+    fn a_void_add_s_id_stays_its_device_s_but_where_a_removal_ended_it() {
+        let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+        let (arc, mac, devbox) = (key(), key(), key());
+        let mut on_arc = Log::begin(dirs[0].path(), &arc, PersonId::new(), 1);
+        on_arc.write(&arc, 2, None, admit(&mac)).unwrap();
+        on_arc.write(&arc, 3, None, admit(&devbox)).unwrap();
+        let mut on_mac = Log::joined(dirs[1].path(), on_arc.entries().to_vec()).unwrap();
+        let mut on_devbox = Log::joined(dirs[2].path(), on_arc.entries().to_vec()).unwrap();
+        // Apart, arc and the Mac each pair the phone, and devbox removes
+        // arc without seeing arc's add.
+        let (by_arc, by_mac) = (joined(1), joined(1));
+        let adds = |device: &Joined| Does::Add {
+            device: device.clone(),
+        };
+        on_arc.append(&arc, 4, None, adds(&by_arc)).unwrap();
+        on_mac.append(&mac, 5, None, adds(&by_mac)).unwrap();
+        on_devbox
+            .append(&devbox, 6, None, remove(&text(&arc)))
+            .unwrap();
+        on_devbox.take(on_arc.entries().to_vec()).unwrap();
+        on_devbox.take(on_mac.entries().to_vec()).unwrap();
+        let phone = |log: &Log| {
+            let live = |one: &&Member| one.removed_at.is_none();
+            let found: Vec<_> = log.read().devices.iter().filter(live).cloned().collect();
+            let [one] = found.as_slice() else {
+                panic!("one phone: {found:?}")
+            };
+            (one.device.id, one.also.clone())
+        };
+        assert!(!on_devbox.read().signs(&text(&arc)));
+        assert_eq!(phone(&on_devbox), (by_mac.id, vec![by_arc.id]));
+
+        // The Mac removes the phone, having seen only its own add, and
+        // pairs it anew: arc's add, which that removal did not see, is
+        // ended with the rest.
+        let again = joined(1);
+        on_mac.append(&mac, 7, None, remove(&by_mac.key)).unwrap();
+        on_devbox.take(on_mac.entries().to_vec()).unwrap();
+        on_devbox.append(&mac, 8, None, adds(&again)).unwrap();
+        assert_eq!(phone(&on_devbox), (again.id, Vec::new()));
     }
 
     #[test]
