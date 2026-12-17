@@ -1823,17 +1823,12 @@ test("a Pane's header gives what fills it the Pane alone", () => {
  * by any name, so a popped-out Pane's window, which is given no Items,
  * never draws a Mark by its kind's icon. The files that read an Item by
  * it are listed: it lets any App read every Item, so only what fills a
- * Pane's header with its own does, and the list only falls. The second is
- * the Window's pill over a Pane on a machine out of reach (`named.tsx`):
- * it reads whether the Item its Pane shows is an Arc's, `.arc` alone, so
- * that it leaves what waits to the line where the Arc's chat stopped and
- * says it once (#3911; Roma, 2026-12-17).
+ * Pane's header with its own does, and the list only falls. The Window's
+ * pill over a Pane on a machine out of reach reads none: the line that
+ * says what waits tells it so (`useSayWaiting`, #4130).
  */
 // list: web-item-readers
-const ITEM_READERS = [
-  "apps/agents/pane/src/list/header.tsx",
-  "client/web/src/window/named.tsx",
-]
+const ITEM_READERS = ["apps/agents/pane/src/list/header.tsx"]
 
 /** Who reads the Tasks a Thread's Agent started (`useStarted`), of every
  * Project: the tab of the Tasks an Arc leads alone (#3886). It names the

@@ -279,8 +279,9 @@ test("the pill counts every message this device has waiting for its machine, fro
   expect(words()).toBe("arc is away · 2 min")
   wait("t1")
   expect(words()).toBe("arc is away · 2 min · 1 waiting")
-  // Over the chat of the Arc t1, whose line counts its own, none while
-  // all are its; over another's, they count (#3911).
+  // Over a Pane whose line says what waits for its Item t1, as an Arc's
+  // chat where it stopped, none while all are its; over another's, they
+  // count (#3911).
   expect(words("t1")).toBe("arc is away · 2 min")
   expect(words("t2")).toBe("arc is away · 2 min · 1 waiting")
   wait("t2")

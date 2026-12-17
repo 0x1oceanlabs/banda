@@ -30,4 +30,11 @@ export {
 export { MachinesContext, useMachines } from "./machines"
 export { RunContext, useRun } from "./run"
 export { useSelected, useStore } from "./store"
-export { useQueue, useWaiting, useWaitingFor, useWaitsOn } from "./waiting"
+export {
+  useQueue,
+  useSaidWaiting,
+  useSayWaiting,
+  useWaiting,
+  useWaitingFor,
+  useWaitsOn,
+} from "./waiting"

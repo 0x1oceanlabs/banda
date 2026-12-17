@@ -2,10 +2,10 @@
  * between two rules, since when and how many messages wait for it (#3889;
  * #2742, row 67). It is gone as the machine answers again. The pill over
  * the Pane says the machine's own state and has the way to try it again;
- * it counts what waits for it only where another Task's waits too
- * (#3911). */
+ * the line says it tells what waits (`useSayWaiting`), so the pill counts
+ * it only where another Task's waits too (#3911). */
 import type { ProjectId } from "@banda/contract"
-import { useMachineOf, useWaiting } from "@banda/core/react"
+import { useMachineOf, useSayWaiting, useWaiting } from "@banda/core/react"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { awayWords } from "./arc-words"
 
@@ -39,6 +39,7 @@ export function ArcAway({
   thread: string
 }) {
   const now = useMinute()
+  useSayWaiting(project, thread)
   const waiting = useWaiting(project, thread).length
   return (
     <p
