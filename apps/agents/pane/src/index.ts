@@ -16,6 +16,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { INTENTS } from "@banda/ui/intents"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
 import type { Key } from "@banda/ui/lib/keys"
+import { hasMainArc } from "@banda/ui/status"
 import { COMPOSER, CREW, SUBAGENT, THREAD, VISUAL } from "./scopes"
 import { paneOf } from "@banda/ui/pane"
 import { threadPane } from "./ThreadPane"
@@ -90,10 +91,7 @@ const newArc: Action = {
   section: "Tasks",
   unlisted: true,
   run: (window, args) => {
-    const main = Object.values(window.items.get()).some((items) =>
-      items?.some((one) => one.arc?.main)
-    )
-    if (!main) {
+    if (!hasMainArc(window.items.get())) {
       toast("Your first Arc is not made yet")
       return
     }
