@@ -40,6 +40,7 @@ test("~ is home, both ways, and a path typed is made whole", () => {
   expect(untilded("~", HOME, "/x")).toBe("/home/roma")
   expect(untilded("src/../docs", HOME, "/work")).toBe("/work/docs")
   expect(untilded("/a//b/./c/", HOME, "/x")).toBe("/a/b/c")
+  expect(untilded("~/code ", HOME, "/x")).toBe("/home/roma/code ")
 })
 
 test("the tree's paths and whole ones go both ways, and up", () => {

@@ -283,8 +283,8 @@ same PR.
   and a change is refused at once; its file shows its path there, with
   Copy, in place of Open file. Files on arc reads and pins arc's
   `pinned` the same way (`apps/files/pane/src/pins.ts`); a pin, on
-  arc or here, reads its machine's list first, one pin after another, so
-  none it had is lost.
+  arc or here, reads its machine's list first, one pin of a window's after
+  another, so none it had is lost.
 - **The Banda skill is text for Agents** (ADR 0012). `banda skill`
   prints its core, `banda skill <topic>` a topic, and
   `banda skill --export <folder>` writes an Agent Skills folder. Each
