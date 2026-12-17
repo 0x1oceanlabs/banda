@@ -142,8 +142,9 @@ export type Calls = {
   /** Does `method` with `params`, and answers what it gives: refused
    * with a `Refusal`. Calls on one tab run one after another, in the
    * order they came; the Person's acts there in an order of their own,
-   * which waits for none of those. */
-  call(method: string, params: Fields): Promise<unknown>
+   * which waits for none of those. One in a tab's turn ends as `cut`
+   * aborts, as the engine cancels it: what it began stops where it can. */
+  call(method: string, params: Fields, cut?: AbortSignal): Promise<unknown>
   /** Closes every Chromium it started. */
   close(): Promise<void>
   /** Who hears what the watchers of its tabs are told, each by its
@@ -184,10 +185,6 @@ type Tab = {
   readonly downloading: Set<(path: string) => void>
   /** Its last call, which the next one waits for. */
   last: Promise<unknown>
-  /** What ends each Agent's calls in it, by the Agent's id, once the
-   * engine cuts them: the Person stopped it, or it handed the tab over
-   * (#2023). */
-  readonly cuts: Map<string, AbortController>
   /** The tree of its last snapshot, which names a step's elements. */
   tree: string
   /** The Agent whose calls came to it last, and the step it took. */
@@ -328,7 +325,6 @@ export function browsers(options: Options, log = console.error): Calls {
       session,
       downloading: new Set(),
       last: Promise.resolve(),
-      cuts: new Map(),
       tree: "",
       driver: null,
       watch: undefined,
@@ -762,31 +758,20 @@ export function browsers(options: Options, log = console.error): Calls {
     return tab
   }
 
-  /** `work` in `tab`, once its calls before this one are done; an
-   * Agent's, by `params`, until the engine cuts its calls there: what it
+  /** `work` in `tab`, once its calls before this one are done, until
+   * `cut` ends it as the engine gives up on the call (#2023): what it
    * still does then holds the tab no more. */
   const inTurn = <A>(
     tab: Tab,
-    params: Fields,
-    work: (cut?: AbortSignal) => Promise<A>
+    cut: AbortSignal | undefined,
+    work: () => Promise<A>
   ): Promise<A> => {
-    const cut = cutOf(tab, params)
     const turn = tab.last.then(() => {
       cut?.throwIfAborted()
-      return raced(work(cut), cut)
+      return raced(work(), cut)
     })
     tab.last = turn.catch(() => {})
     return turn
-  }
-
-  /** What ends the calls in `tab` of the Agent `params` names, as the
-   * engine cuts them; none for a Person's. */
-  const cutOf = (tab: Tab, params: Fields) => {
-    if (params.agent !== true) return undefined
-    const by = text(params, "by")
-    let cut = tab.cuts.get(by)
-    if (!cut) tab.cuts.set(by, (cut = new AbortController()))
-    return cut.signal
   }
 
   /** `work` among `tab`'s watchers, once those who came or went before
@@ -1017,8 +1002,13 @@ export function browsers(options: Options, log = console.error): Calls {
   }
 
   /** Decodes what `method` needs of `params` now, as the call comes, and
-   * takes its place in its tab's turn; the work itself comes later. */
-  const begin = (method: string, params: Fields): Promise<unknown> => {
+   * takes its place in its tab's turn; the work itself comes later,
+   * until `cut` ends it. */
+  const begin = (
+    method: string,
+    params: Fields,
+    cut?: AbortSignal
+  ): Promise<unknown> => {
     switch (method) {
       case "open":
         text(params, "by")
@@ -1028,15 +1018,15 @@ export function browsers(options: Options, log = console.error): Calls {
         const to = text(params, "to")
         text(params, "by")
         if (!HISTORY.has(to)) addressOf(to)
-        return inTurn(tab, params, async (cut) => {
+        return inTurn(tab, cut, async () => {
           steps(tab, params, goingTo(to))
-          // A load cut stops, as the browser's Stop does: no page the
-          // Agent asked for comes over the Person's.
+          // A load given up on stops, as the browser's Stop does: sent as
+          // the cancel comes, before the tab's next call begins, so no
+          // page the Agent asked for comes over what follows.
+          const session = cut && (await tab.session().catch(() => undefined))
+          cut?.throwIfAborted()
           const stop = () =>
-            void tab
-              .session()
-              .then((session) => session.send("Page.stopLoading"))
-              .catch(() => {})
+            void session?.send("Page.stopLoading").catch(() => {})
           cut?.addEventListener("abort", stop, { once: true })
           try {
             return await navigate(tab, to)
@@ -1048,7 +1038,7 @@ export function browsers(options: Options, log = console.error): Calls {
       case "snapshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, params, () => {
+        return inTurn(tab, cut, () => {
           steps(tab, params, READING)
           return snapshot(tab)
         })
@@ -1056,7 +1046,7 @@ export function browsers(options: Options, log = console.error): Calls {
       case "screenshot": {
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, params, () => {
+        return inTurn(tab, cut, () => {
           steps(tab, params, READING)
           return screenshot(tab)
         })
@@ -1065,7 +1055,7 @@ export function browsers(options: Options, log = console.error): Calls {
         const what = actOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, params, (cut) => {
+        return inTurn(tab, cut, () => {
           steps(tab, params, stepOf(tab.tree, what))
           return acted(tab, what, params.agent === true, cut)
         })
@@ -1074,7 +1064,7 @@ export function browsers(options: Options, log = console.error): Calls {
         const wait = waitOf(params)
         const tab = named(params)
         text(params, "by")
-        return inTurn(tab, params, () => {
+        return inTurn(tab, cut, () => {
           steps(tab, params, stepOf(tab.tree, wait))
           return waited(tab, wait)
         })
@@ -1133,17 +1123,6 @@ export function browsers(options: Options, log = console.error): Calls {
         if (tab?.id === tabOf(params)) tab.watch?.ack(watch, frame)
         return Promise.resolve(null)
       }
-      case "cut": {
-        // The engine refused an Agent's call in a tab that waits for the
-        // Person: its calls there end, and the tab's turn goes on. Its
-        // next calls, once it drives again, are not cut.
-        const tab = tabs.get(tabOf(params))
-        const by = text(params, "by")
-        const message = "The Person took the tab, and this call ended."
-        tab?.cuts.get(by)?.abort(new Refusal({ message }))
-        tab?.cuts.delete(by)
-        return Promise.resolve(null)
-      }
       case "unwatch": {
         // A watch that ended already has nothing to stop.
         const watch = countOf(params, "watch")
@@ -1162,9 +1141,9 @@ export function browsers(options: Options, log = console.error): Calls {
   }
 
   return {
-    call: async (method, params) => {
+    call: async (method, params, cut) => {
       try {
-        return await begin(method, params)
+        return await begin(method, params, cut)
       } catch (error) {
         throw refusal(error)
       }

@@ -220,9 +220,10 @@ export function raced<A>(work: Promise<A>, cut?: AbortSignal): Promise<A> {
 }
 
 /** Does `act` in `page` with the page's `keys`, pointing at each element
- * before it acts on it, for a Thread's hands. Once `cut`, as the Person
- * stopped its Agent, it does nothing more: what waits for an element to
- * be ready ends, and no click or key follows (#2023). */
+ * before it acts on it, for a Thread's hands. Once `cut`, as the engine
+ * gave the call up (its Agent was stopped, or it came late), it does
+ * nothing more: what waits for an element to be ready ends, and no
+ * click or key follows (#2023). */
 export async function act(
   page: Page,
   keys: Keyboard,

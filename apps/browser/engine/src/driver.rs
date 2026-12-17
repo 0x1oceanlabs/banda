@@ -1,7 +1,9 @@
 //! The driver's process, as the engine part runs it (ADR 0132, decision
 //! 3): `apps/browser/driver`'s program on the engine's Node, one for every
 //! Project, started on the first call that needs it. A request is a line
-//! of JSON on its input and its answer a line on its output; what a watch
+//! of JSON on its input and its answer a line on its output, and one the
+//! engine gave up on, late or dropped, it cancels by a line of its own,
+//! `{"cancel": id}` (#2023). What a watch
 //! of a tab is told is a line with the watch's id and no answer's (ADR
 //! 0132, decision 6), and that something of its tabs changed is a line
 //! that says only so, `{"changed": "tabs"}`. What it says besides goes to
@@ -24,7 +26,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
-use tokio::process::{Child, ChildStdin};
+use tokio::process::Child;
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// The variable that names the driver's folder, over where the engine
@@ -56,6 +58,11 @@ pub fn folders(program: Option<&Path>, checkout: bool) -> Vec<PathBuf> {
 
 type Answered = oneshot::Sender<Result<Value, Refusal>>;
 
+/// How many lines wait to be written to the driver at most: a request
+/// waits for room within its time, and a cancel that finds none is let
+/// go, as the driver reads nothing then.
+const QUEUED: usize = 64;
+
 /// What the driver was asked and has not answered, and the watches that
 /// hear it. `asked` is none once the driver ended: what waited then hears
 /// its answer will not come, and each watch that nothing more does.
@@ -65,9 +72,20 @@ struct Waiting {
     watches: HashMap<u32, mpsc::UnboundedSender<Value>>,
 }
 
+impl Waiting {
+    /// The driver ended: each asker hears, as its sender goes, that no
+    /// answer comes, and each watch that it is over.
+    fn end(&mut self) {
+        self.asked = None;
+        self.watches.clear();
+    }
+}
+
 /// A driver that runs, or ran.
 pub(crate) struct Driver {
-    input: tokio::sync::Mutex<ChildStdin>,
+    /// The lines for its input, which one task writes whole, in the order
+    /// they were sent: a request, or that one is cancelled.
+    lines: mpsc::Sender<Value>,
     waiting: Arc<Mutex<Waiting>>,
     /// Killed once the engine lets go of it.
     _process: Child,
@@ -118,7 +136,7 @@ impl Driver {
             process.stdout.take(),
             process.stderr.take(),
         );
-        let (Some(input), Some(output), Some(errors)) = pipes else {
+        let (Some(mut input), Some(output), Some(errors)) = pipes else {
             return Err(std::io::Error::other("it started with no pipes"));
         };
         let waiting = Arc::new(Mutex::new(Waiting {
@@ -126,6 +144,20 @@ impl Driver {
             asked: Some(HashMap::new()),
             watches: HashMap::new(),
         }));
+        let (lines, mut written) = mpsc::channel::<Value>(QUEUED);
+        let writer = waiting.clone();
+        tokio::spawn(async move {
+            while let Some(line) = written.recv().await {
+                let sent = input.write_all(format!("{line}\n").as_bytes()).await;
+                if sent.is_err() || input.flush().await.is_err() {
+                    // A driver that reads no more is one that ended: what
+                    // waits hears so at once, and the next call starts
+                    // another. The reader tells of its tabs as it goes.
+                    (writer.lock().unwrap_or_else(PoisonError::into_inner)).end();
+                    break;
+                }
+            }
+        });
         tokio::spawn(async move {
             let mut lines = BufReader::new(errors).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -174,18 +206,12 @@ impl Driver {
                 }
             }
             tracing::warn!("the browser's driver ended");
-            // Each asker hears, as its sender goes, that no answer comes,
-            // and each watch that it is over.
-            {
-                let mut waiting = heard.lock().unwrap_or_else(PoisonError::into_inner);
-                waiting.asked = None;
-                waiting.watches.clear();
-            }
+            (heard.lock().unwrap_or_else(PoisonError::into_inner)).end();
             // Its tabs went with it.
             changed.send_modify(|changes| *changes += 1);
         });
         Ok(Driver {
-            input: tokio::sync::Mutex::new(input),
+            lines,
             waiting,
             _process: process,
         })
@@ -217,7 +243,10 @@ impl Driver {
 
     /// Asks it `method` with `params`, and waits for its answer at most
     /// `within`. A driver that ends first, or answers too late, refuses:
-    /// what `writes` may then have been done.
+    /// what `writes` may then have been done. An Agent's request given up
+    /// on, late or dropped, is cancelled in the driver, which stops what
+    /// it does of it where it can; a Person's runs on, as in their own
+    /// browser: a page they load loads as long as it takes.
     pub(crate) async fn ask(
         &self,
         method: &str,
@@ -235,29 +264,40 @@ impl Driver {
             asked.insert(id, answered);
             (id, answer)
         };
-        let line = format!(
-            "{}\n",
-            json!({ "id": id, "method": method, "params": params })
-        );
+        let cancels = params["agent"] == true;
+        let _unanswered = Unanswered {
+            driver: self,
+            id,
+            cancels,
+        };
+        let line = json!({ "id": id, "method": method, "params": params });
         let asked = async {
-            let sent = async {
-                let mut input = self.input.lock().await;
-                input.write_all(line.as_bytes()).await?;
-                input.flush().await
-            };
-            if sent.await.is_err() {
+            if self.lines.send(line).await.is_err() {
                 return Err(stopped(false));
             }
             answer.await.unwrap_or_else(|_| Err(stopped(writes)))
         };
         let answered = tokio::time::timeout(within, asked).await;
-        answered.unwrap_or_else(|_| {
-            let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(asked) = waiting.asked.as_mut() {
-                asked.remove(&id);
-            }
-            Err(late(within))
-        })
+        answered.unwrap_or_else(|_| Err(late(within)))
+    }
+}
+
+/// The request `id`, while its answer has not come: dropped so, as its
+/// asker gave up on it, the driver hears it is cancelled when it
+/// `cancels`.
+struct Unanswered<'a> {
+    driver: &'a Driver,
+    id: u64,
+    cancels: bool,
+}
+
+impl Drop for Unanswered<'_> {
+    fn drop(&mut self) {
+        let mut waiting = (self.driver.waiting.lock()).unwrap_or_else(PoisonError::into_inner);
+        let asked = waiting.asked.as_mut();
+        if asked.and_then(|asked| asked.remove(&self.id)).is_some() && self.cancels {
+            let _ = self.driver.lines.try_send(json!({ "cancel": self.id }));
+        }
     }
 }
 

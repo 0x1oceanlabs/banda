@@ -1,7 +1,8 @@
 // A driver for the engine's tests: it speaks the driver's lines
 // (apps/browser/driver/src/lines.ts) and keeps its tabs in a Map, with no
 // Chromium. Each line it hears, and how it was started, it writes to
-// heard.jsonl beside itself, for the test to read. It says that its tabs
+// heard.jsonl beside itself, for the test to read: a request the engine
+// cancels, as `{"cancelled": {method, params}}`. It says that its tabs
 // changed as the driver does, in a line of its own.
 import { appendFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -57,8 +58,12 @@ const drive = (id, params, step) => {
   changed()
 }
 
+const asked = new Map()
+
 createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params } = JSON.parse(line)
+  const { id, method, params, cancel } = JSON.parse(line)
+  if (cancel !== undefined) return note({ cancelled: asked.get(cancel) })
+  asked.set(id, { method, params })
   note({ method, params })
   const ok = (ok) => say({ id, ok })
   const none = () =>
@@ -103,8 +108,6 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       })
     return ok(null)
   }
-  // An Agent's calls cut in a tab: this fake has none running.
-  if (method === "cut") return ok(null)
   if (method === "unwatch") {
     watches.delete(params.watch)
     return ok(null)
