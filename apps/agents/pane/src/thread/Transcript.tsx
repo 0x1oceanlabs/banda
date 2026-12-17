@@ -418,7 +418,9 @@ function cardRoom(
   last: boolean,
   live?: Item
 ) {
+  // One that points at a Question draws it, with no actions under it.
   if (line.kind !== "item" || line.item.body.kind !== "message") return
+  if (line.item.body.points) return
   const person = line.item.author.kind === "person"
   return cn(
     !last && (person || line.item !== live) && "-mb-5",

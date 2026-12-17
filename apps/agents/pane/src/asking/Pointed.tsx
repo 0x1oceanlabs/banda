@@ -41,16 +41,17 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
   if (live.state === "loading") return null
   const asked = live.state === "ready" ? live.view.items[0] : undefined
   if (live.state === "refused" || asked?.body.kind !== "question") {
-    const gone = live.state === "ready" || live.refusal.code === "not_found"
-    return (
-      <p className="text-ui text-muted-foreground">
-        {gone
-          ? "The Question pointed at here is gone."
-          : "The Task of the Question pointed at here can't be reached now."}
-      </p>
-    )
+    const why =
+      live.state === "ready" || live.refusal.code === "not_found"
+        ? "The Question pointed at here is gone."
+        : live.refusal.code === "forbidden"
+          ? "The Question pointed at here is out of your reach."
+          : "The Task of the Question pointed at here can't be reached now."
+    return <p className="text-ui text-muted-foreground">{why}</p>
   }
-  const { title, harness } = live.view.task
+  const { harness } = live.view.task
+  // As the engine names one with no title yet.
+  const title = live.view.task.title || "A Task"
   const name = harnessName(harnesses, harness)
   const question = asked as Asked
   const onAnswer: Answer = (choice, values) => {

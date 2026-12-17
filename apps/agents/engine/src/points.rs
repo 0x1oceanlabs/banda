@@ -8,13 +8,15 @@
 //!   in its own Task and draws it in place, open or answered.
 //! - The message's `text` is the line a window from before `points` says
 //!   instead (ADR 0183, decision 7): it names the Task, not the Question.
-//! - A Question of this Project is checked here: it is one, of that Task,
-//!   and waits. One of another Project is read only where it is: a window
+//! - A Question of this Project is checked here: one asked with `ask`
+//!   (`own_asks.rs`), of that Task, that waits; never a Harness's own,
+//!   whose words are its turn's. One of another Project is read only where it is: a window
 //!   that finds it gone says so.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
 
 use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId};
+use crate::own_asks;
 use crate::rules::message::own_thread;
 use crate::store;
 use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal, Tx};
@@ -99,8 +101,9 @@ fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Erro
     match found.map(|(_, item)| item.body) {
         Some(Body::Question {
             state: QuestionState::Open,
+            app: Some(app),
             ..
-        }) => Ok(Some(asker.title)
+        }) if app == own_asks::APP => Ok(Some(asker.title)
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| "A Task".to_owned())),
         Some(Body::Question { .. }) => Err(Refusal::conflict(

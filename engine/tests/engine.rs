@@ -1377,6 +1377,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
                 "wait",
                 "ask_switch",
                 "ask",
+                "point",
                 "browser_tabs",
                 "browser_snapshot",
                 "browser_screenshot",

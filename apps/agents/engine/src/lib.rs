@@ -968,9 +968,9 @@ banda_kernel::methods! {
         /// in your Task and stays open past your turn: end the turn, and
         /// their answer comes as a message.
         command ask(own_asks::AskPerson) -> String, Write, tool "ask";
-        /// Shows your Person a Question a Task you lead asked, where you
-        /// are in your reply, by its entry: they answer it there or in its
-        /// Task. Point at it; never retell it.
+        /// Shows your Person another Task's Question, asked with `ask`,
+        /// where you are in your reply, by its entry: they answer it there
+        /// or in its Task. Point at it; never retell it.
         command point(points::Point) -> String, Write, tool "point";
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
