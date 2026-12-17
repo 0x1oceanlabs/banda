@@ -414,7 +414,7 @@
           }
         },
         "right": {
-          "description": "The widgets on the bar's right, by id, in order: the workspaces set\naside, `\"workspaces.aside\"`; the update, `\"window.update\"`, the\nlook's problems, `\"window.problems\"`, and the engine's connection,\n`\"window.connection\"`, which stand last here when no part lists\nthem.",
+          "description": "The widgets on the bar's right, by id, in order: the workspaces set\naside, `\"workspaces.aside\"`; the cup that keeps this machine awake,\n`\"machines.awake\"`; the update, `\"window.update\"`, the\nlook's problems, `\"window.problems\"`, and the engine's connection,\n`\"window.connection\"`, which stand last here when no part lists\nthem.",
           "type": "array",
           "items": {
             "type": "string"
