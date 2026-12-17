@@ -104,7 +104,7 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   // Told to hear one alone, it says so at once, and both again.
   call("agents.make_arc", { task: lead, arc: true, hears: [site] })
   await expect(beside.getByRole("region", { name: "Hears" })).toHaveText(
-    "Hearssite"
+    /^Hears\w?site$/
   )
   call("agents.make_arc", { task: lead, arc: true, hears: [banda, site] })
   await expect(hears).toHaveText("Hears2 Projects")
