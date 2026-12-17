@@ -27,25 +27,33 @@ export function byHandOf(said: unknown, now: number): ByHand {
 export const byHandValue = (by: ByHand): string | null =>
   by === "off" ? null : by === "turned-off" ? by : new Date(by).toISOString()
 
-/** How long the Person can keep it awake from `now`, each by what it is
- * called: 18:00 is today's before it, else tomorrow's. */
-export function byHandChoices(now: number): { words: string; by: ByHand }[] {
+/** One of what the Person can pick: `id` stays as its words and its time
+ * go on with the clock. */
+export type ByHandChoice = { id: string; words: string; by: ByHand }
+
+/** What the Person can pick at `now`: off, an hour, 18:00, tomorrow's once
+ * it is past, or until they turn it off; and until when it is kept now,
+ * `by`, where that is none of these. So what stands is always one of
+ * them. */
+export function byHandChoices(by: ByHand, now: number): ByHandChoice[] {
   const today = dayAt(now, 0, 18, 0)
-  return [
-    { words: "1 hour", by: now + HOUR },
+  const choices: ByHandChoice[] = [
+    { id: "off", words: "Off", by: "off" },
+    { id: "hour", words: "1 hour", by: now + HOUR },
     now < today
-      ? { words: "Until 18:00", by: today }
-      : { words: "Until tomorrow 18:00", by: dayAt(now, 1, 18, 0) },
-    { words: TURNED_OFF, by: "turned-off" },
+      ? { id: "evening", words: "Until 18:00", by: today }
+      : {
+          id: "evening",
+          words: "Until tomorrow 18:00",
+          by: dayAt(now, 1, 18, 0),
+        },
+    { id: "turned-off", words: "Until I turn it off", by: "turned-off" },
   ]
+  return choices.some((one) => one.by === by)
+    ? choices
+    : [...choices, { id: "until", words: `Until ${wakes(+by, now)}`, by }]
 }
 
-const TURNED_OFF = "Until I turn it off"
-
-/** `by` in words, as it stands at `now`. */
-export const byHandWords = (by: ByHand, now: number): string =>
-  by === "off"
-    ? "Off"
-    : by === "turned-off"
-      ? TURNED_OFF
-      : `Until ${wakes(by, now)}`
+/** Until when the choice `id` keeps it, from the moment it is picked. */
+export const byHandPicked = (id: string | null, by: ByHand, now = Date.now()) =>
+  byHandChoices(by, now).find((one) => one.id === id)?.by

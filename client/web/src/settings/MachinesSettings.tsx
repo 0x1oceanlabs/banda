@@ -579,11 +579,12 @@ function ThisMachine({
         <div className="border-t [&>[data-key]]:px-(--card-spacing)">
           <KeepAwakeRow
             name={now.name}
-            said={keyed?.[AWAKE_UNTIL]?.value}
+            system={got?.system}
+            setting={keyed?.[AWAKE_UNTIL]}
             busy={busy}
             refused={refused}
             onPick={(value) =>
-              void ask(() => write(engine, AWAKE_UNTIL, value))
+              ask(() => write(engine, AWAKE_UNTIL, value).then(() => true))
             }
           />
         </div>

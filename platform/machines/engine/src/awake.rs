@@ -646,7 +646,7 @@ mod tests {
     async fn by_hand_it_is_held_until_its_time_and_let_go_then() {
         let mut test = Test::new(WORKING, SHORT);
         let by_hand = |until| move |awake: &mut Awake| awake.by_hand = until;
-        let soon = banda_kernel::now_ms() + 200;
+        let soon = banda_kernel::now_ms() + 1_500;
         test.awake.send_modify(by_hand(Some(Until::At(soon))));
         test.until_why(Some(Why::ByHand)).await;
         test.until_why(None).await;

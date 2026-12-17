@@ -2956,21 +2956,21 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     await keep.click()
     await page.getByRole("option", { name, exact: true }).click()
   }
-  await expect(keep).toHaveText("Off")
+  await expect(keep).toHaveText(/^Off/)
   await pick("1 hour")
   await expect
     .poll(() => readFileSync(ours, "utf8"))
     .toMatch(/^awake-until = "20\d\d-.*Z"$/m)
-  await expect(keep).toHaveText(/^Until (\w{3} )?\d+:\d\d$/)
+  await expect(keep).toHaveText(/^Until (\w{3} )?\d+:\d\d/)
   await pick("Until I turn it off")
   await expect
     .poll(() => readFileSync(ours, "utf8"))
     .toMatch(/^awake-until = "turned-off"$/m)
-  await expect(keep).toHaveText("Until I turn it off")
+  await expect(keep).toHaveText(/^Until I turn it off/)
   await settingsShot(page, "1-kept-awake")
   await pick("Off")
   await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
-  await expect(keep).toHaveText("Off")
+  await expect(keep).toHaveText(/^Off/)
 
   // The Banda menu's Machine settings opens arc's row, where Test finds
   // arc, its system and its own name.

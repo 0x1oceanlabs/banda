@@ -1,6 +1,6 @@
-import { HOUR } from "@banda/ui/lib/words"
+import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import { expect, test } from "vitest"
-import { byHandChoices, byHandOf, byHandValue, byHandWords } from "./by-hand"
+import { byHandChoices, byHandOf, byHandValue } from "./by-hand"
 
 const at = (hour: number, day = 17) =>
   new Date(2026, 11, day, hour, 0).getTime()
@@ -15,25 +15,31 @@ test("awake-until is read as the engine reads it: until a time, until turned off
 
 test("what is picked is written as it is read, and off takes the line out", () => {
   const now = at(12)
-  for (const { by } of byHandChoices(now))
+  for (const { by } of byHandChoices("off", now))
     expect(byHandOf(byHandValue(by), now)).toBe(by)
   expect(byHandValue("off")).toBeNull()
 })
 
-test("it offers an hour, 18:00, tomorrow's once it is past, and until turned off", () => {
-  expect(byHandChoices(at(12))).toEqual([
-    { words: "1 hour", by: at(12) + HOUR },
-    { words: "Until 18:00", by: at(18) },
-    { words: "Until I turn it off", by: "turned-off" },
+test("it offers off, an hour, 18:00, tomorrow's once it is past, and until turned off", () => {
+  expect(byHandChoices("off", at(12))).toEqual([
+    { id: "off", words: "Off", by: "off" },
+    { id: "hour", words: "1 hour", by: at(12) + HOUR },
+    { id: "evening", words: "Until 18:00", by: at(18) },
+    { id: "turned-off", words: "Until I turn it off", by: "turned-off" },
   ])
-  expect(byHandChoices(at(18))[1]).toEqual({
+  expect(byHandChoices("off", at(18))[2]).toEqual({
+    id: "evening",
     words: "Until tomorrow 18:00",
     by: at(18, 18),
   })
 })
 
-test("it says until when", () => {
-  expect(byHandWords("off", at(12))).toBe("Off")
-  expect(byHandWords("turned-off", at(12))).toBe("Until I turn it off")
-  expect(byHandWords(at(18), at(12))).toBe("Until 18:00")
+test("what stands is always one of them: a time of its own is one more", () => {
+  const ids = (by: number | "turned-off", now: number) =>
+    byHandChoices(by, now).filter((one) => one.by === by)
+  expect(ids("turned-off", at(12)).map((one) => one.id)).toEqual(["turned-off"])
+  expect(ids(at(18), at(12)).map((one) => one.id)).toEqual(["evening"])
+  expect(ids(at(12) + 45 * MINUTE, at(12))).toEqual([
+    { id: "until", words: "Until 12:45", by: at(12) + 45 * MINUTE },
+  ])
 })
