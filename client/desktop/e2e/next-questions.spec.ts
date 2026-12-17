@@ -226,19 +226,19 @@ test("an answered question is its line, once: what was asked over what was decid
   await expect(line("What do we call the plan for teams?")).toContainText(
     "“Crew”"
   )
+  // No message of the Person's says the answer again: the line does. The
+  // fake Agent says back what it was told, so that was sent.
+  await expect(chat.getByText(/^You said: Your Person answered/)).toHaveCount(2)
+  await expect(chat.getByText(/^Your Person answered/)).toHaveCount(0)
   // Skipped, by its Esc button.
   ask(task, "Push it today?")
   const push = question("Push it today?")
-  await push.getByRole("button", { name: /Esc$/ }).click()
+  await push.getByRole("button", { name: "Skip" }).click()
   await expect(line("Push it today?")).toHaveAttribute(
     "data-answered",
     "skipped"
   )
   await expect(lines).toHaveCount(3)
-  // No message of the Person's says the answer again: the line does.
-  await expect(chat.getByText("Drop the old one")).toHaveCount(1)
-  await expect(chat.getByText("Crew", { exact: false })).toHaveCount(1)
-
   // A click opens it in place: the choices, the one taken, the Agent's pick.
   const opened = line("Which layout stays?")
   await opened.getByRole("button").click()

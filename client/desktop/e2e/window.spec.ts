@@ -1442,6 +1442,8 @@ test("a Person fills in the form an Agent asks with", async () => {
     })
   await lines("Blue").getByRole("button").click()
   await expect(lines("Blue").getByText("taken")).toBeVisible()
+  // Closed again, it names no other choice.
+  await lines("Blue").getByRole("button").click()
 
   await composer.fill("choose once more")
   await composer.press("Enter")

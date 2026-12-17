@@ -904,6 +904,49 @@ test("in the chat a Question that outlives its turn stands out of its fold until
   expect(shape(timeline(told("gone"), "Claude"))).toContain("m2")
 })
 
+test("an answer no line says stays: a Harness's Question with no form folds, and its message is what says it (#3439)", () => {
+  const choices = [{ id: "yes", name: "Yes", allows: true, always: false }]
+  const answered = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    reply("r0"),
+    tool("a"),
+    event("question.asked", { item: "p", turn: "u", title: "Run?", choices }),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which?",
+      app: "agents.asks",
+      choices: [{ id: "accept", name: "Submit", allows: true, always: false }],
+    }),
+    tool("b"),
+    reply("r"),
+    event("turn.ended", { turn: "u", state: "done" }),
+    event(
+      "question.answered",
+      { item: "p", choice: "yes" },
+      { author: person }
+    ),
+    event(
+      "question.answered",
+      { item: "q", choice: "accept" },
+      { author: person }
+    ),
+    event(
+      "message.posted",
+      { item: "m2", turn: "u2", text: "Yes", images: [], question: "p" },
+      { author: person }
+    ),
+    event("turn.started", { turn: "u2" })
+  )
+  const lines = shape(timeline(answered, "Claude"))
+  expect(lines).toContain("m2")
+  expect(lines).toContain("q")
+  // An App's Question is no answer to what was said before it: that
+  // stays in the fold.
+  expect(lines).not.toContain("r0")
+})
+
 test("consecutive sub-agents of one turn are one group, and a lone one is its row", () => {
   const state = play(
     asked(),
