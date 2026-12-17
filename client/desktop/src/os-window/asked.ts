@@ -62,10 +62,9 @@ export const askedLayer = (app: App) =>
         // With no window shown, as Banda lives in the menu bar or the
         // tray, the system asks.
         pageCan: Effect.sync(() => {
-          const window = windows.main()
-          const contents = window?.webContents
+          const contents = windows.main()?.webContents
           return (
-            !!window?.isVisible() &&
+            windows.shown() &&
             !!contents &&
             !contents.isCrashed() &&
             !contents.isLoadingMainFrame()
@@ -82,7 +81,7 @@ export const askedLayer = (app: App) =>
         // it shows; else in front, by itself.
         askSystem: Effect.flatMap(working, (at) =>
           confirmQuit(app, at, () => {
-            const over = windows.main()?.isVisible() ? windows.inFront() : null
+            const over = windows.shown() ? windows.inFront() : null
             if (!over) app.focus()
             return over
           })
