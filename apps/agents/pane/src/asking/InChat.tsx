@@ -16,7 +16,14 @@ import type { Asking } from "@banda/contract/agents"
 import { drawnByApp } from "../thread/claims"
 import type { Followed } from "../thread/live-thread"
 import { type Asked, openAsks } from "../thread/asks"
-import { inSight, keyedOf, onceEach, type Pointing, pointedIn } from "./in-view"
+import {
+  inSight,
+  keyedOf,
+  onceEach,
+  type Pointed,
+  type Pointing,
+  pointedIn,
+} from "./in-view"
 import type { AnswerKeys } from "./Questions"
 
 /** How its Thread draws the card of Question `id`; none for one it draws
@@ -34,22 +41,36 @@ export type Points = {
   keys: React.Ref<AnswerKeys>
 }
 
-const Cards = createContext<{ draw: Draw; points?: Points } | null>(null)
+const Cards = createContext<Draw | null>(null)
+// Apart, so a card pointed at draws again only as the keys move.
+const PointsIn = createContext<Points | undefined>(undefined)
 
 /** Gives a Thread's entries the cards of its open Questions, and the
  * place of those they point at. */
-export const AsksInChat = Cards.Provider
+export function AsksInChat({
+  value: { draw, points },
+  children,
+}: {
+  value: { draw: Draw; points: Points | undefined }
+  children: React.ReactNode
+}) {
+  return (
+    <Cards.Provider value={draw}>
+      <PointsIn.Provider value={points}>{children}</PointsIn.Provider>
+    </Cards.Provider>
+  )
+}
 
 /** The card of Question `id` in the chat, if its Thread answers it
  * there. */
 export function useCardInChat(id: string): React.ReactNode {
-  return useContext(Cards)?.draw(id)
+  return useContext(Cards)?.(id)
 }
 
 /** The place of a Question an entry points at, where its Thread counts
  * them: in the new window. */
 export function usePointsInChat(): Points | undefined {
-  return useContext(Cards)?.points
+  return useContext(PointsIn)
 }
 
 /** What a card in the chat says of itself to its Thread. */
@@ -76,7 +97,7 @@ export function useAsksInChat(
 ): {
   open: readonly Asked[]
   /** Those pointed at, each Question once, as the line counts them. */
-  pointed: readonly Pointing[]
+  pointed: readonly Pointed[]
   /** The Question, or the entry that points at one, the keys answer. */
   keyed: string | undefined
   stands: Stands
@@ -133,10 +154,11 @@ export function useAsksInChat(
     () => (on && state ? pointedIn(state.items, pointing) : []),
     [on, state, pointing]
   )
-  const all = [...open, ...pointed.map(({ entry }) => ({ id: entry }))]
+  const all = useMemo(() => [...open, ...pointed], [open, pointed])
+  const once = useMemo(() => onceEach(pointed), [pointed])
   return {
     open,
-    pointed: onceEach(pointed),
+    pointed: once,
     keyed: keyedOf(all, sight, focused)?.id,
     stands,
     says,

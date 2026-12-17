@@ -35,10 +35,9 @@ export function keyedOf<Ask extends { id: string }>(
   return open.find(({ id }) => sight.has(id))
 }
 
-/** Another Task's Question that waits where entry `entry` of this Thread
+/** Another Task's Question that waits where an entry of this Thread
  * points at it (#4099), as its card says. */
 export type Pointing = {
-  entry: string
   /** Its Question, by its Project and item: one pointed at twice counts
    * once. */
   question: string
@@ -48,18 +47,25 @@ export type Pointing = {
   at: number
 }
 
-/** Those of `pointing` that wait, in the order of their entries in
- * `items`. */
+/** One of those, by the id of the entry that points at it. */
+export type Pointed = Pointing & { id: string }
+
+/** Those of `pointing`, by their entries, that wait, in the order of
+ * their entries in `items`. */
 export function pointedIn(
   items: readonly { id: string }[],
   pointing: ReadonlyMap<string, Pointing>
-): Pointing[] {
-  return items.flatMap(({ id }) => pointing.get(id) ?? [])
+): Pointed[] {
+  if (pointing.size === 0) return []
+  return items.flatMap(({ id }) => {
+    const one = pointing.get(id)
+    return one ? [{ ...one, id }] : []
+  })
 }
 
 /** Of `pointed`, each Question once, at its first entry: what the line
  * counts. The keys answer any of their cards. */
-export function onceEach(pointed: readonly Pointing[]): Pointing[] {
+export function onceEach(pointed: readonly Pointed[]): Pointed[] {
   const seen = new Set<string>()
   return pointed.filter(({ question }) => {
     if (seen.has(question)) return false
