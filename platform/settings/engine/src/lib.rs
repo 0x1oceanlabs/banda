@@ -475,6 +475,7 @@ mod classes {
                 Shared,
                 &[
                     "group", "card", "inbox", "sort", "projects", "bar", "later", "machines",
+                    "arcs",
                 ],
             )],
         ),
