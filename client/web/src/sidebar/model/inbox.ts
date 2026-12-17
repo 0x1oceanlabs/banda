@@ -332,14 +332,21 @@ export function inboxOf(
       : undefined
   }
   // In sections, one an Arc leads leaves the list where the Person asked
-  // so (#2742, row 17), unless pinned: its Arc's Tasks show it.
+  // so (#2742, row 17), unless pinned: its Arc's Tasks show it. One
+  // archived stays in the Archive, as the Arc's Tasks show none.
   const hidden = (row: Row) =>
     view.sections === true &&
     view.arcs?.tasks === false &&
+    row.stand !== "archived" &&
     !isPinned(row) &&
     ledBy(row) !== undefined
+  // One hidden that asks the Person still asks: its Arc's dot says so,
+  // and the list says no inbox zero over it.
+  let away = 0
   for (const row of rows)
-    if (!inFolder(row) && !hidden(row)) by[row.stand].push(row)
+    if (inFolder(row)) continue
+    else if (!hidden(row)) by[row.stand].push(row)
+    else if (row.stand === "turn" || row.stand === "open") away++
   const entryOf = (row: Row): Entry => {
     const parent = parentOf(row)
     return {
@@ -370,7 +377,7 @@ export function inboxOf(
   const shown = view.open === false && !view.sections ? [] : open
   const asks = heard.calls ?? []
   const yours = turn.length + asks.length
-  const zeroed = yours + shown.length === 0
+  const zeroed = yours + shown.length + away === 0
   // Later and the Archive are put in order only where they are read: the
   // Archive has no bound (ADR 0088, decision 7), and the tabs count them
   // by how many each holds.

@@ -1357,3 +1357,31 @@ test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list 
     "## Archive, folded",
   ])
 })
+
+test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, and one archived stays in the Archive (#2742, row 17)", () => {
+  const lists: Lists = {
+    p1: [
+      arc("ops"),
+      listed("led", "asking", ago(MINUTE), { parent: "ops" }),
+      listed("filed", "idle", ago(2 * MINUTE), {
+        parent: "ops",
+        archived: true,
+      }),
+    ],
+  }
+  const drawn = sidebarOf({
+    lists,
+    now: NOW,
+    projects: HERE,
+    elsewhere: [MAC],
+    settings: {
+      group: "none",
+      inbox: { order: "oldest", open: true, working: true },
+      arcs: { tasks: false },
+    },
+    view: SECTIONS,
+  })
+  expect(drawn.zero).toBeUndefined()
+  expect(shape(drawn)).toEqual(["arc: ops", "## Archive, folded"])
+  expect(drawn.tabs.archive.count).toBe(1)
+})

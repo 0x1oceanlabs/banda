@@ -51,6 +51,13 @@ name (the default), `"icon"` alone, or `"off"`, on no card at all.
 This machine is not named, unless `this-too = true`. With one machine
 nothing is named, and these keys change nothing.
 
+## Arcs
+
+`[arcs]` `tasks = false` takes the Tasks an Arc leads out of the new
+window's sections: each is then found in its Arc's Tasks tab, and the
+Arc's dot still says when one asks. A pinned one stays, and an archived
+one stays in the Archive. The bar still counts one that asks.
+
 ## Asked for, and what to set
 
 - "Group my Tasks by Project": `group = "project"`.
@@ -60,6 +67,7 @@ nothing is named, and these keys change nothing.
   `working = false`.
 - "Only the other machine's icon on its rows": `[machines]` `rows = "icon"`.
 - "Name this machine too": `[machines]` `this-too = true`.
+- "Keep my Arcs' Tasks out of the sidebar": `[arcs]` `tasks = false`.
 - "The Later picker offers half an hour and Friday afternoon": `[later]`
   `presets = ["30m", "fri 14"]`. Each is said as the picker's field reads
   it: a while (`45m`, `2h`), a time (`18:00`), or a day and its time
