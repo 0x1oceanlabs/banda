@@ -110,8 +110,8 @@ export type Status =
 /** The engine refused the call. Decide by `refusal.code`; show `message`. */
 export class Refused extends Error {
   readonly refusal: Refusal
-  /** Whether the engine refused the connection, by its goodbye, and not
-   * the call, which did not go then. */
+  /** Whether the call did not go then: the engine refused the connection,
+   * by its goodbye, or is one the client knows lacks what it needs. */
   readonly unsent: boolean
   constructor(refusal: Refusal, { unsent = false }: { unsent?: boolean } = {}) {
     super(refusal.message)
@@ -666,7 +666,7 @@ export class Engine {
       command ? (once ? "now" : "act") : act || once ? "act" : "read"
     )
     const lacking = await this.#needs.of(method, params)
-    if (lacking) throw new Refused(lacking)
+    if (lacking) throw new Refused(lacking, { unsent: true })
     const id = this.#nextId++
     const answer = new Promise<Result>((resolve, reject) =>
       this.#pending.set(id, {
