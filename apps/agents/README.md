@@ -845,7 +845,16 @@ PR.
   again on that Task's facts about it, and draws it as that Task's chat
   does, its name first: the card, answered there by `agents.answer`, or
   its line (`asking/Pointed.tsx`); a quiet line where it is gone or out of
-  reach.
+  reach. One of another machine's Project (#4091) the window cannot read:
+  it asks its own engine, `agents.pointed` with the entry that points, for
+  the Person that Task works for alone. That engine asks the asker's
+  Project by `ask`, as the Agent that pointed, from a Project trusted;
+  `pointed` is carried there (`FROM_PROJECTS`), answers for a Question
+  asked with `ask` alone, not to a Project held out by name, without what
+  the Person filled in, and says its machine. The card answers by the
+  Window's `agents.answer`, a toast's door, which goes to that machine,
+  then reads again (`asking/pointed.ts`). A machine from before answers
+  no `pointed`: the line.
 - **In the new window an Arc's chat is a messenger** (ADR 0187, decision 6;
   #3881): its messages stand in bubbles that hug their words, its orb at
   the first line of each run of its own (`thread/arc-chat.ts`) and in its

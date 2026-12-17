@@ -13971,6 +13971,11 @@ async fn a_pointed_question_of_another_machine_is_read_where_it_is() {
         .unwrap();
     let pointed = read(json!({ "entry": entry })).await.unwrap();
     assert_eq!(pointed["question"]["body"]["state"], "answered");
+    // What they filled in stays on its machine.
+    assert!(
+        pointed["question"]["body"].get("values").is_none(),
+        "{pointed}"
+    );
     let again = on_mac.call(on_mac.person(), "agents.answer", answer).await;
     assert!(again.unwrap_err().message.contains("has its answer"));
 
@@ -13981,6 +13986,17 @@ async fn a_pointed_question_of_another_machine_is_read_where_it_is() {
         .unwrap();
     let out = read(json!({ "entry": entry })).await.unwrap_err();
     assert_eq!(out.code, Code::Forbidden, "{out:?}");
+    // From a Project not trusted, none is read.
+    let said = json!({ "project": on_arc.project, "says": null });
+    (on_mac
+        .call(on_mac.person(), "agents.set_inbound", said)
+        .await)
+        .unwrap();
+    read(json!({ "entry": entry })).await.unwrap();
+    let trust = json!({ "project": on_arc.project, "trusted": false });
+    (on_arc.call_in(None, person, "projects.trust", trust).await).unwrap();
+    let untrusted = read(json!({ "entry": entry })).await.unwrap_err();
+    assert_eq!(untrusted.code, Code::Forbidden, "{untrusted:?}");
 }
 
 /// The first reply of `view`'s Agent, by its entry.

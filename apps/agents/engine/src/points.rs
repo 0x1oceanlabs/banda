@@ -13,23 +13,26 @@
 //!   whose words are its turn's. One of another Project is read only where it is: a window
 //!   that finds it gone says so. Its Task's title and machine are what
 //!   the Agent's `tasks` reads of it, where it reads it.
-//! - A window draws a Question of this machine's Projects in place; of
-//!   another machine, it says the line (ADR 0106, law 3), and the tool's
-//!   answer tells the Agent which.
+//! - A window reads a Question of this machine's Projects in its own
+//!   Task; of another machine, by `pointed` (below). The tool's answer
+//!   tells the Agent which, as a window or a machine from before draws
+//!   the line there.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
 //! - A window that cannot read another machine's Project asks `pointed`
-//!   of its own engine with the entry that points (#4091). That engine
-//!   asks the asker's Project, by its own `ask`, as the Agent that pointed,
-//!   who reads that Question with `read` already: no right is made. There
-//!   it answers for a Question asked with `ask` alone, and not to a
-//!   Project its Person holds out by name.
+//!   of its own engine with the entry that points (#4091), for the
+//!   Person that Task works for alone. That engine asks the asker's
+//!   Project, by its own `ask`, as the Agent that pointed, from a Project
+//!   trusted. There it answers for a Question asked with `ask` alone, not
+//!   to a Project its Person holds out by name, and without what the
+//!   Person filled in.
 
 use crate::cards::{self, CardsOf};
 use crate::model::{
     Body, Fact, Item, ItemId, Pointer, QuestionState, Scope, ThreadId, ThreadSummary, UNTITLED,
 };
 use crate::own_asks;
+use crate::starters;
 use crate::store;
 use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
@@ -154,11 +157,10 @@ fn write(
 
 /// What the tool answers where the window draws the Question in place.
 const HERE: &str = "Your Person sees that Question here, and answers it here or in its Task.";
-/// What it answers where the window draws a line instead: the Question is
-/// of no open Project of this machine, so of another machine's (ADR 0106,
-/// law 3).
-const AWAY: &str = "Your Person sees a line here about that Question, not the Question \
-     itself, and answers it in its Task.";
+/// What it answers where the Question is of no open Project of this
+/// machine, so of another machine's, read by `pointed`.
+const AWAY: &str = "Your Person sees that Question here, read from its machine, and answers \
+     it here or in its Task; a window or a machine from before shows a line about it instead.";
 
 /// The line a window from before `points` says: Task `title`, on
 /// `machine` where it is another's.
@@ -251,28 +253,18 @@ pub async fn pointed(
 ) -> Result<Pointed, Refusal> {
     let here = call.project();
     let read = |task, item| here.read(move |sql| asked(sql, task, item));
-    let (asker, question) = match (ask.task, call.delivered_from()) {
+    let (asker, mut question) = match (ask.task, call.delivered_from()) {
         (Some(task), Some(_)) => {
             crate::elsewhere::reads_cards(call).await?;
             read(task, ask.entry).await?
         }
         (None, None) => {
-            let entry = ask.entry;
-            let (author, pointer) = here.read(move |sql| pointer(sql, entry)).await?;
-            if pointer.project == here.id() {
-                read(pointer.task, pointer.item).await?
-            } else {
-                // An Agent reads by its own rights, a Person by those of
-                // the Agent that pointed.
-                let by = Participant::Agent(call.participant().agent().unwrap_or(author));
-                let asked = PointedAsk {
-                    entry: pointer.item,
-                    task: Some(pointer.task),
-                };
-                let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
-                let read = here.ask(pointer.project, "pointed", by, params).await?;
-                return banda_kernel::decode(read);
+            let (entry, caller) = (ask.entry, call.participant());
+            let (author, pointer) = here.read(move |sql| pointer(sql, entry, caller)).await?;
+            if pointer.project != here.id() {
+                return away(call, author, pointer).await;
             }
+            read(pointer.task, pointer.item).await?
         }
         _ => {
             let only = "A window asks `pointed` with the entry that points; another Project, \
@@ -280,6 +272,11 @@ pub async fn pointed(
             return Err(Refusal::invalid(only));
         }
     };
+    // What the Person filled in stays in its Project: the card says the
+    // answer they chose.
+    if let (Some(_), Body::Question { values, .. }) = (call.delivered_from(), &mut question.body) {
+        *values = None;
+    }
     Ok(Pointed {
         title: titled(asker.title),
         harness: asker.harness,
@@ -288,18 +285,63 @@ pub async fn pointed(
     })
 }
 
-/// The pointer entry `entry` of this Project holds, and the Agent that
-/// wrote it.
-fn pointer(sql: &Connection, entry: ItemId) -> Result<(AgentId, Pointer), Error> {
-    let found = store::item(sql, entry)?.map(|(_, item)| (item.author, item.body));
-    match found {
-        Some((
-            Participant::Agent(agent),
-            Body::Message {
-                points: Some(points),
-                ..
-            },
-        )) => Ok((agent, *points)),
-        _ => Err(Refusal::not_found("That entry points at no Question.").into()),
+/// The Question `pointer` names in another Project, asked there by
+/// `ask`: as the calling Agent, by its own rights, or for a Person as
+/// `author`, the Agent that pointed, who knows its ids. Of a Project not
+/// trusted none, as it reads no card of another; one not reached now
+/// says so, not that it is gone.
+async fn away(call: &Call, author: AgentId, pointer: Pointer) -> Result<Pointed, Refusal> {
+    let here = call.project();
+    if !here.trusted() {
+        let not = "This Project is not trusted: no Question of another is read here.";
+        return Err(Refusal::forbidden(not));
     }
+    let by = Participant::Agent(call.participant().agent().unwrap_or(author));
+    let asked = PointedAsk {
+        entry: pointer.item,
+        task: Some(pointer.task),
+    };
+    let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
+    let read = here.ask(pointer.project, "pointed", by, params).await;
+    let read = read.map_err(|refused| match refused == banda_kernel::no_project() {
+        true => Refusal::conflict("The machine of that Question is not reached now."),
+        false => refused,
+    })?;
+    banda_kernel::decode(read)
+}
+
+/// The pointer entry `entry` of this Project holds, and the Agent that
+/// wrote it, for `caller`: an Agent, or the Person its Task works for
+/// alone, who reads what that Agent pointed at by its rights.
+fn pointer(
+    sql: &Connection,
+    entry: ItemId,
+    caller: Participant,
+) -> Result<(AgentId, Pointer), Error> {
+    let found = store::item(sql, entry)?;
+    let Some((
+        thread,
+        Item {
+            author: Participant::Agent(agent),
+            body:
+                Body::Message {
+                    points: Some(points),
+                    ..
+                },
+            ..
+        },
+    )) = found
+    else {
+        return Err(Refusal::not_found("That entry points at no Question.").into());
+    };
+    let theirs = match caller {
+        Participant::Agent(_) => true,
+        Participant::Person(person) => starters::acts_for(sql, thread)? == Some(person),
+        Participant::Machine(_) => false,
+    };
+    if !theirs {
+        let only = "Only the Person this Task works for reads the Question its Agent pointed at.";
+        return Err(Refusal::forbidden(only).into());
+    }
+    Ok((agent, *points))
 }

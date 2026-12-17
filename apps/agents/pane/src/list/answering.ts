@@ -1,7 +1,8 @@
 /**
  * What a Thread's toast's buttons run (ADR 0056, decision 3): answer its
  * Question with a choice, try its failed turn again, or show it, as to
- * sign in there. Unlisted: only a toast runs them. Each goes to the
+ * sign in there. Unlisted: only a toast runs them, and the card of a
+ * Question of another machine pointed at in a chat answers so (#4091). Each goes to the
  * machine whose Thread it is, by its Project, as the window's directory
  * places it (`WindowApi.sessionOf`, ADR 0106, decision 1), never to this
  * machine's engine in its place.

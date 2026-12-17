@@ -40,7 +40,8 @@ export function shownOf(reading: Reading): Shown {
 
 /** When it reads again after its Person answered, which tells this Pane
  * nothing: an answer refused, as to a Question answered elsewhere
- * already, draws it answered so. Then as it is drawn again. */
+ * already, draws it answered so, and one that went nowhere open again,
+ * to answer again. Then as it is drawn again. */
 export const AFTER_ANSWER = [1_500, 5_000]
 
 /** The Window's `agents.answer` for the very Question `view` read, in
@@ -55,9 +56,9 @@ export function answerOf(
   return values ? { ...args, values: values as JsonValue } : args
 }
 
-/** Whether the card waits for its answer: answered here, and read open
- * still. */
-export const answering = (answered: number, view: Pointed) =>
-  answered > 0 &&
+/** Whether the card waits for its answer: answered here, the reads after
+ * not all done, and read open still. */
+export const answering = (waiting: boolean, view: Pointed) =>
+  waiting &&
   view.question.body.kind === "question" &&
   view.question.body.state === "open"
