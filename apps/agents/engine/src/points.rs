@@ -19,7 +19,7 @@ use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId, UNTITLE
 use crate::own_asks;
 use crate::rules::message::own_thread;
 use crate::store;
-use banda_kernel::{AgentId, Error, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -39,14 +39,17 @@ pub struct Point {
     pub project: Option<ProjectId>,
 }
 
-/// Points the Agent's turn at the Question `point` names, in Project
-/// `here` unless it names another; what the tool answers.
+/// Points the turn of `author`, a Task's Agent, at the Question `point`
+/// names, in Project `here` unless it names another; what the tool answers.
 pub fn point(
     tx: &mut Tx<'_>,
-    agent: AgentId,
+    author: Participant,
     here: ProjectId,
     point: Point,
 ) -> Result<String, Error> {
+    let Participant::Agent(agent) = author else {
+        return Err(Refusal::forbidden("Only a Task's Agent points at a Question.").into());
+    };
     let Point {
         task,
         entry: item,
