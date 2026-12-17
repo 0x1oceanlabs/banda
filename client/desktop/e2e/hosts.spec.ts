@@ -847,6 +847,10 @@ test("a login this machine has and arc lacks is named in arc's Task's picker, wi
   }
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toBeHidden()
+  // The list's row is gone: its button has the focus.
+  await expect(
+    thread.getByRole("button", { name: "Account: Fake AI" })
+  ).toBeFocused()
 
   // arc's Settings say the same of its accounts: the login it lacks as a
   // card of its Harness, with its sign-in there, and under its own

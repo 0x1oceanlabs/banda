@@ -730,6 +730,15 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
   await card.getByRole("button", { name: "More git actions" }).click()
   await page.getByRole("menuitem", { name: "Commit…" }).click()
   const dialog = page.getByRole("dialog", { name: "Commit to feature/menu" })
+  // Closed, it gives the focus back to the menu's button: its row is gone.
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect(
+    card.getByRole("button", { name: "More git actions" })
+  ).toBeFocused()
+  await card.getByRole("button", { name: "More git actions" }).click()
+  await page.getByRole("menuitem", { name: "Commit…" }).click()
   await expect(
     dialog.getByRole("button", { name: "Commit 2 files" })
   ).toBeEnabled()

@@ -1176,3 +1176,32 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await page.keyboard.press("Alt+Enter")
   await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
 })
+
+test("a dialog whose button is off as it opens leaves Settings open as it closes, with the keys in it (#3240)", async () => {
+  window = await startWindow()
+  const { page } = window
+  // The message had the keys as a popup opened, so base-ui knows it.
+  const { composer } = await firstThread(page)
+  await composer.click()
+  await page.keyboard.press("Alt+Space")
+  await expect(page.getByRole("dialog", { name: "Banda menu" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(composer).toBeFocused()
+
+  const settings = await openSettings(page)
+  await toSection(settings, "Projects")
+  const start = settings.getByRole("button", { name: "Back up…" })
+  const phrase = page.getByRole("dialog", { name: "Your recovery phrase" })
+  for (const close of [
+    () => phrase.getByRole("button", { name: "Cancel" }).click(),
+    () => page.mouse.click(5, 5),
+  ]) {
+    // Off while the engine makes the phrase.
+    await start.click()
+    await expect(phrase).toBeVisible()
+    await close()
+    await expect(phrase).toHaveCount(0)
+    await expect(start).toBeEnabled()
+    await expect(page.locator("[data-sheet]:focus-within")).toBeVisible()
+  }
+})
