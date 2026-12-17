@@ -74,7 +74,7 @@ export function DevicesSettings({ engine }: SectionProps) {
       <div className="flex flex-col gap-3">
         <Pushes at={at} all={[at, ...others]} />
         {listed.refusal.code === "forbidden" ? (
-          <p className="px-1 text-meta text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             An admin of {at.name} sees the devices that reach it.
           </p>
         ) : (
