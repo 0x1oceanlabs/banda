@@ -121,6 +121,10 @@ test("a machine that broke is read again once its build changes, and one that re
   expect(drawn).toHaveBeenCalledTimes(1)
   await shown("1795", true)
   expect(drawn).toHaveBeenCalledTimes(1)
+  // One that breaks as its build changes is said once.
+  toasts.length = 0
+  await shown("1800", false)
+  expect(toasts).toEqual(["arc does not fit"])
   await act(() => root.unmount())
   quiet.mockRestore()
 })
