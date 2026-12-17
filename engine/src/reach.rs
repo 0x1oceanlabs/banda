@@ -397,6 +397,12 @@ impl Carrier for Reach {
         said.await.map(drop)
     }
 
+    async fn give_back(&self, there: &There, packed: Uuid) -> Result<(), Refusal> {
+        let back = json!({ "move": packed });
+        self.say(there, CommandId::new(), "agents.give_back", back)
+            .await
+    }
+
     async fn leave(&self, there: &There) -> Result<(), Refusal> {
         self.say(there, CommandId::new(), LEAVE, json!({})).await
     }
@@ -462,7 +468,7 @@ struct PackedFolder {
 #[derive(Deserialize)]
 struct Packed {
     #[serde(rename = "move")]
-    id: String,
+    id: Uuid,
     size: u64,
     sha256: String,
     /// The Copy it works in here, and a name for one where it arrives.
@@ -518,7 +524,8 @@ impl Way<'_> {
 
     /// What a command came to there. Where `door` broke off it may have
     /// run, so that machine is come to again and asked the same command,
-    /// which runs once and answers what it did (`Kernel::answer`).
+    /// which runs once and answers what it did (`Kernel::answer`). One with a
+    /// try that was not heard of is never plainly refused: it may have run.
     async fn surely(
         &self,
         door: &mut Guest,
@@ -526,19 +533,23 @@ impl Way<'_> {
         params: Value,
     ) -> Result<Value, Refusal> {
         let command = CommandId::new();
+        let unheard = |refusal: Refusal| Refusal::new(Code::MayHaveRun, refusal.message);
         let mut tries = 0;
         loop {
             tries += 1;
             let said = door.call_as(command, method, params.clone()).await;
             if !door.gone || tries == TRIES {
-                return said;
+                return match tries {
+                    1 => said,
+                    _ => said.map_err(unheard),
+                };
             }
             if tries > 1 {
                 tokio::time::sleep(AGAIN).await;
             }
             match self.reach().await {
                 Ok(anew) => *door = anew,
-                Err(stayed) => return Err(refused(stayed)),
+                Err(stayed) => return Err(unheard(refused(stayed))),
             }
         }
     }
@@ -616,7 +627,7 @@ impl Watch for Steady {
 /// How a refused carry is said to the kernel.
 fn refused(stayed: Stayed) -> Refusal {
     match stayed {
-        Stayed::Cannot(why) => Refusal::conflict(why),
+        Stayed::Cannot(why) | Stayed::MayBeThere { why, .. } => Refusal::conflict(why),
         Stayed::Cancelled => Refusal::conflict("The move was cancelled."),
     }
 }
@@ -665,15 +676,6 @@ impl banda_kernel::Mover for Roads {
         let to: There = said(door.clone())?;
         let mut door = self.there(&to).await?;
         door.call(method, params).await
-    }
-}
-
-/// Takes the copy of the move `id` out there, as its Task stayed here.
-async fn give_back(way: &Way<'_>, door: &mut Guest, id: &str) {
-    let back = json!({ "move": id });
-    if let Err(given) = way.surely(door, "agents.give_back", back).await {
-        let machine = &way.to.machine;
-        tracing::warn!(%given, %machine, "a Task that stayed here may be there too");
     }
 }
 
@@ -783,51 +785,51 @@ async fn carry_there(
         landed = Some(said::<Option<UnpackedFolder>>(unpacked)?.unwrap_or_default());
     }
     let copy = landed.as_ref().and_then(|landed| landed.copy.as_deref());
+    let may_be_there = |why| Stayed::MayBeThere {
+        why,
+        there: Box::new(to.clone()),
+        packed: *id,
+    };
     let unpack = json!({
         "move": id, "sha256": packed.sha256, "from": roads.roads.named(), "on": to.machine,
         "folder": folder.is_some(), "copy": copy, "listening": listening,
     });
     if let Err(refusal) = way.surely(door, "agents.unpack_task", unpack).await {
-        // As its engine ended midway: the copy it may have written goes.
-        let midway = matches!(refusal.code, Code::MayHaveRun | Code::Unknown(_));
-        if midway {
-            give_back(way, door, id).await;
-        }
+        // Its engine ended midway, or a try was not heard of again.
+        let maybe = matches!(refusal.code, Code::MayHaveRun | Code::Unknown(_));
         let mut why = refusal.message;
-        // Never heard of again, it may have landed and stay there (#3938).
-        if door.gone {
-            why += &format!(" The Task may be on {} too.", to.machine);
+        if let Some(landed) = &landed {
+            // Given back, a Task takes the Copy made for it along.
+            let is = match maybe && landed.copy.is_some() {
+                true => "may be",
+                false => "is",
+            };
+            let on = match &landed.branch {
+                Some(branch) => format!(", on {branch}"),
+                None => String::new(),
+            };
+            let inside = match &landed.copy {
+                Some(copy) => format!(", in the Copy {copy}"),
+                None => String::new(),
+            };
+            why += &format!(
+                " The folder's work {is} on {} already{inside}{on}.",
+                to.machine
+            );
         }
-        let Some(landed) = &landed else {
-            return Err(Stayed::Cannot(why));
-        };
-        // Given back, a Task takes the Copy made for it along.
-        let is = match midway && landed.copy.is_some() {
-            true => "may be",
-            false => "is",
-        };
-        let on = match &landed.branch {
-            Some(branch) => format!(", on {branch}"),
-            None => String::new(),
-        };
-        let inside = match &landed.copy {
-            Some(copy) => format!(", in the Copy {copy}"),
-            None => String::new(),
-        };
-        return Err(Stayed::Cannot(format!(
-            "{why} The folder's work {is} on {} already{inside}{on}.",
-            to.machine
-        )));
+        return Err(match maybe {
+            true => may_be_there(why),
+            false => Stayed::Cannot(why),
+        });
     }
     let leave = json!({
         "move": id, "project": moved.project, "machine": to.machine,
         "folder": folder.is_some(),
     });
     if let Err(refusal) = here(from, None, "agents.leave_task", leave).await {
-        // It stays where it was, so its copy goes: asked only now, as
-        // after a Task left its copy is the Task.
-        give_back(way, door, id).await;
-        return Err(refusal.into());
+        // It stays where it was, so its copy goes: said only now, as after
+        // a Task left its copy is the Task.
+        return Err(may_be_there(refusal.message));
     }
     // The tabs its Agent opened here close: this machine's browser is
     // not where it works any more (ADR 0150, decision 6).

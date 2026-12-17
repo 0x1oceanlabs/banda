@@ -19,8 +19,9 @@
 //! `thread.json`, what [`Carried`] says, and each file beneath `data/` as
 //! it is named beneath a Project's data. Beside it, `moves/<move>/` keeps
 //! what the next step reads: here the rows as they were packed, there the
-//! rows as they came. Both go as the move ends, and what a move left
-//! behind goes after a day ([`pieces::sweep`]).
+//! files until they land. Both go as the move ends, and what a move left
+//! behind goes after a day ([`pieces::sweep`]). How the Thread came is kept
+//! there in the store ([`came`]).
 //!
 //! Only a Person packs, carries, unpacks, leaves and gives back: the
 //! artefact holds the whole conversation, and takes it across the wall
@@ -34,14 +35,15 @@ use crate::live::{Hold, Live};
 use crate::memory;
 use crate::model::Moved;
 use crate::model::{Fact, ThreadId};
-use crate::moving::rows::{ImageRow, ThreadRows};
+use crate::moving::came;
+use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
 use crate::rules::to_project::{may_go_to, notice, notice_across};
 use crate::store;
 use crate::to_project::{self, Files, Leaving};
 use crate::{BASE64, emit};
 use banda_harnesses::{Harnesses, claude_sessions};
-use banda_kernel::{Call, Error, ProjectId, Refusal};
+use banda_kernel::{Call, Code, Error, ProjectId, Refusal};
 use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -313,39 +315,6 @@ struct From {
     name: String,
     folder: String,
     data: String,
-}
-
-/// A Thread as it came here, kept a day, for the last word of its move
-/// ([`brought`]): its rows as they were written, to give the copy back
-/// while nothing went on with it; none of one from another Project of this
-/// machine, which is given back no more.
-#[derive(Serialize, Deserialize)]
-struct Came {
-    thread: ThreadId,
-    from: Option<ProjectId>,
-    rows: Option<ThreadRows>,
-}
-
-impl Came {
-    /// Keeps it as move `id` in the Project whose data is in `data`.
-    fn keep(&self, data: &Path, id: Uuid) -> io::Result<()> {
-        let said = serde_json::to_vec(self).map_err(io::Error::other)?;
-        fs::write(made(data, id)?.join("came.json"), said)
-    }
-
-    /// The one move `id` brought there, while it is kept.
-    fn kept(data: &Path, id: Uuid) -> io::Result<Came> {
-        let said = staging(data, id).join("came.json");
-        pieces::plain(&said)?;
-        serde_json::from_slice(&fs::read(&said)?).map_err(io::Error::other)
-    }
-}
-
-/// Keeps that `thread` comes from another Project of this machine, as move
-/// `id`, in the Project whose data is in `data`.
-pub(crate) fn keep_came(data: &Path, id: Uuid, thread: ThreadId) -> io::Result<()> {
-    let (from, rows) = (None, None);
-    Came { thread, from, rows }.keep(data, id)
 }
 
 fn person_only(call: &Call) -> Result<(), Refusal> {
@@ -889,30 +858,20 @@ pub async fn unpack(
         false => notice(&from.name, Path::new(&from.folder), &works_in, NOTICE),
     };
     let home = (from.project, from_machine.filter(|_| elsewhere));
-    let written = came.clone();
-    let arrival = call
-        .command(move |tx| {
-            to_project::arrive(tx, author, thread, &written, &images, home, &said)?;
-            pending
-                .map(|pending| arrive_there(tx, thread, pending))
-                .transpose()
-        })
-        .await?;
-    // As it came, with what its next turn starts with: its copy is given
-    // back only while it is still so.
-    if let Some(arrival) = arrival {
-        came = came.with_own("arrival", arrival);
-    }
-    let kept = Came {
-        thread,
-        from: Some(from.project),
-        rows: Some(came),
-    };
+    call.command(move |tx| {
+        to_project::arrive(tx, author, thread, &came, &images, home, &said)?;
+        // As it came, with what its next turn starts with: its copy is
+        // given back only while it is still so.
+        if let Some(pending) = pending {
+            came = came.with_own("arrival", arrive_there(tx, thread, pending)?);
+        }
+        let (from, rows) = (from.project, came);
+        came::keep(tx, id, thread, Some(&Came { from, rows }))
+    })
+    .await?;
     let data = here.data().to_owned();
     let tidied = blocking(move || {
-        kept.keep(&data, id)?;
-        let _ = fs::remove_dir_all(staged.join("data"));
-        let _ = fs::remove_file(staged.join("thread.json"));
+        fs::remove_dir_all(staged)?;
         fs::remove_file(part(&data, id))
     });
     if let Err(error) = tidied.await {
@@ -1052,42 +1011,39 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
     })
 }
 
-/// The Thread move `id` brought into this Project, while what it left
-/// here is kept: a day.
+/// The Thread move `id` brought into this Project, while that is kept: a
+/// day.
 pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     person_only(call)?;
-    let (data, id) = (call.project().data().to_owned(), named(id)?);
-    let came = blocking(move || Came::kept(&data, id));
-    Ok(came.await.map_err(|_| no_move())?.thread)
+    let id = named(id)?;
+    let came = call.project().read(move |sql| came::of(sql, id));
+    came.await?.ok_or_else(no_move)
 }
 
 /// Takes the copy move `id` wrote here back out, as the Thread stayed
 /// where it was: only while the copy is as it came, so nothing done with
-/// it here since is lost. A copy that is gone leaves nothing to do.
+/// it here since is lost. A copy that is gone leaves nothing to do, and one
+/// that has not landed yet lands no more; one held meanwhile is asked for
+/// again.
 pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Result<(), Refusal> {
     person_only(call)?;
     let here = call.project();
     let (author, id) = (call.participant(), named(&id)?);
-    let (data, staged) = (here.data().to_owned(), staging(here.data(), id));
-    let came = blocking(move || Came::kept(&data, id));
-    let Ok(Came {
-        thread,
-        from: Some(from),
-        rows: Some(rows),
-    }) = came.await
-    else {
+    let came = here.write(move |tx| came::give_back(tx, id));
+    let Some(thread) = came.await? else {
         return Ok(());
     };
-    let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    let made = rows.own("copy").map(str::to_owned);
-    call.command(move |tx| {
-        match ThreadRows::read(tx.sql(), thread)? {
-            None => return Ok(()),
-            Some(there) if !there.came_with(&rows) => {
-                let went_on = "The Task went on here since it came, so its copy stays.";
-                return Err(Refusal::conflict(went_on).into());
-            }
-            Some(_) => {}
+    let held = live.hold(thread, Hold::Moving);
+    let _held = held.map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;
+    let made = call.command(move |tx| {
+        // As it is kept now: it may have come by a later move meanwhile.
+        let Some(Came { from, rows }) = came::kept(tx.sql(), id)? else {
+            return Ok(None);
+        };
+        let there = ThreadRows::read(tx.sql(), thread)?;
+        if !there.is_some_and(|there| there.came_with(&rows)) {
+            let went_on = "The Task went on here since it came, so its copy stays.";
+            return Err(Refusal::conflict(went_on).into());
         }
         crate::waits::task_gone(tx, author, thread, "left this Project")?;
         store::forget_thread(tx.sql(), thread, tx.now())?;
@@ -1097,18 +1053,18 @@ pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Res
             to: from,
             machine: None,
         };
-        emit(tx, author, thread, &left)
-    })
-    .await?;
+        emit(tx, author, thread, &left)?;
+        Ok(Some(rows.own("copy").map(str::to_owned)))
+    });
+    let Some(made) = made.await? else {
+        return Ok(());
+    };
     live.forget_thread(here.id(), thread).await;
     // The Copy made for it here goes with it.
     if let Some(name) = made
         && let Err(refusal) = here.remove_copy(&name, true).await
     {
         tracing::warn!(%refusal, "the Copy made for a Task that stayed where it was stays");
-    }
-    if let Err(error) = blocking(move || fs::remove_dir_all(&staged)).await {
-        tracing::warn!(%error, "a move's copy could not be tidied");
     }
     Ok(())
 }

@@ -50,7 +50,7 @@ use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
 use crate::store;
-use crate::to_machine::{keep_came, made, moves};
+use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
 use banda_harnesses::claude_sessions;
 use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
@@ -115,13 +115,15 @@ pub async fn move_task(
     let (home, id) = (here.id(), Uuid::new_v4());
     let copied = blocking(move || {
         pieces::sweep(&moves(&to));
-        copy_all(&from, &to, &files, arc)?;
-        keep_came(&to, id, thread)
+        copy_all(&from, &to, &files, arc)
     });
     copied.await.map_err(refusal)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let arrived = there
-        .write(move |tx| arrive(tx, author, thread, &came, &images, (home, None), &said))
+        .write(move |tx| {
+            crate::moving::came::keep(tx, id, thread, None)?;
+            arrive(tx, author, thread, &came, &images, (home, None), &said)
+        })
         .await?;
     let left = call
         .command(move |tx| {

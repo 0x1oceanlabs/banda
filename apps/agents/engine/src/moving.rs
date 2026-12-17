@@ -29,17 +29,24 @@
 //!   the Task goes on is safe to say again, so it is said whatever came of
 //!   them. A Task moved within the machine with no job
 //!   (`agents.move_task`) is told it too, where turns wait in it.
+//! - **A copy that may stand there is taken out**, where the other machine
+//!   was not heard of as it landed, or the Task stayed here after it did
+//!   (#3938): a job of its own too ([`BACK`]), before its guest leaves, so
+//!   it is done once that machine answers, within the day it lets the
+//!   guest in. What cannot be taken out is said in the Task.
 //! - **A job that cannot go on says why in the Task**, as its line, and
 //!   ends: the Task stays where it was.
 //!
 //! A move to another Project of this machine is the same job: it waits
 //! for rest the same way, and its carrier takes the one step.
 
+pub(crate) mod came;
 pub(crate) mod rows;
 
 use crate::images::blocking;
 use crate::live::Live;
 use crate::model::ThreadId;
+use crate::sent::unsure;
 use crate::store;
 use crate::transcript::notice;
 use banda_kernel::{
@@ -61,6 +68,14 @@ pub const MOVE: &str = "task.move";
 /// ask's key. It is tried as long as what else goes to another machine's
 /// Task (`elsewhere::WAITS_FOR`): then that Task waits for its Person.
 pub const OVER: &str = "task.move-over";
+
+/// The effect that takes the copy of a Task that stayed here out where it
+/// went, under its ask's key, as [`OVER`]: before its guest leaves.
+pub const BACK: &str = "task.move-back";
+
+/// How long [`BACK`] waits for that machine: as long as it expects the
+/// guest, and keeps how the copy came ([`came`]).
+pub const BACK_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The other machine a Task moves to, as the device that asks learned it
 /// from that machine's `network.expect`.
@@ -192,6 +207,15 @@ enum Last {
     Leaves(There),
 }
 
+/// What [`BACK`] carries: the Task that stayed here, and the move as it is
+/// known where its copy may stand.
+#[derive(Serialize, Deserialize)]
+struct Back {
+    thread: ThreadId,
+    there: There,
+    packed: Uuid,
+}
+
 /// What [`MOVE`] carries: the ask it runs, and its Task, for the line
 /// of a job that never ran to its end.
 #[derive(Serialize, Deserialize)]
@@ -232,6 +256,13 @@ pub enum Stayed {
     Cancelled,
     /// It cannot go on, and the words say why, for the Task's line.
     Cannot(String),
+    /// As `Cannot`, and the machine of `there` may have a copy of it, as
+    /// the move known there as `packed`.
+    MayBeThere {
+        why: String,
+        there: Box<There>,
+        packed: Uuid,
+    },
 }
 
 impl From<Refusal> for Stayed {
@@ -269,6 +300,10 @@ pub trait Carrier: Send + Sync + 'static {
     /// goes on: under `command`. One refused so that it may pass is tried
     /// again.
     async fn rest(&self, moved: &Carried, packed: Uuid, command: CommandId) -> Result<(), Refusal>;
+
+    /// Takes the copy that came to the machine `there` as the move
+    /// `packed` out of it, tried again as [`Carrier::rest`].
+    async fn give_back(&self, there: &There, packed: Uuid) -> Result<(), Refusal>;
 
     /// Tells the machine `there` that the guest it named comes no more,
     /// tried again as [`Carrier::rest`].
@@ -399,7 +434,12 @@ pub(crate) fn left(
 
 /// Queues `last` of the ask `ask`, behind what it has to say already.
 fn over(tx: &mut Tx<'_>, ask: Uuid, last: Last) -> Result<(), Error> {
-    tx.enqueue(OVER, &format!("over:{ask}"), &last)
+    tx.enqueue(OVER, &over_key(ask), &last)
+}
+
+/// The key of what is left to do once the move `ask` ended, in its order.
+fn over_key(ask: Uuid) -> String {
+    format!("over:{ask}")
 }
 
 /// Whether an ask that has not ended comes as `guest`: an engine before
@@ -539,6 +579,7 @@ impl Moves {
     /// carried again from the start, as the outbox replays its job.
     pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
         from_file(project).await?;
+        came::opened(project).await?;
         let asked = project.read(|sql| {
             let mut all = sql.prepare("SELECT asked, arriving FROM agents_moves")?;
             let all = all.query_map([], |row| {
@@ -784,16 +825,86 @@ pub async fn run(
         }
         Err(refusal) => Err(refusal.into()),
     };
-    let line = match carried {
-        Ok(()) | Err(Stayed::Cancelled) => None,
-        Err(Stayed::Cannot(why)) => {
-            Some(format!("This Task did not move to {}. {why}", asked.to()))
+    let (why, back) = match carried {
+        Ok(()) | Err(Stayed::Cancelled) => (None, None),
+        Err(Stayed::Cannot(why)) => (Some(why), None),
+        Err(Stayed::MayBeThere { why, there, packed }) => {
+            let machine = &there.machine;
+            let why = format!(
+                "{why} {machine} may have a copy of it: Banda takes it out as soon as {machine} \
+                 answers."
+            );
+            let back = Back {
+                thread,
+                there: *there,
+                packed,
+            };
+            (Some(why), Some(back))
         }
     };
-    Outcome::done_writing(move |tx| match (ended.done(tx, &job)?, &line) {
-        (true, Some(line)) => says(tx, thread, line.clone()),
-        _ => Ok(()),
+    let line = why.map(|why| format!("This Task did not move to {}. {why}", asked.to()));
+    Outcome::done_writing(move |tx| {
+        // Before the guest leaves, which `done` queues behind it.
+        if let Some(back) = &back {
+            tx.enqueue(BACK, &over_key(ask), back)?;
+        }
+        match (ended.done(tx, &job)?, &line) {
+            (true, Some(line)) => says(tx, thread, line.clone()),
+            _ => Ok(()),
+        }
     })
+}
+
+/// Takes out the copy of a Task that stayed here, as `effect` has it: not
+/// once the Task went to that very Project, by a later move or by this one,
+/// whose end was not heard here: there it is the Task.
+pub async fn run_back(carries: &Carries, project: ModuleProject, effect: &Effect) -> Outcome {
+    let Ok(back) = serde_json::from_value::<Back>(effect.payload.clone()) else {
+        return Outcome::Fail("The move could not be read.".to_owned());
+    };
+    let (thread, to) = (back.thread, back.there.project);
+    match project.read(store::left).await {
+        Ok(left) if (left.iter()).any(|went| went.thread == thread && went.to == to) => {
+            return Outcome::Done;
+        }
+        Ok(_) => {}
+        Err(error) => return Outcome::Retry(error.to_string()),
+    }
+    let given = match carries.carrier(GIVEN_WITHIN).await {
+        Ok(carrier) => carrier.give_back(&back.there, back.packed).await,
+        Err(refusal) => Err(refusal),
+    };
+    match given {
+        Ok(()) => Outcome::Done,
+        // Asked again where it may have run: gone already, it is as given.
+        Err(refusal) if over_for_good(&refusal) && !unsure(&refusal) => {
+            Outcome::done_writing(move |tx| stays_there(tx, &back, &refusal.message))
+        }
+        Err(refusal) => Outcome::Retry(refusal.message),
+    }
+}
+
+/// Says in the Task of `back` that its copy may stay where it went, for
+/// the log with `why`.
+fn stays_there(tx: &mut Tx<'_>, back: &Back, why: &str) -> Result<(), Error> {
+    let (thread, machine) = (back.thread, &back.there.machine);
+    // Gone to another Project since, the Task takes no line here.
+    tracing::warn!(%thread, machine, why, "a Task that stayed here may have a copy left there");
+    let line = format!(
+        "Banda could not take this Task's copy out of {machine}: if it is there, delete the one \
+         you do not need."
+    );
+    says(tx, thread, line)
+}
+
+/// Ends a job [`BACK`] the outbox gave up on: that machine did not answer
+/// for as long as it lets the guest in. One of a Project opened elsewhere
+/// than where it was queued says nothing, as in [`settle`].
+pub fn settle_back(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Result<(), Error> {
+    match (serde_json::from_value(effect.payload.clone()), settled) {
+        (Ok(back), Settled::Failed(why)) => stays_there(tx, &back, why),
+        _ => Ok(()),
+    }
 }
 
 /// Says what is left to say of the move that is over, as `effect` has it.
@@ -808,15 +919,19 @@ pub async fn run_over(
     };
     match say(live, carries, &project, last).await {
         Ok(()) => Outcome::Done,
-        // One no later try changes, as of a Task deleted since or one who
-        // may not write there now, is the end of it. So is one that may
-        // have run, as cut short while it was said.
-        Err(refusal) if refusal.code.is_final() || refusal.code == Code::Revoked => {
+        Err(refusal) if over_for_good(&refusal) => {
             tracing::warn!(%refusal, "the last word of a move was not heard");
             Outcome::Done
         }
         Err(refusal) => Outcome::Retry(refusal.message),
     }
+}
+
+/// Whether no later try changes `refusal`, as of a Task deleted since or
+/// one who may not write there now; or it may have run, as cut short while
+/// it was said.
+fn over_for_good(refusal: &Refusal) -> bool {
+    refusal.code.is_final() || refusal.code == Code::Revoked
 }
 
 async fn say(
@@ -891,6 +1006,9 @@ mod tests {
             Ok(())
         }
         async fn rest(&self, _: &Carried, _: Uuid, _: CommandId) -> Result<(), Refusal> {
+            Ok(())
+        }
+        async fn give_back(&self, _: &There, _: Uuid) -> Result<(), Refusal> {
             Ok(())
         }
         async fn leave(&self, _: &There) -> Result<(), Refusal> {

@@ -542,4 +542,15 @@ CREATE TABLE agents_moves (
     // Who asked the turns of Tasks that left, which each takes along since
     // (#3738): one that comes back is as it came, with none beside it.
     "DELETE FROM agents_askers WHERE turn NOT IN (SELECT id FROM agents_turns);",
+    r#"
+-- How a Task came here by a move, kept a day (#3938; `moving/came.rs`): the
+-- move, its Task, and what gives its copy back, as JSON; no Task for one
+-- given back before it landed, which lands no more.
+CREATE TABLE agents_landed (
+    id TEXT PRIMARY KEY,
+    thread TEXT,
+    at INTEGER NOT NULL,
+    came TEXT
+);
+"#,
 ];

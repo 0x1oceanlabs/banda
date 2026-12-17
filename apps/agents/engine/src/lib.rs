@@ -2718,6 +2718,7 @@ impl Module for Agents {
             titles::AUTO => self.auto_title(project, &effect).await,
             moving::MOVE => moving::run(&self.moves, &self.carries, project, &effect).await,
             moving::OVER => moving::run_over(&self.live, &self.carries, project, &effect).await,
+            moving::BACK => moving::run_back(&self.carries, project, &effect).await,
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
@@ -2843,7 +2844,7 @@ impl Module for Agents {
         match kind {
             // A move cut short is carried again from the start, as ADR
             // 0116 lets one be (ADR 0125, decision 2).
-            moving::MOVE | moving::OVER => OnRestart::Replay,
+            moving::MOVE | moving::OVER | moving::BACK => OnRestart::Replay,
             // Carried again, it arrives once: its command's receipt there
             // answers.
             kind if elsewhere::CARRIED.contains(&kind) => OnRestart::Replay,
@@ -2859,6 +2860,8 @@ impl Module for Agents {
                 Retry::within(elsewhere::WAITS_FOR)
                     .waiting(Duration::from_secs(1), Duration::from_secs(60))
             }
+            moving::BACK => Retry::within(moving::BACK_WITHIN)
+                .waiting(Duration::from_secs(1), Duration::from_secs(5 * 60)),
             wakes::CATCH_UP => wakes::CATCH_UP_WAITS,
             arcs::ELECT => arcs::ELECT_WAITS,
             _ => Retry::default(),
@@ -2873,6 +2876,7 @@ impl Module for Agents {
                 tracing::warn!(ask = effect.key, why = ?settled, "the last word of a move was not heard");
                 Ok(())
             }
+            moving::BACK => moving::settle_back(tx, effect, settled),
             queued::ASK => queued::settle(tx, effect, settled),
             // An answer that never reached the Harness closes its Question.
             questions::REPLY => questions::abandoned(tx, effect),
