@@ -6,6 +6,7 @@ import {
   agentStep,
   besideIn,
   cardOf,
+  cardStep,
   groupsOf,
   pulledBy,
   shownFrom,
@@ -604,4 +605,58 @@ test("a Thread beside another's in its Group is a Task of the overview's own, wi
     ["ta", ["files"], false],
     ["tb", [], true],
   ])
+})
+
+test("the arrows go between the Agent and the tab in front, and up and down the tabs of both tiles, stop at the ends and never leave the Group (#3927)", () => {
+  const thread = entry("t", "agents.thread")
+  const g = { group: "g" }
+  const columns = [
+    column("other", [entry("o", "agents.thread")], { group: "f" }),
+    column("agent", [thread], g),
+    column("deck", [entry("a"), entry("b")], { ...g, active: 1 }),
+    column("low", [entry("c")], g),
+    column("after", [entry("z", "agents.thread")], { group: "h" }),
+  ]
+  const start: Workspaces = { list: [workspace(columns, 1)], current: 0 }
+  type Way = Parameters<typeof cardStep>[2]
+  const walk = (state: Workspaces, ...ways: Way[]) =>
+    ways.reduce((now, way) => cardStep(now, isThread, way), state)
+  const at = (...ways: Way[]) => focused(walk(start, ...ways))?.id
+  // To the tab in front, not the first, and straight back from any.
+  expect(at("right")).toBe("b")
+  expect(at("right", "left")).toBe("t")
+  expect(at("right", "down", "left")).toBe("t")
+  // The tabs in their order, the lower tile's after the upper's.
+  expect(at("right", "up")).toBe("a")
+  expect(at("right", "down")).toBe("c")
+  expect(at("right", "down", "up")).toBe("b")
+  // The ends, where nothing changes; no other Group's Thread is reached.
+  expect(walk(start, "left")).toBe(start)
+  expect(walk(start, "up")).toBe(start)
+  expect(walk(start, "down")).toBe(start)
+  const first = walk(start, "right", "up")
+  expect(walk(first, "up")).toBe(first)
+  expect(walk(first, "right")).toBe(first)
+  const last = walk(start, "right", "down")
+  expect(walk(last, "down")).toBe(last)
+  // A Thread beside is a tab as the others, the last of the upper tile.
+  const pair = { host: "t", thread: "z" }
+  const beside = { ...start, beside: [pair] } as Workspaces
+  const on = (...ways: Way[]) => focused(walk(beside, ...ways))?.id
+  expect(on("right", "down")).toBe("z")
+  expect(on("right", "down", "down")).toBe("c")
+  expect(on("right", "down", "left")).toBe("t")
+})
+
+test("a Pane in no Group, and an Agent with no Pane beside it, have nowhere to step (#3927)", () => {
+  const alone = (one: Column): Workspaces => ({
+    list: [workspace([one, column("b", [entry("y")])])],
+    current: 0,
+  })
+  for (const state of [
+    alone(column("a", [entry("x")])),
+    alone(column("a", [entry("t", "agents.thread")], { group: "g" })),
+  ])
+    for (const way of ["left", "right", "up", "down"] as const)
+      expect(cardStep(state, isThread, way)).toBe(state)
 })

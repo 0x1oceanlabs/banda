@@ -46,7 +46,7 @@ async function shoot(name: string) {
   }
 }
 
-test("a Task pinned from its menu stands in Pinned, above Your turn and in no other section, even while it calls, until it is unpinned (#3773)", async () => {
+test("a Task pinned from its menu, or by P on its card, stands in Pinned, above Your turn and in no other section, even while it calls, until it is unpinned (#3773, #3927)", async () => {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -64,7 +64,8 @@ test("a Task pinned from its menu stands in Pinned, above Your turn and in no ot
 
   const choose = async (title: string, row: "Pin" | "Unpin") => {
     await cardOf(sidebar, title).click({ button: "right" })
-    await page.getByRole("menuitem", { name: row, exact: true }).click()
+    // The row says its key after its name.
+    await page.getByRole("menuitem", { name: new RegExp(`^${row}\\b`) }).click()
     // The list holds still under the pointer: it leaves.
     await leaveSidebar(page)
   }
@@ -93,6 +94,34 @@ test("a Task pinned from its menu stands in Pinned, above Your turn and in no ot
   await expect(cardOf(turn, "read one")).toBeVisible()
   await expect(cardOf(pinned, "read one")).toHaveCount(0)
   await expect(cardOf(pinned, "wait one")).toBeVisible()
+
+  // P pins the card picked, and takes the pin off again; the pick stays.
+  await cardOf(sidebar, "read one").click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: /^Pin\b/ })).toContainText(
+    "P"
+  )
+  await page.screenshot({ path: "test-results/next-sidebar-pin-key.png" })
+  await page.keyboard.press("Escape")
+  await leaveSidebar(page)
+  await sidebar.getByRole("listbox").focus()
+  await page.keyboard.press("Home")
+  const picked = cardOf(sidebar, "read one")
+  await expect(async () => {
+    if ((await picked.getAttribute("aria-selected")) !== "true")
+      await page.keyboard.press("ArrowDown")
+    await expect(picked).toHaveAttribute("aria-selected", "true", {
+      timeout: 200,
+    })
+  }).toPass()
+  await page.keyboard.press("p")
+  await expect(cardOf(pinned, "read one")).toBeVisible()
+  await expect(cardOf(pinned, "read one")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await page.keyboard.press("p")
+  await expect(cardOf(turn, "read one")).toBeVisible()
+  await expect(cardOf(pinned, "read one")).toHaveCount(0)
 })
 
 test("the open Task and its Panes are one block: a click on its card goes to its Agent, the next folds its Panes, the next shows them; another Task opened takes the block (#3782)", async () => {

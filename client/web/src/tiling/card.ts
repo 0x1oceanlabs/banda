@@ -14,7 +14,14 @@ import { magnetOf } from "@banda/ui/lib/borders"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
-import type { Column, Entry, Identity, Workspace, Workspaces } from "./model"
+import type {
+  Column,
+  Direction,
+  Entry,
+  Identity,
+  Workspace,
+  Workspaces,
+} from "./model"
 import {
   current,
   entries,
@@ -278,6 +285,31 @@ export function closedIn(
 /** The Pane a Group closed, as the engine kept it. */
 export function paneOf({ kind, args }: Closed): PaneState {
   return { kind, args: args as Args }
+}
+
+/**
+ * The focus one step on in the card: left and right between the Agent
+ * and the tab in front beside it, up and down through the panel's tabs in
+ * their order, the upper tile's and then the lower's. It stops at the
+ * ends, and never leaves the Group for another's.
+ */
+export function cardStep(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean,
+  direction: Direction
+): Workspaces {
+  const { workspace, ...beside } = besideIn(state, leads)
+  const card = cardOf(workspace, leads, false, beside)
+  if (!card) return state
+  const { thread, panes, front, focus } = card
+  const at = panes.findIndex((one) => one.id === focus)
+  const to = {
+    left: thread,
+    right: at < 0 ? panes[front] : undefined,
+    up: panes[at - 1],
+    down: at < 0 ? undefined : panes[at + 1],
+  }[direction]
+  return to && to.id !== focus ? focusEntry(state, to.id) : state
 }
 
 /** Where a tab of the panel is put: before the `at`th of the others in

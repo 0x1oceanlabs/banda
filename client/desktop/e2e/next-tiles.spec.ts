@@ -124,6 +124,30 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   await page.reload()
   await expect.poll(() => names(lower)).toEqual([files])
 
+  // Alt and the arrows: between the Agent and the tab in front, and by
+  // the tabs of both tiles in their order (#3927).
+  const inFocus = card.locator('section[data-tile][data-focused="true"]')
+  const agent = inFocus.getByRole("textbox", { name: "Message" })
+  await composer.click()
+  await expect(agent).toBeVisible()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(agent).toHaveCount(0)
+  await tab(upper, shell).click()
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(tab(upper, web)).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(
+    inFocus.and(card.getByRole("region", { name: files }))
+  ).toBeVisible()
+  await page.keyboard.press("Alt+ArrowUp")
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(tab(upper, shell)).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Alt+ArrowLeft")
+  await expect(agent).toBeVisible()
+  // At the end it stays there.
+  await page.keyboard.press("Alt+ArrowLeft")
+  await expect(agent).toBeVisible()
+
   // The lower one's + opens in it, and a tab goes up and down by hand.
   await opens(plus.nth(1), "Terminal")
   await expect.poll(() => names(lower)).toHaveLength(2)
