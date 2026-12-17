@@ -47,10 +47,11 @@ function fakeSsh() {
       yes
         ? rmSync(join(dir, "silent"), { force: true })
         : writeFileSync(join(dir, "silent"), ""),
+    // What follows the last line's end is a run still writing its own.
     calls: () =>
       readFileSync(join(dir, "calls"), "utf8")
-        .trim()
         .split("\n")
+        .slice(0, -1)
         .map((line) => JSON.parse(line) as string[]),
   }
 }
