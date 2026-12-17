@@ -222,8 +222,12 @@ pub struct SidebarSettings {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ArcsSettings {
-    /// Show Arc's Tasks in the sidebar. Off, a Task an Arc leads leaves
-    /// the list unless you pinned it; its Arc's Tasks still show it.
+    /// Off, a Task an Arc leads leaves the list unless you pinned it; its
+    /// Arc's Tasks still show it.
+    #[schemars(
+        title = "Show Arc's Tasks in the sidebar",
+        extend("x-person" = true)
+    )]
     pub tasks: Option<bool>,
 }
 
