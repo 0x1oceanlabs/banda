@@ -326,13 +326,22 @@ test("a message its host refuses comes back: expired by the host's clock, as one
     state: "refused",
     refusal: { code: "protocol", message: "Update Banda." },
   }
-  settles.at(-1)!.fail(new Refused(connection.status.refusal))
+  const { refusal } = connection.status
+  settles.at(-1)!.fail(new Refused({ ...refusal, code: "may_have_run" }))
   await vi.advanceTimersByTimeAsync(0)
   expect(back).toHaveLength(4)
   expect(waiting.get().at(-1)).toMatchObject({
     text: "refused after",
     went: true,
   })
+  // One that had not gone yet as the window was refused waits as it was.
+  waiting.add(message("refused before", newId(), Date.now()))
+  waiting.send("arc", engine)
+  settles.at(-1)!.fail(new Refused(refusal, { unsent: true }))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(back).toHaveLength(4)
+  expect(waiting.get().at(-1)).toMatchObject({ text: "refused before" })
+  expect(waiting.get().at(-1)).not.toMatchObject({ went: true })
   waiting.close()
 })
 

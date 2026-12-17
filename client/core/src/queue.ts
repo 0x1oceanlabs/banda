@@ -517,10 +517,10 @@ export class Waiting implements Readable<readonly Wait[]> {
    * host's clock, as one that may have gone through where its run there
    * was cut short (`may_have_run`), or it says why by a code this build
    * does not know; or in its host's words. Refused unsent as its machine
-   * went again, it waits as it was; on its way as it went, or as the
-   * window was refused after, it waits as one that may have gone through,
-   * to go again as it is. One held for its edit, in this
-   * window or another, waits. Only the main window sends.
+   * went again, or as the window was refused, it waits as it was; on its
+   * way then, it waits as one that may have gone through, to go again as
+   * it is. One held for its edit, in this window or another, waits. Only
+   * the main window sends.
    */
   send(host: string, engine: Sender): void {
     if (!this.drains) return
@@ -619,7 +619,9 @@ export class Waiting implements Readable<readonly Wait[]> {
       // refused after it went, it may have gone through, and waits for a
       // window its host speaks to.
       const unsent =
-        busy || (error instanceof Unreachable && !error.may_have_run)
+        busy ||
+        (error instanceof Refused && error.unsent) ||
+        (error instanceof Unreachable && !error.may_have_run)
       const now = this.#latest(call.command)
       if (now) this.#put(unsent ? still(now) : wentOf(still(now)))
       this.#refresh()
