@@ -16,7 +16,7 @@ is ADR 0058.
 | `asking/` | Questions: the card, its form and its keys, docked on the composer, or in the new window in the chat (`InChat.tsx`, `in-view.ts`) with the line that counts them (`AskBar.tsx`); `useThreadAsks.tsx` is all of it as the Thread calls it. Once answered, a Question is its line, what was asked over what was decided, opened in place (`AnsweredLine.tsx`, read by `answeredOf` in `asking.ts`), and the timeline leaves out the Person's message that names it (`answeredOnce` in `thread/timeline.ts`, #3439). Which wait, and who asks, is `thread/asks.ts`. |
 | `visual/` | `Frame.tsx` (a page apart from Banda, ADR 0062 d7), the Visual in its Thread, its preview, and its Pane. |
 | `list/` | The Threads as the sidebar and the bar see them: rows, marks, seen. |
-| `settings/` | The module's settings and a Thread's own. |
+| `settings/` | The module's settings and a Thread's own. A Thread's mode menu draws the Agent's own modes where its engine sends them, each by its shield's icon (ADR 0200); "Starts with" in Settings keeps Banda's, which the defaults hold. |
 
 The transcript lets a row paint into the chat gutter so its rounded Plan
 highlight cannot cut off a letter or a focus ring. Quote and the button

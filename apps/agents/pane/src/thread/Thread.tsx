@@ -694,7 +694,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // whole (ADR 0083).
               asks={
                 settings && !(unplaced && holdsWhole(fence))
-                  ? modeAsks(settings)
+                  ? modeAsks(settings, offer.modes)
                   : undefined
               }
               project={project}
