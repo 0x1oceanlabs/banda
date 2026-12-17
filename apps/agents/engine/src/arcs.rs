@@ -166,12 +166,11 @@ pub fn make(
     store::set_kind(tx.sql(), task, kind, made.main, hears.as_deref())?;
     emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })?;
     Ok(match (was, kind) {
-        (TaskKind::Arc, TaskKind::Arc) => Changed::Not,
-        (_, TaskKind::Arc) => {
+        (TaskKind::Task, TaskKind::Arc) => {
             elect_later(tx, false)?;
             Changed::Became
         }
-        (TaskKind::Arc, _) => Changed::TurnedBack,
+        (TaskKind::Arc, TaskKind::Task) => Changed::TurnedBack,
         _ => Changed::Not,
     })
 }
