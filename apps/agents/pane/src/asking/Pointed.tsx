@@ -9,19 +9,13 @@
  * reaches it (`useEngineOf`).
  */
 import { useEngineOf, usePlaced } from "@banda/core/react"
-import type { Engine, Event } from "@banda/contract"
-import {
-  decodeFact,
-  type ItemId,
-  type Pointer,
-  type ThreadView,
-} from "@banda/contract/agents"
+import type { Engine } from "@banda/contract"
+import { type Pointer } from "@banda/contract/agents"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useMemo } from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import type { Asked } from "../thread/asks"
-import { namedBy } from "../thread/facts"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
@@ -53,8 +47,7 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
       read: () =>
         engine.call("agents.task", { thread: task, entry: item }, { project }),
       filter: { module: "agents", subject: task, kinds: CHANGES },
-      apply: (view: ThreadView, event: Event) =>
-        othersQuestion(event, item) ? view : READ_AGAIN,
+      apply: () => READ_AGAIN,
     }),
     [engine, project, task, item]
   )
@@ -111,12 +104,6 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
       )}
     </div>
   )
-}
-
-/** Whether `event` is of another Question of the asking Task than `item`. */
-function othersQuestion(event: Event, item: ItemId): boolean {
-  const fact = decodeFact(event)
-  return !!fact?.kind.startsWith("question.") && namedBy(fact) !== item
 }
 
 function Quiet({ why }: { why: string }) {
