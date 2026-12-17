@@ -141,9 +141,9 @@ test("a field's title is one line, its ends trimmed; an empty one gives back the
   const at = { project: "s1", item: "t1" }
   rename.run(window, { ...at, title: " " })
   rename.run(window, { ...at, title: "Fix  the list" })
-  // The title it has already: nothing to ask.
+  // The title it has already is kept: the engine is told so (#3896).
   rename.run(window, { ...at, title: "посмотри шапку pane " })
-  expect(named).toEqual([null, "Fix the list"])
+  expect(named).toEqual([null, "Fix the list", "посмотри шапку pane"])
 })
 
 test("Rename with no title opens the field where it was asked; by its key, in the header", () => {
@@ -159,7 +159,7 @@ test("Rename with no title opens the field where it was asked; by its key, in th
   expect(namingNow(S1, "t1")?.where).toBe("head")
 })
 
-test("Suggest renames in one press, and Undo gives back the first message's title", async () => {
+test("Suggest renames in one press, and Undo gives back the title before", async () => {
   const { window, named } = fake(listed(), "Переименование треда")
   await suggestTitle(window, { project: S1, listed: listed() })
   expect(named).toEqual(["Переименование треда"])
@@ -167,7 +167,7 @@ test("Suggest renames in one press, and Undo gives back the first message's titl
     "Renamed to Переименование треда",
   ])
   said.toasts[0].undo?.()
-  expect(named).toEqual(["Переименование треда", null])
+  expect(named).toEqual(["Переименование треда", "посмотри шапку pane"])
 })
 
 test("Undo after a rename by hand gives back the Person's title", async () => {
@@ -241,7 +241,6 @@ test("Previous title gives back the one before; a Thread never renamed has no ro
   const { window, named } = fake(item)
   const previous = action("agents.previous-title")
   expect(previous.row(listed(), AT)).toBeNull()
-  expect(previous.row(listed({ title: "Now", was: "Now" }), AT)).toBeNull()
   expect(previous.row(item, AT)?.title).toBe("Previous title")
   previous.run(window, { project: "s1", item: "t1" })
   expect(named).toEqual(["Before"])

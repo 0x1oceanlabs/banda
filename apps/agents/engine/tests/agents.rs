@@ -12644,6 +12644,29 @@ async fn a_new_thread_is_named_once_after_its_first_turn_and_never_over_its_pers
     assert_eq!(world.listed(&thread).await.thread.title, named);
     assert_eq!(world.renamed(&thread).await.len(), 1);
 
+    // Nor over a title its Person kept as it stood during that turn, or
+    // gave a new Arc as its first words would (#3896): one that starts
+    // after them is named, and they are not.
+    let kept = world.send(None, "please ask first").await["task"].clone();
+    let view = world.until(&kept, asking).await;
+    let title = view.thread.title.clone();
+    world.rename(&kept, Some(&title)).await.unwrap();
+    let answer = json!({ "item": open(&view).unwrap().0, "choice": "allow" });
+    let answered = world.call(world.person(), "agents.answer", answer).await;
+    answered.unwrap();
+    let arc = json!({ "harness": world.harness, "text": "watch", "arc": { "title": "watch" } });
+    let arc = world.call(world.person(), "agents.send", arc).await;
+    let arc = arc.unwrap()["task"].clone();
+    let all_done = |v: &ThreadView| v.turns.iter().all(|t| t.state == TurnState::Done);
+    world.until(&kept, all_done).await;
+    world.until(&arc, all_done).await;
+    let (after, _) = world.finish(None, "hello").await;
+    world.until(&after, |v| v.thread.title == named).await;
+    assert_eq!(world.listed(&kept).await.thread.title, title);
+    assert_eq!(world.listed(&arc).await.thread.title, "watch");
+    assert!(world.renamed(&kept).await.is_empty());
+    assert!(world.renamed(&arc).await.is_empty());
+
     // Off, a new Thread keeps its first message's title.
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
@@ -20327,11 +20350,10 @@ async fn a_new_arc_is_one_from_its_first_message_with_the_name_it_was_given() {
     assert_eq!(woken_for(&home.thread(&main).await, &task), 0);
 
     // The name its first words give it anyway is its Person's too, and is
-    // marked so, which keeps it.
+    // no rename (#3896).
     let sent = home.call(home.person(), "agents.send", asked(words)).await;
     let card = home.listed(&sent.unwrap()["task"]).await.thread;
-    assert_eq!(card.was.as_deref(), Some(words));
-    assert_eq!(card.title, words);
+    assert_eq!((card.title.as_str(), card.was), (words, None));
     // With none it starts as any Task does, for its first turn to name.
     let unnamed = json!({ "harness": home.harness, "text": words, "arc": {} });
     let sent = home.call(home.person(), "agents.send", unnamed).await;

@@ -214,7 +214,9 @@ export function TitleField({
   const keyFor = useKeyLabel()
   const run = useRun()
   const input = useRef<HTMLInputElement>(null)
-  const [text, setText] = useState(listed.title)
+  // None while nothing is typed: the title may change meanwhile.
+  const [typed, setText] = useState<string>()
+  const text = typed ?? listed.title
   const done = useRef(false)
   const rename = itemActionOf(listed, "rename")
   const suggest = itemActionOf(listed, "suggest")

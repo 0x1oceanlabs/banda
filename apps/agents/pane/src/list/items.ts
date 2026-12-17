@@ -110,22 +110,22 @@ async function suggesting(window: WindowApi, at: At): Promise<string> {
 
 /**
  * Names the Thread with `text`, as its field gives it; an empty one gives
- * back the title it had by itself. What the engine refuses, a toast says.
+ * back the title it had by itself, and the one it has already keeps it
+ * from being named after its first turn. What the engine refuses, a toast
+ * says, but of a title that stays as it is.
  */
 function renamed(window: WindowApi, at: At, text: string) {
   const title = cleanTitle(text)
-  if (title === at.listed.title) return
-  renaming(window, at, title || null).catch((error: unknown) =>
-    toast.error(problem(error, "Rename"))
-  )
+  renaming(window, at, title || null).catch((error: unknown) => {
+    if (title !== at.listed.title) toast.error(problem(error, "Rename"))
+  })
 }
 
 /**
  * Suggest a title, in one press (ADR 0077, decision 3): the model writes
  * one while the title shimmers, and the Thread is renamed with it. A toast
- * says so, with Undo, which gives back the title before: the one it had
- * by itself, where the Person had not named it. A suggestion the title
- * already says renames nothing.
+ * says so, with Undo, which gives back the title before. A suggestion the
+ * title already says renames nothing.
  */
 export async function suggestTitle(window: WindowApi, at: At): Promise<void> {
   const { project, listed } = at
@@ -138,13 +138,11 @@ export async function suggestTitle(window: WindowApi, at: At): Promise<void> {
       return
     }
     await renaming(window, at, title)
-    // Never renamed, its title was its own: none brings that back.
-    const back = listed.was === undefined ? null : listed.title
     toast(`Renamed to ${title}`, {
       action: {
         label: "Undo",
         onClick: () =>
-          void renaming(window, at, back).catch((error: unknown) =>
+          void renaming(window, at, listed.title).catch((error: unknown) =>
             toast.error(problem(error, "Undo"))
           ),
       },
@@ -223,8 +221,7 @@ const suggest: ItemAction = {
   },
 }
 
-/** The title the Thread had before its last rename; none where that is the
- * one it has, as of an Arc named as its first words would name it. */
+/** The title the Thread had before its last rename. */
 const previous: ItemAction = {
   id: "agents.previous-title",
   section: "Tasks",
@@ -233,7 +230,7 @@ const previous: ItemAction = {
   args: itemArgs(),
   group: "name",
   row: (item) =>
-    item.was === undefined || item.was === item.title
+    item.was === undefined
       ? null
       : { title: "Previous title", icon: Undo2Icon },
   run: (window, args) => {

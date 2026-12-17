@@ -2066,14 +2066,24 @@ pub fn set_kind(
     Ok(())
 }
 
-/// Renames a Thread to `title`, keeping `was`, the title it had (ADR
-/// 0077).
+/// Renames a Thread to `title`, which is settled then, keeping `was`, the
+/// title it had (ADR 0077).
 pub fn rename(sql: &Connection, thread: ThreadId, title: &str, was: &str) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_threads SET title = ?2, was_title = ?3 WHERE id = ?1",
         params![thread, title, was],
     )?;
-    Ok(())
+    settle_title(sql, thread)
+}
+
+/// Whether a Thread's title is settled, so the engine names it no more
+/// ([`crate::titles`]).
+pub fn title_settled(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    thread_json(sql, thread, "titled")
+}
+
+pub fn settle_title(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    set_thread_json(sql, thread, "titled", &true)
 }
 
 /// A message item of `thread`'s that its Agent, `agent`, did not write,
@@ -3192,6 +3202,40 @@ mod tests {
         sql.execute_batch(migration).unwrap();
         assert!(archived(&sql, back).unwrap().is_none());
         assert!(archived(&sql, there).unwrap().is_some());
+    }
+
+    /// A Task renamed before a title was said to be settled has one that
+    /// is, and no title before it that is the same; one never renamed has
+    /// none (#3896).
+    #[test]
+    fn a_task_renamed_before_has_a_settled_title() {
+        let sql = Connection::open_in_memory().unwrap();
+        let settles = |m: &&str| m.contains("ADD COLUMN titled");
+        let at = MIGRATIONS.iter().position(settles).unwrap();
+        let (before, from) = MIGRATIONS.split_at(at);
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        sql.pragma_update(None, "foreign_keys", false).unwrap();
+        let row = "INSERT INTO agents_threads
+                     (id, agent, author, harness, title, was_title, settings, created_at, updated_at)
+                   VALUES (?1, '', '', 'fake', 'now', ?2, '{}', 0, 0)";
+        let [renamed, as_it_was, never] = [Some("before"), Some("now"), None].map(|was| {
+            let thread = ThreadId::new();
+            sql.execute(row, params![thread, was]).unwrap();
+            thread
+        });
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
+        assert!(title_settled(&sql, renamed).unwrap());
+        assert!(title_settled(&sql, as_it_was).unwrap());
+        let was = |id| super::thread(&sql, id).unwrap().unwrap().was;
+        assert_eq!(
+            (was(renamed).as_deref(), was(as_it_was)),
+            (Some("before"), None)
+        );
+        assert!(!title_settled(&sql, never).unwrap());
     }
 
     /// An answer a turn of this Project has from before answers were

@@ -3042,7 +3042,10 @@ fn send(
             (id, agent)
         }
         Target::New(harness, start, arc) => {
-            let title = rules::message::title(&text, &images);
+            let given = arc.as_ref().map(|arc| arc.0.named()).transpose()?;
+            let given = given.flatten();
+            let named = given.is_some();
+            let title = given.unwrap_or_else(|| rules::message::title(&text, &images));
             // No one chose: as the composer would have shown it.
             let settings = match settings {
                 Some(settings) => settings,
@@ -3072,6 +3075,9 @@ fn send(
                 let (arc, project) = *arc;
                 // Trusted now, not as its Copy began to be made.
                 arcs::start(tx, author, project.trusted(), thread, arc)?;
+                if named {
+                    store::settle_title(tx.sql(), thread)?;
+                }
                 // It is not told of what stood before it.
                 wakes::made(tx, thread)?;
             }
