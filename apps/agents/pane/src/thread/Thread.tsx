@@ -261,6 +261,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
   const moving = useMoving(engine, project, thread)
   const found = useFound(area, find?.query ?? "", find?.at ?? 0, state)
+  const ofArc = writers.own?.kind === "arc"
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -298,7 +299,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     wide,
     args.details !== false,
     (shown) => update({ ...args, details: shown ? undefined : false }),
-    unplaced ? null : { plan: state?.plan ?? [], told: state?.told }
+    unplaced ? null : { plan: state?.plan ?? [], told: state?.told, arc: ofArc }
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -425,7 +426,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // What the Thread's parts ask, and the Pane does (ADR 0091, decision 4).
   // The Agent whose Thread this is, whose Group its Panes open in.
   const writer = writers.self ?? writers.own?.agent
-  const ofArc = writers.own?.kind === "arc"
   // Its Crew Pane opens by itself, once a Crew, where it opens beside it,
   // and leaves the focus be; closed, it stays closed for that Crew
   // (decision 22). Over a Thread alone it does not: a screen would cover

@@ -103,14 +103,16 @@ export function useDetailsSwitch(
   /** What the card is drawn of; none where the Thread draws no card, as
    * one in no Project. A Thread with no card takes no place, so no key
    * shows an empty one. */
-  of: { plan: TaskStep[]; told?: SessionTold | undefined } | null
+  of: { plan: TaskStep[]; told?: SessionTold; arc: boolean } | null
 ): DetailsSwitch {
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
   const next = useHere((here) => here.next === true)
+  // An Arc's says at least what it hears, in the new window.
   const drawn =
-    of !== null && hasCard(rows, of.plan, next ? undefined : of.told)
+    of !== null &&
+    ((next && of.arc) || hasCard(rows, of.plan, next ? undefined : of.told))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -200,20 +202,17 @@ export function ThreadDetails({
   const card = next ? (
     <DetailsSections
       sections={[
-        ...(arc && thread
-          ? [
-              {
-                id: "agents.hears",
-                label: "Hears",
-                holds: <Hears {...{ engine, project, thread }} />,
-              },
-              {
-                id: "agents.spent",
-                label: "Spent",
-                holds: usage && <Spent usage={usage} />,
-              },
-            ]
-          : []),
+        // Named for a Task too, so an order made there keeps their place.
+        {
+          id: "agents.hears",
+          label: "Hears",
+          holds: arc && thread && <Hears {...{ engine, project, thread }} />,
+        },
+        {
+          id: "agents.spent",
+          label: "Spent",
+          holds: arc && usage && <Spent usage={usage} />,
+        },
         { id: PLAN, label: "Plan", holds: steps },
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({

@@ -3,13 +3,19 @@
  * bar's widgets, a Task's details. Pure, so plain tests cover it.
  */
 
-/** Every id in the Person's order: `order` as their file has it, then
- * each of `known` it leaves out, as they come. */
+/** Every id in the Person's order: `order` as their file has it, with each
+ * of `known` it leaves out, as one newer than the file, after the one it
+ * comes after there, or first. */
 export function inOrder(
   order: readonly string[],
   known: readonly string[]
 ): string[] {
-  return [...new Set([...order, ...known])]
+  const ids = [...new Set(order)]
+  known.forEach((id, at) => {
+    if (!ids.includes(id))
+      ids.splice(ids.indexOf(known[at - 1] ?? "") + 1, 0, id)
+  })
+  return ids
 }
 
 /**

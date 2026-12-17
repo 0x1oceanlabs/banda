@@ -5,19 +5,20 @@
  * says, so neither is here.
  */
 import { useMemo } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
-import type { Usage } from "@banda/contract/agents"
+import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type { ArcOf, Usage } from "@banda/contract/agents"
 import { useMachines } from "@banda/core/react"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { DetailsSection } from "@banda/ui/components/thread-details"
-import { useRead } from "@banda/ui/hooks/use-read"
+import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
+import { cn } from "@banda/ui/lib/utils"
 import { contextWords, costWords } from "../composer/usage"
 import { heardBy } from "./arc-words"
 
 const ROW = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-ui"
 
-/** What Arc `thread` hears: every Project, or those it names. Its engine
- * says, as the details open. */
+/** What Arc `thread` hears: every Project, or those it names, as its
+ * engine says now. */
 export function Hears({
   engine,
   project,
@@ -27,14 +28,27 @@ export function Hears({
   project: ProjectId
   thread: string
 }) {
-  const read = useRead(
-    useMemo(
-      () => () => engine.call("agents.arcs", {}, { project }),
-      [engine, project]
-    )
+  const source = useMemo<Source<{ at: number; arcs: ArcOf[] }>>(
+    () => ({
+      // `agents.arcs` names no place in the log: the one before it was read
+      // misses nothing.
+      read: async () => {
+        const { at } = await engine.call(
+          "agents.tasks",
+          { task: thread },
+          { project }
+        )
+        return { at, arcs: await engine.call("agents.arcs", {}, { project }) }
+      },
+      filter: { module: "agents", kinds: ["thread.kind"] },
+      apply: () => READ_AGAIN,
+    }),
+    [engine, project, thread]
   )
+  const live = useLive(engine, project, source)
   const machines = useMachines()
-  const heard = read.state === "ready" ? heardBy(read.value, thread) : undefined
+  const heard =
+    live.state === "ready" ? heardBy(live.view.arcs, thread) : undefined
   if (heard === undefined) return null
   if (heard === null) return <DetailsSection name="Hears" sum="Every Project" />
   const known = new Map(
@@ -42,39 +56,39 @@ export function Hears({
       projects.map((one) => [one.id, one] as const)
     )
   )
-  // One this window does not list, as on a machine it does not know, has
-  // no name here: the sum counts it all the same.
   const named = heard.flatMap((id) => known.get(id) ?? [])
-  if (heard.length === 1 && named[0])
-    return (
-      <DetailsSection
-        name="Hears"
-        sum={
-          <>
-            <ProjectSign project={named[0]} size={14} />
-            {named[0].name}
-          </>
-        }
-      />
-    )
+  // Those this window does not list, as one archived or on a machine it
+  // does not know.
+  const rest = heard.length - named.length
+  if (named.length === 1 && rest === 0)
+    return <DetailsSection name="Hears" sum={<Named project={named[0]!} />} />
   return (
     <DetailsSection
       name="Hears"
       sum={`${heard.length} ${heard.length === 1 ? "Project" : "Projects"}`}
     >
-      {named.length > 0 && (
-        <ul>
-          {named.map((one) => (
-            <li key={one.id} className={ROW}>
-              <ProjectSign project={one} size={14} />
-              <span className="min-w-0 truncate">{one.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul>
+        {named.map((one) => (
+          <li key={one.id} className={ROW}>
+            <Named project={one} />
+          </li>
+        ))}
+        {rest > 0 && (
+          <li className={cn(ROW, "text-muted-foreground")}>
+            {rest} not listed here
+          </li>
+        )}
+      </ul>
     </DetailsSection>
   )
 }
+
+const Named = ({ project }: { project: ProjectSummary }) => (
+  <>
+    <ProjectSign project={project} size={14} />
+    <span className="min-w-0 truncate">{project.name}</span>
+  </>
+)
 
 /** What the Arc's session used so far: its cost, where its Harness says
  * it, and its context. */
@@ -83,6 +97,6 @@ export const Spent = ({ usage }: { usage: Usage }) => (
     name="Spent"
     sum={usage.cost && `${costWords(usage.cost)} this session`}
   >
-    <p className={ROW}>{contextWords(usage)}</p>
+    {usage.size > 0 && <p className={ROW}>{contextWords(usage)}</p>}
   </DetailsSection>
 )

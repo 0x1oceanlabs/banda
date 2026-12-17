@@ -3,20 +3,21 @@ import { inOrder, movedTo, reordered, sameOrder } from "./order"
 
 const known = ["plan", "git", "pulls"]
 
-test("the file's order first, and one new to it last", () => {
+test("the file's order, and one new to it after the one it comes after, or first", () => {
   expect(inOrder([], known)).toEqual(known)
+  expect(inOrder(["git", "pulls"], known)).toEqual(known)
   expect(inOrder(["pulls", "plan"], known)).toEqual(["pulls", "plan", "git"])
 })
 
 test("an id the file names and nothing here has keeps its place", () => {
-  const order = inOrder(["vercel", "git", "sentry"], known)
-  expect(order).toEqual(["vercel", "git", "sentry", "plan", "pulls"])
+  const order = inOrder(["vercel", "plan", "git", "sentry"], known)
+  expect(order).toEqual(["vercel", "plan", "git", "pulls", "sentry"])
   const drawn = new Set(["git", "plan", "pulls"])
   expect(reordered(order, drawn, ["pulls", "git", "plan"])).toEqual([
     "vercel",
     "pulls",
-    "git",
     "sentry",
+    "git",
     "plan",
   ])
 })
