@@ -60,12 +60,13 @@ export function CardTime({
   return (
     <span
       data-time=""
+      // What it waits on may be a Task's title: its line's right gives it
+      // a third of the line at most (`Card.tsx`), where it is cut, so the
+      // card's own title keeps the rest.
+      data-waits={time.kind === "on" ? "" : undefined}
       className={cn(
         "text-meta tabular-nums",
-        // What it waits on may be a Task's title: cut past a few words,
-        // so the card's own title keeps the line.
-        "shrink-0",
-        time.kind === "on" && "max-w-24 truncate",
+        time.kind === "on" ? "min-w-0 truncate" : "shrink-0",
         tone
           ? cn("font-medium", TONES[tone])
           : quiet
