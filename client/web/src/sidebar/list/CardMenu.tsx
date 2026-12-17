@@ -185,10 +185,13 @@ export function entriesOf(
     stand === "archived" ? ["delete"] : [],
   ]
   const line = isLine(stand, listed, pins)
+  // The main Arc is never archived, nor is a line that asks, which has no
+  // Later to be told of.
+  const keeps = listed.arc?.main || (line && !mayArchive(listed))
   const has = (entry: Entry) =>
     !(far && HERE.has(entry)) &&
     !(line && TASKS.has(entry)) &&
-    !(entry === "archive" && listed.arc?.main)
+    !(entry === "archive" && keeps)
   return groups
     .map((group) => group.filter(has))
     .filter((group) => group.length > 0)
@@ -442,7 +445,9 @@ function Entries({
             icon={Icon}
             title={title}
             // Of the list's keys an Arc's line hears the one that opens it.
-            shortcut={key && (!line || key === "open") && keyFor(keyId(key))}
+            shortcut={
+              key && (!line || key === "open") ? keyFor(keyId(key)) : undefined
+            }
             danger={entry === "delete"}
             onClick={runs[entry]}
           />

@@ -49,18 +49,46 @@ export function ArcRow({
   const away = listed.away === true
   const said = count !== undefined || partial
   const naming = useNaming(row.project.id, listed.id, "row")
-  if (naming)
-    return (
-      <div className="flex min-h-7.5 items-center gap-2 px-2">
-        <ArcOrb dim={away} />
+  const stopProps = {
+    ...pickProps(stop, picked),
+    // A row a click goes to, for the pick's Enter (`isRow`).
+    "data-arc": listed.id,
+    "data-current": current || undefined,
+    tabIndex: -1,
+    className: cn(
+      "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
+      away && "text-muted-foreground",
+      listed.arc?.main && "font-semibold"
+    ),
+  }
+  // Named in place, it is no button: a field stands in none.
+  const held = (
+    <>
+      <ArcOrb dim={away} />
+      {naming ? (
         <TitleField
           project={row.project.id}
           listed={listed}
           naming={naming}
-          className="-ml-1.5 h-6 text-ui"
+          className="-ml-1.5 h-6 min-w-0 flex-1 text-ui font-normal"
         />
-      </div>
-    )
+      ) : (
+        <FadeText tip={listed.title} className="min-w-0 flex-1">
+          {listed.title}
+        </FadeText>
+      )}
+      {said && (
+        <Badge
+          data-arc-count=""
+          aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
+          className="h-4 min-w-4 bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
+        >
+          {count ?? 0}
+          {partial && "+"}
+        </Badge>
+      )}
+    </>
+  )
   const line = (
     <div
       className={cn(
@@ -68,39 +96,21 @@ export function ArcRow({
         current && "bg-foreground/8"
       )}
     >
-      <button
-        type="button"
-        {...pickProps(stop, picked)}
-        // A row a click goes to, for the pick's Enter (`isRow`).
-        data-arc={listed.id}
-        data-current={current || undefined}
-        tabIndex={-1}
-        className={cn(
-          "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
-          away && "text-muted-foreground",
-          listed.arc?.main && "font-semibold"
-        )}
-        // The focus stays where it was: on the list, or in a Pane.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() =>
-          open("pane.pick", { project: row.project.id, pane: listed.pane })
-        }
-      >
-        <ArcOrb dim={away} />
-        <FadeText tip={listed.title} className="min-w-0 flex-1">
-          {listed.title}
-        </FadeText>
-        {said && (
-          <Badge
-            data-arc-count=""
-            aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
-            className="h-4 min-w-4 bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
-          >
-            {count ?? 0}
-            {partial && "+"}
-          </Badge>
-        )}
-      </button>
+      {naming ? (
+        <div {...stopProps}>{held}</div>
+      ) : (
+        <button
+          type="button"
+          {...stopProps}
+          // The focus stays where it was: on the list, or in a Pane.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() =>
+            open("pane.pick", { project: row.project.id, pane: listed.pane })
+          }
+        >
+          {held}
+        </button>
+      )}
       {folds === undefined ? (
         <span aria-hidden className="size-5 shrink-0" />
       ) : (
@@ -126,7 +136,7 @@ export function ArcRow({
       )}
     </div>
   )
-  return <CardMenu row={row}>{line}</CardMenu>
+  return naming ? line : <CardMenu row={row}>{line}</CardMenu>
 }
 
 /**
