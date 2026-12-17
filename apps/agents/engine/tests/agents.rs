@@ -2146,8 +2146,8 @@ async fn a_waits_words_come_back_in_its_news_line_and_in_its_task_alone() {
 /// is on, its words, since when and until when (#3446), and no other
 /// Task's. Words are one line of at most 200 characters, refused past
 /// that in words that say the bound; a wait asked again takes the words
-/// it gives, or none. Its Person's list says them too; an Agent's read of
-/// the list never, its own Task's or another's.
+/// it gives, or none. Its Person's list says them too; another Person's
+/// read of the list never, nor an Agent's, its own Task's or another's.
 #[tokio::test]
 async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
     let root = tempfile::tempdir().unwrap();
@@ -2218,6 +2218,12 @@ async fn wait_with_nothing_asked_reads_the_tasks_own_waits_and_no_others() {
         .await
         .unwrap();
     assert!(!own.to_string().contains("tell Roma"), "{own}");
+    // Nor does another Person's, as one who only views the Project.
+    let stranger = Participant::Person(PersonId::new());
+    let theirs = world
+        .call(stranger, "agents.tasks", json!({ "task": a }))
+        .await;
+    assert!(!format!("{theirs:?}").contains("tell Roma"), "{theirs:?}");
     let card = json!({ "short": true, "task": a });
     let read = world
         .call(world.person(), "agents.tasks", card)

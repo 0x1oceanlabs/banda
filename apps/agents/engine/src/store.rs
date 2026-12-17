@@ -2804,7 +2804,8 @@ pub fn keep_wait(
 
 /// Keeps what `thread`'s Agent means to do as its wait on `subject` of
 /// `source`'s facts ends, its own words (#3446): said back to it then,
-/// in that Task alone. None leaves it none.
+/// in that Task alone, and read by its Person in their list. None leaves
+/// it none.
 pub fn keep_words(
     sql: &Connection,
     thread: ThreadId,
