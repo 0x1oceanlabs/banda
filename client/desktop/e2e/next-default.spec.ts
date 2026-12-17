@@ -13,6 +13,15 @@ test.afterEach(async () => {
   window = undefined
 })
 
+/** Closes the app alone: its folder stays, as the Person's does. Its start
+ * went well, as the test says: closed within seconds of being drawn it
+ * counts as one that broke, and after two Banda offers to open without the
+ * workspaces in place of either window (ADR 0039). */
+async function leave({ app, page }: Window): Promise<void> {
+  await page.evaluate(() => localStorage.removeItem("banda.starts"))
+  await app.close()
+}
+
 test("a device that never chose draws the new window; one that chose the old or the new keeps it when it starts again (#4057)", async () => {
   window = await startWindow({ next: true })
   const drawn = (shown: Window) => ({
@@ -29,11 +38,10 @@ test("a device that never chose draws the new window; one that chose the old or 
   await pictures(window, "next-default-settings")
 
   // Chose the old window: it is kept, over the default, at the next start.
-  // The app alone closes: its folder stays, as the Person's does.
   window.banda("act", "window.next")
   await expect(drawn(window).next).toHaveCount(0)
   const { dir } = window
-  await window.app.close()
+  await leave(window)
   window = await startWindow({ dir, next: true })
   await expect(drawn(window).old).toBeVisible()
   await expect(drawn(window).next).toHaveCount(0)
@@ -42,7 +50,7 @@ test("a device that never chose draws the new window; one that chose the old or 
   // Chose the new one again: kept too.
   window.banda("act", "window.next")
   await expect(drawn(window).next).toBeVisible()
-  await window.app.close()
+  await leave(window)
   window = await startWindow({ dir, next: true })
   await expect(drawn(window).next).toBeVisible()
 })
