@@ -6,25 +6,35 @@ import { copyOf, kindOf, leads, showsOf } from "../registry"
 import type { Change, Plan } from "../tiling/arrange"
 import { entries, find, focused, runOf, type Workspaces } from "../tiling/model"
 import type { Placing } from "../tiling/opening"
+import type { useTiling } from "../tiling/useTiling"
+import type { useDrawer } from "./Drawer"
 import { useMadeGoesHome } from "./made"
+import { useRemovedPanes } from "./removed"
+
+type Tiling = ReturnType<typeof useTiling>
+type Drawer = Pick<ReturnType<typeof useDrawer>, "drawn" | "close">
 
 /** How long the Window waits for the Project a thing moved to to list
  * it, in ms: past it, as for a machine this device has not joined, the
  * Panes stay as they are. */
 export const WAIT = 60_000
 
-/** The Panes follow what they show to another Project: one of no
- * Project made a Project's goes to its workspace (`made.ts`), and a
- * Task that moved takes its Group along. */
+/** The Panes follow what they show: one of no Project made a Project's
+ * goes to its workspace (`made.ts`), a Task that moved to another Project
+ * takes its Group along, and those of a Project removed close
+ * (`removed.ts`). */
 export function usePanesFollow(
   projects: readonly ProjectSummary[],
   stores: Stores,
   placing: Placing,
-  change: (how: Change) => unknown,
-  ready: boolean
+  tiling: Pick<Tiling, "workspaces" | "change" | "ready">,
+  away: ReadonlySet<string>,
+  drawer: Drawer
 ): void {
+  const { change, ready } = tiling
   useMadeGoesHome(projects, placing, change)
   useMovedFollow(stores, placing, change, ready)
+  useRemovedPanes(tiling, away, drawer)
 }
 
 /**
