@@ -322,6 +322,18 @@ describe("main's parts, closed as Banda quits", () => {
     })
   )
 
+  it("let Banda go, where they close at once, as Electron takes a quit again", async () => {
+    // As Electron's own: it drops a quit asked for while it tells of one,
+    // and what the app waits on runs before it is done telling.
+    let telling = true
+    const took = Effect.runPromise(closeParts(() => Promise.resolve())).then(
+      () => !telling
+    )
+    for (let step = 0; step < 100; step++) await Promise.resolve()
+    telling = false
+    expect(await took).toBe(true)
+  })
+
   it.effect("let Banda go, where one fails to close", () =>
     closeParts(() =>
       Promise.reject(new Error("All fibers interrupted without error"))
