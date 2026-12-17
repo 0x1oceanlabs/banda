@@ -65,7 +65,9 @@ PR.
   by the Person's press alone (`door/AnotherKey.tsx`; #2057). A pairing
   code whose connection ended while the page was out of sight, as a phone
   ends it, is asked anew as the page comes back (`door/Pairing.tsx`;
-  #2241). What a reload
+  #2241). A page that waits 15 s in sight for its window's code, or for
+  its machine's answer, says which, with Try again
+  (`door/NotCome.tsx`; #2241). What a reload
   would lose and no field shows, as a file on its way up, its part holds
   by `@banda/ui/hooks/use-hold`. What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the

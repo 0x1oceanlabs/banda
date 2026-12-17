@@ -48,14 +48,15 @@ async function atDoor({ app, page }: Window): Promise<{
 /** Lets in the browser `tab` at the door, as the Person allows it in
  * `window`. */
 async function letIn({ page }: Window, tab: Page): Promise<void> {
-  await expect(tab.locator("[data-pairing]")).toHaveAttribute(
-    "data-pairing",
-    "asked"
+  const card = tab.locator("[data-pairing]")
+  await expect(card).toHaveAttribute("data-pairing", "asked")
+  // The window asks about the page as it is now, not as it was before.
+  const asking = page.locator("[data-devices-asking]")
+  await expect(asking).toHaveAttribute(
+    "data-devices-asking",
+    (await card.getByLabel("Code").textContent())!
   )
-  await page
-    .locator("[data-devices-asking]")
-    .getByRole("button", { name: "Allow", exact: true })
-    .click()
+  await asking.getByRole("button", { name: "Allow", exact: true }).click()
 }
 
 test("a browser at this machine's door shows a code; the window asks the Person, and allowed there, the page is the window; removed, it asks again (ADR 0124, decisions 3 and 6; SE5)", async () => {
@@ -295,12 +296,6 @@ test("another machine answers at the address of a browser's: the window in use s
   const another = await anotherAt(tab, () => there)
   await tab.reload()
   const card = tab.locator("[data-pairing]")
-  // The window asks about the page as it is now, not as it was before.
-  await expect(card).toHaveAttribute("data-pairing", "asked")
-  await expect(window.page.locator("[data-devices-asking]")).toHaveAttribute(
-    "data-devices-asking",
-    (await card.getByLabel("Code").textContent())!
-  )
   await letIn(window, tab)
   const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(shown).toBeAttached({ timeout: 30_000 })
@@ -375,6 +370,185 @@ test("another machine answers at the address of a browser's: the window in use s
   await expect(card).toHaveAttribute("data-pairing", "asking")
   await expect(card.getByLabel("This browser")).toBeVisible()
   expect(await knows()).toBeUndefined()
+})
+
+test("where the window does not come after Allow, the page says what it waits for and goes on: its code that does not load, and a machine that does not answer (#2241)", async () => {
+  test.setTimeout(180_000)
+  window = await startWindow()
+  const { composer } = await firstThread(window.page)
+  await expect(composer).toBeVisible()
+  const { tab } = await atDoor(window)
+  await tab.setViewportSize({ width: 390, height: 844 })
+  const card = tab.locator("[data-pairing]")
+  const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
+  const code = /\/assets\/App-[^/]*\.js/
+  await tab.route(code, (route) => route.fulfill({ status: 404 }))
+  let door: "answers" | "drops" | "refuses" = "answers"
+  const reason = { code: "forbidden", message: "No more devices come in here." }
+  await tab.routeWebSocket(/.*/, (socket) => {
+    const machine = socket.connectToServer()
+    // Says its key, and why this device may not come in once the window
+    // has asked all it asks at first: this stand-in of a socket throws at
+    // what is sent as it closes, where a browser's own drops it.
+    if (door === "refuses") {
+      let challenged = false
+      machine.onMessage((message) => {
+        if (!challenged) socket.send(message)
+        else
+          setTimeout(
+            () => socket.send(JSON.stringify({ type: "goodbye", reason })),
+            1000
+          )
+        challenged = true
+      })
+    }
+    // Heard once and gone, as over a phone's network: the window is away
+    // within seconds, and never was in.
+    if (door === "drops")
+      machine.onMessage((message) => {
+        socket.send(message)
+        void socket.close()
+      })
+  })
+  // The card that asks does not arrive either: an invitation in the address
+  // stays there for the next try, and is taken once the card is here.
+  const asks = /\/assets\/Pairing-[^/]*\.js/
+  const invitation = `#${"h".repeat(43)}.${"s".repeat(43)}`
+  // Not while the page starts still: it would read the invitation itself.
+  await expect(card).toHaveAttribute("data-pairing", "asked")
+  await tab.route(asks, (route) => route.fulfill({ status: 404 }))
+  await tab.evaluate((hash) => void (location.hash = hash), invitation)
+  await tab.reload()
+  await expect(card).toHaveAttribute("data-pairing", "no-code", {
+    timeout: 30_000,
+  })
+  expect(new URL(tab.url()).hash).toBe(invitation)
+  await tab.unroute(asks)
+  await tab.reload()
+  await expect.poll(() => new URL(tab.url()).hash).toBe("")
+  await tab.reload()
+  await letIn(window, tab)
+  await expect(card).toHaveAttribute("data-pairing", "no-code", {
+    timeout: 30_000,
+  })
+  await expect(card).toContainText("Banda didn't load")
+  await shot(tab, "door-no-code")
+  // Left as it waits, be it now paired, its start did not break: only the
+  // one under way is kept.
+  const broken = () => tab.evaluate(() => localStorage.getItem("banda.starts"))
+  await tab.reload()
+  await expect(card).toHaveAttribute("data-pairing", "no-code", {
+    timeout: 30_000,
+  })
+  expect(await broken()).toBe("1")
+  await tab.unroute(code)
+  // Loaded again over a slow network, its code is long on its way: the page
+  // says so, and opens by itself as it arrives.
+  let arrive = () => {}
+  const arrived = new Promise<void>((done) => (arrive = done))
+  await tab.route(code, async (route) => {
+    await arrived
+    await route.continue()
+  })
+  const again = card.getByRole("button", { name: "Try again" })
+  await again.dispatchEvent("click")
+  await expect(card).toHaveAttribute("data-pairing", "loading", {
+    timeout: 30_000,
+  })
+  await shot(tab, "door-loading")
+  arrive()
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+
+  // Closed within seconds, a window that was drawn counts as one that broke.
+  const reload = async () => {
+    await tab.evaluate(() => localStorage.removeItem("banda.starts"))
+    await tab.reload()
+  }
+
+  // Its machine does not answer: it says so after a while, and opens by
+  // itself as the machine answers.
+  door = "drops"
+  await reload()
+  await expect(card).toHaveAttribute("data-pairing", "no-answer", {
+    timeout: 30_000,
+  })
+  await shot(tab, "door-no-answer")
+  // Its machine serves no page either, as a proxy before it says: the card
+  // stays, and goes on asking.
+  const atDoorsPage = (url: URL) => url.pathname === "/"
+  let asked = 0
+  await tab.route(atDoorsPage, (route) => {
+    asked++
+    return route.fulfill({ status: 502 })
+  })
+  await again.dispatchEvent("click")
+  await expect.poll(() => asked).toBe(1)
+  await expect(again).toBeEnabled()
+  await expect(card).toHaveAttribute("data-pairing", "no-answer")
+  await tab.unroute(atDoorsPage)
+  door = "answers"
+  await expect(shown).toBeAttached({ timeout: 45_000 })
+  await expect(card).toHaveCount(0)
+
+  // A paired page never draws the card that asks: what else its address
+  // carries, as a push's, does not wait for it.
+  await tab.route(asks, (route) => route.fulfill({ status: 404 }))
+  await tab.evaluate(() => void (location.hash = "#go/elsewhere"))
+  await reload()
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+  // Nor does an invitation of the machine it paired with already.
+  const hostKey = await tab.evaluate(
+    () =>
+      new Promise<string>((done, failed) => {
+        const opening = indexedDB.open("banda")
+        opening.onerror = () => failed(opening.error)
+        opening.onsuccess = () => {
+          const kept = opening.result
+            .transaction("device")
+            .objectStore("device")
+          const door = kept.get("door")
+          door.onerror = () => failed(door.error)
+          door.onsuccess = () => {
+            opening.result.close()
+            done(door.result.hostKey)
+          }
+        }
+      })
+  )
+  const own = `#${hostKey}.${"s".repeat(43)}`
+  await tab.evaluate((hash) => void (location.hash = hash), own)
+  expect(new URL(tab.url()).hash).toBe(own)
+  await reload()
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+  expect(new URL(tab.url()).hash).not.toBe(own)
+  await tab.unroute(asks)
+
+  // It answers, and says why not: its words, and no word of silence.
+  door = "refuses"
+  await reload()
+  await expect(card).toHaveAttribute("data-pairing", "refused", {
+    timeout: 30_000,
+  })
+  await expect(card).toContainText(reason.message)
+  await shot(tab, "door-not-let-in")
+  door = "answers"
+  await again.dispatchEvent("click")
+  await expect(shown).toBeAttached({ timeout: 30_000 })
+
+  // A browser whose storage is blocked: the code arrived, so the page says
+  // what failed, and not the connection.
+  await tab.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new Error("No storage here.")
+    }
+  })
+  await reload()
+  await expect(card).toHaveAttribute("data-pairing", "failed")
+  await expect(card).toContainText("No storage here.")
+  await shot(tab, "door-failed")
 })
 
 test("a browser at a machine's door shows that machine's look and follows its files, in solid colours and in its own light or dark (ADR 0146, decision 4)", async () => {

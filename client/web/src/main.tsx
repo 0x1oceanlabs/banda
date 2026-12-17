@@ -16,8 +16,9 @@ import { quiet } from "./calls/quiet"
 import { followFrame } from "./frame"
 import { followLook } from "./look"
 import { keepProblem, logTold, toldBy, watchProblems } from "./problems/keep"
+import { NotCome, notComeIn } from "./door/NotCome"
 import { type Broke, BrokeCard } from "./safe/Broke"
-import { OFFER_AFTER, starting } from "./safe/starts"
+import { OFFER_AFTER, starting, waits } from "./safe/starts"
 import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { DIRECTORY } from "./directory"
@@ -64,6 +65,28 @@ const root = createRoot(document.getElementById("root")!, {
 /** The window's first drawing, once its code is here: a card of the door
  * that takes its place comes after it. */
 let drawn: Promise<void> = Promise.resolve()
+
+/** Waits for what draws the page next. Where its code does not arrive, as
+ * over a phone's network, or is long on its way to a browser, the page
+ * says so (#2241); what comes late takes that card's place. */
+const comes = (next: Promise<void>): Promise<void> => {
+  const notCome = (failed?: unknown) =>
+    root.render(
+      <StrictMode>
+        <NotCome failed={failed} />
+      </StrictMode>
+    )
+  if (!desktop) {
+    const came = notComeIn(() => notCome())
+    const waited = waits()
+    next = next.finally(came).then(waited)
+  }
+  return next.catch((error: unknown) => {
+    kept(error)
+    if (desktop) broke({ what: "page", said: String(error) })
+    else notCome(error)
+  })
+}
 
 /** The window, on this machine's engine. */
 function open(engine: Engine) {
@@ -114,7 +137,9 @@ function open(engine: Engine) {
           )
         })
       : import("./App").then(({ App }) => <App engine={engine} />)
-    drawn = view.then((shown) => root.render(<StrictMode>{shown}</StrictMode>))
+    drawn = comes(
+      view.then((shown) => root.render(<StrictMode>{shown}</StrictMode>))
+    )
   }
   // The main window counts its starts; after two that broke, it asks.
   if (!popped && starting() >= OFFER_AFTER)
@@ -128,14 +153,13 @@ if (desktop)
   // No name is this machine's own engine, as `start`'s.
   open(ownEngine(device.engine, () => device.hosts.pair(""), device.hosts.here))
 else
-  void import("./door")
-    .then(({ atDoor }) =>
+  void comes(
+    import("./door").then(({ atDoor }) =>
       atDoor(open, (card) => {
-        const draw = () => root.render(<StrictMode>{card}</StrictMode>)
-        void drawn.then(draw, draw)
+        void drawn.then(() => root.render(<StrictMode>{card}</StrictMode>))
       })
     )
-    .catch(kept)
+  )
 
 /** Says what broke, in place of the window (ADR 0039, decision 2), once
  * React has let go of the one that broke. */
