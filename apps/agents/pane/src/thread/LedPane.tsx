@@ -1,0 +1,243 @@
+/**
+ * The Tasks tab of an Arc, `agents.led` (#3886; #2742, row 69): the Tasks
+ * it leads, beside its chat, in four groups (`led.ts`). A row says how its
+ * Task stands, its name, its Project's sign and since when; a click opens
+ * the Task beside the Arc, where the Person answers its Questions
+ * (`pane.beside`). It reads what the window lists and asks no engine, so
+ * it keeps nothing and shows Tasks of every Project and machine. A machine
+ * that does not answer is named under them.
+ *
+ * It opens by itself in the new window once an Arc leads a Task, as a Crew
+ * does, and closed, it stays closed: the button at the Arc's head
+ * (`LedButton`) brings it back.
+ */
+import type { ProjectId, ProjectSummary } from "@banda/contract"
+import type { ThreadId } from "@banda/contract/agents"
+import { notAnswered, useMachines, useRun } from "@banda/core/react"
+import { ThreadMark } from "@banda/ui/components/banda-mark"
+import { Button } from "@banda/ui/components/button"
+import { ProjectSign } from "@banda/ui/components/project-sign"
+import { ScrollArea } from "@banda/ui/components/scroll-area"
+import { useLists } from "@banda/ui/hooks/use-item"
+import { useMinute } from "@banda/ui/hooks/use-now"
+import { cn } from "@banda/ui/lib/utils"
+import { short } from "@banda/ui/lib/words"
+import type { Action } from "@banda/ui/module"
+import {
+  definePane,
+  type Listed,
+  type Lists,
+  paneOf,
+  type PaneProps,
+} from "@banda/ui/pane"
+import { lookOf } from "@banda/ui/status"
+import { ListTodoIcon } from "lucide-react"
+import { useCallback, useEffect, useMemo } from "react"
+import { FADES } from "../entries/parts/RowTrigger"
+import { textOf } from "../list/answering"
+import { Centered } from "./Centered"
+import { grouped, type Led, ledBy, sinceOf } from "./led"
+
+/** What the Pane shows: the Tasks that Arc `thread` leads. */
+export type LedArgs = { thread: ThreadId }
+
+/** The action that opens an Arc's Tasks beside it. */
+export const OPEN_LED = "agents.led.open"
+
+export const ledPane = definePane<LedArgs>({
+  // A literal, which the window's kind checker reads.
+  kind: "agents.led",
+  name: "Tasks",
+  title: () => "Tasks",
+  icon: ListTodoIcon,
+  elsewhere: true,
+  Pane: LedPane,
+})
+
+/** Opens the Tasks Arc `thread` leads beside it, in the Group of the
+ * Thread whose Agent is `agent`; `quiet`, as it opens by itself, leaves
+ * the focus where it is. Unlisted: the button at an Arc's head runs it. */
+export const openLed: Action = {
+  id: OPEN_LED,
+  title: "Open the Tasks an Arc leads beside it",
+  section: "Tasks",
+  unlisted: true,
+  run: (window, args) => {
+    const [project, thread, agent, quiet] = [
+      "project",
+      "thread",
+      "agent",
+      "quiet",
+    ].map((key) => textOf(args, key))
+    if (!project || !thread) return
+    window.open(paneOf(ledPane, { thread }), project as ProjectId, {
+      again: false,
+      ...(agent && { beside: agent }),
+      ...(quiet && { focus: false }),
+    })
+  },
+}
+
+/** Where the Arcs whose Tasks opened by themselves are remembered, as the
+ * Crews' Panes are (`CrewPane.tsx`). A convenience of this window: lost
+ * with its storage, each opens once more at most. */
+const OPENED = "banda.agents.led-opened"
+
+/** Whether `thread`'s Tasks opened by themselves before; remembered from
+ * now on. */
+function openedBefore(thread: string): boolean {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(OPENED) ?? "[]")
+    const opened = Array.isArray(kept) ? kept.map(String) : []
+    if (opened.includes(thread)) return true
+    localStorage.setItem(OPENED, JSON.stringify([...opened, thread]))
+    return false
+  } catch {
+    // No storage: nothing opens by itself, as it would at each look.
+    return true
+  }
+}
+
+/** The button at an Arc's head in the new window's card: how many Tasks it
+ * leads, and the way to their tab. Drawn only for the Arc on screen, it
+ * is what opens the tab by itself, once. */
+export function LedButton({
+  project,
+  arc: { id: thread, agent },
+}: {
+  project: ProjectId
+  arc: Listed
+}) {
+  const run = useRun()
+  const count = useLists(
+    useCallback(
+      (lists: Lists | undefined) => (lists ? ledBy(lists, thread).length : 0),
+      [thread]
+    )
+  )
+  const open = useCallback(
+    (quiet: boolean) =>
+      run(OPEN_LED, {
+        project,
+        thread,
+        ...(agent && { agent }),
+        ...(quiet && { quiet: "1" }),
+      }),
+    [run, project, thread, agent]
+  )
+  const leads = count > 0
+  useEffect(() => {
+    if (leads && !openedBefore(thread)) open(true)
+  }, [leads, thread, open])
+  return (
+    <Button
+      variant="ghost"
+      size={leads ? "xs" : "icon-xs"}
+      aria-label="The Tasks it leads"
+      title="The Tasks it leads"
+      className={cn("shrink-0 text-muted-foreground", leads && "px-1.5")}
+      onClick={() => open(false)}
+    >
+      <ListTodoIcon />
+      {leads && <span className="font-normal tabular-nums">{count}</span>}
+    </Button>
+  )
+}
+
+const whole = (lists: Lists | undefined) => lists
+
+function LedPane({ args, run }: PaneProps<LedArgs>) {
+  const lists = useLists(whole)
+  const machines = useMachines()
+  const now = useMinute()
+  const led = useMemo(
+    () => lists && ledBy(lists, args.thread),
+    [lists, args.thread]
+  )
+  const projects = useMemo(
+    () =>
+      new Map(
+        machines?.flatMap(({ projects }) =>
+          projects.map((project) => [project.id, project] as const)
+        )
+      ),
+    [machines]
+  )
+  // A Pane popped out has a window of its own, which lists nothing.
+  if (!led) return <Says>Its Tasks show in Banda's own window.</Says>
+  const silent = (machines ?? []).flatMap(({ state, named, away }) =>
+    state === "away" && named ? [notAnswered(named, away, now)] : []
+  )
+  return (
+    <ScrollArea className="h-full">
+      <div className="flex flex-col px-2 py-1">
+        {led.length === 0 && (
+          <p className="px-2 py-3 text-ui text-muted-foreground">
+            It leads no Task now.
+          </p>
+        )}
+        {grouped(led, now).map(({ group, tasks }) => (
+          <section key={group} aria-label={group}>
+            <h3 className="px-2 pt-3 pb-1 text-meta text-muted-foreground">
+              {group} <span className="opacity-70">{tasks.length}</span>
+            </h3>
+            {tasks.map((task) => (
+              <Row
+                key={task.listed.id}
+                task={task}
+                project={projects.get(task.project)}
+                now={now}
+                onOpen={() =>
+                  run?.("pane.beside", {
+                    project: task.project,
+                    pane: task.listed.pane,
+                  })
+                }
+              />
+            ))}
+          </section>
+        ))}
+        {silent.map((says) => (
+          <p key={says} className="px-2 pt-3 text-meta text-muted-foreground">
+            {says}. Its Tasks stand as it last said.
+          </p>
+        ))}
+      </div>
+    </ScrollArea>
+  )
+}
+
+const Says = ({ children }: { children: string }) => (
+  <Centered>
+    <p className="text-ui text-muted-foreground">{children}</p>
+  </Centered>
+)
+
+function Row({
+  task: { listed },
+  project,
+  now,
+  onOpen,
+}: {
+  task: Led
+  project: ProjectSummary | undefined
+  now: number
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      data-led={listed.id}
+      title={listed.calls ?? listed.title}
+      className="flex h-8 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-ui outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+      onClick={onOpen}
+    >
+      <ThreadMark listed={listed} {...lookOf(listed, now)} />
+      <span className={cn("min-w-0 flex-1", FADES)}>{listed.title}</span>
+      <ProjectSign project={project} size={14} />
+      <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+        {short(sinceOf(listed, now), now)}
+      </span>
+    </button>
+  )
+}

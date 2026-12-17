@@ -34,3 +34,17 @@ export function useItem(
   )
   return useStore(useContext(ItemsContext), select)
 }
+
+/** `select` of all the Apps list, in every Project and on every machine the
+ * window shows, drawn again only as what it selects changes: for a Pane of
+ * many Items, as the Tasks an Arc leads. It is given nothing where the
+ * window gives none, as a popped-out Pane's. `select` is made once, not at
+ * each drawing. */
+export const useLists = <S>(select: (lists: Lists | undefined) => S): S =>
+  useStore(
+    useContext(ItemsContext),
+    useCallback(
+      (lists: Lists) => select(lists === NONE ? undefined : lists),
+      [select]
+    )
+  )

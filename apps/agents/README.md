@@ -792,6 +792,17 @@ PR.
   session's cost and context. While its machine is away or stopped, one line under
   its chat says since when, and how many messages wait for it
   (`thread/ArcAway.tsx`).
+- **The Tasks an Arc leads are a tab beside its chat** (#2742, row 69;
+  `thread/led.ts`, `thread/LedPane.tsx`, `agents.led`): a Pane like any
+  other, so its place, its width, its × and its keys are the Tiling's. It
+  has the Tasks its Agent started (`Listed.parent`), of every Project and
+  machine the window lists, as Waiting on you, Working, Done and Open, by
+  where their engine says they stand. It asks no engine and keeps nothing,
+  and names a machine that does not answer. A click opens the Task beside
+  the Arc (`pane.beside`). In the new window it opens by itself once an Arc
+  leads a Task, as a Crew's Pane does, and closed it stays closed: the
+  button at the Arc's head, which says how many it leads, brings it back.
+
 - **In the new window a Question stands in the chat** (ADR 0199), where it
   was asked, and is answered there; a sub-agent's too. A line over the
   composer counts those open, and a row of it goes to its Question
