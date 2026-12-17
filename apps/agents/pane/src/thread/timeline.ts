@@ -259,9 +259,8 @@ function answeredOnce(input: Row[]): Row[] {
  * does, and an App's in its Task (an `ask`, a move) once answered. They
  * stay out of the turn's fold, so what was chosen reads after what it was
  * chosen from (#2361), and once answered its line stands in the chat
- * (#3439). A
- * permission is work's, and a sub-agent's Question its row's. With
- * `inChat` every one that waits stays out, whoever asks, as it is
+ * (#3439). A permission is work's, and a sub-agent's Question its row's.
+ * With `inChat` every one that waits stays out, whoever asks, as it is
  * answered in its place.
  */
 function asks(lines: Line[], inChat: boolean): Set<string> {

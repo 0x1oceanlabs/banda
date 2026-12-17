@@ -1,8 +1,7 @@
 /**
  * A Question as the Person reads it (ADR 0058, decision 6): what it asks
  * in words with the command it is about apart, its answers and their keys,
- * and its line once answered (#3439). Pure, so plain tests cover
- * it.
+ * and its line once answered (#3439). Pure, so plain tests cover it.
  */
 import type {
   Choice,
@@ -181,7 +180,7 @@ export type Answered = {
     | "closed"
     | "moved"
     | "refused"
-  /** What was asked, whole: the line cuts it at two lines. */
+  /** What was asked, its first line without markdown's marks. */
   asked: string
   /** What the Person decided, in their words where they wrote them. */
   decided: string
