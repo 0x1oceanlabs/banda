@@ -36,10 +36,9 @@ import { PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { sayStillRuns } from "./still-runs"
 
-/** What the page answers once it has drawn the frame it is at; a page
- * that draws none answers all the same, a while later. */
+/** What the page answers once it has drawn the frame it is at. */
 const DRAWN =
-  "new Promise((drawn) => { requestAnimationFrame(() => setTimeout(drawn)); setTimeout(drawn, 1000) })"
+  "new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))"
 
 /** How long a closing window waits for that, at most: a page that does
  * not draw, as one busy or out of sight, is hidden all the same. */
@@ -71,7 +70,7 @@ export class Windows extends Context.Service<
     readonly began: () => boolean
     /** Whether the main window shows: not once it was closed to hide,
      * while it waits to. */
-    readonly shown: () => boolean
+    readonly showing: () => boolean
     /** The main window, or `shown`, brought to the front; none when it is
      * closed. On macOS, from the menu bar alone, the Dock's icon comes
      * back first, and Banda comes to the front. */
@@ -103,16 +102,14 @@ const make = (root: Root) =>
     const run = yield* FiberSet.makeRuntime()
     let window: BrowserWindow | null = null
     let began = false
-    /** The close the window waits on to hide, by its number, while it
-     * waits: for its page's frame, or on macOS to leave full screen. Shown
-     * again meanwhile, it stays shown, and a later close takes its place;
-     * 0 while none waits. */
-    let hiding = 0
-    let closed = 0
+    /** The close the window waits on to hide, while it waits: for its
+     * page's frame, or on macOS to leave full screen. Shown again
+     * meanwhile, it stays shown, and a later close takes its place. */
+    let hiding: object | null = null
 
     const inFront = (shown = window): BrowserWindow | null => {
       if (!shown) return null
-      if (shown === window) hiding = 0
+      if (shown === window) hiding = null
       void dock.show()?.then(() => app.focus({ steal: true }))
       if (shown.isMinimized()) shown.restore()
       shown.show()
@@ -211,31 +208,27 @@ const make = (root: Root) =>
            * good (#3983). Shown again meanwhile, it stays shown. */
           const hide = () => {
             root.closePopped()
-            const mine = (hiding = ++closed)
+            const mine = (hiding = {})
             const waits = () => hiding === mine && !opened.isDestroyed()
-            const drawn = () =>
-              run(
-                Effect.tryPromise(() =>
-                  opened.webContents.executeJavaScript(DRAWN)
-                ).pipe(
-                  Effect.ignore,
-                  Effect.timeoutOption(DRAWS),
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      if (!waits()) return
-                      hiding = 0
-                      opened.hide()
-                      sayStillRuns(platform, () => void inFront())
-                    })
-                  )
-                )
-              )
-            if (platform !== "darwin" || !opened.isFullScreen()) return drawn()
+            const drawn = Effect.tryPromise(() =>
+              opened.webContents.executeJavaScript(DRAWN)
+            ).pipe(
+              Effect.timeout(DRAWS),
+              Effect.ignore,
+              Effect.map(() => {
+                if (!waits()) return
+                hiding = null
+                opened.hide()
+                sayStillRuns(platform, () => void inFront())
+              })
+            )
+            if (platform !== "darwin" || !opened.isFullScreen())
+              return void run(drawn)
             // On macOS a window hidden in full screen would leave its
             // Space black: it leaves full screen first, and comes back
             // windowed.
             opened.once("leave-full-screen", () => {
-              if (waits()) drawn()
+              if (waits()) run(drawn)
             })
             opened.setFullScreen(false)
           }
@@ -277,7 +270,7 @@ const make = (root: Root) =>
     return {
       main: () => window,
       began: () => began,
-      shown: () => hiding === 0 && !!window?.isVisible(),
+      showing: () => hiding === null && !!window?.isVisible(),
       inFront,
       open,
       openBanda: Effect.suspend(() => {

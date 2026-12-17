@@ -49,7 +49,7 @@ function on(
     Layer.succeed(Windows)({
       main,
       began: () => now.began,
-      shown: () => !!main()?.isVisible(),
+      showing: () => !!main()?.isVisible(),
       inFront: () => {
         if (main()) did.push("in front")
         return main()
