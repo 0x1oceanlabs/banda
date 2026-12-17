@@ -951,7 +951,7 @@ pub fn loosen_alone(list: &mut Arrangement, pane: PaneId) -> Result<(), Refusal>
             == 1;
     if alone {
         columns[at.column].group = None;
-        closed::settle(list);
+        settled(list);
     }
     Ok(())
 }
@@ -978,7 +978,7 @@ pub fn regroup(list: &mut Arrangement, column: ColumnId, toward: Toward) -> Resu
             Toward::Right => group.end - 1,
         };
         columns.insert(at, leaving);
-        closed::settle(list);
+        settled(list);
         return Ok(());
     }
     let beside = match toward {
@@ -1346,11 +1346,26 @@ fn above_empty(list: &Arrangement, index: usize) -> usize {
     index.min(list.len().saturating_sub(1))
 }
 
-/// Keeps the rules: a column with no Pane goes, the last workspace is an
-/// empty one, and a Group's columns stand side by side on one workspace:
-/// a column of a Group that stands apart from the rest of it leaves it.
-/// What a Group closed last (`Closed`) is kept where its Group stands.
+/// Keeps the rules: those `settled` keeps, and the last workspace is an
+/// empty one.
 fn normalize(list: &mut Arrangement, seed: &Seed) {
+    settled(list);
+    // A Project's, emptied, is never the empty one at the bottom (ADR 0102,
+    // decision 2).
+    if list
+        .last()
+        .is_none_or(|w| !w.columns.is_empty() || w.project.is_some())
+    {
+        list.push(blank(seed.bottom()));
+    }
+}
+
+/// Keeps the rules that make nothing new: a column with no Pane goes, and
+/// a Group's columns stand side by side on one workspace: a column of a
+/// Group that stands apart from the rest of it leaves it. What is kept by
+/// a Group's ID goes with the Group: that it fills the screen, and what it
+/// closed last (`Closed`).
+fn settled(list: &mut Arrangement) {
     let mut groups = std::collections::HashSet::new();
     for workspace in list.iter_mut() {
         workspace.columns.retain(|c| !c.panes.is_empty());
@@ -1370,14 +1385,6 @@ fn normalize(list: &mut Arrangement, seed: &Seed) {
         }
     }
     closed::settle(list);
-    // A Project's, emptied, is never the empty one at the bottom (ADR 0102,
-    // decision 2).
-    if list
-        .last()
-        .is_none_or(|w| !w.columns.is_empty() || w.project.is_some())
-    {
-        list.push(blank(seed.bottom()));
-    }
 }
 
 /// Whether a column of the workspace is in `group`.
@@ -2549,6 +2556,28 @@ pub(crate) mod tests {
         // A width given ends it.
         size(&mut list, c[0], Some("1/3".into())).unwrap();
         assert_eq!(list[1].filled, None);
+    }
+
+    #[test]
+    fn a_group_that_filled_the_screen_and_ended_is_named_no_more() {
+        // Its columns leave it one by one: it fills while one is left.
+        let (mut list, c) = row(2);
+        group(&mut list, c[0], &seed()).unwrap();
+        regroup(&mut list, c[1], Toward::Left).unwrap();
+        fill(&mut list, c[0], true).unwrap();
+        regroup(&mut list, c[1], Toward::Right).unwrap();
+        assert!(list[0].filled.is_some());
+        assert_eq!(list[0].filled, list[0].columns[0].group);
+        regroup(&mut list, c[0], Toward::Left).unwrap();
+        assert_eq!(list[0].filled, None);
+
+        // Its one Pane is loosened.
+        group(&mut list, c[0], &seed()).unwrap();
+        fill(&mut list, c[0], true).unwrap();
+        assert!(list[0].filled.is_some());
+        let pane = list[0].columns[0].panes[0].id;
+        loosen_alone(&mut list, pane).unwrap();
+        assert_eq!(list[0].filled, None);
     }
 
     #[test]
