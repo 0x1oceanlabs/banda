@@ -71,7 +71,7 @@ export function useWidgets(
       if (next ? OLD_ONLY.has(id) : NEXT_ONLY.has(id)) return "off"
       return runs(theirs.module, running) ? "shown" : "off"
     }
-    const { parts } = placed(bar, known, settings)
+    const { parts } = placed(bar, known, settings, next)
     const on = new Set(PARTS.flatMap((part) => parts[part]))
     const off = [...widgets.keys()].filter(
       (id) => !on.has(id) && known(id) === "shown"

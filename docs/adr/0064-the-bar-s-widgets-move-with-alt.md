@@ -50,6 +50,14 @@ and decided:
 3. **Fixed at the edges:** the Mark, the sidebar's button, first on the
    left; Banda's update, the look's problems and the engine's connection
    last on the right. They tell about Banda, not about the work.
+
+   _Roma chose on 2026-12-17, for the new window (#3920,
+   https://github.com/0x1oceanlabs/banda/issues/3920#issuecomment-7800674306):_
+   every widget can be taken off its Bar, the update, the look's problems
+   and the connection too. All three stand on it by default, and its tray
+   gives them back; there one no part lists is off, and no longer goes
+   last on the right. The Mark still sleeps while the engine does not
+   answer, whatever stands on the Bar. The old window keeps them fixed.
 4. **Taking a widget off the bar, or back, stays in the file.** Settings
    shows `[bar]` from the schema (ADR 0016).
 

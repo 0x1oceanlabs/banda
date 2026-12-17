@@ -2,8 +2,8 @@
  * The new window's Bar is arranged in place (#3920, #3926; #2742, rows 32 to
  * 34, 49 and 58): Edit bar by a right-click or by a widget dragged with no
  * key, its tray, a widget's card, and what they write. Its pictures are
- * `next-bar-edit-*.png`, `next-bar-held-*.png` and `next-bar-card-*.png`,
- * wide and narrow, in the dark and the light.
+ * `next-bar-edit-*.png`, `next-bar-tray-*.png`, `next-bar-held-*.png` and
+ * `next-bar-card-*.png`, wide and narrow, in the dark and the light.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { writeFileSync } from "node:fs"
@@ -76,13 +76,30 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await expect.poll(lists).toMatch(/right = \[/)
   expect(lists()).not.toContain("clock.now")
 
-  // What tells of Banda itself is not taken.
-  await carry(page, problems, off)
-  await page.mouse.up()
-  await expect(off.locator("[data-widget='window.problems']")).toHaveCount(0)
-  await expect(problems).toHaveCount(1)
+  // What tells of Banda itself goes there too, and says there when it
+  // shows (#3920, Roma's word of 2026-12-17).
+  const own = ["window.problems", "window.update", "window.connection"]
+  for (const id of own) {
+    await carry(page, bar.locator(`[data-widget='${id}']`), off)
+    await page.mouse.up()
+    await expect(off.locator(`[data-widget='${id}']`)).toBeVisible()
+  }
+  await expect.poll(lists).not.toContain("window.connection")
+  expect(lists()).not.toContain("window.update")
   // The picture that flew is gone once it landed.
   await expect(page.locator("[data-carried]")).toHaveCount(0)
+  const connection = off.locator("[data-widget='window.connection']")
+  await connection.hover()
+  await expect(
+    connection.getByText("shows only while the engine does not answer")
+  ).toBeVisible()
+  await pictures(window, "next-bar-tray")
+  // The tray gives it back.
+  const right = bar.locator("[data-zone='right']")
+  await carry(page, problems, right)
+  await page.mouse.up()
+  await expect(right.locator("[data-widget='window.problems']")).toBeVisible()
+  await expect.poll(lists).toMatch(/right = \[.*"window\.problems".*\]/)
 
   await page.keyboard.press("Escape")
   await expect(tray).toHaveCount(0)
@@ -164,14 +181,15 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   await expect(mine).toBeVisible()
   await problems.click()
   await expect(mine).toHaveCount(0)
-  // What tells of Banda itself has nothing to set, and no way off the Bar.
+  // What tells of Banda itself has nothing to set, and goes off the Bar
+  // as any (#3920).
   const theirs = card("Problems")
   await expect(theirs).toContainText(
     "Nothing to set: it shows only while there is one."
   )
   await expect(
     theirs.getByRole("button", { name: "Take off the bar" })
-  ).toHaveCount(0)
+  ).toBeVisible()
   // Esc takes the card away, and then Edit bar.
   await page.keyboard.press("Escape")
   await expect(theirs).toHaveCount(0)

@@ -24,8 +24,8 @@
  * widget dragged, which needs no key: the drag goes on. The parts are outlined, the widgets sway and take no click, one with
  * nothing to say stands as its bare icon, and a tray under the Bar holds
  * those off it, until Done, or an Esc no Pane kept. Let go away from both,
- * a widget goes back. What tells of Banda itself moves, and
- * the tray does not take it (`staysOn`). A click on a widget there opens
+ * a widget goes back. Every widget goes to the tray, what tells of Banda
+ * itself too (#3920). A click on a widget there opens
  * its card under it (`WidgetCard.tsx`): its own settings, which a small ▾
  * says it has, and where it goes. The card a widget with settings opens
  * elsewhere ends with the way to them (`bar.edit`).
@@ -45,7 +45,7 @@ import {
   useState,
 } from "react"
 import { type Layout, same, written } from "../../bar/layout/arrange"
-import { PARTS, type Part, staysOn } from "../../bar/layout/placed"
+import { PARTS, type Part } from "../../bar/layout/placed"
 import { layoutOf, useStanding } from "../../bar/layout/useArranging"
 import type { Drawn } from "../../bar/layout/Widgets"
 import { Mark } from "../../bar/mark/Mark"
@@ -176,12 +176,9 @@ export function Bar({
         setHeld({ id, width, spot })
       },
       over: (to) => {
-        const takes = zonesIn(root).filter(
-          (one) => one.dataset.zone !== "off" || !staysOn(id)
-        )
         const next =
           spotAt(
-            takes.map((one) => zoneNow(one, id)),
+            zonesIn(root).map((one) => zoneNow(one, id)),
             to.clientX,
             to.clientY
           ) ?? home
