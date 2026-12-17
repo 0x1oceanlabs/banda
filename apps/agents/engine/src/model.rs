@@ -2110,6 +2110,11 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sub: Option<SubagentId>,
+        /// Its `Body::Notice`'s `agent`, so a view the facts fold is the
+        /// engine's (#4129); no window draws it.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
     /// A sub-agent started, a lane of the Thread, and `item` is where it
     /// shows: its anchor, an entry of the Thread's, or of its parent's lane

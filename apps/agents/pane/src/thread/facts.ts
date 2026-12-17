@@ -74,8 +74,13 @@ export function startedBy(fact: Fact, event: Event): Item | undefined {
       return at(item, { kind: "plan", steps }, turn)
     }
     case "notice.posted": {
-      const { item, turn, text } = fact.payload
-      return at(item, { kind: "notice", text }, turn)
+      const { item, turn, text, agent } = fact.payload
+      const body = {
+        kind: "notice",
+        text,
+        ...(agent !== undefined && { agent }),
+      } as const
+      return at(item, body, turn)
     }
     case "question.asked": {
       const {

@@ -738,6 +738,7 @@ fn tell_news(
         turn: Some(turn.id),
         text: says.to_owned(),
         sub: None,
+        agent: None,
     };
     emit(tx, by, thread, &posted)?;
     writer::make(tx, by, &turn, Event::Queue, None)?;
