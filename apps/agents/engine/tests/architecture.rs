@@ -606,7 +606,7 @@ const CARRIED_WORDS: &[(&str, &str)] = &[
     ),
     (
         "wake_arc.told",
-        "an App's label of a wait, for an Arc: only between trusted Projects, cut as a label",
+        "an App's label of a wait, for an Arc: only between trusted Projects, none from one held or refused by name, cut as a label",
     ),
 ];
 

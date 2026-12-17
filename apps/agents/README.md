@@ -134,7 +134,14 @@ PR.
   Person. A turn Banda opened on an App's news keeps that wait's label
   (`agents_turns.news`, by `waits::tell_news`), and the wake carries it
   as `told`: the line says "on Banda's news of #7" (#3300); not for a
-  Task woken from Later nor from a Project not trusted. With
+  Task woken from Later nor from a Project not trusted. Where either
+  Project's Person holds or refuses the other's words by name
+  (`elsewhere::named_out`, #3518), no wake goes between them: the Task's
+  Project wakes none of that one's Arcs, and answers its `agents.at_turn`
+  with none, so a Task it names goes to the Arcs that hear every Project
+  instead; the Arc's Project lets none in, nor reads one as it catches
+  up, and an Arc of it that names that Project hears nothing of it, as
+  naming it kept it from the Arcs that hear all. With
   `[arc] turns-a-day` in its machine's `agents.toml` (decision 8), once
   Banda opened that many of the Arc's turns since midnight there, a
   wake's or catch-up's line is only posted, for its next turn
@@ -1350,7 +1357,13 @@ PR.
   waits there may be missing. An Agent of a Project its
   Person has not trusted gets no cards, as it is told of no turn of
   theirs, and `withheld` says so, so none reads as "nothing waits": it
-  writes to a Task whose ID its Person gave it. With `short`,
+  writes to a Task whose ID its Person gave it. Between two Projects
+  where either Person holds or refuses the other's words by name
+  (`elsewhere::named_out`, #3518), no card goes, whoever asks: the one
+  asked refuses (`elsewhere::reads_cards`), and so gave nothing, and
+  with `waits` `partly` names its machine; the one asking lets none in,
+  as its Person's word and no gap. The Person reads that Project in
+  it. With `short`,
   `tasks` says this Project's Tasks as the same cards, in `cards`, and
   none whole; with `limit`, at most so many in each list and every
   pinned one, read no further than those. A card says where its Task's

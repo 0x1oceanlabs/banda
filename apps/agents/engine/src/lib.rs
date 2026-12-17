@@ -1580,6 +1580,7 @@ impl Agents {
     }
 
     async fn cards(&self, call: Call, of: cards::CardsOf) -> Result<cards::Cards, Refusal> {
+        elsewhere::reads_cards(&call).await?;
         let doing = self.live.doings().now(call.project().id());
         let (_, by) = marks::caller(&call);
         // One Task named is read alone, with the caller's own marks.
