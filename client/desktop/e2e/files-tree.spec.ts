@@ -6,6 +6,7 @@ import {
   bandaMenu,
   editorsOn,
   firstThread,
+  leaveSidebar,
   openedIn,
   pictures,
   projectId,
@@ -348,6 +349,8 @@ test("Files says its Project's folder is not there, and lists it once it is loca
       args: { dir: folder },
     })) as { pane: string }
     await page.locator(`[data-pane="${pane}"]`).click()
+    // The list holds still under the pointer (ADR 0098): away from it.
+    await leaveSidebar(page)
     return page.locator(`[data-tile="${pane}"]`)
   }
   const files = await opens()
