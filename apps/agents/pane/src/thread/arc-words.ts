@@ -23,12 +23,13 @@ export function awayWords(
   return waiting > 0 ? `${away} · ${waiting} waiting` : away
 }
 
-/** The Projects Arc `thread` hears, by `arcs`, its Project's; `null` for
- * every one, and none while `arcs` does not tell of it. */
+/** The Projects Arc `thread` hears, by `arcs`, its Project's: `null` for
+ * every one, `[]` while it is asleep, as its Project is not trusted, and
+ * none while `arcs` does not tell of it. */
 export function heardBy(
   arcs: readonly ArcOf[],
   thread: string
 ): readonly ProjectId[] | null | undefined {
   const arc = arcs.find(({ task }) => task === thread)
-  return arc && (arc.hears ?? null)
+  return arc && (arc.asleep ? [] : (arc.hears ?? null))
 }

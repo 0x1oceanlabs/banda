@@ -18,12 +18,14 @@ test("an Arc away says since when, and how many messages wait for it, if any", (
   )
 })
 
-test("an Arc hears the Projects it names, or every one; one the engine does not tell of, no one knows", () => {
+test("an Arc hears the Projects it names, every one, or none asleep; one the engine does not tell of, no one knows", () => {
   const arcs = [
     { task: "one", project: "p", hears: ["p", "q"] },
     { task: "all", project: "p" },
+    { task: "main", project: "p", main: true, asleep: true },
   ] as unknown as ArcOf[]
   expect(heardBy(arcs, "one")).toEqual(["p", "q"])
   expect(heardBy(arcs, "all")).toBeNull()
+  expect(heardBy(arcs, "main")).toEqual([])
   expect(heardBy(arcs, "gone")).toBeUndefined()
 })

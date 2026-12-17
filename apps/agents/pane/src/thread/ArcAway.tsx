@@ -11,15 +11,18 @@ import { awayWords } from "./arc-words"
 const RULE = "h-px flex-1 bg-border"
 
 /** Since when `host`, the machine of `project`, is away: when this window
- * last heard it, none where it never did. None while it is not away, nor
- * for one that does not let this window in, which the pill says. */
+ * last heard it, none where it never did. Stopped, it is as far, and the
+ * pill says which. None while it is neither, nor for one that does not let
+ * this window in, which the pill says. */
 export function useAway(
   project: ProjectId,
   host: string | undefined
 ): { since: number | undefined } | undefined {
   const shown = useMachineOf(project, host)?.shown
-  return shown?.state.state === "away" && shown.state.notLetIn === undefined
-    ? { since: shown.asOf }
+  const state = shown?.state
+  return state?.state === "stopped" ||
+    (state?.state === "away" && state.notLetIn === undefined)
+    ? { since: shown?.asOf }
     : undefined
 }
 
