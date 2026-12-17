@@ -347,6 +347,7 @@ test("Files says its Project's folder is not there, and lists it once it is loca
       kind: "files.tree",
       args: { dir: folder },
     })) as { pane: string }
+    window.banda("act", "pane.pick", "--args", JSON.stringify({ entry: pane }))
     return page.locator(`[data-tile="${pane}"]`)
   }
   const files = await opens()
