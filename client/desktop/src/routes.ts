@@ -83,8 +83,9 @@ type Ended = { state: "away" | "refused"; why: string }
 
 const away = (why: string): Ended => ({ state: "away", why })
 const refused = (why: string): Ended => ({ state: "refused", why })
-/** As the engine says it of a row it brings (`brings` in bringing.rs). */
-const ANOTHERS_KEY = "it says the host key that another machine proved"
+/** A host whose key is another's, as `provedBy` judges it here: told by
+ * this very value, never by its words. */
+const ANOTHERS = refused("it says the host key that another machine proved")
 
 /** What this machine's engine is to hold of `host`, as this device keeps
  * it there: the door to hold it by, or why there is none. One the engine
@@ -111,8 +112,7 @@ const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
     const relay = host.relay ?? kept.relay
     if (door === undefined && relay === undefined)
       return away("no road to it is kept here: neither its door nor a relay")
-    if (!(yield* provedBy(host, kept.hostKey, run)))
-      return refused(ANOTHERS_KEY)
+    if (!(yield* provedBy(host, kept.hostKey, run))) return ANOTHERS
     const machine: Machine = {
       name: host.name,
       host_key: kept.hostKey,
@@ -324,7 +324,7 @@ export const keep = (
             said.host_key !== undefined &&
             !(yield* provedBy(host, said.host_key, run))
           ) {
-            link = refused(ANOTHERS_KEY)
+            link = ANOTHERS
             return yield* set(link)
           }
           if (reach.state === "live" && address && hostKey && device) {
@@ -369,15 +369,18 @@ export const keep = (
           : "hostKey" in kept
             ? run.hold(kept.hostKey)
             : undefined
-      // Another machine's key is let go of, and it is asked again later.
-      const mine = () => !("why" in link && link.why === ANOTHERS_KEY)
+      // Refused for another's key as judged here, it is let go of and
+      // asked again later, with the roads kept of it here; refused by the
+      // engine alone, the engine asks it again itself.
+      const hearsOn = () =>
+        link.state !== "refused" || (link !== ANOTHERS && kept !== ANOTHERS)
       const pressed = Effect.as(Deferred.await(next), true)
       asked =
         hears !== undefined &&
         (yield* Effect.raceFirst(
           Effect.as(
             Stream.runForEachWhile(hears, (held) =>
-              Effect.map(says(held), mine)
+              Effect.map(says(held), hearsOn)
             ),
             false
           ),
