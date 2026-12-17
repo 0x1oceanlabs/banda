@@ -82,7 +82,6 @@ import {
   EyeIcon,
   EyeOffIcon,
   FolderTreeIcon,
-  FolderXIcon,
   GalleryThumbnailsIcon,
   InfoIcon,
   ListTreeIcon,
@@ -109,7 +108,6 @@ import type { Named } from "./bulk"
 import { useClashes } from "./ClashDialog"
 import { keep, kept, pasted } from "./clip"
 import { Columns } from "./Columns"
-import { Card } from "./Facts"
 import { useFolder } from "./folder"
 import { Gallery } from "./Gallery"
 import { HeaderButton } from "./HeaderButton"
@@ -122,7 +120,9 @@ import { RecentList } from "./RecentList"
 import { useThreads, useTouched, useTurned } from "./live"
 import { MakeItems, RowMenu } from "./RowMenu"
 import { SearchView } from "./SearchView"
+import { useTop } from "./top"
 import { TrashList } from "./TrashList"
+import { Unread } from "./Unread"
 import { Look } from "./Preview"
 import { isPicture, useThumbs } from "./thumbs"
 import {
@@ -252,31 +252,7 @@ const PICTURED = 200
  * preview, unless the Pane said otherwise. */
 const infoIn = (args: TreeArgs) => args.info ?? viewOf(args.view) === "columns"
 
-/** Reads its folder anew as its Project's goes missing, or is found
- * again: there where it was, or located (#3969). */
 function TreePane(props: PaneProps<TreeArgs>) {
-  const { listed } = useProjects(props.engine)
-  const missing =
-    listed.state === "ready" &&
-    listed.value.some((one) => one.id === props.project && one.missing)
-  return (
-    <Files
-      key={`${missing}`}
-      pane={props}
-      projects={listed}
-      missing={missing}
-    />
-  )
-}
-
-type FilesProps = {
-  pane: PaneProps<TreeArgs>
-  projects: ReturnType<typeof useProjects>["listed"]
-  /** Its Project's folder is gone. */
-  missing: boolean
-}
-
-function Files({ pane: props, projects, missing }: FilesProps) {
   const { engine, project, args, update, label, device, file } = props
   const places = useRead(
     useCallback(
@@ -285,42 +261,10 @@ function Files({ pane: props, projects, missing }: FilesProps) {
     )
   )
   const home = places.state === "ready" ? places.value.home : null
-  // The Project's folder, as the engine finds it: its Copy's, for a Pane
-  // opened in one, which the engine names when the call is in that Copy.
-  const { copy } = args
-  const top = useRead(
-    useCallback(
-      () =>
-        (copy ? engine.in(copy) : engine).call(
-          "files.stat",
-          { paths: [""] },
-          { project }
-        ),
-      [engine, project, copy]
-    )
-  )
-  const projectTop = top.state === "ready" ? (top.value[0]?.path ?? null) : null
-  // A Copy that is gone has no folder: it shows the Project's, and says so.
-  // While that is gone too, it waits for it, its Copy kept.
-  const gone =
-    copy !== undefined &&
-    args.dir === "" &&
-    top.state === "refused" &&
-    projects.state !== "loading" &&
-    !missing
-  useEffect(() => {
-    if (!gone) return
-    toast.warning("This Task's copy is gone. Files shows the Project's folder.")
-    const rest = { ...args }
-    delete rest.copy
-    update(rest)
-  }, [gone, args, update])
   const finder = useFile(FILES_FILE)
-
-  // `""` is the Project's folder: named once it is read.
-  useEffect(() => {
-    if (args.dir === "" && projectTop) update({ ...args, dir: projectTop })
-  }, [args, projectTop, update])
+  const { listed: projects } = useProjects(engine)
+  const top = useTop(engine, project, args, update, projects)
+  const projectTop = top.path
 
   const box = useRef<HTMLDivElement>(null)
   const wide = useWiderThan(box, NARROW)
@@ -461,17 +405,10 @@ function Files({ pane: props, projects, missing }: FilesProps) {
               />
             </div>
           </>
+        ) : dir === "" && top.unread ? (
+          <Unread {...top.unread} home={home} onGo={go} />
         ) : dir === "" ? (
-          top.state === "loading" || projectTop || gone ? (
-            <Loading />
-          ) : (
-            <Unread
-              gone={top.state === "ready" || top.refusal.code === "not_found"}
-              note={top.state === "refused" ? top.refusal.message : undefined}
-              home={home}
-              onGo={go}
-            />
-          )
+          <Loading />
         ) : (
           <FolderView
             key={dir}
@@ -1695,39 +1632,6 @@ function ViewSwitch({
         </Button>
       ))}
     </div>
-  )
-}
-
-/** A folder not there, or that cannot be read: why, where the engine said
- * so, and the ways out of it, Home after those given. */
-function Unread({
-  gone,
-  note,
-  home,
-  onGo,
-  children,
-}: {
-  gone: boolean
-  note?: string
-  home: string | null
-  onGo: (dir: string) => void
-  children?: ReactNode
-}) {
-  return (
-    <Card
-      icon={<FolderXIcon />}
-      title={gone ? "This folder is not there" : "This folder cannot be read"}
-      note={note}
-    >
-      <div className="flex gap-2">
-        {children}
-        {home && (
-          <Button size="sm" variant="outline" onClick={() => onGo(home)}>
-            Home
-          </Button>
-        )}
-      </div>
-    </Card>
   )
 }
 
