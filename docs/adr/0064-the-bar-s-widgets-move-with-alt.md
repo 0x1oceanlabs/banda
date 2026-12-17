@@ -33,6 +33,17 @@ and decided:
      part's list.
    - `Escape`, or a release away from the bar, puts it back.
    - Without Alt, a widget is clicked as before.
+
+   _Amended 2026-12-17, for the new window (ADR 0188), as Roma chose on
+   2026-12-10 and 2026-12-12 (#2742, rows 32 to 34, 49 and 58), after
+   dragging widgets there and never thinking of a key:_ the Bar has a mode
+   to arrange it, **Edit bar**. A right-click on the Bar starts it, and so
+   does a widget dragged past a click, with no key held. The three parts
+   are outlined, a widget with nothing to say stands as its icon, and a
+   tray under the Bar holds the widgets off it, until Done or `Escape`.
+   A widget with a menu of its own keeps its right-click. What is written
+   is the same three lists: off the Bar is in none of them. The old window
+   keeps Alt and drag until it goes.
 2. **The workspaces are a widget, `workspaces.list`.**
    - Banda's `[bar] left` is `["workspaces.list"]`, so a bar nobody has
      arranged looks as before.
@@ -43,7 +54,10 @@ and decided:
    left; Banda's update, the look's problems and the engine's connection
    last on the right. They tell about Banda, not about the work.
 4. **Taking a widget off the bar, or back, stays in the file.** Settings
-   shows `[bar]` from the schema (ADR 0016).
+   shows `[bar]` from the schema (ADR 0016). _Amended 2026-12-17: in the
+   new window, in Edit bar's tray too. It does not take the update, the
+   look's problems and the connection, which tell about Banda (decision
+   3): they move, and stay on the Bar._
 
 ## Consequences
 
