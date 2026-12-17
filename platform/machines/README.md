@@ -6,7 +6,8 @@ characters and one of ten icons, as its own machine.toml says, else as Banda
 finds them from its hostname and what it is (ADR 0095). The engine says them
 in its welcome, and on the stream machine.named as they change; only the
 Person changes them. It also keeps the machine from idle sleep while its
-Agents work, and while on power if the Person says so, as machine.toml says,
+Agents work, while on power if the Person says so, and by the Person's hand
+until a time or until turned off (`awake-until`), as machine.toml says,
 and says its battery and why it is awake on the stream machine.power, read
 only while a window hears it (ADR 0097). Its machine.toml also says
 whether Banda serves the door on the tailnet, `serve-door`, which the

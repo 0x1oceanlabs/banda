@@ -12,6 +12,10 @@ import { dayAt } from "../calls/later-time"
 /** Its key in `machine.toml`. */
 export const AWAKE_UNTIL = "awake-until"
 
+/** A time as the engine takes it, to the minute at least, with its
+ * offset: "2026-12-17T18:00:00Z", "2026-12-17T18:00:00+01:00". */
+const RFC_3339 = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/i
+
 /** Until when it is kept awake by hand: a time, in Unix milliseconds,
  * until turned off, or not at all. */
 export type ByHand = number | "turned-off" | "off"
@@ -20,7 +24,9 @@ export type ByHand = number | "turned-off" | "off"
  * or what is no time, is off, as the engine has it. */
 export function byHandOf(said: unknown, now: number): ByHand {
   if (said === "turned-off") return said
-  const at = typeof said === "string" ? Date.parse(said) : NaN
+  // Only a time the engine reads too: RFC 3339, with its offset.
+  const at =
+    typeof said === "string" && RFC_3339.test(said) ? Date.parse(said) : NaN
   return at > now ? at : "off"
 }
 
@@ -65,7 +71,7 @@ export const byHandPicked = (id: string | null, by: ByHand, now = Date.now()) =>
  * the Person's hand (`by`), else as its engine says on `machine.power`
  * (`why`), with how many of its Agents' Turns run (`working`). Its
  * Agents hold it before a hand does (ADR 0097), so with both it says
- * both.
+ * both; a hand its engine says it holds nothing for is none.
  */
 export function awakeNowWords(
   by: ByHand,
@@ -74,7 +80,8 @@ export function awakeNowWords(
   now: number
 ): string {
   const agents = working ? agentsWork(working) : undefined
-  if (by !== "off") {
+  // A hand its engine does not hold, as on Windows, keeps nothing.
+  if (by !== "off" && why !== null) {
     const until =
       by === "turned-off" ? "until you turn it off" : `until ${wakes(by, now)}`
     const too = why === "working" && agents ? ` ${agents} too.` : ""
@@ -84,7 +91,9 @@ export function awakeNowWords(
     case "working":
       return agents
         ? `Awake now: ${agents}.`
-        : "Awake now: for 10 minutes after the last Turn."
+        : working === undefined
+          ? "Awake now: for its Agents."
+          : "Awake now: for 10 minutes after the last Turn."
     case "plugged-in":
       return "Awake now: plugged in."
     case "by-hand":

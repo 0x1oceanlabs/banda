@@ -14,7 +14,7 @@ import {
 } from "@banda/ui/components/select"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { useMinute } from "@banda/ui/hooks/use-now"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   AWAKE_UNTIL,
   type ByHand,
@@ -62,6 +62,8 @@ export function KeepAwakeRow({
 }) {
   const now = useMinute()
   const { by, picked } = useByHand(setting, now)
+  // A key is down on the select's button.
+  const typing = useRef(false)
   const choices = byHandChoices(by, now)
   const stands = choices.find((one) => one.by === by)!
   const held = !/^Windows\b/.test(system ?? "")
@@ -86,8 +88,9 @@ export function KeepAwakeRow({
           readOnly={busy}
           onValueChange={(id, { reason }) => {
             // An item gone from the list, as a time's once it is past, is
-            // no pick of the Person's: the select says it all the same.
-            if (reason === "none") return
+            // no pick of the Person's, though the select says it as it
+            // says one typed on its button: only that one is taken.
+            if (reason === "none" && !typing.current) return
             const to = byHandPicked(id, by)
             if (to === undefined) return
             void onPick(byHandValue(to)).then((done) => done && picked(to))
@@ -95,6 +98,10 @@ export function KeepAwakeRow({
         >
           <SelectTrigger
             size="sm"
+            // Before the select's own, which picks what is typed.
+            onKeyDownCapture={() => (typing.current = true)}
+            onKeyUp={() => (typing.current = false)}
+            onBlur={() => (typing.current = false)}
             aria-label={`Keep ${name} awake`}
             className="min-w-28"
           >
