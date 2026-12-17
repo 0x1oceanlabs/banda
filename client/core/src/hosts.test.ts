@@ -145,7 +145,10 @@ test("another build says both, the host's first", () => {
     "abc123 vs def456"
   )
   expect(otherBuild(away)).toBeUndefined()
-  // One whose build the device does not know yet says nothing of it.
+  // One whose build the device does not know yet says nothing of it, nor
+  // does a page that knows none of its own (#3919).
+  const none = { build: null, version: null }
+  expect(otherBuild({ ...live, own: none })).toBeUndefined()
   expect(
     otherBuild({ ...live, build: null, version: null, own })
   ).toBeUndefined()
@@ -1813,28 +1816,6 @@ test("a window its own engine has not let in is away in the desktop's words, not
   tell({ name: HERE, state: "live", ...none, own: none })
   await vi.waitFor(() => expect(Socket.opened).toHaveLength(1))
   own.close()
-})
-
-test("a browser's page is of the build its machine's engine said first, and no machine is of another build before that (#3919)", () => {
-  const { device, tell } = desktop()
-  const own = ownEngine()
-  const hosts = new KeptHosts(device, FORGETTING, own.engine)
-  hosts.follow()
-  const none = { build: null, version: null }
-  const there = { build: "aaa111", version: "0.1784.0", own: none }
-  tell([{ ...live, ...there }])
-  const other = () => otherBuild(hosts.get()[0]!.state)
-  expect(other()).toBeUndefined()
-  own.says({ ...welcomed(), build: "bbb222", version: "0.1791.0" })
-  expect(other()).toBe("1784 vs 1791")
-  // Its engine updated, the page is still the one it loaded.
-  own.says({ state: "lost", retryIn: 1 })
-  own.says({ ...welcomed("b2"), build: "ccc333", version: "0.1795.0" })
-  expect(other()).toBe("1784 vs 1791")
-  // Where the device knows its own, as the desktop does, that stands.
-  const known = { build: "ddd444", version: "0.1800.0" }
-  tell([{ ...live, ...there, own: known }])
-  expect(other()).toBe("1784 vs 1800")
 })
 
 test("why a window was not let in, as the desktop says it of this machine, is on this machine while it is away in those words", async () => {

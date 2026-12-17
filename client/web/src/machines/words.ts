@@ -28,7 +28,7 @@ export function stateWords(state: HostState): string {
       return "sign in to Tailscale"
     case "live": {
       // Its build is not known before its own engine says it, where no
-      // ssh did (ADR 0152), nor a browser's before its machine's does:
+      // ssh did (ADR 0152), nor a page's own where it was built by hand:
       // then nothing is said of it.
       const known = isKnown(state) && isKnown(state.own)
       const build = otherBuild(state) ? "other build" : "same build"

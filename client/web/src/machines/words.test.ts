@@ -27,7 +27,7 @@ test("a machine's state, in Settings' words", () => {
   expect(stateWords(live("0.1.0-dev.418", "def"))).toBe("live · other build")
   // The same release on another system, whose build has an id of its own.
   expect(stateWords(live("0.1.0-dev.421", "def"))).toBe("live · same build")
-  // A browser before its own machine's engine said its build (#3919).
+  // A browser whose page was built by hand knows none of its own (#3919).
   const browser = {
     ...live("0.1791.0"),
     own: { build: null, version: null },
@@ -176,7 +176,7 @@ test("a machine whose Banda this window cannot read: which is older, and which t
   )
   expect(otherBanda(at("0.1791.0", "0.1791.0", "def5678aa"))).toBeUndefined()
   expect(otherBanda(older)).toBe("1784 vs 1791")
-  // A browser that does not know its own build yet blames none.
+  // A page built by hand knows none of its own, so it blames none.
   const browser = {
     build: "def5678aa",
     version: "0.1791.0",
