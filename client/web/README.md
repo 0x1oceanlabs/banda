@@ -53,7 +53,11 @@ PR.
   `rev` of the stream `look.changed`), with the keys, the Sidebar's
   arrangement and each part's file in it. They draw its solid colours,
   never the glass, in their own system's light or dark, and pick no
-  theme (ADR 0146, decision 4). What every client shares is `client/core` (`@banda/core`,
+  theme (ADR 0146, decision 4). A page its machine's update left behind
+  loads itself again once nothing is being written on it, and says so
+  until then (`door/stale.ts`, `door/writing.ts`; #3928). What a reload
+  would lose and no field shows, as a file on its way up, its part holds
+  by `@banda/ui/hooks/use-hold`. What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the
   store the Window keeps it in, the store read by selector, what an
   action runs with, the words the page and the desktop say to each

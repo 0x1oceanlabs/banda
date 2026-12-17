@@ -10,6 +10,7 @@
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Input } from "@banda/contract/browser"
+import { holdFor } from "@banda/ui/hooks/use-hold"
 import { phoneForm } from "@banda/ui/hooks/use-phone"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { tileOf } from "@banda/ui/lib/tile"
@@ -242,7 +243,7 @@ export function useWatch(
       async (files: readonly File[], signal?: AbortSignal) => {
         if (tab === undefined)
           throw new Error("This tab is not shown here any more.")
-        return give(engine, project, tab, files, signal)
+        return holdFor(() => give(engine, project, tab, files, signal))
       },
       [engine, project, tab]
     ),

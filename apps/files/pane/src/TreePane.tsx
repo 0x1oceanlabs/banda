@@ -55,6 +55,7 @@ import {
   rowAt,
 } from "@banda/ui/components/file-tree"
 import { InHeader } from "@banda/ui/components/pane-header"
+import { holdFor } from "@banda/ui/hooks/use-hold"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { type Handler, useScope } from "@banda/ui/hooks/use-scope"
 import { toast } from "@banda/ui/components/sonner"
@@ -804,14 +805,16 @@ function FolderView({
         toast.warning(problem(error))
         return
       }
-      const done = await acts.bring(at, {
-        sources,
-        dir: wholeOf(dir, into),
-        to,
-        from,
-        stays: cut,
-        ask,
-      })
+      const done = await holdFor(() =>
+        acts.bring(at, {
+          sources,
+          dir: wholeOf(dir, into),
+          to,
+          from,
+          stays: cut,
+          ask,
+        })
+      )
       const first = done?.paths[0]
       const row = first === undefined ? null : within(here, first)
       if (row) setPicked(row)

@@ -17,6 +17,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
+import { useHold } from "@banda/ui/hooks/use-hold"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { BugIcon, CheckIcon, LightbulbIcon, XIcon } from "lucide-react"
@@ -63,6 +64,8 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
   const [title, setTitle] = useState(issue.title)
   const [body, setBody] = useState(issue.body)
   const { fingerprint, comment_on } = issue
+  // Read over after Done, the Person's words stand in no field.
+  useHold(title !== issue.title || body !== issue.body)
 
   const send = () =>
     act(async () => {

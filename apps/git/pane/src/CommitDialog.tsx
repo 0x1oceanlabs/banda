@@ -7,6 +7,7 @@
  */
 import { useState } from "react"
 import type { Status } from "@banda/contract/git"
+import { useHold } from "@banda/ui/hooks/use-hold"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
 import {
@@ -52,6 +53,7 @@ export function CommitDialog({
 }) {
   // Paths left out.
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
+  useHold(out.size > 0)
   const [message, setMessage] = useState("")
   const files = status.files
   const taken = files.filter((file) => !out.has(file.path))

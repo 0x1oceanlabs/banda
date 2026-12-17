@@ -2,14 +2,17 @@
  * A browser at a machine's door (ADR 0124, decision 6; SE5): the window,
  * once that machine has paired it; until then the card that asks to be.
  * A machine that says this device is its no more, in its own word, is
- * asked again: the page starts over with the pairing forgotten.
+ * asked again: the page starts over with the pairing forgotten. A page
+ * older than that machine's Banda loads itself again (`stale.ts`).
  */
-import type { Engine } from "@banda/contract"
+import { type Engine, MINE } from "@banda/contract"
 import { ownEngine } from "@banda/core"
 import type { ReactNode } from "react"
 import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
 import { followLook } from "../look"
 import { servedAgain } from "../safe/starts"
+import { followStale } from "./stale"
+import { writingOn } from "./writing"
 
 /**
  * Opens the window with `open`, on the engine at the door, as the device
@@ -35,6 +38,16 @@ export async function atDoor(
     // follows it (ADR 0146, decision 4).
     followLook(machineLook(engine))
     open(engine)
+    // What its Panes say comes with the window's code, not with the card's.
+    void import("../registry").then(({ saidNow }) =>
+      followStale(engine, {
+        mine: MINE,
+        writing: writingOn(document, saidNow),
+        door: machineAtDoor,
+        load: servedAgain,
+        kept: () => sessionStorage,
+      })
+    )
   }
   // The card's code is asked for with the pairing: a page that has
   // paired never draws it.

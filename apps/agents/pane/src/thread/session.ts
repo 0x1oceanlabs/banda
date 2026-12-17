@@ -32,6 +32,7 @@ import type {
   TurnId,
   TurnView,
 } from "@banda/contract/agents"
+import { holdFor } from "@banda/ui/hooks/use-hold"
 import { useMachine, useStatus } from "@banda/ui/hooks/use-status"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { openProjects } from "@banda/ui/lib/projects"
@@ -522,28 +523,31 @@ export function useThreadSession({
 
   const images = useAttachments({
     thread: draft,
-    attach: async ({ mime, name, file }: Attaching) => {
-      const target = await ensureProject()
-      const bytes = await bytesOf(engine, target, "attach", file)
-      const asked = { mime, ...(name && { name }), ...bytes }
-      return engine.command("agents.attach", asked, target)
-    },
+    attach: ({ mime, name, file }: Attaching) =>
+      holdFor(async () => {
+        const target = await ensureProject()
+        const bytes = await bytesOf(engine, target, "attach", file)
+        const asked = { mime, ...(name && { name }), ...bytes }
+        return engine.command("agents.attach", asked, target)
+      }),
     reader,
     closed: offer.no_images ? `${name} does not take images.` : undefined,
   })
   // A file dropped or pasted, kept in the Project for the message to name.
   const keep = (file: File) =>
     acting.act(
-      named("the file", async () => {
-        const target = await ensureProject()
-        const bytes = await bytesOf(engine, target, "keep", file)
-        const kept = await engine.command(
-          "agents.keep",
-          { name: file.name, ...bytes },
-          target
-        )
-        return kept.path
-      })
+      named("the file", () =>
+        holdFor(async () => {
+          const target = await ensureProject()
+          const bytes = await bytesOf(engine, target, "keep", file)
+          const kept = await engine.command(
+            "agents.keep",
+            { name: file.name, ...bytes },
+            target
+          )
+          return kept.path
+        })
+      )
     )
   // The files `@` names come from the Project's folder, as the files
   // module finds them (ADR 0073, decision 11).

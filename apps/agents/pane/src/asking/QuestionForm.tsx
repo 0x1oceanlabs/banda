@@ -33,6 +33,7 @@ import {
   QuestionnaireItem,
   QuestionnaireTitle,
 } from "@banda/ui/components/questionnaire"
+import { useHold } from "@banda/ui/hooks/use-hold"
 import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon } from "lucide-react"
 import {
@@ -78,7 +79,10 @@ export function QuestionForm({
   enter?: React.Ref<() => boolean>
 }) {
   const keyOf = useKeyOf()
-  const [draft, setDraft] = useState(() => draftOf(form))
+  const [untouched] = useState(() => draftOf(form))
+  const [draft, setDraft] = useState(untouched)
+  // Answers picked and not sent are nowhere but here.
+  useHold(draft !== untouched)
   const [page, setPage] = useState(0)
   const set = (changes: Draft) => setDraft((now) => ({ ...now, ...changes }))
   const shown = asked(form)
