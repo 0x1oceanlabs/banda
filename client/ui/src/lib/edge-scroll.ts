@@ -3,7 +3,11 @@
  * (`onMove` of `frames.ts`). */
 
 /** How wide an edge is to the pointer, at most, in pixels. */
-export const EDGE = 96
+const EDGE = 96
+
+/** How wide the edge of what is `size` wide is: a quarter of it, so its
+ * middle is none's, never more than `EDGE`. */
+export const edgeOf = (size: number) => Math.min(size / 4, EDGE)
 
 /** How fast it scrolls against its end, in pixels a frame. */
 const FASTEST = 24
