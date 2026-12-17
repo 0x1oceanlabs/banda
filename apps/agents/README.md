@@ -872,11 +872,11 @@ PR.
   Window's `agents.answer`, a toast's door, which goes to that machine,
   then reads again (`asking/away.ts`). Nothing tells this machine as it
   is answered there, so the card reads again itself, in its one reader:
-  as it comes into sight, as the window takes the focus, right before it
-  sends an answer, which goes only where that read finds it open still,
-  and every 30 s while it waits in sight; never while it is out of reach.
-  The asking engine judges the answer all the same, and refuses one to a
-  Question answered, closed or gone (#4096). A machine from before answers
+  as it comes into sight, as the window takes the focus while it is in
+  sight, right before it sends an answer, and every 30 s while it waits
+  in sight. A read that does not reach that machine keeps the card as
+  last read. The asking engine judges the answer, and refuses one to a
+  Question answered, closed or gone in its own words (#4096). A machine from before answers
   no `pointed`, and a Question refused to this Person or Project is out of
   reach: the line, which says where to answer. Nothing shows while it
   reads.

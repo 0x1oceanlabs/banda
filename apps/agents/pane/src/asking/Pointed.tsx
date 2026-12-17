@@ -46,6 +46,7 @@ import {
   FRESH,
   type Reading,
   quietOf,
+  refusedAfter,
   rereads,
   shownOf,
 } from "./away"
@@ -115,9 +116,11 @@ function PointedAway({
   const [round, setRound] = useState(0)
   // The answers sent here, while the reads after the last are to come.
   const [sent, setSent] = useState<number | null>(null)
-  // An answer chosen, sent once the read right before it finds its
-  // Question open still.
-  const chosen = useRef<Chosen | null>(null)
+  // An answer chosen, sent as the read after it settles, which then
+  // draws the card as the asking engine judged it.
+  const chosen = useRef<(Chosen & { view: PointedView; round: number }) | null>(
+    null
+  )
   const [sending, setSending] = useState(false)
   const [seen, setSeen] = useState(false)
   const read = useRef(0)
@@ -130,25 +133,25 @@ function PointedAway({
   useEffect(() => {
     let stopped = false
     read.current = Date.now()
+    // A read begun before the answer was chosen does not send it.
+    const settle = (fresh?: PointedView) => {
+      const answer = chosen.current
+      if (!answer || answer.round > round) return
+      chosen.current = null
+      setSending(false)
+      send(fresh ?? answer.view, answer)
+    }
     engine.call("agents.pointed", { entry }, { project }).then(
       (view) => {
         if (stopped) return
         setReading({ state: "ready", view })
-        const answer = chosen.current
-        chosen.current = null
-        setSending(false)
-        const { body } = view.question
-        if (answer && body.kind === "question" && body.state === "open")
-          send(view, answer)
+        settle(view)
       },
       (error: unknown) => {
         if (stopped) return
-        chosen.current = null
-        setSending(false)
-        setReading({
-          state: "refused",
-          code: error instanceof Refused ? error.refusal.code : "unreached",
-        })
+        const code = error instanceof Refused ? error.refusal.code : "unreached"
+        setReading((last) => refusedAfter(last, code))
+        settle()
       }
     )
     return () => {
@@ -161,12 +164,13 @@ function PointedAway({
     if (seen && Date.now() - read.current > FRESH) again()
   }, [seen, again])
   useEffect(() => {
+    if (!seen) return
     const focus = () => {
       if (Date.now() - read.current > FRESH) again()
     }
     window.addEventListener("focus", focus)
     return () => window.removeEventListener("focus", focus)
-  }, [again])
+  }, [seen, again])
   // And by the clock while it waits in sight.
   const clock = useMemo(() => rereads(again), [again])
   const busy = sending || sent !== null
@@ -191,7 +195,7 @@ function PointedAway({
   if (shown.kind === "quiet") return <Quiet why={shown.why} />
   const { view, task } = shown
   const onAnswer: Answer = (choice, values) => {
-    chosen.current = { choice, values }
+    chosen.current = { choice, values, view, round: round + 1 }
     setSending(true)
     again()
   }
