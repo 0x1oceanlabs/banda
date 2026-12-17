@@ -335,10 +335,12 @@ impl Paired {
 
     /// The relay this machine goes by to the machine of `host_key`: the one
     /// machine.toml names, where that key is another machine's of the
-    /// network. It may reach it later where it does not now, as a machine
-    /// that sleeps; with none, no relay will.
+    /// network, or one it removed that is told so now. It may reach it
+    /// later where it does not now, as a machine that sleeps; with none,
+    /// no relay will.
     pub fn relay_to(&self, host_key: &str) -> Option<String> {
-        (self.0.relay.get()?.borrow().clone()).filter(|_| self.is_other(host_key))
+        let told = || self.0.telling.lock().unwrap().contains(host_key);
+        (self.0.relay.get()?.borrow().clone()).filter(|_| self.is_other(host_key) || told())
     }
 
     /// This machine's endpoint by its key, as it binds and closes.

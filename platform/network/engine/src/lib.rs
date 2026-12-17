@@ -61,6 +61,7 @@ mod dialled;
 mod files;
 mod front;
 mod going;
+mod guests;
 mod handed;
 mod holding;
 mod joining;
@@ -399,6 +400,9 @@ struct Kept {
     dialler: Arc<dialled::Dialler>,
     /// The others not met at their last try, and why (#2831).
     unmet: watch::Sender<Vec<meeting::Unmet>>,
+    /// The machines the network removed that are told so now, by their
+    /// host keys: this machine dials them for that alone.
+    telling: Mutex<BTreeSet<String>>,
     /// Who a session of a device of the network's log acts as: this
     /// machine's owner, whom its Projects name. The network names its
     /// Person by its first machine's.
@@ -521,6 +525,7 @@ impl Paired {
             dialled: Mutex::default(),
             dialler: Arc::default(),
             unmet: watch::channel(Vec::new()).0,
+            telling: Mutex::default(),
             owner,
             nowhere: ProjectId::new(),
             state: state.to_owned(),
@@ -832,82 +837,6 @@ impl Paired {
         }
     }
 
-    /// The machines this one expects now, the oldest first.
-    fn expected(&self) -> Vec<Guest> {
-        let now = now_ms();
-        let guests = self.0.guests.lock().unwrap();
-        guests
-            .iter()
-            .filter(|one| one.until > now)
-            .cloned()
-            .collect()
-    }
-
-    /// Expects the machine `expect` describes, by `by`'s session, none
-    /// for the console, of `person`, whom it stands as: a guest at the
-    /// door from now on, for one move.
-    /// Each ask is a guest of its own, whatever else is expected of that
-    /// machine: so a move that ends shuts the door to none but itself
-    /// (#3717).
-    fn expect(
-        &self,
-        expect: Expect,
-        by: Option<DeviceId>,
-        person: PersonId,
-    ) -> Result<Guest, Refusal> {
-        let name = machine_named(&expect.name, &expect.key)?;
-        if expect.key == self.host_key_text() {
-            return Err(Refusal::invalid(
-                "That is this machine's own key: a Task moves within it with no guest.",
-            ));
-        }
-        let _changing = self.0.changing.lock().unwrap();
-        let now = now_ms();
-        let mut guests = self.expected();
-        if guests.len() >= GUESTS_MOST {
-            return Err(Refusal::conflict(
-                "This machine expects too many moves now. Remove a machine it expects: banda devices list",
-            ));
-        }
-        let guest = Guest {
-            id: DeviceId::new(),
-            name: name.to_owned(),
-            key: expect.key,
-            project: expect.project,
-            moves: expect.moves,
-            expected_at: now,
-            expected_by: by,
-            person: Some(person),
-            until: now + GUEST_FOR,
-        };
-        guests.push(guest.clone());
-        self.keep_guests(guests)?;
-        Ok(guest)
-    }
-
-    /// Expects the guest `device` no more: its sessions end. Whether it
-    /// was one.
-    fn unexpect(&self, device: DeviceId) -> Result<bool, Refusal> {
-        let _changing = self.0.changing.lock().unwrap();
-        let mut guests = self.expected();
-        let Some(at) = guests.iter().position(|one| one.id == device) else {
-            return Ok(false);
-        };
-        guests.remove(at);
-        self.keep_guests(guests)?;
-        self.0.removals.send_modify(|removed| *removed += 1);
-        Ok(true)
-    }
-
-    /// Writes the guests' file, whole, and only then has the door read
-    /// them so.
-    fn keep_guests(&self, guests: Vec<Guest>) -> Result<(), Refusal> {
-        keep_json(&self.0.guests_file, &guests).map_err(internal)?;
-        *self.0.guests.lock().unwrap() = guests;
-        self.0.kept.send_modify(|kept| *kept += 1);
-        Ok(())
-    }
-
     /// Removes the network's device `device`, by `by`'s session, none for
     /// the console: its record stays, marked, and its sessions end.
     fn remove(&self, owner: Owner, device: DeviceId, by: Option<DeviceId>) -> Result<(), Refusal> {
@@ -1045,6 +974,7 @@ impl Paired {
         for device in &lost {
             self.let_go(*device);
         }
+        let expected = self.expects_no_removed(log.read());
         // The members first: who hears the count reads them too
         // (`network.machines`).
         let members = members_of(log.read(), &host_key);
@@ -1052,7 +982,7 @@ impl Paired {
         tell_changed(&self.0.begun, log.read().begun);
         self.tell_held(log, &host_key);
         self.0.kept.send_modify(|kept| *kept += 1);
-        Ok(!lost.is_empty())
+        Ok(!lost.is_empty() || expected)
     }
 
     /// Says anew the logins each machine holds, as `log` has them and this
@@ -1121,16 +1051,19 @@ impl Paired {
 /// The machines that sign for the network `read` is, the first first, as
 /// this machine of `host_key` says them.
 fn members_of(read: &log::Read, host_key: &str) -> Vec<Member> {
-    (read.signing())
-        .map(|one| Member {
-            here: one.key == host_key,
-            host_key: one.key.clone(),
-            name: one.name.clone(),
-            added_at: one.added_at,
-            doors: one.doors.clone(),
-            relay: one.relay.clone(),
-        })
-        .collect()
+    (read.signing()).map(|one| member(one, host_key)).collect()
+}
+
+/// The machine `one` of the log, as this machine of `host_key` says it.
+fn member(one: &log::Host, host_key: &str) -> Member {
+    Member {
+        here: one.key == host_key,
+        host_key: one.key.clone(),
+        name: one.name.clone(),
+        added_at: one.added_at,
+        doors: one.doors.clone(),
+        relay: one.relay.clone(),
+    }
 }
 
 /// The logins each machine that signs for the network `read` is says,
@@ -1197,8 +1130,7 @@ fn machine_name(name: Option<String>, doors: &[String]) -> Option<String> {
 /// Whether `machine` is one the network `read` is removed: it is handed
 /// to no device any more.
 fn gone(read: &log::Read, machine: &Machine) -> bool {
-    let it = |one: &log::Host| one.key == machine.host_key && one.removed_at.is_some();
-    read.machines.iter().any(it)
+    read.removed_machine(&machine.host_key)
 }
 
 /// The devices `read` has, as this machine of `host_key` says them, each
@@ -1338,7 +1270,12 @@ impl Devices for Paired {
         }
         // A guest past its time stays known, so it is told why it gets
         // no session, until the next change lets go of it.
-        if let Some(guest) = (self.0.guests.lock().unwrap().iter()).find(|one| one.id == id) {
+        // One a removal let go of is none, whatever its file says: the
+        // guests are read before the log, which a settle holds first.
+        let guest = (self.0.guests.lock().unwrap().iter())
+            .find(|one| one.id == id)
+            .cloned();
+        if let Some(guest) = guest.filter(|one| !self.removed_machine(&one.key)) {
             return Some(Device {
                 key: key_bytes(&guest.key)?,
                 person: guest.person.unwrap_or(self.0.owner),
@@ -2921,13 +2858,33 @@ mod tests {
         assert_eq!(second.code, conflict);
 
         // arc removes the Mac, which begins a network of its own once it
-        // learns of it; arc takes nothing of that one.
+        // learns of it; arc takes nothing of that one. The Mac's own
+        // window goes with it, and its guest at arc: their sessions end.
+        let moving = Expect {
+            key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+            project: ProjectId::new(),
+            moves: true,
+        };
+        let guest = arc.expect(moving, None, arc.0.owner).unwrap();
+        let ended = arc.removals();
         arc.remove_machine(crate::invited::Owner::machine(), &mac.host_key_text(), None)
             .unwrap();
+        assert!(ended.has_changed().unwrap());
+        assert!(arc.device(desk.id).unwrap().removed);
+        assert!(arc.device(guest.id).is_none());
+        let again = Expect {
+            key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+            project: ProjectId::new(),
+            moves: true,
+        };
+        let refused = arc.expect(again, None, arc.0.owner).unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Forbidden);
         mac.take(crate::invited::Owner::machine(), arc.entries())
             .unwrap();
         assert_eq!(arc.machines().len(), 1);
-        assert_eq!(ids(&arc), [desk.id, phone.id]);
+        assert_eq!(ids(&arc), [phone.id]);
         assert_eq!(mac.machines().len(), 1);
         assert!(mac.machines()[0].here && mac.listed().is_empty());
         let had = arc.entries();

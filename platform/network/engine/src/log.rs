@@ -313,6 +313,12 @@ impl Read {
         self.machines.iter().filter(|one| one.removed_at.is_none())
     }
 
+    /// Whether the machine of `host_key` was one of the network, and is
+    /// removed.
+    pub fn removed_machine(&self, host_key: &str) -> bool {
+        (self.machines.iter()).any(|one| one.key == host_key && one.removed_at.is_some())
+    }
+
     /// Whether the machine of `host_key` signs for the network.
     pub fn signs(&self, host_key: &str) -> bool {
         self.signing().any(|one| one.key == host_key)
@@ -480,6 +486,32 @@ impl Log {
     /// The entries, as the file has them.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    /// The entries the removals of the machine of `key` follow, with
+    /// them: what that machine is told as it learns it is out, whichever
+    /// removal counted, and nothing written after. None where no removal
+    /// of it is in the log.
+    pub(crate) fn removal_of(&self, key: &str) -> Vec<Entry> {
+        let removes = |body: &Body<Value>| matches!(Does::deserialize(&body.does), Ok(Does::Remove { key: removed }) if removed == key);
+        let removals: Vec<_> = (self.ordered.iter())
+            .filter(|(_, body)| removes(body))
+            .collect();
+        if removals.is_empty() {
+            return Vec::new();
+        }
+        let parents: HashMap<&str, &[String]> = (self.ordered.iter())
+            .map(|(hash, body)| (hash.as_str(), body.after.as_slice()))
+            .collect();
+        let mut told = HashSet::new();
+        for (hash, body) in removals {
+            told.extend(ancestors(&parents, &body.after));
+            told.insert(hash.as_str());
+        }
+        (self.entries.iter())
+            .filter(|one| told.contains(one.hash().as_str()))
+            .cloned()
+            .collect()
     }
 
     /// Whether it is short enough for a machine to say in it what it
@@ -784,6 +816,17 @@ fn read_but<'a>(
                 if let Some(one) = read.machines.iter_mut().find(|one| one.key == key) {
                     one.removed_at = Some(body.at);
                 }
+                // Its own window goes with it, as its key's removal does.
+                let own = |one: &&mut Member| {
+                    one.removed_at.is_none() && one.device.window_of.as_ref() == Some(&key)
+                };
+                for one in read.devices.iter_mut().filter(own) {
+                    one.removed_at = Some(body.at);
+                    removals
+                        .entry(one.device.key.clone())
+                        .or_default()
+                        .push(hash);
+                }
                 unseen.extend(
                     (ordered.iter())
                         .filter(|(other, signed)| signed.signer == key && other != hash)
@@ -1047,6 +1090,44 @@ mod tests {
             (devices[2].only_at.as_ref(), devices[2].removed_at),
             (None, None)
         );
+    }
+
+    #[test]
+    fn a_machine_removed_takes_its_own_window_with_it_and_no_other_device() {
+        let state = tempfile::tempdir().unwrap();
+        let (arc, mac) = (key(), key());
+        let mut log = Log::begin(state.path(), &arc, PersonId::new(), 1);
+        let machine = Admitted {
+            key: text(&mac),
+            name: "m1pro".to_owned(),
+        };
+        log.write(&arc, 2, None, Does::Admit { machine }).unwrap();
+        let window = Joined {
+            window_of: Some(text(&mac)),
+            ..joined(1)
+        };
+        log.write(&mac, 3, None, add(&window)).unwrap();
+        // A phone paired at the Mac's door is the network's, not the Mac's.
+        log.write(&mac, 4, None, add(&joined(2))).unwrap();
+        let remove = Does::Remove { key: text(&mac) };
+        log.write(&arc, 5, None, remove).unwrap();
+        let removed = |log: &Log| {
+            (log.read().devices.iter())
+                .map(|one| one.removed_at)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(removed(&log), [Some(5), None]);
+        // What the Mac signs from then on counts for nothing: its main
+        // pairs its window again in vain.
+        log.write(&mac, 6, None, add(&window)).unwrap();
+        assert_eq!(removed(&log), [Some(5), None]);
+        // The Person's pairing with a code at another door brings it back.
+        let coded = Joined {
+            window_of: None,
+            ..window
+        };
+        log.write(&arc, 7, None, add(&coded)).unwrap();
+        assert_eq!(removed(&log), [Some(5), None, None]);
     }
 
     #[test]

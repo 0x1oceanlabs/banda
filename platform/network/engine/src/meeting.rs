@@ -46,6 +46,12 @@ const EVERY: Duration = Duration::from_secs(10 * 60);
 /// made together go as one.
 const SETTLES: Duration = Duration::from_secs(2);
 
+/// How long after its removal a machine is met to be told of it, and how
+/// many such at most, the last removed first: what is tried each round
+/// cannot grow without end.
+const TOLD_FOR: i64 = 30 * 24 * 60 * 60 * 1000;
+const TOLD_MOST: usize = 8;
+
 /// The road to another machine's door, which the engine gives.
 #[async_trait]
 pub trait Doors: Send + Sync {
@@ -89,6 +95,24 @@ impl Paired {
         self.roads().0
     }
 
+    /// The machines the network removed lately that this one has a road
+    /// to: each is met once more, so it learns it is out
+    /// ([`tell_out`]).
+    fn removed_lately(&self) -> Vec<Member> {
+        let by_key = self.0.endpoint.borrow().is_some();
+        let since = now_ms() - TOLD_FOR;
+        let log = self.0.log.lock().unwrap();
+        let mut removed: Vec<_> = (log.read().machines.iter().rev())
+            .filter(|one| one.removed_at.is_some_and(|at| at > since))
+            .filter(|one| by_key || !one.doors.is_empty())
+            .collect();
+        // The last removed first; of two at once, the one admitted later.
+        removed.sort_by_key(|one| std::cmp::Reverse(one.removed_at));
+        (removed.into_iter().take(TOLD_MOST))
+            .map(|one| crate::member(one, &self.host_key_text()))
+            .collect()
+    }
+
     /// The network's other machines: those this one has a road to
     /// ([`Paired::others`]), and those it has none to.
     fn roads(&self) -> (Vec<Member>, Vec<Member>) {
@@ -104,6 +128,7 @@ impl Paired {
 /// Meets the other machines of `paired`'s network by `doors`, for as
 /// long as the engine runs.
 pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
+    tokio::spawn(telling(paired.clone(), doors.clone()));
     tokio::spawn(async move {
         let (mut members, mut changes) = (paired.members(), paired.changes());
         // The endpoint by the host key, once bound, reaches the machines
@@ -127,6 +152,28 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
             round(&paired, doors.as_ref(), &mut met, all).await;
         }
     });
+}
+
+/// Tells the machines the network removed lately that they are out, as
+/// the members change and now and then, beside the rounds: one that does
+/// not answer holds up no meeting.
+async fn telling(paired: Paired, doors: Arc<dyn Doors>) {
+    let (mut members, mut keyed) = (paired.members(), paired.keyed());
+    let mut every = tokio::time::interval(EVERY);
+    let mut told = HashSet::new();
+    loop {
+        let gone = tokio::select! {
+            changed = members.changed() => changed.is_err(),
+            changed = keyed.changed() => changed.is_err(),
+            _ = every.tick() => false,
+        };
+        if gone {
+            return;
+        }
+        tokio::time::sleep(SETTLES).await;
+        members.borrow_and_update();
+        tell(&paired, doors.as_ref(), &mut told).await;
+    }
 }
 
 /// Meets each other machine that says a door and has not all of the log
@@ -177,6 +224,33 @@ async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
         };
         met.insert(other.host_key, both);
     }
+}
+
+/// Meets each machine the network removed lately and `told` does not
+/// hold, so it learns it is out; one that answered is told.
+async fn tell(paired: &Paired, doors: &dyn Doors, told: &mut HashSet<String>) {
+    let removed = paired.removed_lately();
+    told.retain(|key| removed.iter().any(|one| &one.host_key == key));
+    let untold = (removed.iter()).filter(|one| !told.contains(&one.host_key));
+    let heard = futures::future::join_all(untold.map(async |other| {
+        tell_out(paired, doors, other)
+            .await
+            .then(|| other.host_key.clone())
+    }));
+    told.extend(heard.await.into_iter().flatten());
+}
+
+/// Says to `other`, a machine the network removed, the log up to its
+/// removal, which it takes and so leaves; whether it was heard. Nothing
+/// it answers is taken: it signs for the network no more.
+async fn tell_out(paired: &Paired, doors: &dyn Doors, other: &Member) -> bool {
+    let removal = paired.0.log.lock().unwrap().removal_of(&other.host_key);
+    let told = json!({ "entries": removal });
+    let telling = || paired.0.telling.lock().unwrap();
+    telling().insert(other.host_key.clone());
+    let heard = doors.ask(other, "network.meet", told).await;
+    telling().remove(&other.host_key);
+    heard.is_ok()
 }
 
 /// Says in `unmet` that `other` was not met, for `why`: since its first
@@ -333,6 +407,83 @@ mod tests {
         assert_eq!(arc.entries(), mac.entries());
         assert!(mac.listed().iter().all(|one| one.id != phone));
         assert!(mac.quiet_holds(mac.0.owner, 0));
+    }
+
+    /// A machine the network removed is met once more, told the log up
+    /// to its removal, and leaves: what it answers is not taken, and once
+    /// it answered it is met no more. While it sleeps it is met again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_removed_learns_it_is_out_and_nothing_it_answers_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let (arc, mac) = (doorless(&dir, "arc").await, doorless(&dir, "mac").await);
+        let doors = Fake::default();
+        *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone()];
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        round(&mac, &doors, &mut Met::new(), true).await;
+        arc.remove_machine(crate::invited::Owner::machine(), &mac.host_key_text(), None)
+            .unwrap();
+        // What the network writes after the removal is not said to it.
+        let at_removal = arc.entries().len();
+        let phone = crate::Add {
+            key: URL_SAFE_NO_PAD.encode([7; 32]),
+            name: "phone".to_owned(),
+            kind: crate::DeviceKind::Phone,
+            origin: None,
+            here: false,
+        };
+        arc.add_as(phone, None, arc.0.owner).unwrap();
+        let removal = arc.0.log.lock().unwrap().removal_of(&mac.host_key_text());
+        assert_eq!(removal.len(), at_removal);
+        let had = arc.entries();
+        let mut told = HashSet::new();
+        *doors.away.lock().unwrap() = true;
+        tell(&arc, &doors, &mut told).await;
+        assert!(told.is_empty(), "asleep, it is met again");
+        assert_eq!(mac.machines().len(), 2);
+
+        *doors.away.lock().unwrap() = false;
+        tell(&arc, &doors, &mut told).await;
+        assert!(told.contains(&mac.host_key_text()));
+        assert_eq!(mac.machines().len(), 1, "it left");
+        assert!(mac.machines()[0].here);
+        assert_eq!(arc.entries(), had, "nothing it answered is taken");
+        let asked = *doors.asked.lock().unwrap();
+        tell(&arc, &doors, &mut told).await;
+        assert_eq!(*doors.asked.lock().unwrap(), asked, "and it is met no more");
+    }
+
+    /// Those removed that are met to be told are the last removed, a few
+    /// at most.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_machines_met_to_be_told_they_are_out_are_a_few_at_most() {
+        let dir = tempfile::tempdir().unwrap();
+        let arc = doorless(&dir, "arc").await;
+        let keys: Vec<String> = (1..=TOLD_MOST as u8 + 2)
+            .map(|byte| URL_SAFE_NO_PAD.encode([byte; 32]))
+            .collect();
+        for key in &keys {
+            let admit = Admit {
+                host_key: key.clone(),
+                name: "other".to_owned(),
+            };
+            arc.admit(crate::invited::Owner::machine(), admit, None)
+                .unwrap();
+        }
+        for key in &keys {
+            arc.remove_machine(crate::invited::Owner::machine(), key, None)
+                .unwrap();
+        }
+        let told: Vec<String> = (arc.removed_lately().into_iter())
+            .map(|one| one.host_key)
+            .collect();
+        assert_eq!(told.len(), TOLD_MOST);
+        assert!(!told.contains(&keys[0]));
     }
 
     /// A machine whose endpoint by its key binds after it started, as
