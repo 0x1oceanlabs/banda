@@ -290,8 +290,8 @@ export function Shell({
                     <Card
                       {...tiles}
                       closing={closing}
-                      // The list across it keeps the keys from it.
-                      covered={covered || sides.across}
+                      // The list across it takes its keys and its place.
+                      covered={sides.across ? "across" : covered}
                       inset={sideWidth}
                       zoomed={zoomed}
                       overview={shown}

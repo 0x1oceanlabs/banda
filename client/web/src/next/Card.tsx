@@ -137,8 +137,10 @@ export const Card = memo(function Card({
   /** The question before a hand's close, this Window's. */
   closing: Closing
   /** The drawer or the overview is over it: it takes no key and no
-   * click, and no tile of its has the focus. */
-  covered: boolean
+   * click, and no tile of its has the focus. `across`, the list stands in
+   * its place in a narrow window, and it is not drawn either: the desk
+   * under the list is thinned on glass. */
+  covered: boolean | "across"
   /** How wide the sidebar beside it is, in rem; 0 with none. */
   inset: number
   /** The Pane over the whole window, the card's room alone (row 97). */
@@ -404,8 +406,9 @@ export const Card = memo(function Card({
         data-next-card=""
         // Two sides, so one may have the card whole (`cardSides`).
         data-card-sides={columns !== undefined || undefined}
-        inert={covered}
+        inert={covered !== false}
         className={cn(
+          covered === "across" && "invisible",
           "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
           lower
             ? "grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"

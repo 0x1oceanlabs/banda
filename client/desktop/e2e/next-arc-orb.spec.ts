@@ -80,5 +80,7 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await page.setViewportSize({ width: 728, height: 900 })
   await page.getByRole("button", { name: /^Back to the list/ }).click()
   await expect(orbOf(/^Write the release notes/)).toBeVisible()
+  // The card under it is not drawn: on glass it would show through.
+  await expect(page.locator("[data-next-card]")).toBeHidden()
   await pictures(window, "next-arc-orb-side", [728])
 })
