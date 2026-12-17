@@ -809,7 +809,6 @@ PR.
   the Arc (`pane.beside`). In the new window it opens by itself once an Arc
   leads a Task, as a Crew's Pane does, and closed it stays closed: the
   button at the Arc's head, which says how many it leads, brings it back.
-
 - **In the new window a Question stands in the chat** (ADR 0199), where it
   was asked, and is answered there; a sub-agent's too. A line over the
   composer counts those open, and a row of it goes to its Question
