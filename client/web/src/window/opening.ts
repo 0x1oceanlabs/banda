@@ -19,7 +19,13 @@ import {
   type Workspaces,
 } from "../tiling/model"
 import { inCard } from "../tiling/tiles"
-import { closing, openingHere, placed, type Placing } from "../tiling/opening"
+import {
+  closing,
+  groupOf,
+  openingHere,
+  placed,
+  type Placing,
+} from "../tiling/opening"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
 import type { useDrawer } from "./Drawer"
@@ -99,6 +105,17 @@ export function openerOf({
         return openingHere(w, into, pane, placing, from, undefined, {
           update: update || undefined,
           focus,
+        })
+      // A key, or the Banda menu's line, while a Task is in the card: a
+      // tab beside its Agent, as the card's + opens it, and never another
+      // Task's (#3956; ADR 0134, decision 2, as of 2026-12-17). With none
+      // there it opens alone, as below.
+      const task = from === undefined && !at && card() ? focused(w) : null
+      if (task && task.project === into && groupOf(w, task.id) !== undefined)
+        return openingHere(w, into, pane, placing, task.id, undefined, {
+          update: update || undefined,
+          focus,
+          ...(again && { again }),
         })
       // Not again: the one shown, as its kind names it, keeps what it
       // shows, or takes these args when asked to update it. Beside its

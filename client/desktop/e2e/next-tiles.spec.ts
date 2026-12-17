@@ -372,3 +372,33 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
   await press("Show the side panel")
   await expect(upper).toBeVisible()
 })
+
+test("in the card a key, or the Banda menu's line, opens its Pane as a tab beside the Task's Agent, as the + does, and the Task stays in sight (#3956)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const upper = card.locator("[data-tabs='0']")
+  const names = () => upper.locator("[data-carries]").allInnerTexts()
+  const said = card.getByText("You said: hello")
+  await expect(said).toBeVisible()
+  await said.click()
+  // Files by its key: this Task's, beside its Agent.
+  await page.keyboard.press("Alt+KeyE")
+  await expect.poll(names).toEqual(["Work"])
+  await expect(said).toBeVisible()
+  // Again, it is the one there, and no second.
+  await said.click()
+  await page.keyboard.press("Alt+KeyE")
+  await expect.poll(names).toEqual(["Work"])
+  // A terminal, asked as the menu's line asks it: one more tab.
+  await said.click()
+  window.banda("act", "terminal.new")
+  await expect.poll(names).toHaveLength(2)
+  await expect(said).toBeVisible()
+  await shoot("key")
+})
