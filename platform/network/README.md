@@ -178,7 +178,12 @@ owner's devices too, #2869), and removed as any device is.
 `network.list` (Settings), removing one and asking again by its key see
 them, and each takes its own Person's pushes and says where they look
 (ADR 0196, decision 7); nothing else of the owner's network does:
-`network.shown` says the owner's devices alone. Only
+`network.shown` says the owner's devices to the owner, and to any other
+Person their own alone. `network.mine` (`Read`) is a Person's own part,
+what Settings → Devices shows one who is no admin: their devices, the
+invitations of theirs that let one in, which of their devices take
+pushes, and the doors and relay an invitation's links carry
+(`engine/src/mine.rs`, #4105). Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,

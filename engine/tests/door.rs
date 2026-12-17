@@ -1964,6 +1964,28 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     let refused = commanded(&mut other, "network.list", None, json!({})).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    // Her own part she reads, and nothing of the owner's: her devices,
+    // and the invitation that let her second one in (#4105).
+    let ours = commanded(&mut other, "network.mine", None, json!({})).await["ok"].clone();
+    let field = |read: &Value, name: &str| -> Vec<Value> {
+        let devices = read["devices"].as_array().unwrap().iter();
+        devices.map(|one| one[name].clone()).collect()
+    };
+    assert_eq!(
+        field(&ours, "id"),
+        [device.clone(), second.clone()],
+        "{ours}"
+    );
+    let used = json!([{ "invitation": made["ok"]["id"], "device": second }]);
+    assert_eq!(ours["invited"], used, "{ours}");
+    let shown = commanded(&mut other, "network.shown", None, json!({})).await["ok"].clone();
+    assert_eq!(
+        field(&shown, "name"),
+        ["Ann's phone", "Ann's laptop"],
+        "{shown}"
+    );
+    let owners = engine.banda(&["call", "network.mine"])["ok"].clone();
+    assert!(!owners.to_string().contains("Ann's"), "{owners}");
 
     // Taken out, her devices' sessions end: as no member's, or as removed
     // devices, whichever the door hears of first. They come in no more.
@@ -2286,7 +2308,8 @@ async fn a_viewer_is_answered_of_this_machine_alone() {
     call(&arc, "network.add", laptop);
     let (ann, _, mut session) = a_member_comes_in(&arc, &key()).await;
 
-    // A member is answered all of it, once the Mac's logins are read.
+    // A member is answered all of it, once the Mac's logins are read,
+    // but devices that are not theirs.
     common::wait_for(Duration::from_secs(10), || {
         let read = call(&arc, "harnesses.accounts", json!({}))["ok"].clone();
         let home = read["elsewhere"][0]["login"]["id"] == "home";
@@ -2301,7 +2324,12 @@ async fn a_viewer_is_answered_of_this_machine_alone() {
         Some(2),
         "{shown}"
     );
-    assert_eq!(shown["devices"][0]["name"], "Laptop", "{shown}");
+    // Of the devices, her own alone: the owner's Laptop is not hers (#4105).
+    let devices = shown["devices"].to_string();
+    assert!(
+        devices.contains("Ann's phone") && !devices.contains("Laptop"),
+        "{shown}"
+    );
 
     let lower = json!({ "person": ann, "role": "viewer" });
     call(&arc, "members.role", lower);

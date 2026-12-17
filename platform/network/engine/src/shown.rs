@@ -14,7 +14,8 @@ use crate::DeviceKind;
 pub struct Shown {
     /// The machines that sign for it, the first first.
     pub machines: Vec<ShownMachine>,
-    /// The devices let in at their doors, the oldest first.
+    /// The devices let in at their doors, the oldest first: to any
+    /// Person but the owner, their own alone.
     pub devices: Vec<ShownDevice>,
     /// The relay machine.toml names, where this machine is reached by
     /// its host key when its doors do not answer (ADR 0177, decision 4):

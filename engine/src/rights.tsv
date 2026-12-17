@@ -239,6 +239,7 @@ network.log	administer	read	call	-	-	-	-
 network.machines	read	read	stream	-	-	-	-
 network.meet	administer	act	call	-	-	yes	-
 network.members	read	read	stream	-	-	-	-
+network.mine	read	read	call	-	-	-	-
 network.nearby	administer	read	call	-	-	-	-
 network.open_port	administer	read	stream	-	-	-	yes
 network.phrase	administer	act	call	-	-	-	-

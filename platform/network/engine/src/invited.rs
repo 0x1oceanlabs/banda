@@ -259,9 +259,14 @@ impl Paired {
     /// The invitations of this machine that let a device in, each while
     /// the machine keeps it ([`Invited::kept`]).
     pub(super) fn used(&self) -> Vec<Used> {
+        self.used_where(|_| true)
+    }
+
+    /// [`Paired::used`], of those `keep` holds for.
+    pub(super) fn used_where(&self, keep: impl Fn(&Invited) -> bool) -> Vec<Used> {
         let invitations = self.0.invitations.lock().unwrap();
         let used = |one: &Invited| {
-            one.device.map(|device| Used {
+            one.device.filter(|_| keep(one)).map(|device| Used {
                 invitation: one.id.clone(),
                 device,
             })

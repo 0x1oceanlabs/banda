@@ -27,6 +27,7 @@ import type { KeepPhrase } from "./KeepPhrase";
 import type { Link } from "./Link";
 import type { Listed } from "./Listed";
 import type { Member } from "./Member";
+import type { Mine } from "./Mine";
 import type { Near } from "./Near";
 import type { OpenPort } from "./OpenPort";
 import type { PairedDevice } from "./PairedDevice";
@@ -382,10 +383,18 @@ seal_key: CommandMethod<SealKey, null>,
  * machines, each with the name it was admitted by and where its
  * door is served, the first first and this machine marked
  * `here`; and the devices let in at their doors, the oldest
- * first. It names no key, and changes nothing: the Person lets
- * a machine or a device in or removes one, in Settings.
+ * first: to any Person but the owner, and their Agents, their
+ * own alone. It names no key, and changes nothing: the Person
+ * lets a machine or a device in or removes one, in Settings.
  */
 shown: CallMethod<Nothing, Shown>, 
+/**
+ * The caller's own part of the network: their devices, the
+ * invitations of theirs that let one in, those of their devices
+ * that take pushes, and where this machine's door is served. What
+ * Settings → Devices shows a Person who is no admin (#4105).
+ */
+mine: CallMethod<Nothing, Mine>, 
 /**
  * Expects another of the Person's machines, by its host key, to
  * bring one Task into this Project (ADR 0125, decision 4): it
