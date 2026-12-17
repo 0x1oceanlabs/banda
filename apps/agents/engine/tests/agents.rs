@@ -21217,6 +21217,46 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     assert!(folder.join("MEMORY.md").is_file());
 }
 
+/// A Task turned back from an Arc is told so after the line that made it
+/// one, so what its Agent reads last is how it stands (#3876); made again,
+/// the Arc's line comes last.
+#[tokio::test]
+async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (main, _) = world.finish(None, "the main one").await;
+    make_arc(&world, &main, None).await;
+    world.until(&main, |v| v.thread.main).await;
+    let (task, _) = world.finish(None, "an ordinary one").await;
+    let back = || json!({ "task": task, "arc": false });
+    make_arc(&world, &task, None).await;
+    arc_asked(&world, world.person(), world.project, back())
+        .await
+        .unwrap();
+    let (_, view) = world.finish(Some(&task), "go on").await;
+    let told = notices(&view);
+    let (arc, plain) = (
+        "This Task is an Arc now",
+        "This Task is an ordinary Task again",
+    );
+    let order: Vec<bool> = (told.iter())
+        .filter(|said| said.starts_with(arc) || said.starts_with(plain))
+        .map(|said| said.starts_with(arc))
+        .collect();
+    assert_eq!(order, [true, false], "{told:?}");
+    // Turned back again from nothing, it is told nothing more.
+    arc_asked(&world, world.person(), world.project, back())
+        .await
+        .unwrap();
+    make_arc(&world, &task, None).await;
+    let (_, view) = world.finish(Some(&task), "and now").await;
+    let told = notices(&view);
+    let last = (told.iter()).rfind(|said| said.starts_with(arc) || said.starts_with(plain));
+    assert!(last.is_some_and(|said| said.starts_with(arc)), "{told:?}");
+    let plains = told.iter().filter(|said| said.starts_with(plain)).count();
+    assert_eq!(plains, 1, "{told:?}");
+}
+
 /// An Arc moved alone takes its Memory (#3627): to another Project and
 /// back, though it wrote over what it left there; and as it is carried to
 /// another machine, packed and unpacked. A plain Task takes none.
