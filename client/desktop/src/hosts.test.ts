@@ -949,10 +949,11 @@ function fakeSsh(play: Play) {
   writeFileSync(join(dir, "ssh"), `#!${process.execPath}\n${FAKE}`, {
     mode: 0o755,
   })
+  // What follows the last line's end is a run still writing its own.
   const calls = () =>
     readFileSync(join(dir, "calls"), "utf8")
-      .trim()
       .split("\n")
+      .slice(0, -1)
       .map((line) => JSON.parse(line) as { args: string[]; pid: number })
   return {
     dir,
