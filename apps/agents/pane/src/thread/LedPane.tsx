@@ -21,6 +21,7 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Started, useStarted } from "@banda/ui/hooks/use-item"
 import { useMinute } from "@banda/ui/hooks/use-now"
+import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import type { Action } from "@banda/ui/module"
@@ -73,25 +74,12 @@ export const openLed: Action = {
   },
 }
 
-/** Where the Arcs whose Tasks opened by themselves are remembered, as the
- * Crews' Panes are (`CrewPane.tsx`). A convenience of this window: lost
- * with its storage, each opens once more at most. */
-const OPENED = "banda.agents.led-opened"
-
-/** Whether `thread`'s Tasks opened by themselves before; remembered from
- * now on. */
-function openedBefore(thread: string): boolean {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(OPENED) ?? "[]")
-    const opened = Array.isArray(kept) ? kept.map(String) : []
-    if (opened.includes(thread)) return true
-    localStorage.setItem(OPENED, JSON.stringify([...opened, thread]))
-    return false
-  } catch {
-    // No storage: nothing opens by itself, as it would at each look.
-    return true
-  }
-}
+/** The Arcs whose Tasks opened by themselves in this window, by id: a
+ * convenience of the device, lost with its storage. */
+const opened = kept(
+  "banda.agents.led-opened",
+  (value): value is true => value === true
+)
 
 /** The button at an Arc's head in the new window's card: how many Tasks it
  * leads, and the way to their tab. Drawn only for the Arc on screen, it
@@ -117,7 +105,9 @@ export function LedButton({
   )
   const leads = count > 0
   useEffect(() => {
-    if (leads && !openedBefore(thread)) open(true)
+    if (!leads || opened.read()[thread]) return
+    opened.put(thread, true)
+    open(true)
   }, [leads, thread, open])
   return (
     <Button
@@ -148,7 +138,14 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
     [machines]
   )
   // A Pane popped out has a window of its own, which lists nothing.
-  if (started === null) return <Says>Its Tasks show in Banda's window.</Says>
+  if (started === null)
+    return (
+      <Centered>
+        <p className="text-ui text-muted-foreground">
+          Its Tasks show in Banda's window.
+        </p>
+      </Centered>
+    )
   // Its list was not read yet: to say it leads none would be a guess.
   if (!started) return null
   const led = ledOf(started)
@@ -193,12 +190,6 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
     </ScrollArea>
   )
 }
-
-const Says = ({ children }: { children: string }) => (
-  <Centered>
-    <p className="text-ui text-muted-foreground">{children}</p>
-  </Centered>
-)
 
 function Row({
   task: { listed },
