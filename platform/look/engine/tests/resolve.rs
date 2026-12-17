@@ -157,14 +157,14 @@ fn without_omarchy_banda_shows_its_own_light_and_dark_as_today() {
     assert_eq!(look.mode, Shown::System);
     assert!(look.problems.is_empty(), "{:?}", look.problems);
     // Banda's shape (ADR 0100, decisions 3 and 11): the window 28, so a
-    // tile 20 in the gap of 8, a card no smaller than a control, 14,
-    // and a chip 8, in whole pixels; hairlines, gaps 8, and the focused tile
-    // lifts off the desk.
+    // tile 20 in the gap of 8, a card 14, a control 11 and a chip 7, in
+    // whole pixels (row 54 of #2742); hairlines, gaps 8, and the focused
+    // tile lifts off the desk.
     assert_eq!(look.vars["--window-radius"], "28px");
     assert_eq!(look.vars["--tile-radius"], "20px");
     assert_eq!(look.vars["--card-radius"], "14px");
-    assert_eq!(look.vars["--control-radius"], "14px");
-    assert_eq!(look.vars["--small-radius"], "8px");
+    assert_eq!(look.vars["--control-radius"], "11px");
+    assert_eq!(look.vars["--small-radius"], "7px");
     assert_eq!(look.vars["--tile-border"], "1px");
     assert_eq!(look.vars["--gap-inner"], "8px");
     assert_eq!(look.vars["--bar-height"], "36px");
@@ -998,8 +998,8 @@ fn a_mac_starts_on_the_macos_theme_with_its_shape() {
     assert_eq!(look.vars["--window-radius"], "18px");
     assert_eq!(look.vars["--tile-radius"], "20px");
     assert_eq!(look.vars["--card-radius"], "14px");
-    assert_eq!(look.vars["--control-radius"], "14px");
-    assert_eq!(look.vars["--small-radius"], "8px");
+    assert_eq!(look.vars["--control-radius"], "11px");
+    assert_eq!(look.vars["--small-radius"], "7px");
     // The accent is the system's, which the window writes for the look
     // (ADR 0075, decision 6), else Apple's blue; [colors] accent still
     // wins.

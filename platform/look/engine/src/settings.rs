@@ -791,7 +791,7 @@ impl Settings {
             // Banda's own, as its theme says them (ADR 0100, decision 11).
             shape: Shape {
                 window: Some(28.0),
-                control: Some(14.0),
+                control: Some(11.0),
                 card: None,
                 pill: Some(false),
                 roundness: Some(1.0),
