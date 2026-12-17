@@ -69,6 +69,8 @@ import { ModeMenu, modeAsks, TrustLine } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
+import { ReplyLine } from "./Reply"
+import type { ItemId } from "@banda/contract/agents"
 import { SupervisedLine, useHeardSupervised } from "./Supervised"
 import { FENCE_LINK } from "../settings/fence"
 import {
@@ -268,6 +270,21 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
+  // The message the next one answers in an Arc's chat (#2742, row 68),
+  // kept with its Thread so another's composer does not take it, and
+  // dropped once the Thread has it no more, as one taken back.
+  const [replying, setReplying] = useState<{ thread: string; item: ItemId }>()
+  const replyTo =
+    ofArc && replying?.thread === thread
+      ? state?.items.find((one) => one.id === replying.item)
+      : undefined
+  const sendReplying: typeof send = (text, images, steer) =>
+    send(text, images, steer, replyTo?.id).then((sent) => {
+      // A reply picked meanwhile stays.
+      if (sent)
+        setReplying((now) => (now?.item === replyTo?.id ? undefined : now))
+      return sent
+    })
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -518,6 +535,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // A ready message, for the Person to send or change (ADR 0103,
     // decision 26).
     draft: (text) => composer.current?.putBack(text, []),
+    reply:
+      ofArc && thread !== null
+        ? (item) => {
+            setReplying({ thread, item: item.id })
+            composer.current?.focus()
+          }
+        : undefined,
   }
   // The Thread's files for the Markdown inside: its replies', and its
   // Question's, which docks apart from them.
@@ -732,6 +756,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 thread={thread}
                 host={host}
                 reader={reader}
+                agent={ofArc ? own.title : short}
                 acts={acts}
                 opens={opens}
                 arc={ofArc}
@@ -872,6 +897,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onHandOff={handoff.handOff}
           />
         )}
+        {replyTo && (
+          <ReplyLine
+            item={replyTo}
+            agent={own?.title ?? short}
+            onDrop={() => setReplying(undefined)}
+          />
+        )}
         <Composer
           ref={composer}
           name={name}
@@ -916,7 +948,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           onEditLast={editLast}
           findFiles={findFiles}
           keep={keep}
-          onSend={send}
+          onSend={sendReplying}
           onStop={stop}
           asked={asks.takesEsc}
           paste={

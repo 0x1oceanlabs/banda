@@ -525,13 +525,15 @@ export function useThreadSession({
     return { ...draft, mode: there.mode, own_mode: there.own_mode }
   }
   /** Sends `text`, as the act `what` names; an existing Thread changes to
-   * `next` first, if given. */
+   * `next` first, if given. It answers the message `replies` names, if one
+   * (#2742, row 68). */
   const go = async (
     text: string,
     images: Image[],
     steer: boolean,
     next?: Settings,
-    what = "your message"
+    what = "your message",
+    replies?: string
   ) => {
     const no = state && declined(state)
     if (no && text && (await answer(no.item, no.choice)) === undefined)
@@ -560,6 +562,7 @@ export function useThreadSession({
             // as its Project's settings say.
             ...(copy !== undefined && { copy }),
             ...(newArc && { arc: newArc }),
+            ...(replies && { replies }),
           },
           target
         )
@@ -611,7 +614,7 @@ export function useThreadSession({
     thread !== null && on !== undefined
       ? (now: number) => whenBackTitle(on, now + KEEP, now)
       : undefined
-  const sendWhenBack = (text: string, images: Image[]) => {
+  const sendWhenBack = (text: string, images: Image[], replies?: string) => {
     if (thread === null) return false
     return queued.add(
       {
@@ -624,6 +627,7 @@ export function useThreadSession({
             settings: null,
             steer: false,
             from,
+            ...(replies && { replies }),
           },
           // Fixed now: each send of it is this one command.
           command: newId(),
@@ -788,10 +792,16 @@ export function useThreadSession({
     keep,
     asking,
     planned,
-    send: async (text: string, images: Image[], steer: boolean) =>
+    /** It answers the message `replies` names, if one (#2742, row 68). */
+    send: async (
+      text: string,
+      images: Image[],
+      steer: boolean,
+      replies?: string
+    ) =>
       whenBack === undefined
-        ? go(text, images, steer)
-        : sendWhenBack(text, images),
+        ? go(text, images, steer, undefined, undefined, replies)
+        : sendWhenBack(text, images, replies),
     /** Send's tooltip at `now` while a message waits for the machine, as
      * Send then does: "Sends once arc is back, until 14:42 ↵"; none while
      * it goes. */

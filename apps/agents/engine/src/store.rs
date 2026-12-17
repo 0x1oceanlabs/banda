@@ -1388,14 +1388,15 @@ pub fn copy_turns(
     // Its own items to the last of `through`'s, but for a later turn's, as
     // a message queued while it ran; and its lanes' and Crews' items and
     // the Questions they asked, which may come after and end nothing. An
-    // anchor, a Question a lane or a Crew asked, or a message that tells
-    // of a Question's answer, names its copy.
+    // anchor, a Question a lane or a Crew asked, a message that tells of a
+    // Question's answer, or a reply, names its copy.
     let mut listed = sql.prepare(
         "SELECT id, turn, author, sub,
                 CASE WHEN json_extract(body, '$.kind') IN ('subagent', 'crew')
                        OR json_extract(body, '$.sub') IS NOT NULL
                        OR json_extract(body, '$.crew') IS NOT NULL
-                       OR json_extract(body, '$.question') IS NOT NULL THEN body END,
+                       OR json_extract(body, '$.question') IS NOT NULL
+                       OR json_extract(body, '$.replies') IS NOT NULL THEN body END,
                 COALESCE(crew, json_extract(body, '$.crew'))
          FROM agents_items WHERE thread = ?1
          AND (sub IS NOT NULL OR json_extract(body, '$.sub') IS NOT NULL
@@ -1444,8 +1445,12 @@ pub fn copy_turns(
             continue;
         }
         let mut body = body.map(|body| lanes_named(body, lane_of, crew_of));
-        if let Some(Body::Message { question, .. }) = &mut body {
+        if let Some(Body::Message {
+            question, replies, ..
+        }) = &mut body
+        {
             *question = question.and_then(|asked| new_items.get(&asked).copied());
+            *replies = replies.and_then(|answered| new_items.get(&answered).copied());
         }
         let new = ItemId::new();
         new_items.insert(id, new);
@@ -3256,6 +3261,7 @@ mod tests {
             tells: false,
             from: None,
             question: None,
+            replies: None,
             edited_by: Vec::new(),
             points: None,
         });
@@ -3687,6 +3693,7 @@ mod tests {
                     tells: false,
                     from: None,
                     question: None,
+                    replies: None,
                     edited_by: Vec::new(),
                     points: None,
                 }
@@ -3794,6 +3801,7 @@ mod tests {
             tells: false,
             from: None,
             question: None,
+            replies: None,
             edited_by: Vec::new(),
             points: None,
         }
@@ -4729,6 +4737,7 @@ mod tests {
             tells: false,
             from: None,
             question: None,
+            replies: None,
             edited_by: Vec::new(),
             points: None,
         });
@@ -4744,6 +4753,7 @@ mod tests {
             tells: false,
             from: None,
             question: None,
+            replies: None,
             edited_by: Vec::new(),
             points: None,
         });
@@ -4856,6 +4866,7 @@ mod tests {
                 tells: false,
                 from: None,
                 question: None,
+                replies: None,
                 edited_by: Vec::new(),
                 points: None,
             },
@@ -5089,6 +5100,7 @@ mod tests {
                 tells: false,
                 from: None,
                 question: None,
+                replies: None,
                 edited_by: Vec::new(),
                 points: None,
             },

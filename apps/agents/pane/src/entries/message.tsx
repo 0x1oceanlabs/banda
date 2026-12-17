@@ -2,6 +2,7 @@
 import { Pointed } from "../asking/Pointed"
 import { AgentMessage, PersonMessage, Writer } from "./parts/Messages"
 import { useThreadAround } from "../thread/context"
+import { ReplyQuote } from "../thread/Reply"
 import type { EntryProps } from "./types"
 
 export function MessageEntry({
@@ -13,9 +14,11 @@ export function MessageEntry({
   edits,
   about,
   known,
+  quotes,
 }: EntryProps<"message">) {
-  const { reader, acts } = useThreadAround()
+  const { reader, acts, agent } = useThreadAround()
   const body = item.body
+  const onReply = acts.reply && (() => acts.reply?.(item))
   const reply = (
     <AgentMessage
       entry={item.id}
@@ -24,6 +27,7 @@ export function MessageEntry({
       live={live}
       found={found}
       onFork={forks && (() => acts.fork(forks))}
+      onReply={onReply}
       from={
         writer && (
           <Writer
@@ -49,6 +53,8 @@ export function MessageEntry({
       known={known}
       at={item.at}
       reader={reader}
+      quote={quotes && <ReplyQuote item={quotes} agent={agent} />}
+      onReply={onReply}
     />
   ) : body.points ? (
     // Another Task's Question its Agent pointed at (#3493), in place of

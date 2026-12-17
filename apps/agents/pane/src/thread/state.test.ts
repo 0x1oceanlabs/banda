@@ -130,6 +130,26 @@ test("a message names the other Thread whose Agent wrote it, and whether it answ
   expect(threadOf({ threads: new Map() }, "b")).toBeUndefined()
 })
 
+test("a reply names the message it answers, posted or steered into the turn that runs (#2742, row 68)", () => {
+  const state = play(
+    event("message.posted", { item: "m", turn: "u", text: "hi", images: [] }),
+    event(
+      "message.posted",
+      { item: "n", turn: "v", text: "seats", images: [], replies: "m" },
+      { author: person }
+    ),
+    event(
+      "message.steered",
+      { item: "s", turn: "v", text: "and Acme", images: [], replies: "m" },
+      { author: person }
+    )
+  )
+  const [own, reply, steered] = state.items
+  expect(own.body).not.toHaveProperty("replies")
+  expect(reply.body).toMatchObject({ kind: "message", replies: "m" })
+  expect(steered.body).toMatchObject({ kind: "message", replies: "m" })
+})
+
 test("a Question opens, then is answered or closed", () => {
   const asked = play(
     event(

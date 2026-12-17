@@ -9,6 +9,7 @@ mod later;
 mod list;
 mod modes;
 mod opener;
+mod steps;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
@@ -22,6 +23,7 @@ pub use modes::*;
 pub use opener::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub use steps::*;
 use ts_rs::TS;
 
 banda_kernel::id!(
@@ -510,61 +512,6 @@ pub enum ToolContent {
     Terminal,
 }
 
-/// One step of a Task's Plan: a line of its work, and where it stands.
-// ADR 0163.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[ts(export, export_to = "agents/")]
-pub struct TaskStep {
-    /// One short line, at most 120 characters, in your Person's
-    /// language: an outcome, not a command.
-    pub text: String,
-    pub state: TaskStepState,
-    /// What your Person is to do, in one line of at most 200 characters:
-    /// a step that `waits` says it, and no other step does.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub needs: Option<String>,
-    /// Where in the Task it last changed: the Task's last item then, so
-    /// its Person goes there from the step. Banda keeps it; what an
-    /// Agent says here is not read.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
-    pub at: Option<ItemId>,
-}
-
-/// Where a step of a Task's Plan stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum TaskStepState {
-    /// To do.
-    Pending,
-    /// The one you do now.
-    InProgress,
-    Done,
-    /// It waits for your Person, as `needs` says.
-    Waits,
-}
-
-/// One step of what an Agent means to do in a turn, as its Harness lists
-/// it: the Task's messages show them as Steps.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct PlanStep {
-    pub text: String,
-    pub state: StepState,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum StepState {
-    Pending,
-    InProgress,
-    Done,
-}
-
 /// What the Agent has used in its session: its context window, in tokens,
 /// `used` of `size`; and what it cost so far, when the Harness says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -644,6 +591,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         question: Option<ItemId>,
+        /// The message of its Thread it answers, which a window draws as a
+        /// quote over it and the Harness reads first (#2742, row 68).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replies: Option<ItemId>,
         /// Each other than its author who changed it while it waited: its
         /// Task's Agent counts them among those who wrote to it (#3407).
         /// A Person it names is named anew as a Task moves between machines
@@ -1618,6 +1570,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         question: Option<ItemId>,
+        /// The message of its Thread it answers (#2742, row 68).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replies: Option<ItemId>,
         /// Its turn is a Person's, as [`TurnView::by_person`] says.
         #[ts(as = "Option<bool>", optional)]
         #[serde(default)]
@@ -1633,6 +1589,10 @@ pub enum Fact {
         text: String,
         #[serde(default)]
         images: Vec<Image>,
+        /// The message of its Thread it answers (#2742, row 68).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replies: Option<ItemId>,
     },
     /// A waiting message's text, changed before its turn ran, and who
     /// changed it besides its author, as the message keeps them (#3407).

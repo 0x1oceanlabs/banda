@@ -205,6 +205,7 @@ export function Composer({
     // in it.
     quote: (quote) => field.current?.putLines(`${quoted(quote)}\n\n`),
     point: (path) => field.current?.point(path, "caret"),
+    focus: () => field.current?.focus(),
     about: (label) => field.current?.about(label),
     comment: (added) => setComments((all) => [...all, ...added]),
     putBack: (back, carried) => {
@@ -484,6 +485,8 @@ export type ComposerHandle = {
   quote: (text: string) => void
   /** Names the file at `path` in the message, as `@` does, at the caret. */
   point: (path: string) => void
+  /** Takes the focus, as a reply starts (#2742, row 68). */
+  focus: () => void
   /** Starts the message about the sub-agent `label`, with its chip, and
    * takes the focus (ADR 0103, decision 25). */
   about: (label: string) => void

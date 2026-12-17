@@ -398,6 +398,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             ...(fact.payload.tells && { tells: true }),
             ...(fact.payload.from && { from: fact.payload.from }),
             ...(fact.payload.question && { question: fact.payload.question }),
+            ...(fact.payload.replies && { replies: fact.payload.replies }),
           }),
         ],
         turns: [
@@ -414,13 +415,19 @@ function project(state: ThreadState, event: Event): ThreadState {
         ],
       }
     case "message.steered": {
-      const { item: id, turn, text, images } = fact.payload
+      const { item: id, turn, text, images, replies } = fact.payload
       // A waiting message sent now keeps who wrote it and when.
       const was = state.items.find((i) => i.id === id)
       // It keeps the rest of its body, as the engine does: who changed
       // it (#3407), whom it answers or tells.
       const kept = was?.body.kind === "message" ? was.body : undefined
-      const body: Body = { ...kept, kind: "message", text, images }
+      const body: Body = {
+        ...kept,
+        kind: "message",
+        text,
+        images,
+        ...(replies && { replies }),
+      }
       const steered = was ? { ...was, turn, body } : item(id, body, turn)
       return { ...next, items: moveLast(state.items, steered) }
     }

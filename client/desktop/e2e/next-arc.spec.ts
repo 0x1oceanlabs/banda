@@ -88,3 +88,44 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   await worked.click()
   await pictures(window, "next-arc-open")
 })
+
+test("a message in an Arc's chat answers one it names: a line over the composer says which, its bubble quotes it, and the Agent reads it first (#2742, row 68)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "banda arc")
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "banda arc")!.id,
+    arc: true,
+  })
+  window.banda("act", "window.next")
+  const card = page.locator("[data-next-card]")
+  await sidebarOf(page).locator("[data-arc]").click()
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const messages = card.locator("[data-chat] [data-slot=message]")
+  // Reply, from a message's buttons as the pointer is on it.
+  const replyTo = async (message: Locator) => {
+    await message.hover()
+    await message.getByRole("button", { name: "Reply", exact: true }).click()
+  }
+  await replyTo(messages.filter({ hasText: "You said: banda arc" }).last())
+  const line = card.getByRole("group", { name: "Reply" })
+  await expect(line).toHaveText(/Reply to banda arc: You said: banda arc/)
+  await expect(box).toBeFocused()
+  await box.fill("seats")
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-replying", [1440])
+
+  await box.press("Enter")
+  await expect(line).toHaveCount(0)
+  const mine = messages.filter({ hasText: /seats/ }).first()
+  await expect(mine).toContainText("banda arc: You said: banda arc")
+  // Its Harness read what it answers before its words.
+  await expect(card.getByText(/In reply to:/)).toBeVisible({ timeout: 30_000 })
+  await pictures(window, "next-arc-reply", [1440])
+
+  // Dropped, its line goes.
+  await replyTo(mine)
+  await card.getByRole("button", { name: "Don't reply" }).click()
+  await expect(line).toHaveCount(0)
+})
