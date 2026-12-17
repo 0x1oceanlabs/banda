@@ -34,32 +34,7 @@ export function planTitle(text: string): string {
   return firstLine(text) ?? ""
 }
 
-/** A piece of a Person's message as its bubble shows it: words, or a
- * chip for the sub-agent it is about, by its label. */
-export type Piece = { text: string } | { about: string }
-
 /** Whether `text` holds words about a sub-agent, which may be a chip. */
 export function namesSubagent(text: string): boolean {
   return text.search(KINDS.subagent.read) >= 0
-}
-
-/** A Person's message's text in pieces, each sub-agent it is about a chip,
- * as the composer wrote it (ADR 0103, decision 25): only a label `known`
- * has, one of its Thread's sub-agents; the rest stays words. */
-export function piecesOf(
-  text: string,
-  known: { has(label: string): boolean }
-): Piece[] {
-  const pieces: Piece[] = []
-  let from = 0
-  for (const found of text.matchAll(KINDS.subagent.read)) {
-    const [whole, space, label] = found
-    if (!known.has(label)) continue
-    const at = found.index + space.length
-    if (at > from) pieces.push({ text: text.slice(from, at) })
-    pieces.push({ about: label })
-    from = found.index + whole.length
-  }
-  if (from < text.length) pieces.push({ text: text.slice(from) })
-  return pieces
 }

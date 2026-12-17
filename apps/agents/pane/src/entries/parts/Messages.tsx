@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -41,6 +40,8 @@ import {
 import { Markdown } from "@banda/ui/components/markdown"
 import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
+import { CHIP } from "@banda/ui/components/prompt-chip"
+import { type DrawChip, PromptView } from "@banda/ui/components/prompt-view"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
@@ -48,7 +49,7 @@ import { clock } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
 import { useLookTable } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
-import { firstLine, piecesOf } from "./messageText"
+import { firstLine } from "./messageText"
 import { FADES, RowTrigger } from "./RowTrigger"
 import { MESSAGE, useClamp } from "./clamp"
 import { lookOf } from "../../thread/subagents"
@@ -61,8 +62,9 @@ import type { Listing } from "../../thread/state"
 export const THREAD_ZOOM = "[zoom:var(--thread-zoom,1)]"
 
 /**
- * The Person's message: a bubble on the right, its long text clamped until
- * they open it (ADR 0010, decision 1).
+ * The Person's message: a bubble on the right, its text as the composer
+ * showed it, its long text clamped until they open it (ADR 0010, decision
+ * 1).
  */
 export function PersonMessage({
   text,
@@ -90,6 +92,7 @@ export function PersonMessage({
 }) {
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
+  const chips = useMemo(() => about && chipsOf(about), [about])
   // The pencil and the Thread's menu ask the same question.
   const [asking, setAsking] = useState(false)
   const menu = useMessageMenu({
@@ -112,13 +115,15 @@ export function PersonMessage({
           >
             <BubbleContent
               {...clamp.box(
-                cn(
-                  "whitespace-pre-wrap",
-                  card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere"
-                )
+                cn(card && "border-0 px-4 py-2.5 text-pretty wrap-anywhere")
               )}
             >
-              {about ? <Chipped text={text} about={about} /> : text}
+              {/* A chip on the bubble's fill stands out from it. */}
+              <PromptView
+                text={text}
+                className="**:data-chip:bg-foreground/9"
+                {...chips}
+              />
             </BubbleContent>
           </Bubble>
         )}
@@ -144,31 +149,32 @@ export function PersonMessage({
   )
 }
 
-/** A Person's message's text with a chip for each sub-agent it is about,
- * as the composer showed it: its satellite, as it stands now, then its
- * label. The bubble stays text, not an editor. */
-function Chipped({
-  text,
-  about,
-}: {
-  text: string
-  about: ReadonlyMap<string, Subagent>
-}) {
-  return piecesOf(text, about).map((piece, at) => {
-    if ("text" in piece) return <Fragment key={at}>{piece.text}</Fragment>
-    const lane = about.get(piece.about)!
-    return (
-      <span
-        key={at}
-        data-slot="subagent-chip"
-        title={piece.about}
-        className="mx-px inline-flex items-baseline gap-1 rounded-small bg-foreground/9 px-1 align-baseline"
-      >
-        <Satellite state={lookOf(lane)} size={8} className="self-center" />
-        {piece.about}
-      </span>
-    )
-  })
+/** The sub-agents a Person's message is about, each a chip as the
+ * composer drew it, with its satellite as it stands now, then its label
+ * (ADR 0103, decision 25). */
+function chipsOf(about: ReadonlyMap<string, Subagent>): {
+  known: { subagents: ReadonlySet<string> }
+  chip: DrawChip
+} {
+  return {
+    known: { subagents: new Set(about.keys()) },
+    chip: (kind, label) => {
+      const lane = kind === "subagent" ? about.get(label) : undefined
+      return (
+        lane && (
+          <span
+            data-slot="subagent-chip"
+            data-chip={kind}
+            title={label}
+            className={CHIP}
+          >
+            <Satellite state={lookOf(lane)} size={8} className="self-center" />
+            {label}
+          </span>
+        )
+      )
+    },
+  }
 }
 
 /** What a rewind of the Copy's files would do, as the dialog reads it:
