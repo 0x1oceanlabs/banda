@@ -323,7 +323,7 @@ export function useThreadSession({
   // In No Project, which is no Project of the engine's until its first
   // message makes one, they are read in another of its machine's: a
   // Harness's models are the machine's (ADR 0114, decision 5), and its
-  // mode, unless its Person picks one, the engine's as it sends
+  // mode too, or, before one read it, the engine's as it sends
   // (`drafted`).
   const readIn = useDefaultsProject(engine, unplaced ? undefined : project)
   const everyDefaults = useHarnessDefaults(
@@ -409,9 +409,6 @@ export function useThreadSession({
     update(next)
   }
   const [drafts, setDrafts] = useState<Record<string, Settings>>({})
-  // Each Harness whose mode its Person picked in this draft: in No
-  // Project, the rest is the engine's (`drafted`).
-  const [picked, setPicked] = useState<Record<string, true>>({})
   const draftOf = (id: string) =>
     drafts[id] ??
     everyDefaults?.[id]?.settings ??
@@ -433,9 +430,6 @@ export function useThreadSession({
     NO_OFFER
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
-      const now = draftOf(harness)
-      if (next.mode !== now?.mode || next.own_mode !== now?.own_mode)
-        setPicked((picked) => ({ ...picked, [harness]: true }))
       setDrafts((drafts) => ({ ...drafts, [harness]: next }))
       return true
     }
@@ -514,14 +508,16 @@ export function useThreadSession({
         )
       )
     )
-  // A No Space draft shows its mode as read in another Project: the one
-  // its Person picked there goes, and one left as shown is the engine's
-  // for a new Thread in its new Project, which follows the fence (ADR
-  // 0083). With nothing chosen, the engine decides it all.
+  // A No Space draft shows its settings as another Project of its
+  // machine reads them, and they go as shown. Before one read them, it
+  // shows no mode: what its Person chose of the rest goes with the mode
+  // the engine gives a new Thread in its new Project, which follows the
+  // fence (ADR 0083), and with nothing chosen the engine decides it all.
   const drafted = async (target: ProjectId): Promise<Settings | null> => {
     const draft = drafts[harness]
+    const read = everyDefaults?.[harness]?.settings
+    if (read) return draft ?? read
     if (!draft) return null
-    if (picked[harness]) return draft
     const { settings: there } = await engine.call(
       "agents.defaults",
       { harness },
@@ -778,16 +774,10 @@ export function useThreadSession({
     newArc,
     /** The account a new Thread starts on, as its machine says. */
     startsOn,
+    /** Whether its mode shows: in No Project, once another Project read
+     * it; before, the engine gives it (`drafted`). */
+    modeShown: !unplaced || everyDefaults?.[harness] !== undefined,
     /** Whether the Thread plans first, when its Harness offers plans. */
-    /** Whether its mode is left to the engine (`drafted`): in No
-     * Project till its Person picks one, as shown once another Project
-     * read it, and none before, when the mode is not shown. */
-    modeLeft:
-      !unplaced || picked[harness]
-        ? false
-        : everyDefaults?.[harness]
-          ? true
-          : undefined,
     plan: offer.plans ? settings?.plan : undefined,
     setPlan: (plan: boolean) => settings && configure({ ...settings, plan }),
     /** Where the composer keeps its draft (`useDraftKey`). */

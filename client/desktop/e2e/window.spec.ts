@@ -8688,10 +8688,10 @@ test("No Project creates a folder only on the first message", async () => {
   ).toHaveCount(1)
 })
 
-test("a No Project Thread starts in the mode the engine gives its Harness there, not the Pane's, unless its Person picked one (ADR 0083)", async () => {
+test("a No Project Thread starts in the mode the engine gives its Harness there, not the Pane's, where no Project read it (ADR 0083)", async () => {
   // Other AI's new Threads start Auto, as agents.toml says. A No Project
   // draft shows its mode as another Project reads it, and none where
-  // there is none, as here: one its Person left is the engine's.
+  // there is none, as here: the engine gives it.
   window = await startWindow({
     other: true,
     files: { "config/agents.toml": '[start.other]\nmode = "auto"\n' },
