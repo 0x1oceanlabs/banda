@@ -17,7 +17,6 @@
 
 use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId, UNTITLED};
 use crate::own_asks;
-use crate::rules::message::own_thread;
 use crate::store;
 use banda_kernel::{Error, Participant, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
@@ -39,6 +38,8 @@ pub struct Point {
     pub project: Option<ProjectId>,
 }
 
+const ONLY_AGENTS: &str = "Only a Task's Agent points at a Question, from its own Task.";
+
 /// Points the turn of `author`, a Task's Agent, at the Question `point`
 /// names, in Project `here` unless it names another; what the tool answers.
 pub fn point(
@@ -47,16 +48,19 @@ pub fn point(
     here: ProjectId,
     point: Point,
 ) -> Result<String, Error> {
-    let Participant::Agent(agent) = author else {
-        return Err(Refusal::forbidden("Only a Task's Agent points at a Question.").into());
-    };
     let Point {
         task,
         entry: item,
         project,
     } = point;
     let project = project.unwrap_or(here);
-    let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
+    // Only a Task's Agent points, from its own Task: a Person's or a
+    // machine's call has none.
+    let mine = match author {
+        Participant::Agent(agent) => store::thread_of(tx.sql(), agent)?.map(|own| (agent, own)),
+        Participant::Person(_) | Participant::Machine(_) => None,
+    };
+    let (agent, own) = mine.ok_or_else(|| Refusal::forbidden(ONLY_AGENTS))?;
     if project == here && own == task {
         return Err(Refusal::invalid("Your own Question shows in your Task already.").into());
     }

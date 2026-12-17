@@ -56,21 +56,25 @@ pub fn tell_shells(
     meta: Option<&serde_json::Map<String, serde_json::Value>>,
     prompt: Option<&SystemPrompt>,
 ) {
-    let Some(file) = std::env::var_os("FAKE_AGENT_SHELLS") else {
-        return;
-    };
+    crate::tell_test("FAKE_AGENT_SHELLS", || shells(meta, prompt));
+}
+
+/// What [`tell_shells`] writes.
+fn shells(
+    meta: Option<&serde_json::Map<String, serde_json::Value>>,
+    prompt: Option<&SystemPrompt>,
+) -> serde_json::Value {
     let own = |name| std::env::var(name).ok();
     let process = json!({ "BANDA_TOKEN": own("BANDA_TOKEN"), "BANDA_ENGINE": own("BANDA_ENGINE") });
     let options = meta.and_then(|meta| meta.get("claudeCode")?.get("options"));
     let session = options.and_then(|options| options.get("env"));
     let sources = options.and_then(|options| options.get("settingSources"));
-    let shells = json!({
+    json!({
         "process": process,
         "session": session,
         "untrusted": own("BANDA_UNTRUSTED"),
         "sources": sources,
         "settings": options.and_then(|options| options.get("settings")),
         "prompt": prompt.map(|prompt| crate::words_of(&prompt.content)),
-    });
-    let _ = std::fs::write(file, shells.to_string());
+    })
 }
