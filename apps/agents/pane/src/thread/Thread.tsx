@@ -925,15 +925,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         >
           {settings && (
             <>
-              {!unplaced && (
-                <ModeMenu
-                  settings={settings}
-                  offer={{ ...offer, options: choice.picked.rest }}
-                  disabled={acting}
-                  onChange={configure}
-                  fence={{ fence, onLearn: learn, project }}
-                />
-              )}
+              <ModeMenu
+                settings={settings}
+                offer={{ ...offer, options: choice.picked.rest }}
+                disabled={acting}
+                onChange={configure}
+                fence={{ fence, onLearn: learn, project }}
+              />
               {thread !== null && who && (
                 <WhoPicker
                   who={who}

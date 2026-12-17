@@ -323,7 +323,8 @@ export function useThreadSession({
   // In No Project, which is no Project of the engine's until its first
   // message makes one, they are read in another of its machine's: a
   // Harness's models are the machine's (ADR 0114, decision 5), and its
-  // mode is the engine's as it sends (`drafted`).
+  // mode, unless its Person picks one, the engine's as it sends
+  // (`drafted`).
   const readIn = useDefaultsProject(engine, unplaced ? undefined : project)
   const everyDefaults = useHarnessDefaults(
     engine,
@@ -507,19 +508,22 @@ export function useThreadSession({
         )
       )
     )
-  // A No Space draft shows no mode, so its Person chose none: what they
-  // chose of the rest goes with the mode the engine gives a new Thread in
-  // its new Project, which follows the fence (ADR 0083). With nothing
-  // chosen, the engine decides it all.
+  // A No Space draft shows its mode as read in another Project: the one
+  // its Person picked there goes, and one left as shown is the engine's
+  // for a new Thread in its new Project, which follows the fence (ADR
+  // 0083). With nothing chosen, the engine decides it all.
   const drafted = async (target: ProjectId): Promise<Settings | null> => {
     const draft = drafts[harness]
     if (!draft) return null
-    const engines = await engine.call(
+    const shown = everyDefaults?.[harness]?.settings ?? DEFAULT_SETTINGS
+    if (draft.mode !== shown.mode || draft.own_mode !== shown.own_mode)
+      return draft
+    const { settings: there } = await engine.call(
       "agents.defaults",
       { harness },
       { project: target }
     )
-    return { ...draft, mode: engines.settings.mode }
+    return { ...draft, mode: there.mode, own_mode: there.own_mode }
   }
   /** Sends `text`, as the act `what` names; an existing Thread changes to
    * `next` first, if given. */
