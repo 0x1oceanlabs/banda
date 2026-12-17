@@ -51,8 +51,11 @@ import {
   COPYING,
   dispatch,
   inputsOf,
+  pointsAt,
   refocuses,
   SELECTED,
+  shapeAt,
+  shapeOf,
   TYPING,
 } from "./input"
 import { keyboard } from "./keys"
@@ -115,6 +118,13 @@ export type Options = {
 /** How long a page has to say what is read from it for the Person: one
  * that is busy holds up none of their acts. */
 const SAYING = 1_000
+
+/** How often the pointer's shape is read again while the Person's
+ * pointer moves over a page: it follows it, and asks the page little. */
+const SHAPING = 100
+/** How long after a wheel it is read again: as long as Chromium scrolls
+ * smoothly. */
+const SCROLLING = 300
 
 /** How long after a Person's act in a page what it copies is theirs:
  * shorter than Chromium's user activation, so a copy that comes late is
@@ -191,6 +201,11 @@ type Tab = {
   /** Whether its page's focus is where one types, as its watchers were
    * told last. */
   typing: boolean
+  /** Where the Person's pointer is in its page, and the reading of the
+   * pointer's shape there under way, which reads again once it is done
+   * when the pointer went on meanwhile (`again`). */
+  pointer: { x: number; y: number } | undefined
+  shaping: { again: boolean } | undefined
   /** Whose act in the page came last, a watch's or an Agent's (`null`),
    * until when what the page copies is theirs, and whether it copied
    * (#3544). */
@@ -317,6 +332,8 @@ export function browsers(options: Options, log = console.error): Calls {
       viewed: Promise.resolve(),
       acting: Promise.resolve(),
       typing: false,
+      pointer: undefined,
+      shaping: undefined,
       actor: undefined,
     }
     pages.set(page, tab)
@@ -333,7 +350,11 @@ export function browsers(options: Options, log = console.error): Calls {
     page.on("load", changed)
     page.on("download", (download) => save(tab, download))
     // A new page has its focus elsewhere.
-    page.on("domcontentloaded", () => void typed(tab))
+    page.on("domcontentloaded", () => {
+      void typed(tab)
+      // A new page comes under a pointer that stays.
+      shaped(tab)
+    })
     page.on("close", () => {
       gone(tab)
       rest(profile)
@@ -806,6 +827,7 @@ export function browsers(options: Options, log = console.error): Calls {
     if (tab.watch.remove(watch)) {
       tab.watch = undefined
       tab.typing = false
+      tab.pointer = undefined
       await tab.dialogs.hold(false)
       return null
     }
@@ -920,6 +942,8 @@ export function browsers(options: Options, log = console.error): Calls {
       })
     const session = await tab.session()
     let refocused = false
+    let pointed = false
+    let scrolled = false
     for (const input of inputs) {
       // An answer after an act in the page is to one gone by.
       if (answers(input)) break
@@ -931,9 +955,39 @@ export function browsers(options: Options, log = console.error): Calls {
       if (copied && !tab.actor?.copied)
         say(watch, { kind: "copied", text: copied })
       refocused ||= refocuses(input)
+      const at = pointsAt(input)
+      if (at) {
+        tab.pointer = at
+        pointed = true
+      }
+      scrolled ||= input.kind === "wheel"
     }
     if (refocused) await typed(tab)
+    if (pointed) shaped(tab)
+    // A scroll goes on after its wheel, smoothly.
+    if (scrolled) setTimeout(() => shaped(tab), SCROLLING)
     return null
+  }
+
+  /** Tells `tab`'s watchers the pointer's shape where the Person's
+   * pointer is, once every `SHAPING` at most, and once more after its
+   * last move (#2023). */
+  const shaped = (tab: Tab) => {
+    // A phone's Pane has no pointer, and its page another scale.
+    if (!tab.watch || !tab.pointer || tab.layout?.phone) return
+    if (tab.shaping) {
+      tab.shaping.again = true
+      return
+    }
+    const shaping = (tab.shaping = { again: false })
+    void (async () => {
+      const at = tab.pointer!
+      const word = await said<string>(tab, shapeAt(at.x, at.y))
+      if (word !== undefined) tab.watch?.pointer(shapeOf(word))
+      await sleep(SHAPING)
+      tab.shaping = undefined
+      if (shaping.again) shaped(tab)
+    })()
   }
 
   /** Decodes what `method` needs of `params` now, as the call comes, and

@@ -220,7 +220,12 @@ PR.
     CDP's `Input` domain, in an order of its own that waits for no
     Agent's call (`apps/browser/driver/src/input.ts`). The page is laid
     out for the watcher who acted last. A watch also says `typing`,
-    whether the page's focus is where one types, and `copied`, the text
+    whether the page's focus is where one types, and in it, as it
+    changes, `pointer`, the shape the page asks for where the Person's
+    pointer is, read after it moves or the wheel turns, at most every
+    100 ms, a word of CSS's kept to a list (`PointerShape`, #2023): in
+    `typing`, not an event of its own, as a Banda of the last Stable
+    reads no new one; and `copied`, the text
     the Person copied or cut, to the watch that did, and what the page
     copied itself (`navigator.clipboard`, `execCommand("copy")`, text
     only, up to 1 MiB) within a second of that watch's act; on an

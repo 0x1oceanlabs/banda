@@ -116,6 +116,26 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
   navigator.clipboard.writeText("unasked")
 </script>`
 
+/** A page of the pointer's shapes, each thing in a row of its own 40
+ * pixels high, at its left. */
+const SHAPES = `<title>Shapes</title>
+<style>body { margin: 0; font: 16px sans-serif } body > :not(script) { display: block; margin: 0; height: 40px; width: 200px; box-sizing: border-box; border: 0 }</style>
+<a href="/next">A link</a>
+<p>Some words</p>
+<input aria-label="Name">
+<div style="cursor: wait">Busy</div>
+<div style="cursor: url(/shot.jpg), move">Moved</div>
+<div style="cursor: none">Hidden</div>
+<button>Press</button>
+<p style="user-select: none">Not to select</p>
+<label>Remember me</label>
+<input disabled aria-label="Off">
+<div style="cursor: -webkit-grab">Drag</div>
+<div id="shadowed"></div>
+<iframe srcdoc="<body style='margin: 0'><a href='/next' style='display: block; height: 20px'>In a frame</a>" style="height: 80px; padding: 20px"></iframe>
+<div style="height: 2000px"></div>
+<script>shadowed.attachShadow({ mode: "open" }).innerHTML = "<p style='margin: 0'>Shadow words</p>"</script>`
+
 /** The size of a JPEG, in its own pixels. */
 function sizeOf(jpeg: Buffer) {
   for (let at = 2; at < jpeg.length;) {
@@ -202,6 +222,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/next") return html("<title>Next</title>Next page")
       if (pathname === "/layout") return html(LAYOUT)
       if (pathname === "/act") return html(ACT)
+      if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
       if (pathname === "/link") {
         const to = new URL(request.url!, origin).searchParams.get("to")
@@ -1235,8 +1256,103 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       .filter(
         (event): event is Extract<Watching, { kind: K }> => event.kind === kind
       )
+  /** Where the page's focus is, as `watch` heard it move: news of the
+   * pointer's shape says it again. */
+  const focus = (seen: ReturnType<typeof watches>, watch: number) =>
+    heard(seen, watch, "typing").filter((one) => !one.pointer)
   const tree = async (calls: Calls, tab: number) =>
     (await snapshot(calls, tab)).tree
+
+  test("the pointer's shape where the Person's pointer is reaches every watcher as it changes, the page's own word kept to the list (#2023)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/shapes")
+    await seen.watch(tab, 1)
+    // The shape is said with where the focus is, as it changes.
+    const shapes = (watch: number) =>
+      heard(seen, watch, "typing").flatMap((one) => one.pointer ?? [])
+    const shape = () => shapes(1).at(-1) ?? "default"
+    const over = async (y: number, x = 20) => {
+      await put(calls, tab, 1, pointer("move", x, y))
+      // Each read is apart from the last.
+      await sleep(250)
+      return shape()
+    }
+    expect(await over(20)).toBe("pointer")
+    // Over the words, on their line at the top of their row; beside
+    // them, and under them in their row, the arrow.
+    expect(await over(48)).toBe("text")
+    expect(await over(48, 190)).toBe("default")
+    expect(await over(70)).toBe("default")
+    expect(await over(100)).toBe("text")
+    expect(await over(140)).toBe("wait")
+    // A picture's fallback, and no word not on the list.
+    expect(await over(180)).toBe("move")
+    expect(await over(220)).toBe("default")
+    expect(await over(140)).toBe("wait")
+    expect(await over(260)).toBe("default")
+    expect(await over(288, 30)).toBe("default")
+    // A label is the arrow, by Chromium's own sheet, and so is a field
+    // one may not type in.
+    expect(await over(328)).toBe("default")
+    expect(await over(380)).toBe("default")
+    // An old word with its prefix is the word.
+    expect(await over(420)).toBe("grab")
+    // Words in a shadow tree, and a link in a frame, past its padding.
+    expect(await over(448)).toBe("text")
+    expect(await over(510)).toBe("pointer")
+    expect(await over(490)).toBe("default")
+    expect(await over(20)).toBe("pointer")
+    // Each change is told once, and one who comes hears the last.
+    const told = shapes(1)
+    expect(told).toEqual([
+      "pointer",
+      "text",
+      "default",
+      "text",
+      "wait",
+      "move",
+      "default",
+      "wait",
+      "default",
+      "grab",
+      "text",
+      "pointer",
+      "default",
+      "pointer",
+    ])
+    await seen.watch(tab, 2)
+    await until(() => shapes(2).length > 0)
+    expect(heard(seen, 2, "typing")).toEqual([
+      { kind: "typing", on: false, pointer: "pointer" },
+    ])
+    // The wheel scrolls the page under a still pointer: the words come
+    // under it, and the shape follows.
+    await over(8)
+    await put(calls, tab, 1, {
+      kind: "wheel",
+      x: 20,
+      y: 8,
+      dx: 0,
+      dy: 40,
+      mods: 0,
+    })
+    await until(() => shape() === "text")
+    // Back over the link, a click takes the tab to a page of words: the
+    // pointer that stays has their shape.
+    await put(calls, tab, 1, {
+      kind: "wheel",
+      x: 20,
+      y: 8,
+      dx: 0,
+      dy: -40,
+      mods: 0,
+    })
+    await until(() => shape() === "pointer")
+    await put(calls, tab, 1, ...click(20, 8))
+    await until(() => shape() === "text")
+  }, 30_000)
 
   test("the Person clicks, types, pastes and scrolls in a tab they watch, and its watchers hear where its focus is", async () => {
     fresh()
@@ -1248,12 +1364,12 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // A click is the page's own: trusted, by the left button.
     await put(calls, tab, 1, ...click(100, 15))
     expect(await tree(calls, tab)).toContain("Clicked with 0")
-    expect(heard(seen, 1, "typing")).toEqual([])
+    expect(focus(seen, 1)).toEqual([])
     // In a field, every watcher hears one types there.
     await put(calls, tab, 1, ...click(100, 55))
     const on = { kind: "typing", on: true }
-    expect(heard(seen, 1, "typing")).toEqual([on])
-    expect(heard(seen, 2, "typing")).toEqual([on])
+    expect(focus(seen, 1)).toEqual([on])
+    expect(focus(seen, 2)).toEqual([on])
     // Keys type their own text, Shift's too, and one with no text edits.
     await put(
       calls,
@@ -1272,7 +1388,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // Text comes in where the caret is: a paste, or a phone's keyboard.
     await put(calls, tab, 2, { kind: "text", text: " и Рома" })
     expect(await tree(calls, tab)).toMatch(/textbox "Name".*: Romа и Рома$/m)
-    // One who comes now hears it with the page and who drives.
+    // One who comes now hears it with the page and who drives, and the
+    // pointer's shape over the field (#2023).
     await seen.watch(tab, 3)
     expect(seen.of(3).map((event) => event.kind)).toEqual([
       "page",
@@ -1295,8 +1412,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await put(calls, tab, 2, ...click(100, 15))
     const off = { kind: "typing", on: false }
     for (const watch of [1, 2, 3])
-      expect(heard(seen, watch, "typing").at(-1)).toEqual(off)
-    expect(heard(seen, 1, "typing")).toEqual([on, off])
+      expect(focus(seen, watch).at(-1)).toEqual(off)
+    expect(focus(seen, 1)).toEqual([on, off])
     // A tab closed for everyone ends each watch.
     await calls.call("close", { tab })
     await until(() => seen.of(3).at(-1)?.kind === "ended")
@@ -1436,8 +1553,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       { kind: "touch", what: "start", points: [{ id: 0, x: 100, y: 55 }] },
       { kind: "touch", what: "end", points: [] }
     )
-    await until(() => heard(seen, 1, "typing").length === 1)
-    expect(heard(seen, 1, "typing")).toEqual([{ kind: "typing", on: true }])
+    await until(() => focus(seen, 1).length === 1)
+    expect(focus(seen, 1)).toEqual([{ kind: "typing", on: true }])
   }, 30_000)
 
   test("the Person's acts wait for no Agent's call, and stop at a dialog the page opens", async () => {
@@ -1464,10 +1581,10 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const read = await snapshot(calls, tab)
     expect(read.dialog).toMatchObject({ kind: "alert", message: "Stop" })
     await put(calls, tab, 1, ...click(100, 55))
-    expect(heard(seen, 1, "typing")).toEqual([])
+    expect(focus(seen, 1)).toEqual([])
     await act(calls, tab, { action: "dialog_accept", dialog: read.dialog!.id })
     await put(calls, tab, 1, ...click(100, 55))
-    expect(heard(seen, 1, "typing")).toEqual([{ kind: "typing", on: true }])
+    expect(focus(seen, 1)).toEqual([{ kind: "typing", on: true }])
   }, 30_000)
 
   test("the Person answers the page's dialog over its picture, every watcher hears it go, and the acts after it are done (#3502)", async () => {
@@ -1495,7 +1612,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     )
     expect(dialogs(1)).toEqual([null, shown, null])
     expect(dialogs(2)).toEqual([null, shown, null])
-    await until(() => heard(seen, 2, "typing").length === 1)
+    await until(() => focus(seen, 2).length === 1)
     expect((await snapshot(calls, tab)).dialog).toBeNull()
     // An answer to it again finds it answered.
     await expect(

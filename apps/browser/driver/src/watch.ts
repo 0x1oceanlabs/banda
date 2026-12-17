@@ -19,6 +19,7 @@ import type {
   Chooser,
   Dialog,
   Driving,
+  PointerShape,
   Watched as Told,
 } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
@@ -181,6 +182,10 @@ export type Watched = {
   drive(driver: Driving | null): void
   /** Whether the page's focus is where one types now. */
   typing(on: boolean): void
+  /** The pointer's shape where the Person's pointer is, as the page
+   * asks for it now: each watcher hears it as it changes, and one that
+   * comes, at once (#2023). */
+  pointer(shape: PointerShape): void
   /** The tab closed: every watcher hears so. */
   end(): void
 }
@@ -198,9 +203,17 @@ export async function watched(
   failed: (url: string) => string | undefined = () => undefined
 ): Promise<Watched> {
   const watchers = new Map<number, Watcher>()
+  let shape: PointerShape = "default"
   const all = (event: Watching) => {
     for (const watch of watchers.keys()) say(watch, event)
   }
+  /** The pointer's shape, said with where the page's focus is: a Banda
+   * of the last Stable reads no event of its own for it. */
+  const shaped = (): Watching => ({
+    kind: "typing",
+    on: typing(),
+    pointer: shape,
+  })
   /** The latest picture, and the number of the last one. */
   let latest: Frame | undefined
   let count = 0
@@ -437,7 +450,7 @@ export async function watched(
       watchers.set(watch, { flying: undefined, seen: 0 })
       say(watch, { kind: "page", ...at })
       say(watch, stated(driver()))
-      if (typing()) say(watch, { kind: "typing", on: true })
+      if (typing() || shape !== "default") say(watch, shaped())
       offer()
     },
     ack: (watch, frame) => {
@@ -463,6 +476,11 @@ export async function watched(
     landed,
     drive: (driver) => all(stated(driver)),
     typing: (on) => all({ kind: "typing", on }),
+    pointer: (now) => {
+      if (now === shape) return
+      shape = now
+      all(shaped())
+    },
     end: () => {
       all({ kind: "ended", why: "closed" })
       watchers.clear()
