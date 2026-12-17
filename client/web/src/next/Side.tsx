@@ -55,13 +55,7 @@ type Docked = {
   hideOver: () => void
 }
 
-/** The sidebar with the edge that sizes and hides it, the one the old
- * window's has (`Edge`; #2742, row 52): one part, one width kept. */
-export function Side({
-  docked,
-  sides,
-  ...shown
-}: {
+type SideProps = {
   docked: Docked
   engine: Engine
   projects: ProjectSummary[]
@@ -69,7 +63,22 @@ export function Side({
    * list is across, over the card, which a pick gives back (#2742, row
    * 95). */
   sides: Sides
-}) {
+}
+
+/** The sidebar, and the trust card a Task's line or mode asks by, there
+ * whether the sidebar is shown or not (#4008). */
+export function Side(props: SideProps) {
+  return (
+    <>
+      <AskedTrust engine={props.engine} projects={props.projects} />
+      <Sidebar {...props} />
+    </>
+  )
+}
+
+/** The sidebar with the edge that sizes and hides it, the one the old
+ * window's has (`Edge`; #2742, row 52): one part, one width kept. */
+function Sidebar({ docked, sides, ...shown }: SideProps) {
   // Folded and scrolled as it was left, wherever it is drawn next.
   const [kept] = useState(sectionsView)
   const { snap } = useLookColumns()
@@ -214,7 +223,6 @@ const List = memo(function List({
           <SettingsIcon />
         </Button>
       </div>
-      <AskedTrust engine={engine} projects={projects} />
     </aside>
   )
 })

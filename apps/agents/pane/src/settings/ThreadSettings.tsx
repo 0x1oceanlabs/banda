@@ -28,7 +28,8 @@ import {
   ShieldQuestionMarkIcon,
   type LucideIcon,
 } from "lucide-react"
-import { notNow, useNotNow } from "@banda/ui/lib/not-now"
+import { notNow, PROJECT_CARD, useNotNow } from "@banda/ui/lib/not-now"
+import { useRef } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
 import { FOOTER_CONTROL } from "../composer/footer"
@@ -141,13 +142,14 @@ type FenceShown = {
   project?: ProjectId
 }
 
-/** What the window's trust card stands by, as the sidebar's card of a
- * Project carries it (`PROJECT_CARD` in the window). */
-const TRUST_ANCHOR = "data-project-card"
-
-/** What a Project not trusted is said by, after its name (#4008). */
-const UNTRUSTED =
-  "Its Agents use only your settings here, and can't reach GitHub."
+/** What a Project not trusted is said by, after its name (#4008): that
+ * its Agents reach no GitHub holds only where the fence does (ADR 0083),
+ * as elsewhere `gh` reaches the Person's token itself. */
+function untrustedWords(fence: Fence | undefined): string {
+  return fence?.fence === "holds"
+    ? "Its Agents use only your settings here, and can't reach GitHub."
+    : "Its Agents use only your settings here."
+}
 
 /**
  * This machine's Project `project` while it is not trusted (ADR 0083),
@@ -169,10 +171,11 @@ function useUntrusted(
   return { name: summary.name, putOff: putOff.has(summary.id) }
 }
 
-/** Opens the window's trust card for `project`, by what asked. */
-function useAskTrust(project: ProjectId): () => void {
+/** Opens the window's trust card for `project`, by what holds the
+ * focus. */
+function useAskTrust(project: ProjectId | undefined): () => void {
   const run = useRun()
-  return () => run("projects.trust", { project, trusted: true })
+  return () => project && run("projects.trust", { project, trusted: true })
 }
 
 /**
@@ -181,14 +184,20 @@ function useAskTrust(project: ProjectId): () => void {
  * Not now, which puts it off on this device; the mode's menu says it
  * still. Quiet, as no one asks: no colour of a call.
  */
-export function TrustLine({ project }: { project: ProjectId }) {
+export function TrustLine({
+  project,
+  fence,
+}: {
+  project: ProjectId
+  fence: Fence | undefined
+}) {
   const untrusted = useUntrusted(project)
   const ask = useAskTrust(project)
   if (!untrusted || untrusted.putOff) return null
   return (
     <Docked
       label="Trust"
-      {...{ [TRUST_ANCHOR]: project }}
+      {...{ [PROJECT_CARD]: project }}
       className="flex items-center gap-2 py-1.5 pr-1.5 pl-4"
     >
       <ShieldQuestionMarkIcon className="size-3.75 shrink-0 text-muted-foreground" />
@@ -196,7 +205,7 @@ export function TrustLine({ project }: { project: ProjectId }) {
         <span className="font-[550] text-foreground">
           {untrusted.name} isn't trusted.
         </span>{" "}
-        {UNTRUSTED}
+        {untrustedWords(fence)}
       </span>
       <Button variant="outline" size="xs" onClick={ask}>
         Trust…
@@ -259,8 +268,18 @@ export function ModeMenu({
   const untrusted = useUntrusted(fence.project)
   // Once its line is put off, a dot on the mode says it (#4008).
   const dot = untrusted?.putOff === true
+  // Trust… opens the card once the menu has gone and the focus is back
+  // on the mode, which it then stands by.
+  const ask = useAskTrust(fence.project)
+  const asked = useRef(false)
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChangeComplete={(open) => {
+        if (open || !asked.current) return
+        asked.current = false
+        ask()
+      }}
+    >
       <DropdownMenuTrigger
         disabled={disabled}
         render={
@@ -273,7 +292,7 @@ export function ModeMenu({
             )}
             aria-label={`Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`}
             title={mode.name}
-            {...(untrusted && { [TRUST_ANCHOR]: fence.project })}
+            {...(untrusted && { [PROJECT_CARD]: fence.project })}
           />
         }
       >
@@ -290,8 +309,12 @@ export function ModeMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
-        {untrusted && fence.project && (
-          <Untrusted name={untrusted.name} project={fence.project} />
+        {untrusted && (
+          <Untrusted
+            name={untrusted.name}
+            words={untrustedWords(fence.fence)}
+            onTrust={() => (asked.current = true)}
+          />
         )}
         <ModeItems settings={settings} onChange={onChange} fence={fence} />
         {(options.length > 0 || plans) && <DropdownMenuSeparator />}
@@ -333,22 +356,32 @@ export function ModeMenu({
 
 /** What the mode's menu says first of a Project not trusted (#4008): what
  * that means, and Trust…, which opens the trust card by the mode. */
-function Untrusted({ name, project }: { name: string; project: ProjectId }) {
-  const ask = useAskTrust(project)
+function Untrusted({
+  name,
+  words,
+  onTrust,
+}: {
+  name: string
+  words: string
+  onTrust: () => void
+}) {
   return (
     <>
       <DropdownMenuGroup>
-        <div className="flex w-0 min-w-full gap-2 px-2 pt-2 pb-1.5 text-meta text-muted-foreground">
+        <div
+          data-untrusted-said
+          className="flex w-0 min-w-full gap-2 px-2 pt-2 pb-1.5 text-meta text-muted-foreground"
+        >
           <ShieldQuestionMarkIcon className="mt-px size-3.5 shrink-0" />
           <span>
             <span className="font-medium text-foreground">
               {name} isn't trusted
             </span>
             <br />
-            {UNTRUSTED}
+            {words}
           </span>
         </div>
-        <DropdownMenuItem onClick={ask}>
+        <DropdownMenuItem onClick={onTrust}>
           <ShieldCheckIcon />
           Trust {name}…
         </DropdownMenuItem>

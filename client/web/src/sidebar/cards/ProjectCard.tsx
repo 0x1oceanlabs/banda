@@ -3,7 +3,7 @@ import type { ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { type Run, useRun } from "@banda/core/react"
-import { PROJECT_CARD } from "../../trust/TrustCard"
+import { PROJECT_CARD } from "@banda/ui/lib/not-now"
 import {
   PROJECT_LOOK,
   type ProjectAsks,

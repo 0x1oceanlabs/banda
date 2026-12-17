@@ -865,7 +865,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         {asks.docked &&
           // What it asks reads as a reply does: its paths are the Thread's.
           ownFiles(asks.docked)}
-        {asks.line || <TrustLine project={project} />}
+        {asks.line || <TrustLine project={project} fence={fence} />}
         {handoff && (
           <Handoff
             move={handoff.move}
