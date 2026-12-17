@@ -1457,19 +1457,24 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   expect(await headerShows(draft)).not.toContain("machine")
   const here = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(here).toHaveAttribute("aria-placeholder", /^Write to Fake AI\. /)
+  // The Pane is made anew with what was written in it, and typed on at
+  // once it goes after that (#3753).
+  await expect(here).toBeFocused()
+  await page.keyboard.type(", then here")
+  const written = "Waits for arc, then here"
+  await expect(here).toHaveText(written)
   // Sent, its first message makes this machine's scratch folder, and its
   // Thread runs on this machine's Agent; arc makes none.
-  await here.fill("Started here")
   await here.press("Enter")
   await expect(
     page
-      .getByRole("region", { name: "Started here", exact: true })
-      .getByText("You said: Started here")
+      .getByRole("region", { name: written, exact: true })
+      .getByText(`You said: ${written}`)
   ).toBeVisible()
   await expect.poll(() => scratchOf(window!).length).toBe(1)
   await expect
     .poll(() => states(window!, scratchOf(window!)[0]!.id))
-    .toEqual([["Started here", "done"]])
+    .toEqual([[written, "done"]])
   expect(made()).toHaveLength(1)
   const drawn = (await page.evaluate("globalThis.drawn")) as {
     tiles: string[]
