@@ -145,6 +145,38 @@ test("a card that waits on its own pull request says its Agent's words, not the 
   ).toEqual([{ kind: "says", word: "Waits on", text: "#7" }])
 })
 
+// #3446: where its Agent said what it does as the wait ends, "Waits:"
+// and those words, the label still on the right and the whole in the tip;
+// where it said nothing, "Waits on" as before.
+test("a card whose Agent said what it does as its wait ends says Waits: and those words, and Waits on where it said none (#3446)", () => {
+  const waitsOn = [
+    { label: "#3698", since: NOW - 60_000, words: "merge it and tell you" },
+    { label: "Engine move", since: NOW - 30_000 },
+  ]
+  const of = (lines: 3 | 1) =>
+    card(row("waits_on", { mark: "rest", pulls: [pull(3698)], waitsOn }), {
+      view: { group: "none", lines },
+    })
+  expect(of(3).lines[1]!.left).toEqual([
+    { kind: "says", word: "Waits:", text: "merge it and tell you" },
+  ])
+  expect(of(3).lines[1]!.right.map((slot) => slot.kind)).toContain("pull")
+  expect(of(1).time).toEqual({ kind: "on", label: "#3698", more: 1 })
+  // Heard by its stand's word, and line 2's words after.
+  expect(spokenOf(of(1), NOW).name).toBe(
+    "Fix the form, Waits on, #3698 and 1 more"
+  )
+  expect(spokenOf(of(3), NOW).description).toContain(
+    "Waits: merge it and tell you"
+  )
+  const none = waitsOn.map(({ label, since }) => ({ label, since }))
+  expect(
+    card(row("waits_on", { mark: "rest", waitsOn: none }), {
+      view: { group: "none", lines: 3 },
+    }).lines[1]!.left
+  ).toEqual([{ kind: "says", word: "Waits on", text: "#3698, Engine move" }])
+})
+
 describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () => {
   test("every card has the lines the Person picked, wherever it stands and however the list is grouped", () => {
     const places: Stand[] = [
