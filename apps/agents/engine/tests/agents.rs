@@ -9757,8 +9757,8 @@ async fn what_an_agent_sends_a_machine_away_waits_and_is_named_as_it_arrives() {
 /// A Task that moved, to another Project or to another machine's, while
 /// its messages waited for a machine away hears how they went as that one
 /// answers again (#3461): its entries say so, and its Agent is told of the
-/// one that came to nothing. The answer of the other follows it within its
-/// machine alone.
+/// one that came to nothing. The answer of the other follows it there, to
+/// another machine too (#3960).
 #[tokio::test]
 async fn a_task_that_moved_while_its_message_waited_hears_how_it_went() {
     for to_the_mac in [false, true] {
@@ -9788,14 +9788,12 @@ async fn a_task_that_moved_while_its_message_waited_hears_how_it_went() {
 
         away.store(false, SeqCst);
         let told = |view: &ThreadView| {
-            let arrived = if to_the_mac {
-                "(Delivered)"
-            } else {
-                "(Answered)"
-            };
-            sent_stand(1, arrived)(view) && sent_stand(1, "(Undelivered)")(view)
+            sent_stand(1, "(Answered)")(view) && sent_stand(1, "(Undelivered)")(view)
         };
         let view = home.until(&a, told).await;
+        // From a Task of the Mac: named, but where it is the Mac.
+        let machine = (!to_the_mac).then(|| "m1pro".to_owned());
+        assert_eq!(answered_from_machine(&view), Some(machine));
         let line = format!(
             "Your message to Task {} was not delivered.",
             none.as_str().unwrap()
@@ -9804,6 +9802,109 @@ async fn a_task_that_moved_while_its_message_waited_hears_how_it_went() {
         let says = says.iter().filter(|said| said.starts_with(&line));
         assert_eq!(says.count(), 1, "{:?}", texts(&view));
     }
+}
+
+/// The machine an answer that `view`, a Task, was given names, if one is.
+fn answered_from_machine(view: &ThreadView) -> Option<Option<String>> {
+    view.items.iter().find_map(|item| match &item.body {
+        Body::Message {
+            from: Some(from), ..
+        } => Some(from.machine.clone()),
+        _ => None,
+    })
+}
+
+/// An answer follows its Task to another machine (#3960): a Task on arc
+/// asks another Project's Task on arc, at work, and moves to the Mac
+/// before the answer. The answer goes on from arc's outbox, not inside
+/// the call that brought it, so it waits there while the Mac is away;
+/// once the Mac answers again, the Task reads it there, from a Task on
+/// arc.
+#[tokio::test]
+async fn an_answer_follows_its_task_to_another_machine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (other, _) = on_arc.beside("Other").await;
+    let (c, _) = other.at_work().await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let ask = json!({ "thread": c, "project": other.project, "text": "count" });
+    on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    on_arc.rests(&a).await;
+    let (home, _) = on_mac.beside("Home").await;
+    move_across(&on_arc, &home, &a).await.unwrap();
+
+    away.store(true, SeqCst);
+    let wait = json!(other.thread(&c).await.turns[0].id);
+    other.on_turn("agents.stop", &wait).await.unwrap();
+    let resume = other.call(other.person(), "agents.resume", json!({ "thread": c }));
+    resume.await.unwrap();
+    let answered = |view: &ThreadView| answered_by(view).is_some();
+    other.until(&c, settled(2)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !answered(&home.thread(&a).await),
+        "nothing reaches a machine away"
+    );
+    away.store(false, SeqCst);
+    let view = home.until_within(Duration::from_secs(30), &a, answered);
+    let view = view.await;
+    assert_eq!(answered_by(&view), Some(c.clone()));
+    assert_eq!(answered_from_machine(&view), Some(Some("arc".to_owned())));
+    assert!(sent_stand(1, "(Answered)")(&view), "{:?}", sent(&view));
+}
+
+/// Two Projects that each say a Task went to the other, as one opened
+/// from an older file may, send its answer to and fro eight times at most
+/// (`sent::HOPS`), not with no end.
+#[tokio::test]
+async fn an_answer_for_a_task_two_projects_say_went_to_each_other_stops() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (other, _) = work.beside("Other").await;
+    let (home, _) = work.beside("Home").await;
+    let (c, _) = other.at_work().await;
+    let (a, agent_a) = work.at_work().await;
+    let ask = json!({ "thread": c, "project": other.project, "text": "count" });
+    work.call(agent_a, "agents.send", ask).await.unwrap();
+    work.rests(&a).await;
+    work.move_to(work.person(), &a, home.project).await.unwrap();
+    home.archive(home.person(), &a, true).await.unwrap();
+    home.delete(home.person(), &a).await.unwrap();
+    let store = |of: &World| {
+        let path = (root.path().join(".data/projects"))
+            .join(of.project.to_string())
+            .join("project.sqlite3");
+        rusqlite::Connection::open(path).unwrap()
+    };
+    let went_back = store(&home).execute(
+        "INSERT INTO agents_left (thread, project, machine, at) VALUES (?1, ?2, NULL, 0)",
+        rusqlite::params![a.as_str().unwrap(), work.project.to_string()],
+    );
+    assert_eq!(went_back.unwrap(), 1);
+
+    let wait = json!(other.thread(&c).await.turns[0].id);
+    other.on_turn("agents.stop", &wait).await.unwrap();
+    let resume = other.call(other.person(), "agents.resume", json!({ "thread": c }));
+    resume.await.unwrap();
+    let carried_on = || {
+        [&work, &home]
+            .iter()
+            .map(|of| {
+                let count = "SELECT COUNT(*) FROM kernel_outbox WHERE kind = 'answer-on'";
+                store(of)
+                    .query_row(count, [], |row| row.get::<_, i64>(0))
+                    .unwrap()
+            })
+            .sum::<i64>()
+    };
+    for _ in 0..500 {
+        if carried_on() == 8 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(carried_on(), 8);
 }
 
 /// And so where they come to nothing here, as the machine they were held

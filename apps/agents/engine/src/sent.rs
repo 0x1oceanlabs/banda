@@ -567,8 +567,8 @@ impl Noticed {
     /// This word as it goes on after its Task once more; none once it went
     /// [`HOPS`] times.
     fn on(self) -> Option<Noticed> {
-        (self.hops < HOPS).then(|| Noticed {
-            hops: self.hops + 1,
+        Some(Noticed {
+            hops: hop(self.hops)?,
             ..self
         })
     }
@@ -585,6 +585,12 @@ fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Reason>, D:
 /// the Task went to the other, as one opened from an older file does,
 /// would send it to and fro with no end.
 const HOPS: u8 = 8;
+
+/// The hops of a word, Banda's or an answer, that went `hops` times, as
+/// it follows its Task on once more; none once it went [`HOPS`] times.
+pub(crate) fn hop(hops: u8) -> Option<u8> {
+    (hops < HOPS).then_some(hops + 1)
+}
 
 /// The entry `entry`, which shows what its Task sent `of`, stands as
 /// `went` says.
