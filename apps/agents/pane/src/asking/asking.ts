@@ -1,7 +1,7 @@
 /**
  * A Question as the Person reads it (ADR 0058, decision 6): what it asks
  * in words with the command it is about apart, its answers and their keys,
- * and the one line it folds to once answered. Pure, so plain tests cover
+ * and its line once answered (#3439). Pure, so plain tests cover
  * it.
  */
 import type {
@@ -167,89 +167,166 @@ export function answersOf(choices: Choice[]): {
   }
 }
 
-/** The one line an answered Question folds to, as an answered Issue does:
- * "Allowed: pnpm test", "Declined: …", "You chose: …"; a form's answers
- * open from it. */
-export type Folded = {
-  kind: "allowed" | "declined" | "chose" | "answered" | "skipped" | "closed"
-  text: string
-  /** A form's answers, by field. */
+/** An answered Question, as its line (#3439, Roma's A): what was asked,
+ * quiet, over what the Person decided, the brightest thing in it; what
+ * opens from it by a click. */
+export type Answered = {
+  /** How it ended, which its mark says. */
+  kind:
+    | "chose"
+    | "own"
+    | "allowed"
+    | "declined"
+    | "skipped"
+    | "closed"
+    | "moved"
+    | "refused"
+  /** What was asked, whole: the line cuts it at two lines. */
+  asked: string
+  /** What the Person decided, in their words where they wrote them. */
+  decided: string
+  /** The choice taken's own line: "Servers are free up to 50". */
+  sub?: string
+  /** It asked to move the Task: its mark is the arrows. */
+  move?: true
+  /** What opens: every choice, the one taken marked, and the Agent's. */
+  choices?: { name: string; sub?: string; taken: boolean; pick?: boolean }[]
+  /** A form's answers, by field, where it asked more than one thing. */
   values?: Said[]
   /** The one choice made, where it says what it looks like. */
   chosen?: OptionChoice
 }
 
-export function foldedOf(question: QuestionBody): Folded {
+/** The App that asks to hand a Task to another Harness, "Move to Codex?",
+ * as a move of the Task. */
+const HANDOFF = "agents.switch"
+
+export function answeredOf(question: QuestionBody): Answered {
   const { choices, form, state, answer, values } = question
-  const title = headline(question.title)
+  const asked = question.title.trim()
   if (state !== "answered")
-    return { kind: "closed", text: `No longer asked: ${title}` }
+    return { kind: "closed", asked, decided: "No longer asked" }
   // A move says how many of its Tasks the Person ticked (#2866): the
-  // engine tells the Agent what moved.
+  // engine tells the Agent what moved, in its own message after it.
   if (question.moves_to !== undefined) {
     const field = tasksField(form)
     const ticked = field && values?.[field.id]
     const moved = Array.isArray(ticked) ? ticked.length : 0
     const of = rowsOf(field).length
-    return moved === 0
-      ? { kind: "declined", text: `No: ${title}` }
-      : { kind: "chose", text: `Yes, ${moved} of ${of} · ${title}` }
-  }
-  if (form) {
-    if (!values) return { kind: "skipped", text: `Skipped: ${title}` }
-    const filledIn = summary(form, values)
-    if (filledIn.length === 0)
-      return {
-        kind: "answered",
-        text: `Answered: ${title} · nothing filled in`,
-      }
-    // One question of choices says what was chosen at once: "Chose A ·
-    // Which picker?". What was typed stays behind the line: it may be
-    // long, or a secret.
-    const [only, ...more] = filledIn
-    const input = form.find((field) => field.id === only.id)?.input
-    if (
-      more.length === 0 &&
-      (input?.kind === "choice" || input?.kind === "choices") &&
-      only.value
-    ) {
-      // Of several ticked, none is the one to show.
-      const [value, ...rest] = [values[only.id]].flat()
-      const chosen =
-        rest.length === 0
-          ? input.choices.find(
-              (choice) => choice.value === value && choice.preview
-            )
-          : undefined
-      return {
-        kind: "chose",
-        text: `Chose ${only.value} · ${title}`,
-        values: filledIn,
-        chosen,
-      }
+    if (moved === 0)
+      return { kind: "refused", asked, decided: "Refused", move: true }
+    return {
+      kind: "moved",
+      asked,
+      decided: "Allowed",
+      move: true,
+      ...(of > 1 && { sub: `${moved} of ${of} Tasks` }),
     }
-    return { kind: "answered", text: `Answered: ${title}`, values: filledIn }
   }
+  if (form) return formAnswered(question, form, asked)
   const chosen = choices.find((choice) => choice.id === answer)
-  // An App's answers are its own words for what it asked: both are said.
-  if (chosen && byApp(question))
+  const offered = choices.map((choice) => ({
+    name: plain(choice.name),
+    taken: choice === chosen,
+  }))
+  // A hand-off to another Harness is a move of the Task.
+  if (chosen && question.app === HANDOFF)
+    return {
+      kind: chosen.allows ? "moved" : "refused",
+      asked,
+      decided: chosen.allows ? "Allowed" : "Refused",
+      move: true,
+    }
+  // What the Person wrote in place of a choice is theirs, in quotes.
+  if (!chosen)
+    return answer
+      ? { kind: "own", asked, decided: `“${answer}”`, choices: offered }
+      : { kind: "skipped", asked, decided: "Skipped", choices: offered }
+  // An App's answers are its own words for what it asked.
+  if (byApp(question))
     return {
       kind: chosen.allows ? "chose" : "declined",
-      text: `${plain(chosen.name)}: ${title}`,
+      asked,
+      decided: plain(chosen.name),
+      choices: offered,
     }
   // Yes or no to one thing reads as what was allowed; a choice among more,
   // or how to carry out a plan, reads as the choice.
   const yesOrNo = choices.filter((c) => c.allows && !c.always).length <= 1
-  if (!chosen || !yesOrNo || question.plan !== undefined)
+  if (!yesOrNo || question.plan !== undefined)
     return {
       kind: "chose",
-      text: `You chose: ${chosen ? plain(chosen.name) : answer}`,
+      asked,
+      decided: plain(chosen.name),
+      choices: offered,
     }
-  const what = aboutWords(question)
-  if (!chosen.allows) return { kind: "declined", text: `Declined: ${what}` }
+  if (!chosen.allows)
+    return {
+      kind: "declined",
+      asked: aboutWords(question),
+      decided: "Declined",
+    }
   return {
     kind: "allowed",
-    text: `${chosen.always ? "Always allowed" : "Allowed"}: ${what}`,
+    asked: aboutWords(question),
+    decided: chosen.always ? "Always allowed" : "Allowed",
+  }
+}
+
+/** A form's answer: one question of choices says what was taken, with
+ * every choice to open; one of the Person's own words says those; more
+ * than one question says each answer. What was typed in a secret field
+ * never shows. */
+function formAnswered(
+  question: QuestionBody,
+  form: NonNullable<QuestionBody["form"]>,
+  asked: string
+): Answered {
+  const { values } = question
+  if (!values) return { kind: "skipped", asked, decided: "Skipped" }
+  const filledIn = summary(form, values)
+  if (filledIn.length === 0)
+    return { kind: "skipped", asked, decided: "Nothing filled in" }
+  const [only, ...more] = filledIn
+  const field = form.find((one) => one.id === only.id)
+  const input = field?.input
+  if (more.length > 0 || field?.secret || !input) {
+    const secret = (said: Said) =>
+      form.find((one) => one.id === said.id)?.secret === true
+    const said = filledIn
+      .filter((one) => !secret(one))
+      .map((one) => one.value || (one.own && `“${one.own}”`))
+      .filter(Boolean)
+    return {
+      kind: "chose",
+      asked,
+      decided: said.join(" · ") || "Answered",
+      values: filledIn,
+    }
+  }
+  if (input.kind !== "choice" && input.kind !== "choices")
+    return { kind: "own", asked, decided: `“${only.value}”` }
+  const taken = new Set([values[only.id]].flat().map(String))
+  const picks = new Set([input.default].flat().map(String))
+  const choices = input.choices.map((choice) => ({
+    name: choice.name,
+    ...(choice.description && { sub: choice.description }),
+    taken: taken.has(choice.value),
+    ...(picks.has(choice.value) && { pick: true }),
+  }))
+  if (!only.value)
+    return { kind: "own", asked, decided: `“${only.own ?? ""}”`, choices }
+  // Of several ticked, none is the one to show.
+  const [one, ...rest] = [values[only.id]].flat()
+  const chosen =
+    rest.length === 0 ? input.choices.find((c) => c.value === one) : undefined
+  return {
+    kind: "chose",
+    asked,
+    decided: only.own ? `${only.value} · “${only.own}”` : only.value,
+    ...(chosen?.description && { sub: chosen.description }),
+    choices,
+    ...(chosen?.preview && { chosen }),
   }
 }
 

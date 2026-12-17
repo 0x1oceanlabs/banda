@@ -98,7 +98,10 @@ export function timeline(
 ): Line[] {
   const turn = running(state)
   const came = cameBack(
-    changed(fold(group(sentApart(rows(state))), state.turns, inChat), state),
+    changed(
+      fold(group(sentApart(answeredOnce(rows(state)))), state.turns, inChat),
+      state
+    ),
     state,
     short
   )
@@ -217,13 +220,38 @@ function pictures(item: Item): boolean {
 }
 
 /**
+ * The Person's message that only told an Agent their answer, where its
+ * Question is in the Thread: the Question's line says the answer, once
+ * (#3439). One an older engine wrote names no Question, and one the
+ * Person changed names none either: each reads as before.
+ */
+function answeredOnce(input: Row[]): Row[] {
+  const asked = new Set(
+    input.flatMap((row) =>
+      row.kind === "item" && row.item.body.kind === "question"
+        ? [row.item.id]
+        : []
+    )
+  )
+  return input.filter(
+    (row) =>
+      row.kind !== "item" ||
+      row.item.body.kind !== "message" ||
+      row.item.body.question === undefined ||
+      !asked.has(row.item.body.question)
+  )
+}
+
+/**
  * What the Agent asked its Person to choose, and what it said before it
- * asked: each Question of its own with a form, and its turn's last reply
- * before it, whatever calls lie between, as the one a Harness asks with
- * does. They stay out of the turn's fold, so what was chosen reads after
- * what it was chosen from (#2361). A permission is work's, a sub-agent's
- * Question its row's, and an App's its own. With `inChat` every one that
- * waits stays out, whoever asks, as it is answered in its place.
+ * asked: each Question of its own with a form, or an App's in its Task (an
+ * `ask`, a move) once answered, and its turn's last reply before it, whatever calls lie
+ * between, as the one a Harness asks with does. They stay out of the
+ * turn's fold, so what was chosen reads after what it was chosen from
+ * (#2361), and once answered its line stands in the chat (#3439). A
+ * permission is work's, and a sub-agent's Question its row's. With
+ * `inChat` every one that waits stays out, whoever asks, as it is
+ * answered in its place.
  */
 function asks(lines: Line[], inChat: boolean): Set<string> {
   const ids = new Set<string>()
@@ -233,13 +261,10 @@ function asks(lines: Line[], inChat: boolean): Set<string> {
     const { item } = line
     if (isReply(item)) said.set(item.turn, item.id)
     if (inChat && isOpenAsk(item)) ids.add(item.id)
-    if (
-      item.body.kind !== "question" ||
-      !item.body.form ||
-      byOther(item.body) ||
-      byApp(item.body)
-    )
-      continue
+    if (item.body.kind !== "question" || byOther(item.body)) continue
+    // An App's that waits is answered on the composer, and folds till then.
+    const app = byApp(item.body)
+    if (app ? item.body.state === "open" : !item.body.form) continue
     ids.add(item.id)
     const before = said.get(item.turn)
     if (before !== undefined) ids.add(before)
