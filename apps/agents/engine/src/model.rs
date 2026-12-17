@@ -1767,8 +1767,9 @@ pub struct WaitsOn {
     /// When the wait was set, in milliseconds since the epoch.
     #[ts(type = "number")]
     pub since: i64,
-    /// What its Agent meant to do as it ends, if it said (#3446). A
-    /// Person's read of a list has them; an Agent's or a machine's never.
+    /// What its Agent meant to do as it ends, if it said (#3446). The
+    /// store reads them; a list gives them to the Person its Task acts
+    /// for alone (`listing::worded`), and no fact or card carries them.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,

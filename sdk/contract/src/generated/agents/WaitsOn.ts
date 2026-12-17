@@ -23,7 +23,8 @@ label: string,
  */
 since: number, 
 /**
- * What its Agent meant to do as it ends, if it said (#3446). A
- * Person's read of a list has them; an Agent's or a machine's never.
+ * What its Agent meant to do as it ends, if it said (#3446). The
+ * store reads them; a list gives them to the Person its Task acts
+ * for alone (`listing::worded`), and no fact or card carries them.
  */
 words?: string, };

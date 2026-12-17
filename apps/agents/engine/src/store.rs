@@ -2856,8 +2856,8 @@ pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> 
     Ok(all.into_iter().map(|(on, ..)| on).collect())
 }
 
-/// One of a Task's waits, with its words: what it is on, and how long it
-/// lasts and until when, in milliseconds.
+/// One of a Task's waits: what it is on, and how long it lasts and until
+/// when, in milliseconds.
 pub type Wait = (WaitsOn, i64, i64);
 
 /// The waits of `thread` whose time is up at `now`, as [`waits`] says
