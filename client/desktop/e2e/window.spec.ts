@@ -2716,9 +2716,13 @@ test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes a
 
   await composer.press("Enter")
   const said = thread.locator("[data-slot=bubble]").filter({ hasText: "item" })
-  await expect(said).toHaveJSProperty(
-    "textContent",
-    "say **word** (now)\n- item @src/main.ts "
+  // Sent, it shows as the box did: the style, the item and the chip.
+  await expect(said.locator("strong")).toHaveText("word")
+  await expect(said).toContainText("say word (now)•item")
+  await expect(said.locator("[data-chip=file]")).toHaveText("main.ts")
+  await expect(said.locator("[data-chip=file]")).toHaveAttribute(
+    "title",
+    "src/main.ts"
   )
 })
 
