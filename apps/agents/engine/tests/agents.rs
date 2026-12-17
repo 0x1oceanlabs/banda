@@ -10161,6 +10161,58 @@ async fn a_task_that_holds_a_message_takes_it_along_to_another_project() {
     }
 }
 
+/// What became of a held message reaches its sender though the Task that
+/// held it moved to the sender's Project, and so though the sender went
+/// on from there: refused, its Agent hears so; a tell let in, its entry
+/// says it was delivered (#3738).
+#[tokio::test]
+async fn a_message_held_by_a_task_that_moved_to_its_senders_project_is_told_of() {
+    for sender_goes in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let work = World::new(root.path()).await;
+        let (home, _) = work.beside("Home").await;
+        let (third, _) = work.beside("Third").await;
+        let (b, _) = home.finish(None, "hi there").await;
+        let (c, _) = home.finish(None, "good day").await;
+        let (a, agent_a) = work.at_work().await;
+        let trust = json!({ "project": work.project, "trusted": false });
+        let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+        untrusts.await.unwrap();
+
+        let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+        work.call(agent_a, "agents.send", ask).await.unwrap();
+        let tell = json!({ "task": c, "project": home.project, "text": "news" });
+        work.call(agent_a, "agents.tell", tell).await.unwrap();
+        for held in [&b, &c] {
+            home.until(held, asking).await;
+            let goes = home.move_to(home.person(), held, work.project);
+            goes.await.unwrap();
+        }
+        let mut sender = &work;
+        if sender_goes {
+            let turn = json!(work.thread(&a).await.turns.last().unwrap().id);
+            work.on_turn("agents.stop", &turn).await.unwrap();
+            work.until(&a, settled(1)).await;
+            let goes = work.move_to(work.person(), &a, third.project);
+            goes.await.unwrap();
+            sender = &third;
+        }
+        for (held, choice) in [(&b, "refuse"), (&c, "in")] {
+            let question = open_question(&work.thread(held).await).unwrap().id;
+            work.answer(question, choice).await;
+        }
+        let told = |view: &ThreadView| {
+            sent_stand(1, "(Refused)")(view) && sent_stand(1, "(Delivered)")(view)
+        };
+        let view = sender.until(&a, told).await;
+        let id = b.as_str().unwrap();
+        let line = format!("Your message to Task {id} was refused by its Person.");
+        let says = notices(&view);
+        let says = says.iter().filter(|said| said.starts_with(&line));
+        assert_eq!(says.count(), 1, "{:?}", texts(&view));
+    }
+}
+
 /// A Project that takes no word from another by name takes no answer
 /// from it either: the Agent that asked hears so, once. The word is said
 /// while the Task there works: said before, the ask does not go at all.
