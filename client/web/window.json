@@ -650,6 +650,17 @@
       "scope": "sidebar"
     },
     {
+      "id": "sidebar.pin-picked",
+      "title": "Pin the card picked, or unpin it",
+      "section": "Sidebar",
+      "keys": [
+        {
+          "code": "KeyP"
+        }
+      ],
+      "scope": "sidebar"
+    },
+    {
       "id": "sidebar.rename-picked",
       "title": "Rename the card picked",
       "section": "Sidebar",
