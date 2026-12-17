@@ -462,6 +462,32 @@ test("the calm square is for when nothing waits and nothing works, not for when 
   expect(calm(withOne({ later: { at: 0, until: 50 } }, "done"))).toBe(true)
 })
 
+test("a Project's card in Your turn is counted as a Task's there: to trust as one that asks, one that did not open as one that failed", () => {
+  const shown = (more: Partial<ProjectSummary>) => {
+    const { counts, calm, yours } = draw(
+      {},
+      [{ ...project("a", "a"), ...more }, project("b", "b")],
+      DEFAULT_SIDEBAR,
+      { now: 0 }
+    )
+    return { counts, calm, yours }
+  }
+  for (const [more, mark] of [
+    [{ trusted: false }, "asking"],
+    [{ missing: true }, "failed"],
+  ] as const) {
+    const { counts, calm, yours } = shown(more)
+    expect(counts).toMatchObject({
+      asking: { count: 1, mark },
+      done: { count: 0 },
+      waiting: { count: 1, mark },
+      working: { count: 0 },
+    })
+    expect([calm, yours]).toEqual([false, 1])
+  }
+  expect(shown({})).toMatchObject({ calm: true, yours: 0 })
+})
+
 test("waiting takes what asks and what is done, and archived Threads are not counted", () => {
   expect(bar(counted).counts.waiting.count).toBe(4)
   expect(bar(archive(counted, ["old"])).counts.waiting.count).toBe(3)

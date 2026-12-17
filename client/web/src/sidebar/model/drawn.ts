@@ -22,6 +22,7 @@ import { type Item, itemsOf, panesSection } from "./flat"
 import {
   type ArcsHeard,
   inboxOf,
+  PROJECT_LOOK,
   projectCallsOf,
   sectionFolded,
   sectionKey,
@@ -109,8 +110,8 @@ export type Drawn = {
    * then Open, then Working by when it began, each child under its
    * parent; across groups, folds, tabs and machines. */
   keys: string[]
-  /** Each of the bar's counts, over every Thread not put away; `[bar]
-   * counts` says which the bar shows. */
+  /** Each of the bar's counts, over every Thread not put away and the
+   * Projects of Your turn; `[bar] counts` says which the bar shows. */
   counts: Record<Count, BarCount>
   /** Nothing waits for the Person and nothing works: the calm square. */
   calm: boolean
@@ -143,20 +144,31 @@ export function sidebarOf({
       rowsOf(lists, host.projects, now, host.name)
     ),
   ]
+  const calls = projectCallsOf(projects, putOff)
   const { blocks, ...inbox } = inboxOf(
     rows,
     { ...view, group: settings.group, ...settings.inbox },
     now,
     {
-      calls: projectCallsOf(projects, putOff),
+      calls,
       none: projects.every((project) => project.scratch),
     },
     { sum: arcs, focus }
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
-  const present = rows.flatMap((row) =>
-    isAway(row.stand) ? [] : [{ row, look: lookOf(row.listed, now).look }]
-  )
+  // A Project's card in Your turn it counts as a Task's there (#3287).
+  const present = [
+    ...calls.map(({ asks }) => ({
+      stand: "turn" as const,
+      mark: PROJECT_LOOK[asks],
+      look: PROJECT_LOOK[asks],
+    })),
+    ...rows.flatMap(({ stand, listed }) =>
+      isAway(stand)
+        ? []
+        : [{ stand, mark: listed.mark, look: lookOf(listed, now).look }]
+    ),
+  ]
   // In the Inbox, each open Pane that is no Task's: with its Group's Task
   // where the tab draws its card, else in "Panes", which closes the list
   // (ADR 0143, decision 3).
@@ -182,9 +194,7 @@ export function sidebarOf({
     ]
   }
   const countOf = (count: Count): BarCount => {
-    const taken = present.filter(({ row }) =>
-      takes(count, row.stand, row.listed.mark)
-    )
+    const taken = present.filter(({ stand, mark }) => takes(count, stand, mark))
     return {
       count: taken.length,
       mark: loudest(taken.map(({ look }) => look)),
@@ -200,7 +210,7 @@ export function sidebarOf({
       working: countOf("working"),
     },
     calm:
-      !rows.some((row) => row.stand === "turn") &&
+      !present.some(({ stand }) => stand === "turn") &&
       !works(loudest(present.map(({ look }) => look))),
     rows,
   }
