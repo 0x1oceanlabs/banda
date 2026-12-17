@@ -24,10 +24,11 @@
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { type AsidePlace, CARD_HEAD } from "@banda/ui/components/pane-header"
+import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SquareMenuIcon, XIcon } from "lucide-react"
-import { type PointerEvent, type RefObject, useEffect, useRef } from "react"
+import type { PointerEvent } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
@@ -41,26 +42,18 @@ const TAB =
 const TAB_BUTTON =
   "flex h-full min-w-0 grow items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
 
-/** Keeps the tab in front, `front`, in sight of its row: as it comes there,
- * and as the row, or the details' tab before the others, changes its size. */
-function useFrontInSight(
-  row: RefObject<HTMLElement | null>,
-  front: string | undefined,
-  details: boolean
-) {
-  useEffect(() => {
-    const at = row.current
-    if (!at) return
-    // It says the sizes there are first, so the front tab new shows too.
-    const sizes = new ResizeObserver(() =>
-      at
-        .querySelector("[data-shown=true]")
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-    )
-    sizes.observe(at)
-    if (details && at.firstElementChild) sizes.observe(at.firstElementChild)
-    return () => sizes.disconnect()
-  }, [row, front, details])
+/** The tab in front's ref: its row scrolls it into sight as it comes there. */
+const inSight = (tab: Element | null) =>
+  tab?.scrollIntoView({ block: "nearest", inline: "nearest" })
+
+/** The ref of what moves the tabs as it is resized, their row and the
+ * details' tab before them: the one in front stays in sight. */
+const keepsInSight = (element: HTMLElement | null) => {
+  if (!element) return
+  const row = element.closest("[data-tabs]")
+  return watchWidth(element, () =>
+    inSight(row?.querySelector("[data-shown=true]") ?? null)
+  )
 }
 
 export function CardTabs({
@@ -106,12 +99,9 @@ export function CardTabs({
   const said = useSaid()
   const names = useKeptNames()
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
-  const row = useRef<HTMLDivElement>(null)
-  const front = details?.front ? "details" : entries[active]?.id
-  useFrontInSight(row, front, details !== null)
   return (
     <div
-      ref={row}
+      ref={keepsInSight}
       role="tablist"
       data-tabs={tile}
       data-focused={focused}
@@ -124,6 +114,7 @@ export function CardTabs({
     >
       {details && (
         <div
+          ref={keepsInSight}
           role="presentation"
           data-shown={details.front}
           // Only while the Thread drew a row in its place, which the card
@@ -176,6 +167,7 @@ export function CardTabs({
         return (
           <div
             key={entry.id}
+            ref={shown ? inSight : undefined}
             role="presentation"
             data-shown={shown}
             data-carries={carries ? entry.id : undefined}
