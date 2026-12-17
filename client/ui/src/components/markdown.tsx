@@ -68,6 +68,9 @@ const rehypePlugins = [
  * diagram card). */
 export const controls = { table: false, mermaid: false } as const
 
+/** Once written, a `$$` with no end is the shell's, and closes no more. */
+const AS_WRITTEN = { katex: false }
+
 /** Links open as the host says (ADR 0051), with no dialog first; one
  * object, so Streamdown's memo keeps a reply that has not changed. */
 const LINKS_AS_THEY_ARE = { enabled: false }
@@ -116,6 +119,7 @@ function Markdown({
           className
         )}
         isAnimating={streaming}
+        remend={streaming ? undefined : AS_WRITTEN}
         plugins={plugins}
         mermaid={mermaid}
         components={components}

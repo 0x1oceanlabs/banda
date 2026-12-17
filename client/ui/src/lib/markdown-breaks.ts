@@ -8,7 +8,9 @@ type Mdast = { type: string; value?: string; children?: Mdast[] }
 export function lineBreaks() {
   return (tree: Mdast) => {
     const visit = (node: Mdast) => {
-      node.children = node.children?.flatMap((child) => {
+      // A formula has none, and is drawn by whether it has.
+      if (!node.children) return
+      node.children = node.children.flatMap((child) => {
         if (child.type !== "text") {
           visit(child)
           return [child]

@@ -1593,7 +1593,9 @@ Mermaid code fences render as SVG through `@streamdown/mermaid`, with
 copy, zoom and fullscreen controls and the look's light or dark scheme.
 The plugin keeps Mermaid's strict security mode. KaTeX renders inline
 `$…$` and block `$$…$$` math through `@streamdown/math`; its CSS and fonts
-ship with the app. Both plugins use Streamdown's streaming parser and
+ship with the app. Two `$` of shell text or of prices, as `$HOME and $PATH`,
+are no formula (`@banda/ui`'s `lib/markdown-dollars.ts`). Another Task's
+message keeps its lines, as the Person's does; a reply's fold. Both plugins use Streamdown's streaming parser and
 error handling, alongside the existing code and media renderers.
 
 Tool results keep their images as `ToolContent::Image` metadata. The ACP
