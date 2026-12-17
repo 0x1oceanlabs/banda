@@ -406,22 +406,59 @@ impl ThreadRows {
         views.rows.push(one);
     }
 
-    /// These rows, come from another machine, each word they hold for
-    /// their Person's yes naming its sender's machine as this one says it
-    /// ([`crate::held::seen_from`]; #3142).
-    pub fn held_seen_from(
+    /// These rows, come `from` another machine to this one, `here`, each
+    /// other Task they name naming its machine as this one says it
+    /// ([`seen_from`]): the sender of a word held for their Person's yes
+    /// (#3142), and who asked a turn, what the Task sent and who wrote to
+    /// it (#3960).
+    pub fn seen_from(
         mut self,
         from: Option<&str>,
         here: Option<&str>,
     ) -> Result<ThreadRows, Error> {
         use rusqlite::types::Value;
-        for table in (self.0.iter_mut()).filter(|table| table.table == "agents_held") {
-            let Some(at) = table.columns.iter().position(|named| named == "held") else {
+        for table in &mut self.0 {
+            // Where each row names another Task: by its path in a held
+            // word and an asker, and in an item by its kind.
+            let (column, path) = match table.table {
+                "agents_held" => ("held", Some("/asked/asker")),
+                "agents_askers" => ("asker", Some("")),
+                "agents_items" => ("body", None),
+                _ => continue,
+            };
+            let Some(at) = table.at(column) else {
                 continue;
             };
             for row in &mut table.rows {
-                if let Some(Value::Text(held)) = row.get_mut(at) {
-                    *held = crate::held::seen_from(held, from, here)?;
+                let Some(Value::Text(text)) = row.get_mut(at) else {
+                    continue;
+                };
+                // Most items name no other Task, and are read no further.
+                if path.is_none()
+                    && !text.contains(r#""kind":"sent""#)
+                    && !text.contains(r#""from":{"#)
+                {
+                    continue;
+                }
+                // A held word or an asker this engine cannot read refuses
+                // the move, as their own readers would; an item no longer
+                // read is shown as it was.
+                let mut read: serde_json::Value = match serde_json::from_str(text) {
+                    Ok(read) => read,
+                    Err(_) if path.is_none() => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                let named = match path {
+                    Some(path) => read.pointer_mut(path),
+                    None => match read["kind"].as_str() {
+                        Some("sent") => read.get_mut("to"),
+                        Some("message") => read.get_mut("from"),
+                        _ => None,
+                    },
+                };
+                let named = named.and_then(serde_json::Value::as_object_mut);
+                if named.is_some_and(|named| seen_from(named, from, here)) {
+                    *text = read.to_string();
                 }
             }
         }
@@ -578,10 +615,56 @@ pub fn keep_images(sql: &Connection, images: &[ImageRow]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether `named`, another Task a row of a Task come `from` another
+/// machine names, names its machine anew as this one, named `here` there,
+/// says it: the one it came from by its name, this one by none, and a
+/// third as it was.
+fn seen_from(
+    named: &mut serde_json::Map<String, serde_json::Value>,
+    from: Option<&str>,
+    here: Option<&str>,
+) -> bool {
+    let machine = named.get("machine").and_then(serde_json::Value::as_str);
+    let seen = match machine {
+        None => from,
+        Some(name) if Some(name) == here => None,
+        Some(name) => Some(name),
+    };
+    if seen == machine {
+        return false;
+    }
+    match seen.map(str::to_owned) {
+        Some(seen) => named.insert("machine".into(), seen.into()),
+        None => named.remove("machine"),
+    };
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use banda_kernel::{AgentId, PersonId};
+
+    /// Another Task a row names names its machine as the machine its Task
+    /// lands on says it: the machine it left by its name, that one by
+    /// none, and a third as it was.
+    #[test]
+    fn another_task_is_named_on_the_machine_as_the_one_its_task_lands_on_says_it() {
+        let seen = |machine: Option<&str>, from, here| {
+            let mut named = serde_json::Map::new();
+            if let Some(machine) = machine {
+                named.insert("machine".into(), machine.into());
+            }
+            seen_from(&mut named, from, here);
+            named.get("machine").map(|m| m.as_str().unwrap().to_owned())
+        };
+        let (arc, mac) = (Some("arc"), Some("m1pro"));
+        assert_eq!(seen(None, mac, arc).as_deref(), mac);
+        assert_eq!(seen(arc, mac, arc), None);
+        assert_eq!(seen(Some("devbox"), mac, arc).as_deref(), Some("devbox"));
+        assert_eq!(seen(Some("devbox"), None, None).as_deref(), Some("devbox"));
+        assert_eq!(seen(None, None, None), None);
+    }
 
     #[test]
     fn a_thread_takes_the_files_kept_for_its_persons_messages_named_as_json_writes_them() {
