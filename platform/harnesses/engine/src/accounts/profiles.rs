@@ -430,7 +430,8 @@ impl Profiles {
         // A folder Banda made and left with no entry is taken again by
         // naming it, as the Account it is called after, whatever ID came
         // with it: no other may write in it (`entries::own_folder`). A
-        // removed Account's keeps its ID, so its folder takes a new one.
+        // removed Account's keeps its ID, so its folder takes a new one,
+        // which may.
         let left = (account.folder.as_deref())
             .and_then(|folder| self.harnesses.made_for(Path::new(folder)))
             .filter(|id| self.harnesses.find(id).is_none());

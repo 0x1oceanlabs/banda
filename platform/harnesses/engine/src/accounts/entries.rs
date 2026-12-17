@@ -188,13 +188,18 @@ pub(crate) fn made_in(folder: &Path, root: &Path) -> Option<PathBuf> {
 }
 
 /// The folder Banda made for `harness` under `root`, the engine's own
-/// Account folders: its process writes there behind the fence.
-pub(crate) fn own_folder(harness: &Harness, root: &Path) -> Option<PathBuf> {
+/// Account folders: its process writes there behind the fence. It is called
+/// after `harness`, or after a removed Account of `listed`, whose folder
+/// was connected since under a new ID.
+pub(crate) fn own_folder(harness: &Harness, root: &Path, listed: &[Harness]) -> Option<PathBuf> {
     let variable = (harness.of.as_deref())
         .and_then(Kind::named)
         .and_then(|kind| kind.row().home)?;
-    made_in(Path::new(harness.env.get(variable)?), root)
-        .filter(|own| own.file_name().is_some_and(|name| name == &*harness.id))
+    let removed = |id: &str| (listed.iter()).any(|one| one.id == id && one.retired.is_some());
+    made_in(Path::new(harness.env.get(variable)?), root).filter(|own| {
+        let name = own.file_name().and_then(|name| name.to_str());
+        name.is_some_and(|name| name == harness.id || removed(name))
+    })
 }
 
 /// The vendor's ID of the login `harness` was signed in as, where Banda

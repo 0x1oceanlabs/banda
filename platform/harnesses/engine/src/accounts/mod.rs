@@ -173,12 +173,16 @@ impl Accounts {
             folder: None,
             login: None,
         };
-        // A keyring that did not answer keeps the key once it does: this then
-        // takes it out, as it does where the entry is refused.
-        let kept = (secrets.put(&id, &args.key).await)
-            .and_then(|kept| profiles.enter(account, Some(url)).map(|_| kept))
-            .inspect_err(|_| secrets.forget(&id))?;
-        // From here its key stays, though it may not be read back.
+        let kept = (secrets.put_new(&id, &args.key).await)
+            .and_then(|kept| profiles.enter(account, Some(url)).map(|_| kept));
+        match &kept {
+            // Its key stays, though its entry may not be read back (#3789).
+            Ok(_) => secrets.settle(&id, true),
+            // A keyring that did not answer keeps the key once it does: this
+            // then takes it out, as it does where the entry is refused.
+            Err(_) => self.settle_key(secrets, &id),
+        }
+        let kept = kept?;
         let account = profiles.saved(&id)?;
         Ok(GatewayAdded { account, kept })
     }
@@ -446,6 +450,23 @@ impl Accounts {
         });
     }
 
+    /// Forgets the keys this engine left with no Account in use as it last
+    /// ended, as it starts; none while `harnesses.toml` does not read, as
+    /// which are in use is not known then.
+    pub(crate) fn settle_keys_left(&self) {
+        if let (Some(secrets), Ok(list)) = (&self.secrets, self.harnesses.read()) {
+            secrets.settle_left(|id| in_use(&list, id));
+        }
+    }
+
+    /// Keeps or forgets the marked key of `id`, as it is in use or not: left
+    /// to the next start where that is not known.
+    fn settle_key(&self, secrets: &Secrets, id: &str) {
+        if let Ok(list) = self.harnesses.read() {
+            secrets.settle(id, in_use(&list, id));
+        }
+    }
+
     fn owning(&self) -> Result<&Profiles, Refusal> {
         self.profiles
             .as_deref()
@@ -569,17 +590,8 @@ impl Accounts {
         call: Call,
         args: RemoveAccount,
     ) -> Result<String, Refusal> {
-        let gateway = self.gateway(&args.harness).is_ok();
-        let to = self
-            .profiles
-            .as_ref()
-            .ok_or_else(|| Refusal::conflict("Account settings are not configured."))?
-            .remove(&args.harness, args.to.as_deref(), call.participant())?;
+        let to = self.remove(&args.harness, args.to.as_deref(), call.participant())?;
         self.hosts.let_go(call.project().id(), Some(&args.harness));
-        // A removed gateway's key does not outlive it in the keyring.
-        if gateway && let Some(secrets) = &self.secrets {
-            secrets.forget(&args.harness);
-        }
         let author = call.participant();
         let to = call
             .command(move |tx| {
@@ -605,10 +617,18 @@ impl Accounts {
         expected: Option<&str>,
         by: banda_kernel::Participant,
     ) -> Result<String, Refusal> {
-        self.profiles
-            .as_ref()
-            .ok_or_else(|| Refusal::conflict("Account settings are not configured."))?
-            .remove(id, expected, by)
+        let profiles = self.owning()?;
+        // A removed gateway's key does not outlive it in the keyring, though
+        // the engine ends right after: marked first. One turned off has one.
+        let gateway =
+            (self.harnesses.find(id)).is_some_and(|one| one.url.is_some() && one.retired.is_none());
+        let Some(secrets) = self.secrets.as_ref().filter(|_| gateway) else {
+            return profiles.remove(id, expected, by);
+        };
+        secrets.leaving(id);
+        let removed = profiles.remove(id, expected, by);
+        self.settle_key(secrets, id);
+        removed
     }
 
     pub fn connect(&self, mut account: ConnectAccount) -> Result<HarnessView, Refusal> {
@@ -1154,6 +1174,11 @@ fn device_code(harness: &Harness, cli: &str) -> Option<crate::model::SignInWay> 
     })
 }
 
+/// Whether `list` has an Account `id` that stands, one turned off too.
+fn in_use(list: &[Harness], id: &str) -> bool {
+    (list.iter()).any(|one| one.id == id && one.retired.is_none())
+}
+
 /// `url` as a gateway's address: an absolute http(s) URL with no
 /// credentials in it, which go in the key.
 fn gateway_url(url: &str) -> Result<String, Refusal> {
@@ -1441,6 +1466,60 @@ mod tests {
         let accounts =
             Accounts::new(list).with_store(root.join("accounts"), store, secrets.clone());
         (accounts, secrets)
+    }
+
+    /// A mark an engine left forgets no key of an Account in use, nor any
+    /// while which are in use is not known (#3817).
+    #[tokio::test]
+    async fn a_key_marked_to_forget_goes_only_where_no_account_is_in_use() {
+        let root = tempfile::tempdir().unwrap();
+        let (accounts, secrets) = saving(root.path());
+        let add = accounts.add_gateway(gateway(Some("or"), "sk-test"));
+        add.await.unwrap();
+        let mark = root.path().join("keys-to-forget/or");
+        assert!(!mark.exists(), "its entry stands");
+        std::fs::write(&mark, "").unwrap();
+        let file = root.path().join("harnesses.toml");
+        let whole = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, "harness = 1").unwrap();
+        accounts.settle_keys_left();
+        assert!(mark.exists(), "which are in use is not known");
+        std::fs::write(&file, whole).unwrap();
+        accounts.settle_keys_left();
+        assert!(!mark.exists());
+        assert_eq!(secrets.get("or").await.unwrap(), "sk-test");
+    }
+
+    /// A removed gateway's key goes, one turned off too, and one a keyring
+    /// refused to give up stays marked; a refused removal's key stays
+    /// (#3817).
+    #[tokio::test]
+    async fn a_removed_gateways_key_goes_with_it() {
+        let root = tempfile::tempdir().unwrap();
+        let keyring = secrets::tests::Prompts::new();
+        let (accounts, secrets) = saving_in(root.path(), Some(keyring.clone()));
+        let person = Participant::Person(banda_kernel::PersonId::new());
+        let mark = root.path().join("keys-to-forget/or");
+        let add = accounts.add_gateway(gateway(Some("or"), "sk-test"));
+        add.await.unwrap();
+
+        assert!(accounts.remove("or", Some("gone"), person).is_err());
+        assert!(!mark.exists());
+        assert_eq!(secrets.get("or").await.unwrap(), "sk-test");
+
+        let file = root.path().join("harnesses.toml");
+        let on = std::fs::read_to_string(&file).unwrap();
+        let off = on.replace("id = \"or\"", "id = \"or\"\nenabled = false");
+        assert_ne!(on, off);
+        std::fs::write(&file, off).unwrap();
+        keyring.dismiss("or");
+        accounts.remove("or", None, person).unwrap();
+        // Asked in its turn, after the refused one.
+        assert_eq!(secrets.get("or").await.unwrap(), "sk-test");
+        assert!(mark.exists(), "the next start forgets it");
+        accounts.settle_keys_left();
+        assert!(secrets.get("or").await.is_err());
+        assert!(!mark.exists());
     }
 
     /// The next account offered is one that can be added, also after one

@@ -529,8 +529,8 @@ impl List {
             .into_iter()
             .map(|harness| {
                 let mut harness = harness.carried_by(carried);
-                let own =
-                    (self.accounts.iter()).find_map(|root| entries::own_folder(&harness, root));
+                let own = (self.accounts.iter())
+                    .find_map(|root| entries::own_folder(&harness, root, &listed));
                 harness.holes.writes.extend(own);
                 harness
             })
@@ -1614,6 +1614,16 @@ mod tests {
         );
         let mut wrong = harness.clone();
         wrong.id = "other".into();
+        // Removed, its folder is the one's connected to it since.
+        let mut gone = harness.clone();
+        gone.retired = Some(crate::accounts::Retirement {
+            to: "claude".into(),
+            by: banda_kernel::Participant::Person(banda_kernel::PersonId::new()),
+        });
+        let since = Harnesses::new(vec![gone, wrong.clone()]);
+        since.accounts_in(vec![owned.clone()]);
+        let other = since.get("other").unwrap();
+        assert_eq!(other.holes.writes, vec![folder.clone()]);
         let list = Harnesses::new(vec![harness, wrong]);
         list.accounts_in(vec![owned.clone()]);
         let work = list.get("work").unwrap();

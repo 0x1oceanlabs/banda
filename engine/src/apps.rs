@@ -340,7 +340,8 @@ mod build {
 
     pub fn harnesses(host: &HostContext<'_>) -> HarnessesModule {
         let accounts = host.places.accounts();
-        let secrets = banda_harnesses::Secrets::new(accounts.service, accounts.secrets);
+        let secrets =
+            banda_harnesses::Secrets::new(accounts.service, accounts.secrets, accounts.marks);
         HarnessesModule::new(host.harnesses.clone())
             .with_accounts(
                 accounts.folders,

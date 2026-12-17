@@ -57,6 +57,15 @@ PR.
   commands: the window and `banda account` call them on the engine of the
   machine the Account belongs to. What a Harness runs stays the Person's,
   written with `settings.set` on that engine.
+- **A gateway's key goes with its Account** (#3817;
+  `src/accounts/secrets.rs`). It is in the machine's keyring, else in a
+  file only its owner reads, and a keyring may keep a call waiting at its
+  prompt past the engine's end. So a key to forget has a mark first, an
+  empty file called after its Account in `keys-to-forget`: an Account's as
+  it is removed, and a new one's until its entry stands. As the engine
+  starts it goes through the marks it left and forgets the keys no
+  Account in use has. The marks are in each engine's own state, as Banda
+  and Banda Dev share the keys: neither judges what the other is at.
 - **The engine runs a sign-in to its end** (ADR 0108, decision 5): as it
   ends the engine lets go of the Harness's processes and writes
   `account_changed`, then says it is done. The window watches it on
