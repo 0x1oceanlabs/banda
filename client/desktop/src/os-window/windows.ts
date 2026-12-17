@@ -36,6 +36,14 @@ import { PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { sayStillRuns } from "./still-runs"
 
+/** What the page answers once it has drawn the frame it is at. */
+const DRAWN =
+  "new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))"
+
+/** How long a closing window waits for that, at most: a page that does
+ * not draw, as one busy or out of sight, is hidden all the same. */
+const DRAWS = "250 millis"
+
 /** What the windows ask of main's root, which keeps it. */
 export type Root = {
   /** The modules' parts hear of each window that shows the page. */
@@ -91,8 +99,9 @@ const make = (root: Root) =>
     const run = yield* FiberSet.makeRuntime()
     let window: BrowserWindow | null = null
     let began = false
-    /** Set while the window, closed in full screen on macOS, leaves it to
-     * hide; showing it again meanwhile keeps it shown. */
+    /** Set while the window, closed, waits to hide: for its page's frame,
+     * or on macOS to leave full screen. Showing it again meanwhile keeps it
+     * shown. */
     let hiding = false
 
     const inFront = (shown = window): BrowserWindow | null => {
@@ -190,11 +199,28 @@ const make = (root: Root) =>
           void opened.loadURL(PAGE)
           /** Hides it, where Banda lives in the menu bar or the tray.
            * Its Panes in windows of their own close, back to their
-           * places, as they do when it closes. */
+           * places, as they do when it closes. It hides once its page
+           * has drawn the frame it is at, or did not say so in time:
+           * hidden in the middle of one, the page may wait for it for
+           * good (#3983). Shown again meanwhile, it stays shown. */
           const hide = () => {
             root.closePopped()
             if (platform !== "darwin" || !opened.isFullScreen()) {
-              opened.hide()
+              hiding = true
+              run(
+                Effect.tryPromise(() =>
+                  opened.webContents.executeJavaScript(DRAWN)
+                ).pipe(
+                  Effect.ignore,
+                  Effect.timeoutOption(DRAWS),
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      if (hiding && !opened.isDestroyed()) opened.hide()
+                      hiding = false
+                    })
+                  )
+                )
+              )
               sayStillRuns(platform, () => void inFront())
               return
             }
