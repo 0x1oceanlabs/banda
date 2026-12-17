@@ -247,8 +247,10 @@ keeps them. It holds once the Person says they kept the words:
 `network.keep_phrase` with its public half writes the log's entry, and
 only for the phrase shown last, which the engine holds in memory alone.
 A phrase shown and not kept seals nothing, and the next backup shows one
-anew (#3272). `network.list` says when the one held was made (`recovery`,
-its entry's `at`), never its words. A file opens by the words it was sealed to, whatever their
+anew (#3272). Where one is kept, `network.phrase` is refused unless it
+asks `new`, so a second window never replaces it (#3231). `network.list`
+says when the one held was made (`recovery`, its entry's `at`), never its
+words. A file opens by the words it was sealed to, whatever their
 case and spaces: a new phrase opens the files sealed from then on, and
 those sealed before open by the old one alone, so a Person who changes
 it keeps the old words too while those files matter. The phrase is the

@@ -1734,9 +1734,10 @@ banda_kernel::methods! {
         /// The caller's own Quiet here, now and as it changes (ADR 0181).
         stream quieted(Nothing) -> Quieted, Read, pass;
         /// A new recovery phrase (ADR 0184), to show the Person: it holds
-        /// once they say they kept it, `keep_phrase`. A `call`, so no
-        /// receipt keeps it.
-        call phrase(Nothing) -> sealed::Phrase, Administer;
+        /// once they say they kept it, `keep_phrase`. Where one is kept
+        /// already, it is refused unless `new` asks for one to replace it.
+        /// A `call`, so no receipt keeps it.
+        call phrase(sealed::Phrasing) -> sealed::Phrase, Administer;
         /// The phrase `phrase` showed last, kept by the Person: files
         /// sealed from now on open by it, those before by the old one
         /// alone.
