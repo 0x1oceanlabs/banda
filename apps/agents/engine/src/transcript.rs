@@ -57,12 +57,27 @@ pub fn notice(
     turn: Option<TurnId>,
     text: String,
 ) -> Result<ItemId, Error> {
+    notice_for(tx, agent, thread, turn, text, None)
+}
+
+/// [`notice`] whose Agent reads `to_agent` in place of `text` (#4129).
+pub fn notice_for(
+    tx: &mut Tx<'_>,
+    agent: Participant,
+    thread: ThreadId,
+    turn: Option<TurnId>,
+    text: String,
+    to_agent: Option<String>,
+) -> Result<ItemId, Error> {
     let item = Item {
         id: ItemId::new(),
         turn,
         author: agent,
         at: tx.now(),
-        body: Body::Notice { text: text.clone() },
+        body: Body::Notice {
+            text: text.clone(),
+            agent: to_agent,
+        },
     };
     store::put(tx.sql(), thread, &item, None, None)?;
     let fact = Fact::NoticePosted {
@@ -667,7 +682,8 @@ impl Transcript {
                     text: text.clone(),
                     sub: self.sub,
                 };
-                self.put(id, Body::Notice { text }, posted, None).await
+                let body = Body::Notice { text, agent: None };
+                self.put(id, body, posted, None).await
             }
             Said::Steps(steps) => match self.plan {
                 Some(id) => self.change_plan(id, steps).await,

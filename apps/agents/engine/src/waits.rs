@@ -729,6 +729,7 @@ fn tell_news(
         at: tx.now(),
         body: Body::Notice {
             text: says.to_owned(),
+            agent: None,
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;

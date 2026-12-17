@@ -1263,7 +1263,7 @@ pub fn notices_of(
     Ok(bodies
         .into_iter()
         .filter_map(|body| match body {
-            Body::Notice { text } => Some(text),
+            Body::Notice { text, agent } => Some(agent.unwrap_or(text)),
             _ => None,
         })
         .collect())
@@ -3234,6 +3234,7 @@ mod tests {
         });
         let own = old(Body::Notice {
             text: "It went on by itself.".to_owned(),
+            agent: None,
         });
         for migration in from {
             sql.execute_batch(migration).unwrap();
@@ -4561,6 +4562,7 @@ mod tests {
             None,
             Body::Notice {
                 text: "Later on".into(),
+                agent: None,
             },
             None,
         );
@@ -4727,6 +4729,7 @@ mod tests {
         insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
         let notice = said(Body::Notice {
             text: "Committed.".into(),
+            agent: None,
         });
         insert_item(&sql, gone, &notice, None).unwrap();
         keep_notice(&sql, gone, notice.id).unwrap();
@@ -4880,6 +4883,7 @@ mod tests {
             at: 2,
             body: Body::Notice {
                 text: "Committed".to_owned(),
+                agent: None,
             },
         };
         insert_item(sql, summary.id, &notice, None).unwrap();
@@ -5115,6 +5119,7 @@ mod tests {
                 at: 9,
                 body: Body::Notice {
                     text: text.to_owned(),
+                    agent: None,
                 },
             };
             insert_item(sql, thread, &item, None).unwrap();

@@ -78,10 +78,23 @@ pub(crate) fn put(
     thread: ThreadId,
     text: &str,
 ) -> Result<(), Error> {
+    put_for(tx, by, thread, text, None)
+}
+
+/// [`put`] of a line for the Person whose Agent reads `agent` in its
+/// place, where it is told what to do and where, which the Person need
+/// not read (#4129).
+pub(crate) fn put_for(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    thread: ThreadId,
+    text: &str,
+    agent: Option<String>,
+) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }
-    let item = transcript::notice(tx, by, thread, None, text.to_owned())?;
+    let item = transcript::notice_for(tx, by, thread, None, text.to_owned(), agent)?;
     store::keep_notice(tx.sql(), thread, item)
 }
 

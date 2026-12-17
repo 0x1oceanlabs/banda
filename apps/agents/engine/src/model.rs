@@ -829,6 +829,11 @@ pub enum Body {
     /// Harness could not continue.
     Notice {
         text: String,
+        /// What its Agent reads in place of `text`, where the Person is
+        /// told less: what it is to do, and where, is its alone (#4129).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
     /// The Thread moved from the Harness entry `from` to `to` before this
     /// turn (ADR 0078), or `changed` else of who runs it: the Thread's

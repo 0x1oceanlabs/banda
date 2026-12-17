@@ -512,7 +512,7 @@ fn entries(items: &[Item]) -> Vec<String> {
             Body::Thought { text } => format!("thought: {text}"),
             Body::Tool { title, status, .. } => format!("tool: {title} ({status:?})"),
             Body::Question { title, state, .. } => format!("question: {title} ({state:?})"),
-            Body::Notice { text } => format!("notice: {text}"),
+            Body::Notice { text, .. } => format!("notice: {text}"),
             Body::Plan { steps } => format!("plan: {} steps", steps.len()),
             Body::Moved {
                 from,
@@ -10216,7 +10216,7 @@ async fn an_agent_tells_and_waits_for_a_task_on_another_machine() {
     on_mac.until(&b, settled(2)).await;
     let told = on_arc.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -10284,7 +10284,7 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     answer(question.id, "refuse").await.unwrap();
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -10410,7 +10410,7 @@ async fn a_message_held_for_a_day_is_let_go_and_its_sender_told() {
 
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -11499,7 +11499,7 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     work.finish(Some(&c), "count again").await;
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -11528,7 +11528,7 @@ async fn an_agent_waits_for_another_tasks_turn_and_is_told_once_how_it_ended() {
     work.delete(work.person(), &c).await.unwrap();
     let told = work.until(&a, settled(turns + 1)).await;
     let gone = told.items.iter().rev().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let gone = gone.expect("Banda's line is in the Task");
@@ -11569,7 +11569,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.finish(Some(&b), "count again").await;
     let told = work.until(&a, settled(2)).await;
     let news = told.items.iter().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let news = news.expect("Banda's line is in the Task");
@@ -11586,7 +11586,7 @@ async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     home.delete(home.person(), &b).await.unwrap();
     let told = work.until(&a, settled(3)).await;
     let gone = told.items.iter().rev().find_map(|item| match &item.body {
-        Body::Notice { text } => Some(text.clone()),
+        Body::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
     let gone = gone.expect("Banda's line is in the Task");
@@ -21551,14 +21551,18 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         1,
         "{said}"
     );
-    // Made an Arc, it was told where its Memory is before its next message.
+    // Made an Arc, its Agent was told where its Memory is before its next
+    // message, and its Person read a short line of it (#4129).
     let told_of = notices(&view);
     assert!(
-        told_of
-            .iter()
-            .any(|said| said.contains("This Task is an Arc now")
-                && said.contains(&format!("`{}`", folder.display()))),
+        told_of.contains(&"Now an Arc, with a Memory of its own.".to_owned()),
         "{told_of:?}"
+    );
+    let read = replies(&view).join("\n");
+    assert!(
+        read.contains("This Task is an Arc now")
+            && read.contains(&format!("`{}`", folder.display())),
+        "{read}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc
     // turned back and deleted.
@@ -21591,15 +21595,29 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
         .unwrap();
     let (_, view) = world.finish(Some(&task), "go on").await;
     let told = notices(&view);
+    // The Person reads a short line of each, and nothing of the Memory's
+    // folder or what the Agent is to do there (#4129).
     let (arc, plain) = (
-        "This Task is an Arc now",
-        "This Task is an ordinary Task again",
+        "Now an Arc, with a Memory of its own.",
+        "An ordinary Task again",
     );
     let order: Vec<bool> = (told.iter())
         .filter(|said| said.starts_with(arc) || said.starts_with(plain))
         .map(|said| said.starts_with(arc))
         .collect();
     assert_eq!(order, [true, false], "{told:?}");
+    assert!(!told.iter().any(|said| said.contains("memory")), "{told:?}");
+    // Its Agent reads the whole of both, the folder too, in that order.
+    let read = last_reply(&view);
+    let (whole, again) = (
+        read.find("This Task is an Arc now, with a Memory of its own: while it is in this Project, the folder `"),
+        read.find("This Task is an ordinary Task again, no Arc"),
+    );
+    assert!(
+        whole.is_some_and(|at| again.is_some_and(|again| at < again)),
+        "{read}"
+    );
+    assert!(read.contains("/memory/arcs/"), "{read}");
     // Turned back again from nothing, it is told nothing more.
     arc_asked(&world, world.person(), world.project, back())
         .await
