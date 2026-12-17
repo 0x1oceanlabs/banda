@@ -659,6 +659,33 @@ const cardOf = (scope: Locator, title: string) =>
 const askOf = (page: Page, title: string) =>
   page.getByRole("alertdialog", { name: `Delete “${title}”?` })
 
+/** Presses `key`, which opens a popup, and Esc as it shows: whether the
+ * sidebar still had the focus then. */
+async function escAsShown(page: Page, key: string): Promise<boolean> {
+  const early = page.evaluate(
+    () =>
+      new Promise<boolean>((done) =>
+        new MutationObserver((_, seen) => {
+          const open =
+            '[data-open]:is([role=menu], [data-slot="popover-content"])'
+          if (!document.querySelector(open)) return
+          seen.disconnect()
+          const at = document.activeElement
+          at?.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+          )
+          done(at !== null && at.closest("[data-sidebar]") !== null)
+        }).observe(document.body, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+        })
+      )
+  )
+  await page.keyboard.press(key)
+  return early
+}
+
 test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Menu key at the card picked; Delete is the Archive's alone, asks first with Cancel in focus, and deletes (ADR 0098, S10a)", async () => {
   test.setTimeout(240_000)
   window = await startWindow()
@@ -719,6 +746,10 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   await expect(menu.getByRole("menuitem").first()).toHaveText(/^Open/)
   await page.keyboard.press("Escape")
   await expect(list).toBeFocused()
+  // An Esc before it has taken the focus closes it too (#3790).
+  expect(await escAsShown(page, "ContextMenu")).toBe(true)
+  await expect(menu).toHaveCount(0)
+  await expect(list).toBeFocused()
 
   // Delete outside the Archive does nothing.
   await page.keyboard.press("Delete")
@@ -757,6 +788,13 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
   await leaveSidebar(page)
   await expect(tab("Archive")).toHaveAccessibleName("Archive, 1")
   await expect(cardOf(list, other)).toHaveCount(0)
+
+  // The view menu hears such an Esc too.
+  const view = sidebar.getByRole("button", { name: "View", exact: true })
+  await view.focus()
+  expect(await escAsShown(page, "Enter")).toBe(true)
+  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0)
+  await expect(view).toBeFocused()
 })
 
 test("the card's menu on a done, a working and an archived card, and Delete's question, dark and light (ADR 0098, S10a)", async () => {
