@@ -967,27 +967,6 @@ pub struct ThreadSummary {
     pub main: bool,
 }
 
-/// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
-/// its Person's work in view. Only `arcs.rs` writes it: for
-/// `agents.make_arc`, a new Arc's `agents.send` and the election of the
-/// main Arc (ADR 0187).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, export_to = "agents/")]
-pub enum TaskKind {
-    Arc,
-    /// An ordinary Task; a kind a newer engine names is read as one.
-    #[default]
-    #[serde(other)]
-    Task,
-}
-
-impl TaskKind {
-    pub fn is_task(&self) -> bool {
-        *self == TaskKind::Task
-    }
-}
-
 /// A Thread as a window first loads it. It is current at `at`; the window
 /// then follows the Thread's events after `at`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1591,6 +1570,13 @@ pub struct ListedThread {
     #[ts(optional, as = "Option<u32>")]
     #[serde(default, skip_serializing_if = "unread_none")]
     pub unread: u32,
+    /// Of an Arc of the Person who calls, what it hears, always said, so a
+    /// window has it while its machine is away (#3912). Left out for any
+    /// other Task, for an Arc not known to be theirs, and by an engine from
+    /// before.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hears: Option<Hears>,
     /// When its Person archived it (ADR 0096), for everyone in it, unless
     /// one brought it back or put it off since, or something happened in
     /// it. An older engine leaves the mark then, so it is archived only

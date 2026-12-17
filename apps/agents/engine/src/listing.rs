@@ -113,6 +113,7 @@ pub fn listed(
                     }
                     TaskKind::Arc | TaskKind::Task => 0,
                 },
+                hears: starters::hears(sql, &thread, by.person)?,
                 archived,
                 pinned,
                 now: now.unwrap_or_default(),

@@ -6,6 +6,7 @@ import type { ChangedLines } from "./ChangedLines";
 import type { CrewBrief } from "./CrewBrief";
 import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
+import type { Hears } from "./Hears";
 import type { Later } from "./Later";
 import type { LatestTurn } from "./LatestTurn";
 import type { Ring } from "./Ring";
@@ -76,6 +77,13 @@ rung?: Ring,
  * out at 0, and for any other Task.
  */
 unread?: number, 
+/**
+ * Of an Arc of the Person who calls, what it hears, always said, so a
+ * window has it while its machine is away (#3912). Left out for any
+ * other Task, for an Arc not known to be theirs, and by an engine from
+ * before.
+ */
+hears?: Hears, 
 /**
  * When its Person archived it (ADR 0096), for everyone in it, unless
  * one brought it back or put it off since, or something happened in

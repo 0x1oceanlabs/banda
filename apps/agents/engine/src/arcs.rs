@@ -160,12 +160,7 @@ pub fn make(
         rules::kept(made.main, "narrowed to some Projects")?;
     }
     let (kind, was) = (if arc { TaskKind::Arc } else { TaskKind::Task }, made.kind);
-    let heard: Option<String> = tx.sql().query_row(
-        "SELECT hears FROM agents_threads WHERE id = ?1",
-        params![task],
-        |row| row.get(0),
-    )?;
-    if kind == was && hears == heard {
+    if kind == was && hears == starters::kept_hears(tx.sql(), task)? {
         return Ok(false);
     }
     store::set_kind(tx.sql(), task, kind, made.main, hears.as_deref())?;
