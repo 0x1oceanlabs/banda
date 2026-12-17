@@ -526,7 +526,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
     let meant = meant_each(
         up.iter()
-            .map(|(on, .., to)| (on.label.as_str(), to.as_deref())),
+            .map(|(on, ..)| (on.label.as_str(), on.words.as_deref())),
     );
     let news = format!(
         "No news of {labels} for {hours} h: Banda no longer watches it for your Task. {rest}"
@@ -609,7 +609,7 @@ fn came(
     let archived = store::archived(tx.sql(), thread)?.is_some();
     let quiet = told_waits(&openers) || stays(&openers) || archived;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
-    for (on, every, due, to) in up {
+    for (on, every, due) in up {
         let line = match every {
             0 => {
                 wait(tx, by, thread, (TIME, &on.subject, None), None)?;
@@ -636,7 +636,7 @@ fn came(
             false => String::new(),
         };
         lines.push(format!("{line}{late}"));
-        ended.push((on.label, to));
+        ended.push((on.label, on.words));
     }
     if lines.is_empty() {
         return Ok(());

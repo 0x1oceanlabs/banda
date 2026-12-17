@@ -158,9 +158,9 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
 /// `thread`'s waits, as its own Agent reads them.
 fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
-    let own = waits.map(|(on, _, until, to)| OwnWait {
+    let own = waits.map(|(on, _, until)| OwnWait {
         on: on.label,
-        to,
+        to: on.words,
         since: times::whole(on.since),
         ends: times::whole(until),
     });

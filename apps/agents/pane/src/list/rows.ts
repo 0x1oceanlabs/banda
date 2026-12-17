@@ -112,7 +112,11 @@ export function listedOf(
   // What it waits on, all of it: its engine says whether it stands
   // Waits on (ADR 0168, decision 1).
   const waits = thread.waits?.length
-    ? thread.waits.map(({ label, since }) => ({ label, since }))
+    ? thread.waits.map(({ label, since, words }) => ({
+        label,
+        since,
+        ...(words && { words }),
+      }))
     : undefined
   // Its row says what a step that waits needs wherever its engine keeps
   // it its Person's and nothing calls them aloud: held, or woken.

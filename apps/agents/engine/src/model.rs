@@ -1767,6 +1767,11 @@ pub struct WaitsOn {
     /// When the wait was set, in milliseconds since the epoch.
     #[ts(type = "number")]
     pub since: i64,
+    /// What its Agent meant to do as it ends, if it said (#3446). A
+    /// Person's read of a list has them; an Agent's or a machine's never.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 
 /// What the agents module publishes, version 1: each fact is an Event's

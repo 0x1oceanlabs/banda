@@ -409,6 +409,13 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
       label: "#7",
       since: 4,
     },
+    {
+      source: "pulls",
+      subject: "https://github.com/o/r/pull/8",
+      label: "#8",
+      since: 5,
+      words: "merge it once green",
+    },
   ]
   const latest = {
     turn: "u1",
@@ -422,8 +429,12 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
   expect(listed).toMatchObject({
     mark: "rest",
     waitNote: "merges on green",
-    waitsOn: [{ label: "#7", since: 4 }],
   })
+  // Each with what its Agent meant to do, where it said (#3446).
+  expect(listed.waitsOn).toEqual([
+    { label: "#7", since: 4 },
+    { label: "#8", since: 5, words: "merge it once green" },
+  ])
   // Its mark is its engine's word, whatever the turn says (ADR 0169).
   const called = thread({
     latest: { ...latest, into_wait: false },

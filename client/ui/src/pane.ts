@@ -451,10 +451,10 @@ export type Listed = {
    * "2/5". None while it has no Plan. */
   plan?: PlanProgress
   /** What it waits on (ADR 0168): a fact Banda watches for its Agent, by
-   * the label its row says, "#595", and since when. Whether it stands
-   * Waits on its engine says (`stands`). None for one that waits on
-   * nothing. */
-  waitsOn?: readonly { label: string; since: number }[]
+   * the label its row says, "#595", since when, and what its Agent meant
+   * to do as it ends, where it said (#3446). Whether it stands Waits on
+   * its engine says (`stands`). None for one that waits on nothing. */
+  waitsOn?: readonly { label: string; since: number; words?: string }[]
   /** What its Agent told its Person (`notify`) as its turn went into the
    * wait (ADR 0168): a card says it after "Waits on". */
   waitNote?: string
