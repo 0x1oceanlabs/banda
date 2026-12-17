@@ -175,8 +175,8 @@ export const otherBanda = (bandas: Bandas): string | undefined =>
   otherBuild({ state: "live", name: "", ...bandas } as HostState)
 
 /** The whole of it, for the card's tooltip and its toast: first what to
- * do, which a toast never cuts (#3914), or what happened where there is
- * nothing to update; then why, or where to look. */
+ * do, which a toast never cuts (#3914), or what happened where neither
+ * is known to be the older; then why, or where to look. */
 export function unfitSaid(
   bandas: Bandas | undefined,
   name: string
