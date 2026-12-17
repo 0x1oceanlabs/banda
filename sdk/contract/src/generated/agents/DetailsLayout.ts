@@ -6,7 +6,7 @@
  */
 export type DetailsLayout = { 
 /**
- * Their order, the first at the top. One it leaves out goes last.
+ * Their order, the first at the top. One it leaves out stands after the one it comes after by itself, or first.
  */
 order: Array<string>, 
 /**

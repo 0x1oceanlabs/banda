@@ -107,7 +107,7 @@ pub struct AgentsSettings {
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 #[ts(export, export_to = "agents/")]
 pub struct DetailsLayout {
-    /// Their order, the first at the top. One it leaves out goes last.
+    /// Their order, the first at the top. One it leaves out stands after the one it comes after by itself, or first.
     pub order: Vec<String>,
     /// The ones not shown.
     pub hidden: Vec<String>,
