@@ -183,7 +183,10 @@ Person their own alone. `network.mine` (`Read`) is a Person's own part,
 what Settings → Devices shows one who is no admin: their devices, the
 invitations of theirs that let one in, which of their devices take
 pushes, and the doors and relay an invitation's links carry
-(`engine/src/mine.rs`, #4105). Only
+(`engine/src/mine.rs`, #4105). `network.remove_own` (`Write`) removes a
+device of the caller's own as `network.remove` does, whose it is said by
+the Person the call is signed in as; another Person's is answered
+`not_yours` and stays an admin's to remove (#4121). Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,

@@ -41,6 +41,7 @@ import type { Reached } from "./Reached";
 import type { Reaching } from "./Reaching";
 import type { Remove } from "./Remove";
 import type { RemoveMachine } from "./RemoveMachine";
+import type { RemovedOwn } from "./RemovedOwn";
 import type { SealKey } from "./SealKey";
 import type { Serving } from "./Serving";
 import type { Shown } from "./Shown";
@@ -395,6 +396,14 @@ shown: CallMethod<Nothing, Shown>,
  * Settings → Devices shows a Person who is no admin (#4105).
  */
 mine: CallMethod<Nothing, Mine>, 
+/**
+ * Removes a device of the caller's own, as `network.remove` does:
+ * its sessions end at once, and it opens none until it is paired
+ * again. Whose it is, the engine says by the Person the call is
+ * signed in as; another Person's is answered `not_yours`, and
+ * stays an admin's to remove (#4121).
+ */
+remove_own: CommandMethod<Remove, RemovedOwn>, 
 /**
  * Expects another of the Person's machines, by its host key, to
  * bring one Task into this Project (ADR 0125, decision 4): it
