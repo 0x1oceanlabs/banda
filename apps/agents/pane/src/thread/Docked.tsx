@@ -5,8 +5,14 @@
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import { useSlot } from "@banda/ui/slots"
-import { startTransition, useCallback, useState } from "react"
+import { useCallback, useState } from "react"
 import { withClaim, withoutClaim } from "./claims"
+
+/** How long a Question let go stays undrawn, in milliseconds. Its filler
+ * mostly lets it go as it is answered, and hears so on another stream than
+ * the Thread does: drawn at once, the Question would show here for a
+ * moment, until the Thread heard the answer too (#3962). */
+const LATE = 250
 
 /** The Questions fillers draw themselves now, by their items' ids, and
  * how a filler says so (`DockedProps.claim`). One claimed twice stays so
@@ -18,10 +24,8 @@ export function useClaims(): {
   const [claimed, setClaimed] = useState<readonly string[]>([])
   const claim = useCallback((ask: string) => {
     setClaimed((was) => withClaim(was, ask))
-    // What the Thread heard is drawn before: an answered Question's card
-    // goes as its answer comes, and is not to show here in between.
     return () =>
-      startTransition(() => setClaimed((was) => withoutClaim(was, ask)))
+      void setTimeout(() => setClaimed((was) => withoutClaim(was, ask)), LATE)
   }, [])
   return { claimed, claim }
 }
