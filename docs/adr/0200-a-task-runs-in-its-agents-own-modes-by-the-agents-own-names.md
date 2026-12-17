@@ -1,11 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 ---
 
 # A Task runs in its Agent's own modes, by the Agent's own names
 
-_It serves [what we build](../what-we-build.md), principle 7 (Banda is an
+_Accepted by Roma, 2026-12-17, in the agents track's Task (#3818). It
+serves [what we build](../what-we-build.md), principle 7 (Banda is an
 adapter, not a Harness). It changes ADR 0003, decisions 9 and 10, and
 ADR 0144, decision 1. Its design note is on #3818._
 
