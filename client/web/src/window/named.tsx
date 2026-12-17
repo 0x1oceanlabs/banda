@@ -26,9 +26,7 @@ import {
   useThisNamed,
   useWaitingFor,
 } from "@banda/core/react"
-import { useItem } from "@banda/ui/hooks/use-item"
 import { useUpdateThere } from "../bar/update/heard"
-import { showsOf } from "../registry"
 import { useLookSidebar } from "../look"
 
 /** A pill over the top of a Pane, and its one button. */
@@ -54,33 +52,21 @@ function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
  * so no Agent reaches it. Away, it has Try again, which starts the next
  * go at that machine at once. It takes the pointer only while it has one,
  * so it never blocks the Pane under it otherwise. It counts what waits
- * for that machine on this device, from every Thread (ADR 0105, Q3);
- * over the chat of an Arc, `lined`, none while the line where its chat
- * stopped says them all: away or stopped, and every one is that Arc's
- * (#3911).
+ * for that machine on this device, from every Thread (ADR 0105, Q3).
  */
 export function MachinePill({
   shown,
   onStart,
-  lined,
 }: {
   shown: Shown
   onStart: () => void
-  lined?: string
 }) {
   const long = useAwayFor(shown)
-  const waits = useWaitingFor(shown.name)
+  const waiting = useWaitingFor(shown.name).length
   const words = reachWords(shown.name, shown, seenNamed)
   if (!words) return null
   const stopped = shown.state.state === "stopped"
   const away = shown.state.state === "away"
-  // As the Arc's line is drawn (`useAway` in the agents App).
-  const said =
-    lined !== undefined &&
-    (stopped ||
-      (shown.state.state === "away" && shown.state.notLetIn === undefined)) &&
-    waits.every(({ item }) => item === lined)
-  const waiting = said ? 0 : waits.length
   return (
     <p
       data-machine-pill={shown.name}
@@ -128,9 +114,6 @@ export function MachinePill({
  * and offers its update (ADR 0120, decision 7). */
 function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
   const kept = useContext(HostsContext)
-  // An Arc's chat says what waits for it where it stopped (row 67).
-  const shows = showsOf(pane)
-  const arc = useItem(project, shows)?.arc !== undefined
   const shown = useMachineOf(project, paneHost(pane))?.shown
   const update = useUpdateThere(shown?.name)
   if (!shown) return null
@@ -150,13 +133,7 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
         </button>
       </p>
     )
-  return (
-    <MachinePill
-      shown={shown}
-      onStart={() => kept.start(shown.name)}
-      {...(arc && shows ? { lined: shows } : {})}
-    />
-  )
+  return <MachinePill shown={shown} onStart={() => kept.start(shown.name)} />
 }
 
 /** "Update arc", under "Not on arc yet" on a Pane whose App arc's build
