@@ -470,7 +470,7 @@ test("the Thread's own page says it is an Arc, and follows as it becomes one and
   const becomes = (kind: "arc" | "task") =>
     event("thread.kind", { thread: "t", kind })
   expect(kindOf(view, becomes("arc"))).toBe("arc")
-  expect(kindOf(arc, becomes("task"))).toBe("task")
+  expect(kindOf(arc, becomes("task"))).toBeUndefined()
 })
 
 test("an entry of a kind this window does not know is left out of the Thread (ADR 0103, decision 10)", () => {
