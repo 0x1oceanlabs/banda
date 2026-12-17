@@ -1259,9 +1259,9 @@ function hearPower(
   return hear(undefined, MACHINE_POWER, {}, onPiece, onEnd)
 }
 
-/** Whether `said` is one of the two whys a machine is held awake for. */
+/** Whether `said` is one of the whys a machine is held awake for. */
 const isWhy = (said: unknown): said is AwakeWhy =>
-  said === "working" || said === "plugged-in"
+  said === "working" || said === "by-hand" || said === "plugged-in"
 
 /** A whole number from `least` to `most`, if `said` is one. */
 const whole = (said: unknown, least: number, most: number) =>
@@ -1276,7 +1276,7 @@ const whole = (said: unknown, least: number, most: number) =>
  * What another machine says of its power, as the page takes it (ADR
  * 0097, decision 6): a battery only where each word of it is one, its
  * percent from 0 to 100 and its time in whole minutes, else none; a why
- * only of the two, else none.
+ * only of those this window knows, else none.
  */
 export function cleanPower(said: unknown): Power {
   const { battery, awake } = (
@@ -1371,6 +1371,11 @@ export function awakeWords(
               line: "Kept awake: for 10 minutes after its last Turn.",
               short: "For 10 minutes after its last Turn",
             }
+    case "by-hand":
+      return {
+        line: "Kept awake: by hand, set there.",
+        short: "By hand, set there",
+      }
     case "plugged-in":
       return {
         line: "Kept awake: plugged in, its switch on.",

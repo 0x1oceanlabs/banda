@@ -3,4 +3,4 @@
 /**
  * Why the machine is held awake.
  */
-export type AwakeWhy = "working" | "plugged-in";
+export type AwakeWhy = "working" | "by-hand" | "plugged-in";

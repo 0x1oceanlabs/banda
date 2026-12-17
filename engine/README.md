@@ -179,8 +179,9 @@ same PR.
 
 - **It keeps its machine from idle sleep while its Agents work**
   (ADR 0097): from the first Turn that starts, in any Project, until 10
-  minutes after the last one ends, and while on power if the Person set
-  `machine.toml`'s `awake-plugged-in`. Each running Turn holds one of the
+  minutes after the last one ends, while on power if the Person set
+  `machine.toml`'s `awake-plugged-in`, and by their hand until what
+  `awake-until` says. Each running Turn holds one of the
   kernel's counted guards (`kernel/src/working.rs`), and the engine holds
   one hold by the system's own means: a power assertion on macOS,
   logind's `idle` and `sleep` locks on Linux, none yet on Windows
