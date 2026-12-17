@@ -31,6 +31,16 @@ impl Scratch {
         }
     }
 
+    /// Freeze one selection across the several git commands that read it.
+    pub async fn snapshot(repo: &Repo) -> Result<Scratch, Refusal> {
+        let (folder, index) = own_index(repo).await?;
+        Ok(Scratch {
+            _folder: Some(folder),
+            index: Some(index),
+            left_out: false,
+        })
+    }
+
     /// The scratch index with the untracked files; `head` says whether
     /// the repository has a commit yet.
     pub async fn with_untracked(repo: &Repo, head: bool) -> Result<Scratch, Refusal> {
@@ -43,7 +53,7 @@ impl Scratch {
         if untracked.is_empty() {
             return Ok(Scratch::none());
         }
-        let (folder, index) = own_index(repo).await?;
+        let scratch = Scratch::snapshot(repo).await?;
         let args = [
             &INDEX[..],
             &["-c", "core.preloadIndex=false", "add", "--intent-to-add"],
@@ -51,15 +61,11 @@ impl Scratch {
         .concat();
         let paths: Vec<&str> = untracked.iter().map(String::as_str).collect();
         let opts = Opts {
-            index: Some(&index),
+            index: scratch.index.as_deref(),
             ..Opts::default()
         };
         repo.run_on_paths(&args, &paths, opts).await?;
-        Ok(Scratch {
-            _folder: Some(folder),
-            index: Some(index),
-            left_out: false,
-        })
+        Ok(scratch)
     }
 }
 

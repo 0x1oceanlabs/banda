@@ -1634,6 +1634,113 @@ async fn a_new_branch_is_pushed_under_its_own_name_and_followed() {
 }
 
 #[tokio::test]
+async fn the_staged_prompt_and_commit_take_only_the_chosen_hunk() {
+    let world = World::new().await;
+    world.write("ten.txt", TEN);
+    world.commit("ten");
+    world.write(
+        "ten.txt",
+        &TEN.replace("1\n", "one\n").replace("10\n", "ten\n"),
+    );
+    let unstaged = world.diff(json!({ "scope": { "kind": "unstaged" } })).await;
+    world
+        .call("git.stage", hunk_of(&unstaged, "ten.txt", 1))
+        .await
+        .unwrap();
+    let staged = world.diff(json!({ "scope": { "kind": "staged" } })).await;
+    let files = json!({ "staged": staged.staged.unwrap() });
+    let filtered = world
+        .diff(json!({ "scope": { "kind": "staged" }, "files": ["ten.txt"] }))
+        .await;
+    assert!(filtered.staged.is_none());
+    let index = world.index();
+    world.write("other.txt", "unrelated\n");
+    let said = world
+        .call("git.prompt", json!({ "files": files }))
+        .await
+        .unwrap();
+    let prompt = said["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains("+ten") && !prompt.contains("+one") && !prompt.contains("other.txt"),
+        "{prompt}"
+    );
+    assert_eq!(world.index(), index);
+
+    let said = world
+        .act(json!({ "action": "commit", "files": files, "message": "Spell ten" }))
+        .await;
+    done(&said);
+    assert_eq!(
+        world.git(&["show", "HEAD:ten.txt"]),
+        TEN.replace("10\n", "ten\n").trim_end()
+    );
+    assert!(world.git(&["diff"]).contains("+one"));
+    assert_eq!(
+        world.git(&["status", "--porcelain"]),
+        " M ten.txt\n?? other.txt"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_staged_in_the_real_index_during_the_commit_stays_for_next_time() {
+    let world = World::committed().await;
+    world.write("a.txt", "chosen\n");
+    world.write("b.txt", "for later\n");
+    world.git(&["add", "a.txt"]);
+    let staged = world.diff(json!({ "scope": { "kind": "staged" } })).await;
+    // Simulate another git adding a file after our selection was checked.
+    world.hook(
+        "pre-commit",
+        "#!/bin/sh\nunset GIT_INDEX_FILE\ngit add b.txt\n",
+    );
+    let said = world
+        .act(json!({
+            "action": "commit", "files": { "staged": staged.staged.unwrap() }, "message": "Change a"
+        }))
+        .await;
+    done(&said);
+    assert_eq!(
+        world.git(&["show", "--name-only", "--format=", "HEAD"]),
+        "a.txt"
+    );
+    assert_eq!(world.git(&["diff", "--cached", "--name-only"]), "b.txt");
+}
+
+#[tokio::test]
+async fn a_changed_or_cleared_selection_never_falls_back_to_all_changes() {
+    let world = World::committed().await;
+    let head = world.git(&["rev-parse", "HEAD"]);
+    let ask = json!({ "scope": { "kind": "staged" } });
+    world.write("a.txt", "first version\n");
+    world.git(&["add", "a.txt"]);
+    let files = json!({ "staged": world.diff(ask.clone()).await.staged.unwrap() });
+    world.write("a.txt", "other version\n");
+    world.git(&["add", "a.txt"]);
+    for clear in [false, true] {
+        if clear {
+            world.git(&["reset", "--quiet"]);
+            assert!(world.diff(ask.clone()).await.staged.is_none());
+        }
+        let index = world.index();
+        let refused = world
+            .call("git.prompt", json!({ "files": files }))
+            .await
+            .unwrap_err();
+        let said = world
+            .act(json!({
+                "action": "commit", "message": "First", "files": files, "branch": "topic"
+            }))
+            .await;
+        assert_eq!(failed(&said), refused.message);
+        assert!(failed(&said).contains("selection changed"));
+        assert_eq!(world.git(&["branch", "--show-current"]), "main");
+        assert_eq!(world.git(&["rev-parse", "HEAD"]), head);
+        assert_eq!(world.index(), index);
+    }
+}
+
+#[tokio::test]
 async fn a_commit_of_chosen_files_takes_them_alone() {
     let world = World::committed().await;
     world.write("a.txt", "changed\n");

@@ -18,6 +18,11 @@ at: number,
  */
 base?: Base, 
 /**
+ * On a full Staged comparison with changes, pass as `files: { staged }`
+ * to `git.prompt` and `git.act` to take just this selection.
+ */
+staged?: string, 
+/**
  * Every file that changed, whole even when the patch is cut; without
  * untracked files when there are more than 5000 of them.
  */

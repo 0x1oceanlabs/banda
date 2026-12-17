@@ -7,8 +7,11 @@
 //! push or a pull as long too. What a hook or a remote says comes as it
 //! comes, its credentials taken out, and a failure says its last line.
 
-use crate::model::{ActAsk, Acted, Action, Change, Changed, Commit, Done, Progress, Step};
-use crate::repo::{Repo, branch_refs, chosen, in_way, scratch};
+use crate::index::Scratch;
+use crate::model::{
+    ActAsk, Acted, Action, Change, Changed, Commit, CommitFiles, Done, Progress, Step,
+};
+use crate::repo::{Repo, branch_refs, check_staged, chosen, in_way, scratch};
 use crate::run::{Failure, Opts, Ran, Reason, git};
 use banda_kernel::{ModuleProject, Participant, Refusal};
 use serde_json::Value;
@@ -135,7 +138,6 @@ pub async fn act(repo: &Repo, ask: ActAsk, tell: &Teller) -> Result<Done, Refusa
         .map(str::trim)
         .filter(|m| !m.is_empty())
         .ok_or_else(|| Refusal::invalid("A commit needs a message."))?;
-    let files = chosen(&ask.files)?;
     let said = repo.porcelain().await?;
     if said.files.is_empty() {
         return Err(nothing_to_commit(false));
@@ -151,8 +153,19 @@ pub async fn act(repo: &Repo, ask: ActAsk, tell: &Teller) -> Result<Done, Refusa
             some_of(&fought)
         )));
     }
-    // A rename chosen takes where it was too, so its old path goes.
-    let files = files.map(|files| with_old_paths(files, &said.files));
+    let take = match &ask.files {
+        Some(CommitFiles::Staged { staged }) => {
+            // Refuse a stale selection before creating a branch, too.
+            if ask.branch.is_some() {
+                let base = repo.head_or_empty(said.head.as_deref()).await?;
+                check_staged(staged, repo.staged(&base, None).await?.as_deref())?;
+            }
+            Take::Staged(staged)
+        }
+        // A rename takes its old path too.
+        Some(CommitFiles::Paths(paths)) => Take::Paths(with_old_paths(chosen(paths)?, &said.files)),
+        None => Take::All,
+    };
     let mut branch = said.branch;
     let made = ask.branch.is_some();
     if let Some(name) = ask.branch {
@@ -164,7 +177,7 @@ pub async fn act(repo: &Repo, ask: ActAsk, tell: &Teller) -> Result<Done, Refusa
         return Err(detached());
     }
     tell.step(Step::Committing).await;
-    let committed = commit(repo, message, files.as_deref(), tell).await?;
+    let committed = commit(repo, message, take, tell).await?;
     // Told now: a push that fails leaves the commit made.
     tell.acted(committed.notice(branch.as_deref(), made)).await;
     let title = format!("Committed {}", committed.head.short);
@@ -278,23 +291,39 @@ fn detached() -> Refusal {
     Refusal::conflict("HEAD is detached: check out a branch first.")
 }
 
-/// Stages what the commit takes, commits it with `message`, and says the
-/// commit.
+enum Take<'a> {
+    All,
+    Paths(Vec<&'a str>),
+    Staged(&'a str),
+}
+
+/// Prepares the index if needed and commits it with `message`.
 async fn commit(
     repo: &Repo,
     message: &str,
-    files: Option<&[&str]>,
+    take: Take<'_>,
     tell: &Teller,
 ) -> Result<Committed, Refusal> {
-    match files {
+    let scratch = match take {
+        Take::Staged(expected) => {
+            // Validate and commit the same index, even if another git
+            // stages more while the commit is starting.
+            let snapshot = Scratch::snapshot(repo).await?;
+            let head = repo.head().await?;
+            let base = repo.head_or_empty(head.as_deref()).await?;
+            let actual = repo.staged(&base, snapshot.index.as_deref()).await?;
+            check_staged(expected, actual.as_deref())?;
+            snapshot
+        }
         // Every change, as T3 Code's button commits: what `.gitignore`
         // leaves out stays out.
-        None => {
+        Take::All => {
             repo.run(["add", "--all"], repo.asked()).await?;
+            Scratch::none()
         }
         // Only these: what else was staged is unstaged first, as T3 Code
         // does, so the commit holds what the Person chose.
-        Some(files) => {
+        Take::Paths(files) => {
             if repo
                 .yes(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])
                 .await?
@@ -304,14 +333,19 @@ async fn commit(
                 ));
             }
             repo.run(["reset", "--quiet"], repo.asked()).await?;
-            repo.run_on_paths(&["add", "--all"], files, repo.asked())
+            repo.run_on_paths(&["add", "--all"], &files, repo.asked())
                 .await?;
+            Scratch::none()
         }
-    }
+    };
+    let index = scratch.index.as_deref();
     let staged = repo
         .run(
             ["diff", "--cached", "--name-only", "-z", "-M", "--"],
-            Opts::default(),
+            Opts {
+                index,
+                ..Opts::default()
+            },
         )
         .await?;
     let taken = staged.stdout.split(|b| *b == 0).filter(|p| !p.is_empty());
@@ -319,9 +353,13 @@ async fn commit(
     if files == 0 {
         return Err(nothing_to_commit(true));
     }
-    let stdin = Some(message.as_bytes().to_vec());
+    let opts = Opts {
+        index,
+        stdin: Some(message.as_bytes().to_vec()),
+        ..repo.asked()
+    };
     let args = ["commit", "--quiet", "--file=-"];
-    traced(repo, &args, stdin, "Git could not commit", tell).await?;
+    traced(repo, &args, opts, "Git could not commit", tell).await?;
     let head = repo.said_head().await?;
     Ok(Committed { head, files })
 }
@@ -355,7 +393,7 @@ async fn push(repo: &Repo, branch: &str, tell: &Teller) -> Result<Pushed, Refusa
     };
     let to = format!("HEAD:{own}");
     let args = ["push", "--quiet", "--", &remote, &to];
-    traced(repo, &args, None, "Git could not push", tell).await?;
+    traced(repo, &args, repo.asked(), "Git could not push", tell).await?;
     if !follows {
         // Itself, not `push -u`, which exits with 0 without it when
         // another git holds the config's lock (T3 Code).
@@ -400,7 +438,7 @@ async fn pull(repo: &Repo, branch: &str, tell: &Teller) -> Result<Done, Refusal>
     };
     let before = repo.head().await?;
     let args = ["pull", "--quiet", "--ff-only", "--no-rebase"];
-    traced(repo, &args, None, "Git could not pull", tell).await?;
+    traced(repo, &args, repo.asked(), "Git could not pull", tell).await?;
     let head = repo.said_head().await?;
     if before.as_deref() == Some(head.sha.as_str()) {
         return Ok(Done {
@@ -565,7 +603,7 @@ pub(crate) fn ref_name(name: &str) -> Result<(), Refusal> {
 async fn traced(
     repo: &Repo,
     args: &[&str],
-    stdin: Option<Vec<u8>>,
+    opts: Opts<'_>,
     what: &str,
     tell: &Teller,
 ) -> Result<(), Refusal> {
@@ -574,10 +612,9 @@ async fn traced(
     let (lines, mut heard) = mpsc::unbounded_channel();
     let env = [("GIT_TRACE2_EVENT", trace.as_os_str())];
     let opts = Opts {
-        stdin,
         env: &env,
         lines: Some(lines),
-        ..repo.asked()
+        ..opts
     };
     let ran = git(&repo.top, args, opts);
     tokio::pin!(ran);

@@ -6,6 +6,7 @@ use crate::model::Commit;
 use crate::parse::{self, Porcelain};
 use crate::run::{Failure, Opts, Ran, Reason, git};
 use banda_kernel::{Call, Environment, ModuleProject, Refusal, Right};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -238,6 +239,45 @@ impl Repo {
     pub async fn head(&self) -> Result<Option<String>, Failure> {
         self.verified(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
             .await
+    }
+
+    /// Identify the whole index delta by paths, modes and full object IDs,
+    /// including binary files and changes beyond the patch limit. Never
+    /// identify a partial read or write objects just to read a Diff.
+    pub async fn staged(
+        &self,
+        base: &str,
+        index: Option<&Path>,
+    ) -> Result<Option<String>, Refusal> {
+        if self.read_paths().is_some() {
+            return Ok(None);
+        }
+        let raw = self
+            .run(
+                [
+                    "diff",
+                    "--cached",
+                    "--raw",
+                    "--no-abbrev",
+                    "--no-renames",
+                    "--ignore-submodules=dirty",
+                    "-z",
+                    base,
+                    "--",
+                ],
+                Opts {
+                    index,
+                    ..Opts::default()
+                },
+            )
+            .await?;
+        if raw.truncated || raw.stdout.is_empty() {
+            return Ok(None);
+        }
+        let mut hash = Sha256::new();
+        hash.update(base);
+        hash.update(raw.stdout);
+        Ok(Some(format!("{:x}", hash.finalize())))
     }
 
     /// The branch checked out; none when `HEAD` is detached.
@@ -753,16 +793,22 @@ pub fn plain_paths(paths: &[String]) -> Result<Vec<&str>, Refusal> {
     paths.iter().map(|path| plain_path(path)).collect()
 }
 
-/// The files a commit of chosen files takes, when it chose some; all
-/// when `files` is None.
-pub fn chosen(files: &Option<Vec<String>>) -> Result<Option<Vec<&str>>, Refusal> {
-    match files {
-        Some(files) if files.is_empty() => {
-            Err(Refusal::invalid("A commit of chosen files needs one."))
-        }
-        Some(files) => Ok(Some(plain_paths(files)?)),
-        None => Ok(None),
+/// A selection by path must name at least one file.
+pub fn chosen(files: &[String]) -> Result<Vec<&str>, Refusal> {
+    if files.is_empty() {
+        return Err(Refusal::invalid("A commit of chosen files needs one."));
     }
+    plain_paths(files)
+}
+
+/// Never fall back to committing the work tree when a selection went away.
+pub fn check_staged(expected: &str, actual: Option<&str>) -> Result<(), Refusal> {
+    if actual != Some(expected) {
+        return Err(Refusal::conflict(
+            "The selection changed. Review the staged changes again.",
+        ));
+    }
+    Ok(())
 }
 
 /// A folder of the engine's own, gone when it is dropped.
