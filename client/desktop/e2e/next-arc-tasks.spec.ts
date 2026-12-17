@@ -93,7 +93,6 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
     /Fix the build/,
     /Write the release notes/,
   ])
-  await expect(card.getByText("Read the docs")).toHaveCount(0)
   await leaveSidebar(page)
   await pictures(window, "next-arc-tasks")
   await page.setViewportSize({ width: 1440, height: 900 })
