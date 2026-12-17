@@ -1154,7 +1154,8 @@ const PADDING: f64 = 8.0;
 /// it; a card's the tile's less its padding, or what `[shape] card`
 /// says, and either way never below a control's, so a card holds its
 /// controls (Roma, 2026-11-10); a chip's 0.6 of a control's, in whole
-/// pixels, so its edge is sharp. None is below 0. With `[shape] pill`,
+/// pixels, so its edge is sharp, or what `[shape] small` says but never
+/// above a control's. None is below 0. With `[shape] pill`,
 /// controls and chips are pills; a card's floor is still the control's
 /// number.
 fn corners(all: &Settings) -> [(&'static str, f64); 5] {
@@ -1177,7 +1178,8 @@ fn corners(all: &Settings) -> [(&'static str, f64); 5] {
     let (control, small) = if shape.pill == Some(true) {
         (PILL, PILL)
     } else {
-        (control, (control * 0.6).round())
+        let small = shape.small.map_or((control * 0.6).round(), |small| small * roundness);
+        (control, small.min(control).max(0.0))
     };
     [
         ("window-radius", window),

@@ -157,14 +157,14 @@ fn without_omarchy_banda_shows_its_own_light_and_dark_as_today() {
     assert_eq!(look.mode, Shown::System);
     assert!(look.problems.is_empty(), "{:?}", look.problems);
     // Banda's shape (ADR 0100, decisions 3 and 11): the window 28, so a
-    // tile 20 in the gap of 8, a card 14, a control 11 and a chip 7, in
-    // whole pixels (row 54 of #2742); hairlines, gaps 8, and the focused
+    // tile 20 in the gap of 8, a card 14, a control 11 and a chip 8, as
+    // the theme says them (row 54 of #2742); hairlines, gaps 8, and the focused
     // tile lifts off the desk.
     assert_eq!(look.vars["--window-radius"], "28px");
     assert_eq!(look.vars["--tile-radius"], "20px");
     assert_eq!(look.vars["--card-radius"], "14px");
     assert_eq!(look.vars["--control-radius"], "11px");
-    assert_eq!(look.vars["--small-radius"], "7px");
+    assert_eq!(look.vars["--small-radius"], "8px");
     assert_eq!(look.vars["--tile-border"], "1px");
     assert_eq!(look.vars["--gap-inner"], "8px");
     assert_eq!(look.vars["--bar-height"], "36px");
@@ -226,6 +226,21 @@ fn under_hyprland_its_rounding_is_the_windows_corner() {
     // Its border is the focus, as its windows show it: no shadow beside it.
     assert_eq!(look.vars["--focus-shadow-strength"], "0");
     assert!(look.sources.iter().any(|s| s.layer == "hyprland"));
+}
+
+#[test]
+fn a_chip_s_corner_is_the_theme_s_or_the_person_s() {
+    // Banda's chip is 8 under a control of 11 (row 54 of #2742), and stays
+    // so under the Person's own control; their `small` is theirs.
+    let machine = Machine::new(false);
+    machine.look_toml("[shape]\ncontrol = 14\n");
+    let look = machine.look();
+    assert_eq!(look.vars["--control-radius"], "14px");
+    assert_eq!(look.vars["--small-radius"], "8px");
+    machine.look_toml("[shape]\nsmall = 5\n");
+    assert_eq!(machine.look().vars["--small-radius"], "5px");
+    machine.look_toml("[shape]\nsmall = -1\n");
+    assert!(!machine.look().problems.is_empty());
 }
 
 #[test]
@@ -999,7 +1014,7 @@ fn a_mac_starts_on_the_macos_theme_with_its_shape() {
     assert_eq!(look.vars["--tile-radius"], "20px");
     assert_eq!(look.vars["--card-radius"], "14px");
     assert_eq!(look.vars["--control-radius"], "11px");
-    assert_eq!(look.vars["--small-radius"], "7px");
+    assert_eq!(look.vars["--small-radius"], "8px");
     // The accent is the system's, which the window writes for the look
     // (ADR 0075, decision 6), else Apple's blue; [colors] accent still
     // wins.
@@ -1296,6 +1311,9 @@ fn a_theme_extends_another_and_so_on() {
     assert_eq!(color(&look, false, "--primary"), "#18181b");
     assert_eq!(color(&look, true, "--card"), "#1f1f23");
     assert_eq!(look.vars["--control-radius"], "3px");
+    // Banda's card and chip come with it, the chip never above a control.
+    assert_eq!(look.vars["--card-radius"], "14px");
+    assert_eq!(look.vars["--small-radius"], "3px");
     let names: Vec<_> = look.sources.iter().filter_map(|s| s.name.clone()).collect();
     assert_eq!(names, ["dusk-light", "dusk-dark"]);
 }

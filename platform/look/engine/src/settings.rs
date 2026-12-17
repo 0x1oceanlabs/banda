@@ -103,7 +103,8 @@ pub enum ModeChoice {
 /// decision 6): a theme says two, the window's and a control's, and the
 /// rest follow. A tile's is the window's less the outer gap, a card's the
 /// tile's less its padding but never below a control's, unless `card`
-/// says it, a chip's 0.6 of a control's, in whole pixels.
+/// says it, a chip's 0.6 of a control's, in whole pixels, unless `small`
+/// says it.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Shape {
@@ -117,6 +118,11 @@ pub struct Shape {
     /// out, it is the tile's less its padding. Never below a control's.
     #[schemars(range(min = 0))]
     pub card: Option<f64>,
+    /// A chip's corner, in pixels: a tag, inline code, a key, a tooltip.
+    /// Left out, it is 0.6 of a control's, in whole pixels. Never above a
+    /// control's.
+    #[schemars(range(min = 0))]
+    pub small: Option<f64>,
     /// Controls and chips as pills, as Tahoe's are.
     pub pill: Option<bool>,
     /// Times every corner: 1 as the theme has them, 0 square, 1.2 a
@@ -505,6 +511,7 @@ struct ThemeShape {
     window: Option<f64>,
     control: Option<f64>,
     card: Option<f64>,
+    small: Option<f64>,
     pill: Option<bool>,
     roundness: Option<f64>,
     /// The old radius, as `look.toml`'s.
@@ -544,6 +551,7 @@ impl ThemeFile {
                 window: shape.window,
                 control: shape.control,
                 card: shape.card,
+                small: shape.small,
                 pill: shape.pill,
                 roundness: shape.roundness,
             },
@@ -688,6 +696,7 @@ impl Settings {
                 window: self.shape.window.or(under.shape.window),
                 control: self.shape.control.or(under.shape.control),
                 card: self.shape.card.or(under.shape.card),
+                small: self.shape.small.or(under.shape.small),
                 pill: self.shape.pill.or(under.shape.pill),
                 roundness,
             },
@@ -788,11 +797,14 @@ impl Settings {
             theme: None,
             mode: Some(ModeChoice::System),
             radius: None,
-            // Banda's own, as its theme says them (ADR 0100, decision 11).
+            // Banda's own, as its theme says them (ADR 0100, decision 11);
+            // its card and chip only in its theme, so a theme under it
+            // that says neither, as Omarchy's, works them out.
             shape: Shape {
                 window: Some(28.0),
                 control: Some(11.0),
                 card: None,
+                small: None,
                 pill: Some(false),
                 roundness: Some(1.0),
             },
@@ -868,6 +880,7 @@ impl Settings {
             ("shape.window", self.shape.window),
             ("shape.control", self.shape.control),
             ("shape.card", self.shape.card),
+            ("shape.small", self.shape.small),
             ("shape.roundness", self.shape.roundness),
             ("gaps.inner", self.gaps.inner),
             ("gaps.outer", self.gaps.outer),

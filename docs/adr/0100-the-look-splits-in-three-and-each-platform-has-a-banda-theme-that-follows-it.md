@@ -247,6 +247,11 @@ with Roma._
       around the gap, a card 14, no smaller than a control; control 14
       and small 8 as they were. Banda macOS has the same inside its
       window of 18: tile 20, card 14.
+      _Roma, 2026-12-17: control is 11, by row 54 of #2742 (shadcn
+      Nova's ladder with a large radius); the rest stands._ A card stays
+      14 and a chip 8, so `banda` and Banda macOS say them (`[shape]
+      card`, `small`) rather than work them out from a control's; Banda
+      Omarchy keeps Hyprland's.
     - **Banda macOS takes the Mac's window and Banda's corners inside
       it**, not the system's shape whole. macOS 27 draws every window at
       17.5, with a toolbar or without (measured on Roma's Mac from a
@@ -255,11 +260,6 @@ with Roma._
       say a tile's and a card's corner, where it does not want them
       worked out from the window's (`[shape] tile.radius`, `card`).
     - Banda Omarchy stays way A: Hyprland's shape whole.
-
-    _Amended 2026-12-17, by row 54 of #2742 (Roma, 2026-12-12, variant
-    A of 3), for both windows:_ a control's corner is 11, in `banda` and
-    Banda macOS, so a chip's is 7 (`control` × 0.6, ADR 0080, decision
-    6); the window, a tile and a card are as they were.
 
 ## Steps
 
