@@ -82,4 +82,26 @@ describe("a widget moved with Alt", () => {
     ])
     expect(written(off, off, shown)).toEqual(shown)
   })
+
+  it("writes none of Banda's own the old window showed though no list names it, unless moved to another part, so the new window keeps it off (#3920)", () => {
+    const bar = { left: [], center: [], right: ["clock.now"] }
+    const shown = {
+      left: [],
+      center: [],
+      right: ["clock.now", "window.update"],
+    }
+    // The clock moved before it: the update stays unnamed.
+    expect(
+      written(bar, shown, { ...shown, right: ["window.update", "clock.now"] })
+        .right
+    ).toEqual(["clock.now"])
+    // Moved to the left, it is named there.
+    expect(
+      written(bar, shown, {
+        left: ["window.update"],
+        center: [],
+        right: ["clock.now"],
+      })
+    ).toEqual({ left: ["window.update"], center: [], right: ["clock.now"] })
+  })
 })
