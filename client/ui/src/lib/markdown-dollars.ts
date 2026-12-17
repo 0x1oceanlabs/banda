@@ -23,17 +23,21 @@ const charOf = (code: Code) =>
   code === null ? "" : code < 0 ? " " : String.fromCharCode(code)
 
 /** Whether the `$` around `within` are no formula's, with `after` the
- * character that follows the second. */
+ * character that follows the second. What TeX may be stays a formula:
+ * `$n$th`, `$k$NN`, `$f$(x)`. */
 function isProse(within: string, after: string): boolean {
   // `$HOME $PATH`, `a $ b`.
   if (/^\s|\s$/.test(within)) return true
-  // `$5,$10`, `$5 and 10$`.
+  // `$5,$10`, `$5 and 10$`, `$5 a day, 10$`.
   if (/^\d/.test(within) && /\d/.test(after)) return true
-  if (/^[\d.,]+\s+[a-z]{2}/i.test(within)) return true
-  // `$HOME/a:$PATH`, `$(a)$b`, `$a/$b`: the second opens a name.
+  if (/^[\d.,]+\s+([a-z]{2}|a\s)/i.test(within)) return true
+  // `$HOME/a:$PATH`, `"$a" "$b"`, `$dir/$1`: the second opens a name after
+  // what joins two.
+  if (/[/:=,.;|"'-]$/.test(within) && /[\w({?@#!*]/.test(after)) return true
+  // `$foo$bar`, `$(pwd)$b`, `${a}$b`.
   return (
     /[a-z_({]/i.test(after) &&
-    /^[a-z]{2}|^\(.*\)$|^\{.*\}$|[/:=,-]$/i.test(within)
+    /^([a-z_]{3}|[A-Z]{2})|^\([a-z]{2}.*\)$|^\{.*\}$/.test(within)
   )
 }
 
