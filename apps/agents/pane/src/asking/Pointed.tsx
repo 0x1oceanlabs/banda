@@ -17,11 +17,22 @@
  * (#4099).
  */
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
-import { type Pointer } from "@banda/contract/agents"
+import {
+  type Pointed as PointedView,
+  type Pointer,
+} from "@banda/contract/agents"
 import { useMachineOf, useRun } from "@banda/core/react"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
-import { type ReactNode, useEffect, useMemo, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { ANSWER } from "../list/rows"
 import type { Asked } from "../thread/asks"
@@ -30,8 +41,12 @@ import {
   AFTER_ANSWER,
   answerOf,
   answering,
+  type Chosen,
+  due,
+  FRESH,
   type Reading,
   quietOf,
+  rereads,
   shownOf,
 } from "./away"
 import { waitsFor } from "./asking"
@@ -100,22 +115,63 @@ function PointedAway({
   const [round, setRound] = useState(0)
   // The answers sent here, while the reads after the last are to come.
   const [sent, setSent] = useState<number | null>(null)
-  // Read as drawn, and again as `round` counts.
+  // An answer chosen, sent once the read right before it finds its
+  // Question open still.
+  const chosen = useRef<Chosen | null>(null)
+  const [sending, setSending] = useState(false)
+  const [seen, setSeen] = useState(false)
+  const read = useRef(0)
+  const again = useCallback(() => setRound((round) => round + 1), [])
+  const send = useEffectEvent((view: PointedView, answer: Chosen) => {
+    run(ANSWER, answerOf(asker, view, answer.choice, answer.values))
+    setSent((sent) => (sent ?? 0) + 1)
+  })
+  // The one reader: as drawn, and again as `round` counts.
   useEffect(() => {
     let stopped = false
+    read.current = Date.now()
     engine.call("agents.pointed", { entry }, { project }).then(
-      (view) => !stopped && setReading({ state: "ready", view }),
-      (error: unknown) =>
-        !stopped &&
+      (view) => {
+        if (stopped) return
+        setReading({ state: "ready", view })
+        const answer = chosen.current
+        chosen.current = null
+        setSending(false)
+        const { body } = view.question
+        if (answer && body.kind === "question" && body.state === "open")
+          send(view, answer)
+      },
+      (error: unknown) => {
+        if (stopped) return
+        chosen.current = null
+        setSending(false)
         setReading({
           state: "refused",
           code: error instanceof Refused ? error.refusal.code : "unreached",
         })
+      }
     )
     return () => {
       stopped = true
     }
   }, [engine, project, entry, round])
+  // Again as it comes into sight, and as the window takes the focus,
+  // unless it was read just now.
+  useEffect(() => {
+    if (seen && Date.now() - read.current > FRESH) again()
+  }, [seen, again])
+  useEffect(() => {
+    const focus = () => {
+      if (Date.now() - read.current > FRESH) again()
+    }
+    window.addEventListener("focus", focus)
+    return () => window.removeEventListener("focus", focus)
+  }, [again])
+  // And by the clock while it waits in sight.
+  const clock = useMemo(() => rereads(again), [again])
+  const busy = sending || sent !== null
+  useEffect(() => clock(due(reading, seen, busy)), [clock, reading, seen, busy])
+  useEffect(() => () => clock(false), [clock])
   useEffect(() => {
     if (sent === null) return
     // It waits for its answer until the last read: one that went
@@ -135,8 +191,9 @@ function PointedAway({
   if (shown.kind === "quiet") return <Quiet why={shown.why} />
   const { view, task } = shown
   const onAnswer: Answer = (choice, values) => {
-    run(ANSWER, answerOf(asker, view, choice, values))
-    setSent((sent) => (sent ?? 0) + 1)
+    chosen.current = { choice, values }
+    setSending(true)
+    again()
   }
   return (
     <PointedCard
@@ -146,8 +203,9 @@ function PointedAway({
       question={view.question as Asked}
       title={task}
       harness={view.harness}
-      answering={answering(sent !== null, view)}
+      answering={sending || answering(sent !== null, view)}
       onAnswer={onAnswer}
+      onSeen={setSeen}
     />
   )
 }
@@ -222,6 +280,7 @@ function PointedCard({
   harness,
   answering,
   onAnswer,
+  onSeen,
 }: {
   entry: string
   engine: Engine
@@ -231,9 +290,26 @@ function PointedCard({
   harness: string
   answering: boolean
   onAnswer: Answer
+  /** Told as it comes into sight and leaves it, where its Thread says. */
+  onSeen?: (sees: boolean) => void
 }) {
   const harnesses = useHarnesses(engine)
   const points = usePointsInChat()
+  const base = points?.stands
+  const stands = useMemo(
+    () =>
+      base &&
+      (onSeen
+        ? {
+            onSight: (id: string, sees: boolean) => {
+              base.onSight(id, sees)
+              onSeen(sees)
+            },
+            onFocus: base.onFocus,
+          }
+        : base),
+    [base, onSeen]
+  )
   const says = points?.says
   const waits = question.body.state === "open"
   const words = waitsFor(question.body)
@@ -265,8 +341,8 @@ function PointedCard({
       agent={harnessShort(harnesses, harness)}
       task={title}
       card={
-        points && waits ? (
-          <StandsInChat id={entry} stands={points.stands}>
+        stands && waits ? (
+          <StandsInChat id={entry} stands={stands}>
             {card}
           </StandsInChat>
         ) : (

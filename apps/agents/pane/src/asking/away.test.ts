@@ -1,6 +1,6 @@
 import type { Pointed } from "@banda/contract/agents"
-import { expect, test } from "vitest"
-import { answerOf, answering, shownOf } from "./away"
+import { expect, test, vi } from "vitest"
+import { AGAIN, answerOf, answering, due, rereads, shownOf } from "./away"
 
 const asked = (state: "open" | "answered") =>
   ({
@@ -50,4 +50,47 @@ test("a card answered here waits until a read says it is answered, as one answer
   // it is drawn answered, waiting for nothing.
   expect(answering(true, asked("answered"))).toBe(false)
   expect(shownOf({ state: "ready", view: asked("answered") }).kind).toBe("card")
+})
+
+test("it is due to read again only while it waits open, in sight, with no answer on the way", () => {
+  const open = { state: "ready", view: asked("open") } as const
+  expect(due(open, true, false)).toBe(true)
+  expect(due(open, false, false)).toBe(false)
+  expect(due(open, true, true)).toBe(false)
+  expect(due({ state: "ready", view: asked("answered") }, true, false)).toBe(
+    false
+  )
+  expect(due({ state: "refused", code: "not_found" }, true, false)).toBe(false)
+  expect(due({ state: "refused", code: "unreached" }, true, false)).toBe(false)
+  expect(due({ state: "loading" }, true, false)).toBe(false)
+})
+
+test("the clock reads every AGAIN while due, and stops as it is answered, gone or out of sight", () => {
+  vi.useFakeTimers()
+  try {
+    const read = vi.fn()
+    const clock = rereads(read)
+    const open = { state: "ready", view: asked("open") } as const
+    clock(due(open, true, false))
+    clock(due(open, true, false))
+    vi.advanceTimersByTime(AGAIN * 2)
+    expect(read).toHaveBeenCalledTimes(2)
+    const stops = [
+      due({ state: "ready", view: asked("answered") }, true, false),
+      due({ state: "refused", code: "not_found" }, true, false),
+      due(open, false, false),
+    ]
+    for (const stop of stops) {
+      read.mockClear()
+      clock(due(open, true, false))
+      vi.advanceTimersByTime(AGAIN)
+      expect(read).toHaveBeenCalledTimes(1)
+      clock(stop)
+      vi.advanceTimersByTime(AGAIN * 3)
+      expect(read).toHaveBeenCalledTimes(1)
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })

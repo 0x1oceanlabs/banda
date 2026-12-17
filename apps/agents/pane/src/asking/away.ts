@@ -2,6 +2,12 @@
  * A Question of another machine's Project pointed at in a chat (#4091):
  * what a read of `agents.pointed` shows, and the answer the card sends
  * by the Window's `agents.answer`, which goes to that machine.
+ *
+ * Nothing tells this machine as that Question is answered there (#4096):
+ * its card reads it again as it comes into sight, as the window takes the
+ * focus, right before it sends an answer, and every {@link AGAIN} while it
+ * waits in sight. The asking engine judges an answer all the same: one to
+ * a Question answered, closed or gone it refuses, in its own words.
  */
 import type { JsonValue } from "@banda/contract"
 import type { Pointed } from "@banda/contract/agents"
@@ -48,11 +54,48 @@ export function quietOf(code: string): string | undefined {
   return undefined
 }
 
+/** How often a card that waits in sight reads its Question again. */
+export const AGAIN = 30_000
+
+/** How old a read may be that a card coming into sight, or the window
+ * taking the focus, does not read again. */
+export const FRESH = 5_000
+
+/** Whether a card reads again by the clock: read open, in sight, and no
+ * answer of its own on the way. Answered, gone, out of reach, or away,
+ * it waits for the next sight or focus, and does not spin. */
+export function due(reading: Reading, seen: boolean, busy: boolean): boolean {
+  return (
+    seen &&
+    !busy &&
+    reading.state === "ready" &&
+    reading.view.question.body.kind === "question" &&
+    reading.view.question.body.state === "open"
+  )
+}
+
+/** The clock of a card's reads: `read` every {@link AGAIN} while what it
+ * is told is due, and none once it is not. */
+export function rereads(read: () => void): (due: boolean) => void {
+  let timer: ReturnType<typeof setInterval> | undefined
+  return (due) => {
+    if (due && timer === undefined) timer = setInterval(read, AGAIN)
+    if (!due && timer !== undefined) {
+      clearInterval(timer)
+      timer = undefined
+    }
+  }
+}
+
 /** When it reads again after its Person answered, which tells this Pane
  * nothing: an answer refused, as to a Question answered elsewhere
  * already, draws it answered so, and one that went nowhere open again,
  * to answer again. Then as it is drawn again. */
 export const AFTER_ANSWER = [1_500, 5_000]
+
+/** An answer its Person chose, sent once the read right before it finds
+ * its Question open still. */
+export type Chosen = { choice: string; values?: Values }
 
 /** The Window's `agents.answer` for the very Question `view` read, in
  * `asker`, its Project. */
