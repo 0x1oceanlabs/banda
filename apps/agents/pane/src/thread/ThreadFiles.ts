@@ -27,15 +27,15 @@ export type FilesHands = Pick<PaneProps<ThreadArgs>, "run" | "device" | "file">
  * where its tools worked.
  */
 export function useThreadFiles(
-  engine: Pick<Engine, "call">,
-  project: ProjectId,
-  items: readonly Item[] | undefined,
-  { run, device, file }: FilesHands
+  pane: FilesHands & Pick<PaneProps<ThreadArgs>, "engine" | "project">,
+  copy: string | undefined,
+  items: readonly Item[] | undefined
 ): ThreadFiles | null {
+  const { engine, project, run, device, file } = pane
   const opens = run !== undefined
   const files = useMemo(
-    () => (opens ? new ThreadFiles(engine, project) : null),
-    [engine, project, opens]
+    () => (opens ? new ThreadFiles(engine.in(copy), project) : null),
+    [engine, project, copy, opens]
   )
   useLayoutEffect(
     () => files?.follow(items ?? [], { run, device, file }),
@@ -90,12 +90,13 @@ export class ThreadFiles implements FilesHost {
    * none here, so it opens in Files then too. */
   open(at: FileAt, outside: boolean): void {
     if (outside && this.onDevice(at)) this.edit(at)
-    else
-      this.hands.run?.("show.file@1", {
-        file: at.file,
-        project: this.project,
-        line: at.line ?? null,
-      })
+    else this.openPath(at.file, at.line)
+  }
+
+  /** A known whole path, including a file a tool changed. Files checks
+   * whether it is still there when the Person opens it. */
+  openPath(file: string, line: number | null = null): void {
+    this.hands.run?.("show.file@1", { file, project: this.project, line })
   }
 
   /** Shows it in Quick Look (ADR 0073, decision 12), over the whole

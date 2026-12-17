@@ -212,11 +212,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const [menu, setMenu] = useState<MenuAt | null>(null)
   // Where the paths in its replies lead (ADR 0063, decision 2): in its
   // Copy, where it works in one (ADR 0145, decision 10).
-  const files = useThreadFiles(engine.in(state?.copy), project, state?.items, {
-    run,
-    device,
-    file,
-  })
+  const files = useThreadFiles(props, state?.copy, state?.items)
   const { links } = usePaneLinks({ run, runs, engine }, project)
   const root = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
@@ -451,6 +447,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   }, [crews, run, thread, crewOpens, project, writer])
 
   const acts: ThreadActs = {
+    openFile: (path) => files?.openPath(path),
     openDiff,
     openVisual: visualOpener(open, run, project),
     openThread: (other) => open(threadPaneOf(other), "right"),

@@ -1675,12 +1675,11 @@ test("a tool call opens on what it changed and what it printed", async () => {
   await expect(change.locator("[data-kind=removed]")).toHaveText("−two")
   await expect(change.locator("[data-kind=added]")).toHaveText(["+2", "+four"])
 
-  // Under the reply, the turn's changed files; one opens the Diff beside
-  // the Thread, on that turn and open at that file (ADR 0034).
+  // Changes opens the turn's Diff beside the Thread, at that file.
   const changed = thread.getByRole("region", { name: "Changed files" })
   // A card with a verb (ADR 0058, decision 7).
   await expect(changed).toContainText("Edited 1 file")
-  await changed.getByRole("button", { name: /notes\.md/ }).click()
+  await changed.getByRole("button", { name: /Changes in .*notes\.md/ }).click()
   const diff = page.getByRole("region", { name: "Diff" })
   const scope = diff.getByRole("button", { name: "Scope" })
   await expect(scope).toHaveText("edit the notes")
@@ -4400,7 +4399,7 @@ test("a Thread is a Group from its opening, and its Agent's Diff joins it", asyn
   await composer.press("Enter")
   await expect(thread.getByText("I edited notes.md.")).toBeVisible()
   const changed = thread.getByRole("region", { name: "Changed files" })
-  await changed.getByRole("button", { name: /notes\.md/ }).click()
+  await changed.getByRole("button", { name: /Changes in .*notes\.md/ }).click()
   await expect(page.getByRole("region", { name: "Diff" })).toBeVisible()
   await expect(plates).toHaveCount(2)
   const groups = await plates.evaluateAll((all) =>
@@ -4428,7 +4427,7 @@ test("an Agent's Group, its plate, takes its state, and its handle says its Thre
   await expect(thread.getByText("I edited notes.md.")).toBeVisible()
   // Its Agent's Diff joins its Group.
   const changed = thread.getByRole("region", { name: "Changed files" })
-  await changed.getByRole("button", { name: /notes\.md/ }).click()
+  await changed.getByRole("button", { name: /Changes in .*notes\.md/ }).click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff).toBeVisible()
   const plates = page.locator(`${ON_SCREEN} [data-group-plate]`)

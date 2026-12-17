@@ -10,6 +10,34 @@ test.afterEach(async () => {
   await window?.close()
 })
 
+test("Edited files opens the current file without Git and keeps Changes after deletion", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await firstThread(page)
+  const notes = join(dir, "root", "Work", "notes.md")
+  writeFileSync(notes, "original\n")
+  await composer.fill("edit on disk")
+  await composer.press("Enter")
+  const card = thread.getByRole("region", { name: "Changed files" })
+  const name = card.getByRole("button", { name: "Open notes.md" })
+  await expect(name).toBeVisible()
+  writeFileSync(notes, "# Edited later\n")
+  await name.press("Enter")
+  const file = page.getByRole("region", { name: "notes.md", exact: true })
+  await expect(
+    file.getByRole("heading", { name: "Edited later" })
+  ).toBeVisible()
+  await expect(page.getByRole("region", { name: "Diff" })).toHaveCount(0)
+
+  rmSync(notes)
+  await name.click()
+  await expect(page.getByText(`No such file: ${notes}`)).toBeVisible()
+  await card.getByRole("button", { name: /Changes in notes\.md/ }).click()
+  const diff = page.getByRole("region", { name: "Diff" })
+  await expect(diff.getByText("original", { exact: true })).toBeVisible()
+  await expect(diff.getByText("Edited later")).toHaveCount(0)
+})
+
 test("a reply's paths link to their files, which a click opens and the menu acts on", async () => {
   window = await startWindow()
   const { app, page, dir } = window

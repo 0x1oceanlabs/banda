@@ -34,6 +34,8 @@ import type { VisualArgs } from "../visual/Frame"
  * does it: the Pane answers today, `pane.pick` and intents later (ADR
  * 0087, decision 7). */
 export type ThreadActs = {
+  /** Opens the current file by its whole path on the Project's machine. */
+  openFile: (file: string) => void
   /** Opens a turn's changes, on one file if `path` names it. */
   openDiff: (turn: string, path?: string) => void
   /** Opens a Visual in Quick Look, or with `keep` as a Pane of its own,
@@ -204,6 +206,7 @@ export function ThreadAroundProvider({
   const canRewindFiles = acts.rewindable !== undefined
   const stable = useMemo<ThreadActs>(
     () => ({
+      openFile: (file) => latest.current.openFile(file),
       openDiff: (turn, path) => latest.current.openDiff(turn, path),
       openVisual: (visual, keep) => latest.current.openVisual(visual, keep),
       openThread: (other) => latest.current.openThread(other),
