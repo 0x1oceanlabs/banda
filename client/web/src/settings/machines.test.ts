@@ -123,7 +123,7 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   }
   expect(added("team", member)).toBe("Added team.")
   expect(added("arc", member)).toBe(
-    "Added arc, but Banda could not write the name arc 2 and the tower icon on it: Only an admin of this machine changes this."
+    "Added arc, but Banda could not write the name arc 2 on it: Only an admin of this machine changes this."
   )
   // What failed otherwise is said.
   expect(

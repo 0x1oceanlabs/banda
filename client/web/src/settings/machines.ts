@@ -140,11 +140,13 @@ export function unwritten(
   settled: Settled,
   error: unknown
 ): { settled: Settled; failed?: string } {
-  const forbidden =
-    error instanceof Refused && error.refusal.code === "forbidden"
-  return forbidden && settled.sameName === undefined
-    ? { settled: { named: found } }
-    : { settled, failed: failedWords(error) }
+  const failed = failedWords(error)
+  if (!(error instanceof Refused && error.refusal.code === "forbidden"))
+    return { settled, failed }
+  const { sameName } = settled
+  if (sameName === undefined) return { settled: { named: found } }
+  const named = { ...found, name: settled.named.name }
+  return { settled: { named, sameName }, failed }
 }
 
 /** What Add's Connect says it will write on the new machine, a line for
