@@ -1,7 +1,8 @@
 //! Where each Pane stands in a device's arrangement here, said as shared
 //! facts after each change (P1-8 of the refactoring plan): what lets go
 //! of what a Pane shows hears them, as the terminal does of its shell.
-//! A device removed takes its arrangement, and its Panes leave with it.
+//! A device removed takes its arrangement, and its Panes leave with it;
+//! so do those another machine said stand here, as that machine goes.
 
 use super::{Done, Whose, load, load_aside};
 use banda_kernel::{
@@ -21,6 +22,20 @@ pub const SHOWN: &str = "pane.shown";
 /// device, or it shows another Project's now, as beside a Task that moved
 /// there. Moved within the arrangement, it stays.
 pub const LEFT: &str = "pane.left";
+
+/// The Panes of other machines that stand here as each said it
+/// ([`hear`]), each with its last word, so they leave as their machine is
+/// removed. By its Project too: a Pane that went to another of this
+/// machine's Projects is said to stand in the one and to leave the other,
+/// in either order.
+pub(crate) const THEIRS: &str = "CREATE TABLE workspaces_theirs (
+   machine TEXT NOT NULL,
+   device TEXT NOT NULL,
+   pane TEXT NOT NULL,
+   project TEXT NOT NULL,
+   word TEXT NOT NULL,
+   PRIMARY KEY (machine, device, pane, project)
+)";
 
 /// What `pane.shown` and `pane.left` say: whose arrangement, which Pane,
 /// and what it shows; for `pane.left`, what it showed last. `machine` is
@@ -96,7 +111,8 @@ pub(crate) async fn carry(project: ModuleProject, payload: serde_json::Value) ->
 }
 
 /// `workspaces.stood`: says `word` of another machine here, as its key
-/// proved it; refused to any other caller.
+/// proved it, and keeps the Pane while it stands; refused to any other
+/// caller.
 pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
     let author = call.participant();
     let (Some(machine), Participant::Machine(_)) = (call.delivered_from_machine(), author) else {
@@ -112,6 +128,31 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
             shows: &word.shows,
         };
         let kind = if word.left { LEFT } else { SHOWN };
+        let row = [
+            machine.to_string(),
+            Whose(word.device).row(),
+            word.pane.to_string(),
+            word.shows.project.to_string(),
+        ];
+        tx.sql().execute(
+            "DELETE FROM workspaces_theirs
+             WHERE machine = ?1 AND device = ?2 AND pane = ?3 AND project = ?4",
+            &row,
+        )?;
+        if !word.left {
+            let [machine, device, pane, project] = &row;
+            tx.sql().execute(
+                "INSERT INTO workspaces_theirs (machine, device, pane, project, word)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                [
+                    machine,
+                    device,
+                    pane,
+                    project,
+                    &serde_json::to_string(&word)?,
+                ],
+            )?;
+        }
         tx.emit(kind, 1, Some(&word.pane.to_string()), author, &said)
             .map(drop)
     })
@@ -175,13 +216,34 @@ pub(crate) fn say(
     Ok(())
 }
 
+/// Says that each Pane `machine` said stands here left, by `author`, and
+/// keeps them no more: that machine is removed, and says nothing again.
+fn leave(tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), Error> {
+    let words: Vec<String> = (tx.sql())
+        .prepare("DELETE FROM workspaces_theirs WHERE machine = ?1 RETURNING word")?
+        .query_map([machine.to_string()], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    for word in words {
+        let word: Word = serde_json::from_str(&word)?;
+        let said = Stood {
+            machine: Some(machine),
+            device: word.device,
+            pane: word.pane,
+            shows: &word.shows,
+        };
+        tx.emit(LEFT, 1, Some(&word.pane.to_string()), author, &said)?;
+    }
+    Ok(())
+}
+
 /// Lets go of what is kept for each device removed, as the devices say it
 /// (ADR 0127, decision 3): its arrangement, with its Undo and what is set
 /// aside, and what it placed through. Each once, acked in the change
 /// that lets go. This machine's own window's is kept under no device's
 /// ID, so it never goes. No page is left to follow a removed device's,
 /// but each of its Panes is said to leave (`pane.left`), for whoever
-/// keeps what they show, as the terminal does.
+/// keeps what they show, as the terminal does. A machine removed is said
+/// as a device is, and takes the Panes it said stand here.
 pub(crate) async fn forget(mut heard: Listener) {
     loop {
         let removed = match heard.next().await {
@@ -215,6 +277,7 @@ pub(crate) async fn forget(mut heard: Listener) {
                     let gone = format!("DELETE FROM {kept} WHERE device = ?1");
                     tx.sql().execute(&gone, [&row])?;
                 }
+                leave(tx, device, by)?;
             }
             tx.ack(&ack)
         });

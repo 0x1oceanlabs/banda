@@ -33,6 +33,9 @@ decision 5) as `stood`, the one method a machine says by its own key,
 marked `FromMachines` and refused to any other caller. There it is said
 again in that machine's own log, its `device` named under the sending
 machine, so a shell drawn on two machines stops once neither draws it.
+The Panes another machine said stand here are kept (`workspaces_theirs`),
+and each is said to have left as that machine is removed from the
+network, on any machine of it: it says nothing itself any more.
 
 What a Pane is called is its own, beside its kind and args (ADR 0143,
 decision 5): a window tells the engine what its Pane says it shows now
