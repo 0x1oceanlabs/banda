@@ -459,6 +459,20 @@ test("a turn Banda kept Supervised changes the Thread's settings alone, as the e
   )
 })
 
+test("the Thread's own page says it is an Arc, and follows as it becomes one and a Task again (#3888)", () => {
+  const task = { title: "Fix it", harness: "fake" }
+  const view = { at: 0, task, items: [], turns: [] } as unknown as ThreadView
+  const kindOf = (of: ThreadView, ...events: Event[]) =>
+    events.reduce(apply, fromView(of)).kind
+  const arc = { ...view, task: { ...view.task, kind: "arc" as const } }
+  expect(kindOf(view)).toBeUndefined()
+  expect(kindOf(arc)).toBe("arc")
+  const becomes = (kind: "arc" | "task") =>
+    event("thread.kind", { thread: "t", kind })
+  expect(kindOf(view, becomes("arc"))).toBe("arc")
+  expect(kindOf(arc, becomes("task"))).toBe("task")
+})
+
 test("an entry of a kind this window does not know is left out of the Thread (ADR 0103, decision 10)", () => {
   const known = play(
     event(
