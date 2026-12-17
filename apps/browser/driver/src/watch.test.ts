@@ -410,6 +410,32 @@ test("where the tab's history goes is read again once the page landed, where it 
   watch.end()
 })
 
+test("a page that landed while a watch of it started has its history read again (#3954)", async () => {
+  const chromium = tab()
+  const { session, history } = chromium
+  const send = session.send.bind(session) as (
+    method: string,
+    params?: unknown
+  ) => Promise<unknown>
+  // It lands after the first reading, with no one to say so to yet.
+  session.send = ((method: string, params?: unknown) => {
+    if (method === "Page.startScreencast")
+      Object.assign(history, { at: 1, of: 2 })
+    return send(method, params)
+  }) as typeof session.send
+  const watch = await watched(
+    session,
+    chromium.dialogs,
+    () => null,
+    chromium.say
+  )
+  watch.add(1)
+  await sleep(0)
+  const [, event] = chromium.told.findLast(([, e]) => e.kind === "page")!
+  expect(event).toMatchObject({ back: true, forward: false })
+  watch.end()
+})
+
 test("a watcher hears the page's dialog with who drives, at once, as it opens and as it is answered, until it ends (#3502)", async () => {
   const chromium = tab()
   const watch = await watched(
