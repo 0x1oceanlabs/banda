@@ -14,7 +14,7 @@
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, gathered};
 use crate::starters::{By, whose};
-use crate::{emit, rules, starters, store, titles};
+use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Call, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId,
     Refusal, Retry, Right, Tx, WeakModuleProject,
@@ -78,6 +78,13 @@ pub struct NewArc {
     title: Option<String>,
 }
 
+impl NewArc {
+    /// The name its Person gave it; none for a blank one.
+    pub fn named(&self) -> Result<Option<String>, Refusal> {
+        rules::title::named(self.title.as_deref())
+    }
+}
+
 /// Refuses, before anything is made for it, a new Arc `call` may not
 /// start: one that names a `task`, which [`make`] makes an Arc; in a
 /// Project not trusted; under a name too long; by a Person with no
@@ -98,7 +105,7 @@ pub async fn may_start(call: &Call, task: Option<ThreadId>, arc: &NewArc) -> Res
     if !call.project().trusted() {
         return Err(only_trusted());
     }
-    rules::title::named(arc.title.as_deref())?;
+    arc.named()?;
     call.allowed(Right::Trust).await
 }
 
@@ -110,11 +117,11 @@ pub fn start(
     author: Participant,
     trusted: bool,
     task: ThreadId,
-    NewArc { hears, title }: NewArc,
+    NewArc { hears, .. }: NewArc,
 ) -> Result<(), Error> {
     let arc = true;
     make(tx, author, trusted, MakeArc { task, arc, hears })?;
-    title.map_or(Ok(()), |title| titles::given(tx, author, task, &title))
+    Ok(())
 }
 
 /// Makes `task` an Arc, or an ordinary Task again, in a Project that is

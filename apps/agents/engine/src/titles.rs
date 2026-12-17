@@ -1,15 +1,16 @@
 //! A Thread's title is its Person's (ADR 0077). `agents.rename` names a
 //! Thread, called by its Person or, where they trust its Project, by its
 //! Agent (ADR 0162, decision 6), and a new Arc's Person names it as they
-//! start it ([`given`]); nothing else names it: not the engine as the work
-//! moves on. `agents.suggest_title` asks the Thread's Harness for
-//! a name in a short run apart from the Thread ([`crate::aside`]), on its
-//! small model, in an empty folder of the engine's ([`folder`]), and
-//! renames nothing: the window does, with what comes back.
+//! start it; nothing else names it: not the engine as the work moves on.
+//! `agents.suggest_title` asks the Thread's Harness for a name in a short
+//! run apart from the Thread ([`crate::aside`]), on its small model, in an
+//! empty folder of the engine's ([`folder`]), and renames nothing: the
+//! window does, with what comes back.
 //!
 //! Once, as a Thread's first turn ends done, the engine names it with
-//! what the small model suggests, quietly, unless its Person renamed it
-//! before (ADR 0118): [`after_first`] queues it, [`auto`] writes it.
+//! what the small model suggests, quietly, unless its Person named it
+//! before, or kept the title it had (ADR 0118): [`after_first`] queues it,
+//! [`auto`] writes it.
 
 use crate::images::blocking;
 use crate::model::{Fact, Settings, ThreadId, TurnState};
@@ -29,23 +30,23 @@ pub struct AutoTitle {
 }
 
 /// Queues [`AUTO`] for `thread` as its first turn ends done, once: none
-/// for a Thread its Person renamed, nor after a later turn. Its key is
+/// for a Thread its Person named, nor after a later turn. Its key is
 /// its own, so the Thread's next turn does not wait for it.
 pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    let Some(summary) = store::thread(tx.sql(), thread)? else {
+    if store::title_settled(tx.sql(), thread)? {
         return Ok(());
-    };
+    }
     let done = store::turns(tx.sql(), thread)?
         .iter()
         .filter(|turn| turn.state == TurnState::Done)
         .count();
-    if summary.was.is_some() || done != 1 {
+    if done != 1 {
         return Ok(());
     }
     tx.enqueue(AUTO, &format!("title:{thread}"), &AutoTitle { thread })
 }
 
-/// Names `thread` `title`, for its Person, unless it was renamed since
+/// Names `thread` `title`, for its Person, unless it was named since
 /// its first turn ended: a title the Person gave is never taken over.
 pub fn auto(
     tx: &mut Tx<'_>,
@@ -56,26 +57,10 @@ pub fn auto(
     let Some(summary) = store::thread(tx.sql(), thread)? else {
         return Ok(());
     };
-    if summary.was.is_some() || summary.title == title {
+    if summary.title == title || store::title_settled(tx.sql(), thread)? {
         return Ok(());
     }
     keep(tx, person, thread, title, summary.title)
-}
-
-/// Names `thread`, which starts now, `title`, as its Person gave it: one
-/// its first message gives too stays as well. None for a blank one.
-pub fn given(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    title: &str,
-) -> Result<(), Error> {
-    let Some(title) = title::named(Some(title))? else {
-        return Ok(());
-    };
-    let (was, _) = store::title_and_agent(tx.sql(), thread)?
-        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    keep(tx, author, thread, title, was)
 }
 
 /// Writes `title` for `thread`, which was called `was`.
@@ -92,17 +77,24 @@ fn keep(
 }
 
 /// Renames `thread` to `title`, or, with none or a blank one, to its
-/// first message's title again. A title it has already writes nothing.
+/// first message's title again. A title it has already is kept: nothing
+/// is written but that it is settled.
 pub fn rename(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
     title: Option<String>,
 ) -> Result<(), Error> {
-    let named = title::named(title.as_deref())?;
     let (was, agent) = store::title_and_agent(tx.sql(), thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    let title = match named {
+    // Also one the engine gave it that is longer than a Person's may be.
+    if title
+        .as_deref()
+        .is_some_and(|kept| title::one_line(kept) == was)
+    {
+        return store::settle_title(tx.sql(), thread);
+    }
+    let title = match title::named(title.as_deref())? {
         Some(title) => title,
         None => {
             let (text, images) = store::first_message(tx.sql(), thread, agent)?

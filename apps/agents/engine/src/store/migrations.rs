@@ -536,4 +536,7 @@ CREATE TABLE agents_moves (
     // mark goes, as `writer::touched` takes it off since (#3197).
     "UPDATE agents_threads SET archived = NULL WHERE updated_at > json_extract(archived, '$.at');",
     "DELETE FROM agents_told WHERE thread NOT IN (SELECT id FROM agents_threads);", // what the sessions of Tasks that left were told, as they did not take it along (#3117)
+    // Whether a Task's title is settled (#3896; `titles.rs`): its Person
+    // gave it or kept it, or the engine named it once.
+    "ALTER TABLE agents_threads ADD COLUMN titled TEXT; UPDATE agents_threads SET titled = 'true' WHERE was_title IS NOT NULL; UPDATE agents_threads SET was_title = NULL WHERE was_title = title;",
 ];
