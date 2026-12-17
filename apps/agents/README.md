@@ -822,7 +822,7 @@ PR.
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
 - **A Task points at another's Question in its reply** (`agents.point`,
-  `points.rs`; #3493, ADR 0191's decision 4): an entry of its Agent's
+  `banda point`, a tool used seldom that `banda mcp` does not list; `points.rs`; #3493, ADR 0191's decision 4): an entry of its Agent's
   turn, a message whose `points` names the Question by its Project, Task
   and entry alone. Its `text` is the line a window from before `points`
   says instead (ADR 0183, decision 7, refuses a new kind of entry): it
