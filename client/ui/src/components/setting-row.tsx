@@ -37,7 +37,7 @@ export function Keyed({
   /** What a link names it by. */
   dataKey: string
   /** What is in it has a ground of its own, as a button or a card, which
-   * would hide one of the row's: a ring around it says it is lit. */
+   * would hide one of the row's: a line around it says it is lit. */
   around?: boolean
 }) {
   return (
@@ -47,7 +47,7 @@ export function Keyed({
       data-lit={useContext(LitKey) === dataKey || undefined}
       className={cn(
         around
-          ? "data-lit:ring-2 data-lit:ring-primary/60"
+          ? "outline-offset-4 outline-primary/60 data-lit:outline-2"
           : "transition-colors data-lit:bg-accent/60",
         className
       )}
