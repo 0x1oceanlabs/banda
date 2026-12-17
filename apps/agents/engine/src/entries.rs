@@ -508,7 +508,9 @@ fn size(said: &Said) -> usize {
             // Its names, and a few words for its mode and session.
             let named = changed.iter().flat_map(|c| {
                 let was = [&c.model, &c.machine].into_iter().flatten();
-                was.flat_map(|w| [&w.from, &w.to]).chain(&c.missing)
+                was.flat_map(|w| [&w.from, &w.to])
+                    .chain(&c.missing)
+                    .chain(&c.instead)
             });
             let words = if changed.is_some() { 24 } else { 0 };
             chars(from) + chars(to) + named.map(|n| chars(n)).sum::<usize>() + words

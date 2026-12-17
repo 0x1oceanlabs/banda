@@ -20,6 +20,11 @@ pub struct Changed {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing: Option<String>,
+    /// The model it runs in its place, by its name, beside `missing` when
+    /// `model` does not say it already.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
     /// The machine it runs on now, by its name, and the one it ran on.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

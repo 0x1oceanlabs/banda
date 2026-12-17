@@ -275,7 +275,9 @@ PR.
     machine by name, its mode, and a session that starts afresh. The
     engine keeps what each turn ran with (`divider.rs`, column `ran`) and
     says it against the next as it settles; a model the Person chose that
-    the Harness offers not here is `missing`, drawn orange. A compaction
+    the Harness offers not here is `missing`, drawn orange, beside
+    `instead`, the model the session says runs in its place where no
+    change of model says it. A compaction
     writes one too, where it starts.
   - Projects from before ADR 0006 kept their Agents in
     `.banda/agents/<name>.toml`, now `projects/<id>/agents/` (ADR 0026). Opening the module reads those files

@@ -3795,6 +3795,39 @@ async fn without_modes_of_its_own_a_harness_is_answered_by_the_threads_mode() {
     assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Running));
 }
 
+/// A model its Harness offers not here: the divider says so, and what the
+/// Task runs on in its place (#3529).
+#[tokio::test]
+async fn a_model_not_offered_is_said_with_the_one_that_runs_instead() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let params = json!({
+        "harness": world.harness,
+        "text": "which settings",
+        "settings": { "options": { "model": "nonesuch" } },
+    });
+    let sent = world
+        .call(world.person(), "agents.send", params)
+        .await
+        .unwrap();
+    let view = world
+        .until(&sent["task"], |v| {
+            state(v, &sent["turn"]) == Some(TurnState::Done)
+        })
+        .await;
+    let changed = view.items.iter().find_map(|item| match &item.body {
+        Body::Moved { changed, .. } => Some(changed),
+        _ => None,
+    });
+    let changed = changed.expect("a divider");
+    assert_eq!(changed.missing.as_deref(), Some("nonesuch"));
+    assert_eq!(
+        changed.instead.as_deref(),
+        Some("Fast"),
+        "the Harness's own"
+    );
+}
+
 #[tokio::test]
 async fn a_new_thread_starts_with_full_access_and_what_its_harness_offers() {
     let root = tempfile::tempdir().unwrap();
