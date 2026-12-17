@@ -77,7 +77,9 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   // Once it leads one, its tab opens, and leaves the focus in the chat.
   await start(arc, "Fix the flaky test, await CI", "running")
   await expect(tab).toBeVisible()
-  await expect(card.locator("[data-focused=true] [data-chat]")).toBeVisible()
+  await expect(
+    card.locator("[data-focused=true]").getByRole("log")
+  ).toBeVisible()
   await start(arc, "Write the release notes", "done")
   await start(arc, "Move the list, ask first", "running")
   await expect(opens).toHaveText("3")

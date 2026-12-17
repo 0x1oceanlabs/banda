@@ -257,6 +257,14 @@ const GIVEN: Record<
     args: { source: "graph TD; A-->B" },
     gestures: {},
   },
+  // The Tasks an Arc of arc's leads: it asks arc nothing, as its rows are
+  // the window's own list, which the kit has none of. A click on one is
+  // the Tiling's `pane.beside`.
+  "agents.led": {
+    modules: ["agents"],
+    args: { thread: "t" },
+    gestures: {},
+  },
   // A tab arc's Agent opened on arc, watched: its page, who drives it,
   // and its close, which closes it on arc.
   "browser.browser": {

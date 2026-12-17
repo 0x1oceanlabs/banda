@@ -13,7 +13,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
-import { notAnswered, useMachines, useRun } from "@banda/core/react"
+import { useMachines, useRun } from "@banda/core/react"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { ProjectSign } from "@banda/ui/components/project-sign"
@@ -165,8 +165,8 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
   )
   // A Pane popped out has a window of its own, which lists nothing.
   if (!led) return <Says>Its Tasks show in Banda's own window.</Says>
-  const silent = (machines ?? []).flatMap(({ state, named, away }) =>
-    state === "away" && named ? [notAnswered(named, away, now)] : []
+  const silent = (machines ?? []).flatMap(({ state, named }) =>
+    state === "away" && named ? [named.name] : []
   )
   return (
     <ScrollArea className="h-full">
@@ -197,9 +197,9 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
             ))}
           </section>
         ))}
-        {silent.map((says) => (
-          <p key={says} className="px-2 pt-3 text-meta text-muted-foreground">
-            {says}. Its Tasks stand as it last said.
+        {silent.map((name) => (
+          <p key={name} className="px-2 pt-3 text-meta text-muted-foreground">
+            {name} does not answer. Its Tasks stand as it last said.
           </p>
         ))}
       </div>
