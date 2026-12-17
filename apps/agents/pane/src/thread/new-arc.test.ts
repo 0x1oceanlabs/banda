@@ -1,6 +1,6 @@
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import { expect, test, vi } from "vitest"
-import { arcNamed, arcsProject } from "./new-arc"
+import { arcNamed, arcsProject, draftsProject } from "./new-arc"
 
 test("an Arc is named by the Project it hears, cut where an engine would not take it", () => {
   expect(arcNamed({ name: "banda" })).toBe("banda arc")
@@ -28,5 +28,17 @@ test("the first Arc lives in the Project Arc: one listed is taken, else one is m
     { name: "Arc", trusted: true },
     undefined,
     "c1"
+  )
+})
+
+test("a draft that is no first Arc's makes a scratch Project by its command (ADR 0046)", async () => {
+  const command = vi.fn(() => Promise.resolve({ id: "s1" }))
+  const engine = { command } as unknown as Engine
+  expect(await draftsProject(engine, "c2")).toBe("s1")
+  expect(command).toHaveBeenCalledWith(
+    "projects.create",
+    { scratch: true },
+    undefined,
+    "c2"
   )
 })

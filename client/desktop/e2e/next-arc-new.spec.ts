@@ -185,7 +185,10 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
     )
   ).toBeVisible()
   await expect(first).toHaveAttribute("data-current", "true")
-  await expect(sidebar.locator("[data-pane]")).toHaveCount(0)
+  // Its draft is the line's, and no open Pane's row beside it.
+  const rows = sidebar.locator("[data-pane]")
+  await expect(rows.filter({ hasText: "Arc" })).toHaveCount(0)
+  await expect(card.getByRole("region", { name: "Arc" })).toBeVisible()
   const box = card.getByRole("textbox", { name: /^Message to / })
   await expect(box).toHaveAttribute(
     "aria-placeholder",
