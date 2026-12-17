@@ -76,7 +76,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     )
   }, [engine, pane])
   // The window leaves it to this one, which knows what is typed in it.
-  useRemovedClose(hosts, entry, close)
+  useRemovedClose(entry, close)
   // What it says it shows is kept by the engine, as in the window: by
   // the Pane as the engine has it once that name has stood.
   const [keptNow] = useState(() => new Store(found))
