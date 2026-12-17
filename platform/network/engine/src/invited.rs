@@ -610,6 +610,13 @@ pub(super) fn person(call: &Call) -> Result<PersonId, Refusal> {
         .ok_or_else(|| Refusal::forbidden("Only a Person invites, or expects a machine."))
 }
 
+/// Refused to one who only reads here, a viewer: they bring no device in
+/// (#3418).
+async fn brings_in(call: &Call) -> Result<(), Refusal> {
+    (call.allowed(Right::Write).await)
+        .map_err(|_| Refusal::forbidden("A viewer reads here and invites no one."))
+}
+
 impl NetworkModule {
     /// The owner's proof, where the caller is this machine's owner, whose
     /// own network the log is; refused to anyone else.
@@ -623,9 +630,12 @@ impl NetworkModule {
         Inviting { role, name }: Inviting,
     ) -> Result<Invitation, Refusal> {
         // A Person new to this machine is an admin's to bring; a device of
-        // one's own, any member's (ADR 0179, decision 15).
+        // one's own, any member's (ADR 0179, decision 15). A viewer reads
+        // and brings nothing in (#3418).
         if role.is_some() {
             call.allowed(Right::Administer).await?;
+        } else {
+            brings_in(&call).await?;
         }
         // Not given out until what a viewer reads has been read whole
         // (#3418, Roma 2026-12-14); one who is a viewer already stays one.
@@ -660,6 +670,8 @@ impl NetworkModule {
         call: Call,
         InvitationId { id }: InvitationId,
     ) -> Result<Link, Refusal> {
+        // A viewer reads no link of one made while they were a member.
+        brings_in(&call).await?;
         let secret = self.paired.secret(&id, person(&call)?)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");

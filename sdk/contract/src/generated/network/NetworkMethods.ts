@@ -283,9 +283,10 @@ nearby: CallMethod<Nothing, Array<Near>>,
  * door is served. Refused where nothing serves the door beyond
  * this machine: no other device would reach it. With no role it
  * is for a device of whoever makes it, and whoever holds the link
- * joins as them: give it only to a device of yours. With a role,
- * which only an admin offers, it brings a Person new to this
- * machine, a member with that role (ADR 0179, decision 15), whose
+ * joins as them: give it only to a device of yours; a viewer makes
+ * none (#3418). With a role, which only an admin offers, it brings a
+ * Person new to this machine, a member with that role (ADR 0179,
+ * decision 15), whose
  * name the others see them by is needed with it; `viewer` is
  * refused, as that role is not given out yet. It answers what
  * the invitation is told by, never its secret, as the receipt
@@ -296,8 +297,8 @@ invite: CommandMethod<Inviting, Invitation>,
  * The secret of an invitation this Person made, by its `id`, and
  * the links that carry it: read from memory while it waits to be
  * used, refused once a device used it, its time is out, it was
- * dropped or the engine started again. A `call`, so no receipt
- * keeps it.
+ * dropped or the engine started again, and to a viewer. A `call`,
+ * so no receipt keeps it.
  */
 invitation: CallMethod<InvitationId, Link>, 
 /**
