@@ -140,6 +140,8 @@ pub fn ask(
         moves_to: None,
         answered_by: None,
         answered_at: None,
+        closed_by: None,
+        closed_why: None,
         about: None,
         on: None,
         note: None,
@@ -279,14 +281,20 @@ pub fn abandoned(tx: &mut Tx<'_>, effect: &Effect) -> Result<(), Error> {
     };
     let agent = store::agent_of(tx.sql(), thread)?;
     let author = agent.map_or(item.author, Participant::Agent);
-    shut(tx, author, thread, item)
+    shut(tx, author, thread, item, None)
 }
 
 /// No one waits for Question `item` any more: its Harness, or Banda for
-/// a held message whose day ran out (`held::let_go`). It closes.
-pub fn withdrawn(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), Error> {
+/// a held message whose day ran out (`held::let_go`). It closes, with
+/// `why` where the one that closed it said it.
+pub fn withdrawn(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    item: ItemId,
+    why: Option<String>,
+) -> Result<(), Error> {
     match store::item(tx.sql(), item)? {
-        Some((thread, item)) => shut(tx, author, thread, item),
+        Some((thread, item)) => shut(tx, author, thread, item, why),
         None => Ok(()),
     }
 }
@@ -300,7 +308,7 @@ pub fn close_unanswered(
     turn: TurnId,
 ) -> Result<(), Error> {
     for item in store::open_questions(tx.sql(), turn)? {
-        shut(tx, author, thread, item)?;
+        shut(tx, author, thread, item, None)?;
     }
     Ok(())
 }
@@ -315,7 +323,7 @@ pub fn close_lane(
     sub: SubagentId,
 ) -> Result<(), Error> {
     for item in store::lane_questions(tx.sql(), sub)? {
-        shut(tx, author, thread, item)?;
+        shut(tx, author, thread, item, None)?;
     }
     Ok(())
 }
@@ -330,23 +338,30 @@ pub fn close_crew(
     crew: CrewId,
 ) -> Result<(), Error> {
     for item in store::crew_questions(tx.sql(), crew)? {
-        shut(tx, author, thread, item)?;
+        shut(tx, author, thread, item, None)?;
     }
     Ok(())
 }
 
-/// Closes `item` and tells its Thread, unless it was closed.
+/// Closes `item` as `author`'s, for `why`, and tells its Thread, unless
+/// it was closed.
 fn shut(
     tx: &mut Tx<'_>,
     author: Participant,
     thread: ThreadId,
     mut item: Item,
+    why: Option<String>,
 ) -> Result<(), Error> {
-    if !close(&mut item.body) {
+    if !close(&mut item.body, author, why.clone()) {
         return Ok(());
     }
     store::set_body(tx.sql(), item.id, &item.body)?;
-    emit(tx, author, thread, &Fact::QuestionClosed { item: item.id })?;
+    emit(
+        tx,
+        author,
+        thread,
+        &Fact::QuestionClosed { item: item.id, why },
+    )?;
     match &item.body {
         Body::Question {
             crew: Some(crew), ..
@@ -516,11 +531,19 @@ fn fits(fields: &[Field], given: &Values) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Closes a Question that can no longer be answered. Whether it changed.
-fn close(body: &mut Body) -> bool {
+/// Closes a Question that can no longer be answered, as `by`'s, for
+/// `why`. Whether it changed.
+fn close(body: &mut Body, by: Participant, why: Option<String>) -> bool {
     match body {
-        Body::Question { state, .. } if *state != QuestionState::Closed => {
+        Body::Question {
+            state,
+            closed_by,
+            closed_why,
+            ..
+        } if *state != QuestionState::Closed => {
             *state = QuestionState::Closed;
+            *closed_by = Some(by);
+            *closed_why = why;
             true
         }
         _ => false,
@@ -651,8 +674,18 @@ mod tests {
             fill(&mut body, "reject", None).is_err(),
             "it has its answer"
         );
-        assert!(close(&mut body));
-        assert!(!close(&mut body), "closed once");
+        let (asker, other) = (banda_kernel::AgentId::new(), banda_kernel::AgentId::new());
+        let why = Some("Roma said not to name them.".to_owned());
+        assert!(close(&mut body, Participant::Agent(asker), why.clone()));
+        assert!(
+            !close(&mut body, Participant::Agent(other), None),
+            "closed once"
+        );
+        assert!(matches!(
+            &body,
+            Body::Question { closed_by: Some(Participant::Agent(by)), closed_why, .. }
+                if *by == asker && *closed_why == why
+        ));
         assert!(fill(&mut body, "allow", None).is_err());
     }
 
@@ -742,6 +775,8 @@ mod tests {
             moves_to: None,
             answered_by: None,
             answered_at: None,
+            closed_by: None,
+            closed_why: None,
             about: None,
             on: None,
             note: None,

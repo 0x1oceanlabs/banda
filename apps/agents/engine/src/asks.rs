@@ -245,6 +245,8 @@ pub(crate) fn write(
             moves_to,
             answered_by: None,
             answered_at: None,
+            closed_by: None,
+            closed_why: None,
             about,
             on,
         },
@@ -275,7 +277,7 @@ fn unask(tx: &mut Tx<'_>, event: &Event) -> Result<Option<&'static str>, Error> 
     if !open {
         return Ok(Some("it names no open Question of its App's"));
     }
-    crate::questions::withdrawn(tx, event.author, unasked.ask)?;
+    crate::questions::withdrawn(tx, event.author, unasked.ask, None)?;
     Ok(None)
 }
 

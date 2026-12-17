@@ -473,21 +473,24 @@ pub struct ImageRow {
     pub(crate) item: Option<ItemId>,
 }
 
-/// `body`, each Person it names as who answered or changed it being
+/// `body`, each Person it names as who answered, closed or changed it being
 /// `person` instead, each once; none where it names no Person, or is no
 /// body this build reads.
 fn named_as(body: &str, person: &serde_json::Value) -> Option<String> {
-    // Most bodies name neither, and are read no further: a quote in their
-    // text is escaped.
-    if !body.contains("\"answered_by\"") && !body.contains("\"edited_by\"") {
+    // Most bodies name no one who answered, closed or changed them
+    // (each key ends in `_by`), or no Person, and are read no further: a
+    // quote in their text is escaped.
+    if !body.contains("_by\"") || !body.contains("\"person\"") {
         return None;
     }
     let is_person = |one: &serde_json::Value| one["kind"] == "person";
     let mut read: serde_json::Value = serde_json::from_str(body).ok()?;
     let mut named = false;
-    if let Some(answered) = read.get_mut("answered_by").filter(|one| is_person(one)) {
-        answered.clone_from(person);
-        named = true;
+    for key in ["answered_by", "closed_by"] {
+        if let Some(by) = read.get_mut(key).filter(|one| is_person(one)) {
+            by.clone_from(person);
+            named = true;
+        }
     }
     if let Some(edited) = read.get_mut("edited_by").and_then(|all| all.as_array_mut())
         && edited.iter().any(is_person)
@@ -678,7 +681,11 @@ mod tests {
                 ],
                 vec![
                     text(serde_json::json!(agent)),
-                    text(serde_json::json!({ "kind": "question", "answered_by": person(there) })),
+                    text(serde_json::json!({
+                        "kind": "question",
+                        "answered_by": person(there),
+                        "closed_by": person(other),
+                    })),
                 ],
                 vec![
                     text(person(there)),
@@ -695,6 +702,7 @@ mod tests {
         assert_eq!(read(0, 0), serde_json::json!(agent));
         assert_eq!(read(0, 1)["edited_by"], serde_json::json!([here, agent]));
         assert_eq!(read(1, 1)["answered_by"], here);
+        assert_eq!(read(1, 1)["closed_by"], here);
         assert_eq!(read(2, 0), here);
         assert_eq!(read(2, 1), serde_json::json!({ "kind": "tool" }));
     }

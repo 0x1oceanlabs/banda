@@ -802,6 +802,8 @@ PR.
   (`agents.unask`, `banda unask`; #3492, ADR 0191's decision 5), named by
   its entry when its Task has several open: it closes, as one a Harness
   took back does, the Person sees "No longer asked", and no turn opens.
+  A closed Question keeps who closed it, `closed_by`, and the words of an
+  Agent that gave its `why` in taking it back, `closed_why` (#4001).
   What the Person decided is read by any Task of the Project
   (`agents.decisions`, `decisions.rs`; #3445, by ADR 0191's decision 4):
   the latest 50 such Questions, open or answered, with its Task, what it is

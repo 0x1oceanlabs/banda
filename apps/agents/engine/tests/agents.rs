@@ -4487,18 +4487,22 @@ async fn a_form_question_takes_what_the_person_fills_in() {
     assert_eq!(last_reply(&view), "message: You skipped the question.");
 }
 
+/// Its Agent closed it, and said no why (#4001).
 #[tokio::test]
 async fn a_question_the_harness_stops_waiting_for_closes() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (_, view) = world.finish(None, "choose quickly").await;
+    let agent = agent_of(&view);
     assert!(
         matches!(
             view.items[1].body,
             Body::Question {
                 state: QuestionState::Closed,
+                closed_by: Some(by),
+                closed_why: None,
                 ..
-            }
+            } if by == agent
         ),
         "{:?}",
         view.items[1]
@@ -13995,7 +13999,8 @@ async fn an_agent_asks_its_person_to_decide_and_the_question_outlives_its_turn()
 }
 
 /// The Agent that asked takes its own Question back (#3492): it closes
-/// unanswered, its Task calls its Person no more and no turn opens. Nobody
+/// unanswered, as its, with the why it gave (#4001), its Task calls its
+/// Person no more and no turn opens. Nobody
 /// else takes it, and one answered already is answered. Another Task's
 /// Agent reads it with the answers it offers, before and after.
 #[tokio::test]
@@ -14058,11 +14063,26 @@ async fn an_agent_takes_back_its_own_question_and_no_one_elses() {
     assert_eq!((left.len(), left[0].title.as_str()), (1, "And the copy?"));
     assert!(unask(asker, named).await.is_err(), "taken back once");
 
-    unask(asker, json!({})).await.unwrap();
+    let why = "Roma chose it in another Task.";
+    let long = json!({ "why": "x".repeat(201) });
+    assert!(unask(asker, long).await.is_err(), "a why is one short line");
+    unask(asker, json!({ "why": format!(" {why} ") }))
+        .await
+        .unwrap();
     assert!(open().await.is_empty());
     let view = world.until(&task, |_| true).await;
     assert_eq!(view.turns.len(), turns, "no turn opens");
     assert_eq!(read("And the copy?").await["state"], "closed");
+    let closed = view.items.iter().find_map(|item| match &item.body {
+        Body::Question {
+            title,
+            closed_by,
+            closed_why,
+            ..
+        } if title == "And the copy?" => Some((*closed_by, closed_why.as_deref())),
+        _ => None,
+    });
+    assert_eq!(closed, Some((Some(asker), Some(why))));
 
     // One a Person asked for the Task is not its Agent's to take back.
     ask(world.person(), "Mine?").await.unwrap();

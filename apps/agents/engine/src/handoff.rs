@@ -384,6 +384,8 @@ mod tests {
                 moves_to: None,
                 answered_by: None,
                 answered_at: None,
+                closed_by: None,
+                closed_why: None,
                 about: None,
                 on: None,
                 note: None,

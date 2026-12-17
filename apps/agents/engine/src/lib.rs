@@ -982,8 +982,9 @@ banda_kernel::methods! {
         call decisions(decisions::DecisionsAsk) -> decisions::Decisions, Read, tool "decisions", seldom;
         /// Takes back a Question you asked with `ask` that needs no answer
         /// any more, as when a plan your Person approved answers it: they
-        /// see it is no longer asked. `question` names it, by its entry,
-        /// when your Task has several open.
+        /// see it is no longer asked. `why` is kept with it, if you give
+        /// it. `question` names it, by its entry, when your Task has
+        /// several open.
         command unask(own_asks::Unask) -> String, Write, tool "unask", seldom;
         /// Goes on with a turn a usage limit stopped on account `harness`,
         /// as a limit's card does (ADR 0078, decision 6): its Thread wakes
