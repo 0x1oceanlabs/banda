@@ -71,7 +71,7 @@ function windowsWith(main: Fake | null = fake()) {
       Layer.succeed(Windows)({
         main: () => main,
         began: () => main !== null,
-        shown: () => main !== null,
+        showing: () => main !== null,
         inFront: (shown = main) => {
           front.push(shown)
           return shown

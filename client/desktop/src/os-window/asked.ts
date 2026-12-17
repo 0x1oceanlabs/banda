@@ -64,7 +64,7 @@ export const askedLayer = (app: App) =>
         pageCan: Effect.sync(() => {
           const contents = windows.main()?.webContents
           return (
-            windows.shown() &&
+            windows.showing() &&
             !!contents &&
             !contents.isCrashed() &&
             !contents.isLoadingMainFrame()
@@ -81,7 +81,7 @@ export const askedLayer = (app: App) =>
         // it shows; else in front, by itself.
         askSystem: Effect.flatMap(working, (at) =>
           confirmQuit(app, at, () => {
-            const over = windows.shown() ? windows.inFront() : null
+            const over = windows.showing() ? windows.inFront() : null
             if (!over) app.focus()
             return over
           })

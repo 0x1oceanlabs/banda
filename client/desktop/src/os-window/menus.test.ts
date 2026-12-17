@@ -82,7 +82,7 @@ function on(platform: NodeJS.Platform, { open = true, headless = false } = {}) {
     Layer.succeed(Windows)({
       main,
       began: () => open,
-      shown: () => main() !== null,
+      showing: () => main() !== null,
       inFront: () => {
         if (main()) did.push("in front")
         return main()

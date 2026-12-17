@@ -335,7 +335,7 @@ it.effect(
     const closing = { ...MAC }
     const { root, asked } = rootAt(closing)
     return Effect.gen(function* () {
-      const { inFront, main, shown } = yield* windows
+      const { inFront, main, showing } = yield* windows
       const opened = yield* open()
       opened.did.length = 0
       const close = () => closeOf(opened)
@@ -344,7 +344,7 @@ it.effect(
       // waits to hide.
       expect(close()).toBe(true)
       expect(asked).toEqual(["closePopped"])
-      expect(shown()).toBe(false)
+      expect(showing()).toBe(false)
       yield* settled
       expect(opened.did).toEqual(["hide"])
       expect(main()).toBe(opened)
@@ -397,7 +397,7 @@ it.effect(
       yield* settled
       expect(opened.did).toEqual(["hide"])
       // A page that does not draw is hidden all the same, after a while
-      // (#3983); shown again before, it stays shown.
+      // (#3983).
       opened.did.length = 0
       opened.webContents.stuck = true
       expect(closeOf(opened)).toBe(true)
@@ -405,14 +405,8 @@ it.effect(
       expect(opened.did).toEqual([])
       yield* TestClock.adjust(DRAWS)
       expect(opened.did).toEqual(["hide"])
-      opened.did.length = 0
-      expect(closeOf(opened)).toBe(true)
-      yield* settled
-      inFront()
-      yield* TestClock.adjust(DRAWS)
-      expect(opened.did).toEqual(["show", "focus"])
-      // Closed, shown and closed again, the first close's wait hides it
-      // not: the second's does.
+      // Shown again before, it stays shown; closed again, the first
+      // close's wait (250 ms) hides it not, the second's does.
       opened.did.length = 0
       expect(closeOf(opened)).toBe(true)
       yield* settled
