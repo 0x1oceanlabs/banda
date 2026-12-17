@@ -141,8 +141,10 @@ the file, and is reached by none until it is handed again. `network.unhand` lets
 device go of one it was handed, as the Person removes it from a window.
 What a device was handed is its own, whatever id the log says it by: the
 id the network joined has it by (`join`), or another add of its key, as two
-machines paired it apart (`log::Member::also`). One removed is let go of,
-and has none as it is paired again.
+machines paired it apart (`log::Member::also`), or an add a machine
+removed wrote that its removal did not see, which counts for nothing
+else (#3712). One removed is let go of, and has none as it is paired
+again: an add that removal did not come before gives it nothing.
 A machine handed that is no member and was handed a road short is asked
 by its hold, once live, the roads it says itself (`network.shown` there):
 its first door and its relay, of the forms a window hands, kept in
