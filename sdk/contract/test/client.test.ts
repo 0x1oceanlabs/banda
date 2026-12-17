@@ -587,3 +587,29 @@ test("a call the engine never took, as it said goodbye by a code this build does
   })
   engine.close()
 })
+
+test("an act cut off on its way, whose engine then says goodbye, may have run", async () => {
+  const engine = new Engine(address)
+  await flush()
+  const first = Socket.made[0]
+  first.welcome()
+  const act = outcome(engine.command("agents.send", { text: "hi" }, "project"))
+  await flush()
+  expect(first.sent[1]).toMatchObject({ method: "agents.send" })
+  first.close()
+  await vi.advanceTimersByTimeAsync(250)
+  // Back as another version, it refuses the window, not the act.
+  Socket.made[1].onopen?.()
+  Socket.made[1].say({
+    type: "goodbye",
+    reason: { code: "protocol", message: "This window is older." },
+  })
+  await expect(act).resolves.toMatchObject({
+    outcome: "may_have_run",
+    error: {
+      message: "This window is older. What was asked may have been done.",
+      unsent: false,
+    },
+  })
+  engine.close()
+})

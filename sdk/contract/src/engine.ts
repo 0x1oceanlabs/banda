@@ -247,6 +247,12 @@ const MAY_HAVE_RUN: Readonly<Record<Code, boolean>> = {
 const mayHaveRun = (code: Code): boolean =>
   !Object.hasOwn(MAY_HAVE_RUN, code) || MAY_HAVE_RUN[code]
 
+/** `refusal`, of what went before it came: that may have been done. */
+const perhaps = ({ message }: Refusal): Refusal => ({
+  code: "may_have_run",
+  message: `${message} What was asked may have been done.`,
+})
+
 /** The outcome an act's error says, or none for an error no engine and no
  * link gave, as a bug's, which the caller throws on. */
 export function notDone(
@@ -716,8 +722,9 @@ export class Engine {
    *
    * It goes again only while its machine is in reach: once that machine
    * is out of reach (`away`) it fails with `Unreachable` and goes no
-   * more. Cut off a few times it gives up, as an act sent `once` does.
-   * Either says `may_have_run` once it went.
+   * more. Cut off a few times it gives up, as an act sent `once` does;
+   * and it goes no more to an engine that says goodbye, as one back as
+   * another version. Each says `may_have_run` once it went.
    */
   async commandAt<M extends MethodOf<"command">>(
     method: M,
@@ -747,6 +754,8 @@ export class Engine {
         // Refused as the try after a break waited: the one before went.
         if (error instanceof Unreachable && went && !error.may_have_run)
           throw error.sent()
+        if (error instanceof Refused && went && error.unsent)
+          throw new Refused(perhaps(error.refusal))
         if (!(error instanceof Lost)) throw error
         // Stale, it does not wait to go again: an act never does.
         if (once || this.#stale || attempt === ATTEMPTS) throw this.#gone(went)
@@ -1175,8 +1184,7 @@ export class Engine {
       if (opened) this.#hear(id, hearing)
       if (refused) return
     }
-    const message = `${refusal.message} What was asked may have been done.`
-    hearing.onEnd(once && opened ? { code: "may_have_run", message } : refusal)
+    hearing.onEnd(once && opened ? perhaps(refusal) : refusal)
   }
 
   /** Whether the engine said nothing for `ping.quiet` ms, or never did. */
