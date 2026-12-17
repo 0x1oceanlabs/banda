@@ -321,38 +321,32 @@ fn go_with(
     seed: &Seed,
 ) -> Result<(), Error> {
     let (from, to) = (Whose(Some(was)), Whose(Some(now)));
-    let rows = [from.row(), to.row()];
     let [mut list, mut aside] = [load(tx.sql(), from)?, load_aside(tx.sql(), from)?];
     let there = [load(tx.sql(), to)?, load_aside(tx.sql(), to)?];
+    if model::panes(&there[0]).next().is_some() {
+        let mut both = there[0].clone();
+        match model::take(&mut both, list.clone(), seed) {
+            Ok(()) => list = both,
+            // Two that cannot stand together: the one of long standing does.
+            Err(refused) => tracing::warn!(
+                refused = refused.message,
+                "a device's two arrangements were not joined"
+            ),
+        }
+    }
+    aside.extend_from_slice(&there[1]);
     // Its Undo comes too, and that it was given its first Pane.
     let came = tx.sql().execute(
         "INSERT INTO workspaces_arrangements (device, workspaces, taken, arranged)
-         SELECT ?2, workspaces, taken, arranged
+         SELECT ?2, ?3, taken, arranged
          FROM workspaces_arrangements WHERE device = ?1
-         ON CONFLICT (device) DO UPDATE
-           SET taken = excluded.taken, arranged = excluded.arranged",
-        rows.clone(),
+         ON CONFLICT (device) DO UPDATE SET workspaces = excluded.workspaces,
+           taken = excluded.taken, arranged = excluded.arranged",
+        [from.row(), to.row(), serde_json::to_string(&list)?],
     )?;
     if came > 0 {
-        let mut both = there[0].clone();
-        if model::panes(&both).next().is_some() {
-            // Two that cannot stand together: the one of long standing does.
-            if let Err(refused) = model::take(&mut both, list.clone(), seed) {
-                tracing::warn!(
-                    refused = refused.message,
-                    "a device's two arrangements were not joined"
-                );
-            } else {
-                list = both;
-            }
-        }
-        aside.extend_from_slice(&there[1]);
-        say(tx, to.0, by, [&there[0], &there[1]], [&list, &aside])?;
-        tx.sql().execute(
-            "UPDATE workspaces_arrangements SET workspaces = ?2 WHERE device = ?1",
-            [to.row(), serde_json::to_string(&list)?],
-        )?;
         keep_aside(tx, to, &aside)?;
+        say(tx, to.0, by, [&there[0], &there[1]], [&list, &aside])?;
         let change = Change::Aside {
             aside: Aside::of(&aside),
             workspaces: list,
@@ -364,7 +358,7 @@ fn go_with(
         "INSERT INTO workspaces_placed (device, machine, at)
          SELECT ?2, machine, at FROM workspaces_placed WHERE device = ?1
          ON CONFLICT (device, machine) DO UPDATE SET at = max(at, excluded.at)",
-        rows,
+        [from.row(), to.row()],
     )?;
     let_go(tx, was, by)?;
     tx.sql().execute(
