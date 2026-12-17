@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Engine, Event as Fact, ProjectId } from "@banda/contract"
+import type { Engine, Event, ProjectId } from "@banda/contract"
 import { act, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -28,21 +28,21 @@ type View = { at: number; heard: string[] }
 
 /** An engine whose log a test writes into, to who follows it. */
 function engineOf() {
-  let hear: (event: Fact) => void = () => {}
+  let hear: (event: Event) => void = () => {}
   let seq = 0
   const engine = {
     follow: (
       _project: ProjectId,
       _after: number,
       _filter: unknown,
-      onEvent: (event: Fact) => void
+      onEvent: (event: Event) => void
     ) => {
       hear = onEvent
       return () => {}
     },
   } as unknown as Engine
   const says = (kind: string) =>
-    act(async () => hear({ seq: ++seq, kind } as Fact))
+    act(async () => hear({ seq: ++seq, kind } as Event))
   return { engine, says }
 }
 
@@ -203,7 +203,7 @@ test("outside a Tile a view read again is drawn at once, while the window is awa
   const { source } = againOf()
   const away = vi.spyOn(document, "visibilityState", "get")
   away.mockReturnValue("hidden")
-  document.dispatchEvent(new Event("visibilitychange"))
+  document.dispatchEvent(new window.Event("visibilitychange"))
   try {
     const heard = await mount(engine, source)
     await vi.waitFor(() => expect(heard()).toEqual(["read 1"]))
@@ -211,7 +211,7 @@ test("outside a Tile a view read again is drawn at once, while the window is awa
     expect(heard()).toEqual(["read 2"])
   } finally {
     away.mockRestore()
-    document.dispatchEvent(new Event("visibilitychange"))
+    document.dispatchEvent(new window.Event("visibilitychange"))
   }
 })
 
