@@ -71,7 +71,8 @@ page is one part of. A change to main changes this page in the same PR.
   (`engine/src/quit.rs` writes them for the contract's `quitAsks`). On
   macOS the app stays, and its engine, a launchd job, outlives it
   (`client/desktop/src/closing.ts`): closing the main window hides it,
-  its page left to call the Person and sound, and its Panes' own windows
+  once its page has drawn the frame it is at, or 250 ms on (#3983), its
+  page left to call the Person and sound, and its Panes' own windows
   close; the menu bar's Open Banda or a row of its menu, or Banda opened
   again, shows it. In the page ⌘Q is Quit Banda's own key. The menu
   bar's Quit Banda, the app menu's and the Dock's Quit, and ⌘Q where the

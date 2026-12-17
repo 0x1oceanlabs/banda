@@ -124,7 +124,7 @@ import { Material } from "./material"
 import { PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { SAID, stillRuns } from "./still-runs"
-import { type Root, Windows } from "./windows"
+import { DRAWS, type Root, Windows } from "./windows"
 
 /** A window of the fake Electron above. */
 type Fake = BrowserWindow & {
@@ -335,14 +335,16 @@ it.effect(
     const closing = { ...MAC }
     const { root, asked } = rootAt(closing)
     return Effect.gen(function* () {
-      const { inFront, main } = yield* windows
+      const { inFront, main, shown } = yield* windows
       const opened = yield* open()
       opened.did.length = 0
       const close = () => closeOf(opened)
       // It hides once its page drew, its Panes' own windows close, and it
-      // is still the main window.
+      // is still the main window. Closed, it shows no more, though it
+      // waits to hide.
       expect(close()).toBe(true)
       expect(asked).toEqual(["closePopped"])
+      expect(shown()).toBe(false)
       yield* settled
       expect(opened.did).toEqual(["hide"])
       expect(main()).toBe(opened)
@@ -352,6 +354,7 @@ it.effect(
       expect(close()).toBe(true)
       expect(opened.did).toEqual(["full false"])
       opened.emit("leave-full-screen")
+      yield* settled
       expect(opened.did).toEqual(["full false", "hide"])
       // Shown again before it left full screen, it stays shown.
       opened.did.length = 0
@@ -400,14 +403,27 @@ it.effect(
       expect(closeOf(opened)).toBe(true)
       yield* settled
       expect(opened.did).toEqual([])
-      yield* TestClock.adjust("250 millis")
+      yield* TestClock.adjust(DRAWS)
       expect(opened.did).toEqual(["hide"])
       opened.did.length = 0
       expect(closeOf(opened)).toBe(true)
       yield* settled
       inFront()
-      yield* TestClock.adjust("250 millis")
+      yield* TestClock.adjust(DRAWS)
       expect(opened.did).toEqual(["show", "focus"])
+      // Closed, shown and closed again, the first close's wait hides it
+      // not: the second's does.
+      opened.did.length = 0
+      expect(closeOf(opened)).toBe(true)
+      yield* settled
+      inFront()
+      yield* TestClock.adjust("200 millis")
+      expect(closeOf(opened)).toBe(true)
+      yield* settled
+      yield* TestClock.adjust("100 millis")
+      expect(opened.did).toEqual(["show", "focus"])
+      yield* TestClock.adjust("200 millis")
+      expect(opened.did).toEqual(["show", "focus", "hide"])
     }).pipe(Effect.provide(over(root)))
   }
 )
