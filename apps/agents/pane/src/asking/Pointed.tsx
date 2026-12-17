@@ -11,6 +11,10 @@
  * a toast's Answer does: no Pane's act reaches another machine's Project
  * (ADR 0106, law 3). Where that machine does not answer `pointed`, as one
  * from before, its line.
+ *
+ * While it waits, its card says so to its Thread, which counts it on the
+ * line over the composer and hands it the keys while it is in sight
+ * (#4099).
  */
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
 import { type Pointer } from "@banda/contract/agents"
@@ -30,6 +34,8 @@ import {
   quietOf,
   shownOf,
 } from "./away"
+import { waitsFor } from "./asking"
+import { StandsInChat, usePointsInChat } from "./InChat"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
@@ -61,7 +67,7 @@ export function Pointed({
   const asker = useMachineOf(pointer.project, undefined)
   const mine = useMachineOf(project, host)
   if (asker && mine && asker.key === mine.key)
-    return <PointedOn engine={engine} pointer={pointer} />
+    return <PointedOn engine={engine} pointer={pointer} entry={entry} />
   return (
     <PointedAway
       engine={engine}
@@ -134,6 +140,7 @@ function PointedAway({
   }
   return (
     <PointedCard
+      entry={entry}
       engine={engine}
       project={asker}
       question={view.question as Asked}
@@ -145,7 +152,15 @@ function PointedAway({
   )
 }
 
-function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
+function PointedOn({
+  engine,
+  pointer,
+  entry,
+}: {
+  engine: Engine
+  pointer: Pointer
+  entry: string
+}) {
   const { project, task, item } = pointer
   const source = useMemo(
     () => ({
@@ -180,6 +195,7 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
   return (
     <div className="flex flex-col gap-1">
       <PointedCard
+        entry={entry}
         engine={engine}
         project={project}
         question={question}
@@ -195,9 +211,10 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
   )
 }
 
-/** A Question pointed at, drawn as its Task's chat draws it, its Task's
- * name first. */
+/** A Question pointed at by `entry`, drawn as its Task's chat draws it,
+ * its Task's name first; while it waits, one its Thread counts. */
 function PointedCard({
+  entry,
   engine,
   project,
   question,
@@ -206,6 +223,7 @@ function PointedCard({
   answering,
   onAnswer,
 }: {
+  entry: string
   engine: Engine
   project: ProjectId
   question: Asked
@@ -215,6 +233,31 @@ function PointedCard({
   onAnswer: Answer
 }) {
   const harnesses = useHarnesses(engine)
+  const points = usePointsInChat()
+  const says = points?.says
+  const waits = question.body.state === "open"
+  const words = waitsFor(question.body)
+  const { id, at } = question
+  useEffect(() => {
+    if (!says || !waits) return
+    says(entry, { entry, question: `${project}/${id}`, who: title, words, at })
+    return () => says(entry, undefined)
+  }, [says, waits, entry, project, id, title, words, at])
+  const keyed = points?.keyed === entry
+  const card = (
+    <QuestionCard
+      engine={engine}
+      project={project}
+      item={question}
+      asker={title}
+      name={harnessName(harnesses, harness)}
+      answering={answering}
+      onAnswer={onAnswer}
+      inChat
+      keys={keyed ? points.keys : undefined}
+      keyed={keyed}
+    />
+  )
   return (
     <Question
       question={question.body}
@@ -222,17 +265,13 @@ function PointedCard({
       agent={harnessShort(harnesses, harness)}
       task={title}
       card={
-        <QuestionCard
-          engine={engine}
-          project={project}
-          item={question}
-          asker={title}
-          name={harnessName(harnesses, harness)}
-          answering={answering}
-          onAnswer={onAnswer}
-          inChat
-          keyed={false}
-        />
+        points ? (
+          <StandsInChat id={entry} stands={points.stands}>
+            {card}
+          </StandsInChat>
+        ) : (
+          card
+        )
       }
     />
   )

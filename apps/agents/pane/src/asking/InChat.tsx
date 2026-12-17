@@ -16,21 +16,40 @@ import type { Asking } from "@banda/contract/agents"
 import { drawnByApp } from "../thread/claims"
 import type { Followed } from "../thread/live-thread"
 import { type Asked, openAsks } from "../thread/asks"
-import { inSight, keyedOf } from "./in-view"
+import { inSight, keyedOf, type Pointing, pointedIn } from "./in-view"
+import type { AnswerKeys } from "./Questions"
 
 /** How its Thread draws the card of Question `id`; none for one it draws
  * no card for, as one its own App draws. */
 type Draw = (id: string) => React.ReactNode
 
-const Cards = createContext<Draw | null>(null)
+/** Where the card of another Task's Question an entry points at stands
+ * among its Thread's. */
+export type Points = {
+  stands: Stands
+  /** That the Question entry `entry` points at waits, or no longer. */
+  says: (entry: string, waits: Pointing | undefined) => void
+  /** The entry whose card the keys answer, and the keys. */
+  keyed: string | undefined
+  keys: React.Ref<AnswerKeys>
+}
 
-/** Gives a Thread's entries the cards of its open Questions. */
+const Cards = createContext<{ draw: Draw; points?: Points } | null>(null)
+
+/** Gives a Thread's entries the cards of its open Questions, and the
+ * place of those they point at. */
 export const AsksInChat = Cards.Provider
 
 /** The card of Question `id` in the chat, if its Thread answers it
  * there. */
 export function useCardInChat(id: string): React.ReactNode {
-  return useContext(Cards)?.(id)
+  return useContext(Cards)?.draw(id)
+}
+
+/** The place of a Question an entry points at, where its Thread counts
+ * them: in the new window. */
+export function usePointsInChat(): Points | undefined {
+  return useContext(Cards)?.points
 }
 
 /** What a card in the chat says of itself to its Thread. */
@@ -45,14 +64,23 @@ export type Stands = {
  * those that wait, but the ones `claimed` by their own App, and which of
  * them the keys answer, as their cards say what they do. `listed` are all
  * that wait, as the Task's list names them: one asked before the entries
- * held is read for, a page at a time. With `on` false there are none. */
+ * held is read for, a page at a time. Those of other Tasks its entries
+ * point at come after them, as their cards say. With `on` false there are
+ * none. */
 export function useAsksInChat(
   on: boolean,
   state: Followed | undefined,
   claimed: readonly string[],
   listed: readonly Asking[] | undefined,
   readEarlier: () => Promise<boolean>
-): { open: readonly Asked[]; keyed: Asked | undefined; stands: Stands } {
+): {
+  open: readonly Asked[]
+  pointed: readonly Pointing[]
+  /** The Question, or the entry that points at one, the keys answer. */
+  keyed: string | undefined
+  stands: Stands
+  says: Points["says"]
+} {
   const open = useMemo(
     () =>
       on && state
@@ -86,7 +114,32 @@ export function useAsksInChat(
     []
   )
   const [stands] = useState<Stands>({ onSight, onFocus })
-  return { open, keyed: keyedOf(open, sight, focused), stands }
+  const [pointing, setPointing] = useState<ReadonlyMap<string, Pointing>>(
+    new Map()
+  )
+  const says = useCallback(
+    (entry: string, waits: Pointing | undefined) =>
+      setPointing((was) => {
+        if (!waits && !was.has(entry)) return was
+        const now = new Map(was)
+        if (waits) now.set(entry, waits)
+        else now.delete(entry)
+        return now
+      }),
+    []
+  )
+  const pointed = useMemo(
+    () => (on && state ? pointedIn(state.items, pointing) : []),
+    [on, state, pointing]
+  )
+  const all = [...open, ...pointed.map(({ entry }) => ({ id: entry }))]
+  return {
+    open,
+    pointed,
+    keyed: keyedOf(all, sight, focused)?.id,
+    stands,
+    says,
+  }
 }
 
 /** How often a card that scrolls says where it is: each twentieth. */

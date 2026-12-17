@@ -34,3 +34,31 @@ export function keyedOf<Ask extends { id: string }>(
   if (held) return sight.has(held.id) ? held : undefined
   return open.find(({ id }) => sight.has(id))
 }
+
+/** Another Task's Question that waits where entry `entry` of this Thread
+ * points at it (#4099), as its card says. */
+export type Pointing = {
+  entry: string
+  /** Its Question, by its Project and item: one pointed at twice counts
+   * once. */
+  question: string
+  /** The title of the Task that asks. */
+  who: string
+  words: string
+  at: number
+}
+
+/** Those of `pointing` that wait, in the order of their entries in
+ * `items`, each Question at its first entry. */
+export function pointedIn(
+  items: readonly { id: string }[],
+  pointing: ReadonlyMap<string, Pointing>
+): Pointing[] {
+  const seen = new Set<string>()
+  return items.flatMap(({ id }) => {
+    const one = pointing.get(id)
+    if (!one || seen.has(one.question)) return []
+    seen.add(one.question)
+    return [one]
+  })
+}
