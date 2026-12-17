@@ -335,6 +335,12 @@ pub struct TurnView {
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub plan: bool,
+    /// A Person opened it, by their message, a retry or a requeue, not
+    /// another Agent nor Banda: only such a turn is gone back to (#2285).
+    /// Always said; an engine from before says none.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default)]
+    pub by_person: bool,
     /// What a Person may do with it now.
     #[serde(default)]
     pub can: Can,
@@ -1657,6 +1663,10 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         question: Option<ItemId>,
+        /// Its turn is a Person's, as [`TurnView::by_person`] says.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default)]
+        by_person: bool,
     },
     /// A message into the turn that runs, which it joins instead of
     /// queuing one; or a waiting message a Person sent now. It reads after
@@ -1720,7 +1730,14 @@ pub enum Fact {
     /// again, or one that could not join the turn it was sent into; or a
     /// turn a restart cut waits again, to go on (ADR 0018, decision 4).
     #[serde(rename = "turn.queued")]
-    TurnQueued { turn: TurnId, message: ItemId },
+    TurnQueued {
+        turn: TurnId,
+        message: ItemId,
+        /// As [`TurnView::by_person`] says.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default)]
+        by_person: bool,
+    },
     /// The Thread's queue waits for a Person, or goes on.
     #[serde(rename = "thread.held")]
     ThreadHeld { thread: ThreadId, held: bool },

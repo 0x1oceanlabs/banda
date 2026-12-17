@@ -8610,6 +8610,10 @@ async fn an_agent_writes_to_another_thread_and_its_answer_comes_back() {
     assert_eq!(message.unwrap().author, agent_of(&asking));
     let said = texts(&view);
     assert_eq!(said[3], "message: count the files");
+    // The Person's turn is theirs to go back to, the one A's Agent asked
+    // for is not (#2285).
+    let by_person: Vec<bool> = view.turns.iter().map(|turn| turn.by_person).collect();
+    assert_eq!(by_person, [true, false]);
     // It asks: neither the item nor its fact says it answers.
     let asks = matches!(message.unwrap().body, Body::Message { answers: false, .. });
     assert!(asks);

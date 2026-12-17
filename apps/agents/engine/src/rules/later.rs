@@ -179,6 +179,7 @@ mod tests {
             tells: false,
             from: None,
             question: None,
+            by_person: true,
         }
     }
 

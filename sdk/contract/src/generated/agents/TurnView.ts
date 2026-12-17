@@ -39,6 +39,12 @@ harness?: string,
  */
 plan?: boolean, 
 /**
+ * A Person opened it, by their message, a retry or a requeue, not
+ * another Agent nor Banda: only such a turn is gone back to (#2285).
+ * Always said; an engine from before says none.
+ */
+by_person?: boolean, 
+/**
  * What a Person may do with it now.
  */
 can: Can, };

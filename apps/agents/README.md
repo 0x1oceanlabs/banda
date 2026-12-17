@@ -402,7 +402,11 @@ PR.
   said again; one at rest is said as it next moves. A window
   that does not know a `now` says the message is only Queued. The fact is the queue's: whether a
   turn forks or is gone back to turns for every turn at once, so the Pane
-  works those two out, and the checkpoints hold it to the engine. The
+  works those two out, and the checkpoints hold it to the engine. The engine
+  says whether a Person opened a turn (`by_person`, on the turn,
+  `message.posted` and `turn.queued`; #2285): only such a turn is gone
+  back to. The Pane reads its message's author only where an engine from
+  before says none. The
   Pane applies the fact and works out nothing else, but for a Task whose
   engine is from before and says none (decision 4). In the Pane the queue is
   one module, `thread/queued.ts`: which messages wait, whether one sent

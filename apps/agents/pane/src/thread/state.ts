@@ -337,19 +337,18 @@ function withCan(state: ThreadState): ThreadState {
   const lanes =
     state.subagents.some(atWork) ||
     state.crews.some((crew) => crew.state === "working")
-  // The messages a Person wrote, not an Agent.
-  const persons = new Set(
-    state.items
-      .filter((item) => item.author.kind === "person")
-      .map((item) => item.id)
-  )
   const turns = state.turns.map((turn) => {
     const its = counted.filter((t) => t.message === turn.message)
     const byNotice = notices.has(turn.message)
     const waits = turn.state === "queued"
     const fork = !works && !lanes && !waits && turn.state !== "withdrawn"
-    const rewind =
-      fork && !anyWaits && persons.has(turn.message) && its[0]?.id === turn.id
+    // Whether a Person opened it, as the engine says (#2285); where an
+    // engine from before says none, whether a Person wrote its message.
+    const byPerson =
+      turn.by_person ??
+      state.items.find((item) => item.id === turn.message)?.author.kind ===
+        "person"
+    const rewind = fork && !anyWaits && byPerson && its[0]?.id === turn.id
     const said = state.now !== undefined
     const can: Can = said
       ? { ...turn.can, fork, rewind }
@@ -429,6 +428,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             state: "queued",
             // A turn runs with the settings its Thread has when asked.
             ...(state.settings.plan && { plan: true }),
+            by_person: fact.payload.by_person,
             can: NOTHING,
           },
         ],
@@ -477,7 +477,7 @@ function project(state: ThreadState, event: Event): ThreadState {
         }),
       }
     case "turn.queued": {
-      const { turn, message } = fact.payload
+      const { turn, message, by_person } = fact.payload
       // A turn a restart cut waits again, to go on, as it was.
       if (state.turns.some((t) => t.id === turn))
         return {
@@ -495,6 +495,7 @@ function project(state: ThreadState, event: Event): ThreadState {
             message,
             state: "queued",
             ...(state.settings.plan && { plan: true }),
+            by_person,
             can: NOTHING,
           },
         ],
