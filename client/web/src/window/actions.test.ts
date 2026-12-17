@@ -152,11 +152,15 @@ test("window.next draws the new window on this device and back, and writes no fi
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent's set widths, the zoom and the overview, which its card draws, and every other keeps its own (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent's set widths, the zoom, the overview and the steps between the Agent and its tabs, which its card draws, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
   ).toEqual([
+    "pane.focus-left",
+    "pane.focus-right",
+    "pane.focus-up",
+    "pane.focus-down",
     "column.next-width",
     "column.previous-width",
     "pane.zoom",
@@ -166,12 +170,13 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 8)
-  // What brings back the Pane closed last is the new window's alone: the
-  // one the Person knows, frozen, has no key for it (decision 7).
-  expect(ACTIONS.filter((action) => !IN_OLD.includes(action))).toEqual([
-    ACTIONS.find((action) => action.id === "pane.reopen"),
-  ])
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 12)
+  // What brings back the Pane closed last, and the pin of the card picked,
+  // are the new window's alone: the one the Person knows, frozen, has no
+  // key for them (decision 7).
+  expect(
+    ACTIONS.filter((action) => !IN_OLD.includes(action)).map(({ id }) => id)
+  ).toEqual(["pane.reopen", "sidebar.pin-picked"])
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.
   const close = (list: typeof ACTIONS) =>
@@ -205,6 +210,19 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
   }
   expect(runs(true, "KeyY", said("KeyY"))).toBe("column.previous-width")
   expect(runs(true, "KeyR", said("KeyY"))).toBeUndefined()
+  // The arrows that went on to the workspace past a column's end step the
+  // tabs there, wherever the Person has put them (#3927).
+  const arrow = (next: boolean, code: string, inForce: ActionKeys[] = []) => {
+    const down = { code, altKey: true, shiftKey: false }
+    const press = { key: "", ctrlKey: false, metaKey: false, ...down }
+    return actionFor(keyedIn(next, inForce), press)?.id
+  }
+  expect(arrow(true, "ArrowDown")).toBe("pane.focus-down")
+  expect(arrow(false, "ArrowDown")).toBe("pane.focus-down-or-workspace")
+  const down = { id: "pane.focus-down-or-workspace" }
+  const moved = [{ ...down, keys: [{ ...held, shift: false, code: "KeyJ" }] }]
+  expect(arrow(true, "KeyJ", moved)).toBe("pane.focus-down")
+  expect(arrow(true, "ArrowDown", moved)).toBeUndefined()
   // The key of a column the whole screen wide gives the card's side in
   // focus the card: a change of what this device looks at, where the
   // window the Person knows asks the engine (#3254). The action itself

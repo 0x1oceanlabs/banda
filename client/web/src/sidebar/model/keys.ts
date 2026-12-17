@@ -24,6 +24,7 @@ export type Does =
   | "archive"
   | "later"
   | "unread"
+  | "pin"
   | "rename"
   | "suggest"
   | "menu"
@@ -78,6 +79,12 @@ export const SIDEBAR_KEYS: readonly {
     keys: [{ code: "KeyU" }],
   },
   {
+    does: "pin",
+    id: "sidebar.pin-picked",
+    title: "Pin the card picked, or unpin it",
+    keys: [{ code: "KeyP" }],
+  },
+  {
     does: "rename",
     id: "sidebar.rename-picked",
     title: "Rename the card picked",
@@ -121,6 +128,7 @@ export const ONCE: ReadonlySet<Does> = new Set([
   "archive",
   "later",
   "unread",
+  "pin",
   "rename",
   "suggest",
   "delete",

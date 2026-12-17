@@ -68,7 +68,8 @@ export function useKeys(next = false) {
  * gives the Pane in focus the whole window, the sidebar's room too, and
  * takes it back (row 97). The two that step a column's width round step
  * the Agent's there (row 53). The overview's draws every open Task as a
- * small card (row 99).
+ * small card (row 99). The arrows go between the Agent and its tabs
+ * (`cardStep`, #3927).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",
@@ -79,15 +80,23 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "column.previous-width",
   "pane.zoom",
   "overview.toggle",
+  "pane.focus-left",
+  "pane.focus-right",
+  "pane.focus-up",
+  "pane.focus-down",
 ])
 /**
- * The Tiling's actions built for the new window, which the one the
+ * The actions built for the new window, which the one the
  * Person knows, frozen, does not take (ADR 0188, decision 7): there
  * their keys are not in force and its menu lists none, nor in the
- * window of a Pane popped out, which shows one Pane and no card.
+ * window of a Pane popped out, which shows one Pane and no card. Pinned
+ * is a section of the new window's list alone.
  * `banda act` still runs one, as it does the old window's in the new.
  */
-const NEXT_ALONE: ReadonlySet<string> = new Set(["pane.reopen"])
+const NEXT_ALONE: ReadonlySet<string> = new Set([
+  "pane.reopen",
+  "sidebar.pin-picked",
+])
 export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
 const TILING = new Set<string>(TILING_ACTIONS.map((action) => action.id))
 export const IN_NEXT = ACTIONS.filter(
@@ -96,17 +105,32 @@ export const IN_NEXT = ACTIONS.filter(
   // (`closing.ts`): the key and the sidebar's row, as a tab's ×.
 ).map((action) => (action.id === "pane.close" ? asking(action) : action))
 
-/** A window's actions with the keys in force. The key of a Pane's height
- * in the old window, Alt+Shift+R, goes back in the new one where Alt+R
- * goes on, as its card has no heights (#2742, row 53): the step back,
- * which has no key of its own, takes it as it is in force. */
+/**
+ * The keys an action of the new window takes from one of the old's it has
+ * no use for, as they are in force: the step back of the Agent's width,
+ * which has no key of its own, the key of a Pane's height, Alt+Shift+R,
+ * where Alt+R goes on (#2742, row 53); and the steps up and down the
+ * tabs the arrows that went on to the workspace past the last.
+ */
+const LENT: Readonly<Record<string, string>> = {
+  "column.previous-width": "pane.next-height",
+  "pane.focus-up": "pane.focus-up-or-workspace",
+  "pane.focus-down": "pane.focus-down-or-workspace",
+}
+
+/** A window's actions with the keys in force, in the new one those lent
+ * too. */
 export function keyedIn(next: boolean, inForce: readonly ActionKeys[]) {
   if (!next) return withKeys(IN_OLD, inForce)
-  const height = ACTIONS.filter(({ id }) => id === "pane.next-height")
-  const lent = withKeys(height, inForce).flatMap(({ keys }) => keys ?? [])
+  const keysOf = new Map(
+    withKeys(ACTIONS, inForce).map(({ id, keys }) => [id, keys ?? []])
+  )
   return withKeys(IN_NEXT, inForce).map((action) =>
-    action.id === "column.previous-width"
-      ? { ...action, keys: [...(action.keys ?? []), ...lent] }
+    Object.hasOwn(LENT, action.id)
+      ? {
+          ...action,
+          keys: [...(action.keys ?? []), ...keysOf.get(LENT[action.id])!],
+        }
       : action
   )
 }

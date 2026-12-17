@@ -111,7 +111,8 @@ export function useSidebarKeys(
    * opens it and its Pane takes the
    * focus, or, on the one already open, goes to where its unseen begins;
    * Shift+Enter opens it beside; S archives it, or brings it back in the
-   * Archive; Z puts it off, at the card; U marks it unread or read; F2
+   * Archive; Z puts it off, at the card; U marks it unread or read; P pins
+   * it, or unpins it, where the list has Pinned; F2
    * renames it in place, and Shift+F2 asks a title; Shift+F10 opens its
    * menu at the card; Delete, in the Archive alone, asks whether to delete
    * it. An act that takes the card out of the tab hands the pick on in the
@@ -178,6 +179,11 @@ export function useSidebarKeys(
       case "unread":
         if (listed.mark !== "asking")
           actOn(row, "unread", { ...on, gone: undefined })
+        return
+      case "pin":
+        // Only a list in sections has Pinned, and the Archive pins none.
+        if (sections && row.stand !== "archived")
+          doing(row, "pin", { pinned: listed.pinned === undefined })
         return
       case "rename":
         // Another machine's card has no field yet.

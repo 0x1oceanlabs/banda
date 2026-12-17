@@ -166,7 +166,10 @@ PR.
   so a tile there has no Pane menu of the Tiling's moves; and what is in
   sight there is what the card drew, each Tile not hidden (`sightNow`, by
   `inCard` of `tiling/tiles.ts`). Of the Tiling's keys a
-  new Pane's, a close's and Mod+F are in force there (`IN_NEXT`); the ones that
+  new Pane's, a close's, Mod+F and the arrows are in force there
+  (`IN_NEXT`): left and right between the Agent and the tab in front, up
+  and down by the panel's tabs, none past the ends (`cardStep` of
+  `tiling/card.ts`, which the old window's actions run there); the ones that
   move a column or go to a workspace rest, and Workspaces are not drawn
   (ADR 0188, decision 5). A close by the hand asks once before it ends a
   program that runs (row 56): a Pane says what its close ends in its
