@@ -24,7 +24,7 @@ agents.search	lines of the Project's Tasks	-
 agents.subagent	a sub-agent's entries, part of its Task	-
 agents.task	a Task whole	-
 agents.tasks	the Tasks of this machine's Projects, with the caller's own marks	-
-agents.told	the words a Task's session was told	-
+agents.told	nothing: the words a Task's session was told only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 agents.touching	the files the Project's Tasks read and write now	-
 agents.visual	a Visual of a Task	-
 agents.visual_link	a token for a Visual's page	-

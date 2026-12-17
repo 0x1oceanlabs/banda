@@ -2135,8 +2135,16 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     assert_eq!(owners["ok"]["login"]["login"], login, "{owners}");
     let refused = commanded(&mut session, "harnesses.login_status", None, one.clone()).await;
     assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    let task = json!({ "thread": "01a28400-0000-7000-8000-000000000000" });
+    let told = commanded(&mut session, "agents.told", Some(&work), task.clone()).await;
+    assert_eq!(told["error"]["code"], "not_found", "{told}");
 
     role("viewer");
+    let told = commanded(&mut session, "agents.told", Some(&work), task).await;
+    assert_eq!(
+        told["error"]["message"], "What a Task's session was told is for those who work here.",
+        "{told}"
+    );
     for (method, project, params) in [
         ("settings.get", None, file),
         ("harnesses.account_profiles", None, json!({})),
