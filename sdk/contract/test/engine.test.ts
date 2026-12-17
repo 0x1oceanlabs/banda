@@ -210,7 +210,10 @@ test("a device paired at the machine's console comes in at its door by its own k
   await until(other, "refused")
   expect(other.status).toMatchObject({
     another: true,
-    refusal: { code: "forbidden" },
+    refusal: {
+      code: "forbidden",
+      message: "Not the machine you paired with.",
+    },
   })
 
   // Removed at the console, its session ends, told why.
