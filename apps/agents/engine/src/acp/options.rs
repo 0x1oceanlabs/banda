@@ -25,6 +25,8 @@ pub struct Running {
     /// The commands it said, or `None` before it has: a session that has
     /// not said them yet leaves the Thread's.
     pub commands: Option<Commands>,
+    /// The model it runs, by name, as [`lane_runs`] says it.
+    pub model: Option<String>,
 }
 
 impl Running {
@@ -349,6 +351,7 @@ pub(super) fn running(known: &Known) -> Running {
             outdated: None,
         },
         commands: known.commands.clone(),
+        model: lane_runs(&known.options).0,
     }
 }
 
@@ -509,9 +512,8 @@ fn is_model(option: &acp::SessionConfigOption) -> bool {
 /// The model a Task keeps, `wanted`'s, against what its session runs
 /// once it is settled, `known`: the option's ID and the word the session
 /// runs it by, when the Task keeps another word for it, or a model the
-/// session offers under none; then the name of what runs, if it runs no
-/// model the Task chose. The Task keeps what runs, so the window shows it
-/// and a missing model is said once.
+/// session offers under none, which it then names. The Task keeps what
+/// runs, so the window shows it and a missing model is said once.
 pub(super) fn kept_model(known: &Known, wanted: &Settings) -> Option<KeptModel> {
     let option = known.options.iter().find(|o| is_model(o))?;
     let Some(OptionValue::Choice(value)) = wanted.options.get(&*option.id.0) else {
@@ -523,13 +525,7 @@ pub(super) fn kept_model(known: &Known, wanted: &Settings) -> Option<KeptModel> 
     if *value == now {
         return None;
     }
-    let missing = same_model(option, value).is_none().then(|| {
-        let runs = (choices(option).into_iter()).find(|c| *c.value.0 == *now);
-        (
-            value.clone(),
-            runs.map_or_else(|| now.clone(), |c| c.name.clone()),
-        )
-    });
+    let missing = same_model(option, value).is_none().then(|| value.clone());
     Some(KeptModel {
         option: option.id.0.to_string(),
         value: now,
@@ -542,9 +538,8 @@ pub(super) fn kept_model(known: &Known, wanted: &Settings) -> Option<KeptModel> 
 pub struct KeptModel {
     pub option: String,
     pub value: String,
-    /// The model it chose that its session offers under no word, and the
-    /// name of what runs instead.
-    pub missing: Option<(String, String)>,
+    /// The model it chose that its session offers under no word.
+    pub missing: Option<String>,
 }
 
 /// The next option to set for a session to run as `wanted`: the mode, the
@@ -690,11 +685,11 @@ mod tests {
             ("model", "fable", None)
         );
         assert_eq!(kept_model(&settled, &wanting("fable")), None);
-        // One it offers under no word is said, by what runs instead.
+        // One it offers under no word is named.
         let gone = wanting("claude-fable-4");
         assert!(settle(short.clone(), &gone).is_empty());
         let kept = kept_model(&Known::new(short), &gone).unwrap();
-        let said = Some(("claude-fable-4".to_owned(), "Opus 5.5".to_owned()));
+        let said = Some("claude-fable-4".to_owned());
         assert_eq!((&*kept.value, kept.missing), ("opus", said));
 
         // Never the default, and the newest of those its word holds,

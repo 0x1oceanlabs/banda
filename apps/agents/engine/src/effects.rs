@@ -68,7 +68,6 @@ pub struct SteerEffect {
     pub turn: TurnId,
 }
 
-/// Writes lines from Banda into the turn.
 /// Keeps the model `kept` says as the Thread's, where its settings are
 /// still those the turn ran with, `ran`: the word its session runs it by,
 /// or what it runs in place of one it does not offer. The window shows
@@ -95,6 +94,7 @@ fn keep_model(
     emit(tx, agent, thread, &configured)
 }
 
+/// Writes lines from Banda into the turn.
 async fn notices(
     project: &ModuleProject,
     turn: &store::Turn,
@@ -738,19 +738,13 @@ async fn work(
         if let Some(own) = session.offered().filter(|_| !forked) {
             live.offers().keep(&harness.id, &own);
         }
-        let (id, agent) = (turn.id, Participant::Agent(turn.agent));
-        let afresh = format!(
-            "{} could not pick up this Task's earlier conversation, \
-             so it starts afresh and does not remember what was said before.",
-            harness.name
-        );
         project
             .write(move |tx| {
                 store::set_evidence(tx.sql(), thread, &evidence)?;
                 // A new session was told of no machine (ADR 0122).
                 store::set_told_from(tx.sql(), thread, None)?;
                 if lost {
-                    notice(tx, agent, thread, Some(id), afresh)?;
+                    crate::divider::afresh(tx.sql(), thread)?;
                 }
                 Ok(())
             })
@@ -776,18 +770,31 @@ async fn work(
     }
     let (id, agent, now) = (turn.id, Participant::Agent(turn.agent), running.clone());
     let ran = settings.clone();
+    // What it runs with, which the divider says against its turn before.
+    let runs = crate::divider::Ran {
+        model: running.model.clone(),
+        // The mode in effect: Full access Banda bridges is Full access.
+        mode: match running.native && !running.answers_by_mode(settings.mode) {
+            true => running.mode,
+            false => Some(settings.mode),
+        },
+        machine: live.machine(),
+        afresh: false,
+    };
+    let missing = model.as_ref().and_then(|kept| kept.missing.clone());
     // What the Agent used, as it last said, between turns too.
     let usage = session.usage();
     project
         .write(move |tx| {
+            let mut divider = None;
             if let Some(mut arrived) = arrived {
                 if !arrived.shown {
-                    let (from, to, how) = arrived.divider.clone();
-                    crate::transcript::moved(tx, agent, thread, id, from, to, how)?;
+                    divider = Some(arrived.divider.clone());
                     arrived.shown = true;
                 }
                 store::set_arrival(tx.sql(), thread, Some(&arrived))?;
             }
+            crate::divider::at_start(tx, agent, thread, id, runs, missing, divider)?;
             offered(tx, agent, thread, &now)?;
             if let Some(model) = model {
                 keep_model(tx, agent, thread, &ran, model)?;

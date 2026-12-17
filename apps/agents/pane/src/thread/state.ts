@@ -590,8 +590,14 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.used":
       return { ...next, usage: fact.payload.usage }
     case "thread.moved": {
-      const { item: id, turn, from, to, how } = fact.payload
-      const body = { kind: "moved", from, to, how } as const
+      const { item: id, turn, from, to, how, changed } = fact.payload
+      const body = {
+        kind: "moved",
+        from,
+        to,
+        how,
+        changed: changed ?? {},
+      } as const
       return { ...next, items: [...state.items, item(id, body, turn)] }
     }
     case "notice.posted":

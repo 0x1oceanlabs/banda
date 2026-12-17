@@ -109,16 +109,21 @@ function ChoiceItems({
   )
 }
 
-/** The mode `settings` name, as {@link MODES} words it; one this window
- * does not know reads as Supervised, the mode that asks. */
-function modeOf(settings: Settings) {
-  return MODES.find((m) => m.id === settings.mode) ?? MODES[0]
+/** `mode`, as {@link MODES} words it; one this window does not know
+ * reads as Supervised, the mode that asks. */
+function modeOf(mode: Mode) {
+  return MODES.find((m) => m.id === mode) ?? MODES[0]
 }
 
 /** What the mode of `settings` asks about, in the words of a new Task's
  * quiet line; none for Full access, which never asks. */
 export function modeAsks(settings: Settings): string | undefined {
-  return modeOf(settings).asks
+  return modeOf(settings.mode).asks
+}
+
+/** A mode's name, as its menu says it. */
+export function modeName(mode: Mode): string {
+  return modeOf(mode).name
 }
 
 /** What the mode menus are told of the fence (ADR 0083): how it stands,
@@ -171,7 +176,7 @@ export function ModeMenu({
   onChange: (settings: Settings) => void
   fence: FenceShown
 }) {
-  const mode = modeOf(settings)
+  const mode = modeOf(settings.mode)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
