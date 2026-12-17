@@ -92,7 +92,7 @@ Access, the fence, and how parts talk.
 | [0145](0145-a-task-works-in-its-projects-folder-or-in-a-copy-of-its-own.md) | A Task works in its Project's folder, or in a Copy of its own | **standing** | carries out 0026 decision 8 and 0034 decision 11 for git; steps 1 to 4 built, but for `AGENTS.md`'s worktree rule, which waits for a real Harness tried in a Copy, and the Panes of #2097: a Copy is kept by its name, which is its ID (decision 7), and git's adapter is the git App's, given to the kernel by the engine, not a part of the platform's (decision 8); plain folders and undo are ADRs to come; decision 9 amended by 0150 |
 | [0153](0153-edit-from-here-puts-a-copy-s-files-back.md) | Edit from here puts a Copy's files back | **standing** | amends 0027 decision 1 for a Task in a Copy; not built yet |
 | [0115](0115-the-fence-is-off-until-it-is-designed-whole.md) | The fence is off until it is designed whole | **standing** | suspends 0083 decision 1 until a new ADR turns the fence on; decision 3 changed by 0144 |
-| [0144](0144-a-new-task-starts-in-auto-where-the-fence-does-not-hold.md) | A new Task starts in Auto where the fence does not hold | **standing** | changes 0083 decision 1 (a new Thread's mode) and 0115 decision 3; Supervised stays on a Harness with no modes of its own |
+| [0144](0144-a-new-task-starts-in-auto-where-the-fence-does-not-hold.md) | A new Task starts in Auto where the fence does not hold | **standing** | changes 0083 decision 1 (a new Thread's mode) and 0115 decision 3; Supervised stays on a Harness with no modes of its own; 1 changed by 0200 (proposed) |
 | [0123](0123-the-door-comes-with-the-session-that-follows-the-person-and-isolating-agents-waits.md) | The door comes with the session that follows the Person, and isolating Agents waits | **standing** | decisions 2, 4 amended by 0124 |
 
 ### Machines
@@ -144,7 +144,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 
 | ADR | It says | State | Note |
 | --- | --- | --- | --- |
-| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11), 0170 (8) |
+| [0003](0003-claude-code-and-codex-in-a-thread.md) | Claude Code and Codex in a Thread | **standing** | changed by 0004, 0043 (4), 0103 (6), 0006, 0083 (9, 10), 0082 (11), 0170 (8), 0200 (9, 10, proposed) |
 | [0004](0004-signing-in-to-a-harness-in-the-ways-it-offers.md) | Signing in to a Harness in the ways it offers | **standing** | decision 5 changed by 0043; key accounts added by 0078; decision 2 was temporary |
 | [0006](0006-a-thread-is-a-session-with-no-agent-to-manage.md) | A Thread is a session, with no Agent to manage | **standing** | decision 1 replaced by 0078; changed by 0102 (2), 0083 (3) |
 | [0012](0012-the-banda-skill-is-a-module-that-grows-by-topics.md) | The Banda skill is a module that grows by topics | **standing** | MCP hand-over of the core changed by 0037 decision 7 |
@@ -182,6 +182,7 @@ Threads, turns, Harnesses, accounts, and what an Agent may do.
 | [0185](0185-arc-is-a-kind-of-task-one-made-at-once-more-by-the-persons-gesture-free-as-any-trusted-agent.md) | Arc is a kind of Task: one made at once, more by the Person's gesture, free as any trusted Agent | **standing** | decides 0166 (10); 4's memory made exact on 2026-12-15 (`memory/arcs/<arc>/`, in the Project's data, #2748); its window and phone (fork 8) come as an amendment with #2742; slice A (`tasks` with `waits`) built; the kind, the wake and the window not yet; 2, 3, 4 and forks 1b, 8 amended by 0187 (one main Arc, the window and the phone); #2748 |
 | [0187](0187-a-person-has-one-main-arc-and-the-arcs-under-it-are-one-folder-of-chats.md) | A Person has one main Arc, and the Arcs under it are one folder of chats | **standing** | amends 0185 (2, 3, 4; decides its forks 1b and 8); the main Arc and its election built; decision 1 says since 2026-12-13 that of two mains met the lower ID stays (central, #3206); #2742, #2748 |
 | [0191](0191-a-question-says-what-it-is-about-outlives-its-turn-and-is-shown-by-reference.md) | A Question says what it is about, outlives its turn, and is shown by reference | **standing** | adds to 0058 (6); 0185 (5) stands: an Arc answers none; slice 1 (the record, `agents.ask`, the card) is #3409; an Arc reading and showing one comes with #2748 |
+| [0200](0200-a-task-runs-in-its-agents-own-modes-by-the-agents-own-names.md) | A Task runs in its Agent's own modes, by the Agent's own names | proposed | changes 0003 (9, 10) and 0144 (1); waits for Roma's word on central's four changes (#3818) |
 
 ### The Thread
 
