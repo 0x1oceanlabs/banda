@@ -51,7 +51,7 @@ export function MessageEntry({
   ) : body.points ? (
     // Another Task's Question its Agent pointed at (#3493), in place of
     // the line a window from before says, which it says where it cannot.
-    <Pointed pointer={body.points} elsewhere={reply} />
+    <Pointed pointer={body.points} entry={item.id} elsewhere={reply} />
   ) : (
     reply
   )
