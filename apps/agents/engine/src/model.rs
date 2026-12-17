@@ -864,42 +864,6 @@ pub enum Body {
     },
 }
 
-/// How a Thread went on as it moved (ADR 0078).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Moved {
-    /// To another account of its Harness, in the same session: only the
-    /// prompt cache and the hidden reasoning are lost (decision 4).
-    Same,
-    /// To another Harness, which started a session of its own with the
-    /// history Banda handed it (decision 5).
-    Handoff {
-        #[serde(flatten)]
-        handed: Handed,
-    },
-    /// Back to a Harness the Thread ran on before, which goes on with its
-    /// own session and was handed only what it missed.
-    Back {
-        #[serde(flatten)]
-        handed: Handed,
-    },
-}
-
-/// What of a Thread's history went to the Harness it moved to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Handed {
-    /// Messages, plans and Questions that went.
-    pub messages: u32,
-    /// Tool calls that went, as text.
-    pub tools: u32,
-    /// About how many tokens went.
-    pub tokens: u32,
-    /// Entries left out, which the Agent reads with `read`.
-    pub left_out: u32,
-}
-
 /// Where an issue the Agent drafted stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
