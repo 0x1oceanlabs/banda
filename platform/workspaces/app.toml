@@ -21,10 +21,10 @@ settings = ["tiling.toml"]
 
 # A device or a machine was removed: the arrangement kept for it goes
 # with it (ADR 0127, decision 3), and so do the Panes a machine said stand
-# here.
+# here. A device known by another ID now takes its arrangement there.
 [needs.listens.removed-devices]
 from = "network"
-kinds = ["removed"]
+kinds = ["removed", "id_changed"]
 
 # What one who only reads this machine hears of its facts (#3418): those of
 # their own device's arrangement, which each names, and the Panes an Agent

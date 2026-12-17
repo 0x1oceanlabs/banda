@@ -175,6 +175,11 @@ const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
 /// more: its subject is the ID it was at this machine's door.
 pub const REMOVED: &str = "removed";
 
+/// The fact that a device is known here by another ID now, as a network
+/// joined or a machine that paired it apart has it: its subject is the ID
+/// it stood by until now, and its payload's `now` the one it stands by.
+pub const ID_CHANGED: &str = "id_changed";
+
 /// The version of every event this module writes.
 pub const VERSION: u32 = 1;
 
