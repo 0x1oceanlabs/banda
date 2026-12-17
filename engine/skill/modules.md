@@ -473,6 +473,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Archive the card picked, or bring it back (`sidebar.archive-picked`), S, `[binds.sidebar]`
 - Put the card picked off till later (`sidebar.later-picked`), Z, `[binds.sidebar]`
 - Mark the card picked as unread, or as read (`sidebar.unread-picked`), U, `[binds.sidebar]`
+- Pin the card picked, or unpin it (`sidebar.pin-picked`), P, `[binds.sidebar]`
 - Rename the card picked (`sidebar.rename-picked`), F2, `[binds.sidebar]`
 - Suggest a title for the card picked (`sidebar.suggest-title-picked`), Shift+F2, `[binds.sidebar]`
 - Open the menu of the card picked (`sidebar.menu-picked`), Shift+F10 or Menu, `[binds.sidebar]`
