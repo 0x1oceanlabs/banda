@@ -79,8 +79,8 @@ machines.get	this machine's name, kind and power	-
 members.list	this machine's members and their roles	-
 network.elsewhere	whether the caller is at another device	-
 network.front	whether the caller's window is in front	-
-network.invitation	the link of an invitation the caller made	-
-network.invite	an invitation for a device of the caller's; one with a role only from an admin	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.invitation	nothing: the link of an invitation the caller made only to one who works here	engine/tests/door.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
+network.invite	nothing: an invitation for a device of the caller's only from one who works here, and one with a role only from an admin	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out engine/tests/door.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
 network.leave	nothing: a guest machine ends its own stay	-
 network.machines	the machines the caller's device reaches	-
 network.members	this machine; the network's others only to one who works here	engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone

@@ -2040,6 +2040,8 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
     assert_eq!(roles(), ["admin", "member"]);
 
     // An admin lowers Ann: she reads, and changes nothing.
+    let made = commanded(&mut session, "network.invite", None, json!({})).await;
+    assert!(made["ok"]["id"].is_string(), "{made}");
     let lowered = engine.banda(&["call", "members.role", "--params", &viewer(&ann)]);
     assert_eq!(lowered["ok"]["role"], "viewer", "{lowered}");
     let read = commanded(&mut session, "members.list", None, json!({})).await;
@@ -2050,6 +2052,16 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
         refused["error"]["message"], "A viewer of this machine reads, and changes nothing.",
         "{refused}"
     );
+    // Nor does she bring in a device of her own, by an invitation made
+    // as a member either.
+    let id = json!({ "id": made["ok"]["id"] });
+    for (method, params) in [("network.invite", json!({})), ("network.invitation", id)] {
+        let refused = commanded(&mut session, method, None, params).await;
+        assert_eq!(
+            refused["error"]["message"], "A viewer reads here and invites no one.",
+            "{method}: {refused}"
+        );
+    }
 
     // Taken out, she is no member to lower.
     let out = json!({ "person": ann }).to_string();

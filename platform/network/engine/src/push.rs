@@ -238,10 +238,9 @@ impl Pushes {
                 "The push service says this device takes pushes no more: turn them on again there.",
             ));
         }
+        // Its status is the log's alone: the service is one a device named.
         tracing::warn!(%status, "a push service refused a push");
-        Err(Refusal::conflict(format!(
-            "The push service refused the push ({status})."
-        )))
+        Err(Refusal::conflict("The push service refused the push."))
     }
 }
 
