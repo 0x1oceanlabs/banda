@@ -2911,6 +2911,37 @@ fn ssh_to_this_machine(dir: &Path) -> String {
     ssh_that(dir, script)
 }
 
+/// An `ssh`, in `dir`, that reaches `there` as its own login: a forward
+/// to its door, or a command run as `there`'s `banda`.
+#[cfg(unix)]
+fn ssh_as(there: &Places, dir: &Path) -> String {
+    let at = |path: &Path| path.display().to_string();
+    let script = format!(
+        "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
+         if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
+         cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
+         export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
+         exec sh -c \"$last\"\n",
+        at(&there.config),
+        at(&there.root),
+        at(&there._dir.path().join("data")),
+        at(&there.state),
+        at(&there._dir.path().join("cache")),
+    );
+    ssh_that(dir, &script)
+}
+
+/// Writes `here`'s hosts.toml with `name`, whose ssh and `banda` are
+/// `ssh_as`'s.
+#[cfg(unix)]
+fn hosts_name(here: &Places, name: &str) {
+    let hosts = format!(
+        "[[hosts]]\nname = \"{name}\"\nssh = \"roma@{name}\"\nbanda = \"{}\"\n",
+        env!("CARGO_BIN_EXE_banda")
+    );
+    std::fs::write(here.config.join("hosts.toml"), hosts).unwrap();
+}
+
 /// #3380, Roma's word: the engine goes to a machine by ssh only for the
 /// Person's gesture on this machine, so an Agent's pass reaches none of the
 /// methods that start one, even where they trust its Project, and no ssh
@@ -3219,10 +3250,9 @@ fn the_engine_lets_the_turns_that_wait_in_a_moved_task_go_on() {
 #[test]
 fn the_engines_move_a_project_to_another_machine() {
     let (arc, devbox) = (Places::new(), Places::new());
-    let path = ssh_to_this_machine(arc._dir.path());
-    let hosts = "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\n";
-    std::fs::write(arc.config.join("hosts.toml"), hosts).unwrap();
-    let (arc_engine, _arc_stdin, arc_runs) = arc.serve_with(&[("PATH", &path)]);
+    let path = ssh_as(&devbox, arc._dir.path());
+    hosts_name(&arc, "devbox");
+    let (arc_engine, _arc_stdin, _) = arc.serve_with(&[("PATH", &path)]);
     let (devbox_engine, _devbox_stdin, _) = devbox.serve();
     let _ends = (Ends(arc_engine), Ends(devbox_engine));
 
@@ -3250,29 +3280,46 @@ fn the_engines_move_a_project_to_another_machine() {
     });
     assert!(rested.is_some(), "its turn ended");
 
-    // The device the Person asks from has devbox expect arc for the
-    // Project's move, then asks arc to move it: a check first, which
-    // moves nothing.
-    let expect = json!({
-        "key": arc_runs["host_key"], "name": "arc", "project": project, "moves": true,
-    });
-    let expected = devbox.ok("network.expect", None, expect);
-    let door = json!({
-        "machine": "devbox", "host_key": expected["host_key"],
-        "device": expected["guest"]["id"], "project": project, "port": expected["port"],
-    });
+    // The Person moves it from arc's CLI, paired at devbox (#3584): a
+    // check first, which moves nothing. A machine hosts.toml does not name
+    // is refused before anything is asked.
+    let banda = |args: &[&str]| arc.banda(args).env("PATH", &path).output().unwrap();
+    let paired = banda(&["pair", "devbox"]);
+    assert!(paired.status.success(), "{paired:?}");
     let landed_at = devbox._dir.path().join("Moved");
-    let mut ask = json!({
-        "project": project, "to": expected["host_key"], "name": "devbox",
-        "seal": expected["seal"], "door": door, "folder": landed_at, "check": true,
-    });
-    let checked = arc.ok("projects.move_to", None, ask.clone());
+    let landed = landed_at.display().to_string();
+    let moving = |to: &str, check: bool| {
+        let mut args = vec![
+            "project",
+            "move",
+            project.as_str(),
+            "--to",
+            to,
+            "--folder",
+            landed.as_str(),
+        ];
+        args.extend(check.then_some("--check"));
+        let said = banda(&args);
+        let answer: Value = serde_json::from_slice(&said.stdout).unwrap_or_default();
+        (said, answer)
+    };
+    let (said, _) = moving("attic", true);
+    let words = String::from_utf8_lossy(&said.stdout) + String::from_utf8_lossy(&said.stderr);
+    assert!(
+        !said.status.success() && words.contains("attic"),
+        "{said:?}"
+    );
+    let (said, checked) = moving("devbox", true);
+    assert!(said.status.success(), "{said:?}");
+    let checked = &checked["ok"];
     assert_eq!(checked["held"], json!([]), "{checked}");
     assert_eq!(checked["left_out"], json!([]), "its folder goes: {checked}");
     assert_eq!(checked["epoch"], Value::Null, "a check moves nothing");
-    ask["check"] = json!(false);
-    let moved = arc.ok("projects.move_to", None, ask);
-    assert_eq!(moved["epoch"], json!(1), "{moved}");
+    let guests = devbox.ok("network.list", None, json!({}))["guests"].clone();
+    assert_eq!(guests, json!([]), "a check leaves nothing expected there");
+    let (said, moved) = moving("devbox", false);
+    assert!(said.status.success(), "{said:?}");
+    assert_eq!(moved["ok"]["epoch"], json!(1), "{moved}");
 
     // There: under its id, with its Task and its file, and written to.
     let kept = std::fs::read_to_string(landed_at.join("notes.md")).unwrap();
@@ -3323,27 +3370,8 @@ fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
     let work = devbox.ok("projects.create", None, json!({ "name": "Work" }));
     let work = text(&work["id"]).to_owned();
 
-    // Here's ssh reaches devbox: a forward to its door, or a command run as
-    // devbox's own login.
-    let at = |path: &Path| path.display().to_string();
-    let script = format!(
-        "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
-         if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
-         cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
-         export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
-         exec sh -c \"$last\"\n",
-        at(&devbox.config),
-        at(&devbox.root),
-        at(&devbox._dir.path().join("data")),
-        at(&devbox.state),
-        at(&devbox._dir.path().join("cache")),
-    );
-    let path = ssh_that(here._dir.path(), &script);
-    let hosts = format!(
-        "[[hosts]]\nname = \"devbox\"\nssh = \"roma@devbox\"\nbanda = \"{}\"\n",
-        env!("CARGO_BIN_EXE_banda")
-    );
-    std::fs::write(here.config.join("hosts.toml"), hosts).unwrap();
+    let path = ssh_as(&devbox, here._dir.path());
+    hosts_name(&here, "devbox");
     let mine = |args: &[&str]| here.banda(args).env("PATH", &path).output().unwrap();
 
     let paired = mine(&["pair", "devbox"]);
