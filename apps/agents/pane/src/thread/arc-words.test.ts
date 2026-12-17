@@ -1,5 +1,6 @@
+import type { ProjectId } from "@banda/contract"
 import { expect, test } from "vitest"
-import { awayWords } from "./arc-words"
+import { awayWords, heardBy } from "./arc-words"
 
 const now = new Date(2026, 11, 17, 18, 0).getTime()
 
@@ -15,4 +16,14 @@ test("an Arc away says since when, and how many messages wait for it, if any", (
   expect(awayWords("devbox arc", undefined, 1, now)).toBe(
     "devbox arc is away · 1 waiting"
   )
+})
+
+test("an Arc hears the Projects it names, every one, or none while its own is not trusted; where the list or the window does not say, no one knows (#3912)", () => {
+  const projects = ["p", "q"] as ProjectId[]
+  expect(heardBy({ projects }, true)).toEqual(projects)
+  expect(heardBy("every", true)).toBeNull()
+  expect(heardBy("every", false)).toEqual([])
+  expect(heardBy({ projects }, false)).toEqual([])
+  expect(heardBy(undefined, true)).toBeUndefined()
+  expect(heardBy("every", undefined)).toBeUndefined()
 })

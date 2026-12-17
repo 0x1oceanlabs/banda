@@ -25,6 +25,7 @@ import {
   withDoing,
 } from "./list"
 import { listedOf } from "./rows"
+import { writersSource } from "../thread/writers"
 import { agent, event, person } from "../testing"
 
 const empty: ThreadList = { at: 0, tasks: [] }
@@ -971,6 +972,18 @@ test("a fact the list cannot tell reads one Task's row, and the list whole only 
     "thread.deleted",
   ])
     expect([kind, rowOf(on(kind))]).toEqual([kind, undefined])
+})
+
+test("a Thread's own row is read again as it becomes an Arc or hears other Projects, in the list its writers come from; another's is followed (#3912)", () => {
+  const { engine } = rowEngine(async () => ({ at: 9, tasks: [] }))
+  const source = writersSource(engine, "p" as ProjectId, "t1")
+  const became = (thread: string) =>
+    source.apply(
+      three,
+      event("thread.kind", { thread, kind: "arc" }, { subject: thread })
+    )
+  expect(became("t1")).not.toHaveProperty("tasks")
+  expect(became("t2")).toHaveProperty("tasks")
 })
 
 test("a row read again takes its place by its time, then its ID, the latest first, with the Arcs' sum beside it", async () => {
