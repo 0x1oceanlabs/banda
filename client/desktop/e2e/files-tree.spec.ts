@@ -342,31 +342,36 @@ test("Files says its Project's folder is not there, and lists it once it is loca
   const { page, dir } = window
   await firstThread(page)
   window.banda("act", "window.next")
+  // Brought forward by its row: the new window shows one at a time.
+  const front = async (pane: string) => {
+    await page.locator(`[data-pane="${pane}"]`).click()
+    // The list holds still under the pointer (ADR 0098): away from it.
+    await leaveSidebar(page)
+    return { id: pane, tile: page.locator(`[data-tile="${pane}"]`) }
+  }
   const opens = async (folder = "") => {
     const { pane } = (await window.asWindow("workspaces.open", {
       project,
       kind: "files.tree",
       args: { dir: folder },
     })) as { pane: string }
-    await page.locator(`[data-pane="${pane}"]`).click()
-    // The list holds still under the pointer (ADR 0098): away from it.
-    await leaveSidebar(page)
-    return page.locator(`[data-tile="${pane}"]`)
+    return front(pane)
   }
   const files = await opens()
-  await expect(files).toContainText("This folder is not there")
-  await expect(files).toContainText("is gone: locate it first.")
+  await expect(files.tile).toContainText("This folder is not there")
+  await expect(files.tile).toContainText("is gone: locate it first.")
   await pictures(window, "files-folder-missing")
   // So does one that was on that folder before it went.
   const before = await opens(manifest.folder)
-  await expect(before).toContainText("This folder is not there")
+  await expect(before.tile).toContainText("This folder is not there")
 
   // Located where its work is now, the same Panes list it.
   const moved = join(dir, "moved")
   put(moved, "plan.md", "# Plan\n")
   const locate = JSON.stringify({ project, folder: moved })
   window.banda("call", "projects.locate", "--params", locate)
-  for (const pane of [files, before]) {
+  for (const { id } of [before, files]) {
+    const { tile: pane } = await front(id)
     await expect(pane.getByRole("treeitem", { name: "plan.md" })).toBeVisible()
     await expect(pane).not.toContainText("This folder is not there")
   }
@@ -374,5 +379,5 @@ test("Files says its Project's folder is not there, and lists it once it is loca
   // Gone while the engine runs, which lists the Project as open still.
   rmSync(moved, { recursive: true })
   const later = await opens()
-  await expect(later).toContainText("This folder is not there")
+  await expect(later.tile).toContainText("This folder is not there")
 })
