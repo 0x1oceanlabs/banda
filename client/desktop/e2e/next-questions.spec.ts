@@ -203,7 +203,7 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   await expect(own).toBeVisible()
 })
 
-test("an answered question is its line, once: what was asked over what was decided, no message under it, opened by a click; in an Arc's chat too (#3439)", async () => {
+test("an answered question is its line, once: what was asked over what was decided, no message under it, opened by a click (#3439)", async () => {
   const { task, chat, question } = await nextWindow("hello")
   const lines = chat.locator("[data-answered]")
   const line = (asked: string) => lines.filter({ hasText: asked })
@@ -245,15 +245,29 @@ test("an answered question is its line, once: what was asked over what was decid
   await expect(opened).toHaveAttribute("data-open", "true")
   await expect(opened.getByText("taken")).toBeVisible()
   await expect(opened.getByText("its pick")).toBeVisible()
+  await expect(opened.getByText("Both are built.")).toBeVisible()
   await expect(opened).toContainText(/Asked at .*; you answered at /)
   await pictures(window, "next-answered")
+})
 
-  // The Task made an Arc: its chat draws its Questions the same.
+test("an Arc's chat draws its answered questions as a Task's does (#3439)", async () => {
+  const { task, chat, question } = await nextWindow("hello")
   call(window, "agents.make_arc", { task, arc: true })
+  await expect(chat.locator("[data-slot=arc-orb]").first()).toBeVisible()
+  const lines = chat.locator("[data-answered]")
   ask(task, "Which machine runs the nightly build?")
   const nightly = question("Which machine runs the nightly build?")
-  await nightly.getByRole("radio", { name: /^Keep both/ }).click()
+  await nightly.getByRole("radio", { name: /^Drop the old one/ }).click()
   await nightly.getByRole("button", { name: /^Submit/ }).click()
-  await expect(lines).toHaveCount(4)
+  await expect(lines).toHaveCount(1)
+  ask(task, "What do we call the plan for teams?")
+  const name = question("What do we call the plan for teams?")
+  await name.getByLabel("In your own words").fill("Crew")
+  await name.getByRole("button", { name: /^Submit/ }).click()
+  await expect(lines).toHaveCount(2)
+  await expect(chat.getByText(/^You said: Your Person answered/)).toHaveCount(2)
+  await expect(chat.getByText(/^Your Person answered/)).toHaveCount(0)
+  await lines.first().getByRole("button").click()
+  await expect(lines.first().getByText("taken")).toBeVisible()
   await pictures(window, "next-answered-arc")
 })
