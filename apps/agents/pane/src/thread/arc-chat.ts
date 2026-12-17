@@ -16,10 +16,13 @@ export const isPersons = (line: Line): boolean =>
 
 /** Whether `line` is the Arc's own, its messages and its work: not what
  * the Person wrote or asked for, nor another Task's message, as `byTask`
- * says. */
+ * says, nor Banda's word, as that the chat moved to another account. */
 const isArcs = (line: Line, byTask: (item: Item) => boolean): boolean =>
   line.kind !== "item" ||
-  (line.item.author.kind !== "person" && !byTask(line.item))
+  (line.item.author.kind !== "person" &&
+    line.item.body.kind !== "moved" &&
+    line.item.body.kind !== "notice" &&
+    !byTask(line.item))
 
 /** Whether the Arc's orb stands beside `line`, or beside what the Arc does
  * after the last, "next", where it comes after `before`: the Arc speaks

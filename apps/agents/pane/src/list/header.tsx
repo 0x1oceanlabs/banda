@@ -12,6 +12,7 @@
 import { useHere } from "@banda/core/react"
 import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark, works } from "@banda/ui/components/banda-mark"
+import { useNamedByTab } from "@banda/ui/components/pane-header"
 import { useItem } from "@banda/ui/hooks/use-item"
 import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import type { Listed, PaneState } from "@banda/ui/pane"
@@ -48,6 +49,8 @@ function ThreadHeader(props: HeaderProps) {
       (thread !== undefined && works(thread.mark))
   )
   const next = useHere((here) => here.next === true)
+  // As a tab beside another Task its head has no such words (`end`).
+  const tab = useNamedByTab()
   if (!thread) return null
   const look = headerLookOf(thread, now)
   const rests = look.look === "rest"
@@ -60,7 +63,7 @@ function ThreadHeader(props: HeaderProps) {
       return (
         <>
           {arc && <ArcOrb dim={Boolean(thread.away)} />}
-          {(!arc || works(thread.mark) || !headOf(thread, now)) && (
+          {(!arc || tab || works(thread.mark) || !headOf(thread, now)) && (
             <ThreadMark
               listed={thread}
               {...look}
