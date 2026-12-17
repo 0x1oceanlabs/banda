@@ -103,8 +103,9 @@ export type Slot =
    * title (decision 24). */
   | { kind: "parent"; title: string }
   /** Before its sign in sections, a small orb: the Arc `name` leads it
-   * (#2742, row 4), which its tip says. */
-  | { kind: "arc"; name: string }
+   * (#2742, row 4), which its tip says; dim, as the Arc's own, where its
+   * machine is out of reach. */
+  | { kind: "arc"; name: string; away: boolean }
   /** The machine it runs on: its icon, and on line 3 its name unless the
    * Person asked for its icon alone; on line 1 of a card of fewer lines,
    * its icon alone. Another machine's by its `host`. */
@@ -288,7 +289,12 @@ export function cardOf(input: CardOf): CardModel {
     place,
     title: listed.title,
     lines: view.sections
-      ? sectionLines(lines, two, row.project, child?.arc && child.parent)
+      ? sectionLines(
+          lines,
+          two,
+          row.project,
+          child?.arc && { kind: "arc", name: child.parent, ...child.arc }
+        )
       : linesAt(lines, view.lines),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
@@ -352,14 +358,14 @@ function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,
   project: ProjectSummary,
-  /** The Arc that leads it, if one does. */
-  arc?: string
+  /** The orb of the Arc that leads it, if one does. */
+  arc?: Slot
 ): Line[] {
   const machine = iconOf(third)
   // Its own sign, a child's too, whose line 3 names its parent; an Arc's
   // orb before it.
   const sign: Slot = { kind: "project", project, alone: true }
-  const led: Slot[] = arc ? [{ kind: "arc", name: arc }] : []
+  const led: Slot[] = arc ? [arc] : []
   const top = [...machine, ...first.right]
   return two
     ? [

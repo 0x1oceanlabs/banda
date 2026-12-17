@@ -97,7 +97,9 @@ A card there takes its lines from its place, not from `sidebar.toml`'s
 `card` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
 it waits for, and one everywhere else. Its Project is its Sign alone, at
 the end of line 2 or before the time of a card of one line; its machine
-is its sign with no name; its Plan's count stays, before the sign; its
+is its sign with no name; its Plan's count stays, before the sign, and
+so does the orb of an Arc that leads it, the Arc's name in its tip and
+heard as "Led by" (#2742, row 4); its
 time is grey, whatever its Stand. Line 3
 goes, as from the old list's card of two lines: who started it and since
 when its machine is away are heard, and seen in the card. Its Group's

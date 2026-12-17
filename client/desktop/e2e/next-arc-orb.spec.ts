@@ -5,15 +5,13 @@
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light.
  */
-import { copyFileSync, existsSync, mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
   agentCalls,
   call,
   firstThread,
   leaveSidebar,
+  passOf,
   pictures,
   send,
   sidebarOf,
@@ -27,15 +25,6 @@ test.afterEach(async () => {
   await window?.close()
   window = undefined
 })
-
-/** The pass of the session that opened last, kept: the next writes its
- * own in its place. */
-async function passOf({ dir }: Window) {
-  const pass = mkdtempSync(join(tmpdir(), "banda-orb-"))
-  await expect.poll(() => existsSync(join(dir, "mcp.json"))).toBe(true)
-  copyFileSync(join(dir, "mcp.json"), join(pass, "mcp.json"))
-  return pass
-}
 
 test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; one a Task started has none, nor has the Arc's own Tasks tab (#3188)", async () => {
   window = await startWindow()
@@ -86,10 +75,10 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await leaveSidebar(page)
   await pictures(window, "next-arc-orb")
 
-  // Narrow, the sidebar slides out over the card from the logo, with the
-  // orbs as wide.
+  // Narrow, the list stands across the window in the card's place, with
+  // the orbs as wide.
   await page.setViewportSize({ width: 728, height: 900 })
-  await page.getByRole("button", { name: /^Banda(:|$)/ }).hover()
+  await page.getByRole("button", { name: /^Back to the list/ }).click()
   await expect(orbOf(/^Write the release notes/)).toBeVisible()
   await pictures(window, "next-arc-orb-side")
 })
