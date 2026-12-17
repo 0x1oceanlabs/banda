@@ -6,7 +6,8 @@
  * `next-arc-choose-*.png`, `next-arc-menu-*.png` and
  * `next-arc-name-*.png`, wide and narrow, in the dark and the light. A
  * first run is the first Arc's (#3892): `next-arc-first-*.png` and
- * `next-arc-first-sent-*.png`.
+ * `next-arc-first-sent-*.png`; with Tasks and no Arc, its line
+ * `next-arc-nomain-*.png` and its draft `next-arc-nomain-open-*.png`.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -219,4 +220,31 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   ])
   await leaveSidebar(page)
   await pictures(window, "next-arc-first-sent")
+})
+
+test("with Tasks and no Arc, the first Arc is the folder's one line, and its draft opens from it, not by itself (#3892)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "read one")
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const card = page.locator("[data-next-card]")
+  const first = sidebar.locator("[data-new-arc=first]")
+  const words = card.getByText(
+    "Tell it what you work on. It starts Tasks, leads them, and tells you here."
+  )
+  await expect(first).toHaveText("Arc")
+  await expect(
+    sidebar.getByRole("option", { name: /^read one,/ })
+  ).toBeVisible()
+  await expect(words).toHaveCount(0)
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-nomain")
+
+  await first.click()
+  await expect(words).toBeVisible()
+  await expect(first).toHaveAttribute("data-current", "true")
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-nomain-open")
 })
