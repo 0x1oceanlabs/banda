@@ -380,6 +380,7 @@ fn the_store_and_the_model_call_no_rule() {
         "model/later.rs",
         "model/arcs.rs",
         "model/crews.rs",
+        "model/steps.rs",
     ]
     .map(|file| {
         (

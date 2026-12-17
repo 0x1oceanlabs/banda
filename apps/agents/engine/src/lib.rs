@@ -1960,6 +1960,10 @@ impl Agents {
         if settings.is_some() {
             rules::message::may_choose(author)?;
         }
+        // A new Task has no message to answer, and no Copy is made for it.
+        if let (Target::New(..), Some(_)) = (&target, replies) {
+            return Err(Refusal::invalid(queue::NOT_A_REPLY));
+        }
         let written = rules::message::written_from(author, written);
         let message = Message { text, images };
         let fence = call.project().environment().fence();
@@ -2998,9 +3002,6 @@ fn send(
             (id, agent)
         }
         Target::New(harness, start, arc) => {
-            if replies.is_some() {
-                return Err(Refusal::invalid(queue::NOT_A_REPLY).into());
-            }
             let given = arc.as_ref().map(|arc| arc.0.named()).transpose()?;
             let given = given.flatten();
             let named = given.is_some();
