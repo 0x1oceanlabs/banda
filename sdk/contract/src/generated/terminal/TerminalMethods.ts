@@ -44,11 +44,12 @@ watch: StreamMethod<Watch, Piece>,
 /**
  * The Project's servers, then their list again each time it
  * changes: what a terminal or an Agent started that listens on
- * this computer (ADR 0044).
+ * this computer (ADR 0044). One who only reads, a viewer, is
+ * told each program by its name alone (#3418).
  */
 ports: StreamMethod<Nothing, Servers>, 
 /**
- * The Project's servers now, said once.
+ * The Project's servers now, said once, as `ports` says them.
  */
 servers: CallMethod<Nothing, Servers>, 
 /**

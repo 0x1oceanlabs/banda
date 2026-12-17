@@ -226,9 +226,10 @@ banda_kernel::methods! {
         stream watch(Watch) -> Piece, Run, read;
         /// The Project's servers, then their list again each time it
         /// changes: what a terminal or an Agent started that listens on
-        /// this computer (ADR 0044).
+        /// this computer (ADR 0044). One who only reads, a viewer, is
+        /// told each program by its name alone (#3418).
         stream ports(Nothing) -> Servers, Read;
-        /// The Project's servers now, said once.
+        /// The Project's servers now, said once, as `ports` says them.
         call servers(Nothing) -> Servers, Read;
         /// Stops a server of the Project's, and what it started.
         call stop_server(StopServer) -> (), Run;
@@ -580,7 +581,9 @@ impl Terminals {
 
     #[cfg(unix)]
     async fn ports(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(self.servers.stream(call.project().id()))
+        // Asked as it opens: the stream keeps no hold of the Project.
+        let whole = call.allowed(Right::Write).await.is_ok();
+        Ok(self.servers.stream(call.project().id(), whole))
     }
 
     #[cfg(not(unix))]
@@ -590,7 +593,8 @@ impl Terminals {
 
     #[cfg(unix)]
     async fn servers(&self, call: Call, _: Nothing) -> Result<Servers, Refusal> {
-        Ok(servers::now(call.project().id()).await)
+        let whole = call.allowed(Right::Write).await.is_ok();
+        Ok(servers::now(call.project().id(), whole).await)
     }
 
     #[cfg(not(unix))]
