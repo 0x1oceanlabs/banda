@@ -586,9 +586,9 @@ ask_switch: CommandMethod<AskSwitch, string>,
  */
 ask: CommandMethod<AskPerson, string>, 
 /**
- * Shows your Person a Question a Task you lead asked, where you
- * are in your reply, by its entry: they answer it there or in its
- * Task. Point at it; never retell it.
+ * Shows your Person another Task's Question, asked with `ask`,
+ * where you are in your reply, by its entry: they answer it there
+ * or in its Task. Point at it; never retell it.
  */
 point: CommandMethod<Point, string>, 
 /**

@@ -173,7 +173,8 @@ machine?: string, } } | { "kind": "thread.configured", "payload": { thread: Thre
  */
 sub?: SubagentId, 
 /**
- * The Question its entry points at, which it starts with (#3493).
+ * The Question its entry points at, which it starts with (#3493):
+ * such an entry is written whole once, and never grows.
  */
 points?: Pointer, } } | { "kind": "thought.grew", "payload": { item: ItemId, turn: TurnId, text: string, sub?: SubagentId, } } | { "kind": "tool.started", "payload": { item: ItemId, turn: TurnId, title: string, about?: string, tool: ToolKind, status: ToolStatus, content: Array<ToolContent>, sub?: SubagentId, } } | { "kind": "tool.changed", "payload": { item: ItemId, title?: string, about?: string, status?: ToolStatus, content?: Array<ToolContent>, 
 /**
