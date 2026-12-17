@@ -1,5 +1,6 @@
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import type { Usage } from "@banda/contract/agents"
+import { contextWords, costWords, shareOf } from "./usage"
 
 /** From this share of its context used, how full it is shows. */
 const HALF_FULL = 50
@@ -10,19 +11,12 @@ const NEARLY_FULL = 80
 
 /** How full the Agent's context is, from half full: a ring, and the
  * share; what it cost so far on hover, when the Harness says. */
-export function ContextUsed({ usage: { used, size, cost } }: { usage: Usage }) {
-  const share = size > 0 ? Math.round((used / size) * 100) : 0
+export function ContextUsed({ usage }: { usage: Usage }) {
+  const share = shareOf(usage)
   if (share < HALF_FULL) return null
-  const tokens = new Intl.NumberFormat("en", { notation: "compact" })
-  const spent =
-    cost &&
-    new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: cost.currency,
-    }).format(cost.amount)
+  const { cost } = usage
   const words =
-    `${share}% of the context used: ${tokens.format(used)} of ${tokens.format(size)} tokens` +
-    (spent ? `. ${spent} so far.` : ".")
+    contextWords(usage) + (cost ? `. ${costWords(cost)} so far.` : ".")
   return (
     <span
       title={words}

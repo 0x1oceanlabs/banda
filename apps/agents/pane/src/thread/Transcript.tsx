@@ -23,6 +23,7 @@ import {
 } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
+import { ArcAway, useAway } from "./ArcAway"
 import { isPersons, orbAt } from "./arc-chat"
 import { isOpenAsk } from "./asks"
 import {
@@ -126,7 +127,8 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { card, arc, thread, reader, acts } = useThreadAround()
+  const { card, arc, project, host, thread, reader, acts } = useThreadAround()
+  const away = useAway(project, host)
   // What is looked for is looked for in the whole Thread: what comes
   // before the entries held is read, in one read (P4-1), and with it the
   // calls a page cut (P4-1a-2).
@@ -241,7 +243,10 @@ export function Transcript({
   // Said here, not asked of the page with `:has`: every row was asked
   // again at each row a Thread gained (#2448).
   const lastRow =
-    turn?.state === "queued" || waits.length > 0 || Boolean(whenBack)
+    turn?.state === "queued" ||
+    waits.length > 0 ||
+    Boolean(whenBack) ||
+    (arc && away)
       ? undefined
       : lines.at(-1)
   return (
@@ -349,6 +354,16 @@ export function Transcript({
                     </TraceLine>
                   )}
                 </Trace>
+              </MessageScrollerItem>
+            )}
+            {arc && away && (
+              <MessageScrollerItem key="away">
+                <ArcAway
+                  name={writers.own?.title ?? name}
+                  since={away.since}
+                  project={project}
+                  thread={thread}
+                />
               </MessageScrollerItem>
             )}
             {waits.length > 0 && (

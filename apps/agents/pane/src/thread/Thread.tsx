@@ -425,6 +425,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // What the Thread's parts ask, and the Pane does (ADR 0091, decision 4).
   // The Agent whose Thread this is, whose Group its Panes open in.
   const writer = writers.self ?? writers.own?.agent
+  const ofArc = writers.own?.kind === "arc"
   // Its Crew Pane opens by itself, once a Crew, where it opens beside it,
   // and leaves the focus be; closed, it stays closed for that Crew
   // (decision 22). Over a Thread alone it does not: a screen would cover
@@ -617,16 +618,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             <ThreadDetails
               // In its Copy, its card reads the Copy (ADR 0145).
               engine={engine.in(state?.copy)}
-              copy={state?.copy}
               project={project}
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
-              plan={state?.plan ?? []}
-              told={state?.told}
+              state={state}
+              arc={ofArc}
               run={run}
-              working={
-                state?.turns.some((turn) => turn.state === "running") ?? false
-              }
               onGo={onGo}
               open={open}
               opening={detailsShown ? opening : null}
@@ -738,7 +735,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 reader={reader}
                 acts={acts}
                 opens={opens}
-                arc={writers.own?.kind === "arc"}
+                arc={ofArc}
               >
                 <AsksInChat value={asks.inChat}>
                   <Transcript
@@ -899,7 +896,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             planned: planned !== undefined,
             next,
           })}
-          arc={writers.own?.kind === "arc" ? writers.own.title : undefined}
+          arc={ofArc ? writers.own?.title : undefined}
           plan={plan}
           focused={focused && !covered}
           busy={sending}

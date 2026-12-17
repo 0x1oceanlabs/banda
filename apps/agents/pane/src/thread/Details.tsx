@@ -57,7 +57,9 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
+import { Hears, Spent } from "./ArcDetails"
 import { DetailsSections } from "./sections"
+import type { ThreadState } from "./state"
 import { TaskPlan } from "./TaskPlan"
 import { Told } from "./Told"
 import { progress } from "./plan"
@@ -153,20 +155,21 @@ const hasCard = (
 export function ThreadDetails({
   at: { rows: details, drawn, where, shown, show: onShown },
   scope,
-  plan,
-  working,
+  state,
+  arc,
   onGo,
-  told,
   run,
   ...props
-}: DetailsProps & {
-  /** The Task's Plan, and whether the Task works. */
-  plan: TaskStep[]
-  working: boolean
-  /** What its session read of Banda as it last opened (ADR 0165), and
-   * how the card runs the window's actions, as the settings that change
-   * it. */
-  told?: SessionTold
+}: Omit<DetailsProps, "copy"> & {
+  /** The Task as its engine says it, once it does: its Plan, the Copy it
+   * works in, what its session read of Banda as it last opened (ADR 0165)
+   * and what it used. */
+  state: ThreadState | undefined
+  /** It is an Arc's in the new window: what it hears and spent shows
+   * first (#2742, row 67). */
+  arc: boolean
+  /** How the card runs the window's actions, as the settings that change
+   * what its session read. */
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
   /** Goes to the item of the Task's a step last changed at. */
   onGo: (at: string) => void
@@ -180,9 +183,11 @@ export function ThreadDetails({
   const next = useHere((here) => here.next === true)
   const layout = useFile(AGENTS_FILE).details
   if (!drawn) return null
+  const { plan = [], told, copy, usage } = state ?? {}
+  const working = state?.turns.some((turn) => turn.state === "running") ?? false
   const far = progress(plan)
-
   const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
+  const { engine, project, thread } = props
   const section = (id: string, label: string, holds: ReactNode) => (
     <section
       key={id}
@@ -195,9 +200,26 @@ export function ThreadDetails({
   const card = next ? (
     <DetailsSections
       sections={[
+        ...(arc && thread
+          ? [
+              {
+                id: "agents.hears",
+                label: "Hears",
+                holds: <Hears {...{ engine, project, thread }} />,
+              },
+              {
+                id: "agents.spent",
+                label: "Spent",
+                holds: usage && <Spent usage={usage} />,
+              },
+            ]
+          : []),
         { id: PLAN, label: "Plan", holds: steps },
         // Its own head names each.
-        ...details.map(({ id, Fill }) => ({ id, holds: <Fill {...props} /> })),
+        ...details.map(({ id, Fill }) => ({
+          id,
+          holds: <Fill {...props} copy={copy} />,
+        })),
       ]}
       opening={props.opening}
       run={run}
@@ -205,7 +227,9 @@ export function ThreadDetails({
   ) : (
     <div className="hidden flex-col has-[>section:not(:empty)]:flex">
       {steps && section(PLAN, "Plan", steps)}
-      {details.map(({ id, Fill }) => section(id, id, <Fill {...props} />))}
+      {details.map(({ id, Fill }) =>
+        section(id, id, <Fill {...props} copy={copy} />)
+      )}
       {told &&
         props.thread &&
         section(

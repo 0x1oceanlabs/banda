@@ -1,0 +1,49 @@
+/** Where the chat of an Arc whose machine is away stopped: one quiet line
+ * between two rules, since when and how many messages wait for it (#3889;
+ * #2742, row 67). It is gone as the machine answers again. The pill over
+ * the Pane says the machine's own state, counts what waits for it from
+ * every Task, and has the way to try it again. */
+import type { ProjectId } from "@banda/contract"
+import { useMachineOf, useWaiting } from "@banda/core/react"
+import { useMinute } from "@banda/ui/hooks/use-now"
+import { awayWords } from "./arc-words"
+
+const RULE = "h-px flex-1 bg-border"
+
+/** Since when `host`, the machine of `project`, is away: when this window
+ * last heard it, none where it never did. None while it is not away, nor
+ * for one that does not let this window in, which the pill says. */
+export function useAway(
+  project: ProjectId,
+  host: string | undefined
+): { since: number | undefined } | undefined {
+  const shown = useMachineOf(project, host)?.shown
+  return shown?.state.state === "away" && shown.state.notLetIn === undefined
+    ? { since: shown.asOf }
+    : undefined
+}
+
+export function ArcAway({
+  name,
+  since,
+  project,
+  thread,
+}: {
+  name: string
+  since: number | undefined
+  project: ProjectId
+  thread: string
+}) {
+  const now = useMinute()
+  const waiting = useWaiting(project, thread).length
+  return (
+    <p
+      data-arc-away=""
+      className="flex items-center gap-2.5 text-meta text-muted-foreground"
+    >
+      <span aria-hidden className={RULE} />
+      {awayWords(name, since, waiting, now)}
+      <span aria-hidden className={RULE} />
+    </p>
+  )
+}
