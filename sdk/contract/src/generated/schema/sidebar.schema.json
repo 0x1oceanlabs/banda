@@ -49,7 +49,7 @@
       "x-class": "shared"
     },
     "arcs": {
-      "description": "The Tasks an Arc leads (#2742, row 17).",
+      "description": "The Tasks an Arc leads.",
       "$ref": "#/$defs/ArcsSettings",
       "x-class": "shared"
     }
