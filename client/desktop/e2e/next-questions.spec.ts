@@ -129,6 +129,46 @@ test("no key answers a question out of sight: Enter brings it, and a row of the 
   await expect(first).toHaveCount(1)
 })
 
+test("going to a question as a reply lands stays there: the chat is not taken back to its end", async () => {
+  const { task, chat, box, line, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  ask(task, "Push it today?")
+  await expect(line).toContainText("2 questions wait")
+  await line.getByRole("button", { name: /^2 questions wait/ }).click()
+  const row = line.getByRole("button", { name: /Which layout stays\?/ })
+  const say = async (words: string) => {
+    await box.fill(`${words}\n\n${"A line of it.\n\n".repeat(12)}`)
+    await box.press("ControlOrMeta+Enter")
+  }
+  await say("more")
+  await expect(chat.getByText("You said: more")).toBeVisible()
+  // In the page, as no key of the test's comes in that very frame: once
+  // the reply is there and the scroller has placed what came.
+  const went = await row.evaluateHandle((to: HTMLElement) => {
+    const view = document.querySelector(
+      "[data-next-card] [data-slot=message-scroller-viewport]"
+    )!
+    return {
+      done: new Promise<void>((done) => {
+        const watch = new MutationObserver(() => {
+          if (
+            view.hasAttribute("data-autoscrolling") ||
+            !view.textContent.includes("You said: last")
+          )
+            return
+          watch.disconnect()
+          to.click()
+          done()
+        })
+        watch.observe(view, { attributeFilter: ["data-autoscrolling"] })
+      }),
+    }
+  })
+  await say("last")
+  await went.evaluate(({ done }) => done)
+  await expect.poll(inView(chat, question("Which layout stays?"))).toBe(true)
+})
+
 test("a sub-agent's question stands in the chat beside the Agent's own, each saying who asks (#3805)", async () => {
   const { task, card, line, question } = await nextWindow(
     "sub-agents three asks"

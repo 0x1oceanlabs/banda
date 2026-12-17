@@ -98,21 +98,24 @@ const HAND = 600
  * their messages moved it, and it
  * has not come back to the end since. The scroller's own moves, as it
  * places a message just sent, are not theirs; it keeps its mode to
- * itself. Returns how to stop.
+ * itself. `hand` keeps when a hand last moved it. Returns how to stop.
  */
-function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
+function watchHand(
+  view: HTMLElement,
+  hand: { movedAt: number },
+  heard: (up: boolean) => void
+) {
   const watching = new AbortController()
   const on = { passive: true, signal: watching.signal }
-  let moved = -Infinity
-  const hand = () => (moved = performance.now())
-  view.addEventListener("wheel", (event) => event.deltaY < 0 && hand(), on)
-  view.addEventListener("touchmove", hand, on)
-  view.addEventListener(OWN, hand, on)
+  const moves = () => (hand.movedAt = performance.now())
+  view.addEventListener("wheel", (event) => event.deltaY < 0 && moves(), on)
+  view.addEventListener("touchmove", moves, on)
+  view.addEventListener(OWN, moves, on)
   view.addEventListener(
     "keydown",
     (event) =>
       (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) &&
-      hand(),
+      moves(),
     on
   )
   // Its scrollbar is the viewport itself; the minimap is beside it.
@@ -122,7 +125,7 @@ function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
       (target === view ||
         (target instanceof Element &&
           target.closest('nav[aria-label="Your messages"]'))) &&
-      hand(),
+      moves(),
     on
   )
   view.addEventListener(
@@ -130,7 +133,7 @@ function watchHand(view: HTMLElement, heard: (up: boolean) => void) {
     () => {
       const { scrollHeight, scrollTop, clientHeight } = view
       if (scrollHeight - scrollTop - clientHeight <= AT_END) heard(false)
-      else if (performance.now() - moved < HAND) heard(true)
+      else if (performance.now() - hand.movedAt < HAND) heard(true)
     },
     on
   )
@@ -160,6 +163,8 @@ class Coming {
    * many messages there were then: what came after they did not see. */
   up = false
   upAt: Count | undefined
+  /** When a hand last moved the view, in ms, from `watchHand`. */
+  movedAt = -Infinity
 
   private readonly view: React.RefObject<HTMLDivElement | null>
   private readonly scroll: Scroll
@@ -347,7 +352,7 @@ export function ScrollPlace({
   useEffect(() => {
     const view = viewport.current
     if (!view) return
-    return watchHand(view, (up) => {
+    return watchHand(view, coming, (up) => {
       if (up && !coming.up) coming.upAt = seenOf(view)
       coming.up = up
     })
@@ -433,6 +438,8 @@ export function ScrollPlace({
       if (
         ++frames > 2 &&
         !coming.looking &&
+        // Moved by a hand, it may not have left the end yet.
+        performance.now() - coming.movedAt >= HAND &&
         now.current.tile.now().state === "shown" &&
         !view.hasAttribute("data-autoscrolling")
       ) {
