@@ -45,8 +45,10 @@ export type CardView = { group: GroupBy; lines: Card; sections?: boolean }
  * else. */
 export type Tone = CallColor
 
-/** Line 2's word (decision 8), neutral, in the text's colour. */
-export type Word = CallWord | "Waits on"
+/** Line 2's word (decision 8), neutral, in the text's colour; on line 2,
+ * "Waits:" before what its Agent meant to do as its wait ends, where it
+ * said (#3446). */
+export type Word = CallWord | "Waits on" | "Waits:"
 
 /** How quiet a card is (decision 3): grey at work, asleep put off or
  * archived. */
@@ -457,7 +459,12 @@ function saysOf(
     // already, `shown`; with all there, its Agent's own words, so nothing
     // is said twice. A card of one line says the first in its time's
     // place (`timeOf`).
+    // Its Agent's words for what it does as its wait ends, where it said,
+    // after "Waits:", the label on line 2's right still (#3446).
+    case "Waits:":
     case "Waits on": {
+      const words = meant(listed)
+      if (words) return { kind: "says", word: "Waits:", text: words }
       const text =
         listed.waitsOn
           ?.map((on) => on.label)
@@ -471,6 +478,11 @@ function saysOf(
     }
   }
 }
+
+/** What its Agent meant to do as each of its waits ends, where it said:
+ * a Person's own Task's alone has them (#3446). */
+const meant = ({ waitsOn }: Row["listed"]): string =>
+  (waitsOn ?? []).flatMap((on) => (on.words ? [on.words] : [])).join(" · ")
 
 /** What line 2 says past its word: who put it off and how long ago, by
  * `ago`'s words for that, then what it says. */
