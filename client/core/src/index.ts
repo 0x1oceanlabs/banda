@@ -43,6 +43,7 @@ export {
   cleanPower,
   emptyIn,
   FORGETTING,
+  hearPower,
   heldWords,
   holds,
   type HereDevice,

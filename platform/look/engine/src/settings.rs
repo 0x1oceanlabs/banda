@@ -307,7 +307,8 @@ pub struct Bar {
     /// decision 22).
     pub center: Option<Vec<String>>,
     /// The widgets on the bar's right, by id, in order: the workspaces set
-    /// aside, `"workspaces.aside"`; the update, `"window.update"`, the
+    /// aside, `"workspaces.aside"`; the cup that keeps this machine awake,
+    /// `"machines.awake"`; the update, `"window.update"`, the
     /// look's problems, `"window.problems"`, and the engine's connection,
     /// `"window.connection"`, which stand last here when no part lists
     /// them.
@@ -326,6 +327,7 @@ pub const BAR_RIGHT: &[&str] = &[
     "workspaces.aside",
     "terminal.ports",
     "harnesses.limits",
+    "machines.awake",
     "notifications.recent",
     "clock.now",
     "window.update",

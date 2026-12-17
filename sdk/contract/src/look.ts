@@ -74,6 +74,7 @@ export const DEFAULT_BAR: Bar = {
     "workspaces.aside",
     "terminal.ports",
     "harnesses.limits",
+    "machines.awake",
     "notifications.recent",
     "clock.now",
     "window.update",

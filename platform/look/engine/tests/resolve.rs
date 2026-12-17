@@ -529,6 +529,7 @@ fn the_bar_s_widgets_stand_where_look_toml_lists_them() {
             "workspaces.aside",
             "terminal.ports",
             "harnesses.limits",
+            "machines.awake",
             "notifications.recent",
             "clock.now",
             "window.update",

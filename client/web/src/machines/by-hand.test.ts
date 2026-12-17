@@ -1,6 +1,6 @@
 import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import { expect, test } from "vitest"
-import { byHandChoices, byHandOf, byHandValue } from "./by-hand"
+import { awakeNowWords, byHandChoices, byHandOf, byHandValue } from "./by-hand"
 
 const at = (hour: number, day = 17) =>
   new Date(2026, 11, day, hour, 0).getTime()
@@ -42,4 +42,26 @@ test("what stands is always one of them: a time of its own is one more", () => {
   expect(ids(at(12) + 45 * MINUTE, at(12))).toEqual([
     { id: "until", words: "Until 12:45", by: at(12) + 45 * MINUTE },
   ])
+})
+
+test("the cup says why the machine is awake now: by hand first, with its Agents where they hold it too", () => {
+  const now = at(12)
+  expect(awakeNowWords("turned-off", null, 0, now)).toBe(
+    "Awake now: you keep it until you turn it off."
+  )
+  expect(awakeNowWords(at(18), "working", 4, now)).toBe(
+    "Awake now: you keep it until 18:00. 4 Agents work too."
+  )
+  expect(awakeNowWords("off", "working", 1, now)).toBe(
+    "Awake now: 1 Agent works."
+  )
+  expect(awakeNowWords("off", "working", 0, now)).toBe(
+    "Awake now: for 10 minutes after the last Turn."
+  )
+  expect(awakeNowWords("off", "plugged-in", 2, now)).toBe(
+    "Awake now: plugged in."
+  )
+  expect(awakeNowWords("off", null, undefined, now)).toBe(
+    "It sleeps by itself when idle."
+  )
 })

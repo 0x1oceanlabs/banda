@@ -7,7 +7,7 @@ import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
 import { WORKSPACES } from "../../tiling/widget-ids"
-import { FLOW } from "../widget-ids"
+import { AWAKE, FLOW } from "../widget-ids"
 import type { Layout } from "./arrange"
 import { type Known, PARTS, type Part, placed } from "./placed"
 
@@ -15,6 +15,10 @@ import { type Known, PARTS, type Part, placed } from "./placed"
  * show (ADR 0188, decision 5): there they are off. The pill of the
  * workspaces set aside stays: a start that went wrong is said in both. */
 const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
+
+/** The widgets that came after the old window was frozen (ADR 0188),
+ * which it takes as off: the cup (#3074). */
+const NEXT_ONLY: ReadonlySet<string> = new Set([AWAKE])
 
 /** A widget drawn, by its id: for the bar, or for the tray of those off
  * it. */
@@ -48,7 +52,8 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * (ADR 0120, decision 5), and reads where the Person is from Here. With
  * them, `[bar]`'s lists, for a widget moved with Alt to write (ADR 0064).
  * The new window (`next`) draws no Workspaces, so it takes the Pager and
- * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched.
+ * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched;
+ * the old one so takes what came after it (`NEXT_ONLY`).
  * `off` is every other one it could show: no list names it, which is all
  * that says it is off the bar.
  */
@@ -63,7 +68,7 @@ export function useWidgets(
     const known = (id: string): Known => {
       const theirs = widgets.get(id)
       if (!theirs) return undefined
-      if (next && OLD_ONLY.has(id)) return "off"
+      if (next ? OLD_ONLY.has(id) : NEXT_ONLY.has(id)) return "off"
       return runs(theirs.module, running) ? "shown" : "off"
     }
     const { parts } = placed(bar, known, settings)

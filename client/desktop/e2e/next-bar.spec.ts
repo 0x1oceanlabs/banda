@@ -6,6 +6,7 @@
  * wide and narrow, in the dark and the light.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { firstThread, pictures, read, startWindow, type Window } from "./window"
 
@@ -221,4 +222,68 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   window.banda("act", "window.next")
   await expect(clock).toBeVisible()
   await expect(tray).toHaveCount(0)
+})
+
+test("the cup keeps this machine awake by hand, for how long, and turns the two rules of its machine.toml, as Settings does (#3074)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const bar = page.getByRole("banner")
+  const cup = bar.locator("[data-widget='machines.awake'] button")
+  const card = page.getByRole("dialog", { name: /^Keep .* awake$/ })
+  const file = () => read(join(dir, "config/machine.toml")) ?? ""
+  await expect(cup).toBeVisible()
+  await expect(cup).not.toHaveAttribute("data-held")
+
+  await cup.click()
+  await expect(card).toBeVisible()
+  const keep = card.getByRole("switch", { name: /^Keep .* awake$/ })
+  const long = card.getByRole("group", { name: "How long" })
+  await expect(keep).toHaveAttribute("aria-checked", "false")
+
+  // An hour: a time in machine.toml, and steam.
+  await long.getByRole("button", { name: "1 hour" }).click()
+  await expect.poll(file).toMatch(/^awake-until = "20\d\d-.*Z"$/m)
+  await expect(keep).toHaveAttribute("aria-checked", "true")
+  // It stands as the time it ends, as Settings says it.
+  await expect(long.locator("[aria-pressed='true']")).toHaveText(
+    /^Until (\w{3} )?\d+:\d\d$/
+  )
+  await expect(cup).toHaveAttribute("data-held", "true")
+  await expect(card).toContainText("Awake now: you keep it until")
+
+  // The switch off takes the line out; on again, until turned off.
+  await keep.click()
+  await expect.poll(file).not.toMatch(/awake-until/)
+  await expect(cup).not.toHaveAttribute("data-held")
+  await keep.click()
+  await expect.poll(file).toMatch(/^awake-until = "turned-off"$/m)
+  await expect(
+    long.getByRole("button", { name: "Until I turn it off" })
+  ).toHaveAttribute("aria-pressed", "true")
+  await expect(card).toContainText(
+    "Awake now: you keep it until you turn it off."
+  )
+
+  // The two rules are machine.toml's keys, as Settings writes them.
+  const plugged = card.getByRole("switch", { name: "While plugged in" })
+  await expect(plugged).toHaveAttribute("aria-checked", "false")
+  await plugged.click()
+  await expect.poll(file).toMatch(/^awake-plugged-in = true$/m)
+  await expect(plugged).toHaveAttribute("aria-checked", "true")
+  await pictures(window, "next-bar-awake")
+  await plugged.click()
+  await expect.poll(file).not.toMatch(/awake-plugged-in/)
+
+  // Written by hand, the cup follows the file.
+  await keep.click()
+  await expect.poll(file).not.toMatch(/awake-until/)
+  await page.keyboard.press("Escape")
+  await expect(card).toHaveCount(0)
+  writeFileSync(
+    join(dir, "config/machine.toml"),
+    `${file()}awake-until = "turned-off"\n`
+  )
+  await expect(cup).toHaveAttribute("data-held", "true")
 })
