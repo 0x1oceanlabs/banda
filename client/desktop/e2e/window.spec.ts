@@ -78,10 +78,16 @@ function sent(thread: Locator, words: string) {
     // By keys, as its button shows only while the message is hovered;
     // the focus goes back where it was, as the test types on there.
     const was = await window.page.evaluateHandle(() => document.activeElement)
-    await message
-      .getByRole("button", { name: "Copy the message" })
-      .press("Enter")
-    await was.evaluate((el) => (el as HTMLElement | null)?.focus())
+    try {
+      await message
+        .getByRole("button", { name: "Copy the message" })
+        .press("Enter")
+    } finally {
+      await was.evaluate((el) => {
+        if (el instanceof HTMLElement && el.isConnected) el.focus()
+      })
+      await was.dispose()
+    }
     return window.app.evaluate(({ clipboard }) => clipboard.readText())
   }
 }
@@ -1828,8 +1834,9 @@ test("a message starts with a slash command its Agent offers", async () => {
   await composer.pressSequentially("/rev")
   await expect(commands).toBeVisible()
   await composer.press("Enter")
-  await expect(composer.locator("p")).toHaveText(["first", "review"])
-  await expect(composer.locator('[data-chip="command"]')).toHaveText("review")
+  // Not at the message's start, the Harness reads it as words: no chip.
+  await expect(composer.locator("p")).toHaveText(["first", "/review"])
+  await expect(composer.locator('[data-chip="command"]')).toHaveCount(0)
 })
 
 test("a message names a skill its Agent has with $, anywhere in it", async () => {
