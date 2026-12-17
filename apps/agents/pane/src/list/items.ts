@@ -309,6 +309,52 @@ const makeProject: ItemAction = {
   },
 }
 
+/**
+ * Makes the Task an Arc, which hears the Project `hears` names or every
+ * one, or turns an Arc back into a Task (#3842): the new window's Task
+ * menu asks it so. It draws no row: the old window's frame is frozen (ADR
+ * 0188, decision 7). Its engine says who may, where, and that the main
+ * Arc stays as it is; what it refuses, a toast says. It goes `once`, as a
+ * move does. Only the Person runs it or binds a key to it (ADR 0083,
+ * decision 3): an Arc is told of other Tasks.
+ */
+const arc: ItemAction = {
+  id: "agents.arc.make",
+  section: "Tasks",
+  title: "Make a Task an Arc, or turn one back into a Task",
+  unlisted: true,
+  args: {
+    ...itemArgs({
+      arc: { flag: "true makes it an Arc, false a Task again" },
+      hears: "the one Project whose Tasks wake it; none for every Project",
+    }),
+    required: ["arc"],
+  },
+  runsAsPerson: true,
+  group: "other",
+  does: "arc",
+  row: () => null,
+  run: (window, args) => {
+    const at = threadAt(window, args)
+    const arc = args?.arc
+    if (!at || typeof arc !== "boolean") return
+    const ask = {
+      task: at.listed.id as ThreadId,
+      arc,
+      ...(typeof args?.hears === "string" && {
+        hears: [args.hears as ProjectId],
+      }),
+    }
+    const what = arc ? "Make Arc" : "Turn back into a Task"
+    reached(window, at, what)
+      ?.commandAt("agents.make_arc", ask, at.project, newId(), { once: true })
+      .then(
+        () => arc && toast(`${at.listed.title} is an Arc now`),
+        (error: unknown) => toast.error(problem(error, what))
+      )
+  },
+}
+
 /** Wakes the Thread now; what the engine refuses, a toast says. */
 function waking(window: WindowApi, at: At) {
   reached(window, at, "Wake now")
@@ -736,6 +782,7 @@ export const threadItems: readonly ItemAction[] = [
   unread,
   unseen,
   makeProject,
+  arc,
   later,
   wake,
   stopWaiting,

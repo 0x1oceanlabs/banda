@@ -145,6 +145,22 @@ test("in No Project: Make a Project from it…, last of its names, whatever it d
   ])
 })
 
+test("Make this Arc… where the menu offers it, after Make a Project, on another machine's Task too (#2742, row 74)", () => {
+  const rest = { mark: "done", seen: true } as const
+  const here = { moves: true, scratch: true, arc: true }
+  expect(entriesOf("open", rest, here)[2]).toEqual([
+    "rename",
+    "fork",
+    "move",
+    "make",
+    "arc",
+  ])
+  expect(entriesOf("open", rest, { ...here, far: true })[2]).toEqual([
+    "fork",
+    "arc",
+  ])
+})
+
 test("Move to Project lists each other machine under its name, an away one with no Projects", () => {
   const project = (id: string) => ({ id, name: id }) as ProjectSummary
   const arc = { name: "arc", icon: "server" as const }

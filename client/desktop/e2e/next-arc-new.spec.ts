@@ -1,0 +1,127 @@
+/**
+ * A Person makes an Arc in the new window (#3842; #2742, rows 73 and 74):
+ * a new one by "New Arc", the last line of the Arcs' folder, or of a Task
+ * by "Make this Arc…" in its menu, and turns one back. Its pictures are
+ * `next-arc-new-*.png`, `next-arc-ask-*.png` and `next-arc-choose-*.png`,
+ * wide and narrow, in the dark and the light.
+ */
+import { expect, test } from "@playwright/test"
+import {
+  call,
+  firstThread,
+  leaveSidebar,
+  pictures,
+  send,
+  sidebarOf,
+  startWindow,
+  threadNamed,
+  type Window,
+} from "./window"
+
+let window: Window | undefined
+test.afterEach(async () => {
+  await window?.close()
+  window = undefined
+})
+
+test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back (#3842)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "chief")
+  await send(window, "read one")
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const card = page.locator("[data-next-card]")
+  const task = sidebar.getByRole("option", { name: /^read one,/ })
+  const menu = page.getByRole("menu", { name: "Task menu" })
+  const make = menu.getByRole("menuitem", { name: "Make this Arc…" })
+
+  // With no main Arc the folder is not there, nor the menu's row.
+  await task.click({ button: "right" })
+  await expect(menu.getByRole("menuitem", { name: "Rename…" })).toBeVisible()
+  await expect(make).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "chief")!.id,
+    arc: true,
+  })
+  const fold = sidebar.locator("[data-arc-fold]")
+  const add = sidebar.locator("[data-new-arc]")
+  const lines = sidebar.locator("[data-arc]")
+  await expect(fold).toBeVisible()
+  await expect(add).toHaveCount(0)
+  await fold.click()
+  await expect(lines).toHaveCount(1)
+
+  // Its page: what it hears, its name, what its first message is for.
+  await add.click()
+  await expect(card.getByText("New Arc that hears")).toBeVisible()
+  await expect(
+    card.getByRole("button", { name: "Project: Work" })
+  ).toBeVisible()
+  await expect(
+    card.getByText("Named “Work arc” · leads the Tasks it starts")
+  ).toBeVisible()
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(box).toHaveAttribute(
+    "aria-placeholder",
+    "What should it watch and lead?"
+  )
+  await expect(add).toContainText("draft")
+  await expect(add).toHaveAttribute("data-current", "true")
+  // The draft is the folder's, and no open Pane's row beside it.
+  await expect(sidebar.locator("[data-pane]")).toHaveCount(0)
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-new")
+
+  // The line goes back to the draft, and opens no second one.
+  await task.click()
+  await expect(card.getByText("You said: read one")).toBeVisible()
+  await add.click()
+  await expect(card.getByText("New Arc that hears")).toBeVisible()
+  await expect(add).toContainText("draft")
+
+  await box.fill("watch the pulls")
+  await box.press("Enter")
+  await expect(lines).toHaveCount(2)
+  await expect(lines.nth(1)).toContainText("Work arc")
+  await expect(add).not.toContainText("draft")
+  await expect(card.locator("header [data-slot=arc-orb]")).toBeVisible()
+  const made = () => threadNamed(window!, "Work arc") as object | undefined
+  expect(made()).toMatchObject({ kind: "arc" })
+
+  // A Task, from its menu: what it will hear is asked in place.
+  await task.click({ button: "right" })
+  await make.click()
+  await expect(
+    menu.getByText("It moves into Arcs and keeps this chat.")
+  ).toBeVisible()
+  const go = menu.getByRole("menuitem", { name: "Make Arc" })
+  await expect(go).toBeFocused()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: "test-results/next-arc-ask-1440-dark.png" })
+  await menu.getByRole("menuitem", { name: "Hears: Work" }).click()
+  const every = page.getByRole("menuitemradio", { name: "Every Project" })
+  await expect(every).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: "test-results/next-arc-choose-1440-dark.png" })
+  await every.click()
+  await expect(
+    menu.getByRole("menuitem", { name: "Hears: Every Project" })
+  ).toBeVisible()
+  await go.click()
+  await expect(menu).toBeHidden()
+  await expect(task).toHaveCount(0)
+  await expect(lines).toHaveCount(3)
+
+  // Its title's menu has the way back; the main Arc's has none.
+  const title = card.locator("header").getByRole("button", { name: "read one" })
+  await lines.filter({ hasText: "read one" }).click()
+  await expect(card.getByText("You said: read one")).toBeVisible()
+  await title.click()
+  await menu.getByRole("menuitem", { name: "Turn back into a Task" }).click()
+  await expect(lines).toHaveCount(2)
+  await expect(task).toBeVisible()
+})

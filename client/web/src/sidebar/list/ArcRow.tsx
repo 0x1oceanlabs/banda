@@ -3,9 +3,10 @@ import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { cn } from "@banda/ui/lib/utils"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
 import { type Block, sectionKey } from "../model/inbox"
+import { useInFocus } from "../sources"
 import { useOpen } from "./open"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
@@ -107,5 +108,47 @@ export function ArcRow({
         </Button>
       )}
     </div>
+  )
+}
+
+/**
+ * "New Arc", the last line of the Arcs' folder (#2742, row 73): a click,
+ * or Enter on the pick, asks for one by its verb, whose page the agents'
+ * App opens. While one is a `draft` the line says so, and goes to it.
+ */
+export function NewArcRow({
+  draft = "",
+  stop,
+  picked,
+}: {
+  /** The Pane that holds the draft, by its id. */
+  draft?: string
+  /** Its key among the list's stops. */
+  stop: string
+  picked: boolean
+}) {
+  const open = useOpen()
+  const current = useInFocus(draft)
+  return (
+    <button
+      type="button"
+      {...pickProps(stop, picked)}
+      data-new-arc=""
+      data-current={current || undefined}
+      tabIndex={-1}
+      className={cn(
+        "flex min-h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground",
+        current && "bg-foreground/8 text-foreground"
+      )}
+      // The focus stays where it was: on the list, or in a Pane.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() =>
+        draft ? open("pane.pick", { entry: draft }) : open("new.arc@1")
+      }
+    >
+      <PlusIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">New Arc</span>
+      {draft && <span className="text-meta">draft</span>}
+    </button>
   )
 }

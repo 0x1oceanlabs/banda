@@ -289,6 +289,27 @@ test("Make a Project is a row of a Thread in No Project alone, and the Window's 
   expect(ran).toEqual([["project.make", { project: "s1" }]])
 })
 
+test("a Task becomes an Arc that hears the Project named, or every one, and goes back; without saying which, nothing (#3842)", async () => {
+  const make = action("agents.arc.make")
+  expect(make.row(listed(), AT)).toBeNull()
+  const { window, sent } = fake(listed())
+  const at = { project: "s1", item: "t1" }
+  make.run(window, { ...at, arc: true, hears: "s2" })
+  make.run(window, { ...at, arc: true })
+  make.run(window, { ...at, arc: false })
+  make.run(window, at)
+  expect(sent).toEqual([
+    ["agents.make_arc", { task: "t1", arc: true, hears: ["s2"] }],
+    ["agents.make_arc", { task: "t1", arc: true }],
+    ["agents.make_arc", { task: "t1", arc: false }],
+  ])
+  await vi.waitFor(() => expect(said.toasts).toHaveLength(2))
+  // What its engine refuses, a toast says.
+  const no = fake(listed(), new Error("not here"))
+  make.run(no.window, { ...at, arc: true })
+  await vi.waitFor(() => expect(said.errors).toHaveLength(1))
+})
+
 test("Threads acts on its own Items alone", () => {
   const item = listed({ pane: { kind: "files.file", args: {} } })
   const { window, named } = fake(item)

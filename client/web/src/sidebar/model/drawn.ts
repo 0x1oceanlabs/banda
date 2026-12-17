@@ -145,6 +145,9 @@ export function sidebarOf({
     ),
   ]
   const calls = projectCallsOf(projects, putOff)
+  // A new Arc's draft stands in the Arcs' folder, where it is drawn: one,
+  // the first, and not among the open Panes.
+  const draft = open.find((one) => one.draft === "arc")?.id
   const { blocks, ...inbox } = inboxOf(
     rows,
     { ...view, group: settings.group, ...settings.inbox },
@@ -153,7 +156,7 @@ export function sidebarOf({
       calls,
       none: projects.every((project) => project.scratch),
     },
-    { sum: arcs, focus }
+    { sum: arcs, focus, draft }
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
   // A Project's card in Your turn it counts as a Task's there (#3287).
@@ -174,12 +177,17 @@ export function sidebarOf({
   // (ADR 0143, decision 3).
   // In sections, "Panes" stands where the Inbox left its head, before
   // Later and the Archive, whose cards have their Groups' Panes too.
+  const inFolder = blocks.some((one) => one.kind === "new-arc" && one.draft)
   const listed = (items: Item[]): Item[] => {
     const panes = view.tab === "inbox" && open.length > 0
     const placed = panes
       ? withPanes(
           items,
-          panesOf(open, lists, projects),
+          panesOf(
+            inFolder ? open.filter((one) => one.id !== draft) : open,
+            lists,
+            projects
+          ),
           focus,
           view.sections ? (view.folded ?? NONE) : undefined
         )

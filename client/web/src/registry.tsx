@@ -23,7 +23,13 @@ import {
   type TopPart,
   type Widget,
 } from "@banda/ui/module"
-import { type Label, type PaneState, paneOf, type Watch } from "@banda/ui/pane"
+import {
+  type Draft,
+  type Label,
+  type PaneState,
+  paneOf,
+  type Watch,
+} from "@banda/ui/pane"
 import type { Filler, Fillers } from "@banda/ui/slots"
 import type { LucideIcon } from "lucide-react"
 import { memo, useCallback, useSyncExternalStore } from "react"
@@ -273,6 +279,11 @@ function told<T>(say: () => T, otherwise: T): T {
 /** The one thing a Pane shows, as its kind names it (`PaneKind.shows`). */
 export function showsOf(pane: PaneState): string | null {
   return told(() => kindOf(pane.kind)?.shows?.(pane.args) ?? null, null)
+}
+
+/** What a Pane is a draft of, as its kind names it (`PaneKind.draft`). */
+export function draftOf(pane: PaneState): Draft | null {
+  return told(() => kindOf(pane.kind)?.draft?.(pane.args) ?? null, null)
 }
 
 /** The Copy a Pane works in, as its kind names it (`PaneKind.copy`), or

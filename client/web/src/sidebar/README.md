@@ -75,8 +75,13 @@ stands what its place gives, the new window's New and Search (rows 31
 and 77), and the pick walks both as one list. It first
 shows folded, as the main Arc's line with the whole folder's count, and
 under it only the Arc that is open; its chevron unfolds it, kept where a
-section's fold is. One Arc alone is no folder: its line says its own
-count. A line is a stop of the pick, and Enter opens it as a click does.
+section's fold is. Its last line is "New Arc" (row 73, #3842), which asks
+for one by its verb, `new.arc@1`. A Pane that says it is a new Arc's
+draft (`PaneKind.draft`) is that line and no row of "Panes": the line says
+"draft", stands in the folded folder too, and goes to it. With no main
+Arc listed there is no such line, as a Person's first Arc is their main
+one and hears every Project (#3892). One Arc alone says its own count,
+and is no folder where it is not the main one. A line is a stop of the pick, and Enter opens it as a click does.
 An Arc is in the folder and in no section: Your turn's count and Alt+U
 hold Tasks alone, an Arc archived is put away as a Task is, and an
 Arc's open Panes stand in "Panes", as the lines hold no row under them.

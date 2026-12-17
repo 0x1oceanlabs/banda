@@ -13,7 +13,7 @@ import type { Aside, Flow, Named as Kept } from "@banda/contract/workspaces"
 import { type Readable, useStore } from "@banda/core/react"
 import type { LucideIcon } from "lucide-react"
 import { createContext, type ReactNode, useCallback, useContext } from "react"
-import type { Label, PaneState } from "@banda/ui/pane"
+import type { Draft, Label, PaneState } from "@banda/ui/pane"
 import { sameNamed } from "./arrange"
 import type { Column, Entry, Workspaces } from "./model"
 import type { KeptNames } from "./naming"
@@ -82,6 +82,8 @@ export type Named = Pick<
 export type Naming = {
   /** The one thing a Pane shows, if it shows one, as an Item's id. */
   shows: (pane: PaneState) => string | null
+  /** What a Pane is a draft of, where a list has a line for it. */
+  draft: (pane: PaneState) => Draft | null
   /** What each Group of a workspace's `columns` stands with where they
    * are listed, by the Group's id: its owner's row, by its key, as the
    * Window has it now. */
@@ -94,6 +96,7 @@ export type Naming = {
 /** The Window's `Naming`: a Pane's kind where no Window says. */
 export const NamingContext = createContext<Naming>({
   shows: () => null,
+  draft: () => null,
   tasks: () => new Map(),
   useNamed: ({ pane }) => ({ title: pane.kind, detail: null }),
 })

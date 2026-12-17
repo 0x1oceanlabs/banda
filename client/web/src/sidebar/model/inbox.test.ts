@@ -1,4 +1,4 @@
-import type { ProjectSummary } from "@banda/contract"
+import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import type { Listed, Lists } from "@banda/ui/pane"
@@ -6,6 +6,7 @@ import type { Stand } from "@banda/ui/status"
 import { expect, test } from "vitest"
 import { type Drawn, sidebarOf } from "./drawn"
 import type { Piece } from "./flat"
+import type { Open } from "./panes"
 import {
   ARCHIVE_FIRST,
   ARCHIVE_SHOWN,
@@ -167,6 +168,8 @@ function line(block: Piece): string {
       const fold = folds === undefined ? "" : folds ? " ▸" : " ▾"
       return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${partial ? "+" : ""}${fold}`
     }
+    case "new-arc":
+      return `new arc${block.draft ? ", draft" : ""}`
     case "pane":
       return `pane: ${block.pane.id}`
     case "more":
@@ -1150,7 +1153,7 @@ const WITH_ARCS: Lists = {
 }
 const folder = (
   view: InboxView,
-  more: Pick<Parameters<typeof sidebarOf>[0], "arcs" | "focus"> = {}
+  more: Partial<Parameters<typeof sidebarOf>[0]> = {}
 ) =>
   sidebarOf({
     lists: WITH_ARCS,
@@ -1195,17 +1198,21 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
   // Unfolded, each says its own card's count: the main one first, the
   // others as the lists have them, and one on a machine away none.
   const open = folder(turned("arcs"), { arcs: sum })
-  expect(shape(open).slice(0, 3)).toEqual([
+  expect(shape(open).slice(0, 4)).toEqual([
     "arc: chief* 1 ▾",
     "arc: ops 2",
     "arc: away",
+    "new arc",
   ])
-  // One Arc alone is no folder: no chevron, and its own count, never the
-  // sum, folded or not.
-  const alone = (view: InboxView) =>
+  // The main Arc alone folds "New Arc" under it, and says its own count,
+  // never the sum, folded or not. One that is not the main one, as while
+  // that one's machine is not known, is no folder.
+  const alone = (view: InboxView, main = true) =>
     shape(
       sidebarOf({
-        lists: { p1: [arc("chief", 1, { arc: { main: true, unread: 1 } })] },
+        lists: {
+          p1: [arc("chief", 1, { arc: { ...(main && { main }), unread: 1 } })],
+        },
         now: NOW,
         projects: HERE,
         elsewhere: [],
@@ -1217,15 +1224,42 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
         view,
         arcs: { unread: 9, partial: true },
       })
-    )[0]
-  expect(alone(SECTIONS)).toBe("arc: chief* 1")
-  expect(alone(turned("arcs"))).toBe("arc: chief* 1")
+    ).filter((line) => /arc/.test(line))
+  expect(alone(SECTIONS)).toEqual(["arc: chief* 1 ▸"])
+  expect(alone(turned("arcs"))).toEqual(["arc: chief* 1 ▾", "new arc"])
+  expect(alone(turned("arcs"), false)).toEqual(["arc: chief 1"])
   // No Arc is a card of a section, calls in Your turn, or is walked by
   // Alt+U; one archived is put away as a Task is.
   expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])
   expect(open.yours).toBe(1)
   expect(open.keys).toEqual(["p1:asks"])
   expect(open.tabs.archive.count).toBe(1)
+})
+
+test("a new Arc's draft stands in the Arcs' folder, folded too, and not among the open Panes; with no main Arc, and for a second one, it is an open Pane (#3842; #2742, row 73)", () => {
+  const draft = (id: string): Open => ({
+    id,
+    project: "p1" as ProjectId,
+    pane: { kind: "x.arc", args: {} },
+    shows: null,
+    draft: "arc",
+  })
+  const lines = (view: InboxView, open: Open[], lists: Lists = WITH_ARCS) =>
+    shape(folder(view, { open, lists })).filter((line) =>
+      /^(new arc|pane|## Panes)/.test(line)
+    )
+  expect(lines(turned("arcs"), [draft("d1")])).toEqual(["new arc, draft"])
+  expect(lines(SECTIONS, [draft("d1")])).toEqual(["new arc, draft"])
+  expect(lines(SECTIONS, [])).toEqual([])
+  expect(lines(SECTIONS, [draft("d1"), draft("d2")])).toEqual([
+    "new arc, draft",
+    "## Panes · 1",
+    "pane: d2",
+  ])
+  expect(lines(SECTIONS, [draft("d1")], { p1: [] })).toEqual([
+    "## Panes · 1",
+    "pane: d1",
+  ])
 })
 
 test("the list of tabs, the window the Person knows, has no folder: an Arc stands there as the Task it is, whatever the sum", () => {

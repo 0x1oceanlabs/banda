@@ -48,6 +48,7 @@ import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf } from "../composer/upload"
+import { useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -98,6 +99,9 @@ export type ThreadArgs = {
    * the draft, so a reload does not take the choice back. None while
    * they chose neither: it starts as its Project's settings say. */
   copy?: boolean
+  /** A Task not yet started will be an Arc from its first message, which
+   * hears the Project it starts in (#3842). */
+  arc?: true
   /** The Copy a started Thread works in, by its name: what its header
    * says after its title, kept so it reads at once after a restart. */
   worksIn?: string
@@ -463,6 +467,7 @@ export function useThreadSession({
   // folder (ADR 0145): chosen at its start, said with its first message.
   // Kept in the Pane's args, as its draft is: a reload does not take it
   // back. None of it in No Project, whose folder is the Task's own.
+  const newArc = useNewArc(engine, project, args)
   const placed = Boolean(machine) && project !== machine && !args.scratch
   // What its Person chose for it; none, and its Project's settings say.
   const copy = thread === null && placed ? args.copy : undefined
@@ -620,6 +625,7 @@ export function useThreadSession({
             // Said only as its Person chose: else its engine starts it
             // as its Project's settings say.
             ...(copy !== undefined && { copy }),
+            ...(newArc && { arc: newArc }),
           },
           target
         )
@@ -629,7 +635,8 @@ export function useThreadSession({
       // Its words keep the size they were given before it was made.
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
       keepZoom(zoomKey(null), 1)
-      const next = { thread: sent.task, harness, title: args.title }
+      const title = newArc?.title ?? args.title
+      const next = { thread: sent.task, harness, title }
       if (target !== project || args.scratch)
         open({ kind: "agents.task", args: next }, "instead", target)
       else update(next)
@@ -828,6 +835,8 @@ export function useThreadSession({
     configure,
     /** Starts the new Thread on `next` instead. */
     startOn: (next: string) => update({ ...args, harness: next }),
+    /** What a new Arc is asked to be; none for a Task. */
+    newArc,
     /** The account a new Thread starts on, as its machine says. */
     startsOn,
     /** Whether the Thread plans first, when its Harness offers plans. */

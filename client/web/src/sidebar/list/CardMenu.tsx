@@ -74,7 +74,13 @@ import {
   TimerOffIcon,
   Trash2Icon,
 } from "lucide-react"
-import { MenuRow, useMenuProjects } from "../../titles/ThreadMenu"
+import {
+  ArcAsk,
+  ArcItem,
+  MenuRow,
+  useArcOffer,
+  useMenuProjects,
+} from "../../titles/ThreadMenu"
 import { actsOf } from "../model/acts"
 import type { Row } from "../model/rows"
 import { ACT_LOOK } from "../cards/ThreadCard"
@@ -103,6 +109,7 @@ export type Entry =
   | "fork"
   | "move"
   | "make"
+  | "arc"
   | "copy"
   | "folder"
   | "delete"
@@ -119,7 +126,8 @@ export type Entry =
  * fork, which its host refuses then; it moves, once its turn ends (ADR
  * 0125). Move to Project only where `moves`, another Project to go to,
  * on this machine or another (ADR 0116, decision 1); one in No Project (`scratch`)
- * has Make a Project from it… (ADR 0046), whatever it does. One on
+ * has Make a Project from it… (ADR 0046), whatever it does. Under it,
+ * Make this Arc…, where the menu offers it (`arc`, #2742, row 74). One on
  * another machine (`far`) has what its host does, and nothing of this
  * machine's folders nor the title's field, which its card has not. Pure,
  * so plain tests cover it.
@@ -131,8 +139,15 @@ export function entriesOf(
     moves,
     scratch,
     pins,
+    arc,
     far,
-  }: { moves: boolean; scratch?: boolean; pins?: boolean; far?: boolean }
+  }: {
+    moves: boolean
+    scratch?: boolean
+    pins?: boolean
+    arc?: boolean
+    far?: boolean
+  }
 ): Entry[][] {
   const unread: Entry[] =
     listed.mark === "asking" || listed.seen === undefined
@@ -157,6 +172,7 @@ export function entriesOf(
     ...(mayArchive(listed) ? ["fork" as const] : []),
     ...(moves ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
+    ...(arc ? ["arc" as const] : []),
   ]
   const groups: Entry[][] = [
     ["open", "beside"],
@@ -178,7 +194,7 @@ const HERE: ReadonlySet<Entry> = new Set(["rename", "move", "make", "folder"])
 /** Each row's words, icon and the sidebar's key that does it on the pick,
  * if one does. */
 const LOOK: Readonly<
-  Record<Entry, { title: string; icon: LucideIcon; key?: Does }>
+  Record<Exclude<Entry, "arc">, { title: string; icon: LucideIcon; key?: Does }>
 > = {
   open: { title: "Open", icon: SquareArrowOutUpRightIcon, key: "open" },
   beside: { title: "Open beside", icon: Columns2Icon, key: "beside" },
@@ -285,7 +301,7 @@ function Entries({
   const on = () => ({ card: card.current ?? document.documentElement })
   // What each row does: a Pane opens, the card goes where the Person put
   // it, or its App does it.
-  const runs: Record<Exclude<Entry, "move">, () => void> = {
+  const runs: Record<Exclude<Entry, "move" | "arc">, () => void> = {
     open: () => open("pane.pick", { project, pane: listed.pane }),
     beside: () => open("pane.beside", { project, pane: listed.pane }),
     archive: () =>
@@ -313,17 +329,33 @@ function Entries({
     // The dialog takes the focus once the menu has gone.
     delete: () => later(() => view?.ask(row)),
   }
+  const offer = useArcOffer(listed)
+  const [asking, setAsking] = useState(false)
+  if (asking) return <ArcAsk project={project} listed={listed} />
   const groups = entriesOf(row.stand, listed, {
     moves: projects.length > 0 || there.length > 0,
     scratch: row.project.scratch,
     far: row.host !== undefined,
     // Pinned is a section of the list in sections alone.
     pins: sections,
+    arc: offer !== undefined,
   })
   return groups.map((group, at) => (
     <Fragment key={group.join()}>
       {at > 0 && <DropdownMenuSeparator />}
       {group.map((entry) => {
+        if (entry === "arc")
+          return (
+            offer && (
+              <ArcItem
+                key={entry}
+                project={project}
+                listed={listed}
+                offer={offer}
+                onAsk={() => setAsking(true)}
+              />
+            )
+          )
         const { title, icon: Icon, key } = LOOK[entry]
         if (entry === "move")
           return (

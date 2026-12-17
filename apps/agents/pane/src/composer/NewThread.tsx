@@ -149,6 +149,7 @@ export function NewThreadBar({
   onProject,
   onAddProject,
   phrase,
+  placed,
 }: {
   engine: Engine
   project: ProjectId
@@ -162,6 +163,9 @@ export function NewThreadBar({
   onAddProject?: () => void
   /** It is the "where" of a new Thread's phrase (ADR 0114, decision 1). */
   phrase?: boolean
+  /** It is to be a Project, as what an Arc hears: No Project is not
+   * offered, and one to choose is asked for while it is in none. */
+  placed?: boolean
 }) {
   const projects = useShownProjects(engine)
   const said = useMachine(engine)
@@ -181,7 +185,15 @@ export function NewThreadBar({
   // Its own machine, where it is another: after the Project, on the
   // button, as the sidebar has it ("banda on arc").
   const named = mine?.named ?? seen
-  const { unlabelled, labelled, on } = useMemo(() => menuOf(groups), [groups])
+  const { unlabelled, labelled, on } = useMemo(
+    () =>
+      menuOf(
+        placed
+          ? groups.map((group) => ({ ...group, machine: undefined }))
+          : groups
+      ),
+    [groups, placed]
+  )
   return (
     // In meta words, its icon in line with the composer's text above it;
     // in the phrase, a word of it.
@@ -197,6 +209,7 @@ export function NewThreadBar({
           what="Project"
           icon={<ProjectSign project={picked} size={phrase ? 16 : 14} />}
           value={picked ? project : machine}
+          none={placed ? "a Project" : undefined}
           choices={unlabelled}
           groups={labelled}
           after={

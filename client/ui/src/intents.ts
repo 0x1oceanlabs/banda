@@ -36,6 +36,10 @@ export const INTENTS = {
       place: "drawer: it opens in the drawer, in place of what the drawer held",
     }),
   },
+  "new.arc@1": {
+    asks: "A new Arc, its first message for the Person to write",
+    args: takes({ project: "the Project it hears and lives in" }),
+  },
   "draft.message@1": {
     asks: "Words in a Task's composer, for the Person to read and send",
     args: takes({

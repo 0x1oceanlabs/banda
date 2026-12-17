@@ -10,6 +10,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useState,
 } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import { useAfterMenu } from "@banda/ui/components/context-menu"
@@ -23,7 +24,11 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { useRun } from "@banda/core/react"
 import type { Listed } from "@banda/ui/pane"
 import { rowsOf, type Shown } from "../window/items"
+import { ArcAsk, ArcItem, useArcOffer } from "./MakeArc"
 import { Making } from "./MakeProject"
+
+// What the card's menu draws of it too.
+export { ArcAsk, ArcItem, useArcOffer }
 
 /** The window's Projects, for the Thread menu wherever it opens; it runs
  * its rows by the Window's `run` (`useRun`). */
@@ -89,7 +94,9 @@ export function MenuRow({
  * The Thread menu's rows for `listed`, in its order: its App's item
  * actions that name it (Rename…, Suggest a title, Previous title, Mark as
  * unread or read), then the rest (Make a Project from it…, Later… or
- * Wake now) and the sidebar list's Archive thread. A row that does not
+ * Wake now) and the sidebar list's Archive thread; in the new window,
+ * after those that name it, Make this Arc…, which asks in their place. A
+ * row that does not
  * apply is not there; Later while the Thread asks, and Archive while it
  * works or asks, are there but off.
  */
@@ -118,6 +125,8 @@ export function ThreadRows({
     project: projects.find((one) => one.id === project),
     now,
   })
+  const offer = useArcOffer(listed)
+  const [asking, setAsking] = useState(false)
   const naming = shown.filter(({ action }) => action.group === "name")
   const others = shown.filter(({ action }) => action.group === "other")
   const drawn = ({ action, row }: Shown) => {
@@ -137,9 +146,18 @@ export function ThreadRows({
       />
     )
   }
+  if (asking) return <ArcAsk project={project} listed={listed} />
   return (
     <>
       {naming.map(drawn)}
+      {offer && (
+        <ArcItem
+          project={project}
+          listed={listed}
+          offer={offer}
+          onAsk={() => setAsking(true)}
+        />
+      )}
       {naming.length > 0 && others.length > 0 && <DropdownMenuSeparator />}
       {others.map(drawn)}
     </>
