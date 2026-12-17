@@ -125,6 +125,20 @@ describe("the bar's widgets", () => {
     )
     expect(moved.parts.left).toEqual(["workspaces.list", "window.connection"])
     expect(moved.parts.right).toEqual(["window.update", "window.problems"])
+    // In the new window none always stands: one no part lists is off the
+    // Bar, in its tray (#3920). Banda's lists have all three.
+    const next = placed(
+      { ...DEFAULT_BAR, right: ["harnesses.limits", "window.problems"] },
+      known({ "harnesses.limits": "shown" }),
+      {},
+      true
+    )
+    expect(next.parts.right).toEqual(["harnesses.limits", "window.problems"])
+    expect(
+      placed(DEFAULT_BAR, known({}), {}, true).parts.right.filter((id) =>
+        OWN.includes(id)
+      )
+    ).toEqual(OWN)
   })
 
   it("show the Flow after the workspaces, as Banda's left lists it, and not where a left of the Person's own leaves it out", () => {

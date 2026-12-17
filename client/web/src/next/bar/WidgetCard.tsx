@@ -8,8 +8,7 @@
  *         the look  each key's value and what is wrong at it, as
  *                   Settings reads them
  *   draws each key as Settings draws it (`SettingRow`), so a field here
- *         and there is one thing, with the file's one writer; what stays
- *         on the Bar has no way off it (`staysOn`)
+ *         and there is one thing, with the file's one writer
  *   gives `onGo` with the part it goes to; `onClose` on Esc, its ×, or a
  *         press elsewhere
  */
@@ -23,7 +22,7 @@ import {
 } from "@banda/ui/components/popover"
 import { XIcon } from "lucide-react"
 import type { RefObject } from "react"
-import { PARTS, type Part, staysOn } from "../../bar/layout/placed"
+import { PARTS, type Part } from "../../bar/layout/placed"
 import type { Drawn } from "../../bar/layout/Widgets"
 import { useLookSettings } from "../../look"
 import { SettingRow } from "../../settings/SettingRow"
@@ -37,7 +36,7 @@ const NAMES: Record<Part, string> = {
 }
 
 export function WidgetCard({
-  of: { id, name, when, settings },
+  of: { name, when, settings },
   zone,
   open,
   onClose,
@@ -114,7 +113,7 @@ export function WidgetCard({
               Move to {NAMES[part]}
             </Button>
           ))}
-          {zone !== "off" && !staysOn(id) && (
+          {zone !== "off" && (
             <Button
               variant="ghost"
               size="xs"

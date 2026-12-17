@@ -27,8 +27,7 @@ const ALWAYS: readonly { id: string; part: Part; first?: true }[] = [
 
 /** Whether `id` always stands on the bar, wherever the Person moves it:
  * it tells of Banda, not of the work (ADR 0064, decision 3). */
-export const staysOn = (id: string): boolean =>
-  ALWAYS.some((one) => one.id === id)
+const staysOn = (id: string): boolean => ALWAYS.some((one) => one.id === id)
 
 /** What the window knows of an id: a widget it draws, one whose module the
  * engine does not run now, or none. */
@@ -46,13 +45,16 @@ function alwaysOr(id: string, known: (id: string) => Known): Known {
  * the file's line for each id no module has, as `keys.toml`'s are. An id
  * whose module does not run is left out, and is no Problem. The window's
  * own that always stand on it (`ALWAYS`) go where it says when no part
- * lists them, unless they are off.
+ * lists them, unless they are off. In the new window (`next`) none
+ * always stands: one no part lists is off the Bar, in its tray, as any
+ * widget (Roma, 2026-12-17, #3920; ADR 0064, decision 3).
  */
 export function placed(
   bar: Bar,
   known: (id: string) => Known,
   /** Each key of `look.toml`, and where it comes from. */
-  keyed: Readonly<Record<string, Setting>> = {}
+  keyed: Readonly<Record<string, Setting>> = {},
+  next = false
 ): { parts: Record<Part, string[]>; problems: Problem[] } {
   const problems: Problem[] = []
   const drawn = new Set<string>()
@@ -76,7 +78,7 @@ export function placed(
       }
     }
   }
-  for (const { id, part, first } of ALWAYS)
+  for (const { id, part, first } of next ? [] : ALWAYS)
     if (!drawn.has(id) && known(id) !== "off") {
       if (first) parts[part].unshift(id)
       else parts[part].push(id)
