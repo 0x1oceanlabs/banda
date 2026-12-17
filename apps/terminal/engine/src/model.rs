@@ -241,7 +241,7 @@ pub struct Server {
     /// Its process, which `stop_server` names.
     pub process: u32,
     /// Its command line in a few words, as a terminal's header names a
-    /// program: `pnpm dev`.
+    /// program: `pnpm dev`; to a viewer, its name alone: `pnpm` (#3418).
     pub program: String,
     pub by: StartedBy,
 }

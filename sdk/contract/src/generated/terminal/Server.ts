@@ -12,6 +12,6 @@ export type Server = { port: number,
 process: number, 
 /**
  * Its command line in a few words, as a terminal's header names a
- * program: `pnpm dev`.
+ * program: `pnpm dev`; to a viewer, its name alone: `pnpm` (#3418).
  */
 program: string, by: StartedBy, };

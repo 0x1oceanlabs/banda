@@ -2202,6 +2202,48 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
         assert!(read.to_string().contains("codex"), "{read}");
         assert!(!read.to_string().contains("sk-in-the-file"), "{read}");
     }
+
+    // A server of the Project's, with what its Person typed after it: a
+    // viewer is told its program, and one who works here its words.
+    let serve = home.join("serve.js");
+    let listens = "require('net').createServer().listen(0, '127.0.0.1')\n\
+                   setTimeout(() => process.exit(), 60000)\n";
+    std::fs::write(&serve, listens).unwrap();
+    let mut server = Command::new("node")
+        .args([serve.as_os_str(), "sk-typed-after".as_ref()])
+        .env(banda_kernel::PROJECT_VARIABLE, &work)
+        .spawn()
+        .unwrap();
+    let named = servers_of(&mut session, &work).await;
+    let follow = json!({ "type": "stream", "id": 2, "method": "terminal.ports", "project": work });
+    let mut streamed = called(&mut session, follow).await.to_string();
+    while !streamed.contains("serve.js") {
+        streamed = next(&mut session).await.to_string();
+    }
+    role("member");
+    let whole = servers_of(&mut session, &work).await;
+    server.kill().unwrap();
+    server.wait().unwrap();
+    assert_eq!(named, ["serve.js"]);
+    assert!(!streamed.contains("sk-typed-after"), "{streamed}");
+    assert_eq!(whole, ["serve.js sk-typed-after"]);
+}
+
+/// The programs of `project`'s servers as `session` is told them, once
+/// one is found.
+#[cfg(unix)]
+async fn servers_of(session: &mut Socket, project: &str) -> Vec<String> {
+    for _ in 0..100 {
+        let said = commanded(session, "terminal.servers", Some(project), json!({})).await;
+        let found: Vec<String> = (said["ok"]["servers"].as_array().into_iter().flatten())
+            .map(|one| one["program"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        if !found.is_empty() {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no server of {project} was found");
 }
 
 /// One who only reads is answered of this machine alone (#3418): neither

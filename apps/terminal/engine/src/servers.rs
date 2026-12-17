@@ -52,9 +52,10 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    /// `project`'s servers, then their list again each time it changes.
-    pub fn stream(self: &Arc<Self>, project: ProjectId) -> Stream {
-        crate::follow(self.watch(), move |found| of(project, found))
+    /// `project`'s servers, then their list again each time it changes:
+    /// their words whole where `whole`.
+    pub fn stream(self: &Arc<Self>, project: ProjectId, whole: bool) -> Stream {
+        crate::follow(self.watch(), move |found| of(project, found, whole))
     }
 
     /// Every Project's servers, now and as they change. It looks while one
@@ -94,16 +95,24 @@ impl Scanner {
 
 /// `project`'s servers now, read once: for what asks one time, as a
 /// Task that leaves the Project (ADR 0150, decision 10).
-pub async fn now(project: ProjectId) -> Servers {
-    of(project, &look().await)
+pub async fn now(project: ProjectId, whole: bool) -> Servers {
+    of(project, &look().await, whole)
 }
 
-/// `project`'s servers out of every Project's.
-fn of(project: ProjectId, found: &[Found]) -> Servers {
+/// `project`'s servers out of every Project's. Not `whole`, each program
+/// is told by its name alone: the words a Person gave it may hold a key,
+/// and are for those who work here (#3418).
+fn of(project: ProjectId, found: &[Found], whole: bool) -> Servers {
+    let told = |mut server: Server| {
+        if !whole && let Some(space) = server.program.find(' ') {
+            server.program.truncate(space);
+        }
+        server
+    };
     Servers {
         servers: (found.iter())
             .filter(|found| found.project == project)
-            .map(|found| found.server.clone())
+            .map(|found| told(found.server.clone()))
             .collect(),
     }
 }
@@ -666,7 +675,11 @@ mod tests {
             server(there, 3000, by),
             server(here, 6006, by),
         ];
-        let ports: Vec<u16> = of(here, &found).servers.iter().map(|s| s.port).collect();
+        let ports: Vec<u16> = of(here, &found, true)
+            .servers
+            .iter()
+            .map(|s| s.port)
+            .collect();
         assert_eq!(ports, [5173, 6006]);
     }
 

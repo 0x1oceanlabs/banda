@@ -116,9 +116,9 @@ settings.changed	which settings file changed	-
 settings.get	a settings file's keys; nothing of the Harness list's file, but to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 settings.read	a settings file's keys, and no value of the Harness list	-
 sharing.example	made-up examples of what Banda shares	-
-terminal.ports	the Project's servers: port and program	-
+terminal.ports	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 terminal.running	how many terminals of the Project run	-
-terminal.servers	the Project's servers: port and program	-
+terminal.servers	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 updates.state	this Banda's version and its update	-
 workspaces.list	the caller's own arrangement of Panes	-
 workspaces.panes	the caller's own Panes	-
