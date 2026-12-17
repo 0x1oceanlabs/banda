@@ -30,15 +30,19 @@ export function shownOf(reading: Reading): Shown {
     const task = machine ? `${title} on ${machine}` : title
     return { kind: "card", view: reading.view, task }
   }
-  // Refused to this Person or Project, it still says where to answer.
-  const why = reading.code === "forbidden" ? undefined : quietOf(reading.code)
-  return why ? { kind: "quiet", why } : { kind: "line" }
+  // Gone, it says so; else, as refused to this Person or Project, it
+  // still says where to answer.
+  return reading.code === "not_found"
+    ? { kind: "quiet", why: GONE }
+    : { kind: "line" }
 }
+
+const GONE = "The Question pointed at here is gone."
 
 /** What a chat says, for a refusal's `code`, of a Question pointed at
  * that is gone or out of reach; none for any other. */
 export function quietOf(code: string): string | undefined {
-  if (code === "not_found") return "The Question pointed at here is gone."
+  if (code === "not_found") return GONE
   if (code === "forbidden")
     return "The Question pointed at here is out of your reach."
   return undefined
