@@ -72,6 +72,7 @@ mod host;
 mod invited;
 mod log;
 pub mod meeting;
+mod mine;
 mod nearby;
 mod pipe;
 mod printed;
@@ -102,6 +103,7 @@ use invited::{Invited, Owner, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
+pub use mine::Mine;
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
@@ -760,6 +762,16 @@ impl Paired {
     /// A member's device is none of them ([`Paired::listed_apart`]).
     fn listed(&self) -> Vec<PairedDevice> {
         live(&self.0.known.lock().unwrap())
+    }
+
+    /// [`Paired::listed`], each named by its Person, the owner's too
+    /// (#2869).
+    fn named(&self) -> Vec<PairedDevice> {
+        let named = |device: PairedDevice| PairedDevice {
+            person: device.person.or(Some(self.0.owner)),
+            ..device
+        };
+        self.listed().into_iter().map(named).collect()
     }
 
     /// Pairs the device `add` describes in the network's log, by `by`'s
@@ -1736,9 +1748,15 @@ banda_kernel::methods! {
         /// machines, each with the name it was admitted by and where its
         /// door is served, the first first and this machine marked
         /// `here`; and the devices let in at their doors, the oldest
-        /// first. It names no key, and changes nothing: the Person lets
-        /// a machine or a device in or removes one, in Settings.
+        /// first: to any Person but the owner, and their Agents, their
+        /// own alone. It names no key, and changes nothing: the Person
+        /// lets a machine or a device in or removes one, in Settings.
         call shown(Nothing) -> Shown, Read, tool "network", seldom;
+        /// The caller's own part of the network: their devices, the
+        /// invitations of theirs that let one in, those of their devices
+        /// that take pushes, and where this machine's door is served. What
+        /// Settings → Devices shows a Person who is no admin (#4105).
+        call mine(Nothing) -> Mine, Read;
         /// Expects another of the Person's machines, by its host key, to
         /// bring one Task into this Project (ADR 0125, decision 4): it
         /// comes in at this machine's door as a guest, calls only what a
@@ -2001,12 +2019,7 @@ impl NetworkModule {
     async fn list(&self, _: Call, _: Nothing) -> Result<Listed, Refusal> {
         Ok(Listed {
             host_key: self.paired.host_key_text(),
-            // Each named by its Person, the owner's too (#2869).
-            devices: (self.paired.listed().into_iter())
-                .map(|device| PairedDevice {
-                    person: device.person.or(Some(self.paired.0.owner)),
-                    ..device
-                })
+            devices: (self.paired.named().into_iter())
                 .chain(self.paired.listed_apart())
                 .collect(),
             machines: self.paired.machines(),
@@ -2135,7 +2148,7 @@ impl NetworkModule {
                 }
             })
             .collect();
-        let devices = (self.paired.listed().into_iter())
+        let devices = (self.shown_devices(&call).await.into_iter())
             .map(|one| ShownDevice {
                 name: one.name,
                 kind: one.kind,
@@ -2152,7 +2165,6 @@ impl NetworkModule {
         // One who only reads is told of this machine (#3418).
         if call.allowed(Right::Write).await.is_err() {
             shown.machines.retain(|one| one.here);
-            shown.devices.clear();
         }
         Ok(shown)
     }

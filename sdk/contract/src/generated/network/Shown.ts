@@ -13,7 +13,8 @@ export type Shown = {
  */
 machines: Array<ShownMachine>, 
 /**
- * The devices let in at their doors, the oldest first.
+ * The devices let in at their doors, the oldest first: to any
+ * Person but the owner, their own alone.
  */
 devices: Array<ShownDevice>, 
 /**

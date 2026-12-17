@@ -358,6 +358,8 @@ export const DOES = {
   "devices.seal_key": "act",
   "network.shown": "read",
   "devices.shown": "read",
+  "network.mine": "read",
+  "devices.mine": "read",
   "network.expect": "act",
   "devices.expect": "act",
   "network.leave": "act",
