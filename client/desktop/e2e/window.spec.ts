@@ -2879,10 +2879,19 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
     tasks: { id: string; title: string }[]
   }
   const first = tasks.find((task) => task.title === "hello")!
-  await agentSays(window, "tell", { task: first.id, text: "all clear" })
+  // Its words are a message's: its lines stay, and shell text is no
+  // formula (#2409).
+  await agentSays(window, "tell", {
+    task: first.id,
+    text: "all clear in $HOME and $PATH\nnothing left",
+  })
   await expect(
     hello.getByRole("button", { name: "Told by look around" })
   ).toBeVisible()
+  const told = hello.locator("[data-quotable]", { hasText: "nothing left" })
+  await expect(told).toHaveText("all clear in $HOME and $PATH\nnothing left", {
+    useInnerText: true,
+  })
   await page.screenshot({ path: "test-results/18k-told-by.png" })
 })
 
