@@ -43,6 +43,7 @@ import {
 import { byApp, byOther, isOpenAsk, type QuestionBody } from "./asks"
 import {
   isReply,
+  pointsAt,
   planOf,
   type Row,
   rows,
@@ -294,6 +295,7 @@ function staysOut(line: Line, asked: Set<string>): boolean {
     line.kind === "subagents" ||
     (line.kind === "item" &&
       (staysKind(line.item.body.kind) ||
+        pointsAt(line.item) ||
         shows(line.item) ||
         pictures(line.item) ||
         steered(line.item) ||

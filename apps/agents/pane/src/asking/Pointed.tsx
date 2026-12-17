@@ -6,20 +6,30 @@
  * `agents.answer` in its Project; then its line; a quiet line where its
  * Task is gone or out of reach.
  */
-import { type Event, Refused } from "@banda/contract"
+import type { Event } from "@banda/contract"
 import {
   decodeFact,
   type ItemId,
   type Pointer,
   type ThreadView,
 } from "@banda/contract/agents"
+import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import type { Asked } from "../thread/asks"
 import { useThreadAround } from "../thread/context"
 import { namedBy } from "../thread/facts"
 import { type Answer, Question, QuestionCard } from "./Questions"
+
+/** What of the asking Task changes what is drawn, which the engine sorts
+ * out: not each piece of a reply while that Task works. */
+const CHANGES = [
+  "question.answered",
+  "question.closed",
+  "thread.renamed",
+  "thread.deleted",
+]
 
 export function Pointed({ pointer }: { pointer: Pointer }) {
   const { engine } = useThreadAround()
@@ -28,16 +38,15 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
     () => ({
       read: () =>
         engine.call("agents.task", { thread: task, entry: item }, { project }),
-      filter: { module: "agents", subject: task },
+      filter: { module: "agents", subject: task, kinds: CHANGES },
       apply: (view: ThreadView, event: Event) =>
-        changes(event, item) ? READ_AGAIN : view,
+        othersQuestion(event, item) ? view : READ_AGAIN,
     }),
     [engine, project, task, item]
   )
   const live = useLive(engine, project, source)
   const harnesses = useHarnesses(engine)
-  const [answering, setAnswering] = useState(false)
-  const [failed, setFailed] = useState<string>()
+  const acting = useAct()
   if (live.state === "loading") return null
   const asked = live.state === "ready" ? live.view.items[0] : undefined
   if (live.state === "refused" || asked?.body.kind !== "question") {
@@ -50,26 +59,18 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
     return <p className="text-ui text-muted-foreground">{why}</p>
   }
   const { harness } = live.view.task
-  // As the engine names one with no title yet.
-  const title = live.view.task.title || "A Task"
-  const name = harnessName(harnesses, harness)
+  const title = live.view.task.title || "New Task"
   const question = asked as Asked
-  const onAnswer: Answer = (choice, values) => {
-    setAnswering(true)
-    setFailed(undefined)
-    engine
-      .command(
-        "agents.answer",
-        { item, choice, ...(values && { values }) },
-        project
-      )
-      .catch((error: unknown) =>
-        setFailed(
-          error instanceof Refused ? error.refusal.message : String(error)
-        )
-      )
-      .finally(() => setAnswering(false))
-  }
+  const onAnswer: Answer = (choice, values) =>
+    void acting.act(
+      () =>
+        engine.command(
+          "agents.answer",
+          { item, choice, ...(values && { values }) },
+          project
+        ),
+      "your answer"
+    )
   return (
     <div className="flex flex-col gap-1">
       <Question
@@ -83,27 +84,23 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
             project={project}
             item={question}
             asker={title}
-            name={name}
-            answering={answering}
+            name={harnessName(harnesses, harness)}
+            answering={acting.busy}
             onAnswer={onAnswer}
             inChat
             keyed={false}
           />
         }
       />
-      {failed && <p className="text-meta text-destructive">{failed}</p>}
+      {acting.problem && (
+        <p className="text-meta text-destructive">{acting.problem}</p>
+      )}
     </div>
   )
 }
 
-/** Whether `event` of the asking Task changes what is drawn: a fact of
- * the Question, or of the Task's name or its end. */
-function changes(event: Event, item: ItemId): boolean {
+/** Whether `event` is of another Question of the asking Task than `item`. */
+function othersQuestion(event: Event, item: ItemId): boolean {
   const fact = decodeFact(event)
-  if (!fact) return false
-  return (
-    namedBy(fact) === item ||
-    fact.kind === "thread.renamed" ||
-    fact.kind === "thread.deleted"
-  )
+  return !!fact?.kind.startsWith("question.") && namedBy(fact) !== item
 }

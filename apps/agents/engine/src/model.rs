@@ -2121,7 +2121,8 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sub: Option<SubagentId>,
-        /// The Question its entry points at, which it starts with (#3493).
+        /// The Question its entry points at, which it starts with (#3493):
+        /// such an entry is written whole once, and never grows.
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         points: Option<Box<Pointer>>,

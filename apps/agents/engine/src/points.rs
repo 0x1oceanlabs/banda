@@ -15,7 +15,7 @@
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
 
-use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId};
+use crate::model::{Body, Fact, ItemId, Pointer, QuestionState, ThreadId, UNTITLED};
 use crate::own_asks;
 use crate::rules::message::own_thread;
 use crate::store;
@@ -99,17 +99,20 @@ fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Erro
     };
     let found = store::item(tx.sql(), item)?.filter(|(of, _)| *of == task);
     match found.map(|(_, item)| item.body) {
-        Some(Body::Question {
-            state: QuestionState::Open,
-            app: Some(app),
-            ..
-        }) if app == own_asks::APP => Ok(Some(asker.title)
-            .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| "A Task".to_owned())),
-        Some(Body::Question { .. }) => Err(Refusal::conflict(
-            "That Question is no longer asked: its Task shows how it ended.",
-        )
-        .into()),
+        Some(Body::Question { app, state, .. }) if app.as_deref() == Some(own_asks::APP) => {
+            if state != QuestionState::Open {
+                let ended = "That Question is no longer asked: its Task shows how it ended.";
+                return Err(Refusal::conflict(ended).into());
+            }
+            Ok(if asker.title.is_empty() {
+                UNTITLED.to_owned()
+            } else {
+                asker.title
+            })
+        }
+        Some(Body::Question { .. }) => {
+            Err(Refusal::invalid("Only a Question asked with `ask` is pointed at.").into())
+        }
         Some(_) => Err(Refusal::invalid("That entry is no Question.").into()),
         None => Err(Refusal::not_found("That Task has no such entry.").into()),
     }

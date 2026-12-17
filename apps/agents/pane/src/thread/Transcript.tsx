@@ -29,6 +29,7 @@ import { isOpenAsk } from "./asks"
 import {
   isCut,
   isReply,
+  pointsAt,
   type Listing,
   threadOf,
   working,
@@ -321,6 +322,7 @@ export function Transcript({
                       )
                     : line.kind === "item" &&
                         line.item.body.kind === "message" &&
+                        !pointsAt(line.item) &&
                         cn("pb-6", line !== lastRow && "-mb-6"),
                   arc && !isPersons(line) && ORB_ROOM
                 )}
@@ -420,7 +422,7 @@ function cardRoom(
 ) {
   // One that points at a Question draws it, with no actions under it.
   if (line.kind !== "item" || line.item.body.kind !== "message") return
-  if (line.item.body.points) return
+  if (pointsAt(line.item)) return
   const person = line.item.author.kind === "person"
   return cn(
     !last && (person || line.item !== live) && "-mb-5",

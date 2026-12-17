@@ -785,13 +785,17 @@ export function threadOf(
 
 /** Whether `item` is something the Agent wrote, not a Person. */
 export function isReply(item: Item): item is Said {
-  // One that points at another Task's Question says no words of its own
-  // (#3493).
   return (
     item.body.kind === "message" &&
     item.author.kind !== "person" &&
-    !item.body.points
+    !pointsAt(item)
   )
+}
+
+/** Whether `item` points at another Task's Question (#3493): a message
+ * that says no words of its own, and draws that Question instead. */
+export function pointsAt(item: Item): boolean {
+  return item.body.kind === "message" && !!item.body.points
 }
 
 /** Where a turn in plan mode proposed its plan (ADR 0010, decision 6):
