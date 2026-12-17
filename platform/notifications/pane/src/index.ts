@@ -3,6 +3,7 @@
  * again (ADR 0048). */
 import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
+import { BellIcon } from "lucide-react"
 import { BellWidget } from "./Bell"
 import { startTelling, type Teller } from "./teller"
 import { GO_TO } from "./system"
@@ -17,6 +18,8 @@ export const notifications = defineModule({
   bar: [
     {
       id: "notifications.recent",
+      name: "Notifications",
+      icon: BellIcon,
       about: "A click shows the last toasts again.",
       Widget: BellWidget,
     },

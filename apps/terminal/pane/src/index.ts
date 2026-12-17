@@ -5,7 +5,7 @@ import type { ProjectId } from "@banda/contract"
 import { aboutOf } from "@banda/contract/settings"
 import { defineModule, scoped, zoomActions } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
-import { TerminalIcon } from "lucide-react"
+import { NetworkIcon, TerminalIcon } from "lucide-react"
 import { ServersWidget } from "./Servers"
 import { TERMINAL } from "./scopes"
 import { NEW_TERMINAL, terminalPane } from "./TerminalPane"
@@ -92,6 +92,9 @@ export const terminal = defineModule({
   bar: [
     {
       id: "terminal.ports",
+      name: "Ports",
+      icon: NetworkIcon,
+      when: "shows while a server runs",
       about:
         "The servers started in Banda: the first one's port and how many more; a click lists them.",
       Widget: ServersWidget,

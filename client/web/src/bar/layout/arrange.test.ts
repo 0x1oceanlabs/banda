@@ -67,4 +67,19 @@ describe("a widget moved with Alt", () => {
       right: ["terminal.ports"],
     })
   })
+
+  it("leaves out of every list one taken off the bar, and puts one back where it goes", () => {
+    const off = { ...shown, right: ["harnesses.limits"] }
+    const bar = {
+      ...shown,
+      right: ["terminal.ports", "git.branch", "harnesses.limits"],
+    }
+    // The branch the bar did not show stays, though what it stood after
+    // is off it.
+    expect(written(bar, shown, off).right).toEqual([
+      "harnesses.limits",
+      "git.branch",
+    ])
+    expect(written(off, off, shown)).toEqual(shown)
+  })
 })

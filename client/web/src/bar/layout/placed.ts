@@ -25,6 +25,11 @@ const ALWAYS: readonly { id: string; part: Part; first?: true }[] = [
   { id: CONNECTION, part: "right" },
 ]
 
+/** Whether `id` always stands on the bar, wherever the Person moves it:
+ * it tells of Banda, not of the work (ADR 0064, decision 3). */
+export const staysOn = (id: string): boolean =>
+  ALWAYS.some((one) => one.id === id)
+
 /** What the window knows of an id: a widget it draws, one whose module the
  * engine does not run now, or none. */
 export type Known = "shown" | "off" | undefined
@@ -33,7 +38,7 @@ export type Known = "shown" | "off" | undefined
  * window says it is off, as the new window says of the Tiling's. */
 function alwaysOr(id: string, known: (id: string) => Known): Known {
   const is = known(id)
-  return is !== "off" && ALWAYS.some((one) => one.id === id) ? "shown" : is
+  return is !== "off" && staysOn(id) ? "shown" : is
 }
 
 /**

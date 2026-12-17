@@ -60,7 +60,12 @@ import {
 import type { Engine } from "@banda/contract"
 import type { AppUpdate, Moving } from "@banda/contract/updates"
 import { sameEach, useStore } from "@banda/core/react"
-import { CheckIcon, ChevronRightIcon, ClockIcon } from "lucide-react"
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ClockIcon,
+} from "lucide-react"
 import {
   HERE,
   StoresContext,
@@ -882,6 +887,9 @@ function After({ ms, children }: { ms: number; children: ReactNode }) {
 
 export const updateWidget: Widget = {
   id: UPDATE,
+  name: "Update",
+  icon: ArrowUpIcon,
+  when: "shows only while there is one",
   about:
     "Banda's updates, of this window and of each machine: what is ready, and a restart into it.",
   Widget: ({ engine }) => <UpdateWidget engine={engine} />,

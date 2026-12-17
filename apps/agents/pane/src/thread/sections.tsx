@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import { SectionFold } from "@banda/ui/components/thread-details"
+import { slideOf } from "@banda/ui/lib/ease"
 import { kept } from "@banda/ui/lib/kept"
 import { useFile } from "@banda/ui/lib/look"
 import { inOrder, movedTo, reordered, sameOrder } from "@banda/ui/lib/order"
@@ -362,7 +363,7 @@ export function DetailsSections({
             key={id}
             aria-label={label}
             data-section={id}
-            data-section-sways={arranged && held?.id !== id ? "" : undefined}
+            data-sways={arranged && held?.id !== id ? "" : undefined}
             className={cn(
               "flex flex-col gap-0.5 empty:hidden",
               arranged
@@ -424,23 +425,6 @@ function useLate() {
     return () => clearTimeout(after)
   }, [])
   return late
-}
-
-/** How a section slides to its place, by the look's tokens; none where
- * nothing is to move: the Person's `[motion] off`, or less motion asked of
- * the system. */
-function slideOf(section: HTMLElement): KeyframeAnimationOptions | null {
-  if (
-    document.documentElement.hasAttribute("data-still") ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  )
-    return null
-  const look = getComputedStyle(section)
-  const dur = look.getPropertyValue("--dur")
-  return {
-    duration: parseFloat(dur) * (dur.trim().endsWith("ms") ? 1 : 1000),
-    easing: look.getPropertyValue("--ease").trim(),
-  }
 }
 
 /** A section's ⋯: hide it, move it by one, or edit them all. */

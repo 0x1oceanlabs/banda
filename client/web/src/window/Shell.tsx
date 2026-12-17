@@ -54,7 +54,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, PhoneForm } from "../phone"
-import { Card, Side, sidesOf } from "../next"
+import { Card, NextBar, Side, sidesOf } from "../next"
 import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
@@ -254,12 +254,11 @@ export function Shell({
             <div className="flex h-svh flex-col bg-desk text-foreground">
               <Watches engine={engine} modules={modules} projects={open} />
               <Asked engine={engine} />
-              <Bar
-                engine={engine}
-                widgets={bar.parts}
-                listed={bar.listed}
-                onArrange={arrangeBar}
-              />
+              {next ? (
+                <NextBar {...bar} engine={engine} onArrange={arrangeBar} />
+              ) : (
+                <Bar {...bar} engine={engine} onArrange={arrangeBar} />
+              )}
               <div
                 className="relative flex min-h-0 flex-1"
                 data-sidebar-shown={(sidebarShown && !narrow) || undefined}

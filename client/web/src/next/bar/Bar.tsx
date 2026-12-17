@@ -1,0 +1,339 @@
+/**
+ * The new window's Bar (#2742, rows 21, 32 to 34 and 58): the Window's
+ * line across its top, which the Person arranges in place. It is the Bar
+ * (`bar/Bar.tsx`), with the same widgets and the same `[bar]`, and takes
+ * its place as the old window goes.
+ *
+ *   in    widgets   each part's widgets, drawn, and `off`, those the
+ *                   engine runs that no part lists
+ *                   (`bar/layout/Widgets.tsx`)
+ *         listed    `[bar]`'s lists, which a move rewrites
+ *         engine    this machine's engine, for the Mark
+ *   draws the Mark at the left edge; the parts `left`, `center` and
+ *         `right`. The sides share what the middle leaves and never go
+ *         under their widgets, so the middle stands in the window's while
+ *         it can, and a long side pushes it
+ *   gives `onArrange` with `[bar]`'s new lists, once a widget is let go
+ *
+ * **Edit bar.** A right-click starts it, but on a widget with a menu of
+ * its own, and so does a widget dragged, which needs no key: the drag goes
+ * on. The parts are outlined, the widgets sway and take no click, one with
+ * nothing to say stands as its bare icon, and a tray under the Bar holds
+ * those off it, until Done or Esc. What tells of Banda itself moves, and
+ * the tray does not take it (`staysOn`).
+ */
+import type { Engine } from "@banda/contract"
+import { Button } from "@banda/ui/components/button"
+import { slideOf } from "@banda/ui/lib/ease"
+import { cn } from "@banda/ui/lib/utils"
+import {
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { type Layout, same, written } from "../../bar/layout/arrange"
+import { PARTS, type Part, staysOn } from "../../bar/layout/placed"
+import { layoutOf, useStanding } from "../../bar/layout/useArranging"
+import type { Drawn } from "../../bar/layout/Widgets"
+import { Mark } from "../../bar/mark/Mark"
+import { carried } from "../lifted"
+import { arranged, type Spot, spotAt, type Zone, type ZoneBox } from "./zones"
+
+/** A widget the pointer carries: its width, and where it would stand. */
+type Held = { id: string; width: number; spot: Spot }
+
+const widgetsIn = (zone: Element) => [
+  ...zone.querySelectorAll<HTMLElement>("[data-widget]"),
+]
+const zonesIn = (bar: HTMLElement) => [
+  ...bar.querySelectorAll<HTMLElement>("[data-zone]"),
+]
+/** Where `widget` stands in the window, by the layout, which a slide in
+ * play does not change. */
+const placeOf = (zone: DOMRect, widget: HTMLElement) => ({
+  x: zone.left + widget.offsetLeft,
+  y: zone.top + widget.offsetTop,
+})
+
+const boxOf = (zone: HTMLElement): ZoneBox => {
+  const box = zone.getBoundingClientRect()
+  const { left, top, right, bottom } = box
+  return {
+    zone: zone.dataset.zone as Zone,
+    left,
+    top,
+    right,
+    bottom,
+    middles: widgetsIn(zone).map(
+      (one) => placeOf(box, one).x + one.offsetWidth / 2
+    ),
+  }
+}
+
+export function Bar({
+  engine,
+  widgets,
+  off,
+  listed,
+  onArrange,
+}: {
+  engine: Engine
+  widgets: Record<Part, readonly Drawn[]>
+  off: readonly Drawn[]
+  listed: Layout
+  onArrange: (bar: Layout) => void
+}) {
+  const bar = useRef<HTMLElement>(null)
+  const [editing, setEditing] = useState(false)
+  const [held, setHeld] = useState<Held>()
+  const stop = useRef<() => void>(undefined)
+  useEffect(() => () => stop.current?.(), [])
+
+  const shown = useMemo(() => layoutOf(widgets), [widgets])
+  const [layout, stand] = useStanding(shown)
+  const byId = new Map(
+    [...PARTS.flatMap((part) => widgets[part]), ...off].map(
+      (one) => [one.id, one] as const
+    )
+  )
+  const zones: Record<Zone, readonly string[]> = {
+    ...layout,
+    off: [...byId.keys()].filter(
+      (id) => !PARTS.some((part) => layout[part].includes(id))
+    ),
+  }
+
+  // The Bar takes the focus as Edit bar starts, so Esc ends it and stops
+  // no turn, and gives it back.
+  const before = useRef<Element>(null)
+  const edit = () => {
+    if (editing) return
+    before.current = document.activeElement
+    bar.current?.focus({ preventScroll: true })
+    setEditing(true)
+  }
+  const done = () => {
+    setEditing(false)
+    const was = before.current
+    if (was instanceof HTMLElement && was.isConnected)
+      was.focus({ preventScroll: true })
+  }
+
+  /** What is in the Bar, and not in a menu or a card a widget opened,
+   * whose events come here too. */
+  const inBar = (target: EventTarget) =>
+    bar.current?.contains(target as Node) ?? false
+
+  const press = (event: PointerEvent) => {
+    const root = bar.current
+    const thing = (event.target as Element).closest<HTMLElement>(
+      "[data-widget]"
+    )
+    const id = thing?.dataset.widget
+    if (!root || !thing || !id || !inBar(thing)) return
+    if (event.button !== 0 || (event.pointerType === "touch" && !editing))
+      return
+    const zone = thing.closest<HTMLElement>("[data-zone]")!
+    const width = thing.offsetWidth
+    let spot: Spot = {
+      zone: zone.dataset.zone as Zone,
+      at: widgetsIn(zone).indexOf(thing),
+    }
+    stop.current = carried(event, thing, root, {
+      lifted: () => {
+        edit()
+        setHeld({ id, width, spot })
+      },
+      over: (to) => {
+        const takes = zonesIn(root).filter(
+          (one) => one.dataset.zone !== "off" || !staysOn(id)
+        )
+        const next = spotAt(takes.map(boxOf), to.clientX, to.clientY)
+        if (!next || (next.zone === spot.zone && next.at === spot.at)) return
+        spot = next
+        setHeld({ id, width, spot })
+      },
+      dropped: (kept) => {
+        setHeld(undefined)
+        if (!kept) return undefined
+        const cell = root.querySelector("[data-cell]")?.getBoundingClientRect()
+        const after = arranged(layout, id, spot)
+        if (!same(after, layout)) {
+          stand(after)
+          onArrange(written(listed, shown, after))
+        }
+        return cell
+      },
+    })
+  }
+
+  // The others slide to where they stand now, while one is carried and as
+  // it is let go.
+  const places = useRef(new Map<string, { x: number; y: number }>())
+  const wasHeld = useRef(false)
+  useLayoutEffect(() => {
+    const slides = held !== undefined || wasHeld.current
+    wasHeld.current = held !== undefined
+    const were = places.current
+    places.current = new Map()
+    if (!editing || !bar.current) return
+    for (const zone of zonesIn(bar.current)) {
+      const box = zone.getBoundingClientRect()
+      for (const one of widgetsIn(zone)) {
+        const id = one.dataset.widget!
+        const now = placeOf(box, one)
+        const was = were.get(id)
+        places.current.set(id, now)
+        if (!slides || !was || (was.x === now.x && was.y === now.y)) continue
+        const how = slideOf(one)
+        if (!how) continue
+        one.animate(
+          [
+            { transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)` },
+            { transform: "none" },
+          ],
+          how
+        )
+      }
+    }
+  })
+
+  const draw = (zone: Zone) => {
+    const drawn = zones[zone]
+      .filter((id) => id !== held?.id)
+      .flatMap((id) => {
+        const one = byId.get(id)
+        return one ? [<Placed key={id} of={one} editing={editing} />] : []
+      })
+    if (held?.spot.zone === zone)
+      drawn.splice(
+        held.spot.at,
+        0,
+        <span
+          key="cell"
+          aria-hidden
+          data-cell=""
+          className="h-6.5 shrink-0 rounded-control border-2 border-foreground/20 bg-muted/40"
+          style={{ width: held.width }}
+        />
+      )
+    return (
+      <div
+        data-zone={zone}
+        data-over={(held && held.spot.zone === zone) || undefined}
+        className={cn(
+          "relative flex items-center rounded-control frame:[-webkit-app-region:no-drag]",
+          editing &&
+            "min-h-7.5 min-w-15 px-1 outline-[1.5px] -outline-offset-1 outline-foreground/25 outline-dashed data-over:bg-foreground/5",
+          zone === "off" && "min-h-8.5 flex-wrap"
+        )}
+      >
+        {drawn}
+      </div>
+    )
+  }
+
+  return (
+    // Where Banda draws the window's title bar, as on macOS (ADR 0030),
+    // the Bar is it: the system's window buttons sit at its start, and its
+    // empty space moves the window.
+    <header
+      ref={bar}
+      data-bar=""
+      data-editing={editing || undefined}
+      tabIndex={-1}
+      onPointerDown={press}
+      onContextMenu={(event) => {
+        // A widget's own menu opened, or what one opened was clicked.
+        if (event.defaultPrevented || !inBar(event.target)) return
+        event.preventDefault()
+        edit()
+      }}
+      onKeyDown={(event) => {
+        if (!editing || event.key !== "Escape" || !inBar(event.target)) return
+        event.preventDefault()
+        event.stopPropagation()
+        done()
+      }}
+      className={cn(
+        "relative grid h-(--bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center border-b border-(--bar-rule) outline-none frame:[-webkit-app-region:drag]",
+        editing && "z-float select-none"
+      )}
+    >
+      <div className="flex items-center gap-1 ps-1.5 frame:ps-[calc(var(--frame-inset)+--spacing(1.5))]">
+        {/* The Mark stays at the left edge, as the Apple menu does. */}
+        <div className="flex frame:[-webkit-app-region:no-drag]">
+          <Mark engine={engine} />
+        </div>
+        {draw("left")}
+      </div>
+      {draw("center")}
+      <div className="flex items-center justify-end pe-1.5">
+        {draw("right")}
+      </div>
+      {editing && (
+        <div
+          role="group"
+          aria-label="Edit bar"
+          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10"
+        >
+          <div className="flex items-center gap-2 pb-2 pl-1 text-meta text-muted-foreground">
+            <span className="min-w-0 flex-1">
+              Off the bar · drag a widget here to take it off
+            </span>
+            <Button size="xs" onClick={done}>
+              Done
+            </Button>
+          </div>
+          {draw("off")}
+        </div>
+      )}
+    </header>
+  )
+}
+
+/** A widget in its place. In Edit bar it is held and not clicked, its name
+ * stands under the pointer, and where it draws nothing now, its icon is
+ * there for it. */
+function Placed({
+  of: { id, name, icon: Icon, when, node },
+  editing,
+}: {
+  of: Drawn
+  editing: boolean
+}) {
+  return (
+    <div
+      data-widget={id}
+      data-sways={editing ? "" : undefined}
+      className={cn(
+        "group/widget relative flex items-center",
+        editing && "cursor-grab touch-none [--sway:1.3deg]"
+      )}
+    >
+      <div
+        inert={editing}
+        className={cn(
+          "peer flex items-center empty:hidden",
+          editing && "rounded-control bg-foreground/5"
+        )}
+      >
+        {node}
+      </div>
+      {editing && (
+        <>
+          <span className="grid size-6.5 place-items-center rounded-control text-muted-foreground ring-1 ring-foreground/20 ring-inset peer-not-empty:hidden">
+            <Icon aria-hidden className="size-3.5" />
+          </span>
+          <span className="pointer-events-none absolute top-full left-1/2 z-raised mt-1 hidden -translate-x-1/2 gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 group-hover/widget:flex peer-not-empty:*:data-when:hidden">
+            <span className="font-medium text-foreground">{name}</span>
+            {when && <span data-when="">· {when}</span>}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}

@@ -2,7 +2,7 @@ import type { Problem } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
 import { sameData, type Shown } from "@banda/core"
 import { HostsContext, useHostsBy } from "@banda/core/react"
-import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
+import type { Widget, WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
@@ -16,8 +16,12 @@ import { type Known, PARTS, type Part, placed } from "./placed"
  * workspaces set aside stays: a start that went wrong is said in both. */
 const OLD_ONLY: ReadonlySet<string> = new Set([WORKSPACES, FLOW])
 
-/** A widget the bar draws, by its id. */
-export type Drawn = { id: string; node: ReactNode }
+/** A widget drawn, by its id: for the bar, or for the tray of those off
+ * it. */
+export type Drawn = { id: string; node: ReactNode } & Pick<
+  Widget,
+  "name" | "icon" | "when"
+>
 
 /** The other machines the Window shows, live or away, as a widget is
  * given them but for their sessions. */
@@ -45,22 +49,29 @@ const shownOf = (hosts: readonly Shown[]): Omit<WidgetMachine, "engine">[] =>
  * them, `[bar]`'s lists, for a widget moved with Alt to write (ADR 0064).
  * The new window (`next`) draws no Workspaces, so it takes the Pager and
  * the Flow's picker as off (`OLD_ONLY`): left out, the lists untouched.
+ * `off` is every other one it could show: no list names it, which is all
+ * that says it is off the bar.
  */
 export function useWidgets(
   running: readonly string[],
   { engine, projects }: Omit<WidgetProps, "machines">,
   next = false
-): { parts: Record<Part, Drawn[]>; listed: Layout } {
+): { widgets: Record<Part, Drawn[]>; off: Drawn[]; listed: Layout } {
   const bar = useLookBar()
   const settings = useLookSettings()["look.toml"]
-  const { parts } = useMemo(() => {
+  const { parts, off } = useMemo(() => {
     const known = (id: string): Known => {
       const theirs = widgets.get(id)
       if (!theirs) return undefined
       if (next && OLD_ONLY.has(id)) return "off"
       return runs(theirs.module, running) ? "shown" : "off"
     }
-    return placed(bar, known, settings)
+    const { parts } = placed(bar, known, settings)
+    const on = new Set(PARTS.flatMap((part) => parts[part]))
+    const off = [...widgets.keys()].filter(
+      (id) => !on.has(id) && known(id) === "shown"
+    )
+    return { parts, off }
   }, [bar, running, settings, next])
   const hosts = useContext(HostsContext)
   const shown = useHostsBy(shownOf, sameData)
@@ -68,23 +79,23 @@ export function useWidgets(
     () => shown.map((one) => ({ ...one, engine: hosts.engine(one.name) })),
     [shown, hosts]
   )
-  const drawn = {} as Record<Part, Drawn[]>
-  for (const part of PARTS) {
-    drawn[part] = parts[part].map((id) => {
-      const { Widget } = widgets.get(id)!.widget
-      return {
-        id,
-        node: (
-          <Widget engine={engine} projects={projects} machines={machines} />
-        ),
-      }
-    })
+  const draw = (id: string): Drawn => {
+    const { Widget, name, icon, when } = widgets.get(id)!.widget
+    return {
+      id,
+      name,
+      icon,
+      when,
+      node: <Widget engine={engine} projects={projects} machines={machines} />,
+    }
   }
+  const drawn = {} as Record<Part, Drawn[]>
+  for (const part of PARTS) drawn[part] = parts[part].map(draw)
   const listed = useMemo(
     () => ({ left: bar.left, center: bar.center, right: bar.right }),
     [bar]
   )
-  return { parts: drawn, listed }
+  return { widgets: drawn, off: off.map(draw), listed }
 }
 
 /** Each id `[bar]` names that no module has a widget for, as a Problem at

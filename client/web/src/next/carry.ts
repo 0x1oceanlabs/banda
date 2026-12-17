@@ -10,9 +10,6 @@
  * The tab under the pointer is a copy of the one lifted, over the page,
  * as a row scrolls and would cut it; the others slide by `translate`.
  */
-import { THRESHOLD } from "@banda/ui/lib/borders"
-import { swallowClick } from "@banda/ui/lib/swallow-click"
-import { cn } from "@banda/ui/lib/utils"
 import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -22,6 +19,7 @@ import {
   useState,
 } from "react"
 import type { TabSpot } from "../tiling/card"
+import { carried } from "./lifted"
 
 /** A tab as its row lays it out, from the row's left, in pixels; `last`,
  * it stands after every one put there, as a Thread beside. */
@@ -87,10 +85,6 @@ export function slidesOf(
   return { by, cell: { left, width } }
 }
 
-/** What a carry hears of its pointer. */
-type PointerName =
-  "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture"
-
 /** The panel's rows of tabs, as `data-tabs` says which. */
 const rowsIn = (card: HTMLElement) => [
   ...card.querySelectorAll<HTMLElement>("[data-tabs]"),
@@ -124,85 +118,46 @@ export function useCarry(
       const root = card.current
       if (event.button !== 0 || event.pointerType === "touch") return
       if (!tab || !root) return
-      const handle = event.currentTarget
-      const { pointerId, clientX: x0, clientY: y0 } = event
       const box = tab.getBoundingClientRect()
       const rows = rowsIn(root)
-      let carried: Carry | undefined
-      let fly: HTMLElement | undefined
-      const heard = new AbortController()
-
-      // From the press on: a quick one's first move is past the tab, which
-      // would not hear it.
-      handle.setPointerCapture(pointerId)
-      const start = () => {
-        fly = flying(tab, box)
-        document.documentElement.dataset.drag = "move"
-        carried = {
-          entry,
-          spot: undefined,
-          rows: rows.map(boxesOf),
-          splits: now.current.splits(entry),
-        }
-      }
+      const x0 = event.clientX
+      let held: Carry
       const spotAt = (x: number, y: number): TabSpot | undefined => {
         const panel = root.getBoundingClientRect()
         const tops = rows.map((row) => row.getBoundingClientRect())
         const first = tops[0]
-        if (!carried || x < first.left - PAST || x > panel.right + PAST)
-          return undefined
-        if (carried.splits && y > (first.bottom + panel.bottom) / 2)
-          return "below"
+        if (x < first.left - PAST || x > panel.right + PAST) return undefined
+        if (held.splits && y > (first.bottom + panel.bottom) / 2) return "below"
         const tile = tops[1] && y >= tops[1].top ? 1 : 0
         const middle = box.left + x - x0 + box.width / 2
         const within = middle - tops[tile].left + rows[tile].scrollLeft
-        return { tile, at: placeIn(carried.rows[tile], entry, within) }
+        return { tile, at: placeIn(held.rows[tile], entry, within) }
       }
-      const move = (to: PointerEvent) => {
-        const [dx, dy] = [to.clientX - x0, to.clientY - y0]
-        const first = !carried
-        if (first && Math.hypot(dx, dy) < THRESHOLD) return
-        if (first) start()
-        fly!.style.translate = `${dx}px ${dy}px`
-        const spot = spotAt(to.clientX, to.clientY)
-        if (carried && (first || !sameSpot(spot, carried.spot)))
-          setCarry((carried = { ...carried, spot }))
-      }
-      const finish = (keep: boolean, released = true) => {
-        stop.current = undefined
-        heard.abort()
-        if (!carried) return
-        delete document.documentElement.dataset.drag
-        swallowClick(released)
-        const to = keep ? carried.spot : undefined
-        land(fly!, box, to === undefined ? undefined : landing(root, to))
-        setCarry(undefined)
-        if (to !== undefined) now.current.onDrop(entry, to)
-      }
-      const onKey = (key: KeyboardEvent) => {
-        if (key.key !== "Escape" || !carried) return
-        key.preventDefault()
-        key.stopPropagation()
-        finish(false, false)
-      }
-      // The window's, as the tab may go while it is carried: its Pane
-      // closed by an Agent, or another Task in the card.
-      const on = (name: PointerName, act: (to: PointerEvent) => void) =>
-        window.addEventListener(
-          name,
-          (to) => to.pointerId === pointerId && act(to),
-          { signal: heard.signal }
-        )
-      on("pointermove", move)
-      on("pointerup", () => finish(true))
-      on("pointercancel", () => finish(false))
-      on("lostpointercapture", () => finish(false))
-      window.addEventListener("keydown", onKey, {
-        signal: heard.signal,
-        capture: true,
+      // From the press on: a quick one's first move is past the tab, which
+      // would not hear it.
+      event.currentTarget.setPointerCapture(event.pointerId)
+      stop.current = carried(event, tab, event.currentTarget, {
+        lifted: () => {
+          held = {
+            entry,
+            spot: undefined,
+            rows: rows.map(boxesOf),
+            splits: now.current.splits(entry),
+          }
+          setCarry(held)
+        },
+        over: (to) => {
+          const spot = spotAt(to.clientX, to.clientY)
+          if (!sameSpot(spot, held.spot)) setCarry((held = { ...held, spot }))
+        },
+        dropped: (kept) => {
+          const to = kept ? held.spot : undefined
+          const cell = to && landing(root, to)
+          setCarry(undefined)
+          if (to) now.current.onDrop(entry, to)
+          return cell
+        },
       })
-      // Ended under a hand that still holds it: its release is no click.
-      stop.current = () => finish(false, false)
     },
     [card]
   )
@@ -224,30 +179,6 @@ const boxesOf = (row: HTMLElement): TabBox[] =>
     ...(tab.dataset.last !== undefined && { last: true }),
   }))
 
-/** The look of the copy: over everything, lifted and tilted, and flat
- * again as it lands. */
-const CARRIED =
-  "pointer-events-none fixed z-carried scale-108 -rotate-2 bg-popover text-ui text-foreground shadow-tile ring-1 ring-border transition-[scale,rotate] duration-(--dur-fast) ease-(--ease) in-data-still:transition-none motion-reduce:transition-none starting:scale-100 starting:rotate-0 data-[carried=landing]:scale-100 data-[carried=landing]:rotate-0 data-[carried=landing]:transition-[translate,scale,rotate] data-[carried=landing]:duration-(--dur) in-data-still:data-[carried=landing]:transition-none motion-reduce:data-[carried=landing]:transition-none"
-
-/** A copy of `tab` over the page, where it stands. It is only a picture:
- * nothing finds it by a name, and it takes no press. */
-function flying(tab: HTMLElement, box: DOMRect): HTMLElement {
-  const fly = tab.cloneNode(true) as HTMLElement
-  for (const one of [fly, ...fly.querySelectorAll("*")])
-    for (const name of ["role", "data-carries", "data-pane", "title"])
-      one.removeAttribute(name)
-  fly.setAttribute("aria-hidden", "true")
-  fly.dataset.carried = ""
-  delete fly.dataset.shown
-  fly.className = cn(fly.className, CARRIED)
-  fly.style.left = `${box.left}px`
-  fly.style.top = `${box.top}px`
-  fly.style.width = `${box.width}px`
-  fly.style.translate = "0px 0px"
-  document.body.append(fly)
-  return fly
-}
-
 /** Where the tab lands, drawn now: its cell, or the place below. */
 const landing = (card: HTMLElement, spot: TabSpot) =>
   card
@@ -255,16 +186,3 @@ const landing = (card: HTMLElement, spot: TabSpot) =>
       spot === "below" ? "[data-splits]" : "[data-tabs] > [data-cell]"
     )
     ?.getBoundingClientRect()
-
-/** The copy flies to `to`, or back to `from`, and goes. */
-function land(fly: HTMLElement, from: DOMRect, to: DOMRect = from) {
-  fly.dataset.carried = "landing"
-  fly.style.translate = `${to.left - from.left}px ${to.top - from.top}px`
-  const gone = () => fly.remove()
-  // With no motion the copy has no transition to end.
-  if (parseFloat(getComputedStyle(fly).transitionDuration) === 0) return gone()
-  fly.addEventListener("transitionend", (event) => {
-    if (event.target === fly && event.propertyName === "translate") gone()
-  })
-  setTimeout(gone, 400)
-}
