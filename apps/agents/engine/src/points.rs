@@ -182,13 +182,27 @@ fn titled(title: String) -> String {
     }
 }
 
+/// What a carried `pointed` leaves behind of its Question: what was
+/// decided before on its page is read there; the card says the answer
+/// chosen. A secret field's value is kept masked already
+/// (`questions::Filled`).
+fn withhold(question: &mut Item) {
+    if let Body::Question { on, .. } = &mut question.body {
+        *on = None;
+    }
+}
+
 /// The title of Task `task` of this Project, whose Question `item` waits;
 /// refused for anything else.
 fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
     let (asker, question) = asked(tx.sql(), task, item)?;
-    let open =
-        matches!(question.body, Body::Question { state, .. } if state == QuestionState::Open);
-    if !open {
+    if !matches!(
+        question.body,
+        Body::Question {
+            state: QuestionState::Open,
+            ..
+        }
+    ) {
         let ended = "That Question is no longer asked: its Task shows how it ended.";
         return Err(Refusal::conflict(ended).into());
     }
@@ -257,21 +271,7 @@ pub async fn pointed(
         (Some(task), Some(_)) => {
             crate::elsewhere::reads_cards(call).await?;
             let (asker, mut question) = read(task, ask.entry).await?;
-            // What the Person typed in a secret field stays in its
-            // Project, as no window shows it, and what was decided before
-            // on its page is read there: the card says the answer chosen.
-            if let Body::Question {
-                values, on, form, ..
-            } = &mut question.body
-            {
-                let secret = |id: &String| {
-                    (form.iter().flatten()).any(|field| field.secret && field.id == *id)
-                };
-                if let Some(values) = values {
-                    values.retain(|id, _| !secret(id));
-                }
-                *on = None;
-            }
+            withhold(&mut question);
             (asker, question)
         }
         (None, None) => {
@@ -350,7 +350,7 @@ fn pointer(
     };
     let theirs = match caller {
         Participant::Agent(_) => true,
-        Participant::Person(person) => starters::acts_for(sql, thread)? == Some(person),
+        Participant::Person(person) => starters::own(sql, thread, Some(person))?,
         Participant::Machine(_) => false,
     };
     if !theirs {
