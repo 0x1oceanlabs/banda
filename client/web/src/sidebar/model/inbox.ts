@@ -119,8 +119,10 @@ export type Block =
       folds?: boolean
     }
   /** "New Arc", the last line of the Arcs' folder (#2742, row 73): the
-   * id of the Pane that holds its `draft`, while one is open. */
-  | { kind: "new-arc"; key: string; draft?: string }
+   * id of the Pane that holds its `draft`, while one is open. With no Arc
+   * listed it is the `first` one's line, "Arc", alone in the folder
+   * (#3892). */
+  | { kind: "new-arc"; key: string; draft?: string; first?: true }
   /** A section's head, where every place stands in one list (ADR 0188):
    * its word, how many it holds where it says so, and whether it is
    * folded; unless it is, what it holds follows it. */
@@ -407,7 +409,10 @@ export function inboxOf(
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
         ...folderOf(rows.filter(inFolder), folded, arcs),
-        ...(zero ? [{ kind: "zero" as const, key: "zero", ...zero }] : []),
+        // A first run is the first Arc's line alone, and its draft (#3892).
+        ...(zero && !zero.first
+          ? [{ kind: "zero" as const, key: "zero", ...zero }]
+          : []),
         ...section(
           "pinned",
           PINNED,
@@ -499,8 +504,10 @@ export function inboxOf(
  * "New Arc" is its last line, and while one is a draft it stands in the
  * folded folder too. A Person with no main Arc listed is offered none
  * here: their first Arc is their main one and hears every Project,
- * whatever it was asked to hear (#3892). It counts no message: a count is
- * a card's, the sum the stores'.
+ * whatever it was asked to hear. With no Arc listed at all, the folder
+ * is that first one's line, "Arc", which asks for it as "New Arc" does,
+ * with nothing to fold (#3892). It counts no message: a count is a
+ * card's, the sum the stores'.
  */
 function folderOf(
   arcs: readonly Row[],
@@ -511,7 +518,15 @@ function folderOf(
   const [head, ...under] = main
     ? [main, ...arcs.filter((row) => row !== main)]
     : arcs
-  if (!head) return []
+  if (!head)
+    return [
+      {
+        kind: "new-arc",
+        key: NEW_ARC,
+        first: true,
+        ...(draft ? { draft } : {}),
+      },
+    ]
   const line = (row: Row, count?: number) => ({
     kind: "arc" as const,
     key: itemKey(row),

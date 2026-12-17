@@ -169,7 +169,7 @@ function line(block: Piece): string {
       return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${partial ? "+" : ""}${fold}`
     }
     case "new-arc":
-      return `new arc${block.draft ? ", draft" : ""}`
+      return `${block.first ? "first arc" : "new arc"}${block.draft ? ", draft" : ""}`
     case "pane":
       return `pane: ${block.pane.id}`
     case "more":
@@ -575,6 +575,9 @@ test("with no Project and no Thread at all, inbox zero is the first run (ADR 009
   const first = of({}, { tab: "inbox" }, [])
   expect(first.zero).toEqual({ working: 0, first: true })
   expect(shape(first)).toEqual(["zero: 0 at work, first run"])
+  // In sections it is the first Arc's line alone, which asks for it
+  // (#3892).
+  expect(shape(of({}, SECTIONS, []))).toEqual(["first arc"])
   // A Project, or a Thread even archived, and it is plain inbox zero.
   expect(of({}, { tab: "inbox" }, [banda]).zero).toEqual({ working: 0 })
   const archived = {
@@ -955,6 +958,7 @@ const turned = (...sections: string[]) => ({
 test("in sections, every place stands in one list under its head: Your turn, Open and Working, then Later and the Archive, folded as they first show", () => {
   const drawn = of(LISTS, SECTIONS)
   expect(shape(drawn)).toEqual([
+    "first arc",
     "## Your turn · 6",
     "turn: jot done ship asks woke invoices",
     "## Open · 2",
@@ -972,6 +976,7 @@ test("in sections, every place stands in one list under its head: Your turn, Ope
 
 test("a section folds and unfolds by its head: one folded keeps its head and its count, Later unfolded shows its days, the Archive its last", () => {
   expect(shape(of(LISTS, turned("open", "later", "archive")))).toEqual([
+    "first arc",
     "## Your turn · 6",
     "turn: jot done ship asks woke invoices",
     "## Open · 2, folded",
@@ -996,10 +1001,12 @@ test("a section folds and unfolds by its head: one folded keeps its head and its
 test("a section with nothing in it is not drawn, and a Project that waits is first in Your turn", () => {
   const lists = { p1: [listed("old", "rest", on(-2, 9), { archived: true })] }
   expect(shape(of(lists, SECTIONS))).toEqual([
+    "first arc",
     "zero: 0 at work",
     "## Archive, folded",
   ])
   expect(shape(of(lists, SECTIONS, [banda, client]))).toEqual([
+    "first arc",
     "## Your turn · 1",
     "project trust: Client",
     "## Archive, folded",
@@ -1021,6 +1028,7 @@ test("what the Person pinned stands in Pinned alone, above Your turn, the first 
     )
   const drawn = of(pin(LISTS), SECTIONS)
   expect(shape(drawn)).toEqual([
+    "first arc",
     "## Pinned",
     "later: trip build asks seen",
     "## Your turn · 5",
@@ -1042,7 +1050,8 @@ test("what the Person pinned stands in Pinned alone, above Your turn, the first 
   expect(drawn).toMatchObject({ tabs, yours, keys, counts, calm })
   expect(drawn.zero).toEqual(zero)
   // Its head folds it, as any section's does, and then says how many call.
-  expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 2)).toEqual([
+  expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 3)).toEqual([
+    "first arc",
     "## Pinned · 1, folded",
     "## Your turn · 5",
   ])
@@ -1069,6 +1078,7 @@ test("a section whose every Task is pinned is not drawn, and a child of a pinned
     ],
   }
   expect(shape(of(lists, SECTIONS))).toEqual([
+    "first arc",
     "zero: 2 at work, 1 someday",
     "## Pinned",
     "working: lead nap",
@@ -1076,7 +1086,7 @@ test("a section whose every Task is pinned is not drawn, and a child of a pinned
     "working: child",
   ])
   // Folded with none that calls, its head says no number.
-  expect(shape(of(lists, turned("pinned")))[1]).toBe("## Pinned, folded")
+  expect(shape(of(lists, turned("pinned")))[2]).toBe("## Pinned, folded")
 })
 
 test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
@@ -1086,12 +1096,14 @@ test("the Archive's section shows its last three, then All in the archive with h
     ),
   }
   expect(shape(of(lists, turned("archive")))).toEqual([
+    "first arc",
     "zero: 0 at work",
     "## Archive",
     "archived: a0 a1 a2",
     "+ 5 archive",
   ])
   expect(shape(of(lists, { ...turned("archive"), more: true }))).toEqual([
+    "first arc",
     "zero: 0 at work",
     "## Archive",
     "archived: a0 a1 a2 a3 a4",
@@ -1104,7 +1116,11 @@ test("the Archive's section shows its last three, then All in the archive with h
   }
   const whole = of(many, { ...turned("archive"), more: true })
   expect(cards(whole)).toHaveLength(ARCHIVE_SHOWN)
-  expect(pieces(whole).map((block) => block.kind)).toEqual(["zero", "section"])
+  expect(pieces(whole).map((block) => block.kind)).toEqual([
+    "new-arc",
+    "zero",
+    "section",
+  ])
   // Three or fewer leave nothing out.
   const few = { p1: lists.p1.slice(0, ARCHIVE_FIRST) }
   expect(shape(of(few, turned("archive"))).at(-1)).toBe("archived: a0 a1 a2")
@@ -1116,7 +1132,8 @@ test("in sections Working is whole, each child under its parent, and where nothi
       listed(`w${i}`, "working", ago(MINUTE), { began: ago((i + 1) * MINUTE) })
     ),
   }
-  const working = shape(of(many, SECTIONS))
+  const [first, ...working] = shape(of(many, SECTIONS))
+  expect(first).toBe("first arc")
   expect(working[1]).toBe(`## Working · ${SHELF + 2}`)
   expect(working[2].split(" ")).toHaveLength(SHELF + 3)
   expect(working).toHaveLength(3)
@@ -1129,6 +1146,7 @@ test("in sections Working is whole, each child under its parent, and where nothi
     ],
   }
   expect(shape(of(waits, SECTIONS))).toEqual([
+    "first arc",
     "zero: 0 at work",
     "## Waits on · 1",
     "working: wait",
@@ -1236,7 +1254,7 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
   expect(open.tabs.archive.count).toBe(1)
 })
 
-test("a new Arc's draft stands in the Arcs' folder, folded too, and not among the open Panes; with no main Arc, and for a second one, it is an open Pane (#3842; #2742, row 73)", () => {
+test("a new Arc's draft stands in the Arcs' folder, folded too, and not among the open Panes; with no Arc listed, in the first one's line; with no main Arc, and for a second one, it is an open Pane (#3842, #3892; #2742, row 73)", () => {
   const draft = (id: string): Open => ({
     id,
     project: "p1" as ProjectId,
@@ -1246,7 +1264,7 @@ test("a new Arc's draft stands in the Arcs' folder, folded too, and not among th
   })
   const lines = (view: InboxView, open: Open[], lists: Lists = WITH_ARCS) =>
     shape(folder(view, { open, lists })).filter((line) =>
-      /^(new arc|pane|## Panes)/.test(line)
+      /^(new arc|first arc|pane|## Panes)/.test(line)
     )
   expect(lines(turned("arcs"), [draft("d1")])).toEqual(["new arc, draft"])
   expect(lines(SECTIONS, [draft("d1")])).toEqual(["new arc, draft"])
@@ -1257,6 +1275,12 @@ test("a new Arc's draft stands in the Arcs' folder, folded too, and not among th
     "pane: d2",
   ])
   expect(lines(SECTIONS, [draft("d1")], { p1: [] })).toEqual([
+    "first arc, draft",
+  ])
+  expect(lines(SECTIONS, [], { p1: [] })).toEqual(["first arc"])
+  // An Arc listed that is not the main one, as while that one's machine
+  // is not known yet, is no first one: nothing asks for it.
+  expect(lines(SECTIONS, [draft("d1")], { p1: [arc("ops", 2)] })).toEqual([
     "## Panes · 1",
     "pane: d1",
   ])

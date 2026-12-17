@@ -14,6 +14,7 @@
 import { useMemo, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
+import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { Emblem } from "@banda/ui/components/emblem"
 import {
   Popover,
@@ -34,7 +35,7 @@ import type { HarnessView } from "@banda/contract/harnesses"
 import { useAccounts } from "../harnesses"
 import { ConnectAgent } from "../setup/SetupRow"
 import { useConnect } from "../setup/use-setup"
-import type { NewArc } from "./new-arc"
+import { FIRST_ARC, type NewArc } from "./new-arc"
 import { threadsSource } from "../list/list"
 import { threadPaneOf } from "../list/rows"
 
@@ -61,9 +62,12 @@ export function Start({
   onOpen,
   instead,
   arc,
+  first = false,
 }: {
   /** It starts an Arc, as this asks; none for a Task. */
   arc?: NewArc
+  /** That Arc is its Person's first, their main one (#3892). */
+  first?: boolean
   /** What the Window offers in its place, as a new tile's first screen
    * (`PaneProps.instead`): drawn under the phrase. */
   instead?: React.ReactNode
@@ -121,6 +125,20 @@ export function Start({
       onAddProject={onAddProject}
     />
   )
+  // The first Arc hears every Project and lives in its own: nothing to
+  // pick, so it says what it is for (#3892).
+  if (arc && first)
+    return (
+      <div className="flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto p-6 text-center">
+        <ArcOrb className="size-9" />
+        <p className="text-heading font-semibold">{FIRST_ARC}</p>
+        <p className="text-ui text-muted-foreground">
+          Tell it what you work on. It starts Tasks, leads them, and tells you
+          here.
+        </p>
+        {why && <Why>{why}</Why>}
+      </div>
+    )
   if (arc)
     return (
       <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">

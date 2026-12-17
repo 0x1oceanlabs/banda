@@ -138,14 +138,18 @@ export function ArcRow({
  * "New Arc", the last line of the Arcs' folder (#2742, row 73): a click,
  * or Enter on the pick, asks for one by its verb, whose page the agents'
  * App opens. While one is a `draft` the line says so, and goes to it.
+ * The `first` Arc's line is "Arc", with its orb, as the main Arc's line
+ * will be once its first message made it (#3892).
  */
 export function NewArcRow({
   draft = "",
+  first = false,
   stop,
   picked,
 }: {
   /** The Pane that holds the draft, by its id. */
   draft?: string
+  first?: boolean
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -156,11 +160,12 @@ export function NewArcRow({
     <button
       type="button"
       {...pickProps(stop, picked)}
-      data-new-arc=""
+      data-new-arc={first ? "first" : ""}
       data-current={current || undefined}
       tabIndex={-1}
       className={cn(
-        "flex min-h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-ui text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground",
+        "flex min-h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-ui outline-none hover:bg-foreground/5",
+        first ? "font-semibold" : "text-muted-foreground hover:text-foreground",
         current && "bg-foreground/8 text-foreground"
       )}
       // The focus stays where it was: on the list, or in a Pane.
@@ -169,9 +174,15 @@ export function NewArcRow({
         draft ? open("pane.pick", { entry: draft }) : open("new.arc@1")
       }
     >
-      <PlusIcon aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">New Arc</span>
-      {draft && <span className="text-meta">draft</span>}
+      {first ? (
+        <ArcOrb />
+      ) : (
+        <PlusIcon aria-hidden className="size-4 shrink-0" />
+      )}
+      <span className="min-w-0 flex-1 truncate">
+        {first ? "Arc" : "New Arc"}
+      </span>
+      {draft && !first && <span className="text-meta">draft</span>}
     </button>
   )
 }

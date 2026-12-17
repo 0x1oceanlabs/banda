@@ -4,7 +4,9 @@
  * by "Make this Arc…" in its menu, and turns one back; a line's own menu
  * (#3924). Its pictures are `next-arc-new-*.png`, `next-arc-ask-*.png`,
  * `next-arc-choose-*.png`, `next-arc-menu-*.png` and
- * `next-arc-name-*.png`, wide and narrow, in the dark and the light.
+ * `next-arc-name-*.png`, wide and narrow, in the dark and the light. A
+ * first run is the first Arc's (#3892): `next-arc-first-*.png` and
+ * `next-arc-first-sent-*.png`.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -13,6 +15,7 @@ import {
   leaveSidebar,
   pictures,
   send,
+  projectId,
   sidebarOf,
   startWindow,
   threadNamed,
@@ -38,7 +41,9 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   const menu = page.getByRole("menu", { name: "Task menu" })
   const make = menu.getByRole("menuitem", { name: "Make this Arc…" })
 
-  // With no main Arc the folder is not there, nor the menu's row.
+  // With no main Arc the folder is the first one's line alone, and the
+  // menu has no row to make one (#3892).
+  await expect(sidebar.locator("[data-new-arc=first]")).toHaveText("Arc")
   await task.click({ button: "right" })
   await expect(menu.getByRole("menuitem", { name: "Rename…" })).toBeVisible()
   await expect(make).toHaveCount(0)
@@ -159,4 +164,54 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   await row("Archive").click()
   await leaveSidebar(page)
   await expect(lines).toHaveCount(1)
+})
+
+test("a first run is the first Arc's: its line alone, its draft in the card, and its first message makes the Project Arc it lives in, as the main Arc (#3892)", async () => {
+  window = await startWindow()
+  const { page } = window
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const card = page.locator("[data-next-card]")
+  const first = sidebar.locator("[data-new-arc=first]")
+  await expect(first).toHaveText("Arc")
+  await expect(sidebar.locator("[data-arc-fold]")).toHaveCount(0)
+  await expect(sidebar.getByText("Add a project to start")).toHaveCount(0)
+  // The card shows its draft at once, and the line goes to it.
+  await expect(
+    card.getByText(
+      "Tell it what you work on. It starts Tasks, leads them, and tells you here."
+    )
+  ).toBeVisible()
+  await expect(first).toHaveAttribute("data-current", "true")
+  await expect(sidebar.locator("[data-pane]")).toHaveCount(0)
+  const box = card.getByRole("textbox", { name: /^Message to / })
+  await expect(box).toHaveAttribute(
+    "aria-placeholder",
+    "Write to Arc. It can start Tasks and lead them"
+  )
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-first")
+
+  await box.fill("I build a landing page")
+  await box.press("Enter")
+  await expect(card.getByText("You said: I build a landing page")).toBeVisible()
+  // Made, it is the main Arc: its line, and a folder with New Arc under it.
+  const lines = sidebar.locator("[data-arc]")
+  await expect(lines).toHaveCount(1)
+  await expect(lines.first()).toContainText("Arc")
+  await expect(first).toHaveCount(0)
+  await expect(sidebar.locator("[data-arc-fold]")).toBeVisible()
+  // It lives in the Project "Arc", trusted.
+  const { ok: projects } = JSON.parse(window.banda("call", "projects.list"))
+  expect(projects).toContainEqual(
+    expect.objectContaining({ name: "Arc", trusted: true })
+  )
+  const { ok } = JSON.parse(
+    window.banda("call", "agents.tasks", "--project", projectId(window, "Arc"))
+  )
+  expect(ok.tasks).toEqual([
+    expect.objectContaining({ title: "Arc", kind: "arc" }),
+  ])
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-first-sent")
 })

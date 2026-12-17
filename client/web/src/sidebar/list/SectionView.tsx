@@ -280,7 +280,12 @@ export function SectionView({
       case "new-arc": {
         const stop = pieceKey(host, item.key)
         return (
-          <NewArcRow draft={block.draft} stop={stop} picked={stop === picked} />
+          <NewArcRow
+            draft={block.draft}
+            first={block.first}
+            stop={stop}
+            picked={stop === picked}
+          />
         )
       }
       case "more": {

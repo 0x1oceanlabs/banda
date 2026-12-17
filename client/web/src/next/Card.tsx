@@ -24,6 +24,7 @@ import {
 import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
+import { hasMainArc } from "@banda/ui/status"
 import {
   type CSSProperties,
   memo,
@@ -34,6 +35,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { useItems } from "../calls/stores"
 import { identityOf, leads } from "../registry"
 import {
   AGENT_LEAST,
@@ -107,6 +109,7 @@ export const Card = memo(function Card({
   inset,
   zoomed,
   overview,
+  first = false,
 }: {
   modules: readonly string[]
   projectOf: (project: ProjectId) => ProjectSummary | undefined
@@ -128,6 +131,8 @@ export const Card = memo(function Card({
   zoomed?: string
   /** The overview, over the card while it is open (row 99). */
   overview?: OverviewShown
+  /** No Project yet, not even No Project's: the first run. */
+  first?: boolean
 }) {
   const workspaces = useTiled(asIs)
   // Every Pane there is: each stays drawn, and an App lists what it shows.
@@ -154,6 +159,16 @@ export const Card = memo(function Card({
     const at = besideIn(workspaces, leads)
     return cardOf(at.workspace, leads, one, at)
   }, [workspaces, one])
+  // A first run shows the first Arc's draft, once (#3892).
+  const run = useRun()
+  const offered = useRef(false)
+  const main = useItems(hasMainArc)
+  const empty = first && !main && shown === undefined
+  useEffect(() => {
+    if (!empty || offered.current) return
+    offered.current = true
+    run("new.arc@1")
+  }, [empty, run])
   // The card's Panes stand on no workspace the Person sees: no Pane menu
   // of the Tiling's moves, and no header's double click (`Frame.stand`).
   // A hand's close asks first where the Pane says what closing it ends
