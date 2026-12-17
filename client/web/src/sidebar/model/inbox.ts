@@ -340,8 +340,8 @@ export function inboxOf(
     row.stand !== "archived" &&
     !isPinned(row) &&
     ledBy(row) !== undefined
-  // One hidden that asks the Person still asks: its Arc's dot says so,
-  // and the list says no inbox zero over it.
+  // One hidden that asks the Person still asks: the bar counts it, and
+  // the list says no inbox zero over it.
   let away = 0
   for (const row of rows) {
     if (inFolder(row)) continue
