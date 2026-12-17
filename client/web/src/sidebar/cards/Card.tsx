@@ -205,9 +205,10 @@ export function Card({ card }: { card: Drawn }) {
 }
 
 /** A right that says what its card waits on takes a third of the line at
- * most, and cuts the label: the card's own title is read first (#3446). */
+ * most, and cuts the label: the card's own title is read first (#3446).
+ * Its grid's column then gives way, which an auto one does not. */
 const WAITS =
-  "has-data-[waits]:max-w-1/3 has-data-[waits]:min-w-0 has-data-[waits]:shrink"
+  "has-data-[waits]:max-w-1/3 has-data-[waits]:min-w-0 has-data-[waits]:shrink has-data-[waits]:grid-cols-1"
 
 /**
  * A card's line (decision 8): a left and a right. The acts and line 1's
@@ -251,7 +252,7 @@ function Line({
         >
           <span
             data-acts-time=""
-            className="flex min-w-0 items-center gap-1.5 [grid-area:1/1]"
+            className="flex max-w-full min-w-0 items-center gap-1.5 [grid-area:1/1]"
           >
             {line.right}
           </span>
