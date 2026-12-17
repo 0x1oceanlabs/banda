@@ -5,7 +5,7 @@
  * again as that engine says it changed.
  */
 import { act, createElement } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { type Engine, Unreachable } from "@banda/contract"
 import { classOf } from "@banda/contract/settings"
@@ -33,7 +33,14 @@ test("a key is the machine's, shared or the device's by its top-level key's clas
   expect(hasMachinePart("look.toml")).toBe(false)
 })
 
-afterEach(() => vi.unstubAllGlobals())
+/** What a test drew: unmounted after it, as what is left of one would run
+ * with the test's page gone (#4030). */
+const roots: Root[] = []
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
+  vi.unstubAllGlobals()
+})
 
 /** An engine that answers `keys.settings_read` with `value` for `file`,
  * and lets the test say a file changed. */
@@ -82,9 +89,9 @@ test("a machine's part is read through its engine, again as it says a file chang
   ;(
     globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true
-  await act(async () => {
-    createRoot(document.createElement("div")).render(createElement(Probe))
-  })
+  const root = createRoot(document.createElement("div"))
+  roots.push(root)
+  await act(async () => root.render(createElement(Probe)))
   expect(seen?.keyed["sharing.toml"]?.problems?.value).toBe("on")
   expect(seen?.paths["sharing.toml"]).toBe(
     "/home/roma/.config/banda/sharing.toml"

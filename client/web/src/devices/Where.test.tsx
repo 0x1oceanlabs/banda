@@ -5,7 +5,7 @@
  */
 import type { Engine } from "@banda/contract"
 import { act } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, test } from "vitest"
 import type { Reached } from "./asking"
 import type { Besides } from "./network"
@@ -13,7 +13,14 @@ import { type Reach, reachOf, Where } from "./Where"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-afterEach(() => document.body.replaceChildren())
+/** What a test drew: unmounted after it, as what is left of one would run
+ * with the test's page gone (#4030). */
+const roots: Root[] = []
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
+  document.body.replaceChildren()
+})
 
 const reached = (name: string): Reached => ({ name, engine: {} as Engine })
 const [arc, mac, box] = [reached("arc"), reached("m1pro"), reached("box")]
@@ -22,6 +29,7 @@ async function shown(said: Besides | undefined, value: Reach = "every") {
   const root = createRoot(
     document.body.appendChild(document.createElement("div"))
   )
+  roots.push(root)
   await act(() =>
     root.render(
       <Where

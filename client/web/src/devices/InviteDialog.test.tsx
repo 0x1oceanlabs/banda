@@ -12,7 +12,7 @@ import type {
   Used,
 } from "@banda/contract/network"
 import { act } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import { encode } from "uqr"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -26,9 +26,18 @@ const { QrCode } = await import("./QrCode")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-afterEach(() => {
-  vi.useRealTimers()
+/** What a test drew: unmounted after it, as what is left of one would run
+ * with the test's page gone (#4030). */
+const roots: Root[] = []
+
+const clear = async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
   document.body.replaceChildren()
+}
+
+afterEach(async () => {
+  await clear()
+  vi.useRealTimers()
   toasts.length = 0
 })
 
@@ -103,8 +112,19 @@ async function shown(node: React.ReactNode) {
   const root = createRoot(
     document.body.appendChild(document.createElement("div"))
   )
+  roots.push(root)
   await act(() => root.render(node))
   return root
+}
+
+/** The code of `text` as it is drawn, by itself. */
+async function codeOf(text: string) {
+  await shown(
+    <div data-alone>
+      <QrCode text={text} label="code" />
+    </div>
+  )
+  return document.querySelector("[data-alone] svg path")!.getAttribute("d")
 }
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -223,7 +243,7 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   )!
   await act(async () => retry.click())
   expect(nowhere.command.mock.calls).toHaveLength(2)
-  document.body.replaceChildren()
+  await clear()
 
   vi.useFakeTimers({
     toFake: [
@@ -347,12 +367,7 @@ test("an invitation through a relay of a machine that serves a door on the tailn
     "The code is for a phone on your tailnet."
   )
   const drawn = dialog.querySelector("svg path")!.getAttribute("d")
-  const host = document.createElement("div")
-  document.body.append(host)
-  await act(async () =>
-    createRoot(host).render(<QrCode text={LINK} label="code" />)
-  )
-  expect(host.querySelector("svg path")!.getAttribute("d")).toBe(drawn)
+  expect(await codeOf(LINK)).toBe(drawn)
 })
 
 test("an invitation for a member asks their role and name first, draws the tailnet's code beside a relay's link, watches every invitation it made, and keeps one it could not cancel (ADR 0179, decision 15)", async () => {
@@ -432,12 +447,7 @@ test("an invitation for a member asks their role and name first, draws the tailn
   // The link is the relay's; the code, the tailnet's.
   expect(dialog.textContent).toContain(relayLink)
   const drawn = dialog.querySelector("svg path")!.getAttribute("d")
-  const host = document.createElement("div")
-  document.body.append(host)
-  await act(async () =>
-    createRoot(host).render(<QrCode text={LINK} label="code" />)
-  )
-  expect(host.querySelector("svg path")!.getAttribute("d")).toBe(drawn)
+  expect(await codeOf(LINK)).toBe(drawn)
 
   // Its time runs out, and a new one is made: one that came by the
   // first still counts.
