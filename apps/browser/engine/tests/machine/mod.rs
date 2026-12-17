@@ -51,20 +51,71 @@ impl Machine {
     /// One whose count of the tabs' ids is kept in `counted`: another
     /// machine's, as the same machine's engine started again.
     async fn counting(root: tempfile::TempDir, node: Node, counted: PathBuf) -> Machine {
-        let driver = root.path().join("driver");
+        let browser = Self::browser(root.path(), node, counted);
+        Self::with(root, browser).await
+    }
+
+    /// The browser of a machine in `root`, driven by the tests' driver.
+    fn browser(root: &Path, node: Node, counted: PathBuf) -> Browser {
+        let driver = root.join("driver");
         std::fs::create_dir_all(&driver).unwrap();
         std::fs::write(
             driver.join("browser-driver.mjs"),
             include_str!("driver.mjs"),
         )
         .unwrap();
-        let browser = Browser::new()
+        Browser::new()
             .chromium(Chromium::at(CHROMIUM.into()))
-            .driven_by(Some(node), vec![root.path().join("none"), driver])
+            .driven_by(Some(node), vec![root.join("none"), driver])
             .counts_in(counted)
-            .gives_in(root.path().join("given"))
-            .config_in(root.path().join("config"));
-        Self::with(root, browser).await
+            .gives_in(root.join("given"))
+            .config_in(root.join("config"))
+    }
+
+    /// A machine with one who had it before its owner, and stands as
+    /// `role` now. A module of the machine's has it keep its store, where
+    /// its members are.
+    async fn with_a(role: &str) -> (Machine, PersonId) {
+        let root = tempfile::tempdir().unwrap();
+        let (owner, viewer) = (PersonId::new(), PersonId::new());
+        let open = |owner: PersonId, browser: Browser| {
+            Kernel::builder(
+                root.path().join("projects"),
+                root.path().join("data"),
+                owner,
+            )
+            .machine(root.path().join("machine"))
+            .module(Room)
+            .module(browser)
+            .open()
+        };
+        drop(open(viewer, Browser::new()).await.unwrap());
+        let lock = root.path().join("machine/project.lock");
+        for _ in 0..500 {
+            if std::fs::File::open(&lock).is_ok_and(|file| file.try_lock().is_ok()) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let browser = Self::browser(root.path(), node(), root.path().join("tabs-given"));
+        let kernel = open(owner, browser).await.unwrap();
+        let project = project(&kernel, owner, "Work").await;
+        let machine = Machine {
+            root,
+            owner,
+            kernel,
+            project,
+        };
+        machine.stands(viewer, role).await;
+        (machine, viewer)
+    }
+
+    /// `person` stands as `role` from now on, as the owner says.
+    async fn stands(&self, person: PersonId, role: &str) {
+        let role = json!({ "person": person, "role": role });
+        let by = Participant::Person(self.owner);
+        let call = (self.kernel).call(by, "members.role", None, Some(CommandId::new()), role);
+        call.await.unwrap();
     }
 
     async fn with(root: tempfile::TempDir, browser: Browser) -> Machine {
@@ -1821,6 +1872,77 @@ async fn an_agent_hands_a_machine_s_tab_to_the_person_who_hands_it_back() {
     );
 }
 
+/// One who only looks watches an Agent's tab, never one handed to a
+/// Person: it leaves what they are listed, their watch of it ends, and
+/// none begins (#3418; Roma, 2026-12-17), also where they were a member
+/// as they began to watch. Their watch changes nothing of the tab.
+#[tokio::test]
+async fn one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person() {
+    let (machine, person) = Machine::with_a("member").await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let (kernel, project) = (&machine.kernel, Some(machine.project));
+    let ann = Participant::Person(person);
+    let listed = async || {
+        let tabs = kernel.call(ann, "browser.tabs", project, None, json!({}));
+        tabs.await.unwrap().as_array().unwrap().len()
+    };
+    let watch = async || {
+        let mut watch = kernel
+            .stream(ann, "browser.watch", project, phone(tab))
+            .await
+            .unwrap();
+        told(&mut watch).await.unwrap();
+        let began = machine
+            .heard()
+            .into_iter()
+            .rfind(|line| line["method"] == "watch");
+        (watch, began.unwrap()["params"]["looks"].clone())
+    };
+    let (mut worked, looks) = watch().await;
+    assert_eq!(looks, false, "a member's watch lays the page out");
+    let following = kernel.stream(ann, "browser.following", project, Value::Null);
+    let mut following = following.await.unwrap();
+    let first = next(&mut following).await;
+    assert_eq!(first.as_array().map(Vec::len), Some(1), "{first}");
+
+    machine.stands(person, "viewer").await;
+    let (mut looked, looks) = watch().await;
+    assert_eq!(looks, true, "a viewer's watch changes nothing of the tab");
+    assert_eq!(listed().await, 1);
+    let hand = json!({ "tab": tab, "why": "Sign in to GitHub" });
+    machine.by(by, "browser.handoff", hand).await.unwrap();
+    for watch in [&mut worked, &mut looked] {
+        let ended = loop {
+            match told(watch).await {
+                Some(Watched::Ended { why, message }) => break (why, message),
+                Some(_) => continue,
+                None => panic!("the watch ended unsaid"),
+            }
+        };
+        assert_eq!(
+            ended,
+            (
+                WatchEnd::Closed,
+                "Tab 100001 is with a Person for now.".to_owned()
+            )
+        );
+    }
+    assert_eq!(listed().await, 0);
+    let now = next(&mut following).await;
+    assert_eq!(now, json!([]), "{now}");
+    let again = kernel
+        .stream(ann, "browser.watch", project, phone(tab))
+        .await;
+    refused(
+        again.map(|_| Value::Null),
+        Code::Forbidden,
+        "Tab 100001 is with a Person for now.",
+    );
+    // The owner, who works here, sees it and watches it.
+    machine.watch(tab).await.unwrap();
+}
+
 /// The Person's Pane opens a tab on the machine beside an open window,
 /// as an Agent does: the window is asked for none.
 #[tokio::test]
@@ -2043,6 +2165,37 @@ async fn a_driver_that_ends_refuses_what_waited_and_the_next_call_starts_another
     assert_eq!(machine.open("http://localhost/").await, 100_004);
 }
 
+/// A module of the machine's, which does nothing: with it the machine
+/// keeps its own store.
+struct Room;
+
+#[async_trait::async_trait]
+impl banda_kernel::Module for Room {
+    fn name(&self) -> &'static str {
+        "room"
+    }
+
+    fn scope(&self) -> banda_kernel::Scope {
+        banda_kernel::Scope::Machine
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &["CREATE TABLE room_here (id INTEGER PRIMARY KEY)"]
+    }
+
+    fn right(&self, _: &str) -> Option<banda_kernel::Right> {
+        None
+    }
+
+    fn kind(&self, _: &str) -> Option<banda_kernel::Kind> {
+        None
+    }
+
+    async fn call(&self, _: banda_kernel::Call, _: &str, _: Value) -> Result<Value, Refusal> {
+        Err(Refusal::not_found("Nothing is here."))
+    }
+}
+
 /// A phone's Pane, as it watches.
 fn phone(tab: u64) -> Value {
     json!({ "tab": tab, "width": 390, "height": 844, "scale": 3, "phone": true })
@@ -2084,6 +2237,13 @@ impl Machine {
             self.asked()
         );
     }
+}
+
+/// What `stream` says next, within 10 s.
+async fn next(stream: &mut Stream) -> Value {
+    let within = std::time::Duration::from_secs(10);
+    let said = tokio::time::timeout(within, stream.recv()).await;
+    said.expect("the stream said nothing for 10 s").unwrap()
 }
 
 /// What `watch` says next, or none once it ended.
@@ -2141,6 +2301,8 @@ async fn the_person_watches_a_machine_s_tab_and_acks_each_frame() {
     let id = began["params"]["watch"].as_u64().unwrap() as u32;
     let mut asked = phone(100_001);
     asked["watch"] = json!(id);
+    // The owner works here: their watch lays the page out.
+    asked["looks"] = json!(false);
     assert_eq!(began["params"], asked);
 
     assert_eq!(told(&mut watch).await, Some(page("http://localhost/a")));

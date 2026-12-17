@@ -32,6 +32,10 @@ PR.
   in to one account. It is said by the reads there are: with no window
   open, only as an account changes or somebody asks. A read that failed as
   another account had signed in keeps none of the windows before it.
+- **One who only reads, a viewer, is told an Account by its name**
+  (#3418): `sign_ins`, `limits`, `list` and `accounts` answer them no
+  address, no program's arguments and no other machine's logins, and
+  start no read.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

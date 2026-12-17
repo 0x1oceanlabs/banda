@@ -484,7 +484,7 @@ impl Call {
 
     /// [`Call::allowed`], once it is known whether the caller's Project
     /// counts as trusted.
-    fn allows(&self, right: Right, trusts: bool) -> Result<(), Refusal> {
+    pub(crate) fn allows(&self, right: Right, trusts: bool) -> Result<(), Refusal> {
         access::at_most_member(self.project.capped(), right, &self.method)?;
         (self.project.project.members()).allows(&self.participant, right, trusts)
     }

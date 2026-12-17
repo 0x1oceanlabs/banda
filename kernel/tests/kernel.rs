@@ -7825,6 +7825,72 @@ async fn only_an_admin_names_a_path_outside_a_project_s_folder() {
     }
 }
 
+/// One who only reads reaches a Project's files, `.env` among them, and
+/// none inside a `.git` folder of it, the repository's own, however the
+/// path leads there (#3418; Roma, 2026-12-17). A member reaches them.
+#[tokio::test]
+async fn one_who_only_reads_opens_nothing_of_a_repositorys_own_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let open = || {
+        Kernel::builder(root.path(), &data, owner)
+            .module(Paths)
+            .module(Desk)
+            .machine(&machine)
+            .open()
+    };
+    let kernel = open().await.unwrap();
+    let project = create(&kernel, owner, "Work").await;
+    let folder = Path::new(&project.folder);
+    for file in [".env", ".git/config", "sub/.git/config", "notes.md"] {
+        std::fs::create_dir_all(folder.join(file).parent().unwrap()).unwrap();
+        std::fs::write(folder.join(file), "x").unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(".git/config", folder.join("config")).unwrap();
+    let_go(kernel, &data, &[&machine]).await;
+    let (member, viewer) = (PersonId::new(), PersonId::new());
+    write_role(&machine, owner, member, json!("member"));
+    write_role(&machine, owner, viewer, json!("viewer"));
+    let kernel = open().await.unwrap();
+    let reach = async |by: PersonId, path: &str| {
+        let params = json!({ "path": path });
+        (kernel.call(
+            Participant::Person(by),
+            "paths.reach",
+            Some(project.id),
+            None,
+            params,
+        ))
+        .await
+    };
+    let mut gits = vec![
+        ".git",
+        ".git/config",
+        "sub/.git/config",
+        "sub/../.git/config",
+    ];
+    if cfg!(unix) {
+        gits.push("config");
+    }
+    for path in [".env", "notes.md"] {
+        reach(viewer, path)
+            .await
+            .expect("one who only reads reads the Project's files");
+    }
+    for path in &gits {
+        let refused = reach(viewer, path).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{path}: {refused:?}");
+        assert!(refused.message.contains("repository's own"), "{refused:?}");
+    }
+    for path in &gits {
+        reach(member, path)
+            .await
+            .expect("a member reaches the repository's own files");
+    }
+}
+
 /// A kernel call's future stays small enough for Windows' test threads: at
 /// 6,056 bytes their stack overflowed (#3302). The kernel's own methods,
 /// `projects.*`, are boxed where `Kernel::call` sends them, so their growth

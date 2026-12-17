@@ -28,7 +28,8 @@ export const ROLE_WORDS: Readonly<Record<Role, string>> = {
 }
 
 /** What a role gives on the machine `name`, as the invitation says under
- * its picker (decisions 3, 4 and 16). */
+ * its picker (decisions 3, 4 and 16): a viewer's says the admin that
+ * `.env` files are read too (#3418; Roma, 2026-12-17). */
 export function roleAbout(role: Role, name: string): string {
   switch (role) {
     case "admin":
@@ -36,7 +37,7 @@ export function roleAbout(role: Role, name: string): string {
     case "member":
       return `A member works in every Project of ${name}: writes to its Agents, answers their questions, runs terminals.`
     case "viewer":
-      return `A viewer reads every Project of ${name}: its Tasks, files and diffs. No terminal, and nothing written.`
+      return `A viewer reads every Project of ${name}: its Tasks, diffs and files, .env files too. No terminal, and nothing written.`
   }
 }
 

@@ -2261,6 +2261,57 @@ async fn a_viewer_is_answered_of_this_machine_alone() {
     assert!(said.contains(arc.host_key()), "{said}");
 }
 
+/// One who only reads is told the Accounts by their names, never their
+/// addresses, and reads the Project's files, `.env` among them, but none
+/// of the repository's own (#3418; Roma, 2026-12-17).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file() {
+    let engine = Engine::start_served_in(signed_in_as(&["work"]));
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let folder = std::path::PathBuf::from(made["ok"]["folder"].as_str().unwrap());
+    std::fs::create_dir_all(folder.join(".git")).unwrap();
+    std::fs::write(folder.join(".git/config"), "the repository's").unwrap();
+    std::fs::write(folder.join(".env"), "the Project's").unwrap();
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let read = |path: &str| json!({ "path": path });
+    let bytes = |path: &str| json!({ "path": path, "use": "file" });
+
+    let signed = commanded(&mut session, "harnesses.sign_ins", None, json!({})).await;
+    assert_eq!(
+        signed["ok"][0]["login"]["email"], "work@example.com",
+        "{signed}"
+    );
+    for path in [".git/config", ".env"] {
+        let text = commanded(&mut session, "files.read", Some(&work), read(path)).await;
+        assert!(text["ok"].is_object(), "{path}: {text}");
+        let given = commanded(&mut session, "bytes.issue", Some(&work), bytes(path)).await;
+        assert!(given["ok"]["token"].is_string(), "{path}: {given}");
+    }
+
+    let lower = json!({ "person": ann, "role": "viewer" }).to_string();
+    engine.banda(&["call", "members.role", "--params", &lower]);
+    let signed = commanded(&mut session, "harnesses.sign_ins", None, json!({})).await;
+    assert_eq!(signed["ok"][0]["login"]["id"], "work", "{signed}");
+    assert!(!signed.to_string().contains("work@example.com"), "{signed}");
+    let text = commanded(&mut session, "files.read", Some(&work), read(".env")).await;
+    assert!(text["ok"].is_object(), "{text}");
+    let given = commanded(&mut session, "bytes.issue", Some(&work), bytes(".env")).await;
+    assert!(given["ok"]["token"].is_string(), "{given}");
+    for (method, params) in [
+        ("files.read", read(".git/config")),
+        ("bytes.issue", bytes(".git/config")),
+    ] {
+        let refused = commanded(&mut session, method, Some(&work), params).await;
+        let said = refused["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            said.contains("the repository's own folder"),
+            "{method}: {refused}"
+        );
+    }
+}
+
 /// The machine's log is every Person's: one who only reads is told of it
 /// what their window shows, and the facts of their own device (#3418).
 #[cfg(unix)]

@@ -115,7 +115,7 @@ banda_kernel::methods! {
         /// Who each Account is signed in as and when its sign-in ends, read
         /// from its Harness's own files: no Harness starts, no network is
         /// asked and no credential is returned.
-        // ADR 0158.
+        // ADR 0158. A viewer is told no address (#3418).
         call sign_ins(Nothing) -> Vec<AccountSignIn>, Read, tool "account_sign_ins", seldom;
         /// Where a new Task starts now: the default, or the fallback while
         /// the default is out of its limits or signed out and the fallback
@@ -224,7 +224,8 @@ banda_kernel::methods! {
         /// out of 100 and when it starts again, as last read. Before a long
         /// task, look how much is left. `read` reads them anew, at most
         /// once a minute; `limits_changed` says when that read is kept.
-        // A viewer is answered the last read, and starts none (#3418).
+        // A viewer is answered the last read without its address, and
+        // starts none (#3418).
         call limits(AskLimits) -> LimitsNow, Read, tool "limits";
         /// Local journal token usage and USD API estimates, including
         /// sessions outside Banda. UTC daily rows for a bounded interval;
@@ -392,8 +393,16 @@ impl HarnessesModule {
         Ok(self.accounts.starts_on(at, &limits).await)
     }
 
-    async fn sign_ins(&self, _: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {
-        Ok(self.accounts.sign_ins().await)
+    async fn sign_ins(&self, call: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {
+        let mut sign_ins = self.accounts.sign_ins().await;
+        if only_reads(&call).await {
+            for one in &mut sign_ins {
+                for login in one.login.iter_mut().chain(one.was.iter_mut()) {
+                    login.email = None;
+                }
+            }
+        }
+        Ok(sign_ins)
     }
 
     async fn keep_login(&self, _: Call, one: OneHarness) -> Result<AccountSignIn, Refusal> {
@@ -474,8 +483,13 @@ impl HarnessesModule {
         let project = call.project();
         // Read before the limits are: a read kept after it is a later event.
         let at = project.at().await?;
-        let read = read && !only_reads(&call).await;
-        let (limits, settings) = self.limits.now(project, read).await?;
+        let reads_only = only_reads(&call).await;
+        let (mut limits, settings) = self.limits.now(project, read && !reads_only).await?;
+        if reads_only {
+            for one in &mut limits {
+                one.email = None;
+            }
+        }
         let (warn, look) = (settings.warn, settings.look);
         Ok(LimitsNow {
             at,

@@ -18,6 +18,7 @@ use crate::driver::{Driver, STOPPED_WATCHED};
 use crate::given::GivenFile;
 use crate::machine::{Tabs, Waits};
 use crate::{LISTING, site};
+use banda_kernel::Call;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -221,8 +222,8 @@ struct Gone;
 /// Hands what the driver tells the watch `watch` of `tab` on to `hears`,
 /// until either ends.
 pub(crate) async fn follow(
-    watch: u32,
-    tab: u32,
+    (watch, tab): (u32, u32),
+    call: Call,
     mut told: mpsc::UnboundedReceiver<Value>,
     driver: Arc<Driver>,
     asks: Arc<Asks>,
@@ -260,6 +261,14 @@ pub(crate) async fn follow(
                 let why = WatchEnd::Stopped;
                 return say(&Watched::Ended { why, message }).await;
             };
+            // One who only reads sees nothing of a tab once it is handed
+            // to a Person: to them it is gone.
+            let waits = tabs.waits(tab);
+            if waits.handed.is_some() && crate::readers::only_reads(&call).await {
+                let message = crate::readers::with_a_person(tab).message;
+                let why = WatchEnd::Closed;
+                return say(&Watched::Ended { why, message }).await;
+            }
             let mut state = false;
             if event["kind"] == "frame" {
                 // As it came: a picture is not read here.
@@ -292,11 +301,7 @@ pub(crate) async fn follow(
                     _ => tracing::warn!("the browser's driver told a watch what is no event"),
                 }
             }
-            let now = (
-                asks_now(&driving, &url),
-                tabs.waits(tab),
-                tabs.files.whole(tab),
-            );
+            let now = (asks_now(&driving, &url), waits, tabs.files.whole(tab));
             if state || (stated && now != waiting) {
                 waiting = now;
                 let (asking, Waits { stopped, handed }, given) = waiting.clone();

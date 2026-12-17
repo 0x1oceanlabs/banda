@@ -330,6 +330,10 @@ async fn a_viewer_reads_the_limits_kept_and_starts_no_read() {
     limits(&kernel, owner, true).await;
     read_since(&kernel, owner, started).await;
     assert_eq!(anthropic.asked().len(), 1);
+    let owners = limits(&kernel, owner, false).await;
+    assert_eq!(owners["limits"][0]["email"], "p@example.com", "{owners}");
     let read = limits(&kernel, first, true).await;
     assert_eq!(read["limits"][0]["windows"][0]["used"], 12.5, "{read}");
+    // An account is told them by its name alone (Roma, 2026-12-17).
+    assert!(!read.to_string().contains("p@example.com"), "{read}");
 }

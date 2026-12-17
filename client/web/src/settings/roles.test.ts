@@ -3,6 +3,7 @@ import type { PairedDevice } from "@banda/contract/network"
 import { expect, test } from "vitest"
 import {
   removeWords,
+  roleAbout,
   shownMembers,
   trustWords,
   unnamedOwner,
@@ -135,4 +136,8 @@ test("an invitation warns of what its Person can read where they run programs, a
   )
   expect(trustWords("admin", "team")).toBeDefined()
   expect(trustWords("viewer", "team")).toBeUndefined()
+})
+
+test("a viewer's invitation tells the admin that `.env` files are read too (#3418)", () => {
+  expect(roleAbout("viewer", "team")).toContain(".env files too")
 })
