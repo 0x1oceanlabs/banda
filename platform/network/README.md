@@ -109,8 +109,13 @@ refuses this machine's key, or the other does not answer by its key there
 (asleep, or at another relay, which the log says but the meeting does
 not read yet, #3045), or this machine names no relay; it goes once they meet (#2831). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
-its key is admitted no more, and once it learns of it, it begins a
-network of its own. No machine removes itself, the last is not removed,
+its key is admitted no more, nor its own window (the device whose
+`window_of` it is, the CLI's too), nor what it was expected as, and the
+sessions of each end as each machine takes the removal. The machines
+that have it meet the removed one once more with the log up to its
+removal, beside their rounds, the last removed a few at most for thirty
+days, until it answers, which an engine that starts again forgets;
+they take nothing it answers. Once it learns of it, it begins a network of its own. No machine removes itself, the last is not removed,
 one in a network with others joins no second one, and of two that remove
 each other while apart the one longer in the network stays. A device's
 key is no machine's, and a machine's no device's: a removal names its

@@ -258,6 +258,10 @@ proposed them.
   `Methods` types both names. They ask by `network.*` once the
   machines have this build, with `banda network …` (step 4).
 
+- _2026-12-17 (as built):_ a machine the network removed learns of it
+  from a device, and from the machines of the network, which meet it
+  once more.
+
 ## Not decided here
 
 - How a machine that joins a network keeps what its own store recorded
