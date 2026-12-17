@@ -567,7 +567,7 @@ test("Ask about it starts the Thread's message with the sub-agent's chip, and it
   await expect(chip).toHaveCount(1)
   await composer.press("Enter")
   // Sent, the bubble shows the chip, not the words that stand for it.
-  const sent = thread.locator("[data-slot=subagent-chip]")
+  const sent = thread.locator("[data-slot=prompt-view] [data-chip=subagent]")
   await expect(sent).toHaveText("Read a.txt one line")
   await expect(sent.getByRole("img")).toBeVisible()
   await expect(thread).not.toContainText("(about sub-agent")
