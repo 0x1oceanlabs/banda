@@ -12,7 +12,7 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { DetailsSection } from "@banda/ui/components/thread-details"
 import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import { cn } from "@banda/ui/lib/utils"
-import { contextWords, costWords } from "../composer/usage"
+import { contextWords, costWords, shareOf } from "../composer/usage"
 import { heardBy } from "./arc-words"
 
 const ROW = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-ui"
@@ -40,7 +40,10 @@ export function Hears({
         )
         return { at, arcs: await engine.call("agents.arcs", {}, { project }) }
       },
-      filter: { module: "agents", kinds: ["thread.kind"] },
+      filter: {
+        module: "agents",
+        kinds: ["thread.kind", "thread.archived", "thread.unarchived"],
+      },
       apply: () => READ_AGAIN,
     }),
     [engine, project, thread]
@@ -51,6 +54,8 @@ export function Hears({
     live.state === "ready" ? heardBy(live.view.arcs, thread) : undefined
   if (heard === undefined) return null
   if (heard === null) return <DetailsSection name="Hears" sum="Every Project" />
+  if (heard.length === 0)
+    return <DetailsSection name="Hears" sum="Nothing, Project not trusted" />
   const known = new Map(
     machines?.flatMap(({ projects }) =>
       projects.map((one) => [one.id, one] as const)
@@ -91,12 +96,20 @@ const Named = ({ project }: { project: ProjectSummary }) => (
 )
 
 /** What the Arc's session used so far: its cost, where its Harness says
- * it, and its context. */
-export const Spent = ({ usage }: { usage: Usage }) => (
-  <DetailsSection
-    name="Spent"
-    sum={usage.cost && `${costWords(usage.cost)} this session`}
-  >
-    {usage.size > 0 && <p className={ROW}>{contextWords(usage)}</p>}
-  </DetailsSection>
-)
+ * it, and its context; nothing where it says neither. */
+export function Spent({ usage }: { usage: Usage }) {
+  const { cost, size } = usage
+  if (!cost && size === 0) return null
+  return (
+    <DetailsSection
+      name="Spent"
+      sum={
+        cost
+          ? `${costWords(cost)} this session`
+          : `${shareOf(usage)}% of the context`
+      }
+    >
+      {size > 0 && <p className={ROW}>{contextWords(usage)}</p>}
+    </DetailsSection>
+  )
+}

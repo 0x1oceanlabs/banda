@@ -15,6 +15,14 @@ export const shareOf = ({ used, size }: Usage): number =>
 export const contextWords = (usage: Usage): string =>
   `${shareOf(usage)}% of the context used: ${compact.format(usage.used)} of ${compact.format(usage.size)} tokens`
 
-/** "$1.24". */
-export const costWords = ({ amount, currency }: Cost): string =>
-  new Intl.NumberFormat("en", { style: "currency", currency }).format(amount)
+/** "$1.24"; "1.24 credits" where the Harness names no currency `Intl`
+ * takes, which are those of three letters. */
+export const costWords = ({ amount, currency }: Cost): string => {
+  try {
+    const money = { style: "currency", currency } as const
+    return new Intl.NumberFormat("en", money).format(amount)
+  } catch {
+    const plain = new Intl.NumberFormat("en", { maximumFractionDigits: 2 })
+    return `${plain.format(amount)} ${currency}`.trim()
+  }
+}

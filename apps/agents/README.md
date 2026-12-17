@@ -774,7 +774,7 @@ PR.
   the row's `kind`.
 - **An Arc's details say first what it hears and what it spent** (#3889;
   `thread/ArcDetails.tsx`): its Projects, as `agents.arcs` says, and its
-  session's cost and context. While its machine is away, one line under
+  session's cost and context. While its machine is away or stopped, one line under
   its chat says since when, and how many messages wait for it
   (`thread/ArcAway.tsx`).
 - **In the new window a Question stands in the chat** (ADR 0199), where it

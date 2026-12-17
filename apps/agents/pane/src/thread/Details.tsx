@@ -21,7 +21,7 @@
  *
  * In the new window each section has a head that folds it
  * (`DetailsSection`; #2742, rows 45, 47 and 48), in the order the Person
- * put them (`sections.tsx`); the
+ * put them (`sections.tsx`), an Arc's own two before the Plan; the
  * card beside the messages looks as the composer does and grows down to
  * its bottom line; and what the session read is not in it.
  */
