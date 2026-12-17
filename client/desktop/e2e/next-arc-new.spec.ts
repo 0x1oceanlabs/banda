@@ -171,8 +171,11 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   window = await startWindow()
   const { page } = window
   const sidebar = sidebarOf(page)
-  // The old window's first run is as it was.
+  // The old window's first run is as it was: its first Pane, a New Task.
   await expect(sidebar.getByText("Add a project to start")).toBeVisible()
+  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  // Come in before the new window drew, it gives way to the first Arc's
+  // draft, and goes (#4031).
   window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
@@ -190,6 +193,7 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   const rows = sidebar.locator("[data-pane]")
   await expect(rows.filter({ hasText: "Arc" })).toHaveCount(0)
   await expect(card.getByRole("region", { name: "Arc" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "New Task" })).toHaveCount(0)
   const box = card.getByRole("textbox", { name: /^Message to / })
   await expect(box).toHaveAttribute(
     "aria-placeholder",
