@@ -620,11 +620,14 @@ export function spokenOf(
       said.push(...slotSaid(slot, at))
   if (card.strayed) said.push(STRAYED)
   // Led where its orb is drawn, in sections; started elsewhere.
-  const led = card.lines.some((line) =>
-    [...(line.stays ?? []), ...line.right].some((slot) => slot.kind === "arc")
-  )
-  if (card.child)
+  if (card.child) {
+    const led = card.lines.some((line) =>
+      [...(line.stays ?? []), ...line.right].some(
+        (slot) => slot.kind === "arc"
+      )
+    )
     said.push(`${led ? "Led" : "Started"} by ${card.child.parent}`)
+  }
   if (unfit) said.push(unfit)
   else if (card.away)
     said.push(
