@@ -142,7 +142,8 @@ export function useAsksInChat(
   const says = useCallback(
     (entry: string, waits: Pointing | undefined) =>
       setPointing((was) => {
-        if (!waits && !was.has(entry)) return was
+        const kept = was.get(entry)
+        if (!waits ? !kept : kept && same(kept, waits)) return was
         const now = new Map(was)
         if (waits) now.set(entry, waits)
         else now.delete(entry)
@@ -162,6 +163,16 @@ export function useAsksInChat(
     stands,
     says,
   }
+}
+
+/** Whether two reports of one Question that waits say the same. */
+function same(one: Pointing, other: Pointing): boolean {
+  return (
+    one.question === other.question &&
+    one.who === other.who &&
+    one.words === other.words &&
+    one.at === other.at
+  )
 }
 
 /** How often a card that scrolls says where it is: each twentieth. */
