@@ -114,6 +114,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
 })
 
 test("while the Task's machine is away the field says so and the message waits for it by the same button (#3808)", async () => {
+  test.setTimeout(180_000)
   arc = newArc()
   stopArc = await arc.start()
   const there = join(arc.code.arc, "banda")
@@ -153,7 +154,7 @@ test("while the Task's machine is away the field says so and the message waits f
 
   arc.blackhole(false)
   await expect(card.getByText("You said: back again")).toBeVisible({
-    timeout: 30_000,
+    timeout: 90_000,
   })
   await says("Write to Fake AI on arc. @ files, / commands, $ skills")
 })

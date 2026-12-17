@@ -133,7 +133,11 @@ export function DetailsSection({
             />
           </button>
         ) : (
-          <div className={look}>{words}</div>
+          <div className={look}>
+            {words}
+            {/* The chevron's room, so every sum ends on one line. */}
+            {!arranged && <span aria-hidden className="size-3 shrink-0" />}
+          </div>
         )}
         {tools && (
           <span
@@ -142,8 +146,8 @@ export function DetailsSection({
               "flex items-center",
               arranged
                 ? "shrink-0 pr-1"
-                : // Before the chevron, where the head has one.
-                  ["absolute inset-y-0", folds ? "right-6.5" : "right-2"]
+                : // Before the chevron, or its room.
+                  "absolute inset-y-0 right-6.5"
             )}
           >
             {tools}

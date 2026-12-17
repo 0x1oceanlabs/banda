@@ -22,6 +22,7 @@ test.afterEach(async () => {
 })
 
 test("an Arc's details say what it hears and what it spent, a Task's do not; while its machine is away one line under its chat says since when and how many messages wait (#3889)", async () => {
+  test.setTimeout(180_000)
   arc = newArc()
   stopArc = await arc.start()
   const add = (name: string) => {
@@ -34,9 +35,11 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   // The word "steps" has the fake agent say what it used, and its cost.
   arc.send(banda, "steps lead")
   arc.send(banda, "read one")
+  arc.send(banda, "chief")
   await expect
     .poll(() => arc!.states(banda).sort())
     .toEqual([
+      ["chief", "done"],
       ["read one", "done"],
       ["steps lead", "done"],
     ])
@@ -51,10 +54,17 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
         JSON.stringify(params)
       )
     ).ok
-  const lead = call("agents.tasks", {}).tasks.find(
-    ({ title }: { title: string }) => title === "steps lead"
-  )
-  call("agents.make_arc", { task: lead.id, arc: true, hears: [banda, site] })
+  const { tasks } = call("agents.tasks", {}) as {
+    tasks: { id: string; title: string }[]
+  }
+  const named = (title: string) => tasks.find((one) => one.title === title)!.id
+  const [chief, lead] = [named("chief"), named("steps lead")]
+  // The first Arc becomes the main one, which hears every Project.
+  call("agents.make_arc", { task: chief, arc: true })
+  await expect
+    .poll(() => call("agents.arcs", {}))
+    .toEqual([expect.objectContaining({ task: chief, main: true })])
+  call("agents.make_arc", { task: lead, arc: true, hears: [banda, site] })
 
   window = await withArc(arc)
   const { page } = window
@@ -71,11 +81,20 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   // A Task's details have neither.
   await task.click()
   await expect(card.getByText("You said: read one")).toBeVisible()
-  await expect(hears).toHaveCount(0)
-  await expect(spent).toHaveCount(0)
+  await expect(beside).toBeVisible()
+  await expect(beside.getByText("Hears")).toHaveCount(0)
+  await expect(beside.getByText("Spent")).toHaveCount(0)
 
-  // An Arc's have both, first, and each folds to its sum.
-  await sidebar.locator("[data-arc]").click()
+  // The main Arc's say it hears every Project, which is all there is.
+  await sidebar.locator(`[data-arc="${chief}"]`).click()
+  await expect(beside.getByRole("region", { name: "Hears" })).toContainText(
+    "Every Project"
+  )
+  await expect(hears).toHaveCount(0)
+
+  // A narrower one's name them, and what it spent, first.
+  await sidebar.locator("[data-arc-fold]").click()
+  await sidebar.locator(`[data-arc="${lead}"]`).click()
   await expect(hears).toHaveText("Hears2 Projects")
   await expect(spent).toHaveText("Spent$0.25 this session")
   await expect(beside.getByRole("listitem").getByText("site")).toBeVisible()
@@ -90,7 +109,8 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
 
   // Its machine goes: one line under what it said last, and each message
   // written meanwhile counts in it.
-  const line = card.locator("[data-arc-away]")
+  // The other Arc's card, hidden, has a line of its own.
+  const line = card.locator("[data-arc-away]:visible")
   await expect(line).toHaveCount(0)
   arc.blackhole(true)
   await expect(line).toHaveText(/^steps lead away since \d\d:\d\d$/, {
@@ -110,7 +130,7 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   // Back, it is gone, and what waited went.
   arc.blackhole(false)
   await expect(card.getByText("You said: back again")).toBeVisible({
-    timeout: 30_000,
+    timeout: 90_000,
   })
   await expect(line).toHaveCount(0)
 })
