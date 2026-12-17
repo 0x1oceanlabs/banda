@@ -21,6 +21,7 @@ import {
   reachWords,
   type Shown,
   useAwayFor,
+  useHere,
   useMachineOf,
   useNamedOf,
   useThisNamed,
@@ -66,7 +67,7 @@ export function MachinePill({
 }: {
   shown: Shown
   onStart: () => void
-  lined?: string
+  lined?: { project: ProjectId; item: string }
 }) {
   const long = useAwayFor(shown)
   const waits = useWaitingFor(shown.name)
@@ -79,7 +80,9 @@ export function MachinePill({
     lined !== undefined &&
     (stopped ||
       (shown.state.state === "away" && shown.state.notLetIn === undefined)) &&
-    waits.every(({ item }) => item === lined)
+    waits.every(
+      ({ project, item }) => project === lined.project && item === lined.item
+    )
   const waiting = said ? 0 : waits.length
   return (
     <p
@@ -128,9 +131,11 @@ export function MachinePill({
  * and offers its update (ADR 0120, decision 7). */
 function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
   const kept = useContext(HostsContext)
-  // An Arc's chat says what waits for it where it stopped (row 67).
+  // An Arc's chat says what waits for it where it stopped (row 67), in
+  // the new window alone.
   const shows = showsOf(pane)
-  const arc = useItem(project, shows)?.arc !== undefined
+  const next = useHere((here) => here.next === true)
+  const arc = useItem(project, shows)?.arc !== undefined && next
   const shown = useMachineOf(project, paneHost(pane))?.shown
   const update = useUpdateThere(shown?.name)
   if (!shown) return null
@@ -154,7 +159,7 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
     <MachinePill
       shown={shown}
       onStart={() => kept.start(shown.name)}
-      {...(arc && shows ? { lined: shows } : {})}
+      {...(arc && shows ? { lined: { project, item: shows } } : {})}
     />
   )
 }

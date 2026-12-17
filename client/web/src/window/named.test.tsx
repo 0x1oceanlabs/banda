@@ -264,14 +264,14 @@ test("the pill counts every message this device has waiting for its machine, fro
       pane: { kind: "agents.task", args: { thread: item, host } },
       at: Date.now(),
     })
-  const words = (lined?: string) =>
+  const words = (item?: string) =>
     read(
       renderToStaticMarkup(
         <HostsContext value={kept}>
           <MachinePill
             shown={arc}
             onStart={() => {}}
-            {...(lined ? { lined } : {})}
+            {...(item ? { lined: { project: "r1" as ProjectId, item } } : {})}
           />
         </HostsContext>
       )
