@@ -1699,8 +1699,6 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // and a new App's folder.
     ("platform/apps/engine/src/installed.rs", 9),
     ("platform/apps/engine/src/new.rs", 2),
-    // The bytes module: the file a token serves, opened to read.
-    ("platform/bytes/engine/src/file.rs", 1),
     // The environments: a Project's holes made before the fence, and the
     // terminals' holder's socket.
     ("platform/environments/src/fenced.rs", 1),

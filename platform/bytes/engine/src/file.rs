@@ -58,21 +58,23 @@ impl From<io::Error> for Unpinned {
     }
 }
 
-/// The file at `path`, which is whole and its own real path: opened
-/// through no link, as no link is on the way to it and its last name is
-/// opened without following one, and a regular file. On Windows the open
-/// may follow a link put in its place; the file's ID, which the caller
-/// compares, is then another's.
+/// The file at `path`, which is whole and its own real path: a regular
+/// file, opened through no link at any name on the way, so it is the file
+/// at that path and at no other; on Windows, as two looks at it tell.
 pub fn pin(path: &Path) -> Result<Pinned, Unpinned> {
     if dunce::canonicalize(path)? != path {
         return Err(Unpinned::Moved);
     }
     // Looked at before it is opened, as the window's host only looked: the
     // open of a device acts on it, and Windows opens no folder to read.
-    if !std::fs::metadata(path)?.is_file() {
+    if !std::fs::symlink_metadata(path)?.is_file() {
         return Err(Unpinned::NoFile);
     }
-    let file = open(path)?;
+    let file = open(path);
+    if dunce::canonicalize(path)? != path {
+        return Err(Unpinned::Moved);
+    }
+    let file = file?;
     // Looked at again as it is open, as that is the file served.
     let meta = file.metadata()?;
     if !meta.is_file() {
@@ -86,22 +88,41 @@ pub fn pin(path: &Path) -> Result<Pinned, Unpinned> {
     })
 }
 
-/// Opens `path` to read: no link followed at its last name, and no wait
-/// on a pipe no one writes, which is refused once it is open. A regular
-/// file reads as it would without `O_NONBLOCK`.
-#[cfg(unix)]
+/// Opens `path`, whole, to read: no link followed at any of its names, and
+/// no wait on a pipe no one writes, which is refused once it is open. A
+/// regular file reads as it would without `O_NONBLOCK`.
+#[cfg(target_os = "linux")]
 fn open(path: &Path) -> io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
+    use rustix::fs::{CWD, Mode, OFlags, openat};
+    use rustix::io::retry_on_intr;
+    let none = OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let folder = none | OFlags::PATH | OFlags::DIRECTORY;
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::ErrorKind::IsADirectory.into());
+    };
+    // Folder by folder, each held open as the next is opened in it.
+    let mut at = openat(CWD, "/", folder, Mode::empty())?;
+    for name in parent.components().skip(1) {
+        at = openat(&at, name.as_os_str(), folder, Mode::empty())?;
+    }
+    let read = none | OFlags::RDONLY | OFlags::NONBLOCK;
+    let file = retry_on_intr(|| openat(&at, name, read, Mode::empty()))?;
+    Ok(file.into())
+}
+
+/// As on Linux, in one call: macOS refuses a link at any name itself.
+#[cfg(all(unix, not(target_os = "linux")))]
+fn open(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags};
+    let read = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOFOLLOW_ANY;
+    let file = rustix::io::retry_on_intr(|| rustix::fs::open(path, read, Mode::empty()))?;
+    Ok(file.into())
 }
 
 /// Opens `path` to read, shared with readers, writers, a rename and a
 /// delete, as the window's host opened it, so a save over it or a
-/// checkout never fails while it is served. Windows may follow a link at
-/// its last name: the file's ID, read from the file opened, tells.
+/// checkout never fails while it is served. Windows follows a link on the
+/// way: that the path is still its own real one, [`pin`] looks to.
 #[cfg(not(unix))]
 fn open(path: &Path) -> io::Result<File> {
     File::open(path)
@@ -189,9 +210,11 @@ mod tests {
         ));
         assert!(matches!(pin(&folder.join("b.txt")), Err(Unpinned::Moved)));
         assert!(pin(&folder.join("real/a.txt")).is_ok());
-        // Nor by the open itself, should a link take the file's place
-        // after it was looked at.
+        // Nor by the open itself, should a link take the place of the file,
+        // or of a folder on the way to it, after they were looked at.
         assert!(open(&folder.join("b.txt")).is_err());
+        assert!(open(&folder.join("via/a.txt")).is_err());
+        assert!(open(&folder.join("real/a.txt")).is_ok());
     }
 
     /// A pipe is refused before it is opened; and opened, should one take
