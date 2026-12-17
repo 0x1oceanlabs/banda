@@ -89,18 +89,19 @@ pub fn used(
     emit(tx, agent, thread, &Fact::ThreadUsed { thread, usage })
 }
 
-/// The Harness started or left its plan by itself, as Claude Code does
-/// when a plan is accepted: the Thread's settings follow, and its mode
-/// only if the Harness moved that too. Full access the Harness moved to is
+/// The Harness started or left its plan, or moved to another of its own
+/// modes, by itself, as Claude Code does when a plan is accepted: the
+/// Thread's settings follow, its mode only if the Harness moved that too
+/// (ADR 0200, decision 3). Full access the Harness moved to is
 /// no Person's choice (ADR 0083): the fence keeps it, or the next turn
-/// runs Supervised.
+/// runs Supervised. Whether the settings changed.
 fn switched(
     tx: &mut Tx<'_>,
     agent: Participant,
     thread: ThreadId,
     ran: &Running,
     now: &Running,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let before = store::settings(tx.sql(), thread)?;
     let mut settings = before.clone();
     settings.plan = now.plan;
@@ -109,9 +110,13 @@ fn switched(
     {
         settings.mode = mode;
     }
+    // Its own mode, which a plan it starts leaves as it was.
+    if now.own != ran.own && now.own.is_some() {
+        settings.own_mode = now.own.clone();
+    }
     let settings = crate::full_access::own_mode_kept(&before, settings);
     if settings == before {
-        return Ok(());
+        return Ok(false);
     }
     if settings.mode != before.mode {
         let chosen = (settings.mode == Mode::FullAccess).then_some(Chosen::Fenced);
@@ -127,7 +132,8 @@ fn switched(
             settings,
             supervised: None,
         },
-    )
+    )?;
+    Ok(true)
 }
 
 /// Who holds what a Transcript hears, for its Questions: a turn that
@@ -648,12 +654,15 @@ impl Transcript {
             Said::Runs(now) => {
                 let ran = std::mem::replace(&mut self.running, (*now).clone());
                 let planned = now.native && now.plan != ran.plan;
-                // A mode it moved to by itself, not leaving a plan, is not
-                // the Person's choice: the Thread keeps theirs, and says so.
-                let moved = (now.native && !planned && now.mode != ran.mode).then(|| {
-                    let runs = now.mode.map_or("a mode of its own", Mode::name);
-                    format!("{} switched itself to {runs} for this turn.", self.harness)
-                });
+                // A mode it moved to by itself, not leaving a plan, is the
+                // Thread's now, and it says so (ADR 0200, decision 3).
+                let moved = (now.own.as_deref())
+                    .filter(|_| now.native && !planned && now.own != ran.own)
+                    .map(|own| {
+                        let named = (now.offer.modes.iter()).find(|mode| mode.id == own);
+                        let runs = named.map_or(own, |mode| &mode.name);
+                        format!("{} switched itself to {runs}.", self.harness)
+                    });
                 // What it says after a switch reads after it; a new list of
                 // options or slash commands leaves its text whole.
                 if planned || moved.is_some() {
@@ -663,10 +672,9 @@ impl Transcript {
                     (self.thread, Participant::Agent(self.agent), self.turn);
                 self.project
                     .write(move |tx| {
-                        if planned {
-                            switched(tx, agent, thread, &ran, &now)?;
-                        }
-                        if let Some(text) = moved {
+                        let changed = (planned || moved.is_some())
+                            && switched(tx, agent, thread, &ran, &now)?;
+                        if let Some(text) = moved.filter(|_| changed) {
                             notice(tx, agent, thread, Some(turn), text)?;
                         }
                         offered(tx, agent, thread, &now)

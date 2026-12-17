@@ -23,6 +23,8 @@
 //! - `which effort`: replies with the session's effort and whether it is fast.
 //! - `plan done`: in the plan mode, switches to accepting edits, as Claude
 //!   Code does when a Person accepts its plan.
+//! - `switch yourself`: moves itself to Auto, as Claude Code does on
+//!   Shift+Tab, and says so.
 //! - `propose`: asks to leave plan mode with its plan, as Claude Code does.
 //!   An answer that allows it switches to accepting edits and carries the
 //!   plan out; "keep planning" ends the turn as cancelled.
@@ -404,6 +406,15 @@ impl Fake {
         }
         let update = ConfigOptionUpdate::new(self.options(session));
         Some(SessionUpdate::ConfigOptionUpdate(update))
+    }
+
+    /// Moves itself to Auto, as Claude Code does on Shift+Tab: what to
+    /// tell the client.
+    fn switch_itself(&self, session: &SessionId) -> SessionUpdate {
+        let mut setups = self.setups.lock().unwrap();
+        setups.entry(session.clone()).or_default().mode = "auto".into();
+        drop(setups);
+        SessionUpdate::ConfigOptionUpdate(ConfigOptionUpdate::new(self.options(session)))
     }
 
     fn set(&self, request: &SetSessionConfigOptionRequest) -> Result<(), Error> {
@@ -1134,6 +1145,12 @@ async fn turn(
             &session,
             SessionUpdate::AgentMessageChunk(text(&reply)),
         )?;
+        return Ok(StopReason::EndTurn);
+    }
+    if words.contains("switch yourself") {
+        say(&cx, &session, fake.switch_itself(&session))?;
+        let reply = SessionUpdate::AgentMessageChunk(text("Now in Auto."));
+        say(&cx, &session, reply)?;
         return Ok(StopReason::EndTurn);
     }
     if words.contains("plan done") {
