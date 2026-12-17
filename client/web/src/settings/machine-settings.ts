@@ -6,7 +6,7 @@
  * every file stays this device's, as the look reads it here. Whose copy a
  * key is, its schema says (`x-class`).
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
 import {
@@ -15,6 +15,7 @@ import {
   SCHEMAS,
   tomlOf,
 } from "@banda/contract/settings"
+import { useMachineFiles } from "@banda/ui/hooks/use-machine-files"
 import { useRead } from "@banda/ui/hooks/use-read"
 import type { SettingsWriter } from "@banda/ui/settings"
 import type { AWAKE_UNTIL } from "../machines/by-hand"
@@ -60,61 +61,24 @@ export type MachineSettings = {
   paths: { [file: string]: string }
 }
 
-const NOTHING: MachineSettings = { keyed: {}, problems: [], paths: {} }
-
 /**
- * The machine's parts of `files` on `engine`, that machine's: read, and
- * read again as its engine says one changed. None while there is no
- * engine, and the last read while its machine is away, as of then.
+ * The machine's parts of `files` on `engine`, that machine's, as
+ * `useMachineFiles` follows them: none while there is no engine, and the
+ * last read while its machine is away, as of then.
  */
 export function useMachineSettings(
   engine: Engine | undefined,
   files: readonly string[]
 ): MachineSettings {
-  const [read, setRead] = useState<{
-    engine: Engine
-    settings: MachineSettings
-  }>()
-  const wanted = files.filter(hasMachinePart).join(" ")
-  useEffect(() => {
-    if (!engine || !wanted) return
-    let current = true
-    const kept: MachineSettings = { keyed: {}, problems: [], paths: {} }
-    const byFile = new Map<string, Problem[]>()
-    const readOne = (file: string) =>
-      engine.call("keys.settings_read", { file }).then(
-        (answer) => {
-          if (!current) return
-          kept.keyed[file] = answer.keyed
-          kept.paths[file] = answer.path
-          byFile.set(file, answer.problems)
-          setRead({
-            engine,
-            settings: {
-              keyed: { ...kept.keyed },
-              paths: { ...kept.paths },
-              problems: [...byFile.values()].flat(),
-            },
-          })
-        },
-        () => undefined
-      )
-    const names = new Set(wanted.split(" "))
-    const stop = engine.stream(
-      undefined,
-      "keys.settings_changed",
-      {},
-      ({ file }) => {
-        if (names.has(file)) void readOne(file)
-      },
-      () => undefined
-    )
-    return () => {
-      current = false
-      stop()
+  const read = useMachineFiles(engine, files.filter(hasMachinePart))
+  return useMemo(() => {
+    const reads = Object.values(read)
+    return {
+      keyed: Object.fromEntries(reads.map((one) => [one.file, one.keyed])),
+      paths: Object.fromEntries(reads.map((one) => [one.file, one.path])),
+      problems: reads.flatMap((one) => one.problems),
     }
-  }, [engine, wanted])
-  return read && read.engine === engine ? read.settings : NOTHING
+  }, [read])
 }
 
 /**

@@ -2,18 +2,26 @@
  * The sites Agents may use on a machine (ADR 0029, decision 7, B):
  * `browser.toml`'s `[agents.sites]` is the machine's (`x-class: machine`),
  * so Settings reads it through the engine of the machine it shows, as it
- * writes it there, and reads it again as that engine says the file
- * changed (#1756).
+ * writes it there (#1756).
  */
 import type { Engine } from "@banda/contract"
 import { BROWSER_FILE, type SiteRule } from "@banda/contract/browser"
+import {
+  type MachineFiles,
+  useMachineFiles,
+} from "@banda/ui/hooks/use-machine-files"
 
-export type Sites = Readonly<Record<string, SiteRule>>
+type Sites = Readonly<Record<string, SiteRule>>
 
-/** The sites as `values` of a read says them, each allowed or denied:
- * none where it says none. */
-const sitesOf = (values: unknown): Sites => {
-  const sites = (values as { sites?: unknown } | null | undefined)?.sites
+const FILES = [BROWSER_FILE.name]
+
+/** The sites as a machine's `files` say them, each allowed or denied:
+ * none where its `browser.toml` says none, and undefined until it is
+ * read. */
+export const sitesOf = (files: MachineFiles): Sites | undefined => {
+  const read = files[BROWSER_FILE.name]
+  if (!read) return undefined
+  const sites = (read.values as { sites?: unknown } | null | undefined)?.sites
   if (!sites || typeof sites !== "object") return {}
   return Object.fromEntries(
     Object.entries(sites).filter(
@@ -22,46 +30,7 @@ const sitesOf = (values: unknown): Sites => {
   ) as Sites
 }
 
-/**
- * Follows the sites of `engine`'s machine until the return is called:
- * its engine says each machine file as it is first, and again as it
- * changes, and `heard` hears `browser.toml`'s sites as they read
- * otherwise, of the newest read only. A read refused, as while its
- * machine is away, says nothing.
- */
-export function followSites(
-  engine: Engine,
-  heard: (sites: Sites) => void
-): () => void {
-  // Each read's number: an answer counts while its read is the last, and
-  // none after the return was called, which counts one more.
-  let asked = 0
-  let said: string | undefined
-  const read = () => {
-    const mine = ++asked
-    void engine.call("keys.settings_read", { file: BROWSER_FILE.name }).then(
-      ({ values }) => {
-        if (mine !== asked) return
-        const sites = sitesOf(values)
-        const now = JSON.stringify(sites)
-        if (now === said) return
-        said = now
-        heard(sites)
-      },
-      () => undefined
-    )
-  }
-  const stop = engine.stream(
-    undefined,
-    "keys.settings_changed",
-    {},
-    ({ file }) => {
-      if (file === BROWSER_FILE.name) read()
-    },
-    () => undefined
-  )
-  return () => {
-    asked += 1
-    stop()
-  }
-}
+/** The sites of `engine`'s machine, followed while drawn; the last read
+ * while it is away, and none till the first. */
+export const useSites = (engine: Engine): Sites | undefined =>
+  sitesOf(useMachineFiles(engine, FILES))

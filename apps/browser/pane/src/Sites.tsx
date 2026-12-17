@@ -15,9 +15,7 @@ import {
 } from "@banda/ui/components/setting-row"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import type { SectionProps, SettingsWriter } from "@banda/ui/settings"
-import { useEffect, useState } from "react"
-import type { Engine } from "@banda/contract"
-import { followSites, type Sites } from "./machine-sites"
+import { useSites } from "./machine-sites"
 
 const RULES = [{ value: "allow" }, { value: "deny" }]
 
@@ -83,15 +81,4 @@ function Site({
       />
     </RowFrame>
   )
-}
-
-/** The sites of `engine`'s machine, followed while drawn; the last read
- * while it is away, and none till the first. */
-function useSites(engine: Engine): Sites | undefined {
-  const [read, setRead] = useState<{ engine: Engine; sites: Sites }>()
-  useEffect(
-    () => followSites(engine, (sites) => setRead({ engine, sites })),
-    [engine]
-  )
-  return read?.engine === engine ? read.sites : undefined
 }

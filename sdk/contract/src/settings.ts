@@ -22,6 +22,7 @@ import type { JsonValue } from "./generated/serde_json/JsonValue"
 export type { Class } from "./generated/look/Class"
 export type { From } from "./generated/look/From"
 export type { Setting } from "./generated/look/Setting"
+export type { SettingsRead } from "./generated/settings/SettingsRead"
 
 /** The part of JSON Schema the Rust structs give. */
 export type Schema = {
