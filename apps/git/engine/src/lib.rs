@@ -203,8 +203,8 @@ banda_kernel::methods! {
         /// fetches the upstream's remote every 30 seconds meanwhile, but
         /// for one who only reads.
         stream watch(Nothing) -> Status, Read;
-        /// Commits every change or the files asked, pushes, or pulls, each
-        /// step after the one before succeeded, saying each and each hook
+        /// Commits all changes, chosen paths or the staged selection,
+        /// pushes, or pulls. It reports each step and each hook
         /// as it goes, then how it ended. It runs the repository's hooks.
         /// Asked from a Thread's card, it says what each step changed in
         /// its fact `git.acted` about the Thread.

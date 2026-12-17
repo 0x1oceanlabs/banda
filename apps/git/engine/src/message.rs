@@ -1,15 +1,17 @@
 //! A commit's message a Harness writes (ADR 0034, decision 3), as T3
 //! Code's text model writes one
 //! (`docs/research/2026-11-02-t3-code-git-backend.md`, section 4):
-//! `prompt` says what the commit would take, the work tree against
+//! `prompt` says what the commit would take, the index or work tree against
 //! `HEAD` as the Diff reads it, with the branch and the repository's last
 //! subjects for its style; `written` reads the Harness's reply into a
 //! message and, when asked, a new branch's name.
 
 use crate::act::nothing_to_commit;
 use crate::diff::diff;
-use crate::model::{DiffAsk, FileDiff, Message, PromptAsk, Prompted, Scope, WrittenAsk};
-use crate::repo::{Repo, chosen, in_way};
+use crate::model::{
+    CommitFiles, DiffAsk, FileDiff, Message, PromptAsk, Prompted, Scope, WrittenAsk,
+};
+use crate::repo::{Repo, check_staged, chosen, in_way};
 use banda_kernel::Refusal;
 use serde::Deserialize;
 
@@ -28,12 +30,19 @@ const PREFIX: &str = "feature/";
 
 /// The prompt for the commit that `ask` would make.
 pub async fn prompt(repo: &Repo, ask: PromptAsk) -> Result<Prompted, Refusal> {
-    chosen(&ask.files)?;
     let chose = ask.files.is_some();
+    let (scope, files, staged) = match ask.files {
+        Some(CommitFiles::Staged { staged }) => (Scope::Staged, None, Some(staged)),
+        Some(CommitFiles::Paths(paths)) => {
+            chosen(&paths)?;
+            (Scope::Uncommitted, Some(paths), None)
+        }
+        None => (Scope::Uncommitted, None, None),
+    };
     let asked = DiffAsk {
-        scope: Scope::Uncommitted,
+        scope,
         ignore_whitespace: false,
-        files: ask.files,
+        files,
     };
     let (read, branch, subjects) = futures::join!(
         diff(repo, asked, 0),
@@ -41,6 +50,9 @@ pub async fn prompt(repo: &Repo, ask: PromptAsk) -> Result<Prompted, Refusal> {
         repo.verified(["log", "-n", SUBJECTS, "--no-merges", "--format=%s"]),
     );
     let read = read?;
+    if let Some(expected) = staged {
+        check_staged(&expected, read.staged.as_deref())?;
+    }
     if read.files.is_empty() {
         return Err(nothing_to_commit(chose));
     }

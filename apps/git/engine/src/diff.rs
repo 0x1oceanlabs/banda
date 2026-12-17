@@ -161,11 +161,16 @@ impl Sides {
 /// What `ask` compares, read after the Project's event `at`.
 pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
     let head = repo.head().await?;
+    let selection = matches!(ask.scope, Scope::Staged)
+        && ask.files.is_none()
+        && !ask.ignore_whitespace
+        && repo.read_paths().is_none();
     // The work tree has the untracked files too, as added.
     let committed = head.is_some();
     let scratch = |work_tree: bool| async move {
         match work_tree {
             true => Scratch::with_untracked(repo, committed).await,
+            false if selection => Scratch::snapshot(repo).await,
             false => Ok(Scratch::none()),
         }
     };
@@ -192,6 +197,7 @@ pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
         args
     };
     let counted = repo.run(whole(&["--numstat", "-z"]), opts(None));
+    let mut staged = None;
     let mut truncated = scratch.left_out;
     let (files, patch) = match &ask.files {
         Some(asked) => {
@@ -223,7 +229,14 @@ pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
         }
         None => {
             let patched = repo.run(whole(&["--patch"]), opts(Some(PATCH)));
-            let (counted, patched) = futures::join!(counted, patched);
+            let fingerprint = async {
+                match sides.from.as_deref() {
+                    Some(base) if selection => repo.staged(base, scratch.index.as_deref()).await,
+                    _ => Ok(None),
+                }
+            };
+            let (counted, patched, token) = futures::join!(counted, patched, fingerprint);
+            staged = token?;
             let (counted, ran) = (counted?, patched?);
             truncated |= ran.truncated;
             let kept = match ran.truncated {
@@ -237,6 +250,7 @@ pub async fn diff(repo: &Repo, ask: DiffAsk, at: i64) -> Result<Diff, Refusal> {
     Ok(Diff {
         at,
         base: sides.base,
+        staged,
         files,
         patch,
         truncated,

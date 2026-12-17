@@ -184,6 +184,11 @@ pub struct Diff {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<Base>,
+    /// On a full Staged comparison with changes, pass as `files: { staged }`
+    /// to `git.prompt` and `git.act` to take just this selection.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staged: Option<String>,
     /// Every file that changed, whole even when the patch is cut; without
     /// untracked files when there are more than 5000 of them.
     pub files: Vec<FileDiff>,
@@ -364,6 +369,15 @@ pub enum Action {
     Pull,
 }
 
+/// A list takes whole files. An index selection takes only staged changes.
+#[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
+#[serde(untagged)]
+#[ts(export, export_to = "git/")]
+pub enum CommitFiles {
+    Paths(Vec<String>),
+    Staged { staged: String },
+}
+
 /// What `git.act` is asked.
 #[derive(Clone, Debug, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
@@ -374,11 +388,11 @@ pub struct ActAsk {
     #[serde(default)]
     #[ts(optional)]
     pub message: Option<String>,
-    /// Only these files are committed, by their path from the top; every
-    /// change when none are given. Others staged are unstaged first.
+    /// Whole paths from the top (others unstaged first), or the staged
+    /// selection from `git.diff`. Every change when omitted.
     #[serde(default)]
     #[ts(optional)]
-    pub files: Option<Vec<String>>,
+    pub files: Option<CommitFiles>,
     /// A branch made from here and switched to first, the changes taken
     /// along, for the commit and the push.
     #[serde(default)]
@@ -597,11 +611,10 @@ pub struct BranchAsk {
 #[derive(Clone, Debug, Default, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "git/")]
 pub struct PromptAsk {
-    /// Only these files, as `git.act` takes them; every change when none
-    /// are given.
+    /// The selection as `git.act` takes it. Every change when omitted.
     #[serde(default)]
     #[ts(optional)]
-    pub files: Option<Vec<String>>,
+    pub files: Option<CommitFiles>,
     /// The Harness names a new branch for it too.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]

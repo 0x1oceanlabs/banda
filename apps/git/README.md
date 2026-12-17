@@ -34,6 +34,15 @@ or for one who only reads, the Project's folder, where the repository is
 larger. `git.status`, `git.watch`, `git.diff` and `git.contents` go by it,
 and fetch nothing for them.
 
+## A staged commit
+
+A full Staged `git.diff` with changes gives the selection a name (ADR
+0201). Pass `files: { staged }` to both `git.prompt` and `git.act`.
+They compare the index with HEAD again and refuse a different selection.
+The Diff reads a snapshot of the index. The commit checks and uses a
+fresh snapshot, leaving changes staged by another Git process intact. An array still takes whole paths and
+omitting `files` still takes the whole work tree.
+
 ## A Project's Copies
 
 `engine/src/copy.rs` is git as what makes a Project's Copies (ADR 0145,
