@@ -187,7 +187,7 @@ export function Look({
       shown={path}
       mode="quick"
       line={null}
-      engine={engine}
+      engine={engine.in(shown.copy)}
       project={project}
       run={run}
       runs={runs}

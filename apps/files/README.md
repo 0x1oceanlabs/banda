@@ -132,9 +132,14 @@ the same PR.
 
 ## Beside a Task in a Copy
 
-Files names folders by their whole path, so its calls are in no Copy
-(ADR 0145, decision 10). Its key pressed beside a Pane in a Copy
-(`Here.pane.copy`) opens Files with that Copy in its args
+Files names a file by its whole path, and the path says which Copy it is
+in (`copyHolding`, `@banda/ui/lib/copies`): whoever opens one, a reply's
+link, Follow or an Agent, names none. Its Pane asks all of the file in
+that Copy, so a member opens it too, and its header says the Copy's name
+before the folder (ADR 0145, decision 10).
+
+The tree's folders are asked for in no Copy. Its key pressed beside a
+Pane in a Copy (`Here.pane.copy`) opens Files with that Copy in its args
 (`TreeArgs.copy`), and the Pane reads the folder `""` names in that Copy
 (`Engine.in`), which is the Copy's. It is a Pane of its own beside the
 Project's Files (its identity names the Copy), so the key pressed again

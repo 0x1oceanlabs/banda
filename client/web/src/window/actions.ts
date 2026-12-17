@@ -23,6 +23,7 @@ import { useState } from "react"
 import type { TopAsked } from "./top"
 import { toast } from "@banda/ui/components/sonner"
 import { fileMint } from "@banda/ui/hooks/use-file-url"
+import { copyHolding } from "@banda/ui/lib/copies"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { nameAndFolder } from "@banda/ui/lib/paths"
 import { seenNamed } from "@banda/ui/hooks/use-status"
@@ -183,7 +184,8 @@ function notDone(failure: unknown) {
 }
 
 /**
- * Does `then` with the file `args` name and its Project's ID, if the
+ * Does `then` with the file `args` name, its Project's ID and the session
+ * it is asked on, in its Copy where it is in one (`copyHolding`), if the
  * file is there still, as the machine of that Project says (ADR 0106,
  * law 1): a toast says when it has gone since its link was drawn (ADR
  * 0063, decision 2). Where the args name no Project, it is the one the
@@ -193,7 +195,7 @@ function notDone(failure: unknown) {
 function present(
   shell: Pick<Shell, "here" | "sessionOf">,
   args: Args | undefined,
-  then: (file: string, project: ProjectId) => void
+  then: (file: string, project: ProjectId, session: Engine) => void
 ) {
   const file = args?.file
   if (typeof file !== "string") return
@@ -210,12 +212,18 @@ function present(
   } catch (failure) {
     return notDone(failure)
   }
-  session
-    .call("files.stat", { paths: [file] }, { project, once: true })
-    .then(([stat]) => {
-      if (stat) then(file, project)
+  copyHolding(session, project, file, { once: true })
+    .then(async (copy) => {
+      const there = session.in(copy)
+      const [stat] = await there.call(
+        "files.stat",
+        { paths: [file] },
+        { project, once: true }
+      )
+      if (stat) then(file, project, there)
       else toast.warning(`No such file: ${file}`)
-    }, notDone)
+    })
+    .catch(notDone)
 }
 
 /**
@@ -223,16 +231,9 @@ function present(
  * the Project's machine gives a token for its bytes, and the device fetches
  * them once the Person picked where. A machine away is said at once.
  */
-function saveCopy(
-  shell: Pick<Shell, "here" | "sessionOf">,
-  file: string,
-  project: ProjectId
-) {
+function saveCopy(file: string, project: ProjectId, session: Engine) {
   const { name } = nameAndFolder(file)
-  const mint = fileMint(
-    shell.sessionOf(project, fromHere(shell).here.pane),
-    project
-  )
+  const mint = fileMint(session, project)
   void (mint?.(file) ?? Promise.resolve(null))
     .then((url) => {
       if (url === null) throw new Error(`${name} was not saved.`)
@@ -514,8 +515,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     section: "Banda",
     title: `Save a copy to ${THIS_COMPUTER}`,
     unlisted: true,
-    run: (shell, args) =>
-      present(shell, args, (file, project) => saveCopy(shell, file, project)),
+    run: (shell, args) => present(shell, args, saveCopy),
   },
   {
     // Quick Look's Save, for what a reply shows that is no file, as a

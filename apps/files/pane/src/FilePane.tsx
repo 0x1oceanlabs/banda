@@ -35,6 +35,7 @@ import {
   reveal,
   useEditors,
 } from "@banda/ui/lib/outside"
+import { copyHolding } from "@banda/ui/lib/copies"
 import { fromFolder, nameAndFolder } from "@banda/ui/lib/paths"
 import {
   extensionOf,
@@ -146,8 +147,12 @@ export function showFile(window: WindowApi, args: Args): void {
   } catch (failure) {
     return notDone(failure)
   }
-  engine
-    .call("files.stat", { paths: [file] }, { project, once: true })
+  copyHolding(engine, project, file, { once: true })
+    .then((copy) =>
+      engine
+        .in(copy)
+        .call("files.stat", { paths: [file] }, { project, once: true })
+    )
     .then(([stat]) => {
       if (!stat) toast.warning(`No such file: ${file}`)
       else if (peek === true)
@@ -160,7 +165,7 @@ export function showFile(window: WindowApi, args: Args): void {
 type Kept = { [key: string]: JsonValue }
 
 function FilePane({
-  engine,
+  engine: session,
   project,
   args,
   update,
@@ -173,14 +178,17 @@ function FilePane({
   device,
   file: stamp,
 }: PaneProps<FileArgs>) {
-  const shown = useFile(engine, project, args.path)
+  const shown = useFile(session, project, args.path)
   const file = shown.state === "file" ? shown : null
+  // What is asked of a file of a Copy is asked in it.
+  const copy = file?.copy
+  const engine = session.in(copy)
   // Only a file this computer holds has a way out to its apps; another
   // machine's has none (ADR 0106, decision 3).
   const local = (whole: string) => localOf(device, stamp, whole)
   const outside = file ? local(file.stat.path) : undefined
-  // The path as the Person reads it: from the Project's folder when it is
-  // inside, else whole.
+  // The path as the Person reads it: from the Project's folder, or its
+  // Copy's, when it is inside, else whole.
   const path = file ? fromFolder(file.stat.path, file.root) : args.path
 
   // Recent lists it, and `files.find` raises it (ADR 0073, decision 11);
@@ -193,14 +201,16 @@ function FilePane({
         .catch(() => undefined)
   }, [engine, project, opened])
 
-  // Its header names it as found: its folder from the Project's; and
-  // says whether its work is saved.
+  // Its header names it as found: its folder from the Project's, after
+  // the name of the Copy it is in (ADR 0145, decision 10); and says
+  // whether its work is saved.
   const edits = useEdits(project, peek ? null : (file?.stat.path ?? null))
   useEffect(() => {
     if (!file) return
     const { name, folder } = nameAndFolder(path)
-    label?.({ title: name, detail: folder ?? null, ...(edits && { edits }) })
-  }, [label, file, path, edits])
+    const detail = [copy, folder].filter(Boolean).join(" · ") || null
+    label?.({ title: name, detail, ...(edits && { edits }) })
+  }, [label, file, path, copy, edits])
 
   // The keys are its view's, which takes the focus from the tile, as the
   // tree does: once the text it draws is there.

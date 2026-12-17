@@ -1,4 +1,10 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
@@ -201,23 +207,28 @@ test("a turn's Diff is all the turn changed, its shell's work too, from git's ch
   await expect(files.getByRole("treeitem", { name: "later.md" })).toHaveCount(0)
 })
 
-/** The folder of Work's one Copy. */
-function copyOfWork(): string {
+/** Work's one Copy: its name, and its folder whole. */
+function copyOfWork(): { name: string; folder: string } {
   const project = projectId(window, "Work")
   const [copy] = call(window, "projects.copies", { project }) as {
+    name: string
     folder: string
   }[]
-  return copy!.folder
+  return copy!
 }
 
 /** Starts the Task of `thread` in a Copy of its own, as its start's line
- * chooses. */
-async function worksInACopy(page: Page, thread: Locator): Promise<void> {
+ * chooses, by a first message; the Copy. */
+async function worksInACopy(page: Page, thread: Locator, composer: Locator) {
   await thread.getByRole("button", { name: "Works in Work's folder" }).click()
   await page.getByRole("menuitemradio", { name: /^A copy of its own/ }).click()
   await expect(
     thread.getByRole("button", { name: "Works in a copy of its own" })
   ).toBeVisible()
+  await composer.fill("remember apples")
+  await composer.press("Enter")
+  await expect(thread.getByText("I will remember apples.")).toBeVisible()
+  return copyOfWork()
 }
 
 test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in Quick Look (#3349)", async () => {
@@ -232,11 +243,8 @@ test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
 
-  await worksInACopy(page, thread)
-  await composer.fill("remember apples")
-  await composer.press("Enter")
-  await expect(thread.getByText("I will remember apples.")).toBeVisible()
-  writeFileSync(join(copyOfWork(), "who.png"), Buffer.from(PNG_3X2, "base64"))
+  const { folder: there } = await worksInACopy(page, thread, composer)
+  writeFileSync(join(there, "who.png"), Buffer.from(PNG_3X2, "base64"))
   await composer.fill("![who](who.png)")
   await composer.press("Enter")
   const wide = (picture: Locator) =>
@@ -250,6 +258,39 @@ test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in
   await wide(page.locator("[data-peek]").getByRole("img", { name: "who.png" }))
 })
 
+test("a file opened from a Task in a Copy is the Copy's, and its header names the Copy before the folder (#3903)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  mkdirSync(join(folder, "src"))
+  writeFileSync(join(folder, "src/whose.txt"), "the Project's\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+
+  const copy = await worksInACopy(page, thread, composer)
+  writeFileSync(join(copy.folder, "src/whose.txt"), "the Copy's\n")
+  await composer.fill("See `src/whose.txt:1`.")
+  await composer.press("Enter")
+  const chip = thread.locator("[data-quotable] a[data-file][data-kind=code]")
+  await chip.last().click({ button: "right" })
+  await page
+    .getByRole("menu", { name: "Task" })
+    .getByRole("menuitem", { name: "Quick Look" })
+    .click()
+  const peek = page.locator("[data-peek]")
+  await expect(peek.getByText("the Copy's")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(peek).toHaveCount(0)
+
+  await chip.last().click()
+  const file = page.getByRole("region", { name: "whose.txt", exact: true })
+  await expect(file.getByText("the Copy's")).toBeVisible()
+  await expect(file.locator("header")).toContainText(`${copy.name} · src`)
+  await page.screenshot({ path: "test-results/file-of-a-copy.png" })
+})
+
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
   window = await startWindow()
   const { page, dir } = window
@@ -260,16 +301,12 @@ test("Edit from here puts a Copy's files back as they were before the message, w
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
 
-  await worksInACopy(page, thread)
-  await composer.fill("remember apples")
-  await composer.press("Enter")
-  await expect(thread.getByText("I will remember apples.")).toBeVisible()
+  const { folder: there } = await worksInACopy(page, thread, composer)
   await composer.fill("edit on disk")
   await composer.press("Enter")
   await expect(
     thread.getByText("I edited notes.md and ran a script.")
   ).toBeVisible()
-  const there = copyOfWork()
   expect(readFileSync(join(there, "notes.md"), "utf8")).toBe("one\n2\nthree\n")
   expect(existsSync(join(there, "made.txt"))).toBe(true)
 

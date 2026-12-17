@@ -17,6 +17,12 @@ export function isWhole(path: string): boolean {
   return /^(\/|[A-Za-z]:[\\/])/.test(path)
 }
 
+/** Whether the whole `path` is `folder` or in it, by the separators of
+ * their machine, Windows' too. */
+export function isInside(path: string, folder: string): boolean {
+  return path.startsWith(folder) && /^([\\/]|$)/.test(path.slice(folder.length))
+}
+
 /** The whole `path` as a message names a file, as `@` does: from
  * `folder` when it is inside it, else whole. */
 export function fromFolder(

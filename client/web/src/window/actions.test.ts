@@ -464,7 +464,14 @@ test("a key in a Pane acts on the machine Here says, an old arrangement's host w
 test("a file act checks the file on its Project's machine and carries the Project; what reaches this device's disk stays refused there (ADR 0106, law 1 and law 3)", async () => {
   // The file's stat, as arc's engine answers it.
   const stat = vi.fn(async (): Promise<unknown[]> => [{ path: "/r1/a.ts" }])
-  const session = { call: stat }
+  // No Copy holds it.
+  const session = {
+    call: (method: string, ...asked: unknown[]) =>
+      method === "projects.copies"
+        ? Promise.resolve([])
+        : (stat as (...all: unknown[]) => unknown)(method, ...asked),
+    in: () => session,
+  }
   const sessionOf = vi.fn(() => session)
   const attach = vi.fn()
   const shell = shellOf({
@@ -551,6 +558,32 @@ test("a file act checks the file on its Project's machine and carries the Projec
     })
   )
   expect(attach).not.toHaveBeenCalled()
+
+  // A file of a Copy is looked at in that Copy, as a member is held to it
+  // (#3903).
+  const inCopy = vi.fn(async () => [{ path: "/copies/c1/a.ts" }])
+  const copied = shellOf({
+    hosts: arcHosts(["agents", "files"]),
+    attach,
+    sessionOf: () => ({
+      call: async () => [{ name: "c1", folder: "/copies/c1" }],
+      in: (copy: string) => (copy === "c1" ? { call: inCopy } : undefined),
+    }),
+    here: { get: () => ({ project: R1 }) },
+  })
+  runAction(copied, "file.attach", { file: "/copies/c1/a.ts", project: R1 })
+  await vi.waitFor(() =>
+    expect(attach).toHaveBeenCalledWith({
+      path: "/copies/c1/a.ts",
+      project: R1,
+    })
+  )
+  expect(inCopy).toHaveBeenCalledWith(
+    "files.stat",
+    { paths: ["/copies/c1/a.ts"] },
+    { project: R1, once: true }
+  )
+  attach.mockClear()
 
   // Its machine does not run Files: said, not asked.
   toasted.mockClear()

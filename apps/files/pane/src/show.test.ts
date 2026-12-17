@@ -10,8 +10,11 @@ afterEach(() => vi.restoreAllMocks())
 
 /** A window whose Project's machine answers `files.stat` with `stat`. */
 function windowOf(stat: () => Promise<unknown[]>) {
-  const call = vi.fn(stat)
-  const sessionOf = vi.fn(() => ({ call }))
+  const call = vi.fn(async (method: string) =>
+    method === "projects.copies" ? [] : stat()
+  )
+  const engine = { call, in: () => engine }
+  const sessionOf = vi.fn(() => engine)
   const [open, peek] = [vi.fn(), vi.fn()]
   const window = {
     here: { get: () => ({ project: R1 }) },
@@ -66,4 +69,33 @@ test("a file gone, a machine away or an answer lost is said, and nothing opens l
   showFile(lost.window, { file: "/r1/a.ts" })
   await vi.waitFor(() => expect(failed).toHaveBeenCalledWith("arc went away"))
   expect(lost.open).not.toHaveBeenCalled()
+})
+
+test("a file of a Copy is looked at in that Copy, and the Project's own in the Project (#3903)", async () => {
+  const asked: unknown[] = []
+  const inCopy = (copy?: string) => ({
+    in: inCopy,
+    call: async (method: string, params: object) => {
+      if (method === "projects.copies")
+        return [{ name: "c1", folder: "/copies/c1" }]
+      asked.push([copy, params])
+      return [{ path: "there" }]
+    },
+  })
+  const open = vi.fn()
+  const window = {
+    here: { get: () => ({ project: R1 }) },
+    sessionOf: () => inCopy(),
+    open,
+  } as unknown as WindowApi
+  for (const file of ["/copies/c1/src/a.ts", "/r1/a.ts", "/copies/c10/a.ts"]) {
+    open.mockClear()
+    showFile(window, { file })
+    await vi.waitFor(() => expect(open).toHaveBeenCalled())
+  }
+  expect(asked).toEqual([
+    ["c1", { paths: ["/copies/c1/src/a.ts"] }],
+    [undefined, { paths: ["/r1/a.ts"] }],
+    [undefined, { paths: ["/copies/c10/a.ts"] }],
+  ])
 })

@@ -2383,7 +2383,8 @@ async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {
 }
 
 /// A member who names a Task's Copy is given a byte token for a file of
-/// that Copy, and none for one outside it (#3349).
+/// that Copy, and none for one outside it (#3349); and Files sees it
+/// there.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_is_given_a_byte_token_for_a_file_of_the_copy_it_names() {
@@ -2413,6 +2414,16 @@ async fn a_member_is_given_a_byte_token_for_a_file_of_the_copy_it_names() {
     }
     let outside = folder.join("inside.png");
     let refused = called(&mut session, ask(outside.to_str().unwrap())).await;
+    assert!(refused["error"].is_object(), "{refused}");
+
+    // Files looks at a file there too, beside the Copy's own folder (#3903).
+    let mut look = json!({ "type": "call", "id": 1, "method": "files.stat", "project": work,
+        "copy": "a-copy", "params": { "paths": [drawn, ""] } });
+    let seen = called(&mut session, look.clone()).await;
+    assert_eq!(seen["ok"][0]["kind"], "file", "{seen}");
+    assert_eq!(seen["ok"][1]["kind"], "folder", "{seen}");
+    look.as_object_mut().unwrap().remove("copy");
+    let refused = called(&mut session, look).await;
     assert!(refused["error"].is_object(), "{refused}");
 }
 
