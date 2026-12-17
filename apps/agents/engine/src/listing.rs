@@ -103,7 +103,7 @@ pub fn listed(
                 latest,
                 asking,
                 message: store::latest_message(sql, thread.id)?,
-                waits: worded(store::waits(sql, thread.id)?, by.person.is_some()),
+                waits: worded(sql, store::waits(sql, thread.id)?, thread.id, by)?,
                 later,
                 seen,
                 rung,
@@ -124,15 +124,24 @@ pub fn listed(
         .collect()
 }
 
-/// `waits` with what each Agent meant to do as it ends for a Person's
-/// read, and with none for an Agent's or a machine's (#3446): an Agent's
-/// words to itself reach its Person and no other Agent.
-fn worded(waits: Vec<WaitsOn>, person: bool) -> Vec<WaitsOn> {
-    let words = |on: WaitsOn| WaitsOn {
-        words: on.words.filter(|_| person),
-        ..on
+/// `thread`'s `waits`, with what its Agent meant to do as each ends only
+/// where `by` is the Person it acts for (#3446): an Agent's words to
+/// itself reach its Person, and no other Person or Agent.
+fn worded(
+    sql: &Connection,
+    mut waits: Vec<WaitsOn>,
+    thread: ThreadId,
+    by: By,
+) -> Result<Vec<WaitsOn>, Error> {
+    let worded = waits.iter().any(|on| on.words.is_some());
+    let theirs = match by.person {
+        Some(person) if worded => starters::acts_for(sql, thread)?.unwrap_or(by.owner) == person,
+        _ => false,
     };
-    waits.into_iter().map(words).collect()
+    if !theirs {
+        waits.iter_mut().for_each(|on| on.words = None);
+    }
+    Ok(waits)
 }
 
 /// The Thread's Questions that still wait for an answer, the first asked

@@ -714,9 +714,11 @@ PR.
   news of the end, "You meant to: …" (`waits::meant`): a time come, a
   Task's turn ended or gone, an App's news, a wait that lasted its time,
   and an end with no news of its own, as the answer of a Task it asked.
-  A wait asked again takes the words it gives, or none. Only that line,
-  in that Task, carries them: no wait's fact, label, card, list entry,
-  Arc's wake or other Task's news. `wait` with nothing asked reads the
+  A wait asked again takes the words it gives, or none. That line, in
+  that Task, carries them, and the list's entry of it as the Person it
+  acts for reads it (`listing.rs`): no wait's fact, label or card, no
+  other Person's or Agent's read of the list, no Arc's wake or other
+  Task's news. `wait` with nothing asked reads the
   Task's own waits, each by its label, words, since and end
   (`waits::read`), as its Agent does after a summary of its
   conversation. A wait the Task has already, as a linked pull request's,
