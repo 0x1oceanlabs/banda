@@ -4,9 +4,12 @@
  * copy, and drawn as that Task's chat draws it, with the Task's name
  * first. While it waits, its card, answered here by the one door,
  * `agents.answer` in its Project; then its line; a quiet line where its
- * Task is gone or out of reach.
+ * Task is gone or out of reach. Its Project may be on another machine
+ * than this Task's: it is read on the machine that has it, as the Window
+ * reaches it (`useEngineOf`).
  */
-import type { Event } from "@banda/contract"
+import { useEngineOf, usePlaced } from "@banda/core/react"
+import type { Engine, Event } from "@banda/contract"
 import {
   decodeFact,
   type ItemId,
@@ -18,7 +21,6 @@ import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useMemo } from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import type { Asked } from "../thread/asks"
-import { useThreadAround } from "../thread/context"
 import { namedBy } from "../thread/facts"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
@@ -31,8 +33,20 @@ const CHANGES = [
   "thread.deleted",
 ]
 
+const UNREACHED =
+  "The Task of the Question pointed at here can't be reached now."
+
 export function Pointed({ pointer }: { pointer: Pointer }) {
-  const { engine } = useThreadAround()
+  const engineOf = useEngineOf()
+  // Drawn again as the Window reaches that machine or loses it; its
+  // engine is one the Window keeps.
+  usePlaced(pointer.project, undefined)
+  const engine = reach(() => engineOf(pointer.project))
+  if (engine === undefined) return <Quiet why={UNREACHED} />
+  return <PointedOn engine={engine} pointer={pointer} />
+}
+
+function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
   const { project, task, item } = pointer
   const source = useMemo(
     () => ({
@@ -55,8 +69,8 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
         ? "The Question pointed at here is gone."
         : live.refusal.code === "forbidden"
           ? "The Question pointed at here is out of your reach."
-          : "The Task of the Question pointed at here can't be reached now."
-    return <p className="text-ui text-muted-foreground">{why}</p>
+          : UNREACHED
+    return <Quiet why={why} />
   }
   const { harness } = live.view.task
   const title = live.view.task.title || "New Task"
@@ -103,4 +117,16 @@ export function Pointed({ pointer }: { pointer: Pointer }) {
 function othersQuestion(event: Event, item: ItemId): boolean {
   const fact = decodeFact(event)
   return !!fact?.kind.startsWith("question.") && namedBy(fact) !== item
+}
+
+function Quiet({ why }: { why: string }) {
+  return <p className="text-ui text-muted-foreground">{why}</p>
+}
+
+function reach(engineOf: () => Engine): Engine | undefined {
+  try {
+    return engineOf()
+  } catch {
+    return undefined
+  }
 }
