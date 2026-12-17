@@ -3,6 +3,9 @@
 //!
 //! - `tool images`: starts and updates a tool with text, valid images and
 //!   an invalid image; `update only` omits the initial call.
+//! - `banda call <method> <params>`: runs the `banda` its session was
+//!   given as an MCP server, as an Agent runs it in its turn, and says
+//!   what it answered: a trial's way to have an Agent use a tool.
 //! - `look at the screen`: calls Banda's tool `screen_shot`, as Claude
 //!   Code names it, which answers the screen's size and one picture:
 //!   `screen.png` of the session's folder, where one is.
@@ -185,14 +188,14 @@ use agent_client_protocol::schema::v1::{
     ElicitationAction, ElicitationContentValue, ElicitationFormMode, ElicitationSchema,
     ElicitationSessionScope, EnumOption, ForkSessionRequest, ForkSessionResponse, ImageContent,
     Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest, LoadSessionResponse,
-    LogoutCapabilities, LogoutRequest, LogoutResponse, MessageId, MultiSelectPropertySchema,
-    NewSessionRequest, NewSessionResponse, Notice, NoticeSeverity, PermissionOption,
-    PermissionOptionKind, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, PromptCapabilities,
-    PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
-    ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities,
-    SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
-    SessionConfigSelectOption, SessionForkCapabilities, SessionId, SessionNotification,
-    SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
+    LogoutCapabilities, LogoutRequest, LogoutResponse, McpServer, MessageId,
+    MultiSelectPropertySchema, NewSessionRequest, NewSessionResponse, Notice, NoticeSeverity,
+    PermissionOption, PermissionOptionKind, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus,
+    PromptCapabilities, PromptRequest, PromptResponse, RequestPermissionOutcome,
+    RequestPermissionRequest, ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities,
+    SessionCloseCapabilities, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigOptionValue, SessionConfigSelectOption, SessionForkCapabilities, SessionId,
+    SessionNotification, SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
     SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason,
     StringPropertySchema, SystemPrompt, Terminal, TextContent, ToolCall, ToolCallContent,
     ToolCallLocation, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
@@ -268,6 +271,9 @@ struct Setup {
     ultracode: bool,
     /// The folder it works in.
     folder: std::path::PathBuf,
+    /// The `banda` the session was given as its MCP server, and the
+    /// environment it starts with: what `banda call` runs.
+    banda: Option<(std::path::PathBuf, Vec<(String, String)>)>,
 }
 
 impl Default for Setup {
@@ -280,6 +286,7 @@ impl Default for Setup {
             brief: false,
             ultracode: false,
             folder: Default::default(),
+            banda: None,
         }
     }
 }
@@ -321,6 +328,24 @@ impl Fake {
             .entry(session)
             .or_default()
             .folder = folder;
+    }
+
+    /// Keeps the `banda` of the MCP servers a session was given.
+    fn at_banda(&self, session: SessionId, servers: &[McpServer]) {
+        let banda = servers.iter().find_map(|server| match server {
+            McpServer::Stdio(stdio) if stdio.name == "banda" => {
+                let env = stdio
+                    .env
+                    .iter()
+                    .map(|var| (var.name.clone(), var.value.clone()));
+                Some((stdio.command.clone(), env.collect()))
+            }
+            _ => None,
+        });
+        (self.setups.lock().unwrap())
+            .entry(session)
+            .or_default()
+            .banda = banda;
     }
 
     fn setup(&self, session: &SessionId) -> Setup {
@@ -1321,6 +1346,31 @@ async fn turn(
         )?;
         return Ok(StopReason::EndTurn);
     }
+    if let Some(rest) = words.strip_prefix("banda call ") {
+        // As an Agent runs `banda` in its turn: the session's own, with
+        // what it was started with, its answer said back.
+        let (method, params) = rest.split_once(' ').unwrap_or((rest, "{}"));
+        let said = match fake.setup(&session).banda {
+            Some((command, env)) => match std::process::Command::new(command)
+                .args(["call", method, params])
+                .envs(env)
+                .output()
+            {
+                Ok(out) if out.status.success() => {
+                    String::from_utf8_lossy(&out.stdout).into_owned()
+                }
+                Ok(out) => String::from_utf8_lossy(&out.stderr).into_owned(),
+                Err(error) => format!("banda did not start: {error}"),
+            },
+            None => "This session was given no banda.".to_owned(),
+        };
+        say(
+            &cx,
+            &session,
+            SessionUpdate::AgentMessageChunk(text(said.trim())),
+        )?;
+        return Ok(StopReason::EndTurn);
+    }
     if words.contains("look at the screen") {
         // The picture is `screen.png` of the session's folder, where one
         // is, else a small one of its own.
@@ -2025,6 +2075,7 @@ async fn main() -> Result<(), Error> {
                     let id = fake.new_session();
                     crew::asked(&id, request.meta.as_ref());
                     fake.at_folder(id.clone(), request.cwd.clone());
+                    fake.at_banda(id.clone(), &request.mcp_servers);
                     let options = fake.options(&id);
                     responder
                         .respond(NewSessionResponse::new(id.clone()).config_options(options))?;
