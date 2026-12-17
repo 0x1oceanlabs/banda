@@ -690,7 +690,8 @@ test("what a click in a tile runs opens as that click asks, and so does an actio
   open.mockClear()
   run.mockClear()
   await runAction(shell, act)
-  expect(open).toHaveBeenCalledWith(pane, "a")
+  // Asked from no tile, it opens as a key's (#3956).
+  expect(open).toHaveBeenCalledWith(pane, "a", { via: "key" })
   expect(run).toHaveBeenCalledWith("files.open")
 })
 
