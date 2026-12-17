@@ -1269,7 +1269,7 @@ async fn a_file_of_the_person_s_device_reaches_a_page_through_its_tab_s_own_fold
         piece(tab, "j3", "a", 0, b"a"),
     );
     assert_eq!(agents.await.unwrap_err().code, Code::Forbidden);
-    let half = vec![0u8; 512 * 1024];
+    let half = vec![0u8; banda_system::host::pieces::PIECE];
     for at in (0..100).map(|n| n * half.len()) {
         let put = piece(tab, "big", "big.bin", at, &half);
         machine.put_file(person(), put).await.unwrap();

@@ -369,6 +369,18 @@ mod tests {
         );
     }
 
+    /// Writes how many bytes of a file one piece carries, so the window
+    /// sends none longer than an engine takes (#3678).
+    #[test]
+    fn export_the_piece() {
+        export(
+            "PIECE",
+            "The most bytes of a file one piece carries to an engine: a file\n \
+             * given a page of a machine's tab, or carried to another machine.",
+            banda_system::host::pieces::PIECE,
+        );
+    }
+
     /// Writes how many characters a member's name has, so the window
     /// takes no more than the engine does.
     #[test]

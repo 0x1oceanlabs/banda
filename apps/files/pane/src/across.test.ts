@@ -1,4 +1,4 @@
-import type { Engine, ProjectId } from "@banda/contract"
+import { type Engine, PIECE, type ProjectId } from "@banda/contract"
 import { expect, test } from "vitest"
 import {
   carry,
@@ -6,7 +6,6 @@ import {
   droppedFile,
   Folder,
   machineFile,
-  PIECE,
   type Source,
   Stopped,
 } from "./across"

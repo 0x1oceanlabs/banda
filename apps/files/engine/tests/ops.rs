@@ -11,6 +11,7 @@
 use banda_files::model::Trashcan;
 use banda_files::model::{Done, Job, Searched, Step};
 use banda_kernel::{Code, CommandId, Participant, ProjectId, Refusal};
+use banda_system::host::pieces::PIECE;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
@@ -578,9 +579,6 @@ async fn carry(world: &World, job: &str, bytes: &[u8]) {
             .unwrap();
     }
 }
-
-/// The most bytes of a piece (ADR 0120, decision 4).
-const PIECE: usize = 512 * 1024;
 
 fn piece_of(job: &str, at: usize, piece: &[u8]) -> Value {
     use base64::Engine as _;
