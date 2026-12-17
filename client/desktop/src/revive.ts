@@ -61,10 +61,10 @@ export function revive(window: BrowserWindow, now = Date.now): void {
   // The one question the page has not answered yet, and its deadline: a
   // load or a process gone drops it, and its late answer with it. A page
   // DevTools holds at a breakpoint answers nothing, and is not asked.
-  let asked: ReturnType<typeof setTimeout> | null = null
+  let asked: ReturnType<typeof setTimeout> | undefined
   const drop = () => {
-    if (asked) clearTimeout(asked)
-    asked = null
+    clearTimeout(asked)
+    asked = undefined
   }
   const ask = () => {
     if (
@@ -76,7 +76,7 @@ export function revive(window: BrowserWindow, now = Date.now): void {
     )
       return
     const mine = (asked = setTimeout(() => {
-      asked = null
+      asked = undefined
       console.error(
         `banda: the page answered nothing in ${ANSWER_WITHIN / 1000} s as its window came in front; its process is ended`
       )
