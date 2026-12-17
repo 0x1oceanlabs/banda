@@ -169,7 +169,16 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
   expect(spokenOf(of(3), NOW).description).toContain(
     "Waits: merge it and tell you"
   )
+  // In sections, where a card of Working has one line, it has line 2 for
+  // the words; with none, one line as before.
+  const placed = (on: typeof waitsOn) =>
+    card(row("waits_on", { mark: "rest", waitsOn: on }), {
+      place: "working",
+      view: { group: "none", lines: 3, sections: true },
+    }).lines.length
+  expect(placed(waitsOn)).toBe(2)
   const none = waitsOn.map(({ label, since }) => ({ label, since }))
+  expect(placed(none)).toBe(1)
   expect(
     card(row("waits_on", { mark: "rest", waitsOn: none }), {
       view: { group: "none", lines: 3 },

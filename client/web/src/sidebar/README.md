@@ -95,7 +95,8 @@ of tabs has no folder, and an Arc stands there as the Task it is.
 
 A card there takes its lines from its place, not from `sidebar.toml`'s
 `card` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
-it waits for, and one everywhere else. Its Project is its Sign alone, at
+it waits for, and one everywhere else, but where it waits with its
+Agent's words: line 2 says "Waits:" and them (#3446). Its Project is its Sign alone, at
 the end of line 2 or before the time of a card of one line; its machine
 is its sign with no name; its Plan's count stays, before the sign, and
 so does the orb of an Arc that leads it, the Arc's name in its tip and
