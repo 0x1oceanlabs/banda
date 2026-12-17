@@ -681,7 +681,8 @@ pub struct Turn {
     pub from_thread: Option<ThreadId>,
     /// It runs and was asked to stop.
     pub stopping: bool,
-    /// The label of the wait whose news opened it, if one did (#3300).
+    /// The label of the wait whose news opened it, if one did (#3300): of
+    /// times that came together, each whole, joined by ", " (#4137).
     pub news: Option<String>,
 }
 

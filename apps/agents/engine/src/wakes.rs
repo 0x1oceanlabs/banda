@@ -148,7 +148,8 @@ impl Wake for ArcWake {
             Calls::Woke => "woke from Later by itself",
             Calls::Held => "waits for your Person on a step of its Plan",
         };
-        // The App's word, cut here too, as another engine carries it.
+        // The App's word, or the times' that came whole (#4137): cut to
+        // one line here, as another engine carries it.
         let on = (self.told.as_deref())
             .map(|news| format!(", on Banda's news of {}", waits::label_of(news)))
             .unwrap_or_default();

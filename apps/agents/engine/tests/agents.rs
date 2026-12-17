@@ -2522,6 +2522,55 @@ fn moments_missed_while_the_engine_was_off_open_one_turn() {
     assert_eq!(until, due + 2 * HOUR, "the first moment after now");
 }
 
+/// Six times that come together open one turn, and the Person's Stop of
+/// it ends all six, though their labels run past what a line shows
+/// (#4137); a seventh, not yet due, stays.
+#[test]
+fn the_persons_stop_ends_every_time_that_opened_the_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, thread) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (thread, view) = world.finish(None, "hello").await;
+        for minute in 0..7 {
+            let daily = json!({ "every": "1d", "at": format!("09:0{minute}") });
+            world
+                .call(agent_of(&view), "agents.wait", daily)
+                .await
+                .unwrap();
+        }
+        (world.owner, world.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    let due = banda_kernel::now_ms() - 60_000;
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let set = "UPDATE agents_waits SET until = ?1 WHERE label <> '09:06 every day'";
+    assert_eq!(sql.execute(set, [due]).unwrap(), 6);
+    drop(sql);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = World {
+            kernel,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        assert_eq!(world.listed(&thread).await.waits.len(), 7);
+        let view = world.until(&thread, |v| v.turns.len() == 2).await;
+        let ask = json!({ "turn": view.turns[1].id });
+        world
+            .call(world.person(), "agents.stop", ask)
+            .await
+            .unwrap();
+        let left = world.listed(&thread).await.waits;
+        let left: Vec<_> = left.iter().map(|on| on.label.as_str()).collect();
+        assert_eq!(left, ["09:06 every day"]);
+    });
+}
+
 /// A wait whose moment passed while the engine was off (#3300): as it
 /// starts, it opens one turn, its line says it came late, and it ends.
 #[test]
