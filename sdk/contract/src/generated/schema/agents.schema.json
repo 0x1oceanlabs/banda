@@ -208,7 +208,7 @@
       "type": "object",
       "properties": {
         "order": {
-          "description": "Their order, the first at the top. One it leaves out stands after the one it comes after by itself, or first.",
+          "description": "Their order, the first at the top. One it leaves out stands where it does by itself.",
           "type": "array",
           "items": {
             "type": "string"
