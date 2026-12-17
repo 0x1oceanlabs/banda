@@ -158,6 +158,8 @@ export function resolved(
     }
     if (workspace.filled !== undefined) next.filled = workspace.filled
     if (workspace.project !== undefined) next.project = workspace.project
+    const trail = looked.trail?.[workspace.id]
+    if (trail) next.trail = trail
     const old = was.workspaces.get(workspace.id)
     if (workspace.closed !== undefined)
       next.closed = sameClosed(old?.closed, workspace.closed)

@@ -117,6 +117,9 @@ PR.
   focus is in, and Mod+F in the new window does what the buttons do,
   one change of the view (`sideWhole`, which `column.maximize` runs
   there in place of the engine's call, so `banda act` does the same).
+  The view's two sides are the Group's first column and the rest, so a
+  Thread the old window left behind another Pane is put first by that act
+  (`threadFirst`, #3879), never by a look.
   A side is whole only while the focus stays in it, and that rule is
   the model's (`look`,
   `platform/tiling/src/view.rs`), so the card watches nothing: a Pane

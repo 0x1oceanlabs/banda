@@ -134,9 +134,18 @@ export function cardOf(
     const shown = panes.indexOf(column?.entries[column.active] as Entry)
     return { panes, front: Math.max(0, inFocus < 0 ? shown : inFocus) }
   }
+  // Of the lower tile's columns, the one the focus was in last, where the
+  // old window left it more than one (#3879); the first once the trail,
+  // which holds a workspace's last 16 Panes, has it no more.
+  const last = workspace.trail?.findLast((id) =>
+    lower.some((entry) => entry.id === id)
+  )
+  const lowest =
+    below.find((column) => column.entries.some(({ id }) => id === last)) ??
+    below[0]
   const tiles = [
     ...(upper.length > 0 ? [tileOf(upper, first)] : []),
-    ...(lower.length > 0 ? [tileOf(lower, below[0])] : []),
+    ...(lower.length > 0 ? [tileOf(lower, lowest)] : []),
   ]
   const panes = [...upper, ...lower]
   const front = Math.max(0, panes.indexOf(shows as Entry))
@@ -371,6 +380,56 @@ export function tabMoved(
     column.entries.filter((one) => one.id !== entry).indexOf(beside) +
     (before ? 1 : 0)
   return to({ to: "stack", column: column.id, index })
+}
+
+/**
+ * Gives the focused column its Group's card whole, or takes it back (ADR
+ * 0188): the view's alone, kept while the focus stays there (`look`). A
+ * side is the Group's first column, or those after it, the panel's tiles.
+ * Where the card draws no two `sides` (#3315), it is only given back.
+ */
+export function sideWhole(state: Workspaces, sides = true): Workspaces {
+  const { workspace, c, column } = focusedColumn(state)
+  const { start, end } = runOf(workspace.columns, c)
+  if (column?.group === undefined || end - start < 2) return state
+  const here = (at: number) => (c === start ? at === c : at > start && at < end)
+  const given = workspace.columns.some((one, at) => here(at) && one.whole)
+  if (!given && !sides) return state
+  const columns = workspace.columns.map<Column>((one, at) =>
+    here(at) ? { ...one, whole: given || at !== c ? undefined : true } : one
+  )
+  const list = state.list.with(state.current, { ...workspace, columns })
+  return { ...state, list }
+}
+
+/**
+ * The move that puts the Thread's column first in the Group the card
+ * shows, where the old window let a Pane stand before it (#3879): the
+ * view's two sides are the Group's first column and the rest (`whole_in`
+ * of `platform/tiling/src/view.rs`), so a side is given the card only once
+ * they are the card's own. None where it is first, no Thread leads, or
+ * the focus is on a Thread beside, whose own Group the card does not show.
+ */
+export function threadFirst(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean
+): Plan | undefined {
+  const { workspace, on } = besideIn(state, leads)
+  const lead = hostOf(workspace, leads)
+  if (!lead || on) return undefined
+  const { start } = runOf(workspace.columns, workspace.focus)
+  const at = workspace.columns.findIndex((one) => one.entries.includes(lead))
+  if (at === start) return undefined
+  return {
+    command: {
+      method: "workspaces.move_column",
+      params: {
+        column: workspace.columns[at].id,
+        workspace: workspace.id,
+        index: start,
+      },
+    },
+  }
 }
 
 /** What keeps the Agent's `column` a `width` of the card, as the Person

@@ -57,7 +57,7 @@ import {
   sayRefused,
 } from "./opening"
 import { besiding, dropBeside } from "./beside"
-import { agentStep, cardStep, shownFrom } from "./card"
+import { agentStep, cardStep, shownFrom, sideWhole, threadFirst } from "./card"
 import {
   across,
   carry,
@@ -82,7 +82,6 @@ import {
   send,
   share,
   shift,
-  sideWhole,
   type Spot,
   step,
   takesGroup,
@@ -617,13 +616,16 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     // the one card: the side in focus has the card whole, or gives it
     // back, which this device's view keeps and the engine's column does
     // not (`sideWhole`, #3254), and only where the card draws two
-    // sides (`cardSides`, #3315). One action, so the key, the card's
-    // buttons, a menu's line and `banda act` end in the same place.
+    // sides (`cardSides`, #3315), its Thread put first before if the old
+    // window left it elsewhere (`threadFirst`, #3879). One action, so the
+    // key, the card's buttons, a menu's line and `banda act` end in the
+    // same place.
     keys: [{ code: "KeyF", mod: true }],
     run: (tiling) => {
       if (!tiling.here.get().next) tiling.change((w) => resized(w, maximize(w)))
       else {
         const sides = cardSides()
+        if (sides) tiling.change((w) => threadFirst(w, leads))
         tiling.change((w) => sideWhole(w, sides))
       }
     },
