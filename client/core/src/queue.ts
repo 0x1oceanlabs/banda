@@ -289,8 +289,6 @@ export type Queue = Pick<
   | "hold"
   | "keepFor"
   | "onBack"
-  | "say"
-  | "said"
 >
 
 /** What sends a message: its machine's engine, and whether it refused
@@ -492,7 +490,8 @@ export class Waiting implements Readable<readonly Wait[]> {
    * while its machine is away (#3911), until the returned function
    * unsays it: the pill over its Pane leaves those to the line
    * (`said`). The App that draws the line says it, so the Window never
-   * guesses where one is drawn. */
+   * guesses where one is drawn; an App says it only by `useSayWaiting`,
+   * which a check lists, never by its `Queue`. */
   say(project: ProjectId, item: string): () => void {
     const key = `${project} ${item}`
     const counted = (change: number) => {
