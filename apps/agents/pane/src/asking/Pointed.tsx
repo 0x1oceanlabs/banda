@@ -14,7 +14,7 @@
  */
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
 import { type Pointer } from "@banda/contract/agents"
-import { usePlaced, useRun } from "@banda/core/react"
+import { useMachineOf, useRun } from "@banda/core/react"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
@@ -56,8 +56,11 @@ export function Pointed({
   elsewhere: ReactNode
 }) {
   const { engine, host, project } = useThreadAround()
-  const placed = usePlaced(pointer.project, undefined)
-  if (placed.host === host)
+  // Read here where both are of one machine the Window knows; else by
+  // this Task's engine, which reaches one the Window does not know too.
+  const asker = useMachineOf(pointer.project, undefined)
+  const mine = useMachineOf(project, host)
+  if (asker && mine && asker.key === mine.key)
     return <PointedOn engine={engine} pointer={pointer} />
   return (
     <PointedAway
@@ -121,6 +124,7 @@ function PointedAway({
     return () => timers.forEach(clearTimeout)
   }, [sent])
   const shown = shownOf(reading)
+  if (shown.kind === "none") return null
   if (shown.kind === "line") return elsewhere
   if (shown.kind === "quiet") return <Quiet why={shown.why} />
   const { view, task } = shown

@@ -853,7 +853,9 @@ PR.
   the Person typed in a secret field, and says its machine. The card answers by the
   Window's `agents.answer`, a toast's door, which goes to that machine,
   then reads again (`asking/pointed.ts`). A machine from before answers
-  no `pointed`: the line.
+  no `pointed`, and a Question refused to this Person or Project is out of
+  reach: the line, which says where to answer. Nothing shows while it
+  reads.
 - **In the new window an Arc's chat is a messenger** (ADR 0187, decision 6;
   #3881): its messages stand in bubbles that hug their words, its orb at
   the first line of each run of its own (`thread/arc-chat.ts`) and in its
