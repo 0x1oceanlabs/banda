@@ -15,12 +15,16 @@ type Look = "SUCCESS" | "FAILURE" | "RUNNING" | "MERGED"
  * answers the pulls App's query (ADR 0076, decision 2) for each pull
  * request of `o/r` it is asked, as `looks` says that number stands.
  */
-export function fakeGh(looks: Readonly<Record<number, Look>>): string {
+export function fakeGh(
+  looks: Readonly<Record<number, Look>>,
+  titles: Readonly<Record<number, string>> = {}
+): string {
   return standInGh(String.raw`const looks = ${JSON.stringify(looks)}
+const titles = ${JSON.stringify(titles)}
 const query = (process.argv.find((arg) => arg.startsWith("query=")) || "").slice(6)
 const now = new Date().toISOString()
-const node = (number, look) => ({
-  number, url: "https://github.com/o/r/pull/" + number, title: "PR " + number,
+const node = (number, look = looks[number] || "SUCCESS") => ({
+  number, url: "https://github.com/o/r/pull/" + number, title: titles[number] ?? "PR " + number,
   state: look === "MERGED" ? "MERGED" : "OPEN", isDraft: false,
   headRefName: "feat/" + number, baseRefName: "main", additions: 1, deletions: 0,
   updatedAt: now, mergedAt: look === "MERGED" ? now : null, closedAt: null,
@@ -37,8 +41,11 @@ const data = { viewer: { login: "roma" } }
 let repo = {}
 for (const [, r, p, n] of query.matchAll(/(r\d+): repository|(p\d+): pullRequest\(number: (\d+)\)/g)) {
   if (r) data[r] = repo = {}
-  else repo[p] = node(Number(n), looks[n] || "SUCCESS")
+  else repo[p] = node(Number(n))
 }
+// The Pane asks for one pull request without the list's aliases.
+const single = query.match(/repository\(.*?\{\s*pullRequest\(number: (\d+)\)/)
+if (single) data.repository = { pullRequest: node(Number(single[1])) }
 process.stdout.write(JSON.stringify({ data }))
 `)
 }

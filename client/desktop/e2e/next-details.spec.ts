@@ -180,7 +180,11 @@ test("the Task's details are sections that fold to their sum, for every Task, be
 })
 
 test("the pull requests a Task links are a section of its details, and a row opens its Pane beside (#3827)", async () => {
-  const bin = fakeGh({ 41: "RUNNING", 42: "FAILURE", 43: "MERGED" })
+  const title = "PR 42 " + "with a long title ".repeat(6).trim()
+  const bin = fakeGh(
+    { 41: "RUNNING", 42: "FAILURE", 43: "MERGED" },
+    { 42: title }
+  )
   window = await startWindow({
     env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
   })
@@ -205,26 +209,42 @@ test("the pull requests a Task links are a section of its details, and a row ope
       thread,
     })
   link(41)
-  await expect(head).toHaveText("Pull request#41 running")
+  await expect(head).toHaveText("Pull request1 running")
+  await head.click()
+  await expect(head).toHaveText("Pull request#41 · 1 running")
+  await head.click()
   await shoot("pull")
   link(42)
   link(43)
-  await expect(head).toHaveText("Pull requests2 open, #42 checks failed")
-  const dots = (of: typeof head) =>
-    of
-      .locator("[data-pull]")
-      .evaluateAll((all) => all.map((dot) => dot.getAttribute("data-pull")))
-  // The one that most needs the Person first, as the sidebar has it; one
-  // that landed is no dot of the sum.
-  expect(await dots(head)).toEqual(["failed", "running"])
-  await expect(beside.getByRole("button", { name: /^PR \d+/ })).toHaveText([
-    /^PR 42 #42/,
-    /^PR 41 #41/,
-    /^PR 43 #43.*merged$/,
-  ])
+  await expect(head).toHaveText("Pull requests2 open")
+  const rows = beside.getByRole("button", { name: /^PR \d+/ })
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toHaveAccessibleName(
+    /#42 · checks failed · Your turn/
+  )
+  await expect(rows.nth(1)).toHaveAccessibleName(/#41 · checks running/)
+  await expect(rows.nth(2)).toHaveAccessibleName(/#43 · merged/)
+  // A long title gives way to the number and whose turn it is.
+  const failed = rows.first()
+  await expect(failed).toHaveAttribute("title", new RegExp(title))
+  await expect(failed.getByText("Your turn")).toBeVisible()
+  const number = await failed.getByText("#42").boundingBox()
+  const box = await failed.boundingBox()
+  expect(number!.x + number!.width).toBeLessThanOrEqual(box!.x + box!.width)
+  expect(box!.height).toBe((await rows.nth(1).boundingBox())!.height)
+  await head.click()
+  await expect(head).toHaveText(
+    "Pull requests2 open · 1 failed, #42 checks failed"
+  )
+  await head.click()
   await shoot("pulls")
   await beside.getByRole("button", { name: /^PR 41/ }).click()
   await expect(card.getByRole("tab", { name: /#41/ })).toBeVisible()
+  await page.getByRole("tab", { name: "Checks" }).click()
+  await expect(page.getByRole("tab", { name: "Checks" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
 })
 
 test("the Person puts the sections in order and hides them, for every Task: by ⋯, by a drag, and in Edit details (#3835)", async () => {
