@@ -5,6 +5,7 @@
  */
 import type { Offer, Skill, SlashCommand } from "@banda/contract/agents"
 import type { Known } from "@banda/ui/lib/prompt"
+import { useMemo } from "react"
 
 /** A slash command the composer suggests. One of the window's own names
  * the plan mode it switches to. */
@@ -80,4 +81,18 @@ export function knownOf(commands: Suggested[], skills: Skill[]): Known {
       own.length > 0 ? new Set(own.map((command) => command.name)) : undefined,
     skills: new Set(skills.map((skill) => skill.name)),
   }
+}
+
+/** The commands a Thread's composer suggests, and what its messages'
+ * words are chips of, kept while its Harness offers the same. */
+export function useOffered(offer: Offer): {
+  commands: Suggested[]
+  known: Known
+} {
+  const commands = useMemo(() => suggested(offer), [offer])
+  const known = useMemo(
+    () => knownOf(commands, offer.skills),
+    [commands, offer.skills]
+  )
+  return { commands, known }
 }
