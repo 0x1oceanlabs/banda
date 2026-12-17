@@ -68,12 +68,6 @@ export function routeWords(
   }
 }
 
-/** A banda's build, as an engine says it and its own. */
-export type Build = { build: string | null; version: string | null }
-
-export const sameBuild = (a: Build, b: Build) =>
-  a.build === b.build && a.version === b.version
-
 /** A live machine's build beside this window's: "1763, same as here",
  * or both (`otherBuild`); none while it is not live, as only then is it
  * known. */

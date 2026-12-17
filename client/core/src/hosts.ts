@@ -310,16 +310,20 @@ export const notAnswered = (
     ? `${named.name} does not answer`
     : `${named.name} has not answered since ${asOfClock(heard, now)}`
 
+/** A Banda's build, as its engine says it. */
+export type Build = { build: string | null; version: string | null }
+
+/** Whether `a` and `b` are one Banda: by the version alone where a release
+ * names it, as its builds for two systems have ids of their own (#2033);
+ * else by the build too, as two checkouts of one version are two. */
+export const sameBuild = (a: Build, b: Build): boolean =>
+  a.version === b.version &&
+  ((a.version !== null && isReleased(a.version)) || a.build === b.build)
+
 /** A build as its words: its version's number, `1751` (ADR 0141,
  * decision 1); else its build's id, as of a checkout's Banda Local, whose
  * version no release names. */
-export const buildName = ({
-  build,
-  version,
-}: {
-  build: string | null
-  version: string | null
-}): string =>
+export const buildName = ({ build, version }: Build): string =>
   version !== null && isReleased(version)
     ? numberOf(version)
     : (build?.slice(0, 7) ?? version ?? "?")
@@ -329,16 +333,11 @@ export const buildName = ({
 export function otherBuild(state: HostState): string | undefined {
   if (state.state !== "live") return undefined
   const { build, version, own } = state
-  if (build === own.build && version === own.version) return undefined
+  if (sameBuild(state, own)) return undefined
   // Not known yet, as of a machine joined at its door before its engine
   // said its welcome: nothing is said of it.
   if (build === null && version === null) return undefined
-  const there = buildName({ build, version })
-  const here = buildName(own)
-  // The same version of two builds, as two checkouts make: by build.
-  return there === here
-    ? `${build?.slice(0, 7) ?? "?"} vs ${own.build?.slice(0, 7) ?? "?"}`
-    : `${there} vs ${here}`
+  return `${buildName({ build, version })} vs ${buildName(own)}`
 }
 
 /** A machine as a new Thread picks where it starts (ADR 0095, decision

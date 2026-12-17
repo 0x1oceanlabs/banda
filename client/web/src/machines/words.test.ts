@@ -24,6 +24,8 @@ const live = (version: string | null, build = "abc1234ff"): HostState => ({
 test("a machine's state, in Settings' words", () => {
   expect(stateWords(live("0.1.0-dev.421"))).toBe("live · same build")
   expect(stateWords(live("0.1.0-dev.418", "def"))).toBe("live · other build")
+  // The same release on another system, whose build has an id of its own.
+  expect(stateWords(live("0.1.0-dev.421", "def"))).toBe("live · same build")
   // Only the slower road is named on the row.
   const by = (route: "tailnet" | "relay" | "ssh") =>
     ({ ...live("0.1.0-dev.421"), route }) as HostState
@@ -160,8 +162,12 @@ test("a machine whose Banda this window cannot read: which is older, and which t
   expect(unfitSaid(newer, "devbox")).toBe(
     "devbox runs Banda 1791, newer than this window's 1784: update this Banda."
   )
-  // Two builds of one version: neither is older, both are named.
-  const other = at("0.1791.0", "0.1791.0", "def5678aa")
+  // One release for two systems is one Banda: what broke is ours (#2033).
+  expect(unfitSaid(at("0.1791.0", "0.1791.0", "def5678aa"), "devbox")).toBe(
+    "devbox's Banda said something this window cannot read: what broke is in Settings → Problems."
+  )
+  // Two checkouts of one version: neither is older, both are named.
+  const other = at("0.1.0", "0.1.0", "def5678aa")
   expect(unfitShort(other)).toBe("other Banda")
   expect(unfitSaid(other, "devbox")).toBe(
     "devbox's Banda said something this window cannot read (def5678 vs abc1234): put both on one build."

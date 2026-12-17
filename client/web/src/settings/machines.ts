@@ -18,11 +18,12 @@ import {
   clock,
   doorWords,
   type HostTest,
+  sameBuild,
 } from "@banda/core"
 import type { Near, Serving, Unmet } from "@banda/contract/network"
 import { ELSEWHERE } from "../boot"
 import { type Brought, named } from "../devices/asking"
-import { factsWords, sameBuild } from "../machines/words"
+import { factsWords } from "../machines/words"
 
 /** The ten icons, in the picker's order (decision 1). */
 export const ICONS: readonly MachineIcon[] = [
