@@ -82,6 +82,7 @@ mod store;
 mod switch_asks;
 mod switching;
 mod talk;
+mod task_copies;
 mod time_comes;
 mod times;
 mod titles;
@@ -1961,59 +1962,7 @@ impl Agents {
         if let Target::New(.., starts) = &mut target {
             *starts = arc.map(|arc| Box::new((arc, project.clone())));
         }
-        // Nobody said: as its Project starts what starts in it.
-        let said = copy;
-        let wanted = match (&target, said) {
-            (_, Some(said)) => said,
-            (Target::New(..), None) => project.starts_in_copy(),
-            (Target::Thread(_), None) => false,
-        };
-        let made = match (&mut target, wanted) {
-            (Target::New(_, start, _), true) => {
-                let id = call.command_id()?.to_string();
-                let name = banda_kernel::copy_named(&message.text, &id);
-                let new = !project.copies().iter().any(|one| one.name == name);
-                // Kept before it is made, and again as a send sent again
-                // finds it, so one whose Task is never written is found
-                // (`deleting::sweep_copies`), and none is taken from under
-                // a Task being written.
-                let kept = name.clone();
-                project
-                    .write(move |tx| store::keep_copy(tx.sql(), &kept, tx.now()))
-                    .await?;
-                let made = match new {
-                    true => project.make_copy(&name).await.map(|_| ()),
-                    false => Ok(()),
-                };
-                if made.is_err() {
-                    let unmade = name.clone();
-                    let forgotten = project.write(move |tx| store::forget_copy(tx.sql(), &unmade));
-                    forgotten.await?;
-                }
-                match made {
-                    Ok(()) => {
-                        start.copy = Some(name.clone());
-                        new.then_some(name)
-                    }
-                    // Its Project's settings asked, not its Person, and
-                    // no Copy of this folder can be made, as its Copier
-                    // says by `invalid`: it starts in the folder. Any
-                    // other failure is said, and nothing starts.
-                    Err(refused)
-                        if said.is_none() && refused.code == banda_kernel::Code::Invalid =>
-                    {
-                        None
-                    }
-                    Err(refused) => return Err(refused),
-                }
-            }
-            (Target::Thread(_), true) => {
-                return Err(Refusal::invalid(
-                    "A Task's Copy is chosen as it starts, and stays.",
-                ));
-            }
-            _ => None,
-        };
+        let made = task_copies::make(&call, &project, &mut target, copy, &message.text).await?;
         let sent = call
             .command(move |tx| {
                 // An Agent writes from its Thread, which waits for the answer.
@@ -2032,29 +1981,7 @@ impl Agents {
         if starts_arc && sent.is_ok() {
             self.arcs.forget();
         }
-        // A Task that did not start leaves no Copy of its own behind; nor
-        // does one sent again, whose first try started it elsewhere, as in
-        // the folder before its Project's settings changed.
-        if let Some(name) = &made {
-            let unused = match &sent {
-                Err(_) => true,
-                Ok(sent) => {
-                    let thread = sent.thread;
-                    let found = project.read(move |sql| store::thread(sql, thread)).await;
-                    found.is_ok_and(|found| found.is_some_and(|it| it.copy.as_ref() != Some(name)))
-                }
-            };
-            if unused && let Err(refused) = project.remove_copy(name, false).await {
-                tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start in it");
-            }
-        }
-        // Its Task is written, or it is gone: it is settled.
-        if let Some(name) = made.clone() {
-            let settled = project.write(move |tx| store::forget_copy(tx.sql(), &name));
-            if let Err(error) = settled.await {
-                tracing::warn!(%error, "a Copy that is settled was not forgotten");
-            }
-        }
+        task_copies::settle(&project, made, &sent).await;
         sent
     }
 
