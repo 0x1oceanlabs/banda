@@ -1235,7 +1235,9 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   // The Agent reads the lend's line before it, so its echo has the
   // message as a paragraph of its own.
   await expect(
-    thread.locator("p", { hasText: `Done: ${why}. Carry on.` })
+    thread.locator("[data-slot=markdown] p", {
+      hasText: `Done: ${why}. Carry on.`,
+    })
   ).toBeVisible()
   await expect(row).not.toContainText("Your turn in a tab")
   expect(await agentSays(window, "browser_snapshot", { tab })).toContain(
@@ -1292,9 +1294,12 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   await pill("once").getByRole("button", { name: "Once" }).click()
   await expect(first.question).toHaveCount(0)
   await expect(pill("once")).toHaveCount(0)
-  // Its echo has the message as a paragraph of its own.
+  // Its echo, the reply, has the message as a paragraph of its own: the
+  // Person's message has it too.
   await expect(
-    thread.locator("p", { hasText: "once.localhost: allowed once. Carry on." })
+    thread.locator("[data-slot=markdown] p", {
+      hasText: "once.localhost: allowed once. Carry on.",
+    })
   ).toBeVisible()
   await expect(row).not.toContainText("Let this Task use")
   expect(
@@ -1309,7 +1314,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   await second.question.getByRole("button", { name: "Always" }).click()
   await expect(pill("always")).toHaveCount(0)
   await expect(
-    thread.locator("p", {
+    thread.locator("[data-slot=markdown] p", {
       hasText: "always.localhost: always allowed. Carry on.",
     })
   ).toBeVisible()
@@ -1319,7 +1324,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   const third = await asking("deny")
   await third.question.getByRole("button", { name: "Deny" }).click()
   await expect(
-    thread.locator("p", {
+    thread.locator("[data-slot=markdown] p", {
       hasText: "deny.localhost: denied. Carry on without it.",
     })
   ).toBeVisible()
