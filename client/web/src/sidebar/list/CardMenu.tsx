@@ -202,9 +202,9 @@ export function entriesOf(
 const isLine = (stand: Stand, { arc }: Pick<Listed, "arc">, pins?: boolean) =>
   pins === true && arc !== undefined && stand !== "archived"
 
-/** What an Arc's line has not: the folder is its place, whenever it
- * sleeps till, and it is one chat with what it hears, neither forked nor
- * moved (ADR 0187, decision 6). */
+/** What an Arc's line has not (#3924): the folder is its place, whenever
+ * it sleeps till, and what makes or moves a Task is not asked of an Arc
+ * here. */
 const TASKS: ReadonlySet<Entry> = new Set([
   "later",
   "done",
