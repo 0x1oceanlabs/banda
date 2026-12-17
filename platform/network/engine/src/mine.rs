@@ -1,7 +1,8 @@
 //! A Person's own part of the network, as `network.mine` says it to them
 //! (#4105): their devices, the invitations of theirs that let one in, and
 //! where this machine's door is served, which an invitation's links
-//! carry. `network.list`, which says every Person's, is an admin's.
+//! carry; and the removal of a device of their own (#4121).
+//! `network.list` and `network.remove`, of every Person's, are an admin's.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -25,6 +26,19 @@ pub struct Mine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub relay: Option<String>,
+}
+
+/// What `network.remove_own` answers, for the window to word.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "removed", rename_all = "snake_case")]
+#[ts(export, export_to = "network/")]
+pub enum RemovedOwn {
+    /// It was the caller's, and is removed: its sessions end.
+    Removed,
+    /// No device is paired by that ID now: removed already, or never.
+    Gone,
+    /// Another Person's, which stays an admin's to remove.
+    NotYours,
 }
 
 impl Paired {
@@ -57,6 +71,45 @@ impl NetworkModule {
             doors: self.doors().await,
             relay: self.paired.relay(),
         })
+    }
+
+    /// Removes `device` where it is the caller's own, as `network.remove`
+    /// removes it: whose it is, the Person the call is signed in as says,
+    /// never what the caller sends (#4121).
+    pub(super) async fn remove_own(
+        &self,
+        call: Call,
+        Remove { device }: Remove,
+    ) -> Result<RemovedOwn, Refusal> {
+        let person = person(&call)?;
+        let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
+        call.command(move |tx| {
+            if !paired
+                .own_devices(person)
+                .iter()
+                .any(|one| one.id == device)
+            {
+                return Ok(match paired.paired_now(device) {
+                    Some(_) => RemovedOwn::NotYours,
+                    None => RemovedOwn::Gone,
+                });
+            }
+            // Said once it is removed: a member's another road took first is
+            // gone; the owner's is refused as `network.remove` refuses it.
+            let removed = match paired.owner_of(person) {
+                Some(owner) => {
+                    paired.remove(owner, device, gesture)?;
+                    true
+                }
+                None => paired.remove_apart(device)?,
+            };
+            if !removed {
+                return Ok(RemovedOwn::Gone);
+            }
+            went::say(tx, &device.to_string(), by)?;
+            Ok(RemovedOwn::Removed)
+        })
+        .await
     }
 
     /// The devices `network.shown` tells `call`'s caller of: to a Person,

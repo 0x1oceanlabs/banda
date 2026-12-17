@@ -103,7 +103,7 @@ use invited::{Invited, Owner, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
-pub use mine::Mine;
+pub use mine::{Mine, RemovedOwn};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
@@ -1757,6 +1757,12 @@ banda_kernel::methods! {
         /// that take pushes, and where this machine's door is served. What
         /// Settings → Devices shows a Person who is no admin (#4105).
         call mine(Nothing) -> Mine, Read;
+        /// Removes a device of the caller's own, as `network.remove` does:
+        /// its sessions end at once, and it opens none until it is paired
+        /// again. Whose it is, the engine says by the Person the call is
+        /// signed in as; another Person's is answered `not_yours`, and
+        /// stays an admin's to remove (#4121).
+        command remove_own(Remove) -> RemovedOwn, Write;
         /// Expects another of the Person's machines, by its host key, to
         /// bring one Task into this Project (ADR 0125, decision 4): it
         /// comes in at this machine's door as a guest, calls only what a

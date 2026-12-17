@@ -1761,6 +1761,7 @@ mod tests {
                 &[
                     "network.add",
                     "network.remove",
+                    "network.remove_own",
                     "network.admit",
                     "network.join",
                     "network.unite",

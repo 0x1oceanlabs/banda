@@ -360,6 +360,8 @@ export const DOES = {
   "devices.shown": "read",
   "network.mine": "read",
   "devices.mine": "read",
+  "network.remove_own": "act",
+  "devices.remove_own": "act",
   "network.expect": "act",
   "devices.expect": "act",
   "network.leave": "act",

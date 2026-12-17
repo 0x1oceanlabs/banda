@@ -2005,6 +2005,72 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
 }
 
+/// A Person removes a device of their own, and no other: whose it is, the
+/// Person their session is signed in as says (#4121).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_removes_their_own_device_and_no_other() {
+    let engine = Engine::start_served();
+    let laptop = json!({ "key": public(&key()), "name": "Laptop", "kind": "browser" });
+    let owners = engine.banda(&["call", "network.add", "--params", &laptop.to_string()]);
+    let owners = owners["ok"]["id"].clone();
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let made = commanded(&mut session, "network.invite", None, json!({})).await;
+    let theirs = secret_in(&mut session, &made).await;
+    let tablet = key();
+    let second = invited_in(&engine, &theirs, &tablet, "Ann's tablet").await;
+    let (mut other, welcome) = come_in_from(engine.door(), &second, &tablet, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let made = engine.banda(&[
+        "call",
+        "network.invite",
+        "--params",
+        r#"{"role":"member","name":"Cy"}"#,
+    ]);
+    let cys = invited_in(&engine, &secret_of(&engine, &made), &key(), "Cy's phone").await;
+    let remove = |device: &Value| json!({ "device": device });
+
+    // The owner's device and Cy's are not hers, and stay.
+    for device in [&owners, &cys] {
+        let said = commanded(&mut session, "network.remove_own", None, remove(device)).await;
+        assert_eq!(said["ok"], json!({ "removed": "not_yours" }), "{said}");
+    }
+    // Her second one she removes: its session ends, and it comes in no
+    // more. Removed again, it is gone.
+    let said = commanded(&mut session, "network.remove_own", None, remove(&second)).await;
+    assert_eq!(said["ok"], json!({ "removed": "removed" }), "{said}");
+    let late = commanded(&mut other, "members.list", None, json!({})).await;
+    assert_eq!(late["type"], "goodbye", "{late}");
+    let (_, goodbye) = come_in_from(engine.door(), &second, &tablet, Some(BROWSER)).await;
+    assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
+    let said = commanded(&mut session, "network.remove_own", None, remove(&second)).await;
+    assert_eq!(said["ok"], json!({ "removed": "gone" }), "{said}");
+    let names = || {
+        let listed = engine.banda(&["devices", "list"]);
+        let devices = listed["ok"]["devices"].as_array().unwrap().iter();
+        devices.map(|one| one["name"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["Laptop", "Ann's phone", "Cy's phone"]);
+
+    // The owner removes their own by it too.
+    let said = engine.banda(&[
+        "call",
+        "network.remove_own",
+        "--params",
+        &remove(&owners).to_string(),
+    ]);
+    assert_eq!(said["ok"], json!({ "removed": "removed" }), "{said}");
+    assert_eq!(names(), ["Ann's phone", "Cy's phone"]);
+
+    // A viewer removes nothing, their own neither.
+    let viewer = json!({ "person": ann, "role": "viewer" }).to_string();
+    engine.banda(&["call", "members.role", "--params", &viewer]);
+    let mine = commanded(&mut session, "network.mine", None, json!({})).await;
+    let phone = mine["ok"]["devices"][0]["id"].clone();
+    let refused = commanded(&mut session, "network.remove_own", None, remove(&phone)).await;
+    assert_eq!(refused["error"]["message"], ONLY_READS, "{refused}");
+}
+
 /// The viewer role is not given out yet (#3418): a viewer is only made of
 /// a member, whom an admin lowers, which lets them reach nothing they did
 /// not before. Nobody who is no member here becomes one by any road, as
