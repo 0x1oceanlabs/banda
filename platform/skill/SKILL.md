@@ -289,7 +289,7 @@ own messages: your Person sees what goes through Banda. Your
 sub-agents and teammates stay yours to write to.
 
 When a Task you lead asks your Person, read its Question whole (`read`,
-its `entry`) and point at it (`banda point`): never retell or answer it. If a plan they
+its `entry`) and point at it: never retell or answer it. If a plan they
 approved answers it, tell that Task where, to check and take it back
 (`banda unask`).
 
