@@ -8,8 +8,6 @@
  *              (`Lists`): a Task's row is its App's
  *   now        the Later clock, by which a row's standing is read
  *   elsewhere  the other machines whose Projects the order places
- *   putOff     this machine's Projects whose trust the Person put off on
- *              this device
  *
  * and, for the list at the Window's left alone (`useOpenPanes`), the open
  * Panes of this device's arrangement, in the order of the workspaces and
@@ -34,7 +32,6 @@ import {
   useTiled,
 } from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
-import { useNotNow } from "../trust/not-now"
 import { projectCallsOf, projectsMark } from "./model/inbox"
 import { useElsewhere } from "./model/order"
 import type { Open, Opened, PaneRow } from "./model/panes"
@@ -45,7 +42,6 @@ export function useSources() {
     arcs: useArcs(),
     now: useLaterClock(),
     elsewhere: useElsewhere(),
-    putOff: useNotNow(),
   }
 }
 
@@ -53,7 +49,7 @@ export function useSources() {
  * cards do: the Bar's Mark shows it among the loudest (#3898). */
 export const useProjectsMark = (
   projects: readonly ProjectSummary[]
-): MarkState => projectsMark(projectCallsOf(projects, useNotNow()))
+): MarkState => projectsMark(projectCallsOf(projects))
 
 /** Each workspace's columns, top down. */
 const columnsOf = (workspaces: Workspaces): readonly (readonly Column[])[] =>

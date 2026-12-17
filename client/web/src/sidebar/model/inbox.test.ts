@@ -108,8 +108,8 @@ const LISTS: Lists = {
 const HERE = [banda, work, loose]
 const MAC = { name: "mac", projects: [onMac] }
 
-/** What the sidebar draws of `lists` as `view` has it, this machine's
- * Projects `projects` but those whose trust is `putOff`. */
+/** What the sidebar draws of `lists` as `view` has it, with this
+ * machine's Projects `projects`. */
 const of = (
   lists: Lists,
   {
@@ -119,8 +119,7 @@ const of = (
     working = true,
     ...view
   }: InboxView,
-  projects: readonly ProjectSummary[] = HERE,
-  putOff: readonly string[] = []
+  projects: readonly ProjectSummary[] = HERE
 ): Drawn =>
   sidebarOf({
     lists,
@@ -128,7 +127,6 @@ const of = (
     projects,
     elsewhere: [MAC],
     settings: { group, inbox: { order, open, working } },
-    putOff: new Set(putOff),
     view,
   })
 
@@ -502,38 +500,32 @@ test("a tab with nothing says so; the Inbox with nothing is inbox zero", () => {
   expect(blocks("archive")).toEqual(["empty: archive"])
 })
 
-/** A Project to trust, one whose folder is missing, and one archived. */
-const client = { ...project("p4", "Client"), trusted: false }
+/** A Project not trusted, one whose folder is missing, and one archived. */
+const strange = { ...project("p4", "Strange"), trusted: false }
+const client = { ...project("p4", "Client"), missing: true }
 const gone = { ...project("p5", "Old"), missing: true }
-const shelved = { ...project("p6", "Shelved"), trusted: false, archived: true }
+const shelved = { ...project("p6", "Shelved"), missing: true, archived: true }
 
-test("this machine's Projects that wait for the Person: one missing, or one not trusted and not put off (ADR 0098, decision 16)", () => {
-  const asked = (projects: ProjectSummary[], put: string[] = []) =>
-    pieces(of({}, { tab: "inbox" }, projects, put)).flatMap((block) =>
+test("this machine's Projects that wait for the Person: one missing, not one not trusted, which its Tasks say over their composer (ADR 0098, decision 16, as of 2026-12-17)", () => {
+  const asked = (projects: ProjectSummary[]) =>
+    pieces(of({}, { tab: "inbox" }, projects)).flatMap((block) =>
       block.kind === "project" ? [`${block.asks}: ${block.project.name}`] : []
     )
-  const all = [banda, client, gone, loose, shelved]
-  expect(asked(all)).toEqual(["trust: Client", "missing: Old"])
-  // Not now puts off the trust; a missing folder asks still.
-  expect(asked(all, ["p4", "p5"])).toEqual(["missing: Old"])
-  // One missing is missing first, trusted or not.
+  expect(asked([banda, strange, gone, loose, shelved])).toEqual([
+    "missing: Old",
+  ])
+  // One missing is missing, trusted or not.
   expect(asked([{ ...gone, trusted: false }])).toEqual(["missing: Old"])
   // One that did not open says so, with its folder there (#2820).
   const held = "This Project is open in another Banda."
   expect(asked([{ ...gone, closed: held }])).toEqual(["closed: Old"])
-  expect(PROJECT_LOOK).toEqual({
-    trust: "asking",
-    missing: "failed",
-    closed: "failed",
-  })
+  expect(PROJECT_LOOK).toEqual({ missing: "failed", closed: "failed" })
 })
 
 test("the Mark calls with the loudest of them, and is at rest with none (#3898)", () => {
-  const mark = (projects: ProjectSummary[], put: string[] = []) =>
-    projectsMark(projectCallsOf(projects, new Set(put)))
-  expect(mark([banda, loose, shelved])).toBe("rest")
-  expect(mark([client])).toBe("asking")
-  expect(mark([client], ["p4"])).toBe("rest")
+  const mark = (projects: ProjectSummary[]) =>
+    projectsMark(projectCallsOf(projects))
+  expect(mark([banda, loose, shelved, strange])).toBe("rest")
   expect(mark([client, gone])).toBe("failed")
 })
 
@@ -542,19 +534,19 @@ test("a Project that waits is a card first in Your turn, which it counts and cal
   const inbox = of(LISTS, { tab: "inbox" }, asking)
   expect(shape(inbox)).toEqual([
     "# Your turn · 8",
-    "project trust: Client",
+    "project missing: Client",
     "project missing: Old",
     ...INBOX.slice(1),
   ])
   expect(pieces(inbox)[1]).toMatchObject({
     key: "project-card:p4",
     project: client,
-    asks: "trust",
+    asks: "missing",
   })
   expect(inbox.tabs.inbox).toEqual({ count: 10, calls: true })
   // With no Thread of the Person's, it is still their turn: no inbox zero.
   const alone = of({}, { tab: "inbox" }, [client])
-  expect(shape(alone)).toEqual(["# Your turn · 1", "project trust: Client"])
+  expect(shape(alone)).toEqual(["# Your turn · 1", "project missing: Client"])
   expect(alone.zero).toBeUndefined()
   expect(alone.tabs.inbox).toEqual({ count: 1, calls: true })
   // The other tabs show none.
@@ -568,18 +560,18 @@ test("grouped, a Project's card is first in its group, whose header calls with i
   expect(shape(drawn)).toEqual([
     ...BY_PROJECT.slice(0, 8),
     "[project:p4] 1 wait, 0 work",
-    "project trust: Client",
+    "project missing: Client",
     "[project:p2] 2 wait, 1 work",
     "project missing: Work",
     ...BY_PROJECT.slice(9),
   ])
   expect(
     pieces(drawn).find((block) => block.key === "project:p4")
-  ).toMatchObject({ mark: "asking" })
+  ).toMatchObject({ mark: "failed" })
   // Folded, its group keeps the call in its rollup.
   const folded = of(LISTS, { ...view, folded: new Set(["project:p4"]) }, asking)
   expect(shape(folded)).toContain("[project:p4] 1 wait, 0 work, folded")
-  expect(shape(folded)).not.toContain("project trust: Client")
+  expect(shape(folded)).not.toContain("project missing: Client")
 })
 
 test("with no Project and no Thread at all, inbox zero is the first run (ADR 0098, decision 25)", () => {
@@ -1019,7 +1011,7 @@ test("a section with nothing in it is not drawn, and a Project that waits is fir
   expect(shape(of(lists, SECTIONS, [banda, client]))).toEqual([
     "first arc",
     "## Your turn · 1",
-    "project trust: Client",
+    "project missing: Client",
     "## Archive, folded",
   ])
 })
@@ -1193,7 +1185,6 @@ const folder = (
       group: "none",
       inbox: { order: "oldest", open: true, working: true },
     },
-    putOff: new Set(),
     view,
     ...more,
   })
@@ -1249,7 +1240,6 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
           group: "none",
           inbox: { order: "oldest", open: true, working: true },
         },
-        putOff: new Set(),
         view,
         arcs: { unread: 9, partial: true },
       })

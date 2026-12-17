@@ -95,6 +95,40 @@ export const UNSEEN = "Banda couldn't look in its folder."
 export const NOTHING_YET =
   "Its own .claude/, .codex/ and .mcp.json, once it has them."
 
+/** What the trust card says trust gives a Project's Agents, from their
+ * next turn, a line each (#4008): what its Harnesses load (`loads`, the
+ * names that wait), that they reach GitHub as the Person does (ADR 0083),
+ * and that they manage as the Person does (ADR 0162). */
+export function givesOf(
+  loads: string,
+  given: string
+): { icon: "settings" | "github" | "manage"; title: string; about: string }[] {
+  return [
+    {
+      icon: "settings",
+      title: "Load its own settings, hooks and MCP servers",
+      about: loads,
+    },
+    {
+      icon: "github",
+      title: "Push and open pull requests",
+      about: `with ${given}`,
+    },
+    {
+      icon: "manage",
+      title: "Manage Tasks and Projects, as you do",
+      about: "archive, move and rename Tasks; change their settings",
+    },
+  ]
+}
+
+/** What the trust card says works without trust, and where it is taken
+ * back (#4008). */
+export const WITHOUT = [
+  "Without it they still read and change its files, with your own settings.",
+  "Stop trusting it any time, in Project settings.",
+] as const
+
 /** What trusting a Project also gives its Agents (ADR 0083): only a
  * Project the Person said they trust does, as they add it or later. */
 export const GITHUB_AND_SSH =

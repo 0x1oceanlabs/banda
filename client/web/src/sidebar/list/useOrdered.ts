@@ -47,8 +47,8 @@ export function useDrawn(
 ) {
   // What every module lists; the Later clock, by which each Thread's
   // standing is read (ADR 0074); the other machines of `hosts.toml` the
-  // order places, as Alt+U places them (ADR 0081); the trust put off.
-  const { lists, now, elsewhere, putOff, arcs: sum } = useSources()
+  // order places, as Alt+U places them (ADR 0081).
+  const { lists, now, elsewhere, arcs: sum } = useSources()
   // The Arcs' folder is the list in sections' alone: no other reads the
   // sum, nor makes its order again as it changes.
   const arcs = sections ? sum : undefined
@@ -60,7 +60,6 @@ export function useDrawn(
         projects,
         elsewhere,
         settings,
-        putOff,
         ...(opened ? { open: opened.open } : {}),
         ...(opened?.task ? { focus: opened.task } : {}),
         ...(arcs ? { arcs } : {}),
@@ -73,7 +72,6 @@ export function useDrawn(
       projects,
       elsewhere,
       settings,
-      putOff,
       opened,
       tab,
       more,
@@ -82,7 +80,7 @@ export function useDrawn(
       sections,
     ]
   )
-  return { drawn, lists, now, putOff }
+  return { drawn, lists, now }
 }
 
 /**
@@ -104,25 +102,19 @@ export function useOrdered(
   opened?: Opened
 ) {
   const { tab, more, folded } = view
-  const {
-    drawn: fresh,
-    now,
-    putOff,
-  } = useDrawn(projects, settings, view, opened)
+  const { drawn: fresh, now } = useDrawn(projects, settings, view, opened)
   // The list as it was drawn when the pointer came over it; none while
   // the pointer is elsewhere.
   const [under, setUnder] = useState<readonly Item[]>()
-  // Another view, by the Person's hand, draws its order straight away;
-  // so does a Project's trust they put off, which only their hand does.
-  const [scene, setScene] = useState({ tab, more, folded, settings, putOff })
+  // Another view, by the Person's hand, draws its order straight away.
+  const [scene, setScene] = useState({ tab, more, folded, settings })
   if (
     scene.tab !== tab ||
     scene.more !== more ||
     scene.folded !== folded ||
-    scene.settings !== settings ||
-    scene.putOff !== putOff
+    scene.settings !== settings
   ) {
-    setScene({ tab, more, folded, settings, putOff })
+    setScene({ tab, more, folded, settings })
     if (under) setUnder(fresh.items)
   }
   // The window blurred or hidden lets go, so the order never sticks; the

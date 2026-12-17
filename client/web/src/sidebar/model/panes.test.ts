@@ -41,7 +41,6 @@ const input = {
   projects: [project],
   elsewhere: [],
   settings: DEFAULT_SIDEBAR,
-  putOff: new Set<ProjectId>(),
 }
 
 test("each open Pane stands once: one that shows a listed Task is that Task's row, the rest are Panes' rows", () => {

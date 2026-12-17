@@ -66,7 +66,6 @@ const order = (
     projects,
     elsewhere,
     settings,
-    putOff: new Set(),
     view,
   })
 

@@ -1,5 +1,6 @@
-import type { Fence } from "@banda/contract"
+import type { Fence, ProjectId } from "@banda/contract"
 import type { HarnessOption, Mode, Settings } from "@banda/contract/agents"
+import { useHere, useMachines, useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import {
   DropdownMenu,
@@ -24,9 +25,12 @@ import {
   ShieldCheckIcon,
   ShieldEllipsisIcon,
   ShieldIcon,
+  ShieldQuestionMarkIcon,
   type LucideIcon,
 } from "lucide-react"
+import { notNow, useNotNow } from "@banda/ui/lib/not-now"
 import { cn } from "@banda/ui/lib/utils"
+import { Docked } from "../entries/parts/Card"
 import { FOOTER_CONTROL } from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, reasonOf, warns } from "./fence"
@@ -132,6 +136,81 @@ type FenceShown = {
   fence: Fence | undefined
   /** Opens Settings → General at the Fence row. */
   onLearn: () => void
+  /** The Task's Project, whose trust the menu says while it has none
+   * (#4008); none outside a Task. */
+  project?: ProjectId
+}
+
+/** What the window's trust card stands by, as the sidebar's card of a
+ * Project carries it (`PROJECT_CARD` in the window). */
+const TRUST_ANCHOR = "data-project-card"
+
+/** What a Project not trusted is said by, after its name (#4008). */
+const UNTRUSTED =
+  "Its Agents use only your settings here, and can't reach GitHub."
+
+/**
+ * This machine's Project `project` while it is not trusted (ADR 0083),
+ * in the new window alone, which says it over its Tasks' composer (ADR
+ * 0098, decision 16, as of 2026-12-17): its name, and whether the Person
+ * put its line off on this device. None for one trusted, another
+ * machine's, or none at all.
+ */
+function useUntrusted(
+  project: ProjectId | undefined
+): { name: string; putOff: boolean } | undefined {
+  const next = useHere((here) => here.next === true)
+  const machines = useMachines()
+  const putOff = useNotNow()
+  const summary = machines
+    ?.find((machine) => machine.host === undefined)
+    ?.projects.find((one) => one.id === project)
+  if (!next || !summary || summary.trusted) return undefined
+  return { name: summary.name, putOff: putOff.has(summary.id) }
+}
+
+/** Opens the window's trust card for `project`, by what asked. */
+function useAskTrust(project: ProjectId): () => void {
+  const run = useRun()
+  return () => run("projects.trust", { project, trusted: true })
+}
+
+/**
+ * The line over the composer of a Task whose Project is not trusted
+ * (#4008): what that means, Trust…, which opens the trust card by it, and
+ * Not now, which puts it off on this device; the mode's menu says it
+ * still. Quiet, as no one asks: no colour of a call.
+ */
+export function TrustLine({ project }: { project: ProjectId }) {
+  const untrusted = useUntrusted(project)
+  const ask = useAskTrust(project)
+  if (!untrusted || untrusted.putOff) return null
+  return (
+    <Docked
+      label="Trust"
+      {...{ [TRUST_ANCHOR]: project }}
+      className="flex items-center gap-2 py-1.5 pr-1.5 pl-4"
+    >
+      <ShieldQuestionMarkIcon className="size-3.75 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 text-meta text-muted-foreground">
+        <span className="font-[550] text-foreground">
+          {untrusted.name} isn't trusted.
+        </span>{" "}
+        {UNTRUSTED}
+      </span>
+      <Button variant="outline" size="xs" onClick={ask}>
+        Trust…
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-muted-foreground"
+        onClick={() => notNow(project)}
+      >
+        Not now
+      </Button>
+    </Docked>
+  )
 }
 
 /** A Harness's option's choices, as a menu shows them. */
@@ -177,6 +256,9 @@ export function ModeMenu({
   fence: FenceShown
 }) {
   const mode = modeOf(settings.mode)
+  const untrusted = useUntrusted(fence.project)
+  // Once its line is put off, a dot on the mode says it (#4008).
+  const dot = untrusted?.putOff === true
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -185,9 +267,13 @@ export function ModeMenu({
           <Button
             variant="ghost"
             size="sm"
-            className={cn(FOOTER_CONTROL, "px-[7px] @min-[40rem]/thread:px-2")}
-            aria-label={`Mode: ${mode.name}`}
+            className={cn(
+              FOOTER_CONTROL,
+              "relative px-[7px] @min-[40rem]/thread:px-2"
+            )}
+            aria-label={`Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`}
             title={mode.name}
+            {...(untrusted && { [TRUST_ANCHOR]: fence.project })}
           />
         }
       >
@@ -195,8 +281,18 @@ export function ModeMenu({
         <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
           {mode.short ?? mode.name}
         </span>
+        {dot && (
+          <span
+            aria-hidden
+            data-untrusted
+            className="absolute right-0.5 bottom-0.5 size-1.75 rounded-full bg-muted-foreground ring-[1.5px] ring-background"
+          />
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-64">
+        {untrusted && fence.project && (
+          <Untrusted name={untrusted.name} project={fence.project} />
+        )}
         <ModeItems settings={settings} onChange={onChange} fence={fence} />
         {(options.length > 0 || plans) && <DropdownMenuSeparator />}
         {plans && (
@@ -232,6 +328,33 @@ export function ModeMenu({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** What the mode's menu says first of a Project not trusted (#4008): what
+ * that means, and Trust…, which opens the trust card by the mode. */
+function Untrusted({ name, project }: { name: string; project: ProjectId }) {
+  const ask = useAskTrust(project)
+  return (
+    <>
+      <DropdownMenuGroup>
+        <div className="flex w-0 min-w-full gap-2 px-2 pt-2 pb-1.5 text-meta text-muted-foreground">
+          <ShieldQuestionMarkIcon className="mt-px size-3.5 shrink-0" />
+          <span>
+            <span className="font-medium text-foreground">
+              {name} isn't trusted
+            </span>
+            <br />
+            {UNTRUSTED}
+          </span>
+        </div>
+        <DropdownMenuItem onClick={ask}>
+          <ShieldCheckIcon />
+          Trust {name}…
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+    </>
   )
 }
 

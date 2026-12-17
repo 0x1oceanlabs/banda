@@ -3,7 +3,6 @@ import type { ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { type Run, useRun } from "@banda/core/react"
-import { notNow } from "../../trust/not-now"
 import { PROJECT_CARD } from "../../trust/TrustCard"
 import {
   PROJECT_LOOK,
@@ -26,12 +25,6 @@ export function projectSays({ project, asks }: ProjectCall): {
   acts: readonly [string, string]
 } {
   switch (asks) {
-    case "trust":
-      return {
-        title: `Trust “${project.name}”?`,
-        why: "Its settings, hooks and MCP servers wait for your trust.",
-        acts: ["Trust…", "Not now"],
-      }
     case "closed":
       return {
         title: `“${project.name}” did not open`,
@@ -49,8 +42,7 @@ export function projectSays({ project, asks }: ProjectCall): {
 
 /**
  * A Project card's first act, as its first button and Enter on its pick
- * run it, by the Window's actions: Trust… asks on the trust card by the
- * card (`projects.trust`, #947), Locate… opens the Banda menu where the
+ * run it, by the Window's actions: Locate… opens the Banda menu where the
  * folder was (`open`, as it opens a menu), Open folder shows the folder
  * of one that did not open.
  */
@@ -60,18 +52,15 @@ export function firstAct(
   project: Pick<ProjectSummary, "id" | "folder">,
   asks: ProjectAsks
 ): void {
-  if (asks === "trust")
-    run("projects.trust", { project: project.id, trusted: true })
-  else if (asks === "closed") run("file.outside", { file: project.folder })
+  if (asks === "closed") run("file.outside", { file: project.folder })
   else open("projects.locate", { project: project.id })
 }
 
 /**
  * A Project that waits for the Person, a card first in Your turn (ADR
- * 0098, decision 16): one to trust, whose Not now puts it off on this
- * device; one whose folder is missing, or that did not open, whose
- * Remove… asks first. Its
- * lines are a card's in Your turn, drawn by the one `Card`: its mark and
+ * 0098, decision 16): one whose folder is missing, or that did not open,
+ * whose Remove… asks first. One not trusted is said over the composer of
+ * its own Tasks instead (#4008). Its lines are a card's in Your turn, drawn by the one `Card`: its mark and
  * title; "Project" and its folder; its two acts. It is an option of the
  * list (decision 13), which keys pick, with no focus of its own: Enter
  * does its first act; `S`, `Z` and `U` do nothing, as they act on Threads
@@ -99,7 +88,7 @@ export function ProjectCard({
   // The focus stays where it was: on the list.
   const keep = (event: MouseEvent) => event.preventDefault()
   return (
-    <ProjectMenu project={project} asks={asks}>
+    <ProjectMenu project={project}>
       <Card
         card={{
           stop,
@@ -136,8 +125,7 @@ export function ProjectCard({
             },
           ],
           // Its buttons run the Window's actions by id, as Enter and its
-          // menu do (`firstAct`, `projects.remove`); Not now is this
-          // device's alone, kept by `notNow`, and is no action.
+          // menu do (`firstAct`, `projects.remove`).
           buttons: (
             <>
               <Button
@@ -155,11 +143,7 @@ export function ProjectCard({
                 tabIndex={-1}
                 className="text-muted-foreground"
                 onMouseDown={keep}
-                onClick={() =>
-                  asks === "trust"
-                    ? notNow(project.id)
-                    : run("projects.remove", { project: project.id })
-                }
+                onClick={() => run("projects.remove", { project: project.id })}
               >
                 {second}
               </Button>

@@ -20,9 +20,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { useRun } from "@banda/core/react"
 import {
-  BadgeCheckIcon,
   CheckCheckIcon,
-  CircleDashedIcon,
   FolderOpenIcon,
   FolderSearchIcon,
   type LucideIcon,
@@ -31,9 +29,7 @@ import {
 } from "lucide-react"
 import { LOCATE } from "../../menu/menu"
 import { MenuRow } from "../../titles/ThreadMenu"
-import { notNow } from "../../trust/not-now"
 import { actsOf } from "../model/acts"
-import type { ProjectAsks } from "../model/inbox"
 import type { Row } from "../model/rows"
 import { useOpen } from "./open"
 import { useActs } from "./useActs"
@@ -61,8 +57,7 @@ export function archivableIn(
  * A Project's menu (ADR 0098, decision 16), around what opens it: its
  * group header, whose ⋯ opens it as a right click does, Shift+F10 and the
  * Menu key on that header picked, a card's Project sign, and a Project's
- * own card, whose Trust… and Not now come first, for the keys. Locate
- * folder for a Project whose folder is missing; Open folder; Project
+ * own card. Locate folder for a Project whose folder is missing; Open folder; Project
  * settings…; then Archive its Threads,
  * those its cards may archive, told in the one Archived toast whose Undo
  * takes them all back; and Remove from Banda…, which asks first. Each runs
@@ -71,13 +66,10 @@ export function archivableIn(
  */
 export function ProjectMenu({
   project,
-  asks,
   className,
   children,
 }: {
   project: ProjectSummary
-  /** What its card asks, on a Project's own card. */
-  asks?: ProjectAsks
   /** Its trigger's place in its line. */
   className?: string
   children: ReactElement
@@ -89,7 +81,7 @@ export function ProjectMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent aria-label="Project menu" className="min-w-56">
-        <Entries project={project} asks={asks} trigger={trigger} />
+        <Entries project={project} trigger={trigger} />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -97,12 +89,10 @@ export function ProjectMenu({
 
 /** A row of a Project's menu, by what it does. */
 export type ProjectEntry =
-  "trust" | "not-now" | "locate" | "folder" | "settings" | "archive" | "remove"
+  "locate" | "folder" | "settings" | "archive" | "remove"
 
 /** Each row's icon and title. */
 const LOOK: Record<ProjectEntry, { icon: LucideIcon; title: string }> = {
-  trust: { icon: BadgeCheckIcon, title: "Trust…" },
-  "not-now": { icon: CircleDashedIcon, title: "Not now" },
   locate: { icon: FolderSearchIcon, title: LOCATE },
   folder: { icon: FolderOpenIcon, title: "Open folder" },
   settings: { icon: SettingsIcon, title: "Project settings…" },
@@ -111,20 +101,17 @@ const LOOK: Record<ProjectEntry, { icon: LucideIcon; title: string }> = {
 }
 
 /**
- * A Project's menu in groups a line apart (ADR 0098, decision 16): on its
- * own card that `asks` for trust, Trust… and Not now first; then Locate
+ * A Project's menu in groups a line apart (ADR 0098, decision 16): Locate
  * folder where its folder is gone (`folderGone`), Open folder and Project
  * settings…; then Archive its Threads and Remove from Banda…. No New
  * Thread here: the sidebar starts no Thread (Roma, 2026-11-12). Pure, so
  * plain tests cover it.
  */
 export function entriesOf(
-  project: Pick<ProjectSummary, "missing" | "closed">,
-  asks?: ProjectAsks
+  project: Pick<ProjectSummary, "missing" | "closed">
 ): ProjectEntry[][] {
   const gone = folderGone(project)
   return [
-    ...(asks === "trust" ? [["trust", "not-now"] as ProjectEntry[]] : []),
     [...(gone ? ["locate" as const] : []), "folder", "settings"],
     ["archive", "remove"],
   ]
@@ -136,11 +123,9 @@ export function entriesOf(
  * go. */
 function Entries({
   project,
-  asks,
   trigger,
 }: {
   project: ProjectSummary
-  asks?: ProjectAsks
   trigger: RefObject<HTMLDivElement | null>
 }) {
   // Settings and Locate open a Pane or a menu; the rest act in place.
@@ -151,11 +136,6 @@ function Entries({
   const archivable = archivableIn(useContext(ProjectRows), project)
   const { id } = project
   const runs: Record<ProjectEntry, () => void> = {
-    // The trust card and the question take the focus once the menu has
-    // gone.
-    trust: () =>
-      later(() => run("projects.trust", { project: id, trusted: true })),
-    "not-now": () => notNow(id),
     locate: () => open("projects.locate", { project: id }),
     folder: () => run("file.outside", { file: project.folder }),
     settings: () => open("projects.settings", { project: id }),
@@ -163,12 +143,13 @@ function Entries({
       const card = trigger.current ?? document.documentElement
       for (const row of archivable) actOn(row, "archive", { card })
     },
+    // The question takes the focus once the menu has gone.
     remove: () => later(() => run("projects.remove", { project: id })),
   }
   const off = (entry: ProjectEntry) =>
     (entry === "folder" && folderGone(project)) ||
     (entry === "archive" && archivable.length === 0)
-  return entriesOf(project, asks).map((group, at) => (
+  return entriesOf(project).map((group, at) => (
     <Fragment key={group.join()}>
       {at > 0 && <DropdownMenuSeparator />}
       <DropdownMenuGroup>

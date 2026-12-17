@@ -125,7 +125,7 @@ import {
   THEMES_ROW,
 } from "./theme"
 import { THIS_MACHINE } from "../machines/words"
-import { notNow } from "../trust/not-now"
+import { notNow } from "@banda/ui/lib/not-now"
 import { Soon, Waits } from "../trust/TrustCard"
 import { ASK, ASK_ABOUT, askedOf, ISOLATED } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
