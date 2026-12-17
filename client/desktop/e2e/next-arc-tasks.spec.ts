@@ -80,9 +80,21 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(
     card.locator("[data-focused=true]").getByRole("log")
   ).toBeVisible()
+
+  // Closed, it stays closed as the Arc goes on, and its button brings it
+  // back.
+  await card.getByRole("button", { name: "Close Tasks" }).click()
+  await expect(tab).toHaveCount(0)
+  await start(arc, "Read the logs, await them", "running")
+  await expect(opens).toHaveText("2")
+  await expect(tab).toHaveCount(0)
+  await opens.click()
+  await expect(tab).toHaveAttribute("aria-selected", "true")
+
+  // Each stands in its group, by how its engine says it stands.
   await start(arc, "Write the release notes", "done")
   await start(arc, "Move the list, ask first", "running")
-  await expect(opens).toHaveText("3")
+  await expect(opens).toHaveText("4")
   const group = (name: string) =>
     card.getByRole("region", { name, exact: true })
   await expect(group("Waiting on you")).toContainText("Move the list")
@@ -90,22 +102,13 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(group("Done")).toContainText("Write the release notes")
   await expect(card.locator("[data-led]")).toHaveText([
     /Move the list/,
+    /Read the logs/,
     /Fix the build/,
     /Write the release notes/,
   ])
   await leaveSidebar(page)
   await pictures(window, "next-arc-tasks")
   await page.setViewportSize({ width: 1440, height: 900 })
-
-  // Closed, it stays closed as the Arc goes on, and its button brings it
-  // back.
-  await card.getByRole("button", { name: "Close Tasks" }).click()
-  await expect(tab).toHaveCount(0)
-  await start(arc, "Read the logs", "done")
-  await expect(opens).toHaveText("4")
-  await expect(tab).toHaveCount(0)
-  await opens.click()
-  await expect(tab).toHaveAttribute("aria-selected", "true")
 
   // A click opens the Task beside the Arc, with its Question; the list
   // stays a tab.
