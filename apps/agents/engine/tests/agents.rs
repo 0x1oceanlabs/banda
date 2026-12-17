@@ -9084,6 +9084,8 @@ struct Road {
     /// word of a message is that engine's own line, [`OLDER_SAYS`], with
     /// no reason.
     unsaid: Arc<AtomicBool>,
+    /// How many answers it brought.
+    answers: Arc<AtomicUsize>,
     /// The other machine's name, as the network has it.
     name: &'static str,
 }
@@ -9122,6 +9124,9 @@ impl banda_kernel::Machines for Road {
         if self.older.load(SeqCst) && bring.command.is_some() {
             self.refused.fetch_add(1, SeqCst);
             return Err(banda_kernel::NotBrought::Older(Box::new(OLDER_MAC.clone())));
+        }
+        if bring.method == "agents.answered" {
+            self.answers.fetch_add(1, SeqCst);
         }
         let cut = self.cut.swap(false, SeqCst);
         let (to, command) = (Some(bring.to), bring.command);
@@ -9177,7 +9182,8 @@ const OLDER_SAYS: &str =
 /// one loses the answer of what it brings next, and one makes its Banda
 /// older than every command, which it refuses so (ADR 0183, decision 5),
 /// and one makes its engine say nothing of the trust of an answer. And
-/// how many commands it refused as older.
+/// how many commands it refused as older, and how many answers it
+/// brought.
 #[derive(Clone, Default)]
 struct Switches {
     away: Arc<AtomicBool>,
@@ -9185,6 +9191,7 @@ struct Switches {
     older: Arc<AtomicBool>,
     refused: Arc<AtomicUsize>,
     unsaid: Arc<AtomicBool>,
+    answers: Arc<AtomicUsize>,
 }
 
 /// Two machines of one Person's network, each with a Project, joined by
@@ -9239,6 +9246,7 @@ fn joined(on_arc: &World, on_mac: &World, to_mac: Switches, to_arc: Switches) {
         older: switches.older,
         refused: switches.refused,
         unsaid: switches.unsaid,
+        answers: switches.answers,
         name,
     };
     let to_mac = road(on_mac, to_mac, "m1pro");
@@ -9855,30 +9863,27 @@ async fn an_answer_follows_its_task_to_another_machine() {
 
 /// Two Projects that each say a Task went to the other, as one opened
 /// from an older file may, send its answer to and fro eight times at most
-/// (`sent::HOPS`), not with no end.
+/// (`sent::hop`), not with no end: here one on arc and one on the Mac,
+/// so the road counts each time.
 #[tokio::test]
 async fn an_answer_for_a_task_two_projects_say_went_to_each_other_stops() {
-    let root = tempfile::tempdir().unwrap();
-    let work = World::new(root.path()).await;
-    let (other, _) = work.beside("Other").await;
-    let (home, _) = work.beside("Home").await;
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac, to_arc) = two_machines_with(arc.path(), mac.path(), named).await;
+    let (other, _) = on_arc.beside("Other").await;
     let (c, _) = other.at_work().await;
-    let (a, agent_a) = work.at_work().await;
+    let (a, agent_a) = on_arc.at_work().await;
     let ask = json!({ "thread": c, "project": other.project, "text": "count" });
-    work.call(agent_a, "agents.send", ask).await.unwrap();
-    work.rests(&a).await;
-    work.move_to(work.person(), &a, home.project).await.unwrap();
-    home.archive(home.person(), &a, true).await.unwrap();
-    home.delete(home.person(), &a).await.unwrap();
-    let store = |of: &World| {
-        let path = (root.path().join(".data/projects"))
-            .join(of.project.to_string())
-            .join("project.sqlite3");
-        rusqlite::Connection::open(path).unwrap()
-    };
-    let went_back = store(&home).execute(
-        "INSERT INTO agents_left (thread, project, machine, at) VALUES (?1, ?2, NULL, 0)",
-        rusqlite::params![a.as_str().unwrap(), work.project.to_string()],
+    on_arc.call(agent_a, "agents.send", ask).await.unwrap();
+    on_arc.rests(&a).await;
+    move_across(&on_arc, &on_mac, &a).await.unwrap();
+    on_mac.archive(on_mac.person(), &a, true).await.unwrap();
+    on_mac.delete(on_mac.person(), &a).await.unwrap();
+    let store = (mac.path().join(".data/projects"))
+        .join(on_mac.project.to_string())
+        .join("project.sqlite3");
+    let went_back = rusqlite::Connection::open(store).unwrap().execute(
+        "INSERT INTO agents_left (thread, project, machine, at) VALUES (?1, ?2, 'arc', 0)",
+        rusqlite::params![a.as_str().unwrap(), on_arc.project.to_string()],
     );
     assert_eq!(went_back.unwrap(), 1);
 
@@ -9886,25 +9891,15 @@ async fn an_answer_for_a_task_two_projects_say_went_to_each_other_stops() {
     other.on_turn("agents.stop", &wait).await.unwrap();
     let resume = other.call(other.person(), "agents.resume", json!({ "thread": c }));
     resume.await.unwrap();
-    let carried_on = || {
-        [&work, &home]
-            .iter()
-            .map(|of| {
-                let count = "SELECT COUNT(*) FROM kernel_outbox WHERE kind = 'answer-on'";
-                store(of)
-                    .query_row(count, [], |row| row.get::<_, i64>(0))
-                    .unwrap()
-            })
-            .sum::<i64>()
-    };
+    let brought = || to_mac.answers.load(SeqCst) + to_arc.answers.load(SeqCst);
     for _ in 0..500 {
-        if carried_on() == 8 {
+        if brought() == 8 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(carried_on(), 8);
+    assert_eq!(brought(), 8);
 }
 
 /// And so where they come to nothing here, as the machine they were held
