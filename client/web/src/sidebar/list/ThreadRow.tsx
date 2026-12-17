@@ -22,6 +22,23 @@ type Placed = Omit<CardOf, "row" | "machine" | "away" | "stopped"> & {
     "current" | "picked" | "acts" | "block"
   >
 
+/** The field that names `row` in its place, as its menu's Rename… opens
+ * it: a card's and an Arc's line's; none while it is not being named, nor
+ * for another machine's. */
+export function useNameField(row: Row, className: string): ReactNode {
+  const project = row.project.id
+  const naming = useNaming(project, row.listed.id, "row")
+  if (!naming || row.host !== undefined) return undefined
+  return (
+    <TitleField
+      project={project}
+      listed={row.listed}
+      naming={naming}
+      className={className}
+    />
+  )
+}
+
 /**
  * A Thread's card, the same on every machine (ADR 0098, decision 18),
  * named as `[machines]` asks (`useCard`): another machine's dims where it
@@ -50,10 +67,9 @@ export function ThreadRow({
   machines: Machines
 }) {
   const { row } = placed
-  const project = row.project.id
   const mine = row.host === undefined
   const sections = useView(inSections)
-  const naming = useNaming(project, row.listed.id, "row")
+  const field = useNameField(row, "-my-0.5 -ml-1.5 h-6 text-ui")
   const kept = useContext(HostsContext)
   // Its machine's engine is made anew as the Window reaches it again: the
   // card, drawn only as what it shows changes, is drawn then too.
@@ -62,7 +78,7 @@ export function ThreadRow({
     row.host === undefined ? engine : kept.engine(row.host)
   )
   const card = useCard(placed, { named, machines })
-  const drawn = (field?: ReactNode) => (
+  const drawn = (
     <ThreadCard
       card={card}
       row={row}
@@ -74,15 +90,6 @@ export function ThreadRow({
       field={field}
     />
   )
-  if (!mine && !sections) return drawn()
-  if (mine && naming)
-    return drawn(
-      <TitleField
-        project={project}
-        listed={row.listed}
-        naming={naming}
-        className="-my-0.5 -ml-1.5 h-6 text-ui"
-      />
-    )
-  return <CardMenu row={row}>{drawn()}</CardMenu>
+  if (field || (!mine && !sections)) return drawn
+  return <CardMenu row={row}>{drawn}</CardMenu>
 }
