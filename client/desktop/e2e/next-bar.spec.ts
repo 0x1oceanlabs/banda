@@ -85,10 +85,10 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
     await expect(off.locator(`[data-widget='${id}']`)).toBeVisible()
   }
   // No list names them, and `off` says the Person took them off.
-  const rightList = () => /^right = (.*)$/m.exec(lists())?.[1] ?? ""
-  await expect.poll(rightList).not.toContain("window.connection")
-  expect(rightList()).not.toContain("window.update")
   await expect.poll(lists).toMatch(/^off = \[.*"window\.connection".*\]$/m)
+  const rightList = () => /^right = (.*)$/m.exec(lists())?.[1] ?? ""
+  await expect.poll(rightList).toContain("harnesses.limits")
+  for (const id of own) expect(rightList()).not.toContain(id)
   // The picture that flew is gone once it landed.
   await expect(page.locator("[data-carried]")).toHaveCount(0)
   const connection = off.locator("[data-widget='window.connection']")

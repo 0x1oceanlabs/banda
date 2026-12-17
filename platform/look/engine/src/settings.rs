@@ -805,7 +805,7 @@ impl Settings {
                 left: Some(owned(BAR_LEFT)),
                 center: Some(owned(BAR_CENTER)),
                 right: Some(owned(BAR_RIGHT)),
-                off: None,
+                off: Some(Vec::new()),
             },
             drawer: Drawer {
                 height: Some(0.6),

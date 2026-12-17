@@ -33,13 +33,22 @@ export function same(a: Layout, b: Layout): boolean {
  * engine does not run now or the Pager in the new window, kept in its
  * part after the shown one it stood after, or first where it stood
  * first: so a move in one window leaves the other's Bar as it was. One
- * whose shown one moved to another part goes last.
+ * whose shown one moved to another part goes last. One shown that no
+ * part names, as either window adds Banda's own, is written only where
+ * the Person moved it to another part: so a move in the old window,
+ * which reads no `off`, puts back none the Person took off in the new
+ * (#3920).
  */
 export function written(bar: Layout, shown: Layout, after: Layout): Layout {
   const drawn = new Set(PARTS.flatMap((part) => shown[part]))
+  const named = new Set(PARTS.flatMap((part) => bar[part]))
   const next = {} as Record<Part, string[]>
   for (const part of PARTS)
-    next[part] = reordered(bar[part], drawn, after[part])
+    next[part] = reordered(
+      bar[part],
+      drawn,
+      after[part].filter((id) => named.has(id) || !shown[part].includes(id))
+    )
   return next
 }
 
