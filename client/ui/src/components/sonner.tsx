@@ -25,12 +25,12 @@ const ANSWER =
  * an error is `failed`'s, a warning `asking`'s. A toast floats, as the
  * Top layer does (ADR 0113, decision 4), its focus a ring over it. Its
  * row wraps: short buttons stay beside the words, a long one goes below
- * and wraps inside the toast (#1385). Sonner's own rules outrank a
- * class, hence the `!`. */
+ * and wraps inside the toast (#1385). Its font is said, as Sonner's list
+ * has the system's. Sonner's own rules outrank a class, hence the `!`. */
 const OPTIONS: ToasterProps["toastOptions"] = {
   classNames: {
     toast:
-      "flex-wrap! border-l-4! text-left shadow-float! focus-visible:ring-2 focus-visible:ring-ring/50 [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
+      "flex-wrap! border-l-4! font-sans text-left shadow-float! focus-visible:ring-2 focus-visible:ring-ring/50 [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
     actionButton: ANSWER,
     cancelButton: ANSWER,
     default: "border-l-foreground!",
