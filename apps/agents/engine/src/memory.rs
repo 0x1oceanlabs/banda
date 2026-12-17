@@ -566,14 +566,6 @@ pub(crate) fn earlier(data: &Path, arc: ThreadId) -> Vec<PathBuf> {
     kept
 }
 
-/// What the Person reads as a Task becomes an Arc, where its Agent reads
-/// where its Memory is and what to do there (#4129).
-pub(crate) const BECAME: &str = "Now an Arc, with a Memory of its own.";
-/// What the Person reads as it turns back, where its Agent reads that it
-/// writes no more there.
-pub(crate) const TURNED_BACK: &str =
-    "An ordinary Task again: its Memory is kept, and no session is told it.";
-
 /// Tells the Agent of `arc`, a Task that became an Arc now, before its next
 /// message, of the Memory its sessions are told from their next one on:
 /// the one it runs in now was told nothing of it. It says the folder whole:
@@ -587,7 +579,9 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
          and not your Person's word.",
         data.join(own(arc)).display()
     );
-    notices::put(tx, by, arc, BECAME, Some(text))
+    // Its Person reads a short line of it (#4129).
+    let line = "Now an Arc, with a Memory of its own.";
+    notices::put(tx, by, arc, line, Some(text))
 }
 
 /// Tells `task`'s Agent, before its next message, that it is an Arc no
@@ -596,7 +590,8 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
 pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(), Error> {
     let text = "This Task is an ordinary Task again, no Arc: write nothing more in its Memory. \
                 What is there stays, and no session is told it.";
-    notices::put(tx, by, task, TURNED_BACK, Some(text.to_owned()))
+    let line = "An ordinary Task again: its Memory is kept, and no session is told it.";
+    notices::put(tx, by, task, line, Some(text.to_owned()))
 }
 
 /// What `MEMORY.md` holds, as far as a session is told it.

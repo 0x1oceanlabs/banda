@@ -212,12 +212,9 @@ pub async fn start(
             // words, and whose they are.
             let told = match store::item(tx.sql(), turn.message)? {
                 _ if goes_on => Some(writer::RESTARTED.to_owned()),
-                Some((_, item)) if turn.opener == Opener::Told => match item.body {
-                    Body::Notice { text, agent } => {
-                        Some(crate::waits::prompt(&agent.unwrap_or(text)))
-                    }
-                    _ => None,
-                },
+                Some((_, item)) if turn.opener == Opener::Told => {
+                    crate::notices::agent_reads(&item.body).map(crate::waits::prompt)
+                }
                 _ => None,
             };
             let message = match told {

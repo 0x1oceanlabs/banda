@@ -13,7 +13,7 @@
 //! - **What a Task waits on** (ADR 0159), about a subject of the App's,
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
-use crate::model::ThreadId;
+use crate::model::{Body, ThreadId};
 use crate::rules::title::a_line;
 use crate::{store, transcript, waits};
 use banda_kernel::{Error, Listener, Participant, Tx};
@@ -89,6 +89,15 @@ pub(crate) fn put(
     }
     let item = transcript::notice_for(tx, by, thread, None, text.to_owned(), agent)?;
     store::keep_notice(tx.sql(), thread, item)
+}
+
+/// What the Agent reads of a notice: its `agent` where the Person was told
+/// less, else what the Person reads (#4129); none for anything else.
+pub fn agent_reads(body: &Body) -> Option<&str> {
+    match body {
+        Body::Notice { text, agent } => Some(agent.as_deref().unwrap_or(text)),
+        _ => None,
+    }
 }
 
 /// How many notices of `thread` no message took yet. Here and not with
