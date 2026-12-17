@@ -29,6 +29,7 @@ export function SettingRow({
   problems,
   lit,
   Custom,
+  plain = false,
   writer = onThisDevice,
   here = true,
   where,
@@ -49,11 +50,15 @@ export function SettingRow({
   lit?: boolean
   /** The section's own control, instead of the schema's. */
   Custom?: CustomRow
+  /** In a narrow card, as a widget's (#3926): its control stands under its
+   * name but a switch, and what it does is said under the pointer. */
+  plain?: boolean
 }) {
   // What was wrong when it was refused.
   const { refused, write, forget } = useWrite({ against: setting?.value })
   const set = (value: string) => write(writer.set(row.file, row.key, value))
   const reset = () => write(writer.reset(row.file, row.key))
+  const stacked = plain && row.control.kind !== "switch"
   const control = (
     <Control
       row={row}
@@ -67,14 +72,14 @@ export function SettingRow({
     <RowFrame
       dataKey={row.key}
       lit={lit}
-      title={row.title}
-      about={row.about}
+      title={plain ? <span title={row.about}>{row.title}</span> : row.title}
+      about={plain ? undefined : row.about}
       file={row.file}
       where={where}
       from={setting?.from}
       onReset={reset}
       wrong={[...problems.map((p) => p.message), ...refused]}
-      wide={row.control.kind === "lines"}
+      wide={row.control.kind === "lines" || stacked}
     >
       {Custom ? (
         <Custom
@@ -86,6 +91,8 @@ export function SettingRow({
           refused={refused}
           forget={forget}
         />
+      ) : stacked ? (
+        <div className="flex">{control}</div>
       ) : (
         control
       )}

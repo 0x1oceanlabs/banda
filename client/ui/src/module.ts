@@ -581,6 +581,10 @@ export type Widget = {
   /** What it shows, in a line, as `banda modules` and the skill say it:
    * how the Person tells which id to write in `[bar]`. */
   about: string
+  /** Its own settings: the keys of a settings file its card in Edit bar
+   * shows (#3926), in this order, each drawn from the file's schema. The
+   * card it opens elsewhere ends with the way there (`WidgetFoot`). */
+  settings?: { file: string; keys: readonly string[] }
   Widget: ComponentType<WidgetProps>
   /** It has a form that stays in a narrow Bar and in a phone's header
    * (ADR 0087, decision 11); a widget without it is reached there by its

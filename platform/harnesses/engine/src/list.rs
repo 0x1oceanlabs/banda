@@ -653,7 +653,7 @@ struct LimitsEntry {
     #[schemars(extend("default" = 80), range(min = 1, max = 100))]
     warn: Option<u8>,
     /// How the bar's widget shows the room left.
-    #[schemars(extend("default" = "icon"))]
+    #[schemars(title = "Shows", extend("default" = "icon"))]
     #[schemars(with = "Option<LimitsLook>")]
     look: Option<toml::Spanned<String>>,
 }

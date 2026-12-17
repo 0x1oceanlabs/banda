@@ -1,8 +1,9 @@
 /**
- * The new window's Bar is arranged in place (#3920; #2742, rows 32 to 34,
- * 49 and 58): Edit bar by a right-click or by a widget dragged with no
- * key, its tray, and what it writes. Its pictures are `next-bar-edit-*.png`
- * and `next-bar-held-*.png`, wide and narrow, in the dark and the light.
+ * The new window's Bar is arranged in place (#3920, #3926; #2742, rows 32 to
+ * 34, 49 and 58): Edit bar by a right-click or by a widget dragged with no
+ * key, its tray, a widget's card, and what they write. Its pictures are
+ * `next-bar-edit-*.png`, `next-bar-held-*.png` and `next-bar-card-*.png`,
+ * wide and narrow, in the dark and the light.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { join } from "node:path"
@@ -120,4 +121,104 @@ test("a right-click on the Bar starts Edit bar, a widget goes to the tray and ba
   await expect(tray).toHaveCount(0)
   await clock.getByRole("button").click()
   await expect(page.getByRole("grid")).toBeVisible()
+})
+
+test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const bar = page.getByRole("banner")
+  const tray = bar.getByRole("group", { name: "Edit bar" })
+  const agents = bar.locator("[data-widget='sidebar.counts']")
+  const problems = bar.locator("[data-widget='window.problems']")
+  const clock = bar.locator("[data-widget='clock.now']")
+  const card = (name: string) => page.getByRole("dialog", { name, exact: true })
+  const sidebar = () => read(join(dir, "config/sidebar.toml")) ?? ""
+  const lists = () => read(join(dir, "config/look.toml")) ?? ""
+
+  // One with settings says so by its ▾, one without has none.
+  await clock.click({ button: "right" })
+  await expect(tray).toBeVisible()
+  const more = agents.getByRole("button", { name: "Agents settings" })
+  await expect(more).toBeVisible()
+  await expect(clock.getByRole("button", { name: /settings$/ })).toHaveCount(0)
+
+  await more.click()
+  const mine = card("Agents")
+  await expect(mine).toBeVisible()
+  await expect(mine).toHaveCSS("opacity", "1")
+  await pictures(window, "next-bar-card")
+  const shows = mine.getByRole("radiogroup", { name: "Shows" })
+  await shows.getByRole("radio", { name: "Always" }).click()
+  await expect.poll(sidebar).toMatch(/show = "always"/)
+  await expect(shows.getByRole("radio", { name: "Always" })).toBeChecked()
+  await mine.getByRole("switch", { name: "Words" }).click()
+  await expect.poll(sidebar).toMatch(/words = /)
+
+  // A click on the same widget closes it, and one on another takes it there.
+  await agents.click()
+  await expect(mine).toHaveCount(0)
+  await agents.click()
+  await expect(mine).toBeVisible()
+  await problems.click()
+  await expect(mine).toHaveCount(0)
+  // What tells of Banda itself has nothing to set, and no way off the Bar.
+  const theirs = card("Problems")
+  await expect(theirs).toContainText(
+    "Nothing to set: it shows only while there is one."
+  )
+  await expect(
+    theirs.getByRole("button", { name: "Take off the bar" })
+  ).toHaveCount(0)
+  // Esc takes the card away, and then Edit bar.
+  await page.keyboard.press("Escape")
+  await expect(theirs).toHaveCount(0)
+  await expect(tray).toBeVisible()
+
+  // The keys reach a widget with no settings too, and Esc closes its card
+  // from there.
+  const whole = clock.getByRole("button", { name: "Clock", exact: true })
+  await whole.focus()
+  await page.keyboard.press("Enter")
+  await expect(card("Clock")).toBeVisible()
+  await whole.focus()
+  await page.keyboard.press("Escape")
+  await expect(card("Clock")).toHaveCount(0)
+  await expect(tray).toBeVisible()
+
+  // It goes where its card says, off the Bar and back.
+  await clock.click()
+  await card("Clock").getByRole("button", { name: "Move to Left" }).click()
+  await expect(card("Clock")).toHaveCount(0)
+  await expect(
+    bar.locator("[data-zone='left'] [data-widget='clock.now']")
+  ).toBeVisible()
+  await expect.poll(lists).toMatch(/left = \[.*"clock\.now".*\]/)
+  await clock.click()
+  await card("Clock").getByRole("button", { name: "Take off the bar" }).click()
+  await expect(
+    bar.locator("[data-zone='off'] [data-widget='clock.now']")
+  ).toBeVisible()
+  await expect.poll(lists).not.toContain("clock.now")
+  await clock.click()
+  await card("Clock").getByRole("button", { name: "Move to Right" }).click()
+  await expect(
+    bar.locator("[data-zone='right'] [data-widget='clock.now']")
+  ).toBeVisible()
+
+  // A widget dragged is no click: no card comes.
+  await carry(page, clock, bar.locator("[data-zone='center']"))
+  await page.mouse.up()
+  await expect(
+    bar.locator("[data-zone='center'] [data-widget='clock.now']")
+  ).toBeVisible()
+  await expect(page.locator("[data-carried]")).toHaveCount(0)
+  await expect(card("Clock")).toHaveCount(0)
+  // Edit bar ends with the window it is in.
+  window.banda("act", "window.next")
+  await expect(tray).toHaveCount(0)
+  window.banda("act", "window.next")
+  await expect(clock).toBeVisible()
+  await expect(tray).toHaveCount(0)
 })

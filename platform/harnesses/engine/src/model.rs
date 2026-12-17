@@ -383,12 +383,16 @@ pub enum WindowKind {
 pub enum LimitsLook {
     /// A gauge.
     #[default]
+    #[schemars(title = "Icon")]
     Icon,
     /// A thin bar and the share.
+    #[schemars(title = "Meter and share")]
     Meter,
     /// The share alone.
+    #[schemars(title = "Share")]
     Number,
     /// Each Harness's share: `Claude 74% · Codex 12%`.
+    #[schemars(title = "Share of each Agent")]
     Providers,
 }
 

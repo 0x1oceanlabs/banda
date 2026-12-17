@@ -10,7 +10,7 @@
  *           `Card`, the one card beside it: the Group the focus is in
  *   says    `sidesOf`, what is drawn beside the card by the room it has
  */
-export { Bar as NextBar } from "./bar/Bar"
+export { Bar as NextBar, type BarEdit } from "./bar/Bar"
 export { Card } from "./Card"
 export { Side } from "./Side"
 export { sidesOf } from "./sides"

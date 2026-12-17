@@ -55,7 +55,9 @@ and decided:
      - `meter`: a thin bar and the share;
      - `number`: the share alone;
      - `providers`: each Harness's share, `Claude 74% · Codex 12%`.
-   - Its context menu picks the look too, and writes it to the file.
+   - Its context menu picks the look too, and writes it to the file. In
+     the new window (ADR 0188) its card in Edit bar does instead, as a
+     right-click there starts Edit bar on every widget (#2742, row 33).
    - It still draws nothing while no Harness has limits, and is dimmed
      while the last read failed and is older than half an hour.
 

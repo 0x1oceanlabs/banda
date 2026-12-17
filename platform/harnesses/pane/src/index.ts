@@ -3,7 +3,7 @@ import { paneOf } from "@banda/ui/pane"
 import { GaugeIcon } from "lucide-react"
 import { startWordAhead } from "./ahead"
 import { LimitsWidget } from "./LimitsWidget"
-import { pickLook } from "./look"
+import { pickLook, SETTINGS } from "./look"
 import { usagePane } from "./UsagePane"
 
 export { usagePane }
@@ -35,6 +35,7 @@ export const harnesses = defineModule({
       when: "shows once an Agent says its limits",
       about:
         "The room left of each Agent's best account; click for each account's limits.",
+      settings: SETTINGS,
       Widget: LimitsWidget,
     },
   ],

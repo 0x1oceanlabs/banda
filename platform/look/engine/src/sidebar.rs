@@ -129,6 +129,7 @@ pub enum ProjectOrder {
 #[ts(export, export_to = "sidebar/")]
 pub enum BarShow {
     /// While the sidebar is closed: it shows the same.
+    #[schemars(title = "While the sidebar is hidden")]
     Closed,
     /// Always, the sidebar open or not.
     Always,
@@ -142,8 +143,10 @@ pub enum BarShow {
 #[ts(export, export_to = "sidebar/")]
 pub enum BarEmpty {
     /// Nothing.
+    #[schemars(title = "Nothing")]
     Hide,
     /// The calm square: the counts stay in their place.
+    #[schemars(title = "A calm mark")]
     Mark,
 }
 
@@ -153,12 +156,15 @@ pub enum BarEmpty {
 #[ts(export, export_to = "sidebar/")]
 pub enum Count {
     /// Tasks that ask the Person, or failed: they need an answer.
+    #[schemars(title = "Ask you")]
     Asking,
     /// Tasks that finished and the Person has not seen.
     Done,
     /// Both of those: every Task that waits for the Person.
+    #[schemars(title = "Your turn")]
     Waiting,
     /// Tasks at work.
+    #[schemars(title = "At work")]
     Working,
 }
 
@@ -265,14 +271,17 @@ pub struct ProjectsSettings {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct BarSettings {
     /// When they show.
+    #[schemars(title = "Shows")]
     pub show: Option<BarShow>,
     /// What is counted, in this order; a count of none is left out.
     pub counts: Option<Vec<Count>>,
     /// A question in the attention colour, a failure in red, done in green.
+    #[schemars(title = "Colour")]
     pub color: Option<bool>,
     /// Words beside the numbers.
     pub words: Option<bool>,
     /// What shows with nothing to count.
+    #[schemars(title = "With nothing to count")]
     pub empty: Option<BarEmpty>,
 }
 
