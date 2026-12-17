@@ -296,3 +296,23 @@ written above:
   machine only (decision 2).
 - **20%** (decision 8).
 - **A toast only**: no sound, no system notification (decision 8).
+
+## By hand (2026-12-17)
+
+A third reason beside Agents at work and being plugged in: **the Person
+keeps the machine awake by hand**, for an hour, until 18:00 or until they
+turn it off. It is Roma's pick of 2026-12-12 (#3074, variant B), written
+here as it is built.
+
+- It is one more key of `machine.toml`, `awake-until`: `"turned-off"`, or
+  a time with its offset; left out, empty or past, it holds nothing. The
+  file is the Person's alone and outlives a restart, so the engine keeps
+  no second record.
+- It goes through decision 3's one hold, named "Kept awake by hand", and
+  comes after Agents at work and before being plugged in. `machine.power`
+  says it as `"by-hand"`. A window older than this does not know the word,
+  and says that the machine sleeps by itself.
+- All that decision 4 says holds: the display, the lid and the Person's
+  own Sleep do as before.
+- Another machine is not kept awake by hand from here: its row says why it
+  is awake, and no more.

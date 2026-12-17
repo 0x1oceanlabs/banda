@@ -314,7 +314,10 @@ that waits on your Question still runs. That is `awake-while-working` in
 the machine's own `machine.toml`, on by default. `awake-plugged-in`, off
 by default, keeps it from idle sleep whenever it is on power, Agents or
 none, so other machines reach it; a machine with no battery is always on
-power (ADR 0097).
+power (ADR 0097). `awake-until` is your own hand: `"turned-off"` keeps it
+from idle sleep until you turn it off, and a time, as
+`2026-12-17T18:00:00Z`, until then. Settings → Machines writes it as you
+pick Keep awake.
 
 Only idle sleep. The display still dims and sleeps, and your own Sleep,
 a low battery and a closed lid still sleep the machine. A MacBook sleeps
@@ -327,8 +330,8 @@ power settings: it only reads `pmset -g batt`, sets nothing with
 that sleeps shows away on the others.
 
 To see the hold: on a Mac, `pmset -g assertions` lists Banda's
-`PreventUserIdleSystemSleep`, named "Banda: Agents work" or "Banda:
-Plugged in"; on Linux, `systemd-inhibit --list` lists Banda's `idle` and
+`PreventUserIdleSystemSleep`, named "Banda: Agents work", "Banda: Kept
+awake by hand" or "Banda: Plugged in"; on Linux, `systemd-inhibit --list` lists Banda's `idle` and
 `sleep` locks, with the same why. An engine that lingers with nobody
 logged in may be granted only `idle`, and its log says so once. Windows
 holds none yet.

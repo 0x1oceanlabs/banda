@@ -1473,7 +1473,8 @@ test("a host's engine made anew after a goodbye has its battery heard on the new
 test("what another machine says of its power is taken only as the contract says it", () => {
   expect(cleanPower(discharging)).toEqual(discharging)
   // No battery, as a desktop's: none, and its why.
-  expect(cleanPower({ awake: "plugged-in" })).toEqual({ awake: "plugged-in" })
+  for (const awake of ["working", "by-hand", "plugged-in"] as const)
+    expect(cleanPower({ awake })).toEqual({ awake })
   // A time not known yet is left out.
   expect(
     cleanPower({
@@ -1558,6 +1559,7 @@ test("why a machine is awake: its Agents by this window's count, its switch, or 
     line: "Kept awake: for its Agents.",
     short: "For its Agents",
   })
+  expect(awakeWords("by-hand", 2).short).toBe("By hand, set there")
   expect(awakeWords("plugged-in", 2)).toEqual({
     line: "Kept awake: plugged in, its switch on.",
     short: "While plugged in, its switch on",

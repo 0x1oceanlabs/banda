@@ -133,6 +133,8 @@ import type { SectionProps } from "@banda/ui/settings"
 import { RemoveMachine } from "./RemoveMachine"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
+import { AWAKE_UNTIL } from "../machines/by-hand"
+import { KeepAwakeRow } from "./KeepAwakeRow"
 import { UpdatesRow } from "./UpdatesRow"
 
 /** A machine's own settings file. */
@@ -142,7 +144,7 @@ const FILE = "machine.toml"
  * none takes it out, and Banda finds it again, or its own is back. */
 const write = (
   engine: Engine,
-  key: "name" | "icon" | AwakeKey | "serve-door",
+  key: "name" | "icon" | AwakeKey | typeof AWAKE_UNTIL | "serve-door",
   value: string | boolean | null
 ) =>
   value === null
@@ -574,6 +576,17 @@ function ThisMachine({
             className="border-t px-(--card-spacing) py-3 last:pb-0"
           />
         ))}
+        <div className="border-t [&>[data-key]]:px-(--card-spacing)">
+          <KeepAwakeRow
+            name={now.name}
+            said={keyed?.[AWAKE_UNTIL]?.value}
+            busy={busy}
+            refused={refused}
+            onPick={(value) =>
+              void ask(() => write(engine, AWAKE_UNTIL, value))
+            }
+          />
+        </div>
         <ServeDoor
           engine={engine}
           name={now.name}
