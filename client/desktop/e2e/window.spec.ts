@@ -66,6 +66,20 @@ import { newArc } from "./arc"
 
 let window: Window
 
+/** What the Person's message with `words` in it sent, as its Copy takes
+ * it: the text as written, which its bubble draws as the box did. Polled,
+ * as the clipboard is read after the click. */
+function sent(thread: Locator, words: string) {
+  const message = thread.locator("[data-slot=message]").filter({
+    has: thread.locator("[data-slot=bubble]").filter({ hasText: words }),
+  })
+  return async () => {
+    await message.hover()
+    await message.getByRole("button", { name: "Copy the message" }).click()
+    return window.app.evaluate(({ clipboard }) => clipboard.readText())
+  }
+}
+
 /** Opens the latest turn's work, which folds once the turn is done. */
 async function openWork(thread: Locator) {
   await thread
@@ -2533,9 +2547,12 @@ test("markdown is styled as it is typed, and sent as it was written", async () =
   await page.screenshot({ path: "test-results/18f-markdown.png" })
   // It is sent as the markdown it was written as.
   await composer.press("Enter")
-  const written =
-    "make **this** bold, `npm i` code and snake_case_name **this too**!"
-  await expect(thread.getByText(written, { exact: true })).toBeVisible()
+  await expect
+    .poll(sent(thread, "snake_case_name"))
+    .toBe("make **this** bold, `npm i` code and snake_case_name **this too**!")
+  // Its bubble shows it as the box did.
+  const bubble = thread.locator("[data-slot=bubble]")
+  await expect(bubble.locator("strong")).toHaveText(["this", "this too"])
 
   // Walked back to, it is styled again.
   await composer.press("ArrowUp")
@@ -2601,8 +2618,7 @@ test("a line's start makes it a heading, a list, a task, a quote or a rule", asy
     "---",
     "end",
   ].join("\n")
-  const said = thread.locator("[data-slot=bubble]").filter({ hasText: "Plan" })
-  await expect(said).toHaveJSProperty("textContent", written)
+  await expect.poll(sent(thread, "ship it")).toBe(written)
 
   // Backspace at an item's start makes it text again.
   await composer.pressSequentially("- gone", typing)
@@ -2648,8 +2664,7 @@ test("``` and Enter starts code: coloured, its language picked, left by its fenc
   await composer.press("End")
   await composer.press("Enter")
   const written = "```python\nif (a) {\n  go()\n}\n```\ndone"
-  const said = thread.locator("[data-slot=bubble]").filter({ hasText: "go()" })
-  await expect(said).toHaveJSProperty("textContent", written)
+  await expect.poll(sent(thread, "go()")).toBe(written)
 })
 
 test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes an item out, then is plan mode's", async () => {
@@ -7622,7 +7637,7 @@ test("text selected in a reply is quoted in the composer, a line apart from what
   await expect.poll(drafts).toEqual(["> quote me\n\nwhy?"])
   await composer.press("Enter")
   // The message goes with its quote as markdown.
-  await expect(thread.getByText("> quote me\n\nwhy?")).toBeVisible()
+  await expect.poll(sent(thread, "why?")).toBe("> quote me\n\nwhy?")
 })
 
 test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and names the Thread it came from", async () => {
