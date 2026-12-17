@@ -972,6 +972,8 @@ banda_kernel::methods! {
         /// where you are in your reply, by its entry: they answer it there
         /// or in its Task. Point at it; never retell it.
         command point(points::Point) -> String, Write, tool "point", seldom;
+        /// What a pointer shows: its Question, read where it is (#4091).
+        call pointed(points::PointedAsk) -> points::Pointed, Read;
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
@@ -2353,6 +2355,14 @@ impl Agents {
 
     async fn point(&self, call: Call, point: points::Point) -> Result<String, Refusal> {
         points::point(&call, point).await
+    }
+
+    async fn pointed(
+        &self,
+        call: Call,
+        ask: points::PointedAsk,
+    ) -> Result<points::Pointed, Refusal> {
+        points::pointed(&call, ask, self.machine_named()).await
     }
 
     async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {
