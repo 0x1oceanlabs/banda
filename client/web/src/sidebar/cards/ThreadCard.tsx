@@ -1,3 +1,4 @@
+import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
 import { MachineMark } from "@banda/ui/components/machine-icon"
@@ -326,6 +327,12 @@ function Piece({
     }
     case "parent":
       return <Parent title={slot.title} />
+    case "arc":
+      return (
+        <span className="flex shrink-0" title={`${slot.name} leads it`}>
+          <ArcOrb className="size-3" />
+        </span>
+      )
     case "machine": {
       // A machine (ADR 0095, decision 5): its icon and name, small and
       // muted, with no border; its icon alone where room is short or the

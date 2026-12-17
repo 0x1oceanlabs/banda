@@ -42,8 +42,9 @@ export type Entry = { row: Row; at: number; child?: Child }
 
 /** A Thread another Agent started through Banda (decision 24): its
  * parent's title, which line 3 says, and whether it sits under its parent
- * with ↳, as at work. */
-export type Child = { parent: string; under?: true }
+ * with ↳, as at work; `arc` where its parent is an Arc, which leads it
+ * (#2742, row 4). */
+export type Child = { parent: string; under?: true; arc?: true }
 
 /** What inbox zero says (decision 4): how many work, when the next one
  * wakes by its time, and, once a week, how many sleep until Someday; or,
@@ -324,7 +325,14 @@ export function inboxOf(
     return {
       row,
       at: atOf(row),
-      ...(parent ? { child: { parent: parent.listed.title } } : {}),
+      ...(parent
+        ? {
+            child: {
+              parent: parent.listed.title,
+              ...(parent.listed.arc && { arc: true as const }),
+            },
+          }
+        : {}),
     }
   }
   const entries = (stand: Stand, order: typeof oldest) =>

@@ -218,6 +218,22 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       "Started by Ship the inbox"
     )
     expect(spokenOf(started, NOW).description).toContain("arc is away")
+    // One an Arc leads has its orb before its sign, its name in the tip
+    // (#2742, row 4), on a line of one line too, and is heard as led.
+    const led = { child: { parent: "Arc", arc: true as const } }
+    const turn = card(row("turn", { parent: "t0" }), { ...led, view: SECTIONS })
+    expect(kinds(turn)).toEqual(["mark title | time", "says | arc project"])
+    expect(turn.lines[1]?.right[0]).toEqual({ kind: "arc", name: "Arc" })
+    expect(spokenOf(turn, NOW).description).toContain("Led by Arc")
+    const open = card(row("turn", { parent: "t0" }), {
+      ...led,
+      place: "open",
+      view: SECTIONS,
+    })
+    expect(open.lines[0]?.stays?.map((slot) => slot.kind)).toEqual([
+      "arc",
+      "project",
+    ])
     // Its word is on the model, so a card of one line says it too.
     const held = card(row("turn", { heldMessage: true }), {
       place: "open",

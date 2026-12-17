@@ -102,6 +102,9 @@ export type Slot =
   /** In the Project's place on line 3, a child's parent: ↳ and its
    * title (decision 24). */
   | { kind: "parent"; title: string }
+  /** Before its sign in sections, a small orb: the Arc `name` leads it
+   * (#2742, row 4), which its tip says. */
+  | { kind: "arc"; name: string }
   /** The machine it runs on: its icon, and on line 3 its name unless the
    * Person asked for its icon alone; on line 1 of a card of fewer lines,
    * its icon alone. Another machine's by its `host`. */
@@ -285,7 +288,7 @@ export function cardOf(input: CardOf): CardModel {
     place,
     title: listed.title,
     lines: view.sections
-      ? sectionLines(lines, two, row.project)
+      ? sectionLines(lines, two, row.project, child?.arc && child.parent)
       : linesAt(lines, view.lines),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
@@ -348,23 +351,27 @@ const iconOf = (third: Line): Slot[] =>
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,
-  project: ProjectSummary
+  project: ProjectSummary,
+  /** The Arc that leads it, if one does. */
+  arc?: string
 ): Line[] {
   const machine = iconOf(third)
-  // Its own sign, a child's too, whose line 3 names its parent.
+  // Its own sign, a child's too, whose line 3 names its parent; an Arc's
+  // orb before it.
   const sign: Slot = { kind: "project", project, alone: true }
+  const led: Slot[] = arc ? [{ kind: "arc", name: arc }] : []
   const top = [...machine, ...first.right]
   return two
     ? [
         { left: first.left, right: top },
-        { left: second.left, right: [...second.right, sign] },
+        { left: second.left, right: [...second.right, ...led, sign] },
       ]
     : // Under the pointer only its time gives way to its acts (#2742, row
       // 83): the rest of its end stays, the sign last.
       [
         {
           left: first.left,
-          stays: [...top.slice(0, -1), sign],
+          stays: [...top.slice(0, -1), ...led, sign],
           right: top.slice(-1),
         },
       ]
@@ -606,7 +613,8 @@ export function spokenOf(
     for (const slot of [...line.left, ...(line.stays ?? []), ...line.right])
       said.push(...slotSaid(slot, at))
   if (card.strayed) said.push(STRAYED)
-  if (card.child) said.push(`Started by ${card.child.parent}`)
+  if (card.child)
+    said.push(`${card.child.arc ? "Led" : "Started"} by ${card.child.parent}`)
   if (unfit) said.push(unfit)
   else if (card.away)
     said.push(
@@ -667,6 +675,7 @@ function slotSaid(slot: Slot, now: number): string[] {
     // lines.
     case "away":
     case "parent":
+    case "arc":
     case "mark":
     case "title":
     case "time":
