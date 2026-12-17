@@ -1527,6 +1527,23 @@ test("no page code but Threads' names a Thread's verb", () => {
 })
 
 /**
+ * A machine's settings files are followed in one place (#3345):
+ * `useMachineFiles`, which reads each again as its machine says it
+ * changed. Settings' rows, Files' pins and the browser's sites each did it
+ * by hand. `useAgentsTold` hears only that `agents.toml` was told, for who
+ * asks the Harnesses what follows from it, and reads no file. The stream
+ * has two names, as the contract says them.
+ */
+test("the page follows a machine's settings files in one hook", () => {
+  const following = pageFiles
+    .filter((file) =>
+      /\b(?:keys\.settings_|settings\.)changed\b/.test(code(file))
+    )
+    .map((file) => relative(join(app, "ui/src/hooks"), file))
+  expect(following.sort()).toEqual(["use-machine-files.ts", "use-starts-on.ts"])
+})
+
+/**
  * No module global asks the focused Thread's card to show, or says which
  * cards are drawn (ADR 0087, decision 12): Threads' own action opens a
  * part of its rows, as git's Switch branch runs it, and git keeps what it
