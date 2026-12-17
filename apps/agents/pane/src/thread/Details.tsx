@@ -30,6 +30,7 @@ import type { JsonValue } from "@banda/contract"
 import { useHere } from "@banda/core/react"
 import {
   AGENTS_FILE,
+  type ListedThread,
   type SessionTold,
   type TaskStep,
 } from "@banda/contract/agents"
@@ -167,9 +168,9 @@ export function ThreadDetails({
    * works in, what its session read of Banda as it last opened (ADR 0165)
    * and what it used. */
   state: ThreadState | undefined
-  /** It is an Arc's in the new window: what it hears and spent shows
-   * first (#2742, row 67). */
-  arc: boolean
+  /** The Arc it is of, as the list says it, in the new window: what it
+   * hears and spent shows first (#2742, row 67). */
+  arc: ListedThread | undefined
   /** How the card runs the window's actions, as the settings that change
    * what its session read. */
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
@@ -189,7 +190,7 @@ export function ThreadDetails({
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
   const far = progress(plan)
   const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
-  const { engine, project, thread } = props
+  const { project } = props
   const section = (id: string, label: string, holds: ReactNode) => (
     <section
       key={id}
@@ -206,7 +207,7 @@ export function ThreadDetails({
         {
           id: "agents.hears",
           label: "Hears",
-          holds: arc && thread && <Hears {...{ engine, project, thread }} />,
+          holds: arc?.hears && <Hears hears={arc.hears} project={project} />,
         },
         {
           id: "agents.spent",

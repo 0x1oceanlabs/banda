@@ -630,7 +630,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
               state={state}
-              arc={ofArc}
+              arc={ofArc ? writers.own : undefined}
               run={run}
               onGo={onGo}
               open={open}

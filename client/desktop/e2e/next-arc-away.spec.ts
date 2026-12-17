@@ -36,10 +36,12 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   arc.send(banda, "steps lead")
   arc.send(banda, "read one")
   arc.send(banda, "chief")
+  arc.send(banda, "quiet")
   await expect
     .poll(() => arc!.states(banda).sort())
     .toEqual([
       ["chief", "done"],
+      ["quiet", "done"],
       ["read one", "done"],
       ["steps lead", "done"],
     ])
@@ -58,13 +60,14 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
     tasks: { id: string; title: string }[]
   }
   const named = (title: string) => tasks.find((one) => one.title === title)!.id
-  const [chief, lead] = [named("chief"), named("steps lead")]
+  const [chief, lead, quiet] = ["chief", "steps lead", "quiet"].map(named)
   // The first Arc becomes the main one, which hears every Project.
   call("agents.make_arc", { task: chief, arc: true })
   await expect
     .poll(() => call("agents.arcs", {}))
     .toEqual([expect.objectContaining({ task: chief, main: true })])
   call("agents.make_arc", { task: lead, arc: true, hears: [banda, site] })
+  call("agents.make_arc", { task: quiet, arc: true, hears: [site] })
 
   window = await withArc(arc)
   const { page } = window
@@ -126,6 +129,17 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   )
   await leaveSidebar(page)
   await pictures(window, "next-arc-away")
+
+  // One first opened meanwhile says what it hears all the same, from the
+  // list the window keeps (#3912).
+  await sidebar.locator(`[data-arc="${quiet}"]`).click()
+  await expect(line).toHaveText(/^quiet away since/)
+  await expect(
+    beside.getByRole("region", { name: "Hears" }).filter({ visible: true })
+  ).toContainText("site")
+  await leaveSidebar(page)
+  await pictures(window, "next-arc-away-hears")
+  await sidebar.locator(`[data-arc="${lead}"]`).click()
 
   // Back, it is gone, and what waited went: the fake agent answers with
   // all it was sent, the note that it is an Arc first.
