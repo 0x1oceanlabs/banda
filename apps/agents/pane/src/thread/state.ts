@@ -55,8 +55,7 @@ export type ThreadState = {
   /** The Copy of its Project's folder it works in, by its name (ADR
    * 0145); none for one that works in the folder. */
   copy?: string
-  /** Its kind (ADR 0185); none for an ordinary Task that never was an
-   * Arc. */
+  /** Its kind (ADR 0185); none for an ordinary Task. */
   kind?: ListedThread["kind"]
   /** Its Plan, as its Agent keeps it (ADR 0163); empty while it has none. */
   plan: TaskStep[]
@@ -715,8 +714,11 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.stands":
       // Where it stands is the list's to keep (ADR 0169).
       return next
-    case "thread.kind":
-      return { ...next, kind: fact.payload.kind }
+    case "thread.kind": {
+      // An ordinary Task's is left out, as a view has it.
+      const { kind } = fact.payload
+      return { ...next, kind: kind === "task" ? undefined : kind }
+    }
     case "thread.switched":
       // It runs on another account of its Harness from its next turn.
       return { ...next, harness: fact.payload.harness }
