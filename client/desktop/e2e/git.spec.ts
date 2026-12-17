@@ -1,8 +1,9 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   bandaMenu,
+  call,
   firstThread,
   git,
   newTile,
@@ -11,6 +12,8 @@ import {
   setInFront,
   startWindow,
   type Window,
+  PNG_1X1,
+  PNG_3X2,
 } from "./window"
 
 let window: Window
@@ -198,6 +201,55 @@ test("a turn's Diff is all the turn changed, its shell's work too, from git's ch
   await expect(files.getByRole("treeitem", { name: "later.md" })).toHaveCount(0)
 })
 
+/** The folder of Work's one Copy. */
+function copyOfWork(): string {
+  const project = projectId(window, "Work")
+  const [copy] = call(window, "projects.copies", { project }) as {
+    folder: string
+  }[]
+  return copy!.folder
+}
+
+/** Starts the Task of `thread` in a Copy of its own, as its start's line
+ * chooses. */
+async function worksInACopy(page: Page, thread: Locator): Promise<void> {
+  await thread.getByRole("button", { name: "Works in Work's folder" }).click()
+  await page.getByRole("menuitemradio", { name: /^A copy of its own/ }).click()
+  await expect(
+    thread.getByRole("button", { name: "Works in a copy of its own" })
+  ).toBeVisible()
+}
+
+test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in Quick Look (#3349)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { thread, composer } = await firstThread(page)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  // Each folder's who.png is its own size: the Project's 1×1, the Copy's
+  // 3×2.
+  writeFileSync(join(folder, "who.png"), Buffer.from(PNG_1X1, "base64"))
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+
+  await worksInACopy(page, thread)
+  await composer.fill("remember apples")
+  await composer.press("Enter")
+  await expect(thread.getByText("I will remember apples.")).toBeVisible()
+  writeFileSync(join(copyOfWork(), "who.png"), Buffer.from(PNG_3X2, "base64"))
+  await composer.fill("![who](who.png)")
+  await composer.press("Enter")
+  const wide = (picture: Locator) =>
+    expect
+      .poll(() =>
+        picture.evaluate((image: HTMLImageElement) => image.naturalWidth)
+      )
+      .toBe(3)
+  await wide(thread.locator('[data-quotable] img[alt="who"]'))
+  await thread.getByRole("button", { name: "Quick Look who" }).last().click()
+  await wide(page.locator("[data-peek]").getByRole("img", { name: "who.png" }))
+})
+
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
   window = await startWindow()
   const { page, dir } = window
@@ -208,12 +260,7 @@ test("Edit from here puts a Copy's files back as they were before the message, w
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
 
-  // The Task starts in a Copy of its own, as its start's line chooses.
-  await thread.getByRole("button", { name: "Works in Work's folder" }).click()
-  await page.getByRole("menuitemradio", { name: /^A copy of its own/ }).click()
-  await expect(
-    thread.getByRole("button", { name: "Works in a copy of its own" })
-  ).toBeVisible()
+  await worksInACopy(page, thread)
   await composer.fill("remember apples")
   await composer.press("Enter")
   await expect(thread.getByText("I will remember apples.")).toBeVisible()
@@ -222,16 +269,7 @@ test("Edit from here puts a Copy's files back as they were before the message, w
   await expect(
     thread.getByText("I edited notes.md and ran a script.")
   ).toBeVisible()
-  const { ok } = JSON.parse(
-    window.banda(
-      "call",
-      "projects.copies",
-      "--params",
-      JSON.stringify({ project: projectId(window, "Work") })
-    )
-  ) as { ok: { folder: string }[] | { copies: { folder: string }[] } }
-  const [copy] = Array.isArray(ok) ? ok : ok.copies
-  const there = copy!.folder
+  const there = copyOfWork()
   expect(readFileSync(join(there, "notes.md"), "utf8")).toBe("one\n2\nthree\n")
   expect(existsSync(join(there, "made.txt"))).toBe(true)
 

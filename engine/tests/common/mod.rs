@@ -12,6 +12,19 @@ pub fn own_top(root: &Path) {
     std::fs::create_dir_all(root.join(".git")).unwrap();
 }
 
+/// Runs git in `folder`, as a Person with a name would.
+pub fn git(folder: &Path, args: &[&str]) -> String {
+    let ran = Command::new("git")
+        .current_dir(folder)
+        .args(["-c", "user.name=Roma", "-c", "user.email=roma@banda.so"])
+        .args(args)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
 /// Runs `banda` on `config` alone: no Omarchy, no system fonts, no
 /// Hyprland, so a test never reads the Person's own settings.
 pub fn banda(config: &Path, args: &[&str]) -> Output {

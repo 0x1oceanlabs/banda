@@ -19,7 +19,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import { pdfOf } from "./pdf"
-import { type Window } from "./window"
+import { PNG_1X1, PNG_3X2, type Window } from "./window"
 
 const shots = process.env.BANDA_E2E_SHOTS
 
@@ -36,12 +36,6 @@ test.afterEach(async () => {
 
 /** The title of this machine's Thread in "Same". */
 const TITLE = "Bench bytes here"
-
-/** Two grey PNGs, told apart by their sizes. */
-const PNG_3X2 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAADklEQVR4nGNogAEGOAsAWhQJAbISPYcAAAAASUVORK5CYII="
-const PNG_1X1 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNoaGgAAAMEAYFL09IQAAAAAElFTkSuQmCC"
 
 /** A page that says whose it is, by a script that runs in its frame. */
 const pageOf = (who: string) =>

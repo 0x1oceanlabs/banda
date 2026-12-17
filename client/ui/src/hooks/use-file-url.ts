@@ -33,6 +33,12 @@ const LOOK = 30 * 1000
  * name, or null for this machine (`relayBytesFrom`). */
 const relayed = new WeakMap<Engine, string | null>()
 
+/** The machine whose tokens of `engine` this device reads, as `relayed`
+ * keeps it, or undefined for none: a Copy's view (`Engine.in`) is its
+ * session's. */
+const machineOf = (engine: Engine): string | null | undefined =>
+  relayed.get(engine.in(undefined))
+
 /** How this device names a token's URL: the device port's `bytes`, given
  * once as the page starts (`bytesBy`). None before, as in tests. */
 let address: (
@@ -83,7 +89,7 @@ export function tokenUrl(
   token: string,
   use: Route
 ): string | null {
-  const machine = relayed.get(engine)
+  const machine = machineOf(engine)
   return machine === undefined ? null : bytesUrl(token, use, machine)
 }
 
@@ -105,7 +111,7 @@ export function fileMint(
   project: ProjectId,
   use: Use = "file"
 ): Mint | null {
-  const machine = relayed.get(engine)
+  const machine = machineOf(engine)
   if (machine === undefined) return null
   return (path) =>
     engine.call("bytes.issue", { path, use }, { project }).then(

@@ -11,6 +11,12 @@ export function nameAndFolder(path: string): {
   }
 }
 
+/** Whether `path` is named from a root, a drive's on Windows, and not
+ * from a folder. */
+export function isWhole(path: string): boolean {
+  return /^(\/|[A-Za-z]:[\\/])/.test(path)
+}
+
 /** The whole `path` as a message names a file, as `@` does: from
  * `folder` when it is inside it, else whole. */
 export function fromFolder(

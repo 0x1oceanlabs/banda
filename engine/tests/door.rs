@@ -2339,6 +2339,40 @@ async fn a_member_is_given_no_byte_token_for_a_file_outside_the_project() {
     assert!(given["ok"]["token"].is_string(), "{given}");
 }
 
+/// A member who names a Task's Copy is given a byte token for a file of
+/// that Copy, and none for one outside it (#3349).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_is_given_a_byte_token_for_a_file_of_the_copy_it_names() {
+    let engine = Engine::start_served();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let folder = std::path::PathBuf::from(made["ok"]["folder"].as_str().unwrap());
+    std::fs::write(folder.join("inside.png"), "the Project's").unwrap();
+    common::git(&folder, &["init", "-q", "-b", "main"]);
+    common::git(&folder, &["add", "-A"]);
+    common::git(&folder, &["commit", "-qm", "First"]);
+    let params = json!({ "project": work, "name": "a-copy" }).to_string();
+    let copied = engine.banda(&["call", "projects.copy", "--params", &params]);
+    let copy = std::path::PathBuf::from(copied["ok"]["folder"].as_str().unwrap());
+    let drawn = copy.join("drawn.png");
+    std::fs::write(&drawn, "the Copy's").unwrap();
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let ask = |path: &str| {
+        json!({ "type": "call", "id": 1, "method": "bytes.issue", "project": work,
+            "copy": "a-copy", "command": banda_kernel::CommandId::new(),
+            "params": { "path": path, "use": "media" } })
+    };
+
+    for path in ["drawn.png", drawn.to_str().unwrap()] {
+        let given = called(&mut session, ask(path)).await;
+        assert!(given["ok"]["token"].is_string(), "{path}: {given}");
+    }
+    let outside = folder.join("inside.png");
+    let refused = called(&mut session, ask(outside.to_str().unwrap())).await;
+    assert!(refused["error"].is_object(), "{refused}");
+}
+
 /// A Task stands as the lowest role among those who wrote in it (#3374):
 /// once a member writes into an admin's Task, in a Project the admin
 /// trusts, its Agent administers the machine no more, and the Task says

@@ -20,6 +20,7 @@ import {
 } from "@banda/ui/components/code-diff"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { READ_AGAIN, useLive, type Source } from "@banda/ui/hooks/use-live"
+import { isWhole } from "@banda/ui/lib/paths"
 import { asked } from "./diff"
 import type { Scope } from "./scope"
 import { useGitStatus } from "./status"
@@ -60,7 +61,7 @@ function noCheckpoint(error: unknown): boolean {
 /** A file `agents.changes` names from the root, not from the Project's
  * folder: outside it, where git's checkpoints never look. */
 function outside(path: string): boolean {
-  return /^(\/|[A-Za-z]:[\\/])/.test(path)
+  return isWhole(path)
 }
 
 /** A turn's changes as the Pane draws a diff: what git's checkpoints

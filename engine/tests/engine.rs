@@ -6,6 +6,8 @@
 mod common;
 
 use banda_harnesses::carried::{ADAPTERS_VARIABLE, NODE_VARIABLE};
+#[cfg(unix)]
+use common::git;
 use common::{fake_harness, wait_for};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -3416,20 +3418,6 @@ fn a_move_asked_before_the_engine_restarts_is_carried_by_the_next() {
     // (#3717).
     let left = common::wait_for(Duration::from_secs(60), || (guests() == 0).then_some(()));
     assert!(left.is_some(), "{} expected still", guests());
-}
-
-/// Runs git in `folder`, as a Person with a name would.
-#[cfg(unix)]
-fn git(folder: &Path, args: &[&str]) -> String {
-    let ran = Command::new("git")
-        .current_dir(folder)
-        .args(["-c", "user.name=Roma", "-c", "user.email=roma@banda.so"])
-        .args(args)
-        .env_remove("GIT_DIR")
-        .output()
-        .unwrap();
-    assert!(ran.status.success(), "git {args:?}: {ran:?}");
-    String::from_utf8(ran.stdout).unwrap()
 }
 
 #[cfg(unix)]

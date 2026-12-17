@@ -30,7 +30,8 @@ function session(answer: (params: { token?: boolean }) => unknown) {
   const call = vi.fn(async (_method: string, params: { token?: boolean }) =>
     answer(params)
   )
-  return { engine: { call } as unknown as Engine, call }
+  const engine = { call, in: () => engine } as unknown as Engine
+  return { engine, call }
 }
 
 /** The bytes a token's URL serves, read as the page does; the `blob:`

@@ -23,7 +23,16 @@ import { connect } from "node:net"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { agentSays, bandaMenu, git, openNew, read, type Window } from "./window"
+import {
+  agentSays,
+  bandaMenu,
+  git,
+  openNew,
+  PNG_1X1,
+  PNG_3X2,
+  read,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -582,9 +591,3 @@ test("step 4d: a Visual arc's Agent shows is drawn in its Thread and in a Pane o
   await expect(frames).toHaveCount(2)
   await expect(frames.nth(1).contentFrame().locator("#who")).toHaveText("arc")
 })
-
-/** Two grey PNGs, told apart by their sizes. */
-const PNG_3X2 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAADklEQVR4nGNogAEGOAsAWhQJAbISPYcAAAAASUVORK5CYII="
-const PNG_1X1 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNoaGgAAAMEAYFL09IQAAAAAElFTkSuQmCC"
