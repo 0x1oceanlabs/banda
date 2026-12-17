@@ -5,6 +5,7 @@
  * decides from them and the pointer, and says where to draw the hint.
  */
 import type { Side } from "@banda/contract/workspaces"
+import { EDGE } from "@banda/ui/lib/edge-scroll"
 import type { Box } from "./sizing"
 
 /** A rectangle in the window's pixels. */
@@ -29,10 +30,6 @@ export type Landing = {
   hint: Rect
   grouped?: boolean
 }
-
-/** How wide a column's edge is to the pointer, at most, in pixels: a
- * quarter of the column, never more. */
-export const EDGE = 96
 
 /** How thick the insert hint is drawn, in pixels. */
 const HINT = 4
@@ -68,6 +65,7 @@ export function landingAt(
   })
   const c = at < 0 ? lanes.length - 1 : at
   const lane = lanes[c]
+  // A quarter of the column, never more than the edge of what scrolls.
   const edge = Math.min((lane.right - lane.left) / 4, EDGE)
   const sideways = (side: "left" | "right"): Landing | undefined => {
     const left = side === "left"
@@ -187,29 +185,4 @@ export function carriesGroup(
 /** `found`, or the last of `list` when nothing was. */
 function lastIfNone(found: number, list: readonly unknown[]): number {
   return found < 0 ? list.length - 1 : found
-}
-
-/** How fast the Strip scrolls with the pointer `by` pixels into its edge,
- * of `EDGE`: from nothing at the edge's start to `fastest` against it. */
-export function edgeSpeed(by: number, fastest = 24): number {
-  const into = Math.min(1, Math.max(0, by / EDGE))
-  return into * into * fastest
-}
-
-/** Scrolls `element` by `by`: whether it moved. */
-export function nudge(
-  element: HTMLElement,
-  side: "scrollTop" | "scrollLeft",
-  by: number
-): boolean {
-  if (!by) return false
-  const was = element[side]
-  element[side] += by
-  return element[side] !== was
-}
-
-/** How far, in pixels, what shows `size` from `from` scrolls this frame
- * with the pointer at `at`: back near its start, on near its end. */
-export function pushed(at: number, from: number, size: number): number {
-  return edgeSpeed(at - (from + size - EDGE)) - edgeSpeed(from + EDGE - at)
 }

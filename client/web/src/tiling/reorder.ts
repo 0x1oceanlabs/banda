@@ -12,9 +12,9 @@ import {
   useLayoutEffect,
   useRef,
 } from "react"
+import { nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { cancelFrame, onMove } from "@banda/ui/lib/frames"
 import { swallowClick } from "@banda/ui/lib/swallow-click"
-import { nudge, pushed } from "./moving"
 import { THRESHOLD } from "./sizing"
 
 /** How long the ones passed take to step aside, in milliseconds. */

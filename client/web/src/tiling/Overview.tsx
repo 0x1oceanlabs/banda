@@ -19,6 +19,7 @@ import { useKeptNames } from "./kept"
 import { workspaceTo } from "./arrange"
 import { moveOf, useLookColumns, useLookOverview } from "../look"
 import { Moving } from "../motion"
+import { nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { followMoves, moved } from "@banda/ui/lib/frames"
 import { fit, ROW } from "./fit"
 import { type Shows, useShows } from "./shows"
@@ -43,7 +44,7 @@ import {
   share,
   type Workspaces,
 } from "./model"
-import { lying, nudge, pushed } from "./moving"
+import { lying } from "./moving"
 import type { Frame } from "./PaneFrame"
 import { PaneSlot } from "./PaneSlot"
 import { STEP_ASIDE, useReorder } from "./reorder"
