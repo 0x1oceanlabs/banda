@@ -23,8 +23,12 @@ export function fullAccessAbout(fence: Fence | undefined): string {
 
 /** What the Agent's own mode that never asks means here, as the mode
  * menu says once under its modes, the Agent's own line left on its row
- * (ADR 0200). */
-export function fullAccessIs(name: string, fence: Fence | undefined): string {
+ * (ADR 0200); none before the engine said. */
+export function fullAccessIs(
+  name: string,
+  fence: Fence | undefined
+): string | undefined {
+  if (!fence) return undefined
   return holdsWhole(fence)
     ? `${name} works with your rights, not Banda's.`
     : `In ${name}, this Agent is you, in Banda too.`

@@ -409,6 +409,9 @@ export function useThreadSession({
     update(next)
   }
   const [drafts, setDrafts] = useState<Record<string, Settings>>({})
+  // Each Harness whose mode its Person picked in this draft: in No
+  // Project, the rest is the engine's (`drafted`).
+  const [picked, setPicked] = useState<Record<string, true>>({})
   const draftOf = (id: string) =>
     drafts[id] ??
     everyDefaults?.[id]?.settings ??
@@ -430,6 +433,9 @@ export function useThreadSession({
     NO_OFFER
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
+      const now = draftOf(harness)
+      if (next.mode !== now?.mode || next.own_mode !== now?.own_mode)
+        setPicked((picked) => ({ ...picked, [harness]: true }))
       setDrafts((drafts) => ({ ...drafts, [harness]: next }))
       return true
     }
@@ -515,9 +521,7 @@ export function useThreadSession({
   const drafted = async (target: ProjectId): Promise<Settings | null> => {
     const draft = drafts[harness]
     if (!draft) return null
-    const shown = everyDefaults?.[harness]?.settings ?? DEFAULT_SETTINGS
-    if (draft.mode !== shown.mode || draft.own_mode !== shown.own_mode)
-      return draft
+    if (picked[harness]) return draft
     const { settings: there } = await engine.call(
       "agents.defaults",
       { harness },
@@ -775,6 +779,15 @@ export function useThreadSession({
     /** The account a new Thread starts on, as its machine says. */
     startsOn,
     /** Whether the Thread plans first, when its Harness offers plans. */
+    /** Whether its mode is left to the engine (`drafted`): in No
+     * Project till its Person picks one, as shown once another Project
+     * read it, and none before, when the mode is not shown. */
+    modeLeft:
+      !unplaced || picked[harness]
+        ? false
+        : everyDefaults?.[harness]
+          ? true
+          : undefined,
     plan: offer.plans ? settings?.plan : undefined,
     setPlan: (plan: boolean) => settings && configure({ ...settings, plan }),
     /** Where the composer keeps its draft (`useDraftKey`). */

@@ -148,6 +148,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     startsOn,
     plan,
     setPlan,
+    modeLeft,
     draft,
     history,
     steering,
@@ -689,11 +690,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 )
               }
               why={choice.start.why}
-              // Full access never asks; a No Space draft's mode is the
-              // engine's, which is Full access where the fence holds
-              // whole (ADR 0083).
+              // Full access never asks, nor where the fence holds whole a
+              // No Space draft's mode left to the engine (ADR 0083).
               asks={
-                settings && !(unplaced && holdsWhole(fence))
+                settings && !(modeLeft !== false && holdsWhole(fence))
                   ? modeAsks(settings, offer.modes)
                   : undefined
               }
@@ -925,13 +925,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         >
           {settings && (
             <>
-              <ModeMenu
-                settings={settings}
-                offer={{ ...offer, options: choice.picked.rest }}
-                disabled={acting}
-                onChange={configure}
-                fence={{ fence, onLearn: learn, project }}
-              />
+              {modeLeft !== undefined && (
+                <ModeMenu
+                  settings={settings}
+                  offer={{ ...offer, options: choice.picked.rest }}
+                  disabled={acting}
+                  onChange={configure}
+                  fence={{ fence, onLearn: learn, project }}
+                />
+              )}
               {thread !== null && who && (
                 <WhoPicker
                   who={who}
