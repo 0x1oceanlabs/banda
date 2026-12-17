@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { moved, same, written } from "./arrange"
+import { moved, offAfter, same, written } from "./arrange"
 
 const shown = {
   left: ["workspaces.list", "window.flow"],
@@ -82,26 +82,25 @@ describe("a widget moved with Alt", () => {
     ])
     expect(written(off, off, shown)).toEqual(shown)
   })
+})
 
-  it("writes none of Banda's own the old window showed though no list names it, unless moved to another part, so the new window keeps it off (#3920)", () => {
-    const bar = { left: [], center: [], right: ["clock.now"] }
-    const shown = {
-      left: [],
-      center: [],
-      right: ["clock.now", "window.update"],
-    }
-    // The clock moved before it: the update stays unnamed.
+describe("[bar]'s off, after a move in the new window", () => {
+  const bar = (right: string[]) => ({ left: [], center: [], right })
+  it("names Banda's own that no part holds, as the Person took them off, and no more once one is back (#3920)", () => {
     expect(
-      written(bar, shown, { ...shown, right: ["window.update", "clock.now"] })
-        .right
-    ).toEqual(["clock.now"])
-    // Moved to the left, it is named there.
+      offAfter([], bar(["clock.now", "window.problems", "window.connection"]))
+    ).toEqual(["window.update"])
     expect(
-      written(bar, shown, {
-        left: ["window.update"],
-        center: [],
-        right: ["clock.now"],
-      })
-    ).toEqual({ left: ["window.update"], center: [], right: ["clock.now"] })
+      offAfter(
+        ["window.update", "window.connection"],
+        bar(["window.update", "window.problems", "window.connection"])
+      )
+    ).toEqual([])
+    // An id it named that is no one of Banda's own stays as it was.
+    expect(offAfter(["git.branch"], bar(["window.problems"]))).toEqual([
+      "git.branch",
+      "window.update",
+      "window.connection",
+    ])
   })
 })

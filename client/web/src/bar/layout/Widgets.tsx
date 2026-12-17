@@ -3,6 +3,8 @@ import { tomlOf } from "@banda/contract/settings"
 import { sameData, type Shown } from "@banda/core"
 import { HostsContext, useHostsBy } from "@banda/core/react"
 import type { Widget, WidgetMachine, WidgetProps } from "@banda/ui/module"
+import { sameOrder } from "@banda/ui/lib/order"
+import type { SettingsWriter } from "@banda/ui/settings"
 import { type ReactNode, useCallback, useContext, useMemo } from "react"
 import { useLookBar, useLookSettings } from "../../look"
 import { runs, widgets } from "../../registry"
@@ -61,7 +63,13 @@ export function useWidgets(
   running: readonly string[],
   { engine, projects }: Omit<WidgetProps, "machines">,
   next = false
-): { widgets: Record<Part, Drawn[]>; off: Drawn[]; listed: Layout } {
+): {
+  widgets: Record<Part, Drawn[]>
+  off: Drawn[]
+  listed: Layout
+  /** `[bar]`'s `off`: Banda's own the Person took off in the new window. */
+  takenOff: readonly string[]
+} {
   const bar = useLookBar()
   const settings = useLookSettings()["look.toml"]
   const { parts, off } = useMemo(() => {
@@ -101,7 +109,12 @@ export function useWidgets(
     () => ({ left: bar.left, center: bar.center, right: bar.right }),
     [bar]
   )
-  return { widgets: drawn, off: off.map(draw), listed }
+  return {
+    widgets: drawn,
+    off: off.map(draw),
+    listed,
+    takenOff: bar.off ?? NONE,
+  }
 }
 
 /** Each id `[bar]` names that no module has a widget for, as a Problem at
@@ -117,34 +130,43 @@ export function useBarProblems(): Problem[] {
   )
 }
 
+const NONE: readonly string[] = []
+
 /**
  * What a widget moved with the mod writes (ADR 0064): the parts of `[bar]`
- * it changed, one after another, as they are one file. `write` is the
+ * it changed, one after another, as they are one file, and its `off` where
+ * the new window says it (#3920): gone once it names none. `writer` is the
  * device's writing of a setting.
  */
 export function useArrangeBar(
   listed: Layout,
-  write: (file: string, key: string, value: string) => Promise<string[]>
-): (after: Layout) => void {
+  takenOff: readonly string[],
+  writer: Pick<SettingsWriter, "set" | "reset">
+): (after: Layout, off?: readonly string[]) => void {
   return useCallback(
-    (after) => {
-      const changed = PARTS.filter(
-        (part) =>
-          after[part].length !== listed[part].length ||
-          after[part].some((id, i) => listed[part][i] !== id)
+    (after, off) => {
+      const writes = PARTS.filter(
+        (part) => !sameOrder(after[part], listed[part])
+      ).map(
+        (part) => () =>
+          writer.set("look.toml", `bar.${part}`, tomlOf([...after[part]]))
       )
-      void changed.reduce(
-        (before, part) =>
+      if (off && !sameOrder(off, takenOff))
+        writes.push(() =>
+          off.length > 0
+            ? writer.set("look.toml", "bar.off", tomlOf([...off]))
+            : writer.reset("look.toml", "bar.off")
+        )
+      void writes.reduce(
+        (before, write) =>
           before.then(() =>
-            write("look.toml", `bar.${part}`, tomlOf([...after[part]])).then(
-              (wrong) => {
-                if (wrong.length > 0) console.warn(...wrong)
-              }
-            )
+            write().then((wrong) => {
+              if (wrong.length > 0) console.warn(...wrong)
+            })
           ),
         Promise.resolve()
       )
     },
-    [listed, write]
+    [listed, takenOff, writer]
   )
 }

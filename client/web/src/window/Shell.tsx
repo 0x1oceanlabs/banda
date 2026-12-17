@@ -25,6 +25,7 @@ import { tilingShows } from "./shows"
 import { useDocked } from "./docked"
 import { DockedList } from "./DockedList"
 import { useGoes } from "./goes"
+import { onThisDevice } from "../settings/write"
 import { useParts } from "./parts"
 import { useLetsGo } from "./let-go"
 import { useMarked } from "./looked"
@@ -231,7 +232,7 @@ export function Shell({
   // look's `[bar]` puts them (ADR 0024). Where the Person is they read
   // from Here, so a move of the focus draws only those it concerns.
   const drawn = useWidgets(modules, { engine, projects }, next)
-  const onArrange = useArrangeBar(drawn.listed, parts.writeSetting)
+  const onArrange = useArrangeBar(drawn.listed, drawn.takenOff, onThisDevice)
   const bar = { ...drawn, engine, projects, onArrange }
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })

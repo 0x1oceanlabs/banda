@@ -8,4 +8,10 @@ export type Bar = {
  * The widgets of each part, by id, in order (ADR 0024, decision 4):
  * on the left after the Mark, in the middle, and on the right (ADR 0064).
  */
-left: Array<string>, center: Array<string>, right: Array<string>, };
+left: Array<string>, center: Array<string>, right: Array<string>, 
+/**
+ * Banda's own the Person took off it in the new window, which no
+ * part lists: none stands last on the right by itself (ADR 0064,
+ * decision 3). None is said where none is.
+ */
+off?: Array<string>, };
