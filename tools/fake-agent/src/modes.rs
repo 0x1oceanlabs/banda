@@ -21,9 +21,30 @@ const LINES: [&str; 5] = [
     "Accepts all permissions",
 ];
 
-/// The modes as its mode option offers them, each with its line.
+/// Modes Banda does not know, as Gemini's, with `FAKE_AGENT_OTHER_MODES`
+/// set.
+const OTHER: [(&str, &str); 3] = [
+    ("default", "Default"),
+    ("autoEdit", "Auto edit"),
+    ("yolo", "YOLO"),
+];
+
+/// Its modes' ids and names: Gemini's with `FAKE_AGENT_OTHER_MODES` set.
+pub(crate) fn ids() -> &'static [(&'static str, &'static str)] {
+    match std::env::var_os("FAKE_AGENT_OTHER_MODES") {
+        Some(_) => &OTHER,
+        None => &MODES,
+    }
+}
+
+/// The modes as its mode option offers them, each with its line where it
+/// has one.
 pub(crate) fn options() -> Vec<SessionConfigSelectOption> {
-    (super::select(&MODES).into_iter().zip(LINES))
+    let modes = super::select(ids());
+    if modes.len() != LINES.len() {
+        return modes;
+    }
+    (modes.into_iter().zip(LINES))
         .map(|(mode, line)| mode.description(line.to_string()))
         .collect()
 }

@@ -19,6 +19,10 @@ options: Array<HarnessOption>,
  */
 modes?: Array<OwnMode>, 
 /**
+ * The one of its own modes it runs now, as it last said.
+ */
+own?: string, 
+/**
  * The Harness can plan before it changes anything.
  */
 plans: boolean, 

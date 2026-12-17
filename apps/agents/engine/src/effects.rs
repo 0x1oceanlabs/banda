@@ -775,7 +775,7 @@ async fn work(
     }
     let (id, agent, now) = (turn.id, Participant::Agent(turn.agent), running.clone());
     let ran = settings.clone();
-    let (model_now, mode_now) = (running.model.clone(), running.in_effect(settings.mode));
+    let (model_now, mode_now) = (running.model.clone(), running.in_effect(&settings));
     let runs = crate::divider::Ran::of(model_now, mode_now, live.machine());
     let missing = model.as_ref().and_then(|kept| kept.missing.clone());
     // What the Agent used, as it last said, between turns too.

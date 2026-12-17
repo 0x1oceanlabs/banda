@@ -143,7 +143,8 @@
 //! Code's modes, a `model`, an `effort`, and `fast` and `brief`, on or off,
 //! for a client that shows such options. With `FAKE_AGENT_MINI` set its
 //! models end with a small one, `mini`, as Codex's do. With `FAKE_AGENT_NO_MODES` set it has no modes, as an ACP
-//! agent other than Claude Code and Codex. With `FAKE_AGENT_NO_IMAGES` set
+//! agent other than Claude Code and Codex; with `FAKE_AGENT_OTHER_MODES`
+//! Gemini's, which Banda does not know. With `FAKE_AGENT_NO_IMAGES` set
 //! it takes no images, and with `FAKE_AGENT_NO_STEERING` no message into a
 //! running turn.
 //!
@@ -427,7 +428,7 @@ impl Fake {
                 .ok_or_else(|| Error::invalid_params().data("no such value"))
         };
         match &*option.id.0 {
-            "mode" => setup.mode = choose(&modes::MODES, &request.value)?,
+            "mode" => setup.mode = choose(modes::ids(), &request.value)?,
             "model" => setup.model = choose(models(), &request.value)?,
             "effort" => setup.effort = choose(&EFFORTS, &request.value)?,
             "fast" => setup.fast = on_off(&request.value)?,

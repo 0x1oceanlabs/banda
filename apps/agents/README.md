@@ -740,7 +740,10 @@ PR.
   `ran` to what it runs `now`); one it does not offer is refused. Where
   Banda bridges Full access, the list ends with Banda's own "Never ask"
   (`full_access`); a Harness with no modes gets Banda's three rows, "Ask
-  me", "Accept edits" and "Never ask" (`options::BANDA_ROWS`). The window does not
+  me", "Accept edits" and "Never ask" (`options::BANDA_ROWS`); one whose
+  modes Banda does not know, as Gemini, lists them with no shield: the
+  one picked runs, the mode stays, and Banda answers none of its
+  Questions (`Running::answers_by_mode`). The window does not
   show them yet (#3818). Each message keeps the settings its Thread
   had when it was sent, and its turn sets them on the session when it
   starts. The options come from the Harness, as it last offered them in

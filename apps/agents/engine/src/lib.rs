@@ -3057,7 +3057,7 @@ fn send(
             let settings = match settings {
                 // An own mode picked in its draft sets the mode, as it
                 // would in a Thread there is.
-                Some(settings) => full_access::own_mode_kept(&Settings::default(), settings),
+                Some(settings) => full_access::own_mode_kept(&Settings::default(), settings, &[]),
                 None => fresh(tx.sql(), &harness, &start, fence)?.0,
             };
             let chosen = full_access::chosen(settings.mode, fence);

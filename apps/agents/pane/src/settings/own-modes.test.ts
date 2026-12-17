@@ -32,6 +32,19 @@ test("the mode in force is the Agent's own the Task chose, else the first of the
   )
 })
 
+test("among modes Banda does not know, the one in force is the Task's, else the one its engine says the Agent runs", () => {
+  const gemini: OwnMode[] = [
+    { id: "default", name: "Default" },
+    { id: "autoEdit", name: "Auto edit" },
+    { id: "yolo", name: "YOLO" },
+  ]
+  expect(ownOf(settings({ own_mode: "yolo" }), gemini, "default")?.id).toBe(
+    "yolo"
+  )
+  expect(ownOf(settings({}), gemini, "autoEdit")?.id).toBe("autoEdit")
+  expect(ownOf(settings({}), gemini)).toBeUndefined()
+})
+
 test("a pick sends the Agent's own id, and its shield's Banda word where it has one, which an older engine runs", () => {
   expect(pickOwn(settings({}), CLAUDE, "acceptEdits")).toMatchObject({
     own_mode: "acceptEdits",

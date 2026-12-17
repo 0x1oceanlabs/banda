@@ -694,7 +694,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // mode the engine gives a No Space draft unshown (ADR 0083).
               asks={
                 settings && (modeShown || !holdsWhole(fence))
-                  ? modeAsks(settings, offer.modes)
+                  ? modeAsks(settings, offer.modes, offer.own)
                   : undefined
               }
               project={project}

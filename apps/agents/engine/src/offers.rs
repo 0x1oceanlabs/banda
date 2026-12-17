@@ -45,6 +45,7 @@ impl Offers {
         let offer = Offer {
             slash_commands: Vec::new(),
             skills: Vec::new(),
+            own: None,
             ..offer.clone()
         };
         let mut known = self.known.lock().unwrap();
