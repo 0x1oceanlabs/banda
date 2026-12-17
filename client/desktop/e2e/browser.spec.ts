@@ -1954,13 +1954,29 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
   await expect(card).toHaveCount(0)
   await page.getByRole("button", { name: "Done — hand back" }).click()
   expect(await snapshot()).toContain("Alert done")
-  // A dialog a page shows as it loads is drawn too.
-  await page.getByRole("button", { name: "New tab", exact: true }).click()
-  await addressBar(page).fill(`${address}/onload`)
-  await addressBar(page).press("Enter")
-  await expect(card).toContainText("Hello on load")
-  await card.getByRole("button", { name: "OK", exact: true }).click()
-  await expect(card).toHaveCount(0)
+  // A dialog a page shows as it loads is drawn too, and where its webview
+  // does not know its web contents yet as it attaches (#3725).
+  for (const late of [false, true]) {
+    if (late)
+      await page.evaluate(() => {
+        const its = customElements.get("webview")!.prototype as {
+          getWebContentsId(): number
+        }
+        const real = its.getWebContentsId
+        const asked = new WeakSet()
+        its.getWebContentsId = function () {
+          if (asked.has(this)) return real.call(this)
+          asked.add(this)
+          throw new Error("not yet")
+        }
+      })
+    await page.getByRole("button", { name: "New tab", exact: true }).click()
+    await addressBar(page).fill(`${address}/onload`)
+    await addressBar(page).press("Enter")
+    await expect(card).toContainText("Hello on load")
+    await card.getByRole("button", { name: "OK", exact: true }).click()
+    await expect(card).toHaveCount(0)
+  }
 })
 
 for (const dpr of [1, 2])
