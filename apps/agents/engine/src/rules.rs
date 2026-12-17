@@ -334,8 +334,26 @@ mod tests {
             harness: None,
             plan: false,
             by_person: true,
+            requeued: false,
             can: Can::default(),
         }
+    }
+
+    /// The window held this rule too until ADR 0170's last step (#4140).
+    #[test]
+    fn a_failed_turn_goes_again_past_messages_that_wait_or_were_taken_back() {
+        let asked = ItemId::new();
+        let mut turns = vec![
+            turn(asked, TurnState::Failed),
+            turn(ItemId::new(), TurnState::Queued),
+            turn(ItemId::new(), TurnState::Withdrawn),
+        ];
+        let none = HashMap::new();
+        can(&mut turns, &none, true, Lanes::default(), Now::Stopping);
+        assert!(turns[0].can.retry, "nothing began after it");
+        turns.push(turn(asked, TurnState::Queued));
+        can(&mut turns, &none, true, Lanes::default(), Now::Stopping);
+        assert!(!turns[0].can.retry, "its message goes again already");
     }
 
     #[test]

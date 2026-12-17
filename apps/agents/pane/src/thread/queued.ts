@@ -72,6 +72,17 @@ export function whyWaits(
   return undefined
 }
 
+/** The word of a waiting message its turn could not take (#3470): it was
+ * sent into the turn that ran, the Agent did not read it there, and it
+ * waits for a turn of its own. In the place of Queued, so it does not
+ * read as lost. */
+export const NOT_READ = "Not read, queued"
+
+/** What a waiting message says of itself, where nothing of its Thread
+ * keeps it ({@link whyWaits}). */
+export const waitingWord = ({ turn }: Waiting): string =>
+  turn.requeued ? NOT_READ : "Queued"
+
 /** What a Person does with a message that waits, as T3 Code offers it. */
 export type QueueActions = {
   /** Sends it into the turn that runs. */

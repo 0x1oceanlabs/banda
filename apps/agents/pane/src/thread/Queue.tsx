@@ -13,7 +13,12 @@ import {
 import { PauseIcon, PlayIcon } from "lucide-react"
 import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
 import type { ListedThread, Now } from "@banda/contract/agents"
-import { type QueueActions, type Waiting, whyWaits } from "./queued"
+import {
+  type QueueActions,
+  type Waiting,
+  waitingWord,
+  whyWaits,
+} from "./queued"
 import { writerOf } from "./state"
 import { THREAD_ZOOM, Writer, type Writers } from "../entries/parts/Messages"
 
@@ -187,7 +192,7 @@ function WaitingMessage({
             {why ? (
               <span title={why.title}>{why.word}</span>
             ) : (
-              <span>Queued</span>
+              <span>{waitingWord(waiting)}</span>
             )}
             {steerable && (
               <Action

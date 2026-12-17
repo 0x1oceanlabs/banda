@@ -413,7 +413,10 @@ PR.
   engine from before says no `now`, it offers nothing of the queue. In the
   Pane the queue is
   one module, `thread/queued.ts`: which messages wait, whether one sent
-  now reaches the Agent, and the commands on one that waits.
+  now reaches the Agent, and the commands on one that waits. A message sent
+  into a turn that could not take it waits for a turn of its own, which
+  says so (`requeued`, on the turn and `turn.queued`; #3470): where it
+  waits it reads "Not read, queued", so it does not read as lost.
 - **The Agent can go on by itself between turns**, as Claude Code does
   when a background task it started ends or a wakeup fires. Each session
   that ran a turn has a listener (`between.rs`): what the session says
