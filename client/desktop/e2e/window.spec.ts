@@ -7458,6 +7458,23 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
   const old = sidebar.getByRole("option", { name: "“old” is missing" })
   await expect(old).toContainText("Project /nonexistent/banda-old")
 
+  // The bar's count says it too with the sidebar hidden, and leads to it.
+  await page.keyboard.press("Alt+A")
+  await expect(sidebar).toBeHidden()
+  const count = page.getByRole("banner").getByRole("button", {
+    name: "1 ask you",
+    exact: true,
+  })
+  await count.click()
+  await expect(
+    page
+      .getByRole("dialog", { name: "Inbox" })
+      .getByRole("option", { name: "“old” is missing" })
+  ).toBeVisible()
+  await page.screenshot({ path: "test-results/35-count-project.png" })
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Alt+A")
+
   // Its menu's first entry, Locate folder, opens "Locate
   // folder" where the folder was.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
