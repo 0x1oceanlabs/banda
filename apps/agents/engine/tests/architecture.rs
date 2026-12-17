@@ -677,6 +677,7 @@ fn each_word_another_project_carries_here_has_its_door() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if [
             "elsewhere.rs",
+            "answers.rs",
             "sent.rs",
             "wakes.rs",
             "cards.rs",

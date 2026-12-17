@@ -1259,11 +1259,13 @@ PR.
   what it held, and so does one whose Person took back the entries its
   Question was among. A Task that moves takes what it holds along, its
   answers taken once too (`agents_held` and `agents_answers` are in
-  `store::THREAD_TABLES`), and its Person decides it where it is; a
-  machine whose engine keeps a Task another way refuses the move, so
-  nothing held is dropped; come from another machine, each word held
-  names its sender's machine as this one says it
-  (`ThreadRows::held_seen_from`). A fork's copy of the Question lets
+  `store::THREAD_TABLES`), and its Person decides it where it is. Who
+  asked its turns goes along so too (`agents_askers`): one tried again
+  there answers them, and one who is of that Project is answered as by
+  any Task of it (`elsewhere/answers.rs`). A machine whose engine keeps
+  a Task another way refuses the move, so nothing held is dropped; come
+  from another machine, each word held names its sender's machine as
+  this one says it (`ThreadRows::held_seen_from`). A fork's copy of the Question lets
   nothing in: what it asks for is held in the Task it came from. A Task
   holds three messages at most,
   one of each Task that writes, and one that has had no turn yet holds

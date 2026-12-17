@@ -539,4 +539,7 @@ CREATE TABLE agents_moves (
     // Whether a Task's title is settled (#3896; `titles.rs`): its Person
     // gave it or kept it, or the engine named it once.
     "ALTER TABLE agents_threads ADD COLUMN titled TEXT; UPDATE agents_threads SET titled = 'true' WHERE was_title IS NOT NULL; UPDATE agents_threads SET was_title = NULL WHERE was_title = title;",
+    // Who asked the turns of Tasks that left, which each takes along since
+    // (#3738): one that comes back is as it came, with none beside it.
+    "DELETE FROM agents_askers WHERE turn NOT IN (SELECT id FROM agents_turns);",
 ];

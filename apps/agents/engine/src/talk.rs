@@ -294,6 +294,24 @@ pub fn answer_back(
         return Ok(());
     }
     sent::answered_here(tx, turn)?;
+    answer_here(
+        tx,
+        Participant::Agent(turn.agent),
+        turn.thread,
+        asking,
+        text,
+    )
+}
+
+/// Writes `text`, what `author` answers in the Task `answers`, to the Task
+/// `asking`, which asked it, both of this Project.
+pub(crate) fn answer_here(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    answers: ThreadId,
+    asking: ThreadId,
+    text: String,
+) -> Result<(), Error> {
     let message = Message {
         text,
         images: Vec::new(),
@@ -302,12 +320,12 @@ pub fn answer_back(
     // follows the fence.
     send(
         tx,
-        Participant::Agent(turn.agent),
+        author,
         Target::Thread(asking),
         message,
         None,
         false,
-        Some(By::here(Opener::Answered, turn.thread)),
+        Some(By::here(Opener::Answered, answers)),
         &Fence::not_built(),
     )?;
     Ok(())

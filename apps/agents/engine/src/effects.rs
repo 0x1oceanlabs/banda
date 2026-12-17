@@ -340,13 +340,19 @@ async fn prompt_of(
 ) -> Result<(Prompt, Vec<String>), String> {
     // Another Thread's Agent wrote it: the Harness reads which.
     if let Some((from, wrote)) = from {
-        // Of another Project, its title came with it (ADR 0166).
+        // Of another Project, its title came with it (ADR 0166): unless
+        // its Task is here too, as the two came together by a move (#3738).
         let (title, elsewhere) = project
             .read(move |sql| {
-                Ok(match store::asker_of_item(sql, thread, item)? {
-                    Some(asker) => (asker.title, Some((asker.project_name, asker.place.project))),
-                    None => (store::title(sql, from)?.unwrap_or_default(), None),
-                })
+                if let Some(title) = store::title(sql, from)? {
+                    return Ok((title, None));
+                }
+                let asker = store::asker_of_item(sql, thread, item)?;
+                let named = asker.map(|asker| {
+                    let project = (asker.project_name, asker.place.project);
+                    (asker.title, Some(project))
+                });
+                Ok(named.unwrap_or_default())
             })
             .await
             .map_err(plain)?;

@@ -25,6 +25,10 @@
 //! What another Project's Agent writes runs with the rights it has here,
 //! and is never its Person's word (ADR 0083).
 
+mod answers;
+
+pub use answers::{ANSWER, Answered, answer, answered, carry};
+
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
 use crate::sent::{self, Arrived};
@@ -46,10 +50,6 @@ use ts_rs::TS;
 pub fn untrusted_agent(call: &Call) -> bool {
     call.participant().agent().is_some() && !call.project().trusted()
 }
-
-/// The effect that carries an asked turn's answer back to the Project of
-/// the Task that asked.
-pub const ANSWER: &str = "answer-elsewhere";
 
 /// A Task of this machine, by its Project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -116,37 +116,6 @@ pub struct Asked {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub(crate) quiet: bool,
-}
-
-/// What `answered` takes: the answer for `thread`, from `answerer`, and
-/// whether the Person trusts the Project it comes from, as the engine
-/// that carries it says, as it does of a message ([`Asked`]); one from
-/// before says nothing: unless the Person spoke of its Project by name,
-/// it is let in or held, with a Question that says its Banda is older.
-#[derive(Deserialize, Serialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Answered {
-    thread: ThreadId,
-    text: String,
-    answerer: Asker,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    trusted: Option<bool>,
-}
-
-/// The [`ANSWER`] effect: `text`, the answer of this Project's Task
-/// `thread`, titled `title`, which goes to `to`, by `agent`, under `id`.
-#[derive(Deserialize, Serialize)]
-struct Answer {
-    id: CommandId,
-    agent: AgentId,
-    to: Place,
-    turn: TurnId,
-    thread: ThreadId,
-    title: String,
-    text: String,
-    #[serde(default)]
-    sent: Option<ItemId>,
 }
 
 /// The Agent of the call's Task asks `thread` of `project`, another
@@ -431,37 +400,33 @@ pub async fn asked(call: Call, mut asked: Asked, on: Option<String>) -> Result<A
     let on = on.filter(|_| call.delivered_from_machine().is_some());
     call.command(move |tx| {
         let (thread, trusted) = (asked.thread, Some(asked.trusted));
-        let sent = come_in(tx, author, asked, trusted, &here.name())?;
+        let refused = format!(
+            "The Project \"{}\" takes no message from your Project: its Person said so.",
+            here.name()
+        );
+        let sent = come_in(tx, author, asked, trusted, &refused)?;
         sent::arrived(tx, sent, thread, (&here, on))
     })
     .await
 }
 
 /// The one door of what another Project's Agent writes a Task of this
-/// one, named `here`: `asked`, a message, or the answer of its Task. It
-/// goes into the Task's queue, waits there for the Person's yes, or is
-/// refused, as [`door`] says of the Project it comes from, `trusted` as
-/// the engine that carried it said (ADR 0166, decision 3). The Question
-/// of one held says why.
+/// one: `asked`, a message, or the answer of its Task. It goes into the
+/// Task's queue, waits there for the Person's yes, or is refused in the
+/// words of `refused`, as [`door`] says of the Project it comes from,
+/// `trusted` as the engine that carried it said (ADR 0166, decision 3).
+/// The Question of one held says why.
 fn come_in(
     tx: &mut Tx<'_>,
     author: Participant,
     asked: Asked,
     trusted: Option<bool>,
-    here: &str,
+    refused: &str,
 ) -> Result<Sent, Error> {
-    let from = &asked.asker;
-    match door(tx.sql(), Some(from.place.project), trusted)? {
+    match door(tx.sql(), Some(asked.asker.place.project), trusted)? {
         Door::In => let_in(tx, author, asked),
         Door::Held(why) => held::hold(tx, author, asked, why),
-        Door::Refused if from.answers.is_some() => Err(Refusal::forbidden(
-            "Your Project takes no word from that Task's Project: your Person said so.",
-        )
-        .into()),
-        Door::Refused => Err(Refusal::forbidden(format!(
-            "The Project \"{here}\" takes no message from your Project: its Person said so."
-        ))
-        .into()),
+        Door::Refused => Err(Refusal::forbidden(refused).into()),
     }
 }
 
@@ -493,64 +458,6 @@ pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Resu
         sent::answered(tx, &asker)?;
     }
     Ok(sent)
-}
-
-/// Takes the answer a Task of another Project gives one of this Project's
-/// Tasks, which asked it, once, by the door a message comes in by
-/// ([`come_in`]). What that refuses, the Agent that asked hears, once,
-/// and the Task that answered nothing: it asked for nothing. A Task that
-/// went to another Project of this machine meanwhile gets it there, by
-/// that Project's rule; one deleted, none.
-pub async fn answered(call: Call, mut answered: Answered) -> Result<(), Refusal> {
-    // As `asked` takes the machine it was asked from.
-    let said = answered.answerer.machine.take();
-    answered.answerer.machine =
-        rules::message::machine_said(said).filter(|_| call.delivered_from_machine().is_some());
-    // From an agents App alone, as `deliver` carries it, of this machine
-    // or another: from the Project that answers, or on from one its Task
-    // left.
-    let author = from_elsewhere(&call, None)?;
-    let (thread, answerer) = (answered.thread, answered.answerer.clone());
-    let Some(answers) = answerer.answers else {
-        return Err(Refusal::invalid("An answer names the turn it answers."));
-    };
-    let asked = Asked {
-        thread,
-        text: answered.text.clone(),
-        asker: answerer.clone(),
-        trusted: answered.trusted.unwrap_or(false),
-        tells: false,
-        quiet: false,
-    };
-    let trusted = answered.trusted;
-    let here = call.project().name();
-    let went = call
-        .command(move |tx| {
-            if store::thread(tx.sql(), thread)?.is_none() {
-                return store::went_to(tx.sql(), thread);
-            }
-            if !store::keep_answer(tx.sql(), answers, thread)? {
-                return Ok(None);
-            }
-            match come_in(tx, author, asked, trusted, &here) {
-                Err(Error::Refused(why)) if why.code.is_final() => {
-                    let how = format!("was not let in: {}", why.message);
-                    let how = Some(how.trim_end_matches('.'));
-                    sent::answer_refused(tx, thread, &answerer, how)?;
-                }
-                came => _ = came?,
-            }
-            Ok(None)
-        })
-        .await?;
-    if let Some(to) = went {
-        let params = serde_json::to_value(&answered).map_err(|_| Refusal::internal())?;
-        let on = call
-            .project()
-            .deliver(to, CommandId::new(), "answered", author, params);
-        on.await.map_err(Refusal::from)?;
-    }
-    Ok(())
 }
 
 /// Writes `text` into `thread` as from `author`, the Agent of `by`'s Task
@@ -605,68 +512,6 @@ fn forbidden() -> Refusal {
     Refusal::forbidden("Only an Agent's message from another Project arrives so.")
 }
 
-/// Queues `text`, the answer of `turn`, an asked turn that ended, when a
-/// Task of another Project asked it.
-pub fn answer(tx: &mut Tx<'_>, turn: &store::Turn, text: &str) -> Result<bool, Error> {
-    let Some(asker) = store::asker_of_turn(tx.sql(), turn.id)? else {
-        return Ok(false);
-    };
-    let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
-    let answer = Answer {
-        id: CommandId::new(),
-        agent: turn.agent,
-        to: asker.place,
-        turn: turn.id,
-        thread: turn.thread,
-        title,
-        text: text.to_owned(),
-        sent: asker.sent,
-    };
-    tx.enqueue(ANSWER, &asker.place.thread.to_string(), &answer)?;
-    Ok(true)
-}
-
-/// Carries a queued answer to its Project, saying `named`, this
-/// machine's name, for a Project of another machine to show. One that
-/// cannot arrive, as to a Project removed, is let go of; one that may yet,
-/// is tried again.
-pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String>) -> Outcome {
-    let Ok(Answer {
-        id,
-        agent,
-        to,
-        turn,
-        thread,
-        title,
-        text,
-        sent,
-    }) = serde_json::from_value(effect.payload.clone())
-    else {
-        return Outcome::Fail("an answer of another Project's Task that reads amiss".into());
-    };
-    let answered = Answered {
-        thread: to.thread,
-        text,
-        answerer: Asker {
-            place: Place {
-                project: project.id(),
-                thread,
-            },
-            project_name: project.name(),
-            title,
-            chain: Vec::new(),
-            answers: Some(turn),
-            machine: named,
-            sent,
-        },
-        trusted: Some(project.trusted()),
-    };
-    let Ok(params) = serde_json::to_value(&answered) else {
-        return Outcome::Fail("an answer that cannot be written".into());
-    };
-    arrive(&project, to.project, id, "answered", agent, params, true).await
-}
-
 /// Carries `params` to `method` of `to` as `agent`'s, under `id`. What
 /// cannot arrive, as in a Project removed, is let go of; what may yet, is
 /// tried again.
@@ -688,12 +533,18 @@ pub(crate) async fn arrive(
     match deliver_once_more(project, to, (id, again), method, agent, params).await {
         Ok(_) => Outcome::Done,
         Err(Undelivered::Held(older)) => Outcome::Held(older),
-        Err(Undelivered::Refused(refused)) if refused.code.is_final() => {
-            tracing::warn!(%refused, method, "nothing arrived in another Project's Task");
-            Outcome::Done
-        }
-        Err(Undelivered::Refused(refused)) => Outcome::Retry(refused.message),
+        Err(Undelivered::Refused(refused)) => not_taken(refused, method),
     }
+}
+
+/// What becomes of what `method` carried, `refused` by the Project it is
+/// for: let go of where that is final, else tried again.
+fn not_taken(refused: Refusal, method: &str) -> Outcome {
+    if !refused.code.is_final() {
+        return Outcome::Retry(refused.message);
+    }
+    tracing::warn!(%refused, method, "nothing arrived in the Task it is for");
+    Outcome::Done
 }
 
 /// Delivers `params` to `method` of `to` as `agent`'s under the first
