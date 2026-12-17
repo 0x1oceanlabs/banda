@@ -5,7 +5,7 @@
  * show.
  */
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
-import { headline } from "../asking/asking"
+import { answeredOf, headline } from "../asking/asking"
 import { said } from "../entries/parts/calls"
 import { fileChange } from "../entries/parts/changes"
 import { parts as shownOf } from "../entries/parts/diff"
@@ -58,9 +58,13 @@ function wordsOf({ body }: Item): string {
     // What a call folds is found once its entry opens: see `folds`.
     case "tool":
       return body.about ?? body.title
-    case "question":
-      // Its line says its first line: Find marks no words it hides.
-      return headline(body.title)
+    case "question": {
+      // Its card says its first line, and once answered its line says
+      // what was decided too (#3439): Find marks no words they hide.
+      if (body.state === "open") return headline(body.title)
+      const { asked, decided } = answeredOf(body)
+      return `${asked}\n${decided}`
+    }
     case "visual":
       return body.title
     case "issue":

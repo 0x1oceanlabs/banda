@@ -224,3 +224,36 @@ test("Find matches a sub-agent row's label, role and report's first line, never 
     group.kind === "subagents" && group.items[0]
   )
 })
+
+test("Find reads an answered Question's line: what was asked and what was decided (#3439)", () => {
+  const state = [
+    event(
+      "message.posted",
+      { item: "m", turn: "u", text: "hi", images: [] },
+      { author: person }
+    ),
+    event("turn.started", { turn: "u" }),
+    event("question.asked", {
+      item: "q",
+      turn: "u",
+      title: "Which layout stays?",
+      app: "agents.asks",
+      choices: [
+        { id: "keep", name: "Keep both", allows: true, always: false },
+        { id: "drop", name: "Drop the old one", allows: true, always: false },
+      ],
+    }),
+    event("turn.ended", { turn: "u", state: "done" }),
+    event(
+      "question.answered",
+      { item: "q", choice: "drop" },
+      { author: person }
+    ),
+  ].reduce(apply, EMPTY)
+  const line = timeline(state, "Claude").find(
+    (one) => one.kind === "item" && one.item.id === "q"
+  )!
+  expect(holds(line, "layout")).toBe(true)
+  expect(holds(line, "drop the old")).toBe(true)
+  expect(holds(line, "keep both")).toBe(false)
+})

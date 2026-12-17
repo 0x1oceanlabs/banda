@@ -203,7 +203,7 @@ const HANDOFF = "agents.switch"
 
 export function answeredOf(question: QuestionBody): Answered {
   const { choices, form, state, answer, values } = question
-  const asked = question.title.trim()
+  const asked = headline(question.title)
   if (state !== "answered")
     return { kind: "closed", asked, decided: "No longer asked" }
   // A move says how many of its Tasks the Person ticked (#2866): the
@@ -291,17 +291,17 @@ function formAnswered(
   const field = form.find((one) => one.id === only.id)
   const input = field?.input
   if (more.length > 0 || field?.secret || !input) {
-    const secret = (said: Said) =>
-      form.find((one) => one.id === said.id)?.secret === true
-    const said = filledIn
-      .filter((one) => !secret(one))
+    const shown = filledIn.filter(
+      (said) => form.find((one) => one.id === said.id)?.secret !== true
+    )
+    const said = shown
       .map((one) => one.value || (one.own && `“${one.own}”`))
       .filter(Boolean)
     return {
       kind: "chose",
       asked,
       decided: said.join(" · ") || "Answered",
-      values: filledIn,
+      values: shown,
     }
   }
   if (input.kind !== "choice" && input.kind !== "choices")

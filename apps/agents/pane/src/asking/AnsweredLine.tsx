@@ -8,9 +8,11 @@
  * the answer again under it (the timeline leaves that one out).
  *
  *   draws  `answered`, as `answeredOf` reads the Question; `about`, the
- *          note it asked with; `askedAt` and `answeredAt`, when
+ *          note it asked with; `askedAt` and `answeredAt`, when, and
+ *          `answeredBy`, who
  *   holds  whether it is open, as a click left it
  */
+import type { Participant } from "@banda/contract"
 import { clock } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -45,11 +47,13 @@ export function AnsweredLine({
   about,
   askedAt,
   answeredAt,
+  answeredBy,
 }: {
   answered: Answered
   about?: string
   askedAt?: number
   answeredAt?: number
+  answeredBy?: Participant
 }) {
   const [open, setOpen] = useState(false)
   const { kind, asked, decided, sub, move } = answered
@@ -76,6 +80,7 @@ export function AnsweredLine({
         <span className="flex w-full min-w-0 items-start gap-2 text-muted-foreground">
           <Asked aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span
+            title={asked}
             className={cn(
               "line-clamp-2 min-w-0 flex-1",
               kind === "closed" && "line-through decoration-muted-foreground/50"
@@ -121,7 +126,7 @@ export function AnsweredLine({
           <ChevronRightIcon
             aria-hidden
             className={cn(
-              "mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition group-hover/answered:opacity-100",
+              "mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition group-focus-within/answered:opacity-100 group-hover/answered:opacity-100",
               open && "rotate-90 opacity-100"
             )}
           />
@@ -133,6 +138,7 @@ export function AnsweredLine({
           about={about}
           askedAt={askedAt}
           answeredAt={when}
+          answeredBy={answeredBy}
         />
       )}
     </div>
@@ -146,17 +152,19 @@ function Opened({
   about,
   askedAt,
   answeredAt,
+  answeredBy,
 }: {
   answered: Answered
   about?: string
   askedAt?: number
   answeredAt?: number
+  answeredBy?: Participant
 }) {
   const { choices, values, chosen } = answered
   const foot = [
     askedAt !== undefined && `Asked at ${clock(askedAt)}`,
     answeredAt !== undefined &&
-      `you answered at ${clock(answeredAt)}, and it was told`,
+      `${by(answeredBy)}${answered.kind === "skipped" ? "skipped" : "answered"} at ${clock(answeredAt)}, and it was told`,
   ].filter(Boolean)
   return (
     <div className="mt-2 ml-6 flex flex-col gap-2">
@@ -232,3 +240,7 @@ function Opened({
     </div>
   )
 }
+
+/** Who answered, as the foot says it: the Person, or no one it names. */
+const by = (who?: Participant) =>
+  who === undefined || who.kind === "person" ? "you " : ""

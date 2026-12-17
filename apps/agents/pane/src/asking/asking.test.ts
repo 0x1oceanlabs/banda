@@ -381,10 +381,18 @@ test("an answered form says what was taken, with its line and Claude's pick to o
     values: { count: "main", token: "sk-live-1" },
   })
   expect(two.decided).toBe("main")
+  expect(JSON.stringify(two.values)).not.toContain("sk-live-1")
+  const secret = answeredOf({
+    ...form,
+    form: [token],
+    values: { token: "sk-live-1" },
+  })
+  expect(secret.decided).toBe("Answered")
+  expect(JSON.stringify(secret)).not.toContain("sk-live-1")
+  // What was asked is its first line, without markdown's marks.
   expect(
-    answeredOf({ ...form, form: [token], values: { token: "sk-live-1" } })
-      .decided
-  ).toBe("Answered")
+    answeredOf({ ...form, title: "Which colour for `sea.css`?\n\nMore." }).asked
+  ).toBe("Which colour for sea.css?")
   expect(answeredOf({ ...form, values: {} })).toMatchObject({
     kind: "skipped",
     decided: "Nothing filled in",

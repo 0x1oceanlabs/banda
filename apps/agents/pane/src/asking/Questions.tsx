@@ -98,6 +98,7 @@ export function Question({
       about={question.note}
       askedAt={askedAt}
       answeredAt={question.answered_at}
+      answeredBy={question.answered_by}
     />
   )
   if (question.plan === undefined) return answers ?? line
