@@ -696,7 +696,6 @@ impl Settings {
         let own = self.shape.window.is_some()
             || self.shape.control.is_some()
             || self.tile.radius.is_some();
-        let under_own = |said: Option<f64>| if own { None } else { said };
         Settings {
             theme: self.theme.or(under.theme),
             mode: self.mode.or(under.mode),
@@ -704,8 +703,8 @@ impl Settings {
             shape: Shape {
                 window: self.shape.window.or(under.shape.window),
                 control: self.shape.control.or(under.shape.control),
-                card: self.shape.card.or(under_own(under.shape.card)),
-                small: self.shape.small.or(under_own(under.shape.small)),
+                card: self.shape.card.or(under.shape.card.filter(|_| !own)),
+                small: self.shape.small.or(under.shape.small.filter(|_| !own)),
                 pill: self.shape.pill.or(under.shape.pill),
                 roundness,
             },
