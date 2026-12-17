@@ -15,23 +15,7 @@ export function MessageEntry({
 }: EntryProps<"message">) {
   const { reader, acts } = useThreadAround()
   const body = item.body
-  return item.author.kind === "person" ? (
-    <PersonMessage
-      onEdit={edits && ((files) => acts.rewind(edits, item, files))}
-      files={
-        edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
-      }
-      text={body.text}
-      images={body.images}
-      about={about}
-      at={item.at}
-      reader={reader}
-    />
-  ) : body.points ? (
-    // Another Task's Question its Agent pointed at (#3493), in place of
-    // the line a window from before says.
-    <Pointed pointer={body.points} text={body.text} />
-  ) : (
+  const reply = (
     <AgentMessage
       entry={item.id}
       text={body.text}
@@ -51,5 +35,24 @@ export function MessageEntry({
         )
       }
     />
+  )
+  return item.author.kind === "person" ? (
+    <PersonMessage
+      onEdit={edits && ((files) => acts.rewind(edits, item, files))}
+      files={
+        edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
+      }
+      text={body.text}
+      images={body.images}
+      about={about}
+      at={item.at}
+      reader={reader}
+    />
+  ) : body.points ? (
+    // Another Task's Question its Agent pointed at (#3493), in place of
+    // the line a window from before says, which it says where it cannot.
+    <Pointed pointer={body.points} elsewhere={reply} />
+  ) : (
+    reply
   )
 }
