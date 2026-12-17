@@ -75,6 +75,24 @@
       "answers": "new.task@1"
     },
     {
+      "id": "agents.arc.new",
+      "title": "New Arc",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project it hears and lives in"
+          }
+        },
+        "additionalProperties": false
+      },
+      "answers": "new.arc@1"
+    },
+    {
       "id": "agents.task.draft",
       "title": "Write a message in a Task",
       "section": "Tasks",
@@ -732,6 +750,39 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "id": "agents.arc.make",
+      "title": "Make a Task an Arc, or turn one back into a Task",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Item it acts on"
+          },
+          "item": {
+            "type": "string",
+            "description": "the Item's id in its Project, as a Task's; none for the one in focus"
+          },
+          "arc": {
+            "type": "boolean",
+            "description": "true makes it an Arc, false a Task again"
+          },
+          "hears": {
+            "type": "string",
+            "description": "the one Project whose Tasks wake it; none for every Project"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "arc"
+        ]
+      },
+      "runsAsPerson": true
     },
     {
       "id": "task.later",

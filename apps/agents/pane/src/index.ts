@@ -12,6 +12,7 @@ import {
   takes,
   zoomActions,
 } from "@banda/ui/module"
+import { toast } from "@banda/ui/components/sonner"
 import { INTENTS } from "@banda/ui/intents"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
 import type { Key } from "@banda/ui/lib/keys"
@@ -29,7 +30,7 @@ import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
 import { draftKey, holds, putBack } from "./composer/drafts"
 import { hearBack } from "./thread/WhenBack"
-import { threadItems } from "./list/items"
+import { makeArc, threadItems } from "./list/items"
 import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
 import { waitingThreads } from "./list/waiting"
@@ -79,7 +80,7 @@ const newThread: Action = {
  * hears, its name and its first message, which starts it. "New Arc" in
  * the Arcs' folder asks it. Nothing for a Person with no main Arc listed:
  * their first Arc is their main one and hears every Project, which this
- * page does not say (#3892).
+ * page does not say (#3892): a toast tells who asked by the verb.
  */
 const newArc: Action = {
   id: "agents.arc.new",
@@ -92,7 +93,10 @@ const newArc: Action = {
     const main = Object.values(window.items.get()).some((items) =>
       items?.some((one) => one.arc?.main)
     )
-    if (!main) return
+    if (!main) {
+      toast("Your first Arc is not made yet")
+      return
+    }
     window.open(
       paneOf(threadPane, { ...NEW_THREAD, arc: true }),
       (textOf(args, "project") as ProjectId | undefined) ??
@@ -193,6 +197,7 @@ export const agents = defineModule({
   actions: [
     newThread,
     newArc,
+    makeArc,
     draftMessage,
     ...answering,
     openBeside,

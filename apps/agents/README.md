@@ -788,7 +788,7 @@ PR.
   (`thread/new-arc.ts`) says what its first message asks besides, the one
   Project it hears and lives in, and its name, "banda arc", as the page
   shows it. With no Project chosen Send waits. Make this Arc…
-  (`agents.arc.make`) asks `agents.make_arc` of a Task, and turns an Arc
+  (`agents.arc.make`, which answers `make.arc@1`) asks `agents.make_arc` of a Task, and turns an Arc
   back; the Window draws its rows (`client/web/src/titles/MakeArc.tsx`).
   Neither is offered before a main Arc is listed: the first one hears every
   Project whatever it was asked (#3892). Who may, and where, is the

@@ -4,8 +4,8 @@
  * hear, with one button. An Arc's menu has the way back, but the main
  * one's, which stays. A Person with no main Arc listed is offered none: the
  * first Arc is the main one and hears every Project, whatever was asked
- * (#3892). The Item's App does both (`does: "arc"`), and its engine says
- * who may.
+ * (#3892). Both are asked by the verb `make.arc@1`, and the engine says who
+ * may.
  */
 import { useEffect, useRef, useState } from "react"
 import type { ProjectId } from "@banda/contract"
@@ -31,7 +31,7 @@ import {
 import { cn } from "@banda/ui/lib/utils"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { useItems } from "../calls/stores"
-import { itemActionOf } from "../window/items"
+import { answerOf } from "../registry"
 
 /** What a Task's menu offers of Arcs: to make it one, or the way back. */
 export type ArcOffer = "make" | "back"
@@ -50,12 +50,12 @@ export function arcOfferOf(
   return listed.arc ? "back" : "make"
 }
 
-/** {@link arcOfferOf}, in the new window alone; none of an Item whose App
- * makes no Arc. */
+/** {@link arcOfferOf}, in the new window alone; none while no App here
+ * answers. */
 export function useArcOffer(listed: Listed): ArcOffer | undefined {
   const next = useHere((here) => here.next === true)
   const main = useItems(hasMain)
-  if (!next || itemActionOf(listed, "arc") === undefined) return undefined
+  if (!next || answerOf("make.arc@1") === undefined) return undefined
   return arcOfferOf(listed, main)
 }
 
@@ -85,13 +85,11 @@ export function ArcItem({
   )
 }
 
-/** Runs the App's own act, as a key or an Agent would. */
+/** Asks it of whichever App answers. */
 function useMake(project: ProjectId, listed: Listed) {
   const run = useRun()
-  return (ask: { arc: boolean; hears?: string }) => {
-    const action = itemActionOf(listed, "arc")
-    if (action) run(action.id, { project, item: listed.id, ...ask })
-  }
+  return (ask: { arc: boolean; hears?: string }) =>
+    run("make.arc@1", { project, task: listed.id, ...ask })
 }
 
 /** Every Project, among the ids of those it may hear. */
@@ -114,9 +112,11 @@ export function ArcAsk({
   const offered = openProjects(shownProjects(machine?.projects ?? [])).filter(
     (one) => !one.scratch
   )
-  const [hears, setHears] = useState<string>(
-    offered.some((one) => one.id === project) ? project : EVERY
-  )
+  // Its own till the Person picks, though its machine lists it later; a
+  // Task of no Project has none.
+  const [chosen, setHears] = useState<string>()
+  const own = offered.some((one) => one.id === project)
+  const hears = chosen ?? (own ? project : EVERY)
   const picked = offered.find((one) => one.id === hears)
   const said = picked ? projectLabel(picked) : "Every Project"
   const button = useRef<HTMLDivElement>(null)

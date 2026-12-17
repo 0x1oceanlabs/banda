@@ -40,6 +40,18 @@ export const INTENTS = {
     asks: "A new Arc, its first message for the Person to write",
     args: takes({ project: "the Project it hears and lives in" }),
   },
+  "make.arc@1": {
+    asks: "A Task made an Arc, or an Arc a Task again",
+    args: takes(
+      {
+        project: "the Project of the Task",
+        task: "the Task's id",
+        arc: { flag: "true makes it an Arc, false a Task again" },
+        hears: "the one Project whose Tasks wake it; none for every Project",
+      },
+      ["project", "task", "arc"]
+    ),
+  },
   "draft.message@1": {
     asks: "Words in a Task's composer, for the Person to read and send",
     args: takes({

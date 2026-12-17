@@ -48,7 +48,7 @@ import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf } from "../composer/upload"
-import { useNewArc } from "./new-arc"
+import { noProjectYet, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -347,9 +347,12 @@ export function useThreadSession({
     if (unplaced && !args.scratchCommand)
       update({ ...args, scratchCommand: creation.current })
   }, [unplaced, args, update])
+  const newArc = useNewArc(engine, project, args, unplaced)
   const pending = useRef<Promise<ProjectId> | null>(null)
   const ensureProject = (): Promise<ProjectId> => {
     if (!unplaced) return Promise.resolve(project)
+    // No Project is made for an Arc: its Person says which it hears.
+    if (newArc) return Promise.reject(noProjectYet())
     if (!pending.current)
       pending.current = engine
         .command(
@@ -467,7 +470,6 @@ export function useThreadSession({
   // folder (ADR 0145): chosen at its start, said with its first message.
   // Kept in the Pane's args, as its draft is: a reload does not take it
   // back. None of it in No Project, whose folder is the Task's own.
-  const newArc = useNewArc(engine, project, args)
   const placed = Boolean(machine) && project !== machine && !args.scratch
   // What its Person chose for it; none, and its Project's settings say.
   const copy = thread === null && placed ? args.copy : undefined
