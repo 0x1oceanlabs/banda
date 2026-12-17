@@ -150,7 +150,7 @@ test("going to a question as a reply lands stays there: the chat is not taken ba
     )!
     return {
       done: new Promise<void>((done) => {
-        const watch = new MutationObserver(() => {
+        const look = () => {
           if (
             view.hasAttribute("data-autoscrolling") ||
             !view.textContent.includes("You said: last")
@@ -159,14 +159,23 @@ test("going to a question as a reply lands stays there: the chat is not taken ba
           watch.disconnect()
           to.click()
           done()
+        }
+        const watch = new MutationObserver(look)
+        watch.observe(view, {
+          attributeFilter: ["data-autoscrolling"],
+          childList: true,
+          subtree: true,
         })
-        watch.observe(view, { attributeFilter: ["data-autoscrolling"] })
       }),
     }
   })
   await say("last")
   await went.evaluate(({ done }) => done)
-  await expect.poll(inView(chat, question("Which layout stays?"))).toBe(true)
+  const there = inView(chat, question("Which layout stays?"))
+  await expect.poll(there).toBe(true)
+  // The chat follows what still takes its room for two seconds.
+  await window.page.waitForTimeout(2200)
+  expect(await there()).toBe(true)
 })
 
 test("a sub-agent's question stands in the chat beside the Agent's own, each saying who asks (#3805)", async () => {
