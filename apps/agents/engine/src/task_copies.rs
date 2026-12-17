@@ -11,11 +11,11 @@ use banda_kernel::{Call, ModuleProject, Refusal};
 /// this send made it.
 pub(crate) async fn make(
     call: &Call,
-    project: &ModuleProject,
     target: &mut Target,
     said: Option<bool>,
     text: &str,
 ) -> Result<Option<String>, Refusal> {
+    let project = call.project();
     // Nobody said: as its Project starts what starts in it.
     let wanted = match (&*target, said) {
         (_, Some(said)) => said,
@@ -75,27 +75,26 @@ pub(crate) async fn settle(
     made: Option<String>,
     sent: &Result<Sent, Refusal>,
 ) {
+    let Some(name) = made else {
+        return;
+    };
     // A Task that did not start leaves no Copy of its own behind; nor
     // does one sent again, whose first try started it elsewhere, as in
     // the folder before its Project's settings changed.
-    if let Some(name) = &made {
-        let unused = match sent {
-            Err(_) => true,
-            Ok(sent) => {
-                let thread = sent.thread;
-                let found = project.read(move |sql| store::thread(sql, thread)).await;
-                found.is_ok_and(|found| found.is_some_and(|it| it.copy.as_ref() != Some(name)))
-            }
-        };
-        if unused && let Err(refused) = project.remove_copy(name, false).await {
-            tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start in it");
+    let unused = match sent {
+        Err(_) => true,
+        Ok(sent) => {
+            let thread = sent.thread;
+            let found = project.read(move |sql| store::thread(sql, thread)).await;
+            found.is_ok_and(|found| found.is_some_and(|it| it.copy.as_ref() != Some(&name)))
         }
+    };
+    if unused && let Err(refused) = project.remove_copy(&name, false).await {
+        tracing::warn!(%refused, copy = %name, "a Copy stayed of a Task that did not start in it");
     }
     // Its Task is written, or it is gone: it is settled.
-    if let Some(name) = made.clone() {
-        let settled = project.write(move |tx| store::forget_copy(tx.sql(), &name));
-        if let Err(error) = settled.await {
-            tracing::warn!(%error, "a Copy that is settled was not forgotten");
-        }
+    let settled = project.write(move |tx| store::forget_copy(tx.sql(), &name));
+    if let Err(error) = settled.await {
+        tracing::warn!(%error, "a Copy that is settled was not forgotten");
     }
 }

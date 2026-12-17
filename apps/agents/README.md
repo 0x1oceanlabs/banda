@@ -191,7 +191,8 @@ PR.
   the engine makes for it first (`ModuleProject::make_copy`), named by the
   message's first words and four characters of the command's ID, so a
   command sent again finds its own; a Task that then does not start
-  leaves none (`task_copies.rs`: `make`, then `settle`). The Thread keeps the Copy's name as it keeps its Harness
+  leaves none (`task_copies.rs`: `make`, then `settle`). The Thread
+  keeps the Copy's name as it keeps its Harness
   (`agents_threads.copy`, `ThreadSummary.copy`, `thread.started`), and
   each turn opens its session in the Copy's folder (`effects.rs`). A fork
   works where its source does. Deleting a Thread removes its Copy once

@@ -1954,15 +1954,12 @@ impl Agents {
         let written = rules::message::written_from(author, written);
         let message = Message { text, images };
         let fence = call.project().environment().fence();
-        // Its Copy is made before the Task is written, as a checkout is no
-        // part of a transaction: named by the command, so one sent again
-        // finds its own.
         let project = call.project().clone();
         let starts_arc = arc.is_some();
         if let Target::New(.., starts) = &mut target {
             *starts = arc.map(|arc| Box::new((arc, project.clone())));
         }
-        let made = task_copies::make(&call, &project, &mut target, copy, &message.text).await?;
+        let made = task_copies::make(&call, &mut target, copy, &message.text).await?;
         let sent = call
             .command(move |tx| {
                 // An Agent writes from its Thread, which waits for the answer.
