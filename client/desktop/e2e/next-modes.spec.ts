@@ -15,9 +15,10 @@ test("the mode menu of a Task is the Agent's own modes, by its names and lines, 
   test.setTimeout(180_000)
   window = await startWindow()
   const { page } = window
+  await firstThread(page)
   window.banda("act", "window.next")
-  const { composer } = await firstThread(page)
   const card = page.locator("[data-next-card]")
+  const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
   const mode = (name: string) =>
     card.getByRole("button", { name: `Mode: ${name}` })
   // Before the Agent said its modes, Banda's.
