@@ -229,6 +229,10 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       away: false,
     })
     expect(spokenOf(turn, NOW).description).toContain("Led by Arc")
+    // Outside sections no orb is drawn, and it is heard as started.
+    expect(
+      spokenOf(card(row("turn", { parent: "t0" }), led), NOW).description
+    ).toContain("Started by Arc")
     const open = card(row("turn", { parent: "t0" }), {
       ...led,
       place: "open",
