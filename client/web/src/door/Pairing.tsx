@@ -25,6 +25,10 @@ import { DoorCard } from "./DoorCard"
  * list. */
 const NAME_MAX = 60
 
+/** How long after a page came back in sight a connection that ended while
+ * it was away may say so, in ms: a phone says it only then. */
+const JUST_BACK = 10_000
+
 export function Pairing({
   machine,
   suggested,
@@ -64,15 +68,25 @@ export function Pairing({
   const Icon = kind === "phone" ? SmartphoneIcon : GlobeIcon
 
   useEffect(() => {
-    /** Whether this asking was out of sight, showed a code, and was lost. */
-    let [away, shown, lost] = [document.hidden, false, false]
-    // Once for each time away: the next, lost in sight, says so.
+    /** The code it waits on now, good until then; whether it showed one. */
+    let until = Infinity
+    let shown = false
+    /** When the page came back in sight, and whether the asking ended with
+     * no word out of it: one that ends in sight says so, and asks no more. */
+    let back = -Infinity
+    let gone = false
     const anew = () => {
-      if (!away || !lost || document.hidden) return
-      setAsks(({ name, nth }) => ({ name, nth: nth + 1, ended: shown }))
+      if (!gone || document.hidden) return
+      setAsks(({ name, nth, ended }) => ({
+        name,
+        nth: nth + 1,
+        ended: shown || ended,
+      }))
     }
     const looked = () => {
-      away ||= document.hidden
+      if (!document.hidden) back = Date.now()
+      // Its connection may have gone with nothing said here.
+      gone ||= until < back
       anew()
     }
     document.addEventListener("visibilitychange", looked)
@@ -88,8 +102,11 @@ export function Pairing({
               : undefined,
       }))
       if (asking.state === "paired") onPaired()
+      until = asking.state === "asked" ? asking.until : Infinity
       shown ||= asking.state === "asked"
-      lost = asking.state === "lost"
+      gone ||=
+        asking.state === "lost" &&
+        (document.hidden || Date.now() - back < JUST_BACK)
       anew()
     })
     return () => {
@@ -98,7 +115,13 @@ export function Pairing({
     }
   }, [asks, kind, pair, onPaired])
 
-  const again = () => setAsks(({ name, nth }) => ({ name, nth: nth + 1 }))
+  // Until a code shows, the one before it is still to be said ended.
+  const again = () =>
+    setAsks(({ name, nth, ended }) => ({
+      name,
+      nth: nth + 1,
+      ended: ended && !code,
+    }))
   /** The name as written, asked under once the Person leaves the field. */
   const renamed = () => {
     const written = name.trim()

@@ -62,7 +62,10 @@ PR.
   until then (`door/stale.ts`, `door/writing.ts`; #3928). Where another
   machine's key is proved at its address, a page that starts shows a card
   in the window's place, and one in use a toast; the pairing is forgotten
-  by the Person's press alone (`door/AnotherKey.tsx`; #2057). What a reload
+  by the Person's press alone (`door/AnotherKey.tsx`; #2057). A pairing
+  code whose connection ended while the page was out of sight, as a phone
+  ends it, is asked anew as the page comes back (`door/Pairing.tsx`;
+  #2241). What a reload
   would lose and no field shows, as a file on its way up, its part holds
   by `@banda/ui/hooks/use-hold`. What every client shares is `client/core` (`@banda/core`,
   and `@banda/core/react` for what reads it from React): Here and the
