@@ -110,6 +110,9 @@ export type Workspace = {
   /** What each Group here closed last, which `workspaces.reopen` brings
    * back: the engine's, kept as it says it. */
   closed?: Closed[]
+  /** The Panes that had the focus here, by their IDs, the last one last
+   * (`View.trail`); none where none had. */
+  trail?: readonly string[]
 }
 
 export type Workspaces = {
@@ -925,25 +928,6 @@ export function maximize(state: Workspaces): Workspaces {
   const column = workspace.columns[workspace.focus]
   if (!column) return state
   return withFocused(state, { ...column, full: column.full ? undefined : true })
-}
-
-/**
- * Gives the focused column its Group's card whole, or takes it back (ADR
- * 0188): the view's alone, kept while the focus stays there (`look`). A
- * side is the Group's first column, or those after it, the panel's tiles.
- * Where the card draws no two `sides` (#3315), it is only given back.
- */
-export function sideWhole(state: Workspaces, sides = true): Workspaces {
-  const { workspace, c, column } = focusedColumn(state)
-  const { start, end } = runOf(workspace.columns, c)
-  if (column?.group === undefined || end - start < 2) return state
-  const here = (at: number) => (c === start ? at === c : at > start && at < end)
-  const given = workspace.columns.some((one, at) => here(at) && one.whole)
-  if (!given && !sides) return state
-  const columns = workspace.columns.map<Column>((one, at) =>
-    here(at) ? { ...one, whole: given || at !== c ? undefined : true } : one
-  )
-  return setWorkspace(state, state.current, { ...workspace, columns })
 }
 
 /**

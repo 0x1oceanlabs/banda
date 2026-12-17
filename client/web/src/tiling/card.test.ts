@@ -10,14 +10,15 @@ import {
   groupsOf,
   pulledBy,
   shownFrom,
+  sideWhole,
   sized,
   tabMoved,
+  threadFirst,
 } from "./card"
 import {
   type Column,
   type Entry,
   focused,
-  sideWhole,
   type Workspace,
   type Workspaces,
 } from "./model"
@@ -428,6 +429,48 @@ test("what stands stacked with the Agent's Thread is the upper tile's, and split
   ).toMatchObject({
     params: { place: { to: "stack", column: "c0", index: 0 } },
   })
+})
+
+test("a lower tile of more columns keeps the tab the focus was in last as the focus leaves it (#3879)", () => {
+  const front = (focus: number, trail?: string[]) => {
+    const [workspace] = split(focus, ["a"], ["b"], ["c", "d"]).list
+    const card = cardOf({ ...workspace, trail }, isThread)
+    return card?.tiles[1].panes[card.tiles[1].front].id
+  }
+  expect(front(1, ["b", "c", "a"])).toBe("c")
+  expect(front(1, ["c", "b", "a"])).toBe("b")
+  // Never there, its first column's; in it, the focus says.
+  expect(front(1, ["t", "a"])).toBe("b")
+  expect(front(2, ["c"])).toBe("b")
+})
+
+test("a Pane the old window let stand before the Thread goes after it once, so the card's sides are the view's (#3879)", () => {
+  const stood = split(1, ["a"], ["b"])
+  expect(threadFirst(stood, isThread)).toBeUndefined()
+  const [workspace] = stood.list
+  const [own, a, b] = workspace.columns
+  const other = column("x", [entry("x")])
+  const mixed = {
+    ...stood,
+    list: [{ ...workspace, columns: [other, a, own, b], focus: 1 }],
+  }
+  expect(threadFirst(mixed, isThread)).toEqual({
+    command: {
+      method: "workspaces.move_column",
+      params: { column: "ct", workspace: workspace.id, index: 1 },
+    },
+  })
+  // A Pane in no Group has no Thread to put first.
+  const alone = { ...mixed, list: [{ ...mixed.list[0], focus: 0 }] }
+  expect(threadFirst(alone, isThread)).toBeUndefined()
+  // Nor does a Thread beside another's, in front on that one's card.
+  const host = { ...workspace, id: "h", columns: [column("ch", [entry("h")])] }
+  const beside = {
+    ...mixed,
+    list: [{ ...mixed.list[0], focus: 2 }, host],
+    beside: [{ host: "h", thread: "t" }],
+  }
+  expect(threadFirst(beside, isThread)).toBeUndefined()
 })
 
 test("the panel whole is whole with the focus in either tile, and Alt+F there gives it back", () => {

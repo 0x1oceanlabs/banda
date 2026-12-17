@@ -198,3 +198,96 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   await page.keyboard.press("Escape")
   await page.mouse.up()
 })
+
+test("a Task the old window arranged, a Pane before its Thread and three columns after, keeps the lower tile's tab as the focus leaves it, and each side takes the whole card (#3879)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  type Kept = { id: string; panes: { id: string; kind: string }[] }
+  const call = (method: string, params: object = {}) =>
+    JSON.parse(window.banda("call", method, "--params", JSON.stringify(params)))
+      .ok
+  const columns = (): Kept[] =>
+    call("workspaces.list").workspaces.flatMap(
+      (one: { columns: Kept[] }) => one.columns
+    )
+  const kinds = () =>
+    columns().map(({ panes }) => panes.map(({ kind }) => kind.split(".")[0]))
+  const of = (kind: string) =>
+    columns()
+      .flatMap(({ panes }) => panes)
+      .find((pane) => pane.kind.startsWith(kind))!.id
+
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  for (const name of ["Files", "Terminal", "Browser"]) {
+    const item = page.getByRole("menuitem", { name, exact: true })
+    await expect(async () => {
+      if (!(await item.isVisible()))
+        await card
+          .getByRole("button", { name: "Open beside the Agent" })
+          .click({ timeout: 2000 })
+      await item.click({ timeout: 2000 })
+    }).toPass()
+  }
+  await expect
+    .poll(() => columns().flatMap(({ panes }) => panes))
+    .toHaveLength(4)
+  // As the old window's gestures leave it: each Pane a column of its own,
+  // the files before the Thread.
+  const put = (kind: string, beside: string, side: string) =>
+    call("workspaces.move_pane", {
+      pane: of(kind),
+      place: { to: "beside", pane: of(beside), side },
+    })
+  put("browser", "files", "right")
+  put("terminal", "files", "right")
+  const thread = columns().find(({ panes }) =>
+    panes[0].kind.startsWith("agents.")
+  )!
+  const { workspaces } = call("workspaces.list")
+  const home = workspaces.find((one: { columns: Kept[] }) =>
+    one.columns.some(({ id }) => id === thread.id)
+  )
+  call("workspaces.move_column", {
+    column: thread.id,
+    workspace: home.id,
+    index: 1,
+  })
+  const mixed = [["files"], ["agents"], ["terminal"], ["browser"]]
+  expect(kinds()).toEqual(mixed)
+
+  const upper = card.locator("[data-tabs='0'] [data-carries]").getByRole("tab")
+  const lower = card.locator("[data-tabs='1'] [data-carries]").getByRole("tab")
+  await expect(upper).toHaveCount(1)
+  await expect(lower).toHaveCount(2)
+  await lower.nth(1).click()
+  await expect(lower.nth(1)).toHaveAttribute("aria-selected", "true")
+  await upper.click()
+  await expect(card.locator("[data-tabs='0']")).toHaveAttribute(
+    "data-focused",
+    "true"
+  )
+  await expect(lower.nth(1)).toHaveAttribute("aria-selected", "true")
+  // To look at it moved nothing.
+  expect(kinds()).toEqual(mixed)
+
+  const press = (name: string) =>
+    card.getByRole("button", { name, exact: true }).click()
+  await press("The side panel over the card")
+  await expect(upper).toHaveCount(1)
+  await expect(lower).toHaveCount(2)
+  await expect(composer).toBeHidden()
+  await expect
+    .poll(kinds)
+    .toEqual([["agents"], ["files"], ["terminal"], ["browser"]])
+  await press("Back beside the Agent")
+  await expect(composer).toBeVisible()
+  await press("Hide the side panel")
+  await expect(upper).toBeHidden()
+  await press("Show the side panel")
+  await expect(upper).toBeVisible()
+})

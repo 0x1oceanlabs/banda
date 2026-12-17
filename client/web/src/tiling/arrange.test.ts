@@ -19,6 +19,7 @@ import {
   withAsked,
   workspaceMoved,
 } from "./arrange"
+import { sideWhole } from "./card"
 import { apply } from "./engine"
 import { namesOf } from "./naming"
 import {
@@ -33,7 +34,6 @@ import {
   open,
   send,
   shift,
-  sideWhole,
   start,
   step,
   widen,
@@ -76,7 +76,13 @@ function event(seq: number, payload: unknown): Event {
 describe("resolve", () => {
   test("draws the arrangement as the view looks at it", () => {
     const state = arranged()
-    expect(drawn(state)).toEqual(state)
+    const [looked, ...others] = state.list
+    // The Pane in focus is the first its workspace remembers.
+    const trail = [focused(state)!.id]
+    expect(drawn(state)).toEqual({
+      ...state,
+      list: [{ ...looked, trail }, ...others],
+    })
   })
 
   test("keeps what did not change the same object", () => {

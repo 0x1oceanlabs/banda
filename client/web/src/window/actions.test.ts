@@ -21,7 +21,8 @@ import { writeFlow } from "./placing"
 import { Which } from "./which"
 import { byHand, IN_NEXT, IN_OLD, keyedIn } from "./keys"
 import { TILING_ACTIONS } from "../tiling/actions"
-import { current, open, sideWhole, start } from "../tiling/model"
+import { sideWhole } from "../tiling/card"
+import { current, open, start } from "../tiling/model"
 
 // What the toasts were told, as Sonner still shows them.
 const toasted = vi.hoisted(() => vi.fn())
@@ -239,7 +240,8 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     } finally {
       vi.unstubAllGlobals()
     }
-    return change.mock.calls[0]?.[0]
+    // The last, after the Thread is put first, if it was not (#3879).
+    return change.mock.lastCall?.[0]
   }
   // Two Panes of one Group, the focus on the second.
   let two = open(start(), R1, { kind: "a.one", args: {} }, { place: "right" })
