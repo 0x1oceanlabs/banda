@@ -432,14 +432,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("acp", &["acp"]),
     (
         "questions",
-        &[
-            "questions",
-            "asks",
-            "switch_asks",
-            "own_asks",
-            "decisions",
-            "points",
-        ],
+        &["questions", "asks", "switch_asks", "own_asks", "decisions"],
     ),
     ("lanes", &["lanes", "crews"]),
     ("visuals", &["visuals", "visual_page", "laying"]),
@@ -452,6 +445,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         &[
             "cards",
             "elsewhere",
+            "points",
             "held",
             "queued",
             "rules/to_thread",
