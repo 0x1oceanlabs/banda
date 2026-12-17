@@ -21173,8 +21173,6 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::write(folder.join("MEMORY.md"), "# Kept\n- the word is heron\n").unwrap();
     }
-    work.move_to(person, &plain, home.project).await.unwrap();
-    assert_eq!(read(&memory(&home, &plain)), None);
 
     // It moves as its turn ends: the log has that turn's line, here or
     // there, whichever comes first (#3721).
@@ -21232,6 +21230,12 @@ async fn an_arc_takes_its_memory_where_it_moves_and_back() {
     move_across(&work, &home, &arc).await.unwrap();
     assert_eq!(read(&at_home).unwrap(), "# Thin at work\n");
     assert!(kept(&at_home, "# All it knew at home\n"));
+
+    // A plain Task takes none. Moved last: standing at its Person's turn
+    // in Home, it may wake the Arc (ADR 0185), as the engine read its Arcs
+    // since it was made, and an Arc at work moves no more (#4020).
+    work.move_to(person, &plain, home.project).await.unwrap();
+    assert_eq!(read(&memory(&home, &plain)), None);
 }
 
 #[tokio::test]
