@@ -161,8 +161,9 @@ const make = (root: Root) =>
             opened.setTitle(titled(explicit ? title : ""))
           })
           const contents = opened.webContents
-          // A page whose process died loads again, as it was (#343).
-          revive(contents)
+          // A page whose process died, or that stopped, loads again, as it
+          // was (#343, #4050).
+          revive(opened)
           // The page never leaves: links open in the browser, nothing
           // navigates.
           contents.setWindowOpenHandler(({ url }) => {
