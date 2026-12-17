@@ -262,7 +262,7 @@ pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
         return Ok(());
     };
     let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);
-    crate::questions::withdrawn(tx, closer, item)?;
+    crate::questions::withdrawn(tx, closer, item, None)?;
     if door(tx.sql(), Some(asked.asker.place.project), Some(false))? == Door::In {
         return take_in(tx, author, thread, asked);
     }

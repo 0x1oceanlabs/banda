@@ -321,6 +321,8 @@ mod tests {
                 moves_to: None,
                 answered_by: Some(Participant::Person(dan)),
                 answered_at: Some(5),
+                closed_by: None,
+                closed_why: None,
                 about: None,
                 on: None,
             },

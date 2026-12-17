@@ -604,8 +604,9 @@ decisions: CallMethod<DecisionsAsk, Decisions>,
 /**
  * Takes back a Question you asked with `ask` that needs no answer
  * any more, as when a plan your Person approved answers it: they
- * see it is no longer asked. `question` names it, by its entry,
- * when your Task has several open.
+ * see it is no longer asked. `why` is kept with it, if you give
+ * it. `question` names it, by its entry, when your Task has
+ * several open.
  */
 unask: CommandMethod<Unask, string>, 
 /**

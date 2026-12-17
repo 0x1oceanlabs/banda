@@ -51,7 +51,7 @@ question?: ItemId,
  * Each other than its author who changed it while it waited: its
  * Task's Agent counts them among those who wrote to it (#3407).
  * A Person it names is named anew as a Task moves between machines
- * (`moving::rows::named_as`), as `answered_by` is.
+ * (`moving::rows::named_as`), as `answered_by` and `closed_by` are.
  */
 edited_by?: Array<Participant>, 
 /**
@@ -140,6 +140,18 @@ answered_by?: Participant,
  * its Person took it (#3445).
  */
 answered_at?: number, 
+/**
+ * Who closed it (#4001): the one whose turn or lane ended, the
+ * asker that took it back, or its Thread's Agent where no one
+ * waits for it any more. A Person it names is named anew as a
+ * Task moves between machines (`moving::rows::named_as`).
+ */
+closed_by?: Participant, 
+/**
+ * Why, in the words of the one that closed it, where it gave any:
+ * an Agent that takes its Question back (`own_asks::unask`).
+ */
+closed_why?: string, 
 /**
  * What it is about, in the asker's words, as markdown a reply is
  * drawn with: enough to decide by with nothing else of the Task

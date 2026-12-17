@@ -71,7 +71,7 @@ What an Agent does seldom, each a command by its name, `banda <name> --help`, an
 
 - `point`: Shows your Person another Task's Question, asked with `ask`, where you are in your reply, by its entry: they answer it there or in its Task. Point at it; never retell it.
 - `decisions`: What your Person decided in this Project: the latest 50 Questions its Agents asked with `ask`, open or answered, with its Task, what it is about, the answers offered, what they answered, who and when; with `on`, those on that pull request's or issue's page; with `answered`, only those answered, the latest answered first. Read an answer here, rather than have it typed to you again.
-- `unask`: Takes back a Question you asked with `ask` that needs no answer any more, as when a plan your Person approved answers it: they see it is no longer asked. `question` names it, by its entry, when your Task has several open.
+- `unask`: Takes back a Question you asked with `ask` that needs no answer any more, as when a plan your Person approved answers it: they see it is no longer asked. `why` is kept with it, if you give it. `question` names it, by its entry, when your Task has several open.
 
 ## Browser (`browser`)
 

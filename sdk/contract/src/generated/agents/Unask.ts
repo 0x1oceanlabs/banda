@@ -8,4 +8,9 @@ export type Unask = {
 /**
  * The Question, by its entry, when your Task has several open.
  */
-question?: ItemId, };
+question?: ItemId, 
+/**
+ * Why it needs no answer any more, in one line: kept with the
+ * Question, for your Person to read beside it.
+ */
+why?: string, };

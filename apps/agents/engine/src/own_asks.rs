@@ -141,10 +141,7 @@ pub fn ask(tx: &mut Tx<'_>, author: Participant, ask: AskPerson) -> Result<Strin
         if rows.iter().any(|row| row.name == name) {
             return Err(Refusal::invalid(format!("\"{name}\" is offered twice.")).into());
         }
-        let note = (choice.note.as_deref().map(str::trim))
-            .filter(|note| !note.is_empty())
-            .map(|note| a_line(note, NOTE, "note of an answer").map(str::to_owned))
-            .transpose()?;
+        let note = line(choice.note.as_deref(), NOTE, "note of an answer")?;
         let preview = match choice.preview.as_deref() {
             Some(preview) => text(preview, LONG, "What an answer looks like")?,
             None => None,
@@ -217,6 +214,10 @@ pub struct Unask {
     /// The Question, by its entry, when your Task has several open.
     #[ts(optional)]
     pub question: Option<ItemId>,
+    /// Why it needs no answer any more, in one line: kept with the
+    /// Question, for your Person to read beside it.
+    #[ts(optional)]
+    pub why: Option<String>,
 }
 
 /// Takes back an open Question that `author`'s own Task asked with `ask`:
@@ -224,6 +225,7 @@ pub struct Unask {
 /// A Person has no Task of their own, so none is theirs to take back: they
 /// skip one, with the door every answer has.
 pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<String, Error> {
+    let why = line(unask.why.as_deref(), NOTE, "why")?;
     let own = match author {
         Participant::Agent(agent) => store::thread_of(tx.sql(), agent)?,
         Participant::Person(_) | Participant::Machine(_) => None,
@@ -261,7 +263,7 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
         )
         .into());
     };
-    questions::withdrawn(tx, author, *item)?;
+    questions::withdrawn(tx, author, *item, why)?;
     Ok(format!(
         "Taken back: \"{title}\". Your Person sees it is no longer asked."
     ))
@@ -289,6 +291,15 @@ pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bo
         }
     }
     Ok(false)
+}
+
+/// `given` as one line, trimmed, or none when it is blank or not given.
+fn line(given: Option<&str>, most: usize, what: &str) -> Result<Option<String>, Refusal> {
+    let given = given.map(str::trim).filter(|given| !given.is_empty());
+    Ok(given
+        .map(|given| a_line(given, most, what))
+        .transpose()?
+        .map(str::to_owned))
 }
 
 /// `given` trimmed, or none when it is blank; why a `what` is too long.

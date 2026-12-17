@@ -654,7 +654,7 @@ impl Transcript {
                 holder.forget(id);
                 let agent = Participant::Agent(self.agent);
                 self.project
-                    .write(move |tx| questions::withdrawn(tx, agent, id))
+                    .write(move |tx| questions::withdrawn(tx, agent, id, None))
                     .await
                     .map_err(plain)
             }

@@ -218,6 +218,11 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
         answer: choice ?? body.answer,
         values: values ?? body.values,
         ...(answered && { answered_by: event.author, answered_at: event.at }),
+        // Who closed it, and why, if they said (#4001).
+        ...(!answered && {
+          closed_by: event.author,
+          ...(fact.payload.why && { closed_why: fact.payload.why }),
+        }),
       }
     }
     // A waiting message's new words, and who changed it besides its
