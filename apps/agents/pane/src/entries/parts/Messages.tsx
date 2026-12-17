@@ -330,7 +330,11 @@ export function AgentMessage({
         lookTable({ thread, entry, nth }, keep)),
     [lookTable, thread, entry]
   )
-  const markdown = <Markdown streaming={live}>{text}</Markdown>
+  const markdown = (
+    <Markdown streaming={live} message={!!from}>
+      {text}
+    </Markdown>
+  )
   // In a card the writer is inside the bubble. Zoom only the words
   // there so the writer's button keeps the same size as other controls.
   const reply = (

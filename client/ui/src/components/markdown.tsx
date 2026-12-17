@@ -11,6 +11,8 @@ import {
   type StreamdownProps,
 } from "streamdown"
 import { useDiagramLook } from "../lib/diagram-look"
+import { lineBreaks } from "../lib/markdown-breaks"
+import { plainDollars } from "../lib/markdown-dollars"
 import {
   fileUrls,
   proseFiles,
@@ -24,8 +26,13 @@ import { MarkdownTable } from "./markdown-table"
 import { MarkdownLink, MarkdownRef } from "./markdown-link"
 import { MarkdownInput } from "./markdown-task"
 
-/** Single-dollar math matches what Agents write; KaTeX leaves code alone. */
-const math = createMathPlugin({ singleDollarTextMath: true })
+/** Single-dollar math matches what Agents write, where it reads as a
+ * formula (`plainDollars`); KaTeX leaves code alone. */
+const formulas = createMathPlugin({ singleDollarTextMath: true })
+const math = {
+  ...formulas,
+  remarkPlugin: { plugins: [formulas.remarkPlugin, plainDollars] },
+}
 const plugins = { code, math, mermaid }
 // A path in plain text is marked with a tag of Banda's own (ADR 0063,
 // decision 2), and so is a bare reference (ADR 0154, decision 1). A
@@ -42,6 +49,7 @@ const components = {
 } as StreamdownProps["components"]
 
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), fileUrls]
+const messagePlugins = [...remarkPlugins, lineBreaks]
 
 // The sanitizer keeps a link's and an image's schemes to the web's; it
 // is all rehype-harden did, as Streamdown lets every prefix and scheme
@@ -69,15 +77,18 @@ const LINKS_AS_THEY_ARE = { enabled: false }
  * decision 2). While `streaming`, unfinished markdown closes as it comes
  * and Copy waits for the end. The host supplies web-link navigation
  * through MarkdownLinks (ADR 0051), and its files through MarkdownFiles
- * (ADR 0063): a path is looked at once the Markdown is written.
+ * (ADR 0063): a path is looked at once the Markdown is written. A
+ * `message`'s lines stay lines, as a Person's do.
  */
 function Markdown({
   children,
   streaming = false,
+  message = false,
   className,
 }: {
   children: string
   streaming?: boolean
+  message?: boolean
   className?: string
 }) {
   const { config, look } = useDiagramLook()
@@ -112,7 +123,7 @@ function Markdown({
         remarkRehypeOptions={notes}
         controls={controls}
         linkSafety={LINKS_AS_THEY_ARE}
-        remarkPlugins={remarkPlugins}
+        remarkPlugins={message ? messagePlugins : remarkPlugins}
       >
         {children}
       </Streamdown>
