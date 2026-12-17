@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { inSight, keyedOf, onceEach, pointedIn } from "./in-view"
+import { inSight, keyedIn, keyedOf, onceEach, pointedIn } from "./in-view"
 
 const view = { top: 100, bottom: 700 }
 
@@ -54,4 +54,20 @@ test("those pointed at wait in the order of their entries, and count each Questi
   expect(pointed.map(({ id }) => id)).toEqual(["e1", "e2", "e3"])
   expect(onceEach(pointed).map(({ id }) => id)).toEqual(["e1", "e3"])
   expect(pointedIn(items, new Map())).toEqual([])
+})
+
+test("a pointed card takes the keys only in sight and keyed, never for another", () => {
+  const own = [{ id: "q" }]
+  const pointed = [{ id: "e1" }, { id: "e2" }]
+  // Out of sight, it takes none: Enter answers nothing.
+  expect(keyedIn([], pointed, new Set(), undefined)).toBeUndefined()
+  // The Thread's own in sight comes first; the pointed one in sight too is
+  // not keyed.
+  expect(keyedIn(own, pointed, new Set(["q", "e1"]), undefined)).toBe("q")
+  // In sight alone, it is.
+  expect(keyedIn(own, pointed, new Set(["e2"]), undefined)).toBe("e2")
+  // The focus in one scrolled away: no other answers for it.
+  expect(keyedIn(own, pointed, new Set(["q", "e2"]), "e1")).toBeUndefined()
+  // The focus in one in sight: it, before the Thread's own.
+  expect(keyedIn(own, pointed, new Set(["q", "e2"]), "e2")).toBe("e2")
 })
