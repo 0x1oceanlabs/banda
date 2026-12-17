@@ -300,6 +300,8 @@ impl Client {
             let origin = origin.parse().map_err(Failure::broken)?;
             request.headers_mut().insert("origin", origin);
         }
+        // It breaks off once that machine is gone.
+        let pipe = crate::alive::over(pipe);
         let (socket, _) = tokio_tungstenite::client_async(request, pipe)
             .await
             .map_err(|_| Failure::Away(nowhere.to_owned()))?;
@@ -521,7 +523,7 @@ impl Client {
                 needs, machine, version,
             )));
         }
-        let id = self.asked(method, project, command, params.clone()).await?;
+        let id = self.asked(method, project, command, params).await?;
         match self.answered(id).await {
             Err(Failure::Refused(refusal)) => Err(Failure::Refused(self.said(refusal, method))),
             answered => answered,
@@ -1056,6 +1058,15 @@ mod tests {
     /// A session as `comes`, at `door`'s machine, as a device of its own:
     /// paired from the window's page for a device's go, else as a program.
     async fn session(door: &crate::peers::tests::Machine, comes: Comes) -> Client {
+        session_by(door, comes, tokio::io::duplex(1 << 16)).await
+    }
+
+    /// [`session`], by the two ends of a way, this one's and the door's.
+    async fn session_by(
+        door: &crate::peers::tests::Machine,
+        comes: Comes,
+        (here, there): (tokio::io::DuplexStream, tokio::io::DuplexStream),
+    ) -> Client {
         let rng = ring::rand::SystemRandom::new();
         let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
         let mine = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
@@ -1070,7 +1081,6 @@ mod tests {
             device: serde_json::from_value(added["id"].clone()).unwrap(),
             door: 0,
         };
-        let (here, there) = tokio::io::duplex(1 << 16);
         door.door.send((Box::new(there), None)).await.unwrap();
         let sign = |said: &[u8]| mine.sign(said).as_ref().to_vec();
         let Ok(client) = Client::at_door(Box::new(here), &kept, &sign, "none", comes).await else {
@@ -1108,6 +1118,33 @@ mod tests {
             Pinged::Answered,
             "an idle engine's is kept"
         );
+    }
+
+    /// An answer of another machine is awaited while its door pings, as it
+    /// does well within the silence this takes; and not once that machine
+    /// is gone with no end of the connection (#3768).
+    #[tokio::test]
+    async fn another_machine_s_answer_is_awaited_only_while_its_door_is_heard() {
+        let door = crate::peers::tests::machine(banda_kernel::PersonId::new()).await;
+        // The way between, which a machine asleep carries nothing over.
+        let (here, mut near) = tokio::io::duplex(1 << 16);
+        let (mut far, there) = tokio::io::duplex(1 << 16);
+        let (sleeps, mut asleep) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                _ = &mut asleep => std::future::pending().await,
+            }
+        });
+        let mut engine = session_by(&door, Comes::Engine, (here, there)).await;
+        tokio::time::pause();
+        let hour = Duration::from_secs(60 * 60);
+        // An answer that does not come, of a call never made.
+        let awaited = tokio::time::timeout(hour, engine.answered(99)).await;
+        assert!(awaited.is_err(), "it went on while the door pinged");
+        sleeps.send(()).unwrap();
+        let ended = tokio::time::timeout(hour, engine.answered(99)).await;
+        assert!(matches!(ended, Ok(Err(Failure::Broken(_)))), "it ended");
     }
 
     /// Only what this banda takes is said to want a newer Banda: a name
