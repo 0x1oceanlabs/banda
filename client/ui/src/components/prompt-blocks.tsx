@@ -51,11 +51,15 @@ export const Heading = Node.create({
   },
 })
 
-const HEADING = [
+/** How each level of heading looks, the 3rd and below alike. */
+export const HEADING = [
   "text-heading font-semibold",
   "text-title font-semibold",
   "font-semibold",
 ]
+
+/** How a line of a quote looks. */
+export const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground"
 
 /** `> `, a line of a quote; lines of one quote run on as one. */
 export const Quote = Node.create({
@@ -63,11 +67,7 @@ export const Quote = Node.create({
   ...LINE,
   addAttributes: () => kept({ prefix: "> " }),
   renderHTML() {
-    return [
-      "blockquote",
-      { class: "border-l-2 border-border pl-3 text-muted-foreground" },
-      0,
-    ]
+    return ["blockquote", { class: QUOTE }, 0]
   },
   addInputRules() {
     return [textblockTypeInputRule({ find: /^>\s$/, type: this.type })]
@@ -93,6 +93,18 @@ export const Rule = Node.create({
   },
 })
 
+/** How an item looks: its marker, then its text. */
+export const ITEM = "flex items-baseline gap-1.5"
+export const MARKER =
+  "flex min-w-4 shrink-0 justify-center text-muted-foreground tabular-nums select-none"
+export const ITEM_TEXT = "min-w-0 flex-1"
+export const CHECKBOX = "size-3.5 translate-y-0.5 accent-primary"
+
+/** What an item's marker shows: its number, or a bullet. */
+export function bulletOf(marker: string): string {
+  return /\d/.test(marker) ? marker : "•"
+}
+
 /**
  * An item of a list: `- `, `* ` or `+ `, `1. ` or `1) `, and `- [ ] `
  * for a task, whose box is ticked with a click. As far in as the spaces
@@ -111,17 +123,16 @@ export const Item = Node.create({
       let item = node
       const dom = document.createElement("div")
       dom.dataset.item = ""
-      dom.className = "flex items-baseline gap-1.5"
+      dom.className = ITEM
       const marker = document.createElement("span")
       marker.contentEditable = "false"
-      marker.className =
-        "flex min-w-4 shrink-0 justify-center text-muted-foreground tabular-nums select-none"
+      marker.className = MARKER
       const contentDOM = document.createElement("div")
-      contentDOM.className = "min-w-0 flex-1"
+      contentDOM.className = ITEM_TEXT
       dom.append(marker, contentDOM)
       const box = document.createElement("input")
       box.type = "checkbox"
-      box.className = "size-3.5 translate-y-0.5 accent-primary"
+      box.className = CHECKBOX
       // The box ticks itself as it is clicked, and the item says so; the
       // caret stays in the box.
       box.addEventListener("mousedown", (event) => event.preventDefault())
@@ -140,7 +151,7 @@ export const Item = Node.create({
         contentDOM.classList.toggle("text-muted-foreground", done)
         contentDOM.classList.toggle("line-through", done)
         if (check === null) {
-          marker.textContent = /\d/.test(written) ? written : "•"
+          marker.textContent = bulletOf(written)
           return
         }
         box.checked = done
@@ -214,8 +225,9 @@ export function step(line: string, deeper: boolean) {
 
 const STEP = "  "
 
-/** How wide the spaces before a marker are, a tab four. */
-function widthOf(indent: string) {
+/** How far in an item is, in `ch`, for the spaces before its marker, a
+ * tab four. */
+export function widthOf(indent: string) {
   return indent.replaceAll("\t", "    ").length * 1.25
 }
 

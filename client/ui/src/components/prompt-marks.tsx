@@ -38,6 +38,9 @@ function written(base: Mark, typed: [RegExp, string][]) {
   })
 }
 
+/** How code in a line looks. */
+export const CODE = "rounded-small bg-muted px-1.5 py-0.5 font-mono text-ui"
+
 /** Bold, italic, strike and code, as markdown writes them. Italic is
  * typed with `*` alone: `_` would take a name such as node_modules. Code
  * may be bold, as `**\`x\`**` reads. */
@@ -51,7 +54,7 @@ export const PROMPT_MARKS = [
   written(
     Code.extend({ excludes: "code" }).configure({
       HTMLAttributes: {
-        class: "rounded-small bg-muted px-1.5 py-0.5 font-mono text-ui",
+        class: CODE,
       },
     }),
     [[codeInput, "`"]]

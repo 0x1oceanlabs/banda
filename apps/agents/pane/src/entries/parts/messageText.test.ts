@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { firstLine, namesSubagent, piecesOf, planTitle } from "./messageText"
+import { firstLine, namesSubagent, planTitle } from "./messageText"
 
 test("a plan's title is its first line without markdown's marks", () => {
   expect(planTitle("\n# Fix the **login** bug\n\n1. Read")).toBe(
@@ -20,19 +20,7 @@ test("a report's first line loses the markup that starts it", () => {
   expect(firstLine(undefined)).toBeUndefined()
 })
 
-test("a Person's message shows each sub-agent of its Thread it is about as a chip", () => {
-  const known = new Set(["Reviewer", "Kim's notes"])
-  const text =
-    "(about sub-agent 'Reviewer') skip card.ts, and ask (about sub-agent 'Kim's notes').\n(about sub-agent 'Gone') stays"
-  expect(namesSubagent(text)).toBe(true)
-  expect(piecesOf(text, known)).toEqual([
-    { about: "Reviewer" },
-    { text: " skip card.ts, and ask " },
-    { about: "Kim's notes" },
-    { text: ".\n(about sub-agent 'Gone') stays" },
-  ])
-  // Words that name none stay one piece, and the bubble never an editor.
+test("words name a sub-agent only as the composer writes one", () => {
+  expect(namesSubagent("(about sub-agent 'Reviewer') skip card.ts")).toBe(true)
   expect(namesSubagent("about sub-agent Reviewer")).toBe(false)
-  expect(piecesOf("just words", known)).toEqual([{ text: "just words" }])
-  expect(piecesOf("", known)).toEqual([])
 })

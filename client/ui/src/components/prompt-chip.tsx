@@ -78,8 +78,11 @@ function removesChip(tr: Transaction): boolean {
 
 /** As inline code in a reply (ADR 0058, decision 1): a chip's corner, the
  * raised fill, and the weight of the text it sits in. */
-const CHIP =
+export const CHIP =
   "mx-px inline-flex items-baseline gap-1 rounded-small bg-raised px-1 align-baseline [&.ProseMirror-selectednode]:ring-2 [&.ProseMirror-selectednode]:ring-ring/50"
+
+/** How a chip's icon looks. */
+export const CHIP_ICON = "size-3.5 shrink-0 self-center text-muted-foreground"
 
 /** A chip's icon, drawn as the window's other icons are; `filled`, as a
  * satellite is. */
@@ -93,7 +96,7 @@ function icon(paths: readonly string[], filled: boolean): SVGSVGElement {
     "stroke-linecap": "round",
     "stroke-linejoin": "round",
     "aria-hidden": "true",
-    class: "size-3.5 shrink-0 self-center text-muted-foreground",
+    class: CHIP_ICON,
   }))
     svg.setAttribute(name, value)
   for (const d of paths) {

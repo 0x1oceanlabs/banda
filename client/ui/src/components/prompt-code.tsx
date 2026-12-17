@@ -13,6 +13,11 @@ import { kept, step } from "@banda/ui/components/prompt-blocks"
 import { ALIASES, LANGUAGES } from "@banda/ui/lib/languages"
 import { closes, openingFence, textOf } from "@banda/ui/lib/prompt"
 
+/** How a block of code looks: its box, and its lines. */
+export const CODE_BLOCK =
+  "my-1 overflow-hidden rounded-control border bg-muted/40"
+export const CODE_LINES = "overflow-x-auto px-2.5 py-1.5 font-mono text-ui"
+
 /**
  * A block of code in a prompt (ADR 0015, decision 3): ``` and a language,
  * then Enter, starts one; in it Enter starts a line as far in as the one
@@ -40,7 +45,7 @@ export const CodeBlock = Node.create({
       let block = node
       const dom = document.createElement("div")
       dom.dataset.code = ""
-      dom.className = "my-1 overflow-hidden rounded-control border bg-muted/40"
+      dom.className = CODE_BLOCK
       const head = document.createElement("div")
       head.contentEditable = "false"
       head.className = "flex justify-end border-b px-1.5 py-0.5"
@@ -62,7 +67,7 @@ export const CodeBlock = Node.create({
       })
       head.append(pick)
       const pre = document.createElement("pre")
-      pre.className = "overflow-x-auto px-2.5 py-1.5 font-mono text-ui"
+      pre.className = CODE_LINES
       const contentDOM = document.createElement("code")
       pre.append(contentDOM)
       dom.append(head, pre)
