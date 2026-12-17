@@ -27,7 +27,7 @@ import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
-import { cardRoom, cardSides } from "./tiles"
+import { cardCovered, cardRoom, cardSides } from "./tiles"
 import {
   type Change,
   closableAt,
@@ -336,11 +336,13 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     family: "Focus a Pane",
     title: `Focus the Pane ${direction}`,
     keys: PAST[direction] ? [] : [{ code: ARROWS[direction], mod: true }],
-    // In the new window, by what its card draws (#3927).
+    // In the new window, by what its card draws (#3927); over a card under
+    // the overview the arrows are the overview's own.
+    when: (tiling: Tiling) => !tiling.here.get().next || !cardCovered(),
     run: (tiling: Tiling) =>
       tiling.change((w) =>
         tiling.here.get().next
-          ? cardStep(w, leads, direction)
+          ? cardStep(w, leads, direction, !cardSides())
           : move(w, direction)
       ),
   })),

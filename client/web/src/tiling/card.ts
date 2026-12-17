@@ -290,24 +290,29 @@ export function paneOf({ kind, args }: Closed): PaneState {
 /**
  * The focus one step on in the card: left and right between the Agent
  * and the tab in front beside it, up and down through the panel's tabs in
- * their order, the upper tile's and then the lower's. It stops at the
- * ends, and never leaves the Group for another's.
+ * their order, the upper tile's and then the lower's. With room for
+ * `one` side the Agent is a tab too, the first, and every arrow goes
+ * along the one row. It stops at the ends, and never leaves the Group for
+ * another's.
  */
 export function cardStep(
   state: Workspaces,
   leads: (entry: Entry) => boolean,
-  direction: Direction
+  direction: Direction,
+  one = false
 ): Workspaces {
   const { workspace, ...beside } = besideIn(state, leads)
-  const card = cardOf(workspace, leads, false, beside)
+  const card = cardOf(workspace, leads, one, beside)
   if (!card) return state
   const { thread, panes, front, focus } = card
-  const at = panes.findIndex((one) => one.id === focus)
+  const at = panes.findIndex((pane) => pane.id === focus)
+  const before = panes[at - 1]
+  const after = at < 0 ? undefined : panes[at + 1]
   const to = {
-    left: thread,
-    right: at < 0 ? panes[front] : undefined,
-    up: panes[at - 1],
-    down: at < 0 ? undefined : panes[at + 1],
+    left: one ? before : thread,
+    right: one ? after : at < 0 ? panes[front] : undefined,
+    up: before,
+    down: after,
   }[direction]
   return to && to.id !== focus ? focusEntry(state, to.id) : state
 }
