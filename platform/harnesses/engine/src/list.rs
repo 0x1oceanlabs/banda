@@ -1081,12 +1081,13 @@ impl Harnesses {
     /// `at`, whether they did in this run of the engine.
     pub(crate) fn worked_since(&self, id: &str, at: Option<Instant>) -> bool {
         let list = self.0.lock().unwrap();
-        let since = list.work.get(id).map(Activity::idle_since);
-        match (since, at) {
-            (None, _) => false,
-            (Some(None), _) | (Some(Some(_)), None) => true,
-            (Some(Some(last)), Some(at)) => last >= at,
-        }
+        (list.work.get(id))
+            .is_some_and(|work| (work.idle_since().zip(at)).is_none_or(|(last, at)| last >= at))
+    }
+
+    /// Whether any entry's Agents worked in this run of the engine.
+    pub(crate) fn ever_worked(&self) -> bool {
+        !self.0.lock().unwrap().work.is_empty()
     }
 
     pub fn find(&self, id: &str) -> Option<Harness> {

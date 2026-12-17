@@ -211,6 +211,9 @@ impl Reader {
                         let Some(project) = changed.project() else { break };
                         // With no window, only what worked is read, and seldom.
                         let alone = !project.window_open(banda_kernel::Can::Act, None);
+                        if alone && !reader.harnesses.ever_worked() {
+                            continue;
+                        }
                         let (harnesses, settings) = reader.limited();
                         for harness in harnesses {
                             reader.read(&project, harness, settings.every, settings.warn, alone);
@@ -297,8 +300,12 @@ impl Reader {
                 since
             };
             let recent = tried.at.is_some_and(|at| now - at < since);
-            let idle = alone && !self.harnesses.worked_since(&harness.id, tried.at);
-            if tried.reading || recent || idle || tried.until.is_some_and(|until| now < until) {
+            let waits = tried.until.is_some_and(|until| now < until);
+            if tried.reading
+                || recent
+                || waits
+                || (alone && !self.harnesses.worked_since(&harness.id, tried.at))
+            {
                 return;
             }
             (tried.reading, tried.at) = (true, Some(now));
@@ -310,10 +317,10 @@ impl Reader {
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
                 Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
-            let (good, wait) = match &read {
-                Ok(_) => (true, None),
-                Err(failure) => (false, failure.wait),
-            };
+            let (good, wait) = (
+                read.is_ok(),
+                read.as_ref().err().and_then(|failure| failure.wait),
+            );
             if let Err(error) = keep(&project, (&harness.id, kind), read, warn).await {
                 tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
             }
