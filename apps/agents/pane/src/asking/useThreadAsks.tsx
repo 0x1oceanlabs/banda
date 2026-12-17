@@ -72,9 +72,13 @@ export function useThreadAsks({
   // beside it, Esc is that turn's Stop, and not the Question's no.
   const stops = its !== undefined && (!own || kept(own.body)) && running
   const keys = useRef<AnswerKeys>(null)
+  // The cards pointed at draw again only as the keys reach one of them,
+  // any entry that points, or leave: not as they move among the Thread's
+  // own.
+  const pointedKeyed = own ? undefined : keyed
   const points = useMemo(
-    () => (inChat ? { stands, says, keyed, keys } : undefined),
-    [inChat, stands, says, keyed]
+    () => (inChat ? { stands, says, keyed: pointedKeyed, keys } : undefined),
+    [inChat, stands, says, pointedKeyed]
   )
 
   // What names the sub-agent or the Crew's agent that asks.
