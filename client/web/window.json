@@ -561,7 +561,7 @@
     },
     {
       "id": "window.next",
-      "title": "Switch to the new window, or back",
+      "title": "Switch between the new window and the old one",
       "section": "Banda",
       "keys": []
     },
