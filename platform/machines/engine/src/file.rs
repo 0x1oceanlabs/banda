@@ -8,7 +8,7 @@
 //! draws its keys as they are and follows a change by hand (ADR 0097); this
 //! says what the engine makes of it over what Banda found.
 
-use crate::awake::Awake;
+use crate::awake::{Awake, Until};
 use banda_kernel::{MachineIcon, NAME_MOST, Named};
 use banda_look::{OneFile, Problem, SettingsFile};
 use schemars::JsonSchema;
@@ -61,6 +61,12 @@ pub(crate) struct MachineFile {
     /// idle-sleep, Agents or none, so other machines reach it. One with
     /// no battery is always on power. Off by default.
     pub awake_plugged_in: Option<bool>,
+    /// Keep awake by hand, until when: "turned-off" keeps this machine from
+    /// idle sleep until you turn it off, and a time, as
+    /// 2026-12-17T18:00:00Z, until then. The window writes it as you keep
+    /// the machine awake. Empty, the default, or past: not by hand. macOS
+    /// and Linux have it so far.
+    pub awake_until: Option<String>,
     /// Reach this machine from your other devices: Banda serves its door
     /// on your tailnet with `tailscale serve`, at its machine's name on
     /// 443 (Banda Dev on 8443), and takes it down when this goes off. A
@@ -128,6 +134,7 @@ impl OneFile for MachineFile {
             start_at_login: Some(true),
             awake_while_working: Some(true),
             awake_plugged_in: Some(false),
+            awake_until: Some(String::new()),
             serve_door: Some(false),
             relay: Some(String::new()),
             updates: Some(TakeUpdates::WhenIdle),
@@ -141,6 +148,7 @@ impl OneFile for MachineFile {
             start_at_login: self.start_at_login.or(under.start_at_login),
             awake_while_working: self.awake_while_working.or(under.awake_while_working),
             awake_plugged_in: self.awake_plugged_in.or(under.awake_plugged_in),
+            awake_until: self.awake_until.or(under.awake_until),
             serve_door: self.serve_door.or(under.serve_door),
             relay: self.relay.or(under.relay),
             updates: self.updates.or(under.updates),
@@ -152,7 +160,7 @@ impl OneFile for MachineFile {
     }
 
     /// A name that cannot name a machine is named, and left out; so is a
-    /// relay that is no web address.
+    /// relay that is no web address, and an `awake-until` that is no time.
     fn check(&mut self, path: &Path, _: &str, problems: &mut Vec<Problem>) {
         if let Some(Err(why)) = self.name.as_deref().map(fits) {
             problems.push(Problem::of_key(path, "name", why));
@@ -161,6 +169,10 @@ impl OneFile for MachineFile {
         if let Some(Err(why)) = self.relay.as_deref().map(relay_fits) {
             problems.push(Problem::of_key(path, "relay", why));
             self.relay = None;
+        }
+        if let Some(Err(why)) = self.awake_until.as_deref().map(Until::read) {
+            problems.push(Problem::of_key(path, "awake-until", why));
+            self.awake_until = None;
         }
     }
 }
@@ -234,11 +246,13 @@ pub(crate) fn at_login(file: &MachineFile) -> bool {
 }
 
 /// When the machine stays awake, as `file` says: while Agents work unless
-/// it says not, and while plugged in only where it says so.
+/// it says not, while plugged in only where it says so, and by hand until
+/// when it says.
 pub(crate) fn awake(file: &MachineFile) -> Awake {
     Awake {
         while_working: file.awake_while_working.unwrap_or(true),
         plugged_in: file.awake_plugged_in.unwrap_or(false),
+        by_hand: (file.awake_until.as_deref()).and_then(|text| Until::read(text).ok().flatten()),
     }
 }
 
@@ -366,6 +380,11 @@ mod tests {
         let default = Awake {
             while_working: true,
             plugged_in: false,
+            by_hand: None,
+        };
+        let plugged = Awake {
+            plugged_in: true,
+            ..default
         };
         assert_eq!(said(path, None, &found()).awake, default, "with no file");
         assert_eq!(awake(&template()), default);
@@ -374,16 +393,27 @@ mod tests {
             awake("awake-while-working = false\nawake-plugged-in = true\n"),
             Awake {
                 while_working: false,
-                plugged_in: true
+                ..plugged
             }
+        );
+        assert_eq!(awake("awake-plugged-in = true\n"), plugged);
+        let by_hand = |until| Awake {
+            by_hand: Some(until),
+            ..default
+        };
+        assert_eq!(
+            awake("awake-until = \"turned-off\"\n"),
+            by_hand(Until::TurnedOff)
         );
         assert_eq!(
-            awake("awake-plugged-in = true\n"),
-            Awake {
-                while_working: true,
-                plugged_in: true
-            }
+            awake("awake-until = \"2026-12-17T18:00:00Z\"\n"),
+            by_hand(Until::At(1_797_530_400_000))
         );
+        assert_eq!(awake("awake-until = \"\"\n"), default);
+        assert_eq!(awake("awake-until = \"18:00\"\n"), default);
+        let (_, problems) = read_text("awake-until = \"18:00\"\n");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(problems[0].key.as_deref(), Some("awake-until"));
         // A file that does not read leaves both as they are by default,
         // and is named.
         assert_eq!(awake("awake-plugged-in = \"yes\"\n"), default);

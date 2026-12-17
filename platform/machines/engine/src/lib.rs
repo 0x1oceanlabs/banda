@@ -403,6 +403,7 @@ mod tests {
         let by_default = Awake {
             while_working: true,
             plugged_in: false,
+            by_hand: None,
         };
         assert_eq!(*awake.borrow_and_update(), by_default, "with no file");
 

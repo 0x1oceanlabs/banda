@@ -33,6 +33,12 @@
 # always on power.
 # awake-plugged-in = false
 
+# Keep awake by hand, until when: "turned-off" keeps the machine from
+# idle sleep until you turn it off, and a time, as 2026-12-17T18:00:00Z,
+# until then. The window writes it as you keep the machine awake. Empty
+# or past: not by hand.
+# awake-until = ""
+
 # Reach this machine from your other devices: Banda serves its door on
 # your tailnet with tailscale serve, at the machine's name on 443 (Banda
 # Dev on 8443), and takes it down when this goes off. Needs Tailscale

@@ -966,6 +966,7 @@ dependencies = [
  "banda-look",
  "banda-settings",
  "banda-system",
+ "chrono",
  "dunce",
  "futures",
  "objc2-core-foundation",
