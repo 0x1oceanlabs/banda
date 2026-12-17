@@ -32,7 +32,7 @@ import { hidesOnClose, onClose } from "../closing"
 import { revive } from "../revive"
 import { Dock } from "./dock"
 import { Material } from "./material"
-import { PAGE } from "./page"
+import { MAIN_PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { sayStillRuns } from "./still-runs"
 
@@ -199,7 +199,7 @@ const make = (root: Root) =>
           shows
         ),
         (opened) => {
-          void opened.loadURL(PAGE)
+          void opened.loadURL(MAIN_PAGE)
           /** Hides it, where Banda lives in the menu bar or the tray.
            * Its Panes in windows of their own close, back to their
            * places, as they do when it closes. It hides once its page

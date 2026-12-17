@@ -19,7 +19,9 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
       }
     ).banda.engine()
   )
-  const door = url.replace(/^ws/, "http").replace(/\/ws$/, "/")
+  // As every window the tests start, it draws the old window unless
+  // switched (#4057).
+  const door = `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}?window=old`
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {

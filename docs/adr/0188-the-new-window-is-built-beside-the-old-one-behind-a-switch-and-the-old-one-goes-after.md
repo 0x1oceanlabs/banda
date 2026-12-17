@@ -45,6 +45,10 @@ window puts aside: "оставить, пока мы его не переосмы
    as the window does (principle 3). The old window is drawn by default
    until Roma says the new one is.
 
+   _Roma said it on 2026-12-17 ([#4057](https://github.com/0x1oceanlabs/banda/issues/4057)):
+   a device that never chose draws the new window; one that chose keeps
+   its choice, the old window too, and the switch stays._
+
 3. **The ADRs of today's window bind the old window until it goes.** The
    new one follows this ADR, ADR 0187 and the ADRs its slices write. Where
    a new slice goes against a standing decision, it says so in its note

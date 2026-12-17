@@ -78,6 +78,7 @@ import {
   pageLayer,
   pictureOf,
   reaches,
+  windowAsked,
 } from "./page"
 
 const FOLDER = join(sep, "app", "web", "dist")
@@ -298,3 +299,10 @@ it.live("before the first look there is no wallpaper", () =>
     expect(picture.status).toBe(404)
   }).pipe(Effect.provide(pageLayer(FOLDER).pipe(Layer.provide(services(null)))))
 )
+
+it("the old window is asked of a device that never chose only by BANDA_WINDOW=old, and never in a packaged window (#4057)", () => {
+  expect(windowAsked(false, "old")).toBe("?window=old")
+  expect(windowAsked(true, "old")).toBe("")
+  expect(windowAsked(false, "new")).toBe("")
+  expect(windowAsked(false, undefined)).toBe("")
+})

@@ -126,15 +126,29 @@ export function keepSidebar(shows: boolean): void {
   keep(SIDEBAR, shows ? "shown" : "hidden")
 }
 
-/** Whether this device draws the new window (ADR 0188, decision 2): the
- * one it knows, until the Person switches. */
+/** Whether this device draws the new window (ADR 0188, decision 2, as
+ * Roma said on 2026-12-17, #4057): what it chose, else the page's default
+ * from its address, `?window=old`, which the end-to-end tests give, else
+ * the new one. */
 export function loadNext(): boolean {
-  return read(WINDOW) === "new"
+  const chosen = read(WINDOW) ?? defaultWindow()
+  return chosen !== "old"
 }
 
+/** The window a device that never chose draws, as the page's address
+ * asks: only `old` is read. */
+function defaultWindow(): string | null {
+  try {
+    return new URLSearchParams(location.search).get("window")
+  } catch {
+    return null
+  }
+}
+
+/** What the Person chose, kept: the old window too, so it holds over the
+ * new one's default. */
 export function keepNext(next: boolean): void {
-  if (next) keep(WINDOW, "new")
-  else forget(WINDOW)
+  keep(WINDOW, next ? "new" : "old")
 }
 
 /** How wide the sidebar is, in rem, as the Person dragged it. */
