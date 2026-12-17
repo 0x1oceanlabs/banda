@@ -1,6 +1,8 @@
 import type { Engine } from "@banda/contract"
 import { expect, test } from "vitest"
-import { pinThere } from "./pins"
+import { pinOn } from "./pins"
+
+const HOME = "/home/roma"
 
 /** A machine whose `files.toml` keeps `pinned`, as its engine reads and
  * writes it; away, it refuses what is sent at once. */
@@ -38,22 +40,30 @@ function machine(...pinned: string[]) {
   return { engine, state }
 }
 
-test("a folder pinned on another machine joins the pins that machine keeps, and one unpinned leaves the rest", async () => {
+test("a folder pinned on a machine joins the pins that machine keeps, and one unpinned leaves the rest", async () => {
   const { engine, state } = machine("~/code", "~/docs")
-  await pinThere(engine, "~/new", true)
+  await pinOn(engine, `${HOME}/new`, true, HOME)
   expect(state.pinned).toEqual(["~/code", "~/docs", "~/new"])
-  await pinThere(engine, "~/code", false)
+  await pinOn(engine, `${HOME}/code`, false, HOME)
   expect(state.pinned).toEqual(["~/docs", "~/new"])
   // Pinned already, it goes last, once.
-  await pinThere(engine, "~/docs", true)
+  await pinOn(engine, `${HOME}/docs`, true, HOME)
   expect(state.pinned).toEqual(["~/new", "~/docs"])
+})
+
+test("a folder the file spells another way is the same folder: unpinned, and pinned once", async () => {
+  const { engine, state } = machine("/home/roma/code", "~/code/", "/srv")
+  await pinOn(engine, `${HOME}/code`, false, HOME)
+  expect(state.pinned).toEqual(["/srv"])
+  await pinOn(engine, "/srv", true, HOME)
+  expect(state.pinned).toEqual(["/srv"])
 })
 
 test("two folders pinned at once both stay", async () => {
   const { engine, state } = machine()
   await Promise.all([
-    pinThere(engine, "~/a", true),
-    pinThere(engine, "~/b", true),
+    pinOn(engine, `${HOME}/a`, true, HOME),
+    pinOn(engine, `${HOME}/b`, true, HOME),
   ])
   expect(state.pinned).toEqual(["~/a", "~/b"])
 })
@@ -61,18 +71,20 @@ test("two folders pinned at once both stay", async () => {
 test("a pin waits for none of another machine's", async () => {
   const arc = machine()
   arc.state.stalled = true
-  void pinThere(arc.engine, "~/a", true)
+  void pinOn(arc.engine, `${HOME}/a`, true, HOME)
   const mac = machine()
-  await pinThere(mac.engine, "~/b", true)
+  await pinOn(mac.engine, `${HOME}/b`, true, HOME)
   expect(mac.state.pinned).toEqual(["~/b"])
 })
 
 test("a machine away refuses the pin with nothing written, and the next one goes", async () => {
   const { engine, state } = machine("~/code")
   state.away = true
-  await expect(pinThere(engine, "~/a", true)).rejects.toThrow("arc is away")
+  await expect(pinOn(engine, `${HOME}/a`, true, HOME)).rejects.toThrow(
+    "arc is away"
+  )
   expect(state.writes).toBe(0)
   state.away = false
-  await pinThere(engine, "~/b", true)
+  await pinOn(engine, `${HOME}/b`, true, HOME)
   expect(state.pinned).toEqual(["~/code", "~/b"])
 })

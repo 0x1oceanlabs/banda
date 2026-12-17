@@ -7,7 +7,6 @@
 import type { ProjectId } from "@banda/contract"
 import { FILES_FILE } from "@banda/contract/files"
 import { aboutOf, tomlOf } from "@banda/contract/settings"
-import { fileNow } from "@banda/ui/lib/look"
 import { actInScope } from "@banda/ui/hooks/use-scope"
 import { defineModule, itemOf, scoped, takes } from "@banda/ui/module"
 import { INTENTS } from "@banda/ui/intents"
@@ -72,24 +71,6 @@ export const files = defineModule({
       section: "Panes",
       unlisted: true,
       run: (window, args = {}) => showFile(window, args),
-    },
-    {
-      // Pins a folder among Files' places, or unpins it, in files.toml
-      // (ADR 0073, decision 13).
-      id: "files.pin",
-      title: "Pin a folder in Files",
-      section: "Files",
-      unlisted: true,
-      run: (window, args = {}) => {
-        const { dir, pin } = args
-        if (typeof dir !== "string") return
-        const was = fileNow(FILES_FILE).pinned
-        const next =
-          pin === false
-            ? was.filter((place) => place !== dir)
-            : [...was.filter((place) => place !== dir), dir]
-        void window.writeSetting("files.toml", "pinned", tomlOf(next))
-      },
     },
     {
       // Quick Look (ADR 0073, decision 7): a file by its path, as a

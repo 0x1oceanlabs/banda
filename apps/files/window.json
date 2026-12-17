@@ -62,13 +62,6 @@
       "answers": "show.file@1"
     },
     {
-      "id": "files.pin",
-      "title": "Pin a folder in Files",
-      "section": "Files",
-      "keys": [],
-      "unlisted": true
-    },
-    {
       "id": "files.peek",
       "title": "Quick Look",
       "section": "Files",
