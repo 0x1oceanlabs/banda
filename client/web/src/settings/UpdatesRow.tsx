@@ -45,7 +45,6 @@ export function UpdatesRow({
   engine,
   live,
   refused,
-  lit,
 }: {
   host?: string
   named: Named
@@ -54,7 +53,6 @@ export function UpdatesRow({
   /** Why the Person may not change it there, as its engine says: said
    * after its line, its choice shown and not offered. */
   refused?: string
-  lit?: boolean
 }) {
   const heard = useHeard().get(host ?? "")
   const now = useNow(MINUTE)
@@ -83,8 +81,7 @@ export function UpdatesRow({
   const line = updatesLine(row)
   return (
     <RowFrame
-      dataKey={`${host ?? "this"}.updates`}
-      lit={lit}
+      dataKey={host ? `${host}.updates` : "updates"}
       title="Restart for updates"
       about={withRefused(line, refused) || undefined}
       wrong={problem ? [problem] : undefined}

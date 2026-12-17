@@ -22,7 +22,7 @@ import { RowFrame } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
 import { onThisDevice } from "./write"
 
-export function Keys({ lit }: { lit?: string }) {
+export function Keys() {
   const keys = useLookKeys()
   // The line that waits for a key, if one does: one at a time.
   const [asking, setAsking] = useState<string>()
@@ -54,7 +54,6 @@ export function Keys({ lit }: { lit?: string }) {
             <Line
               key={bind.text}
               bind={bind}
-              lit={bind.text === lit}
               asking={asking === bind.text}
               ask={(on) => setAsking(on ? bind.text : undefined)}
             />
@@ -72,12 +71,10 @@ export function Keys({ lit }: { lit?: string }) {
 /** One line: its key, what it runs, and where it is. */
 function Line({
   bind,
-  lit,
   asking,
   ask,
 }: {
   bind: Bind
-  lit: boolean
   /** It waits for the next key pressed. */
   asking: boolean
   ask: (on: boolean) => void
@@ -106,7 +103,6 @@ function Line({
   return (
     <RowFrame
       dataKey={bind.text}
-      lit={lit}
       title={
         bind.action ? (
           <span>

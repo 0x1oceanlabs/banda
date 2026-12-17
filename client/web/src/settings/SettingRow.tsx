@@ -27,7 +27,6 @@ export function SettingRow({
   row,
   setting,
   problems,
-  lit,
   Custom,
   plain = false,
   writer = onThisDevice,
@@ -46,8 +45,6 @@ export function SettingRow({
   where?: string
   /** What is wrong in the file at this key. */
   problems: readonly Problem[]
-  /** A link named it: it shows lit. */
-  lit?: boolean
   /** The section's own control, instead of the schema's. */
   Custom?: CustomRow
   /** In a narrow card, as a widget's (#3926): its control stands under its
@@ -71,7 +68,6 @@ export function SettingRow({
   return (
     <RowFrame
       dataKey={row.key}
-      lit={lit}
       title={plain ? <span title={row.about}>{row.title}</span> : row.title}
       about={plain ? undefined : row.about}
       file={row.file}

@@ -5,7 +5,7 @@
  */
 import type { JsonValue } from "@banda/contract"
 import type { From, Option } from "@banda/contract/settings"
-import type { ReactNode } from "react"
+import { createContext, type ReactNode, useContext } from "react"
 import { Undo2Icon } from "lucide-react"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -17,6 +17,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./select"
+
+/** The key the link of these settings names, which its row shows lit. */
+export const LitKey = createContext<string | undefined>(undefined)
+
+/** What a settings key is set in: a link or the search that names the key
+ * brings it into view, lit. A `RowFrame` is one already. */
+export function Keyed({
+  dataKey,
+  className,
+  children,
+}: {
+  /** What a link names it by. */
+  dataKey: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      data-key={dataKey}
+      data-lit={useContext(LitKey) === dataKey || undefined}
+      className={cn("transition-colors data-lit:bg-accent/60", className)}
+    >
+      {children}
+    </div>
+  )
+}
 
 /** Rows in a card, a line between each. */
 export function Rows({ children }: { children: ReactNode }) {
@@ -75,7 +101,6 @@ export function Whose({ children }: { children: ReactNode }) {
  */
 export function RowFrame({
   dataKey,
-  lit,
   title,
   about,
   file,
@@ -88,8 +113,6 @@ export function RowFrame({
 }: {
   /** What a link names it by. */
   dataKey: string
-  /** A link named it: it shows lit. */
-  lit?: boolean
   title: ReactNode
   about?: string
   /** Its file; none for a row of the engine's, as a Project's name. */
@@ -109,13 +132,7 @@ export function RowFrame({
 }) {
   const mine = from?.layer === "file"
   return (
-    <div
-      data-key={dataKey}
-      className={cn(
-        "flex flex-col gap-1 px-4 py-3 transition-colors",
-        lit && "bg-accent/60"
-      )}
-    >
+    <Keyed dataKey={dataKey} className="flex flex-col gap-1 px-4 py-3">
       <div className="flex items-center gap-3">
         <div className="min-w-40 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-1.5 text-ui font-medium">
@@ -146,7 +163,7 @@ export function RowFrame({
           {message}
         </p>
       ))}
-    </div>
+    </Keyed>
   )
 }
 

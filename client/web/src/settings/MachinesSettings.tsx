@@ -132,7 +132,7 @@ import {
 } from "../machines/words"
 import type { SectionProps } from "@banda/ui/settings"
 import { RemoveMachine } from "./RemoveMachine"
-import { RowFrame } from "@banda/ui/components/setting-row"
+import { Keyed, RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
 import { AWAKE_UNTIL } from "../machines/by-hand"
 import { KeepAwakeRow } from "./KeepAwakeRow"
@@ -254,7 +254,7 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
           />
         </CardContent>
       </Card>
-      {hosts.length > 0 && <ShowCard name={here?.name} lit={lit} />}
+      {hosts.length > 0 && <ShowCard name={here?.name} />}
     </>
   )
 }
@@ -337,7 +337,7 @@ function SignInClaude({
 /** Show (ADR 0095, decision 9): how this machine's windows name the
  * machines, the two keys of `[machines]` in `sidebar.toml`, shown only
  * here, and only with another machine, as with one nothing is named. */
-function ShowCard({ name, lit }: { name?: string; lit?: string }) {
+function ShowCard({ name }: { name?: string }) {
   const keyed = useLookSettings()["sidebar.toml"]
   const problems = useLookProblems().filter(({ path }) =>
     path.endsWith("/sidebar.toml")
@@ -358,7 +358,6 @@ function ShowCard({ name, lit }: { name?: string; lit?: string }) {
             row={row}
             setting={keyed?.[row.key]}
             problems={problems.filter((one) => one.key === row.key)}
-            lit={lit === row.key}
           />
         ))}
       </CardContent>
@@ -435,38 +434,45 @@ function ThisMachine({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col border-t px-0 pt-3">
-        <div className="flex flex-wrap items-center gap-3 px-(--card-spacing) pb-3">
+        <Keyed
+          dataKey="name"
+          className="flex flex-wrap items-center gap-3 px-(--card-spacing) pb-3"
+        >
           {refused ? (
             <span className="flex items-center gap-2 text-ui font-medium">
-              <MachineIcon icon={now.icon} size={20} />
+              <Keyed dataKey="icon">
+                <MachineIcon icon={now.icon} size={20} />
+              </Keyed>
               {now.name}
             </span>
           ) : (
             <>
-              <Popover>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      className="size-11 p-0"
-                      aria-label="Change this machine's icon"
-                      title="Icon"
+              <Keyed dataKey="icon" className="rounded-control">
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        className="size-11 p-0"
+                        aria-label="Change this machine's icon"
+                        title="Icon"
+                      />
+                    }
+                  >
+                    <MachineIcon icon={now.icon} size={20} />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64">
+                    <MachinePicker
+                      named={now}
+                      about={`Written on ${now.name}, for every window.`}
+                      taken={takenBy(hosts.map((one) => one.named))}
+                      project={project}
+                      onName={(name) => set("name", nameOf(name))}
+                      onIcon={(icon) => set("icon", icon)}
                     />
-                  }
-                >
-                  <MachineIcon icon={now.icon} size={20} />
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-64">
-                  <MachinePicker
-                    named={now}
-                    about={`Written on ${now.name}, for every window.`}
-                    taken={takenBy(hosts.map((one) => one.named))}
-                    project={project}
-                    onName={(name) => set("name", nameOf(name))}
-                    onIcon={(icon) => set("icon", icon)}
-                  />
-                </PopoverContent>
-              </Popover>
+                  </PopoverContent>
+                </Popover>
+              </Keyed>
               <NameField
                 label="This machine's name"
                 value={now.name}
@@ -504,7 +510,7 @@ function ThisMachine({
               </div>
             )}
           </div>
-        </div>
+        </Keyed>
         <div className="divide-y border-t empty:hidden [&>[data-key]]:px-(--card-spacing)">
           <Members engine={engine} name={now.name} {...members} />
         </div>
@@ -549,13 +555,7 @@ function ThisMachine({
           className="border-t px-(--card-spacing) py-3"
         />
         <div className="border-t [&>[data-key]]:px-(--card-spacing)">
-          <UpdatesRow
-            named={now}
-            engine={engine}
-            live
-            refused={refused}
-            lit={lit === "this.updates"}
-          />
+          <UpdatesRow named={now} engine={engine} live refused={refused} />
         </div>
         {got?.battery === true && (
           <p className="flex items-center gap-2 border-t px-(--card-spacing) pt-2.5 text-meta text-muted-foreground">
@@ -936,7 +936,6 @@ function HostRow({
               engine={kept.engine(key)}
               live={live}
               refused={refused}
-              lit={lit === `${key}.updates`}
             />
             {door !== undefined && (
               <RowFrame

@@ -88,7 +88,18 @@ export const SECTIONS: Section[] = [
     // sidebar.toml's [machines] shows here alone, in its Show card, and
     // with another machine in hosts.toml.
     files: [
-      { name: "machine.toml", drawn: true },
+      {
+        name: "machine.toml",
+        drawn: [
+          "name",
+          "icon",
+          "awake-while-working",
+          "awake-plugged-in",
+          "awake-until",
+          "serve-door",
+          "updates",
+        ],
+      },
       {
         name: "sidebar.toml",
         tables: ["machines"],
