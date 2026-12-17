@@ -1835,6 +1835,41 @@ async fn a_fact_a_task_waits_on_is_told_its_agent_in_a_turn_banda_opens() {
     );
 }
 
+/// A Task that leaves its Project, deleted or moved, waits there on no
+/// pull request any more: `pulls` hears it once (#2297), and reads none for
+/// it. What it waits on of `agents`' own says no such fact, and a moved
+/// Task takes its times alone along.
+#[tokio::test]
+async fn a_task_that_leaves_its_project_says_its_waits_ended() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (moved, mover) = work.finish(None, "hello").await;
+    let (deleted, deleter) = work.finish(None, "hi there").await;
+    let pull = "https://github.com/acme/app/pull/7";
+    for (thread, view) in [(&moved, &mover), (&deleted, &deleter)] {
+        let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+        (work.call(work.person(), "pulls.say", wait).await).unwrap();
+        let time = json!({ "after": "1h" });
+        (work.call(agent_of(view), "agents.wait", time).await).unwrap();
+        work.until_waits(thread, 2).await;
+    }
+
+    work.move_to(work.person(), &moved, home.project)
+        .await
+        .unwrap();
+    let person = work.person();
+    work.archive(person, &deleted, true).await.unwrap();
+    work.delete(person, &deleted).await.unwrap();
+    for thread in [&moved, &deleted] {
+        let ended = work.events_of(thread, "wait.ended").await;
+        assert_eq!(ended, [json!({ "source": "pulls", "subject": pull })]);
+    }
+    let there = home.listed(&moved).await.waits;
+    let on: Vec<_> = there.iter().map(|on| on.source.as_str()).collect();
+    assert_eq!(on, ["agents.time"]);
+}
+
 /// What a Task waits on is on its list entry, by the label its App
 /// gave, and a turn that went into a wait says so (ADR 0168, decisions 1
 /// and 5): one in which the wait was set, and one Banda opened with

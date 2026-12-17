@@ -63,7 +63,8 @@ decision 4): this asks them that a Task wait on one its Agent or Create
 PR made (`watch.asked`, with its number as the wait's label, "#595": ADR
 0168), and that it wait no more once it is let go of,
 merged or closed (`watch.ended`). What they then say (`wait.set`,
-`wait.ended`) it keeps as `auto_fix`, a copy for two things only: such a
+`wait.ended`, which a Task deleted or moved away says too, #2297) it
+keeps as `auto_fix`, a copy for two things only: such a
 pull request is read while it is open with no window open too, and what
 it needs is its Agent's turn. All of that is one file,
 `engine/src/watch.rs`: the asking, the hearing and the copy. The Person's

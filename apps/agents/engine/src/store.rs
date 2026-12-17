@@ -2996,9 +2996,9 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_held", "thread = ?1"), // what waits for its Person's yes (ADR 0166)
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
-    // What it waits on (ADR 0159), but this Project's Tasks
-    // (`waits::TASK`), which are not where it goes.
-    ("agents_waits", "thread = ?1 AND source != 'agents'"),
+    // Its times alone (ADR 0159): what else it waits on is not where it
+    // goes, and ends as it leaves (`waits::task_gone`, #2297).
+    ("agents_waits", "thread = ?1 AND source = 'agents.time'"),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
     // Its Crews (ADR 0103).
