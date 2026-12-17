@@ -38,6 +38,8 @@ axum.workspace = true
 # A relay of the test's own, that lets a key in or refuses it.
 iroh = { workspace = true, features = ["test-utils"] }
 iroh-relay = { workspace = true, features = ["server"] }
+# Reads what the module kept in the machine's store.
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lints]

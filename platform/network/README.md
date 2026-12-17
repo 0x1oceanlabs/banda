@@ -11,6 +11,14 @@ key of its own that never leaves it. Only the Person pairs or removes one,
 and a device removed loses its sessions at once. The machine's log says
 the removal, `removed` with the device for its subject: the part's one
 fact, which the workspaces hear to let go of that device's arrangement.
+It is said once for each device and each other machine of the network
+that is here no more, by whichever road: removed here or on another
+machine, with the Person it was of, or as this machine left the network
+(`engine/src/went.rs`). A machine's subject is the ID it was at this
+machine's door (`DeviceId::of_machine`). `network.remove` says it in its
+own change, by its caller; the rest, and what went while the engine was
+stopped, is said by the machine's owner. A device the network knows by
+another ID now has not gone: its ID before is said as the device goes.
 
 Who is paired is the network's log (ADR 0164; `engine/src/log.rs`),
 `network.json` in the state: entries this machine signs with its host

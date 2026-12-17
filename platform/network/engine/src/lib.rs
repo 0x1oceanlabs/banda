@@ -12,8 +12,9 @@
 //! methods list, add and remove a device, as only the Person does. A
 //! device removed keeps its record, marked, so it alone is told `revoked`,
 //! and its sessions end at once; paired again, it is another device. The
-//! machine's log says it, `removed` with the device for its subject, so a
-//! part that keeps something for a device lets go of it.
+//! machine's log says it, `removed` with the device for its subject, and
+//! so of a machine of the network, by whichever road it went ([`went`]),
+//! so a part that keeps something for either lets go of it.
 //!
 //! A device this machine has not paired asks at the door, and waits there
 //! (decision 6). The askings are kept in memory only, a few at a time,
@@ -83,6 +84,7 @@ mod served;
 mod shown;
 pub mod ssh;
 mod trying;
+mod went;
 
 pub use address::door_at;
 use address::{door_host, door_name};
@@ -115,8 +117,8 @@ use banda_kernel::api::APP_ORIGIN;
 use banda_kernel::devices::{self, Asked, Asking, Came, Device, Devices, NewMember};
 use banda_kernel::methods::Nothing;
 use banda_kernel::{
-    Call, DeviceId, Kind, Module, PersonId, ProjectId, Refusal, Right, Scope, Stream, now_ms,
-    watching, watching_as,
+    Call, DeviceId, Kind, Module, ModuleProject, PersonId, ProjectId, Refusal, Right, Scope,
+    Stream, now_ms, watching, watching_as,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -169,7 +171,8 @@ const GUESTS_MOST: usize = 64;
 /// works for hours before it moves.
 const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
 
-/// The fact that a device was removed: its subject is the device's ID.
+/// The fact that a device, or another machine of the network, is here no
+/// more: its subject is the ID it was at this machine's door.
 pub const REMOVED: &str = "removed";
 
 /// The version of every event this module writes.
@@ -2084,13 +2087,7 @@ impl NetworkModule {
         // Said in the change that removes it: a removal refused says
         // nothing.
         call.command(move |tx| {
-            tx.emit(
-                REMOVED,
-                VERSION,
-                Some(&device.to_string()),
-                by,
-                &Value::Null,
-            )?;
+            went::say(tx, &device.to_string(), by)?;
             // A guest is expected no more, and keeps no record; a member's
             // device is removed apart; the network's, only by its owner.
             if paired.unexpect(device)? || paired.remove_apart(device)? {
@@ -2292,7 +2289,13 @@ impl Module for NetworkModule {
     }
 
     fn migrations(&self) -> &'static [&'static str] {
-        &[]
+        &[went::HERE]
+    }
+
+    /// Says who went from here on, and while the engine was stopped.
+    async fn opened(&self, machine: ModuleProject) -> Result<(), banda_kernel::Error> {
+        tokio::spawn(went::follow(self.paired.clone(), machine.downgrade()));
+        Ok(())
     }
 
     fn right(&self, method: &str) -> Option<Right> {
@@ -2342,6 +2345,16 @@ mod tests {
             origin: Some("https://arc.example".to_owned()),
             here: false,
         }
+    }
+
+    /// The kernel of the machine in `root`, with this module of `paired`.
+    pub(crate) async fn kernel(root: &Path, paired: &Paired) -> Arc<banda_kernel::Kernel> {
+        banda_kernel::Kernel::builder(root.join("p"), root.join("d"), paired.0.owner)
+            .machine(root.join("machine"))
+            .module(NetworkModule::new(paired.clone(), 443))
+            .open()
+            .await
+            .unwrap()
     }
 
     /// A device's asking: its key `byte` over, named `name`, with `code`.
@@ -2569,13 +2582,7 @@ mod tests {
         let phone = paired
             .add_as(add(&key, "iPhone"), None, paired.0.owner)
             .unwrap();
-        let kernel =
-            banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
-                .machine(root.path().join("machine"))
-                .module(NetworkModule::new(paired.clone(), 443))
-                .open()
-                .await
-                .unwrap();
+        let kernel = kernel(root.path(), &paired).await;
         let person = banda_kernel::Participant::Person(owner);
         let remove = |device: DeviceId| {
             let command = Some(banda_kernel::CommandId::new());
@@ -2604,13 +2611,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let paired = Paired::open(root.path(), owner).unwrap();
-        let kernel =
-            banda_kernel::Kernel::builder(root.path().join("p"), root.path().join("d"), owner)
-                .machine(root.path().join("machine"))
-                .module(NetworkModule::new(paired.clone(), 443))
-                .open()
-                .await
-                .unwrap();
+        let kernel = kernel(root.path(), &paired).await;
         let invite = |caller: banda_kernel::Caller| {
             let command = Some(banda_kernel::CommandId::new());
             kernel.call(caller, "network.invite", None, command, Value::Null)

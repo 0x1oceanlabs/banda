@@ -6,6 +6,7 @@
     ("pulls", 2),
     ("terminal", 2),
     ("harnesses", 4),
+    ("network", 1),
     ("problems", 1),
     ("sharing", 4),
     ("workspaces", 5),
