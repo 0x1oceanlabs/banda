@@ -1,9 +1,9 @@
 /**
  * Which `$` opens a formula (#2409). remark-math takes any two in a
  * paragraph for one, so `$(whoami) $HOME` and "$5, not $10" were drawn as
- * math. Here one opens where it starts a word and ends where it closes
- * one, near to how pandoc reads it; any other is a `$`, and what follows
- * it is read as Markdown. `$$` is remark-math's as it was.
+ * math. Here the two of shell text and of prices are plain characters,
+ * and what follows them is read as Markdown; every other pair, and `$$`,
+ * is remark-math's as it was.
  */
 
 /** What a tokenizer of micromark is called with, as far as it is used:
@@ -16,25 +16,32 @@ type Effects = {
   consume(code: Code): void
   check(construct: object, ok: State, nok: State): State
 }
+type Context = { events: [string, { type: string }][] }
 
 const DOLLAR = 36
-const BACKTICK = 96
-const is = (shape: RegExp, code: Code) =>
-  code !== null && code > 0 && shape.test(String.fromCharCode(code))
-const space = (code: Code) => code === null || !is(/\S/, code)
+const charOf = (code: Code) =>
+  code === null ? "" : code < 0 ? " " : String.fromCharCode(code)
 
-/** Whether the `$` between `before` and `after` ends a formula: `$n$th`
- * does, the second of `$HOME $PATH`, `$5,$10`, `$a/$b` does not. */
-const ends = (before: Code, after: Code) =>
-  !space(before) &&
-  !is(/[A-Z0-9_({$]/, after) &&
-  (!is(/[a-z]/, after) || is(/[\w)}]/, before))
+/** Whether the `$` around `within` are no formula's, with `after` the
+ * character that follows the second. */
+function isProse(within: string, after: string): boolean {
+  // `$HOME $PATH`, `a $ b`.
+  if (/^\s|\s$/.test(within)) return true
+  // `$5,$10`, `$5 and 10$`.
+  if (/^\d/.test(within) && /\d/.test(after)) return true
+  if (/^[\d.,]+\s+[a-z]{2}/i.test(within)) return true
+  // `$HOME/a:$PATH`, `$(a)$b`, `$a/$b`: the second opens a name.
+  return (
+    /[a-z_({]/i.test(after) &&
+    /^[a-z]{2}|^\(.*\)$|^\{.*\}$|[/:=,-]$/i.test(within)
+  )
+}
 
 /** Looks from after a `$` whether a formula stands there. */
 const formula = {
   partial: true,
   tokenize(effects: Effects, ok: State, nok: State): State {
-    let before: Code = null
+    let within = ""
     const next = (code: Code, then: State) => {
       const type = code !== null && code < -2 ? "lineEnding" : "data"
       effects.enter(type)
@@ -42,41 +49,33 @@ const formula = {
       effects.exit(type)
       return then
     }
-    const within: State = (code) => {
-      // Code in it is no formula's: the `$` before is the prose's own.
-      if (code === null || code === BACKTICK) return nok(code)
+    const read: State = (code) => {
+      if (code === null) return nok(code)
       if (code === DOLLAR)
         return next(code, (after) =>
-          ends(before, after) ? ok(after) : nok(after)
+          isProse(within, charOf(after)) ? nok(after) : ok(after)
         )
-      before = code
-      return next(code, within)
+      within += charOf(code)
+      return next(code, read)
     }
-    return (code) => (space(code) ? nok(code) : within(code))
+    return read
   },
 }
 
 /** A `$` that opens no formula, as a plain character. */
-const plain = {
+const plainDollar = {
   name: "plainDollar",
-  tokenize(
-    this: { previous: Code },
-    effects: Effects,
-    ok: State,
-    nok: State
-  ): State {
-    const { previous } = this
+  // Not the second of `$$`, as remark-math's own; one after `\$` may be.
+  previous(this: Context, code: Code) {
+    return code !== DOLLAR || this.events.at(-1)?.[1].type === "characterEscape"
+  },
+  tokenize(effects: Effects, ok: State, nok: State): State {
     return (code) => {
-      // Of `$$`, which is remark-math's.
-      if (previous === DOLLAR) return nok(code)
       effects.enter("data")
       effects.consume(code)
       effects.exit("data")
-      return (after) => {
-        if (after === DOLLAR) return nok(after)
-        if (is(/\w/, previous)) return ok(after)
-        return effects.check(formula, nok, ok)(after)
-      }
+      return (after) =>
+        after === DOLLAR ? nok(after) : effects.check(formula, nok, ok)(after)
     }
   },
 }
@@ -86,5 +85,5 @@ const plain = {
 export function plainDollars(this: unknown) {
   const { data } = this as { data(): { micromarkExtensions?: object[] } }
   const held = data.call(this)
-  ;(held.micromarkExtensions ??= []).push({ text: { [DOLLAR]: plain } })
+  ;(held.micromarkExtensions ??= []).push({ text: { [DOLLAR]: plainDollar } })
 }

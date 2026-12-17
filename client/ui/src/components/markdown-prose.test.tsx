@@ -36,6 +36,10 @@ test.each([
   "$5,$10",
   "From $HOME/a:$PATH to $a/$b",
   "US$5 or CA$7",
+  "$5 and 10$",
+  "$(a)$b and $foo$bar",
+  "kill $$ and $x",
+  "echo $$ > $PIDFILE",
   "A lone $ and $5\non two $ lines",
 ])("%j has no formula, and keeps its words", async (text) => {
   const host = await drawn(text)
@@ -47,6 +51,11 @@ test.each([
   ["Let $x^2$ be", ["x^2"]],
   ["the $n$th, ($a + b$), and $f$.", ["n", "a + b", "f"]],
   ["It costs $5 at $n$", ["n"]],
+  [
+    "_$x$_, H$_2$O, 90$^\\circ$C, $k$NN, $f$(x)",
+    ["x", "_2", "^\\circ", "k", "f"],
+  ],
+  ["$\\text{a`b}$ and $\\alpha$2", ["\\text{a`b}", "\\alpha"]],
   ["$$x$$ and $y$", ["x", "y"]],
   ["$$\nx = 1\n$$", ["x = 1"]],
 ])("%j has its formulas", async (text, tex) => {
@@ -60,6 +69,16 @@ test("what follows a plain dollar is read as Markdown", async () => {
   )
   expect(host.textContent).toContain("a$b")
   expect(host.querySelector(".katex")).toBeNull()
+})
+
+test("a dollar after an escaped one is a plain one too", async () => {
+  const host = await drawn("\\$$HOME and $PATH")
+  expect(host.textContent!.trim()).toBe("$$HOME and $PATH")
+})
+
+test("a message draws its formulas", async () => {
+  const host = await drawn("A $x$ b\nand\n\n$$\ny\n$$", true)
+  expect(host.querySelectorAll(".katex")).toHaveLength(2)
 })
 
 test("a message keeps its lines, and its lists and code as they are", async () => {
