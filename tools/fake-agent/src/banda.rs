@@ -7,9 +7,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 
-/// Each session's `banda`, and the environment it starts with.
-static GIVEN: LazyLock<Mutex<HashMap<SessionId, (PathBuf, Vec<(String, String)>)>>> =
-    LazyLock::new(Default::default);
+/// A session's `banda`, and the environment it starts with.
+type Given = (PathBuf, Vec<(String, String)>);
+
+/// Each session's.
+static GIVEN: LazyLock<Mutex<HashMap<SessionId, Given>>> = LazyLock::new(Default::default);
 
 /// Keeps the `banda` of the MCP servers `session` was given, if it was.
 pub fn keep(session: &SessionId, servers: &[McpServer]) {
