@@ -250,7 +250,7 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
 
   // A menu of the list's keeps it out, and does what it says.
   await cardOf(sidebar, "read one").click({ button: "right" })
-  const pin = page.getByRole("menuitem", { name: "Pin", exact: true })
+  const pin = page.getByRole("menuitem", { name: /^Pin\b/ })
   await pin.hover()
   await page.mouse.move(card.width / 2, card.y + card.height - 20)
   await page.waitForTimeout(600)
