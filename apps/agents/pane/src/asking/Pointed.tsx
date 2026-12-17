@@ -4,18 +4,20 @@
  * copy, and drawn as that Task's chat draws it, with the Task's name
  * first. While it waits, its card, answered here by the one door,
  * `agents.answer` in its Project; then its line; a quiet line where its
- * Task is gone or out of reach. Its Project may be on another machine
- * than this Task's: it is read on the machine that has it, as the Window
- * reaches it (`useEngineOf`).
+ * Task is gone or out of reach. One of a Project on another machine
+ * than this Task's is not read here yet: its line, and its Task to open
+ * there, through the window's router (`openFrom`).
  */
-import { useEngineOf, usePlaced } from "@banda/core/react"
+import { usePlaced } from "@banda/core/react"
 import type { Engine } from "@banda/contract"
 import { type Pointer } from "@banda/contract/agents"
+import { Button } from "@banda/ui/components/button"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useMemo } from "react"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import type { Asked } from "../thread/asks"
+import { useThreadAround } from "../thread/context"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
@@ -30,13 +32,24 @@ const CHANGES = [
 const UNREACHED =
   "The Task of the Question pointed at here can't be reached now."
 
-export function Pointed({ pointer }: { pointer: Pointer }) {
-  const engineOf = useEngineOf()
-  // Drawn again as the Window reaches that machine or loses it; its
-  // engine is one the Window keeps.
-  usePlaced(pointer.project, undefined)
-  const engine = reach(() => engineOf(pointer.project))
-  if (engine === undefined) return <Quiet why={UNREACHED} />
+/** Its Question where it is on this Task's machine; on another, `text`,
+ * the line a window from before says too, and its Task to open. */
+export function Pointed({ pointer, text }: { pointer: Pointer; text: string }) {
+  const { engine, host, acts } = useThreadAround()
+  const placed = usePlaced(pointer.project, undefined)
+  if (placed.host !== host) {
+    const { project, task: thread } = pointer
+    const open = () =>
+      acts.openFrom({ project, thread, project_name: "", title: "" })
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <p className="text-ui">{text}</p>
+        <Button size="sm" variant="outline" onClick={open}>
+          Open its Task
+        </Button>
+      </div>
+    )
+  }
   return <PointedOn engine={engine} pointer={pointer} />
 }
 
@@ -108,12 +121,4 @@ function PointedOn({ engine, pointer }: { engine: Engine; pointer: Pointer }) {
 
 function Quiet({ why }: { why: string }) {
   return <p className="text-ui text-muted-foreground">{why}</p>
-}
-
-function reach(engineOf: () => Engine): Engine | undefined {
-  try {
-    return engineOf()
-  } catch {
-    return undefined
-  }
 }
