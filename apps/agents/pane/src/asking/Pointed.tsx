@@ -13,7 +13,7 @@
  * from before, its line.
  */
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
-import { type Pointed as Read, type Pointer } from "@banda/contract/agents"
+import { type Pointer } from "@banda/contract/agents"
 import { usePlaced, useRun } from "@banda/core/react"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
@@ -22,6 +22,13 @@ import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { ANSWER } from "../list/rows"
 import type { Asked } from "../thread/asks"
 import { useThreadAround } from "../thread/context"
+import {
+  AFTER_ANSWER,
+  answerOf,
+  answering,
+  type Reading,
+  shownOf,
+} from "./pointed"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
@@ -35,10 +42,6 @@ const CHANGES = [
 
 const UNREACHED =
   "The Task of the Question pointed at here can't be reached now."
-
-/** When it reads again after its Person answered on another machine,
- * which tells this Pane nothing: then as it is drawn again. */
-const AFTER_ANSWER = [1_500, 5_000]
 
 /** Its Question, pointed at by `entry`; where it cannot be read,
  * `elsewhere`, the message a window from before draws. */
@@ -65,11 +68,6 @@ export function Pointed({
     />
   )
 }
-
-type Reading =
-  | { state: "loading" }
-  | { state: "ready"; view: Read }
-  | { state: "refused"; code: string }
 
 /** A Question of another machine's Project, as `agents.pointed` reads it
  * there, which says its Task's title and its machine; answered by the
@@ -115,28 +113,20 @@ function PointedAway({
     )
     return () => timers.forEach(clearTimeout)
   }, [answered])
-  if (reading.state === "loading") return elsewhere
-  if (reading.state === "refused") {
-    if (reading.code === "not_found")
-      return <Quiet why="The Question pointed at here is gone." />
-    if (reading.code === "forbidden")
-      return <Quiet why="The Question pointed at here is out of your reach." />
-    return elsewhere
-  }
-  const { title, harness, question, machine } = reading.view
-  const asked = question as Asked
-  const task = machine ? `${title} on ${machine}` : title
-  // The very Question read, in its own Project, on its machine.
+  const shown = shownOf(reading)
+  if (shown.kind === "line") return elsewhere
+  if (shown.kind === "quiet") return <Quiet why={shown.why} />
+  const { view, task } = shown
+  const asked = view.question as Asked
   const onAnswer: Answer = (choice, values) => {
-    const args = { project: asker, item: asked.id, choice }
-    run(ANSWER, values ? { ...args, values } : args)
+    run(ANSWER, answerOf(asker, view, choice, values))
     setAnswered((count) => count + 1)
   }
   return (
     <Question
       question={asked.body}
       askedAt={asked.at}
-      agent={harnessShort(harnesses, harness)}
+      agent={harnessShort(harnesses, view.harness)}
       task={task}
       card={
         <QuestionCard
@@ -144,8 +134,8 @@ function PointedAway({
           project={asker}
           item={asked}
           asker={task}
-          name={harnessName(harnesses, harness)}
-          answering={answered > 0 && asked.body.state === "open"}
+          name={harnessName(harnesses, view.harness)}
+          answering={answering(answered, view)}
           onAnswer={onAnswer}
           inChat
           keyed={false}
