@@ -10,7 +10,6 @@ import {
   type Known,
   NOTHING_KNOWN,
   sourceOf,
-  startsAt,
   unchip,
   type Unknown,
   unknownIn,
@@ -154,12 +153,13 @@ export const UnknownWords = Extension.create({
           const known = KNOWN.getState(state) ?? NOTHING_KNOWN
           const caret = state.selection.head
           const found: Decoration[] = []
+          const rest = aside(known)
           state.doc.descendants((node, pos) => {
             if (!node.isTextblock) return true
             if (node.type.spec.code) return false
             const line = node.textBetween(0, node.content.size, "", CHIP_MARK)
-            const said = startsAt(state.doc, pos + 1) ? known : aside(known)
-            for (const word of unknownIn(line, said)) {
+            const first = pos === 0 && node.type.name === "paragraph"
+            for (const word of unknownIn(line, first ? known : rest)) {
               const from = pos + 1 + word.start
               const to = pos + 1 + word.end
               if (caret >= from && caret <= to) continue

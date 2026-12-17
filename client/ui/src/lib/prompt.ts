@@ -19,6 +19,8 @@ import type { EditorState, Transaction } from "@tiptap/pm/state"
 /** What may follow a chip in the text: a full stop, a comma or a style's
  * delimiter, which is not part of it, then a space or the line's end. */
 const ENDS = String.raw`(?=[.,;:!?)\]*~\`]*(?:\s|$))`
+/** A command as written: `/` and its name. */
+const COMMAND = String.raw`\/([^\s/]+?)`
 
 /** What chips in a text point at besides files: the slash commands and
  * the skills a Harness has, by their names, and the sub-agents of its
@@ -56,7 +58,7 @@ export const KINDS = {
     write: (name: string) => `/${name}`,
     /** `/` at a line's start, then a name with no `/` in it, so a path
      * such as `/home/x` stays text. */
-    read: new RegExp(String.raw`(^)\/([^\s/]+?)` + ENDS, "g"),
+    read: new RegExp("(^)" + COMMAND + ENDS, "g"),
     /** Only a command the Harness has is a chip. */
     known: (name: string, known: Known) => known.commands?.has(name) ?? false,
     label: (name: string) => name,
@@ -133,10 +135,11 @@ export function chip(kind: ChipKind, value: string): JSONContent {
 export function docOf(text: string, known: Known = NOTHING_KNOWN): JSONContent {
   const lines = text.split("\n")
   const content: JSONContent[] = []
+  const rest = aside(known)
   for (let at = 0; at < lines.length; at += 1) {
     const open = openingFence(lines[at])
     if (!open) {
-      content.push(blockOf(lines[at], at === 0 ? known : aside(known)))
+      content.push(blockOf(lines[at], at === 0 ? known : rest))
       continue
     }
     // A fence's lines are code, as they are, to the line that closes it
@@ -178,8 +181,10 @@ const QUOTE = /^>[ \t]*/
 const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+|$)/
 const CHECK = /^\[([ xX])\]([ \t]+|$)/
 
-/** The block a line is, from how it starts. */
+/** The block a line is, from how it starts; only a paragraph can start
+ * with a command. */
 function blockOf(line: string, known: Known): JSONContent {
+  const inside = aside(known)
   if (RULE.test(line)) return { type: "rule", attrs: { source: line } }
   const heading = HEADING.exec(line)
   if (heading)
@@ -187,7 +192,7 @@ function blockOf(line: string, known: Known): JSONContent {
       "heading",
       { level: heading[1].length, space: heading[2] },
       line.slice(heading[0].length),
-      aside(known)
+      inside
     )
   const quote = QUOTE.exec(line)
   if (quote)
@@ -195,7 +200,7 @@ function blockOf(line: string, known: Known): JSONContent {
       "quote",
       { prefix: quote[0] },
       line.slice(quote[0].length),
-      aside(known)
+      inside
     )
   const item = ITEM.exec(line)
   if (item) {
@@ -213,7 +218,7 @@ function blockOf(line: string, known: Known): JSONContent {
         checkSpace: check?.[2] ?? "",
       },
       rest.slice(check?.[0].length ?? 0),
-      aside(known)
+      inside
     )
   }
   return textblock("paragraph", {}, line, known)
@@ -455,8 +460,7 @@ export function rechip(
     if (
       node.type.name === "chip" &&
       kind !== undefined &&
-      (!KINDS[kind].known(value, known) ||
-        (kind === "command" && !startsAt(state.doc, pos)))
+      !KINDS[kind].known(value, known)
     ) {
       const at = tr.mapping.map(pos)
       const text = schema.text(KINDS[kind].write(value), node.marks)
@@ -490,15 +494,18 @@ export function rechip(
  * its text again, as typing before it or joining its line to the one
  * above leaves it. Nothing if none is. */
 export function unchip(state: EditorState): Transaction | undefined {
-  const { tr, schema } = state
+  let tr: Transaction | undefined
   state.doc.descendants((node, pos) => {
+    if (node.type.spec.code) return false
     if (node.type.name !== "chip" || node.attrs.kind !== "command") return
     if (startsAt(state.doc, pos)) return
+    tr ??= state.tr
     const at = tr.mapping.map(pos)
-    const text = schema.text(KINDS.command.write(node.attrs.value), node.marks)
+    const { value } = node.attrs
+    const text = state.schema.text(KINDS.command.write(value), node.marks)
     tr.replaceWith(at, at + node.nodeSize, text)
   })
-  return tr.docChanged ? tr : undefined
+  return tr
 }
 
 /** What a leaf writes into the text: a chip what it points at. */
@@ -687,14 +694,16 @@ export type Unknown = {
   like?: string
 }
 
+const COMMAND_FIRST = new RegExp("^" + COMMAND + ENDS)
+
 /** The words of `line` that look like a command or a skill `known` has
  * not got: `/` and a name at the line's start, once the Harness has said
  * its commands; `$` and a name, only where a skill of its is like it, so
  * `$HOME` stays words. */
 export function unknownIn(line: string, known: Known): Unknown[] {
   const found: Unknown[] = []
-  const command = new RegExp(String.raw`^\/([^\s/]+?)` + ENDS).exec(line)
-  if (command && known.commands?.size && !known.commands.has(command[1]))
+  const command = known.commands?.size ? COMMAND_FIRST.exec(line) : null
+  if (command && known.commands && !known.commands.has(command[1]))
     found.push({
       kind: "command",
       start: 0,
