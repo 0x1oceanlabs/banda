@@ -375,7 +375,9 @@ test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray
     )
 
   // The Bar moves the window, and the tray under it does not: on macOS a
-  // press in a drag region never reaches the page.
+  // press in a drag region never reaches the page. Here no system draws
+  // the regions, and a click goes through whatever they say, so what holds
+  // it is the style each takes; the tray's is inherited by Done.
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-frame", "")
   )
