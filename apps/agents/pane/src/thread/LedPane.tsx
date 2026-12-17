@@ -3,8 +3,9 @@
  * it leads, beside its chat, in four groups (`led.ts`). A row says how its
  * Task stands, its name, its Project's sign and since when; a click opens
  * the Task beside the Arc, where the Person answers its Questions
- * (`pane.beside`). It reads what the window lists and asks no engine, so
- * it keeps nothing and shows Tasks of every Project and machine. A machine
+ * (`pane.beside`). It reads what the window lists (`useStarted`) and asks
+ * no engine, so it keeps nothing and shows Tasks of every Project and
+ * machine. A machine
  * that does not answer is named under them.
  *
  * It opens by itself in the new window once an Arc leads a Task, as a Crew
@@ -18,25 +19,19 @@ import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
-import { useLists } from "@banda/ui/hooks/use-item"
+import { type Started, useStarted } from "@banda/ui/hooks/use-item"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import type { Action } from "@banda/ui/module"
-import {
-  definePane,
-  type Listed,
-  type Lists,
-  paneOf,
-  type PaneProps,
-} from "@banda/ui/pane"
+import { definePane, type Listed, paneOf, type PaneProps } from "@banda/ui/pane"
 import { lookOf } from "@banda/ui/status"
 import { ListTodoIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo } from "react"
 import { FADES } from "../entries/parts/RowTrigger"
 import { textOf } from "../list/answering"
 import { Centered } from "./Centered"
-import { grouped, type Led, ledBy, sinceOf } from "./led"
+import { grouped, ledOf, sinceOf } from "./led"
 
 /** What the Pane shows: the Tasks that Arc `thread` leads. */
 export type LedArgs = { thread: ThreadId }
@@ -109,12 +104,7 @@ export function LedButton({
   arc: Listed
 }) {
   const run = useRun()
-  const count = useLists(
-    useCallback(
-      (lists: Lists | undefined) => (lists ? ledBy(lists, thread).length : 0),
-      [thread]
-    )
-  )
+  const count = ledOf(useStarted(thread) ?? []).length
   const open = useCallback(
     (quiet: boolean) =>
       run(OPEN_LED, {
@@ -144,16 +134,10 @@ export function LedButton({
   )
 }
 
-const whole = (lists: Lists | undefined) => lists
-
 function LedPane({ args, run }: PaneProps<LedArgs>) {
-  const lists = useLists(whole)
+  const started = useStarted(args.thread)
   const machines = useMachines()
   const now = useMinute()
-  const led = useMemo(
-    () => lists && ledBy(lists, args.thread),
-    [lists, args.thread]
-  )
   const projects = useMemo(
     () =>
       new Map(
@@ -164,7 +148,10 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
     [machines]
   )
   // A Pane popped out has a window of its own, which lists nothing.
-  if (!led) return <Says>Its Tasks show in Banda's own window.</Says>
+  if (started === null) return <Says>Its Tasks show in Banda's window.</Says>
+  // Its list was not read yet: to say it leads none would be a guess.
+  if (!started) return null
+  const led = ledOf(started)
   const silent = (machines ?? []).flatMap(({ state, named }) =>
     state === "away" && named ? [named.name] : []
   )
@@ -219,7 +206,7 @@ function Row({
   now,
   onOpen,
 }: {
-  task: Led
+  task: Started
   project: ProjectSummary | undefined
   now: number
   onOpen: () => void
@@ -234,7 +221,9 @@ function Row({
     >
       <ThreadMark listed={listed} {...lookOf(listed, now)} />
       <span className={cn("min-w-0 flex-1", FADES)}>{listed.title}</span>
-      <ProjectSign project={project} size={14} />
+      {/* One the machines list no more, as archived, has no sign here:
+          the empty one would say it is in no Project. */}
+      {project && <ProjectSign project={project} size={14} />}
       <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
         {short(sinceOf(listed, now), now)}
       </span>

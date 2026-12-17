@@ -35,16 +35,45 @@ export function useItem(
   return useStore(useContext(ItemsContext), select)
 }
 
-/** `select` of all the Apps list, in every Project and on every machine the
- * window shows, drawn again only as what it selects changes: for a Pane of
- * many Items, as the Tasks an Arc leads. It is given nothing where the
- * window gives none, as a popped-out Pane's. `select` is made once, not at
- * each drawing. */
-export const useLists = <S>(select: (lists: Lists | undefined) => S): S =>
-  useStore(
-    useContext(ItemsContext),
-    useCallback(
-      (lists: Lists) => select(lists === NONE ? undefined : lists),
-      [select]
-    )
+/** A Task an Agent started, and the Project that has it. */
+export type Started = { project: ProjectId; listed: Listed }
+
+/** The Tasks the Agent of Thread `thread` started, of all `lists` tell, in
+ * every Project and on every machine; none while nothing lists `thread`
+ * itself, as before its list was read: then no one knows yet. */
+export function startedBy(lists: Lists, thread: string): Started[] | undefined {
+  const all = Object.entries(lists).flatMap(([project, listed]) =>
+    listed.map((one) => ({ project: project as ProjectId, listed: one }))
   )
+  if (!all.some(({ listed }) => listed.id === thread)) return undefined
+  // What another App lists on a Task is that Task's row, not a Task.
+  return all.filter(
+    ({ listed }) => listed.parent === thread && listed.on === undefined
+  )
+}
+
+const sameStarted = (
+  a: readonly Started[] | null | undefined,
+  b: readonly Started[] | null | undefined
+): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every(
+      ({ project, listed }, i) =>
+        project === b[i]!.project && listed === b[i]!.listed
+    ))
+
+/** What {@link startedBy} says of `thread` in this window, drawn again only
+ * as one of them changes: an App reads what the Thread it names started,
+ * never every Item. `null` where the window gives no Items. */
+export function useStarted(
+  thread: string
+): readonly Started[] | null | undefined {
+  const select = useCallback(
+    (lists: Lists) => (lists === NONE ? null : startedBy(lists, thread)),
+    [thread]
+  )
+  return useStore(useContext(ItemsContext), select, sameStarted)
+}

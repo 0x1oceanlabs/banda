@@ -802,8 +802,9 @@ PR.
 - **The Tasks an Arc leads are a tab beside its chat** (#2742, row 69;
   `thread/led.ts`, `thread/LedPane.tsx`, `agents.led`): a Pane like any
   other, so its place, its width, its × and its keys are the Tiling's. It
-  has the Tasks its Agent started (`Listed.parent`), of every Project and
-  machine the window lists, as Waiting on you, Working, Done and Open, by
+  has the Tasks its Agent started (`Listed.parent`, read by `useStarted`,
+  which gives no App every Item), of every Project and machine the window
+  lists, as Waiting on you, Working, Done and Open, by
   where their engine says they stand. It asks no engine and keeps nothing,
   and names a machine that does not answer. A click opens the Task beside
   the Arc (`pane.beside`). In the new window it opens by itself once an Arc

@@ -1811,6 +1811,12 @@ test("a Pane's header gives what fills it the Pane alone", () => {
 // list: web-item-readers
 const ITEM_READERS = ["apps/agents/pane/src/list/header.tsx"]
 
+/** Who reads the Tasks a Thread's Agent started (`useStarted`), of every
+ * Project: the tab of the Tasks an Arc leads alone (#3886). It names the
+ * Thread and gets its children, never every Item. */
+// list: web-started-readers
+const STARTED_READERS = ["apps/agents/pane/src/thread/LedPane.tsx"]
+
 /** What `file` takes, by name, or `*` for all of it, of each module
  * whose path, as `file` writes it, `from` matches: by an import, or an
  * export from it. */
@@ -1896,6 +1902,7 @@ test("only the Window gives the Apps what they list, and only what fills a Pane'
   const fromKit = (path: string, file: string) =>
     file !== kit && /(^|\/)use-item$/.test(path)
   expect(taking("useItem", fromKit)).toEqual(ITEM_READERS)
+  expect(taking("useStarted", fromKit)).toEqual(STARTED_READERS)
   expect(taking("ItemsContext", fromKit)).toEqual([
     "client/web/src/window/here.tsx",
   ])

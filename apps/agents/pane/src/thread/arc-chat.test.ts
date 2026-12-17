@@ -71,3 +71,18 @@ test("only the Person's own messages leave no room for the orb", () => {
   expect(isPersons(said("reply", "agent"))).toBe(false)
   expect(isPersons(work)).toBe(false)
 })
+
+test("Banda's word in the chat has no orb, and the Arc after it has", () => {
+  const moved = {
+    kind: "item",
+    item: {
+      id: "moved",
+      at: 0,
+      author: { kind: "agent", id: "a" },
+      body: { kind: "moved" },
+    },
+  } as unknown as Line
+  expect(orbs([said("ask", "person"), moved, said("reply", "agent")])).toEqual([
+    2,
+  ])
+})
