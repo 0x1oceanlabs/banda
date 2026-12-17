@@ -7,7 +7,8 @@
  * its card reads it again as it comes into sight, as the window takes the
  * focus, right before it sends an answer, and every {@link AGAIN} while it
  * waits in sight. The asking engine judges an answer all the same: one to
- * a Question answered, closed or gone it refuses, in its own words.
+ * a Question answered, closed or gone it refuses, in its own words, and
+ * the card's next read draws it so.
  */
 import type { JsonValue } from "@banda/contract"
 import type { Pointed } from "@banda/contract/agents"
@@ -54,6 +55,15 @@ export function quietOf(code: string): string | undefined {
   return undefined
 }
 
+/** What a card shows after a read refused with `code`: a read that did
+ * not reach that machine keeps the card as last read, so the chat does not
+ * jump as a relay blinks; its answer says so where it goes nowhere. */
+export function refusedAfter(last: Reading, code: string): Reading {
+  return code === "unreached" && last.state === "ready"
+    ? last
+    : { state: "refused", code }
+}
+
 /** How often a card that waits in sight reads its Question again. */
 export const AGAIN = 30_000
 
@@ -93,8 +103,7 @@ export function rereads(read: () => void): (due: boolean) => void {
  * to answer again. Then as it is drawn again. */
 export const AFTER_ANSWER = [1_500, 5_000]
 
-/** An answer its Person chose, sent once the read right before it finds
- * its Question open still. */
+/** An answer its Person chose, sent as the read right before it settles. */
 export type Chosen = { choice: string; values?: Values }
 
 /** The Window's `agents.answer` for the very Question `view` read, in

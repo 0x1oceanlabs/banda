@@ -1,6 +1,14 @@
 import type { Pointed } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
-import { AGAIN, answerOf, answering, due, rereads, shownOf } from "./away"
+import {
+  AGAIN,
+  answerOf,
+  answering,
+  due,
+  refusedAfter,
+  rereads,
+  shownOf,
+} from "./away"
 
 const asked = (state: "open" | "answered") =>
   ({
@@ -93,4 +101,17 @@ test("the clock reads every AGAIN while due, and stops as it is answered, gone o
   } finally {
     vi.useRealTimers()
   }
+})
+
+test("a read that does not reach that machine keeps the card as last read; one refused there does not", () => {
+  const open = { state: "ready", view: asked("open") } as const
+  expect(refusedAfter(open, "unreached")).toBe(open)
+  expect(refusedAfter(open, "not_found")).toEqual({
+    state: "refused",
+    code: "not_found",
+  })
+  expect(refusedAfter({ state: "loading" }, "unreached")).toEqual({
+    state: "refused",
+    code: "unreached",
+  })
 })
