@@ -8728,7 +8728,7 @@ test("a mode picked in a No Project draft is the one its Thread starts in", asyn
   ).toBeVisible()
   const composer = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await draft.getByRole("button", { name: "Mode: Supervised" }).click()
-  await page.getByRole("menuitemradio", { name: /^Auto/ }).click()
+  await page.getByRole("menuitemradio", { name: /^Auto(?!-accept)/ }).click()
   await expect(draft.getByRole("button", { name: "Mode: Auto" })).toBeVisible()
   await composer.fill("which settings")
   await composer.press("Enter")
