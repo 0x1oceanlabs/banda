@@ -430,8 +430,9 @@ export class Page {
     const view = this.view
     type Navigated = Event & { url: string; isMainFrame?: boolean }
     // Its web contents' ID, once the webview has one: at `did-attach`
-    // it may not yet, as when the page waited for its Pane, so again at
-    // `dom-ready`.
+    // it may not yet, as Electron says the two apart, so again at
+    // `did-navigate`, before a script of the page may hold it with a
+    // dialog (#3725), and at `dom-ready`.
     const attach = () => {
       if (this.contents !== null) return
       let contents: number
@@ -461,6 +462,7 @@ export class Page {
       this.set({ loading: false, ...this.moves() })
     )
     view.addEventListener("did-navigate", (event) => {
+      attach()
       this.shownAt = (event as Navigated).url
       this.set({ url: this.shownAt })
     })
