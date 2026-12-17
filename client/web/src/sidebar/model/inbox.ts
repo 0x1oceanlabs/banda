@@ -43,8 +43,12 @@ export type Entry = { row: Row; at: number; child?: Child }
 /** A Thread another Agent started through Banda (decision 24): its
  * parent's title, which line 3 says, and whether it sits under its parent
  * with ↳, as at work; `arc` where its parent is an Arc, which leads it
- * (#2742, row 4). */
-export type Child = { parent: string; under?: true; arc?: true }
+ * (#2742, row 4), and whether that Arc's machine is out of reach. */
+export type Child = {
+  parent: string
+  under?: true
+  arc?: { away: boolean }
+}
 
 /** What inbox zero says (decision 4): how many work, when the next one
  * wakes by its time, and, once a week, how many sleep until Someday; or,
@@ -329,7 +333,9 @@ export function inboxOf(
         ? {
             child: {
               parent: parent.listed.title,
-              ...(parent.listed.arc && { arc: true as const }),
+              ...(parent.listed.arc && {
+                arc: { away: parent.listed.away === true },
+              }),
             },
           }
         : {}),
@@ -680,7 +686,10 @@ function familiesOf(working: readonly Entry[]): Family[] {
       if (seen.has(child)) return []
       seen.add(child)
       const parent = entry.child?.parent ?? ""
-      return [{ ...entry, child: { parent, under: true } }, ...below(child)]
+      return [
+        { ...entry, child: { ...entry.child, parent, under: true } },
+        ...below(child),
+      ]
     })
   const families = (entries: readonly Entry[]) =>
     entries.flatMap((entry): Family[] => {

@@ -330,7 +330,7 @@ function Piece({
     case "arc":
       return (
         <span className="flex shrink-0" title={`${slot.name} leads it`}>
-          <ArcOrb className="size-3" />
+          <ArcOrb dim={slot.away} className="size-3" />
         </span>
       )
     case "machine": {

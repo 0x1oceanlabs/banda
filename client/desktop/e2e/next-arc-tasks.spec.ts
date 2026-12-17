@@ -5,15 +5,13 @@
  * ordinary Task that leads others has no such tab. Its pictures are
  * `next-arc-tasks-*.png`, wide and narrow, in the dark and the light.
  */
-import { copyFileSync, existsSync, mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
   agentCalls,
   call,
   firstThread,
   leaveSidebar,
+  passOf,
   pictures,
   send,
   sidebarOf,
@@ -27,15 +25,6 @@ test.afterEach(async () => {
   await window?.close()
   window = undefined
 })
-
-/** The pass of the session that opened last, kept: the next writes its
- * own in its place. */
-async function passOf({ dir }: Window) {
-  const pass = mkdtempSync(join(tmpdir(), "banda-leads-"))
-  await expect.poll(() => existsSync(join(dir, "mcp.json"))).toBe(true)
-  copyFileSync(join(dir, "mcp.json"), join(pass, "mcp.json"))
-  return pass
-}
 
 test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one beside it; an ordinary Task has no such tab (#3886)", async () => {
   window = await startWindow()

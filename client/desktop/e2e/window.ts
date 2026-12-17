@@ -5,6 +5,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -672,6 +673,16 @@ export async function agentAnswers(
   args: object
 ) {
   return JSON.parse(await agentSays(window, name, args))
+}
+
+/** The pass of the session that opened last in `window`, kept: the next
+ * writes its own in its place. `agentCalls` calls as that session's Agent
+ * with it. */
+export async function passOf({ dir }: Pick<Window, "dir">) {
+  const pass = mkdtempSync(join(tmpdir(), "banda-pass-"))
+  await expect.poll(() => existsSync(join(dir, "mcp.json"))).toBe(true)
+  copyFileSync(join(dir, "mcp.json"), join(pass, "mcp.json"))
+  return pass
 }
 
 /**
