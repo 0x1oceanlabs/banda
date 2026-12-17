@@ -49,23 +49,25 @@ export type { WindowRequest } from "./generated/WindowRequest"
 export type { Wrapped } from "./generated/Wrapped"
 export {
   Engine,
-  Lost,
   PING,
   PROTOCOL,
-  Refused,
-  Unreachable,
-  notDone,
-  outcome,
   type Address,
   type DoorKey,
   type Answered,
   type CommandOptions,
-  type NotDone,
-  type Outcome,
   type Ping,
   type Read,
   type Status,
 } from "./engine"
+export {
+  Lost,
+  Refused,
+  Unreachable,
+  notDone,
+  outcome,
+  type NotDone,
+  type Outcome,
+} from "./outcome"
 export { lacks, MINE, unspoken } from "./needs"
 export {
   ask as askAtDoor,
