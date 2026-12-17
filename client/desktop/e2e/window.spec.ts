@@ -2127,6 +2127,48 @@ test("the composer walks earlier messages, keeps a draft and edits what waits", 
   await thread.getByRole("button", { name: "Stop" }).click()
 })
 
+test("a draft opens with the caret after it, in sight, and its last word opens no suggestions by itself (#3753)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect(thread.getByText("You said: hello")).toBeVisible()
+  const again = async () => {
+    // Started over soon, as after a start that failed, it would ask.
+    await page.evaluate(() => localStorage.removeItem("banda.starts"))
+    await page.reload()
+    await expect(composer).toHaveAttribute("aria-placeholder", /skills$/)
+    await composer.focus()
+  }
+
+  await composer.fill("then $exp")
+  await again()
+  const skills = thread.getByRole("listbox", { name: "Skills" })
+  await page.waitForTimeout(300)
+  await expect(skills).toBeHidden()
+  // Typed on, it is the word being typed again.
+  await page.keyboard.type("l")
+  await expect(composer).toHaveText("then $expl")
+  await expect(skills.getByRole("option")).toHaveText([/^\$explain/])
+
+  // After a rule, not in its place.
+  await composer.fill("above\n---")
+  await again()
+  await expect(composer.locator("hr")).toHaveCount(1)
+  await page.keyboard.type("below")
+  await expect(composer.locator("hr")).toHaveCount(1)
+  await expect(composer.locator("p").last()).toHaveText("below")
+
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`)
+  await composer.fill(lines.join("\n"))
+  await again()
+  await expect(composer.getByText("line 29")).toBeInViewport()
+  await expect(
+    composer.getByText("line 0", { exact: true })
+  ).not.toBeInViewport()
+})
+
 /** How far below the top of `view` the top of `of` is, in px. */
 const topIn = async (view: Locator, of: Locator) =>
   (await of.boundingBox())!.y - (await view.boundingBox())!.y

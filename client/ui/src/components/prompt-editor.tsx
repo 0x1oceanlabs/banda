@@ -4,8 +4,10 @@ import {
   type Node as ProseMirrorNode,
   Slice,
 } from "@tiptap/pm/model"
+import { GapCursor } from "@tiptap/pm/gapcursor"
 import {
   type EditorState,
+  NodeSelection,
   Selection,
   TextSelection,
   type Transaction,
@@ -169,10 +171,13 @@ function PromptEditor({
 
   // The word being typed, told only when it changes.
   const told = React.useRef<string>(undefined)
-  const tell = (state: EditorState) => {
+  const wordAt = (state: EditorState) => {
     const place = placeOf(state)
     const now = place && { trigger: place.trigger, word: place.word }
-    const key = JSON.stringify(now)
+    return { now, key: JSON.stringify(now) }
+  }
+  const tell = (state: EditorState) => {
+    const { now, key } = wordAt(state)
     if (key === told.current) return
     told.current = key
     onTyping?.(now)
@@ -198,14 +203,16 @@ function PromptEditor({
     editor.view.setProps({ attributes: JSON.parse(shown) })
   }, [editor, shown])
 
-  // Made with a text, as a draft kept, its caret is at the end too, and
-  // not at the start, before it focuses: what is typed next follows it
-  // (#3753). No one is told, so its last word opens no suggestions.
+  // Made with a text, as a draft kept, its caret is at the end too, and in
+  // sight, before it focuses: what is typed next follows it (#3753). Its
+  // last word counts as told, so it opens no suggestions by itself.
+  const box = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
+    if (typed.current === "") return
     const { state, view } = editor
-    view.updateState(
-      state.apply(state.tr.setSelection(TextSelection.atEnd(state.doc)))
-    )
+    view.updateState(state.apply(state.tr.setSelection(endOf(state.doc))))
+    told.current = wordAt(view.state).key
+    box.current!.scrollTop = box.current!.scrollHeight
   }, [editor])
 
   // A value its owner sets, rather than one typed, replaces the text, the
@@ -216,7 +223,7 @@ function PromptEditor({
     const { state, view } = editor
     const doc = state.schema.nodeFromJSON(docOf(value, latest.current.known))
     const tr = state.tr.replaceWith(0, state.doc.content.size, doc.content)
-    tr.setSelection(TextSelection.atEnd(tr.doc))
+    tr.setSelection(endOf(tr.doc))
     tr.setMeta("addToHistory", false).setMeta("preventUpdate", true)
     view.dispatch(tr)
   }, [editor, value])
@@ -302,6 +309,7 @@ function PromptEditor({
   // whatever the padding its owner gives.
   return (
     <div
+      ref={box}
       data-slot="prompt-editor"
       className={cn(
         "relative w-full min-w-0 overflow-y-auto px-2.5 py-2 text-prose",
@@ -417,7 +425,16 @@ function put(
 }
 
 function toEnd(view: EditorView) {
-  view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)))
+  view.dispatch(view.state.tr.setSelection(endOf(view.state.doc)))
+}
+
+/** The caret after all of `doc`: after a rule at its end too, which would
+ * be selected itself, and gone with the next letter. */
+function endOf(doc: ProseMirrorNode): Selection {
+  const end = Selection.atEnd(doc)
+  return end instanceof NodeSelection
+    ? new GapCursor(doc.resolve(doc.content.size))
+    : end
 }
 
 /** `text` as the lines it makes, open at their ends to join the line it
