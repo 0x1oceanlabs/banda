@@ -116,7 +116,7 @@ pub fn reopen(
     Ok((pane, true))
 }
 
-/// Keeps the rule of what is kept, as `model`'s `normalize` keeps the
+/// Keeps the rule of what is kept, as `model`'s `settled` keeps the
 /// arrangement's: it stays with its Group, on the workspace the Group
 /// stands on now, and goes with it, and once a Pane shows the same.
 pub(crate) fn settle(list: &mut Arrangement) {
