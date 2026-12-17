@@ -88,6 +88,7 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
 
   await box.fill("watch the pulls")
   await box.press("Enter")
+  await leaveSidebar(page)
   await expect(lines).toHaveCount(2)
   await expect(lines.nth(1)).toContainText("Work arc")
   await expect(add).not.toContainText("draft")
