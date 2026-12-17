@@ -2,7 +2,8 @@
 
 /**
  * What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
- * its Person's work in view. Only `arcs.rs` changes it: `agents.make_arc`
- * and the election of the main Arc (ADR 0187).
+ * its Person's work in view. Only `arcs.rs` writes it: for
+ * `agents.make_arc`, a new Arc's `agents.send` and the election of the
+ * main Arc (ADR 0187).
  */
 export type TaskKind = "arc" | "task";

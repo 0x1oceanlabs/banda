@@ -55,6 +55,11 @@ of this ADR; nothing below waits for it.
    contract carry the kind, so the window, the CLI and an Agent read it
    alike.
 
+   _Made exact 2026-12-17 (central, on #3299's note): a new Arc is a Task
+   started with `agents.send { arc }`, an Arc from its first message in one
+   write. The kind keeps its one writer, `arcs.rs`, which both methods
+   call; only `agents.make_arc` changes the kind of a Task there is._
+
 2. **As many as the Person makes.** No count is held, on a machine or
    across them, and no Arc stands above another: several Arcs are what
    channels were to be, with no kind of their own. In a team each member
@@ -185,7 +190,8 @@ phone) and fork 1b are decided there, and `led_by` comes._
 
 ## Checks that hold it
 
-- A test that only `agents.make_arc`, either way, writes the kind.
+- A test that only `arcs.rs` writes the kind, for `agents.make_arc`, a new
+  Arc's `agents.send` and the election of a main Arc (ADR 0187).
 - A test that a fact wakes the Arcs that name its Project and not those
   that hear every Project; those when none names it, or when the machine
   of the one that names it does not answer.

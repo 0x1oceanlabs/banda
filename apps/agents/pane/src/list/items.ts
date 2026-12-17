@@ -223,7 +223,8 @@ const suggest: ItemAction = {
   },
 }
 
-/** The title the Thread had before its last rename. */
+/** The title the Thread had before its last rename; none where that is the
+ * one it has, as of an Arc named as its first words would name it. */
 const previous: ItemAction = {
   id: "agents.previous-title",
   section: "Tasks",
@@ -232,7 +233,7 @@ const previous: ItemAction = {
   args: itemArgs(),
   group: "name",
   row: (item) =>
-    item.was === undefined
+    item.was === undefined || item.was === item.title
       ? null
       : { title: "Previous title", icon: Undo2Icon },
   run: (window, args) => {

@@ -102,8 +102,8 @@ use banda_harnesses::hosts::IDLE;
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{
     AgentId, Call, Effect, Error, Fence, Holes, Kind, Module, ModuleProject, Nothing, OnRestart,
-    Outcome, Participant, Pass, Picture, Program, ProjectId, Refusal, Retry, Right, Settled, Tool,
-    Tx, Working, pass_env,
+    Outcome, Participant, Pass, Picture, Program, Refusal, Retry, Right, Settled, Tool, Tx,
+    Working, pass_env,
 };
 use banda_look::OneFile as _;
 use base64::Engine as _;
@@ -120,11 +120,12 @@ use marks::{ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
     AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
     Opener, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView,
-    TurnId, VERSION, VisualId, WrittenFrom,
+    TurnId, VERSION, VisualId,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
 use plans::PlanAsk;
+use queue::Send;
 use rewinding::{rewind, rewinds_to};
 use rules::Event;
 use schemars::JsonSchema;
@@ -543,7 +544,7 @@ impl Agents {
             (Some(thread), _) => Ok(Target::Thread(thread)),
             (None, Some(harness)) => {
                 let start = self.new_start(&harness)?;
-                Ok(Target::New(harness, start))
+                Ok(Target::New(harness, start, None))
             }
             (None, None) => Err(Refusal::invalid(
                 "Name a Task, or a Harness to start one on.",
@@ -1157,59 +1158,6 @@ struct OneSubagent {
 struct OneCrew {
     /// The Crew's ID, as its Thread's `crews` lists it.
     crew: CrewId,
-}
-
-/// A message in a Task, or the first one of a new Task on a Harness.
-#[derive(Deserialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-struct Send {
-    /// The Task to write into, as `tasks` lists it.
-    #[serde(default, rename = "task", alias = "thread")]
-    #[ts(optional = nullable, rename = "thread")]
-    thread: Option<ThreadId>,
-    /// The Project of that Task, when it is another of your Person's on
-    /// this machine. Words only, into a Task there is.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    project: Option<ProjectId>,
-    /// Or the Harness a new Task starts on, as `tasks` names them.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    harness: Option<String>,
-    /// What you write.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    text: String,
-    /// The images it carries, each added with `agents.attach` first.
-    #[serde(default)]
-    #[ts(as = "Option<Vec<ImageId>>", optional)]
-    #[schemars(skip)]
-    images: Vec<ImageId>,
-    /// What a new Task starts with, instead of its Harness's defaults;
-    /// or the Task's settings from this turn on.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    #[schemars(skip)]
-    settings: Option<Settings>,
-    /// It goes into the turn that runs, if one does, instead of waiting
-    /// for a turn of its own.
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    #[schemars(skip)]
-    steer: bool,
-    /// Where the Person writes it from: their window's machine, and
-    /// whether that is the Task's (ADR 0122). A window says it.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    #[schemars(skip)]
-    from: Option<WrittenFrom>,
-    /// Whether a new Task works in a Copy of its Project's folder, a git
-    /// worktree on a branch of its own, or in the folder itself, for
-    /// good. Left out, as its Project's settings say; `true` is refused
-    /// where the folder is no git repository.
-    #[serde(default)]
-    #[ts(optional = nullable)]
-    copy: Option<bool>,
 }
 
 /// A waiting message's new text, by the turn it waits for.
@@ -1873,7 +1821,7 @@ impl Agents {
                 found.ok_or_else(|| Refusal::not_found("There is no such Task."))?
             }
             // As a new Thread on it starts.
-            Target::New(harness, start) => {
+            Target::New(harness, start, _) => {
                 let on = harness.clone();
                 let fence = call.project().environment().fence();
                 let (settings, _) = call
@@ -1969,8 +1917,12 @@ impl Agents {
             steer,
             from: written,
             copy,
+            arc,
         } = params;
         rules::message::may_send(&text, &images)?;
+        if let Some(arc) = &arc {
+            arcs::may_start(&call, thread, arc).await?;
+        }
         if let Some(project) = elsewhere.filter(|project| *project != call.project().id()) {
             let (Some(thread), None, None, false, None) =
                 (thread, &harness, &settings, steer, copy)
@@ -2000,6 +1952,10 @@ impl Agents {
         // part of a transaction: named by the command, so one sent again
         // finds its own.
         let project = call.project().clone();
+        let starts_arc = arc.is_some();
+        if let Target::New(.., starts) = &mut target {
+            *starts = arc.map(|arc| Box::new((arc, project.clone())));
+        }
         // Nobody said: as its Project starts what starts in it.
         let said = copy;
         let wanted = match (&target, said) {
@@ -2008,7 +1964,7 @@ impl Agents {
             (Target::Thread(_), None) => false,
         };
         let made = match (&mut target, wanted) {
-            (Target::New(_, start), true) => {
+            (Target::New(_, start, _), true) => {
                 let id = call.command_id()?.to_string();
                 let name = banda_kernel::copy_named(&message.text, &id);
                 let new = !project.copies().iter().any(|one| one.name == name);
@@ -2067,6 +2023,10 @@ impl Agents {
                 Ok(sent)
             })
             .await;
+        // What a fact wakes is read again for the next.
+        if starts_arc && sent.is_ok() {
+            self.arcs.forget();
+        }
         // A Task that did not start leaves no Copy of its own behind; nor
         // does one sent again, whose first try started it elsewhere, as in
         // the folder before its Project's settings changed.
@@ -3002,8 +2962,13 @@ struct Message {
 /// Where a message goes: into a Thread, or into a new one on a Harness.
 enum Target {
     Thread(ThreadId),
-    /// A new Thread on a Harness, and what its entry starts one with.
-    New(String, sending::Start),
+    /// A new Thread on a Harness, what its entry starts one with, and the
+    /// Arc it is, in its Project, if it is one.
+    New(
+        String,
+        sending::Start,
+        Option<Box<(arcs::NewArc, ModuleProject)>>,
+    ),
 }
 
 /// What a new Thread on `harness` starts with, as the composer shows it:
@@ -3076,7 +3041,7 @@ fn send(
             }
             (id, agent)
         }
-        Target::New(harness, start) => {
+        Target::New(harness, start, arc) => {
             let title = rules::message::title(&text, &images);
             // No one chose: as the composer would have shown it.
             let settings = match settings {
@@ -3102,7 +3067,15 @@ fn send(
                 parent: from_thread,
                 copy: start.copy.as_deref(),
             };
-            start_thread(tx, author, of, &settings, chosen)?
+            let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+            if let Some(arc) = arc {
+                let (arc, project) = *arc;
+                // Trusted now, not as its Copy began to be made.
+                arcs::start(tx, author, project.trusted(), thread, arc)?;
+                // It is not told of what stood before it.
+                wakes::made(tx, thread)?;
+            }
+            (thread, agent)
         }
     };
     let message = effects::Message { text, images };

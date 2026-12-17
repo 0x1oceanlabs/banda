@@ -71,8 +71,14 @@ const AGAIN: Duration = Duration::from_secs(60);
 /// more: a week.
 const WOKEN_KEPT: i64 = 7 * waits::LASTS;
 
-/// The facts that change which Arcs are here, beside where Tasks stand.
-const MOVE_ARCS: [&str; 3] = ["thread.archived", "thread.unarchived", "thread.deleted"];
+/// The facts that change which Arcs are here, or what one hears, beside
+/// where Tasks stand.
+const MOVE_ARCS: [&str; 4] = [
+    "thread.kind",
+    "thread.archived",
+    "thread.unarchived",
+    "thread.deleted",
+];
 
 /// What `agents.wake_arc` takes: `task`, of the Project it is carried from,
 /// came to its Person's turn for `cause`, as its turn `mark` was the

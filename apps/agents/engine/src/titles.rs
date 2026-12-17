@@ -1,7 +1,8 @@
 //! A Thread's title is its Person's (ADR 0077). `agents.rename` names a
 //! Thread, called by its Person or, where they trust its Project, by its
-//! Agent (ADR 0162, decision 6), and nothing else names it: not the
-//! engine as the work moves on. `agents.suggest_title` asks the Thread's Harness for
+//! Agent (ADR 0162, decision 6), and a new Arc's Person names it as they
+//! start it ([`given`]); nothing else names it: not the engine as the work
+//! moves on. `agents.suggest_title` asks the Thread's Harness for
 //! a name in a short run apart from the Thread ([`crate::aside`]), on its
 //! small model, in an empty folder of the engine's ([`folder`]), and
 //! renames nothing: the window does, with what comes back.
@@ -58,14 +59,36 @@ pub fn auto(
     if summary.was.is_some() || summary.title == title {
         return Ok(());
     }
-    store::rename(tx.sql(), thread, &title, &summary.title)?;
-    let was = summary.title;
-    emit(
-        tx,
-        person,
-        thread,
-        &Fact::ThreadRenamed { thread, title, was },
-    )
+    keep(tx, person, thread, title, summary.title)
+}
+
+/// Names `thread`, which starts now, `title`, as its Person gave it: one
+/// its first message gives too stays as well. None for a blank one.
+pub fn given(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    title: &str,
+) -> Result<(), Error> {
+    let Some(title) = title::named(Some(title))? else {
+        return Ok(());
+    };
+    let (was, _) = store::title_and_agent(tx.sql(), thread)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    keep(tx, author, thread, title, was)
+}
+
+/// Writes `title` for `thread`, which was called `was`.
+fn keep(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    title: String,
+    was: String,
+) -> Result<(), Error> {
+    store::rename(tx.sql(), thread, &title, &was)?;
+    let renamed = Fact::ThreadRenamed { thread, title, was };
+    emit(tx, author, thread, &renamed)
 }
 
 /// Renames `thread` to `title`, or, with none or a blank one, to its
@@ -90,13 +113,7 @@ pub fn rename(
     if title == was {
         return Ok(());
     }
-    store::rename(tx.sql(), thread, &title, &was)?;
-    emit(
-        tx,
-        author,
-        thread,
-        &Fact::ThreadRenamed { thread, title, was },
-    )
+    keep(tx, author, thread, title, was)
 }
 
 /// What a title for `thread` is asked of: its Harness, its settings, and

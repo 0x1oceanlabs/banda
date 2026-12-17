@@ -20276,6 +20276,115 @@ async fn an_arc_that_names_a_project_hears_it_and_one_that_hears_all_the_rest() 
     assert_eq!(woken_for(&home.thread(&naming).await, &again), 0);
 }
 
+/// A new Arc is one write (#3299): the Task, its first message, its kind,
+/// what it hears and the name its Person gave it, which no turn takes over.
+/// It is woken as any Arc, and its command sent again makes no other.
+#[tokio::test]
+async fn a_new_arc_is_one_from_its_first_message_with_the_name_it_was_given() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (main, _) = home.finish(None, "all of it").await;
+    make_arc(&home, &main, None).await;
+    home.until(&main, |v| v.thread.main).await;
+
+    let words = "watch over work";
+    let asked = |title: &str| {
+        let arc = json!({ "hears": [work.project], "title": title });
+        json!({ "harness": home.harness, "text": words, "arc": arc })
+    };
+    let command = CommandId::new();
+    let start = || {
+        let (project, params) = (Some(home.project), asked("Work arc"));
+        let kernel = &home.kernel;
+        kernel.call(home.person(), "agents.send", project, Some(command), params)
+    };
+    let sent = start().await.unwrap();
+    let arc = sent["task"].clone();
+    let card = home.listed(&arc).await.thread;
+    assert_eq!(
+        (card.kind, card.title.as_str()),
+        (TaskKind::Arc, "Work arc")
+    );
+    assert_eq!(start().await.unwrap()["task"], arc);
+    assert_eq!(home.threads().await.threads.len(), 2);
+
+    // It is said to be an Arc once, and never stood as a Task; nor is it
+    // told of becoming one.
+    let facts = home.events_of(&arc, "thread.kind").await;
+    assert_eq!(facts.len(), 1, "{facts:?}");
+    assert_eq!(facts[0]["kind"], "arc");
+    let view = home.until(&arc, |v| !ongoing(v, &sent["turn"])).await;
+    assert!(notices(&view).is_empty(), "{:?}", notices(&view));
+
+    // A Task of the Project it hears wakes it, and it keeps its name.
+    let (task, _) = work.finish(None, "for work").await;
+    let woken = |v: &ThreadView| {
+        woken_for(v, &task) == 1 && v.turns.iter().all(|t| t.state == TurnState::Done)
+    };
+    let view = home.until(&arc, woken).await;
+    assert_eq!(view.thread.title, "Work arc");
+    assert_eq!(woken_for(&home.thread(&main).await, &task), 0);
+
+    // The name its first words give it anyway is its Person's too, and is
+    // marked so, which keeps it.
+    let sent = home.call(home.person(), "agents.send", asked(words)).await;
+    let card = home.listed(&sent.unwrap()["task"]).await.thread;
+    assert_eq!(card.was.as_deref(), Some(words));
+    assert_eq!(card.title, words);
+    // With none it starts as any Task does, for its first turn to name.
+    let unnamed = json!({ "harness": home.harness, "text": words, "arc": {} });
+    let sent = home.call(home.person(), "agents.send", unnamed).await;
+    let arc = sent.unwrap()["task"].clone();
+    assert_eq!(home.listed(&arc).await.thread.kind, TaskKind::Arc);
+    let started = home.events_of(&arc, "thread.started").await;
+    assert_eq!(started[0]["title"], words);
+}
+
+/// A new Arc refused leaves nothing: no Task, no message, no Copy. A
+/// Person starts one, with `Trust`, in a Project they trust, and names no
+/// Task; no Agent does, their main Arc's neither.
+#[tokio::test]
+async fn a_new_arc_refused_leaves_no_task_and_no_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (person, here) = (world.person(), world.project);
+    let (main, _) = world.finish(None, "all of it").await;
+    make_arc(&world, &main, None).await;
+    world.until(&main, |v| v.thread.main).await;
+    let its_agent = Participant::Agent(world.listed(&main).await.agent);
+    let (tasks, posted) = (
+        world.threads().await.threads.len(),
+        world.facts("message.posted").await.len(),
+    );
+    let new = json!({ "harness": world.harness, "text": "watch", "copy": true, "arc": {} });
+    let left = async |refused: Result<Value, banda_kernel::Refusal>, code: Code| {
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, code, "{refused:?}");
+        assert_eq!(world.threads().await.threads.len(), tasks, "{refused:?}");
+        assert_eq!(world.facts("message.posted").await.len(), posted);
+        assert!(world.copies().await.is_empty(), "{refused:?}");
+    };
+
+    let by_main = world.by_pass(its_agent, "agents.send", new.clone()).await;
+    left(by_main, Code::Forbidden).await;
+    let stranger = Participant::Person(PersonId::new());
+    let by_stranger = world.call(stranger, "agents.send", new.clone()).await;
+    left(by_stranger, Code::Forbidden).await;
+    let named = json!({ "thread": main, "text": "watch", "arc": {} });
+    let of_a_task = world.call(person, "agents.send", named).await;
+    left(of_a_task, Code::Invalid).await;
+    // A name too long is refused before its Copy is made.
+    let mut long = new.clone();
+    long["arc"] = json!({ "title": "a".repeat(121) });
+    let too_long = world.call(person, "agents.send", long).await;
+    left(too_long, Code::Invalid).await;
+    let trust = json!({ "project": here, "trusted": false });
+    (world.call_in(None, person, "projects.trust", trust).await).unwrap();
+    let untrusted = world.call(person, "agents.send", new).await;
+    left(untrusted, Code::Forbidden).await;
+}
+
 /// An Arc a message brought back from the Archive is woken as before it
 /// was put there (#3197).
 #[tokio::test]

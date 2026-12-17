@@ -241,6 +241,7 @@ test("Previous title gives back the one before; a Thread never renamed has no ro
   const { window, named } = fake(item)
   const previous = action("agents.previous-title")
   expect(previous.row(listed(), AT)).toBeNull()
+  expect(previous.row(listed({ title: "Now", was: "Now" }), AT)).toBeNull()
   expect(previous.row(item, AT)?.title).toBe("Previous title")
   previous.run(window, { project: "s1", item: "t1" })
   expect(named).toEqual(["Before"])

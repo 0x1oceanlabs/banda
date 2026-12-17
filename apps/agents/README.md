@@ -26,12 +26,15 @@ PR.
 
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
-  `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only
-  `agents.make_arc` writes it (`arcs.rs`), in a trusted Project. Since an
+  `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only `arcs.rs`
+  writes it, for `agents.make_arc`, in a trusted Project. Since an
   Arc is woken unasked, which widens what its Agent does, a Person makes
   one with `Trust`, as `projects.trust` asks, and of Agents only that of
   their main Arc does, of a Task of their own Person in its own Project,
-  as its call says who it is; none turns one back. An Arc hears every
+  as its call says who it is; none turns one back. A Person starts a new
+  one with `agents.send { arc: { hears?, title? } }`, in one write
+  (`arcs::start`): it is an Arc from its first message, and a `title` is
+  its Person's, which no turn takes over. An Arc hears every
   Project, or those `hears` names (none named is every one).
   An Arc's row and card count its `unread` (ADR 0187, decision 8): the
   messages its own Agent wrote its Person in the turns after `seen`, or
