@@ -10,6 +10,7 @@ import { useMachines } from "@banda/core/react"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { DetailsSection } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
+import { heardBy } from "./arc-words"
 import { contextWords, costWords, shareOf } from "../composer/usage"
 
 const ROW = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-ui"
@@ -30,11 +31,11 @@ export function Hears({
       projects.map((one) => [one.id, one] as const)
     )
   )
-  if (known.get(project)?.trusted === false)
+  const heard = heardBy(hears, known.get(project)?.trusted)
+  if (heard === undefined) return null
+  if (heard === null) return <DetailsSection name="Hears" sum="Every Project" />
+  if (heard.length === 0)
     return <DetailsSection name="Hears" sum="Nothing, Project not trusted" />
-  if (hears === "every")
-    return <DetailsSection name="Hears" sum="Every Project" />
-  const heard = hears.projects
   const named = heard.flatMap((id) => known.get(id) ?? [])
   // Those this window does not list, as one archived or on a machine it
   // does not know.
