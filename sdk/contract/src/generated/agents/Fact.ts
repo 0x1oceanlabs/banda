@@ -25,6 +25,7 @@ import type { Now } from "./Now";
 import type { Offer } from "./Offer";
 import type { Phase } from "./Phase";
 import type { PlanStep } from "./PlanStep";
+import type { Pointer } from "./Pointer";
 import type { SentState } from "./SentState";
 import type { SentTo } from "./SentTo";
 import type { SessionTold } from "./SessionTold";
@@ -170,7 +171,11 @@ machine?: string, } } | { "kind": "thread.configured", "payload": { thread: Thre
  * The sub-agent whose lane it is of, when it is not the Agent's
  * own; so for each fact below that names `sub`.
  */
-sub?: SubagentId, } } | { "kind": "thought.grew", "payload": { item: ItemId, turn: TurnId, text: string, sub?: SubagentId, } } | { "kind": "tool.started", "payload": { item: ItemId, turn: TurnId, title: string, about?: string, tool: ToolKind, status: ToolStatus, content: Array<ToolContent>, sub?: SubagentId, } } | { "kind": "tool.changed", "payload": { item: ItemId, title?: string, about?: string, status?: ToolStatus, content?: Array<ToolContent>, 
+sub?: SubagentId, 
+/**
+ * The Question its entry points at, which it starts with (#3493).
+ */
+points?: Pointer, } } | { "kind": "thought.grew", "payload": { item: ItemId, turn: TurnId, text: string, sub?: SubagentId, } } | { "kind": "tool.started", "payload": { item: ItemId, turn: TurnId, title: string, about?: string, tool: ToolKind, status: ToolStatus, content: Array<ToolContent>, sub?: SubagentId, } } | { "kind": "tool.changed", "payload": { item: ItemId, title?: string, about?: string, status?: ToolStatus, content?: Array<ToolContent>, 
 /**
  * The command ended so.
  */

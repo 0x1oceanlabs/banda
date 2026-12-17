@@ -821,6 +821,18 @@ PR.
   ‹Task›: ‹answer›". One asked again
   on the same page is asked all the same, and `ask` tells the Agent the
   answer given last on it: the latest stands.
+- **A Task points at another's Question in its reply** (`agents.point`,
+  `points.rs`; #3493, ADR 0191's decision 4): an entry of its Agent's
+  turn, a message whose `points` names the Question by its Project, Task
+  and entry alone. Its `text` is the line a window from before `points`
+  says instead (ADR 0183, decision 7, refuses a new kind of entry): it
+  names the Task, not the Question. Only a Question of another Task that
+  waits is pointed at; one of another Project is checked where it is
+  drawn. The window reads it in its Task (`agents.task` with `entry`),
+  again on that Task's facts about it, and draws it as that Task's chat
+  does, its name first: the card, answered there by `agents.answer`, or
+  its line (`asking/Pointed.tsx`); a quiet line where it is gone or out of
+  reach.
 - **In the new window an Arc's chat is a messenger** (ADR 0187, decision 6;
   #3881): its messages stand in bubbles that hug their words, its orb at
   the first line of each run of its own (`thread/arc-chat.ts`) and in its

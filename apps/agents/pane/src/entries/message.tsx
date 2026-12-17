@@ -1,4 +1,5 @@
 /** A message: the Person's, or the Agent's reply (ADR 0010, ADR 0058). */
+import { Pointed } from "../asking/Pointed"
 import { AgentMessage, PersonMessage, Writer } from "./parts/Messages"
 import { useThreadAround } from "../thread/context"
 import type { EntryProps } from "./types"
@@ -26,6 +27,10 @@ export function MessageEntry({
       at={item.at}
       reader={reader}
     />
+  ) : body.points ? (
+    // Another Task's Question its Agent pointed at (#3493), in place of
+    // the line a window from before says.
+    <Pointed pointer={body.points} />
   ) : (
     <AgentMessage
       entry={item.id}

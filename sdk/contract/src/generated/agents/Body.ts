@@ -14,6 +14,7 @@ import type { ItemId } from "./ItemId";
 import type { Moved } from "./Moved";
 import type { Output } from "./Output";
 import type { PlanStep } from "./PlanStep";
+import type { Pointer } from "./Pointer";
 import type { QuestionState } from "./QuestionState";
 import type { SentState } from "./SentState";
 import type { SentTo } from "./SentTo";
@@ -52,7 +53,13 @@ question?: ItemId,
  * A Person it names is named anew as a Task moves between machines
  * (`moving::rows::named_as`), as `answered_by` is.
  */
-edited_by?: Array<Participant>, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
+edited_by?: Array<Participant>, 
+/**
+ * Another Task's Question its Agent points at with `point`
+ * (#3493), which a window draws in place of `text`: `text` is
+ * the line a window from before says instead.
+ */
+points?: Pointer, } | { "kind": "thought", text: string, } | { "kind": "tool", title: string, 
 /**
  * What a command does in its Harness's own words, as Claude Code
  * describes one; the Thread's line says it in place of the

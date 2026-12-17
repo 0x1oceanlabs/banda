@@ -82,6 +82,12 @@ lines in its card.
   about**: a later slice may fill the same field so.
 - **How an Arc's chat shows a Question by reference** and how its reply
   names one: with the Arc's window (ADR 0187, #2742).
+  *Decided 2026-12-17 (#3493, central's word on its note):* the reply
+  names it with the tool `point`, an entry of the Agent's turn that keeps
+  the Question's Project, Task and entry alone (`Body::Message`'s
+  `points`, so a window from before reads a line in its place); the
+  window reads the Question in its Task and draws it there, answered by
+  `agents.answer`.
 - **A Question for someone else than the Person**, as a Task that asks the
   Arc that leads it: `send` carries that today (ADR 0166). The record does
   not stand in its way, and nobody asked yet.
