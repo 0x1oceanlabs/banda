@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The network, as much of it as the workspaces hear: `removed` says in
-/// the machine's log that the device it names was removed.
+/// the machine's log that the device, or the machine, it names was removed.
 struct Network;
 
 #[async_trait::async_trait]
@@ -58,6 +58,8 @@ struct Machine {
     kernel: Arc<Kernel>,
     owner: PersonId,
     project: ProjectId,
+    /// The ID its words arrive by at another machine's door.
+    key: DeviceId,
     _root: tempfile::TempDir,
 }
 
@@ -91,6 +93,7 @@ impl Machine {
             kernel,
             owner,
             project,
+            key: DeviceId::new(),
             _root: root,
         }
     }
@@ -165,7 +168,7 @@ impl Machine {
         self.kernel.reaches(Arc::new(Road {
             to: to.kernel.clone(),
             owner: to.owner,
-            as_device: DeviceId::new(),
+            as_device: self.key,
             away: away.clone(),
         }));
         away
@@ -384,6 +387,45 @@ async fn a_pane_of_another_machine_holds_its_shell_there_and_its_close_waits_whi
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("the terminal still runs once arc is back");
+}
+
+/// A machine removed from the network says nothing of its Panes again:
+/// each is said to leave, so a shell only they showed stops, and one shown
+/// elsewhere too stops with its last Pane (#2897).
+#[tokio::test]
+async fn a_machine_removed_lets_go_of_the_shells_its_panes_showed() {
+    let (arc, mac, pc) = (
+        Machine::new().await,
+        Machine::new().await,
+        Machine::new().await,
+    );
+    mac.reaches(&arc);
+    pc.reaches(&arc);
+    let (its, both, others) = (
+        arc.terminal().await,
+        arc.terminal().await,
+        arc.terminal().await,
+    );
+    let on_arc = arc.show(None, both).await;
+    mac.show_of(None, arc.project, its).await;
+    mac.show_of(Some(DeviceId::new()), arc.project, both).await;
+    mac.show_of(None, arc.project, others).await;
+    pc.show_of(None, arc.project, others).await;
+    // Their words go from the outbox, a moment after.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    arc.call(None, "network.removed", None, json!({ "device": mac.key }))
+        .await;
+    arc.stops(its).await;
+    arc.still_runs(both).await;
+    arc.still_runs(others).await;
+
+    let close = json!({ "pane": on_arc });
+    arc.call(None, "workspaces.close", None, close).await;
+    arc.stops(both).await;
+    arc.call(None, "network.removed", None, json!({ "device": pc.key }))
+        .await;
+    arc.stops(others).await;
 }
 
 /// A Pane that goes from arc's Project to one of a machine that is away

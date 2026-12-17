@@ -871,6 +871,7 @@ impl Module for Workspaces {
            );
            INSERT INTO workspaces_placed SELECT 'here', machine, at FROM workspaces_asked;
            DELETE FROM workspaces_asked;",
+            stood::THEIRS,
         ]
     }
 
@@ -880,7 +881,8 @@ impl Module for Workspaces {
 
     /// The first arrangement of this machine's own window, one empty
     /// workspace, made once, so its ID holds from the first read. And it
-    /// hears the devices removed from here on, from where it last heard.
+    /// hears the devices and machines removed from here on, from where it
+    /// last heard.
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         project
             .write(|tx| {
