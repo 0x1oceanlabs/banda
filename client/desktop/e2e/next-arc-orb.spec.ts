@@ -4,7 +4,9 @@
  * an ordinary Task started has none, and the Arc's own Tasks tab, which
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light. With "Show Arc's Tasks in the
- * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`.
+ * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`;
+ * the Arc's line then shows the mark of one that calls (#4106):
+ * `next-arc-calls-*`.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -119,6 +121,20 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await expect(task(/^Write the release notes/)).toHaveCount(0)
   await expect(task(/^Fix the build/)).toHaveCount(0)
   await expect(task(/^Read the docs/)).toHaveCount(1)
+
+  // The Arc's line shows the mark of the one that calls, done; a click on
+  // it opens that Task.
+  const calls = sidebar.locator("[data-arc-calls]")
+  await expect(calls).toHaveAttribute(
+    "title",
+    "Write the release notes asks you"
+  )
+  await calls.click()
+  await expect(page.locator("[data-next-card]")).toContainText(
+    "Write the release notes"
+  )
+  await leaveSidebar(page)
+  await pictures(shown, "next-arc-calls")
   await sidebar.locator("[data-arc]").click()
   await expect(page.locator("[data-next-card] [data-led]")).toHaveCount(2)
 
@@ -127,4 +143,5 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await toSection(settings, "Sidebar")
   await shows.click()
   await expect(task(/^Write the release notes/)).toHaveCount(1)
+  await expect(calls).toHaveCount(0)
 })

@@ -1,11 +1,12 @@
 import { ArcOrb } from "@banda/ui/components/arc-orb"
+import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
-import { type Block, sectionKey } from "../model/inbox"
+import { type ArcCalls, type Block, sectionKey } from "../model/inbox"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
@@ -26,7 +27,10 @@ const FOLD = sectionKey("arcs")
  * its Task (`pane.pick`); a right click opens its menu, the cards' own
  * (`CardMenu`, #3924), whose Rename… opens the field in the line. The
  * folder's first line ends with the chevron that folds it, and every other
- * keeps its room, so the counts stand in one column.
+ * keeps its room, so the counts stand in one column. While the list hides
+ * the Tasks it leads (`[arcs] tasks`, row 17), one that asks the Person
+ * shows the loudest one's mark before the count, as a folded Project's
+ * header does (#4106); a click on it opens that Task, as its card would.
  */
 export function ArcRow({
   arc,
@@ -43,7 +47,7 @@ export function ArcRow({
 }) {
   const open = useOpen()
   const view = useContext(ViewContext)
-  const { row, count, partial, folds } = arc
+  const { row, count, partial, folds, calls } = arc
   const { listed } = row
   const away = listed.away === true
   const said = count !== undefined || partial
@@ -72,6 +76,17 @@ export function ArcRow({
           {listed.title}
         </FadeText>
       )}
+      {calls && (
+        <span data-arc-calls="" title={callsSaid(calls)} className="flex">
+          <BandaMark
+            variant="agent"
+            state={calls.mark}
+            playful={0}
+            label={callsSaid(calls)}
+            className="size-3.5"
+          />
+        </span>
+      )}
       {said && (
         <Badge
           data-arc-count=""
@@ -99,9 +114,16 @@ export function ArcRow({
           {...stopProps}
           // The focus stays where it was: on the list, or in a Pane.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            open("pane.pick", { project: row.project.id, pane: listed.pane })
-          }
+          onClick={(event) => {
+            // On its calls' mark, the Task that asks; else the Arc.
+            const { project, listed: to } =
+              calls &&
+              event.target instanceof Element &&
+              event.target.closest("[data-arc-calls]")
+                ? calls.first
+                : row
+            open("pane.pick", { project: project.id, pane: to.pane })
+          }}
         >
           {held}
         </button>
@@ -133,6 +155,12 @@ export function ArcRow({
   )
   return field ? line : <CardMenu row={row}>{line}</CardMenu>
 }
+
+/** What an Arc's calls' mark says, in its tip and to a screen reader. */
+const callsSaid = ({ count, first }: ArcCalls): string =>
+  count === 1
+    ? `${first.listed.title} asks you`
+    : `${count} of its Tasks ask you`
 
 /**
  * "New Arc", the last line of the Arcs' folder (#2742, row 73): a click,
