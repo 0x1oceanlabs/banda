@@ -805,14 +805,14 @@ impl Settings {
             theme: None,
             mode: Some(ModeChoice::System),
             radius: None,
-            // Banda's own, as its theme says them (ADR 0100, decision 11);
-            // its card and chip only in its theme, so a theme under it
-            // that says neither, as Omarchy's, works them out.
+            // Banda's own, as its theme says them (ADR 0100, decision 11).
+            // A layer over them that says its own window or control, as
+            // Hyprland's, works its card and chip out of it (`over`).
             shape: Shape {
                 window: Some(28.0),
                 control: Some(11.0),
-                card: None,
-                small: None,
+                card: Some(14.0),
+                small: Some(8.0),
                 pill: Some(false),
                 roundness: Some(1.0),
             },
