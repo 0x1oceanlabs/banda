@@ -16,6 +16,11 @@
       "icon": "Users"
     },
     {
+      "kind": "agents.led",
+      "icon": "ListTodo",
+      "elsewhere": true
+    },
+    {
       "kind": "agents.visual",
       "icon": "ChartLine",
       "elsewhere": true
@@ -186,6 +191,13 @@
     {
       "id": "agents.crew.open",
       "title": "Open a Crew beside its Task",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true
+    },
+    {
+      "id": "agents.led.open",
+      "title": "Open the Tasks an Arc leads beside it",
       "section": "Tasks",
       "keys": [],
       "unlisted": true
