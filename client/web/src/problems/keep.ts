@@ -48,14 +48,13 @@ export const toldBy = (boundary: unknown): string | undefined =>
   (boundary as Partial<Telling> | null | undefined)?.told?.()
 
 /** Says on the console, which the window's log keeps, that `told` is why
- * `thrown` is no Problem, with its places as a Problem has them: should it
+ * `thrown` is no Problem, then its places as a Problem has them: should it
  * be the window's own fault, it is found by them. */
 export async function logTold(told: string, thrown: unknown): Promise<void> {
-  const { kind, message, frames } = await recordOf(thrown, "page", own, mapOf)
-  const places = frames.map(
-    (at) => `\n    at ${at.function || "?"} (${at.file}:${at.line ?? "?"})`
-  )
-  console.error(`${told}: ${kind}: ${message}${places.join("")}`)
+  console.error(`${told}:`, thrown)
+  const { frames } = await recordOf(thrown, "page", own, mapOf)
+  const places = frames.map((at) => `${at.file}:${at.line ?? "?"}`)
+  if (places.length > 0) console.error(`${told}, at ${places.join(" < ")}`)
 }
 
 /** A built script's map, beside it; none from the dev server. */

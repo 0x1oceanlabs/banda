@@ -159,6 +159,9 @@ test("the words name the machine, the two Bandas and which to update", () => {
     )
   ).toBe("1784 vs 1791")
   expect(otherBanda(hostsOf(live(own)), "arc")).toBeUndefined()
+  // Nor is the same release on another system (#2033).
+  const mac = live({ build: "cccccccccccc", version: own.version })
+  expect(otherBanda(hostsOf(mac), "arc")).toBeUndefined()
   // A browser knows no build of its own, so it cannot blame another's.
   const browser = live({ own: { build: null, version: null }, ...own })
   expect(otherBanda(hostsOf(browser), "arc")).toBeUndefined()

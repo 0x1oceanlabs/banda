@@ -137,8 +137,13 @@ test("another build says both, the host's first", () => {
   expect(otherBuild({ ...live, version: "0.1.0-dev.418", own })).toBe(
     "dev.418 vs dev.421"
   )
-  // Two builds of one version, as two checkouts make.
-  expect(otherBuild({ ...live, own })).toBe("abc123 vs def456")
+  // One release is one Banda: its builds for two systems differ (#2033).
+  expect(otherBuild({ ...live, own })).toBeUndefined()
+  // Two builds of one version no release names, as two checkouts make.
+  const byHand = { version: "0.1.0" }
+  expect(otherBuild({ ...live, ...byHand, own: { ...own, ...byHand } })).toBe(
+    "abc123 vs def456"
+  )
   expect(otherBuild(away)).toBeUndefined()
   // One whose build the device does not know yet says nothing of it.
   expect(
