@@ -1,10 +1,11 @@
 /**
  * The frame's first screens (ADR 0202, decision 1): take an invitation,
- * then the paired machine and the live list of its Tasks. They draw what
- * `pairing.ts` and `tasks.ts` say and hold no rule of their own.
+ * then the paired machine and the live list of its Tasks, and a Task of
+ * it as the page (`task.tsx`). They draw what `pairing.ts` and `tasks.ts`
+ * say and hold no rule of their own.
  */
 import { Engine, type Status } from "@banda/contract"
-import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -21,13 +22,14 @@ import type { Link, Native } from "./link"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
+import { type Shown, Task } from "./task"
 import { followTasks, type Row } from "./tasks"
 import { linkSaid, notAsked, standSaid } from "./words"
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
 
-export function Frame({ native }: { native: Native }) {
+export function Frame({ native, shown }: { native: Native; shown: Shown }) {
   // Once a process: the link, and the client on its ports. One that did
   // not start is said, and started when the Person asks again.
   const [started, setStarted] = useState(() => start(native))
@@ -35,7 +37,7 @@ export function Frame({ native }: { native: Native }) {
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
         {"link" in started ? (
-          <Linked native={native} link={started.link} />
+          <Linked native={native} link={started.link} shown={shown} />
         ) : (
           <View style={styles.pair}>
             <Text style={styles.title}>Banda could not start</Text>
@@ -57,12 +59,21 @@ export function Frame({ native }: { native: Native }) {
   )
 }
 
-function Linked({ native, link }: { native: Native; link: Link }) {
+function Linked({
+  native,
+  link,
+  shown,
+}: {
+  native: Native
+  link: Link
+  shown: Shown
+}) {
   const [paired, setPaired] = useState(() => kept(native))
   return paired ? (
     <Tasks
       link={link}
       paired={paired}
+      shown={shown}
       onForget={() => {
         forget(native)
         setPaired(undefined)
@@ -169,10 +180,12 @@ function Pair({
 function Tasks({
   link,
   paired,
+  shown,
   onForget,
 }: {
   link: Link
   paired: Paired
+  shown: Shown
   onForget: () => void
 }) {
   const engine = useMemo(
@@ -215,34 +228,54 @@ function Tasks({
   const named = status.state === "open" ? status.named?.name : undefined
   const [machine, setMachine] = useState<string>()
   if (named !== undefined && named !== machine) setMachine(named)
+  // The Task the Person opened: its screen lies over the list, which
+  // stays as it was, and read, under it.
+  const [open, setOpen] = useState<Row>()
+  const renderRow = useCallback(
+    ({ item }: { item: Row }) => <TaskRow row={item} onOpen={setOpen} />,
+    []
+  )
+  const back = useCallback(() => setOpen(undefined), [])
   return (
-    <View style={styles.tasks}>
-      <View style={styles.bar}>
-        <Text style={styles.title}>Tasks</Text>
-        <Text style={styles.muted}>{machine ?? "Your machine"}</Text>
-      </View>
-      {said ? (
-        <View style={styles.notice}>
-          <Text style={styles.noticeText}>{said}</Text>
-          {status.state === "refused" ? (
-            <Pressable accessibilityRole="button" onPress={onForget}>
-              <Text style={styles.link}>Pair again</Text>
-            </Pressable>
-          ) : null}
-        </View>
+    <>
+      {open ? (
+        <Task
+          key={open.task.id}
+          link={link}
+          paired={paired}
+          row={open}
+          shown={shown}
+          onBack={back}
+        />
       ) : null}
-      <FlatList
-        data={rows ?? []}
-        keyExtractor={(row) => row.task.id}
-        ItemSeparatorComponent={Separator}
-        ListEmptyComponent={
-          <Text style={styles.empty}>
-            {rows ? "No Tasks on this machine yet." : "Reading your Tasks…"}
-          </Text>
-        }
-        renderItem={renderRow}
-      />
-    </View>
+      <View style={open ? styles.under : styles.tasks}>
+        <View style={styles.bar}>
+          <Text style={styles.title}>Tasks</Text>
+          <Text style={styles.muted}>{machine ?? "Your machine"}</Text>
+        </View>
+        {said ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>{said}</Text>
+            {status.state === "refused" ? (
+              <Pressable accessibilityRole="button" onPress={onForget}>
+                <Text style={styles.link}>Pair again</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        <FlatList
+          data={rows ?? []}
+          keyExtractor={(row) => row.task.id}
+          ItemSeparatorComponent={Separator}
+          ListEmptyComponent={
+            <Text style={styles.empty}>
+              {rows ? "No Tasks on this machine yet." : "Reading your Tasks…"}
+            </Text>
+          }
+          renderItem={renderRow}
+        />
+      </View>
+    </>
   )
 }
 
@@ -254,19 +287,22 @@ const TaskRow = memo(
   TaskLine,
   (was, now) => was.row.task === now.row.task && was.row.in === now.row.in
 )
-const renderRow = ({ item }: { item: Row }) => <TaskRow row={item} />
 
-function TaskLine({ row }: { row: Row }) {
+function TaskLine({ row, onOpen }: { row: Row; onOpen: (row: Row) => void }) {
   const stand = standSaid(row.task)
   return (
-    <View style={styles.row}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => onOpen(row)}
+      style={styles.row}
+    >
       <Text numberOfLines={1} style={styles.rowTitle}>
         {row.task.title || "New Task"}
       </Text>
       <Text numberOfLines={1} style={styles.muted}>
         {[stand, row.in].filter(Boolean).join(" · ")}
       </Text>
-    </View>
+    </Pressable>
   )
 }
 
@@ -274,6 +310,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: look.background },
   pair: { flex: 1, padding: look.pad, gap: look.gap, justifyContent: "center" },
   tasks: { flex: 1 },
+  under: { display: "none" },
   bar: { padding: look.pad, gap: 2 },
   title: { color: look.foreground, fontSize: look.title, fontWeight: "600" },
   muted: { color: look.muted, fontSize: look.small },
