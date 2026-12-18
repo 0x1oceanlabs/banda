@@ -132,14 +132,14 @@ packages() {
 }
 
 # What the checkout holds beside its commit: what git says changed, and the
-# hash of each changed or new file. Rust tests write files of the checkout
-# and fail when one was stale (the generated types, the skill's pages,
-# migrations.in, rights.tsv, does.ts); on rust_tests' retry the file is
-# current and the test passes, so the part is held here, not by the test
-# (#4178). A checkout already changed is compared with itself.
+# hash of each changed or new file, by content. Rust tests write files of
+# the checkout and fail when one was stale (the generated types, the
+# skill's pages, migrations.in, rights.tsv, does.ts); on rust_tests' retry
+# the file is current and the test passes, so the part is held here, not
+# by the test (#4178). A checkout already changed is compared with itself.
 changed() {
   git status --porcelain --untracked-files=all
-  git ls-files -z -m -o --exclude-standard | xargs -0 -r sha256sum 2>/dev/null || true
+  { git diff -z --name-only; git ls-files -z -o --exclude-standard; } | xargs -0 -r sha256sum 2>/dev/null || true
 }
 
 rust() {
@@ -179,8 +179,8 @@ rust() {
   step "The files the Rust writes match it (the TypeScript types, the skill's pages)"
   local after; after=$(changed)
   if [[ "$before" != "$after" ]]; then
-    echo "cargo test changed what the checkout holds: review it, commit it and run again." >&2
-    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed -n 's/^> //p' >&2 || true
+    echo "The checkout changed as the Rust tests ran: a test wrote a file that was stale (one it made fail, then pass on its retry above, is no flake), or a hand changed it. Review it, commit it and run again." >&2
+    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep '^[<>]' >&2 || true
     exit 1
   fi
 }
