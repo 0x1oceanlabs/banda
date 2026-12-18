@@ -760,6 +760,10 @@
           "item": {
             "type": "string",
             "description": "the Item's id in its Project"
+          },
+          "group": {
+            "type": "boolean",
+            "description": "true closes the Group its Pane leads too, in the new window"
           }
         },
         "required": [
