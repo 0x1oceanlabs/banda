@@ -123,11 +123,15 @@ export function useChosen(
       switch (row.kind) {
         case "thread":
           // A pick goes as the sidebar's does, and so does one brought
-          // beside, as its Shift+Enter.
-          return parts.run(row.beside ? "pane.beside" : "pane.pick", {
-            project: row.project,
-            pane: row.listed.pane,
-          })
+          // beside or to a window of its own, as its Shift+Enter.
+          return parts.run(
+            row.window
+              ? "pane.pop-out"
+              : row.beside
+                ? "pane.beside"
+                : "pane.pick",
+            { project: row.project, pane: row.listed.pane }
+          )
         case "action":
           return runAction(parts, row.action)
         case "ask":

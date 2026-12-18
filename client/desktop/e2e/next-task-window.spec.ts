@@ -11,6 +11,7 @@ import { expect, type Page, test } from "@playwright/test"
 import {
   firstThread,
   GLASS,
+  send,
   startWindow,
   wallpaper,
   type Window,
@@ -121,4 +122,49 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
       .getByRole("option", { name: /^hello, Open/ })
   ).toBeVisible()
   expect(app.windows()).toHaveLength(1)
+})
+
+test("in the new window a Task's Shift+Enter, and its menu's Open in a new window, open it in a window of its own; two Tasks so call in the main window's list and Bar (#4263)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await send(window, "Write the docs")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const row = (name: RegExp) => sidebar.getByRole("option", { name })
+
+  // Its menu offers a window of its own, where the old one offers beside.
+  await row(/^Write the docs,/).click({ button: "right" })
+  const menu = page.getByRole("menu", { name: "Task menu" })
+  await expect(menu.getByRole("menuitem", { name: "Open beside" })).toHaveCount(
+    0
+  )
+  const docs = app.waitForEvent("window")
+  await menu.getByRole("menuitem", { name: "Open in a new window" }).click()
+  const written = await docs
+  await written.waitForLoadState()
+  await expect(written.getByText("You said: Write the docs")).toBeVisible()
+
+  // Shift+Enter on the row picked does the same.
+  await row(/^hello,/).click()
+  const hello = app.waitForEvent("window")
+  await page.keyboard.press("Shift+Enter")
+  const said = await hello
+  await said.waitForLoadState()
+  await expect(said.getByText("You said: hello")).toBeVisible()
+  expect(app.windows()).toHaveLength(3)
+
+  // What one asks calls in the main window: its row and the Bar's mark.
+  const asking = written.getByRole("textbox", { name: /^Message to/ })
+  await asking.fill("ask")
+  await asking.press("Enter")
+  await expect(
+    row(/^Write the docs,/).getByRole("img", { name: "Asks you" })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: /^Banda: Asks you/ })
+  ).toBeVisible()
 })

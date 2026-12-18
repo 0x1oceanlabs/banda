@@ -8,7 +8,7 @@ import {
   useState,
 } from "react"
 import type { ProjectId } from "@banda/contract"
-import { type Run, useRun, useStore } from "@banda/core/react"
+import { type Run, useHere, useRun, useStore } from "@banda/core/react"
 import { glanceAt } from "@banda/ui/components/banda-mark"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
@@ -93,6 +93,7 @@ export function useSidebarKeys(
   const actOn = useActs()
   const doing = useDoing()
   const run = useRun()
+  const next = useHere((here) => here.next === true)
   // What opens a Pane or a menu lets the Sidebar over the Strip go first,
   // as `useOpen` does for its parts: these keys run outside the Dismiss
   // they read, so by `onDismiss` itself.
@@ -162,7 +163,11 @@ export function useSidebarKeys(
         toPane()
         return doing(row, "unseen")
       case "beside":
-        return openIt("pane.beside", { project, pane: listed.pane })
+        // In the new window, a Task opens in a window of its own (#4263).
+        return openIt(next ? "pane.pop-out" : "pane.beside", {
+          project,
+          pane: listed.pane,
+        })
       case "archive": {
         const act = row.stand === "archived" ? "unarchive" : "archive"
         if (actsOf(row.stand, listed).includes(act)) actOn(row, act, on)

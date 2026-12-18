@@ -57,7 +57,8 @@ export const SIDEBAR_KEYS: readonly {
   {
     does: "beside",
     id: "sidebar.open-picked-beside",
-    title: "Open the card picked beside the Pane in focus",
+    title:
+      "Open the card picked beside, or in the new window in a window of its own",
     keys: [{ code: "Enter", shift: true }],
   },
   {
