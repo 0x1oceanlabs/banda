@@ -18,11 +18,7 @@ import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
-import {
-  CircleCheckIcon,
-  CircleXIcon,
-  ExternalLinkIcon,
-} from "lucide-react"
+import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
 import { useThreadAround } from "../thread/context"
 import { pageName, pageNumber } from "./posting"
 

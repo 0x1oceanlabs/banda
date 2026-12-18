@@ -57,9 +57,8 @@ export function ownWords(values: Values): boolean {
 /** A page as its card names it: `owner/repo#12`, or the address whole
  * for one it does not read. */
 export function pageName(page: string): string {
-  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)/.exec(
-    page
-  )
+  const match =
+    /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)/.exec(page)
   return match ? `${match[1]}#${match[2]}` : page
 }
 
