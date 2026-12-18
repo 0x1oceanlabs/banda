@@ -180,7 +180,7 @@ export function selfOf(agent: string): Self {
 }
 
 /** How long a door has to say whose it is. */
-const ANSWERS_IN = 5000
+export const ANSWERS_IN = 5000
 
 /** The name the machine at this page's door gives itself, as its one
  * line says it to anyone who reaches it; none where nothing answers so. */

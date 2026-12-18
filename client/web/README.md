@@ -67,7 +67,9 @@ PR.
   ends it, is asked anew as the page comes back (`door/Pairing.tsx`;
   #2241). A page that waits 15 s in sight for its window's code, or for
   its machine's answer, says which, with Try again
-  (`door/NotCome.tsx`; #2241). Before it loads the page again, Try again
+  (`door/NotCome.tsx`; #2241). Try again loads the page again only where
+  the machine answers, so a page is never left on the browser's error
+  (#4118). Before it loads the page again, Try again
   asks anew for each file that did not arrive, as WebKit gives a reload the
   failure it kept until the page fetched that file itself (#4134). What a reload
   would lose and no field shows, as a file on its way up, its part holds
