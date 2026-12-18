@@ -89,6 +89,11 @@ pub struct Decision {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posted: Option<Posted>,
+    /// Whether the page's repository is private, once `pulls` read it
+    /// (#4297).
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
 }
 
 /// Every Question asked with `ask` in this Project; with `on`, made whole
@@ -120,6 +125,7 @@ fn read_most(
                 on,
                 app,
                 posted,
+                private,
                 ..
             } = item.body
             else {
@@ -146,6 +152,7 @@ fn read_most(
                 by: answered_by,
                 answered: answered_at,
                 posted,
+                private,
                 asked: item.at,
             })
         })

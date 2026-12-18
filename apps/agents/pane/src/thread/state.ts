@@ -570,6 +570,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "question.closed":
     case "question.posting":
     case "question.posted":
+    case "question.private":
     case "plan.changed":
     case "message.edited":
     case "item.reacted":

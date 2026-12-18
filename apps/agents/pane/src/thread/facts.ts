@@ -159,6 +159,7 @@ export function namedBy(fact: Fact): string | undefined {
     case "question.closed":
     case "question.posting":
     case "question.posted":
+    case "question.private":
     case "subagent.messaged":
     case "message.sent":
     case "message.edited":
@@ -242,6 +243,11 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
     case "question.posted":
       return body.kind === "question"
         ? { ...body, posted: fact.payload.posted }
+        : body
+    // Whether its page is private, as pulls read it, for the card's mark.
+    case "question.private":
+      return body.kind === "question"
+        ? { ...body, private: fact.payload.private }
         : body
     // A Person's reaction, set or taken back, as the engine keeps it
     // (#2742, rows 68 and 81): once each, and none left is no list.

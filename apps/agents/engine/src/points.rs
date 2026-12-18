@@ -189,13 +189,20 @@ fn titled(title: String) -> String {
 
 /// What a carried `pointed` leaves behind of its Question: what was
 /// decided before on its page is read there; the card says the answer
-/// chosen, and where it was posted, which names its page, goes neither
-/// (#4297). A secret field's value is kept masked already
+/// chosen, and where it was posted, which names its page, and whether
+/// that page is private go neither (#4297). A secret field's value is kept masked already
 /// (`questions::Filled`).
 fn withhold(question: &mut Item) {
-    if let Body::Question { on, posted, .. } = &mut question.body {
+    if let Body::Question {
+        on,
+        posted,
+        private,
+        ..
+    } = &mut question.body
+    {
         *on = None;
         *posted = None;
+        *private = None;
     }
 }
 

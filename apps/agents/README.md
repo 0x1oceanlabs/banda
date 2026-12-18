@@ -880,7 +880,9 @@ PR.
   "Answered in Banda.", nothing else of the Task. In the answer's
   transaction it says `question.posting` with the page and the words;
   `pulls` posts them and says `answer.posted` or `answer.unposted`, which
-  the Question keeps as `posted`, and `decisions` says. One that did not
+  the Question keeps as `posted`, and `decisions` says; whether the
+  page is private, as `pulls` reads it before they answer (`page.read`),
+  it keeps as `private`. One that did not
   go goes again with `agents.post`. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
