@@ -19,6 +19,7 @@ import { useMachineOf } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { usePhone } from "@banda/ui/hooks/use-phone"
+import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import type { DockedProps, Filler } from "@banda/ui/slots"
 import { ChevronRightIcon, EyeIcon, GlobeIcon } from "lucide-react"
@@ -52,9 +53,16 @@ import {
 /** A machine's name and icon, as its mark takes them. */
 type Named = React.ComponentProps<typeof MachineMark>["named"]
 
-/** The tabs this window showed by itself already, each by its Project
- * and its id: one the Person stopped watching stays away. */
-const shownOnce = new Set<string>()
+/** The tabs this device showed by itself already, each by its Project
+ * and its id, with when: one the Person stopped watching stays away, after
+ * a reload of the window too (#4316). A day on, its id may be another
+ * tab's, as of a Project that went to another machine: it counts no more.
+ * Kept as soon as it is placed, whether a Pane took it or one showed it. */
+const shownOnce = kept(
+  "banda.browser.shown-once",
+  (value) => typeof value === "number"
+)
+const SHOWN_FOR = 24 * 60 * 60 * 1000
 
 /** A listed tab, as `watchBeside` takes it. */
 const watchedOf = (tab: SeenTab): Watched => ({ tab: tab.id, url: tab.url })
@@ -88,15 +96,20 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
     // In the order they opened, so the one opened last shows, but the
     // one its Agent is in now last of all (#4257).
     // All at once, so two that came together open one Pane (#4292).
-    const tabs = [...shown, ...more]
-      .map((card) => card.tab)
-      .filter((tab) => {
-        const by = `${project}:${tab.id}`
-        return !shownOnce.has(by) && !!shownOnce.add(by)
-      })
-      .sort((a, b) => Number(!!a.here) - Number(!!b.here) || a.id - b.id)
-    if (tabs.length > 0)
-      watchBeside(window, { project, thread, tabs: tabs.map(watchedOf) }, false)
+    const byOf = (tab: SeenTab) => `${project}:${tab.id}`
+    const now = Date.now()
+    const seen = [...shown, ...more].map((card) => card.tab)
+    const unshown = (once: Readonly<Record<string, number>>) =>
+      seen.filter((tab) => (once[byOf(tab)] ?? 0) + SHOWN_FOR <= now)
+    if (unshown(shownOnce.read()).length === 0) return
+    // Another window of the device may have shown it meanwhile, but
+    // for the moment between this read and the write.
+    const tabs = unshown(shownOnce.readAgain()).sort(
+      (a, b) => Number(!!a.here) - Number(!!b.here) || a.id - b.id
+    )
+    if (tabs.length === 0) return
+    shownOnce.putAll(tabs.map((tab) => [byOf(tab), now] as const))
+    watchBeside(window, { project, thread, tabs: tabs.map(watchedOf) }, false)
   }, [phone, running, shown, more, project, thread])
 
   if (shown.length === 0) return null
