@@ -53,7 +53,7 @@ function machine(members: Member[], listed: boolean, refusal?: Refused) {
       if (!listed)
         throw new Refused({
           code: "forbidden",
-          message: "Only an admin of this machine changes this.",
+          message: "Only the owner or an admin of arc changes this.",
         })
       return { devices: [ARCM], invited: [], doors: [] }
     }

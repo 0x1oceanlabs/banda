@@ -340,7 +340,7 @@ const refusing = (
 
 const ONLY_AN_ADMIN = {
   code: "forbidden",
-  message: "Only an admin of this machine changes this.",
+  message: "Only the owner or an admin of arc changes this.",
 } as const
 
 test("a machine that lets only an admin see its devices, as a member's device is told there, is named apart and lets nothing in, on it or from it (#2835)", async () => {
@@ -382,7 +382,7 @@ test("a call refused otherwise, or by this window's own machine, says the engine
     adminOnly: [],
     refused: [
       "arcm: The list did not read.",
-      "arc: Only an admin of this machine changes this.",
+      "arc: Only the owner or an admin of arc changes this.",
     ],
   })
 })

@@ -139,7 +139,10 @@ export function Settings({
     run: acts.run,
     runs: acts.runs,
     writer,
-    reveal: on === undefined ? device.settings.reveal : undefined,
+    reveal:
+      on === undefined && device.has("open_outside")
+        ? device.settings.reveal
+        : undefined,
     open: (pane, project) => setOver({ pane, project, showing }),
   }
   const theirs = (r: Row) =>

@@ -149,7 +149,7 @@ test("a section writes a key of the machine's through its engine, which says a r
 })
 
 test("a row says why it may not be changed in the words of the engine that writes it, by its key's class, and none where an engine from before answers not", async () => {
-  const words = { machine: "Only an admin of this machine changes this." }
+  const words = { machine: "Only the owner or an admin of arc changes this." }
   const asked: unknown[][] = []
   const shown = {
     call: vi.fn(async (method: string, params: { file: string }) => {

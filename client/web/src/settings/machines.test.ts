@@ -114,7 +114,7 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   const shown = [{ name: "arc", icon: "server" as const }]
   const member = new Refused({
     code: "forbidden",
-    message: "Only an admin of this machine changes this.",
+    message: "Only the owner or an admin of arc changes this.",
   })
   const added = (name: string, error: unknown) => {
     const found = { name, icon: "server" as const }
@@ -123,7 +123,7 @@ test("a member who adds a machine is told of a name that stays shared, and of no
   }
   expect(added("team", member)).toBe("Added team.")
   expect(added("arc", member)).toBe(
-    "Added arc, but Banda could not write the name arc 2 on it: Only an admin of this machine changes this."
+    "Added arc, but Banda could not write the name arc 2 on it: Only the owner or an admin of arc changes this."
   )
   // What failed otherwise is said.
   expect(

@@ -15,8 +15,8 @@
 use crate::Settings;
 use crate::read::{self, ReadSetting, SettingsRead};
 use banda_kernel::{
-    Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, Refusal, Right,
-    Scope, Stream, Tool,
+    Call, DeviceId, Error, Kind, Module, ModuleProject, Named, Nothing, Participant, Refusal,
+    Right, Scope, Stream, Tool,
 };
 use banda_look::{Class, Problem};
 use schemars::JsonSchema;
@@ -106,14 +106,47 @@ async fn record(
     .await
 }
 
-/// What another device at the door is told of what is this machine's own
-/// window's.
-const ONLY_ITS_WINDOW: &str =
-    "This is this machine's own window's: change it in Banda's app there.";
-
 /// Which devices at the door are this machine's own window, as it paired
 /// itself: what is its window's they change, as a program on it does.
-pub type OwnWindow = Arc<dyn Fn(DeviceId) -> bool + Send + Sync>;
+/// Another is told so by the machine's name, as it is called now.
+#[derive(Clone)]
+pub struct OwnWindow {
+    here: Arc<dyn Fn(DeviceId) -> bool + Send + Sync>,
+    named: Option<watch::Receiver<Named>>,
+}
+
+impl OwnWindow {
+    /// The devices `here` says are this machine's window, on a machine
+    /// `named` so.
+    pub fn new(
+        here: impl Fn(DeviceId) -> bool + Send + Sync + 'static,
+        named: watch::Receiver<Named>,
+    ) -> Self {
+        OwnWindow {
+            here: Arc::new(here),
+            named: Some(named),
+        }
+    }
+
+    /// No device at the door is this machine's own window.
+    pub fn none() -> Self {
+        OwnWindow {
+            here: Arc::new(|_| false),
+            named: None,
+        }
+    }
+
+    /// What a device that is not the window is told of what is its.
+    fn refused(&self) -> Refusal {
+        let named = self.named.as_ref().map(|named| named.borrow());
+        let machine = named
+            .as_deref()
+            .map_or("this machine", |named| named.name.as_str());
+        Refusal::forbidden(format!(
+            "This belongs to the window on {machine}: change it in Banda's app there."
+        ))
+    }
+}
 
 /// Whether the caller of `call` may change what is `class`'s (ADR 0101,
 /// decision 3), a Person and an Agent alike (#4198). The machine's own
@@ -130,8 +163,8 @@ async fn may_change_class(call: &Call, class: Class, own: &OwnWindow) -> Result<
         Class::Machine => call.allowed(Right::Administer).await?,
         Class::Shared | Class::Device => call.as_owner(Right::Write).await?,
     }
-    if class == Class::Device && call.device().is_some_and(|device| !own(device)) {
-        return Err(Refusal::forbidden(ONLY_ITS_WINDOW));
+    if class == Class::Device && call.device().is_some_and(|device| !(own.here)(device)) {
+        return Err(own.refused());
     }
     Ok(())
 }
@@ -149,11 +182,6 @@ pub async fn may_change_key(
     let table = parts.first().map_or(key, |table| table.get());
     let class = (settings.file(name)).map_or(Class::Machine, |file| file.class_at(table));
     may_change_class(call, class, own).await
-}
-
-/// No device at the door is this machine's own window.
-fn no_window() -> OwnWindow {
-    Arc::new(|_| false)
 }
 
 /// What the caller may change of one of this machine's settings files, by
@@ -220,7 +248,7 @@ impl SettingsModule {
             config,
             chose: None,
             heard: Arc::new(watch::Sender::new(())),
-            own: no_window(),
+            own: OwnWindow::none(),
         }
     }
 

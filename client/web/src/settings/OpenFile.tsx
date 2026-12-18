@@ -9,6 +9,8 @@ import { device } from "../boot"
 
 /** A file of this device's, opened where the Person edits it. */
 export function OpenFile({ file, words }: { file: string; words: string }) {
+  // A device that opens nothing outside Banda, as a tab, offers no file.
+  if (!device.has("open_outside")) return null
   return (
     <Button
       variant="ghost"

@@ -451,7 +451,7 @@ impl KeysModule {
         KeysModule {
             settings,
             config,
-            own: std::sync::Arc::new(|_| false),
+            own: OwnWindow::none(),
         }
     }
 

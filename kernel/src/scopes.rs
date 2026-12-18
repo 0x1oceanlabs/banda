@@ -216,7 +216,7 @@ impl KernelBuilder {
         let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
         let ids: Arc<[Option<crate::ProjectId>]> = found.iter().map(named).collect();
         peers.tried(&ids, 0);
-        let members = Arc::new(access::Members::of(self.owner));
+        let members = Arc::new(access::Members::of(self.owner).named_by(self.named.clone()));
         let window = Arc::new(Window::of(members.clone()));
         let machine = if of_machine.is_empty() {
             None

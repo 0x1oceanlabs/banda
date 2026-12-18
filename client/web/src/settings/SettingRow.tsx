@@ -239,11 +239,13 @@ function Control({
       )
     }
     case "file":
-      // Another machine's file is edited there.
-      if (!here)
+      // Another machine's file is edited there, and so is one a device
+      // with no file manager shows.
+      if (!here || !device.has("open_outside"))
         return (
           <span className="text-meta text-muted-foreground">
-            In {row.file} there
+            In {row.file}
+            {!here && " there"}
           </span>
         )
       return (
