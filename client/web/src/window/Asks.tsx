@@ -12,7 +12,7 @@ import { keyLabel } from "@banda/ui/lib/keys"
 import { tileInFront } from "@banda/ui/pane"
 import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useLabel } from "../registry"
-import type { Asked, Closing } from "../window/closing"
+import type { Asked, Closing } from "./closing"
 
 /** Where the question stands: under the Pane's tab, in the card or a
  * Task's own window, or with none, as for a Pane alone, under its head,

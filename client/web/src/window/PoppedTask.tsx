@@ -14,6 +14,7 @@ import { type ReactNode, useMemo, useState } from "react"
 import { CardTabs } from "../card/Tabs"
 import type { Entry } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import { askingFirst, type Closing } from "./closing"
 import type { Around } from "./popped-pane"
 
 export function PoppedTask({
@@ -22,6 +23,7 @@ export function PoppedTask({
   modules,
   project,
   frame,
+  closing,
   tab,
 }: {
   lead: Entry
@@ -31,6 +33,8 @@ export function PoppedTask({
   project: (entry: Entry) => ProjectSummary | undefined
   /** The lead's frame. */
   frame: Frame
+  /** This window's questions before a Pane closes. */
+  closing: Closing
   /** Draws the tab `id` with `draw`, as the engine has it, its frame
    * made of `around` (`PoppedPane`). */
   tab: (
@@ -63,16 +67,30 @@ export function PoppedTask({
     },
     [lead.id]
   )
-  // A head's × is the action a tab's × runs, which asks first where the
-  // Pane says what closing it ends (`Popped`, #4277), as the card's.
-  const own = useMemo<Frame>(
-    () => ({
+  // A hand's close of a tab, its × or its head's, asks first here, where
+  // the Pane says what closing it ends, its tab in front (#4277): the
+  // Window has the Group away and would close it at once. Close sends it
+  // on to the Window. The Agent's head closes as it did.
+  const own = useMemo<Frame>(() => {
+    const run: Frame["run"] = (action, args, from) => {
+      const entry = args?.entry
+      if (action !== "pane.close" || typeof entry !== "string")
+        return frame.run(action, args, from)
+      askingFirst(
+        closing,
+        entry,
+        () => frame.run(action, args, from),
+        () => focusOn(entry)
+      )
+    }
+    return {
       ...frame,
+      run,
       focus: focusOn,
-      closeByHand: (entry) => frame.run("pane.close", { entry }),
-    }),
-    [frame, focusOn]
-  )
+      closeByHand: (entry) =>
+        entry === lead.id ? frame.close(entry) : run("pane.close", { entry }),
+    }
+  }, [frame, focusOn, closing, lead.id])
   const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
     <PaneFrame
       entry={entry}
@@ -88,7 +106,7 @@ export function PoppedTask({
   )
   return (
     <div
-      // Where a tab's question before it closes stands (`next/Asks.tsx`).
+      // Where a tab's question before it closes stands (`window/Asks.tsx`).
       data-popped-task=""
       className={cn(
         // The card on the desk, as the window draws it.
