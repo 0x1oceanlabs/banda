@@ -34,6 +34,7 @@ import { draftKey, goingWith, holds, putBack } from "./composer/drafts"
 import { hearBack } from "./thread/WhenBack"
 import { makeArc, threadItems } from "./list/items"
 import { moveThread } from "./list/MoveThread"
+import { setUp, setUpSheet } from "./setup/SettingUp"
 import { threadHeader } from "./list/header"
 import { waitingThreads } from "./list/waiting"
 import { move } from "./list/marks-moved"
@@ -280,6 +281,7 @@ export const agents = defineModule({
     showTable,
     showVisual,
     showDiagram,
+    setUp,
   ],
   scopes: [
     { id: COMPOSER, title: "Composer", field: true },
@@ -290,7 +292,7 @@ export const agents = defineModule({
   ],
   sources: [askSource],
   items: threadItems,
-  top: [moveThread],
+  top: [moveThread, setUpSheet],
   settings: agentsSection,
   // A Project's Tasks go with it, as its removal says.
   goesWith: (engine, project) =>

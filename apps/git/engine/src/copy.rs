@@ -564,10 +564,10 @@ impl banda_kernel::Copier for Worktrees {
     ) -> Result<(), Refusal> {
         let repo = match top_at(of, environment).await {
             Ok(repo) => repo,
-            // The Project's folder is no repository any more: with `all`,
-            // the Copy's folder goes all the same. Not where Git is gone,
-            // which reads nothing of what it would lose (#3361).
-            Err(_) if all && banda_git_cli::found().is_some() => {
+            // The Project's folder is no repository any more, or no Git
+            // reads it: with `all`, the Copy's folder goes all the same,
+            // as losing it was asked.
+            Err(_) if all => {
                 if copy.folder.exists() {
                     std::fs::remove_dir_all(&copy.folder).map_err(banda_kernel::Error::from)?;
                 }

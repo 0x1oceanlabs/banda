@@ -58,6 +58,7 @@ import { useLooking } from "./looking"
 import { imagesOf, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, useDraftKey } from "../composer/drafts"
 import { asked, declined } from "./asks"
+import { setUpOf } from "@banda/ui/components/no-history"
 import {
   endedTurn,
   NO_OFFER,
@@ -264,6 +265,7 @@ export function useThreadSession({
   focused,
   open,
   update,
+  run,
 }: PaneProps<ThreadArgs>) {
   const { thread } = args
   // Where the composer keeps its draft: a new Thread's under a key its
@@ -850,21 +852,39 @@ export function useThreadSession({
       if (!went) setUnsure((now) => lost ?? now ?? waits)
       return went
     },
-    /** How many of its Copy's files would go back with a rewind to before
-     * `turn`'s message, none where Banda kept no checkpoint of them; left
-     * out for a Thread that works in its Project's folder. */
-    rewindable:
-      thread === null || worksIn === undefined
-        ? undefined
-        : (turn: TurnView) =>
-            engine
-              .in(worksIn)
-              .call(
-                "git.rewindable",
-                { thread, turn: turn.id },
-                { project, once: true }
-              )
-              .then((answer) => answer.files ?? null),
+    /** What "Edit from here" asks of the files, as the Thread's acts
+     * take it: in a Copy, how many of its files would go back with a
+     * rewind to before `turn`'s message, none where Banda kept no
+     * checkpoint of them; in its Project's folder, whether its machine
+     * keeps no history of them, as it has no Git (#3361). */
+    rewinding:
+      thread === null
+        ? {}
+        : worksIn !== undefined
+          ? {
+              rewindable: (turn: TurnView) =>
+                engine
+                  .in(worksIn)
+                  .call(
+                    "git.rewindable",
+                    { thread, turn: turn.id },
+                    { project, once: true }
+                  )
+                  .then((answer) => answer.files ?? null),
+            }
+          : {
+              noHistory: () =>
+                engine.call("git.status", {}, { project, once: true }).then(
+                  (status) =>
+                    status.set_up && status.problem
+                      ? {
+                          says: status.problem,
+                          onSetUp: setUpOf(run, project, harness),
+                        }
+                      : undefined,
+                  () => undefined
+                ),
+            },
     ...inQueue,
   }
 }

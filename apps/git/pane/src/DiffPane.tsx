@@ -23,6 +23,7 @@ import {
 } from "@banda/ui/components/empty"
 import { ChangedFiles, type TreeFile } from "@banda/ui/components/file-tree"
 import { MachineMark } from "@banda/ui/components/machine-icon"
+import { NoHistory, setUpOf } from "@banda/ui/components/no-history"
 import { DETAILS_WIDE } from "@banda/ui/components/thread-details"
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -42,7 +43,7 @@ import { BaseMenu, ScopeMenu } from "./ScopeMenu"
 import { CHANGES, changeOf, isTest, labelOf, type Scope } from "./scope"
 import { change } from "./change"
 import { actsOf, allOf, fileAsk, hunkAsk, NAMES, type Act } from "./stage"
-import { filesOf } from "./status"
+import { filesOf, useGitStatus } from "./status"
 import { GitAlert } from "./GitAlert"
 
 /**
@@ -126,6 +127,9 @@ function DiffPane({
     scope,
     view.ignoreWhitespace
   )
+  // Heard only while git refuses: whether that is as it is not installed.
+  const refused = useGitStatus(engine, project, live.state === "refused")
+  const noGit = refused?.set_up ? refused : undefined
 
   // Git's files load and expand from git. A turn's files drawn from its
   // tool calls come whole, so git is never asked for them.
@@ -321,7 +325,16 @@ function DiffPane({
         </GitAlert>
       )}
       {live.state === "refused" ? (
-        <Blank title="No diff">{live.refusal.message}</Blank>
+        // With no Git, it says so and offers its setup (#3361).
+        noGit?.problem ? (
+          <NoHistory
+            blank
+            says={noGit.problem}
+            onSetUp={setUpOf(run, project, args.harness?.id)}
+          />
+        ) : (
+          <Blank title="No diff">{live.refusal.message}</Blank>
+        )
       ) : !diff ? (
         <div className="flex flex-1 items-center justify-center">
           <Spinner />

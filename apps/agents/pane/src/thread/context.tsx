@@ -28,6 +28,7 @@ import type {
 import type { ImageReader } from "../entries/parts/MessageImages"
 import type { Opens } from "./screens"
 import { useShownBeside } from "./shown-beside"
+import type { NoHistoryOf } from "@banda/ui/components/no-history"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type { VisualArgs } from "../visual/Frame"
@@ -57,6 +58,10 @@ export type ThreadActs = {
    * would put back, none where Banda kept no checkpoint; left out for a
    * Thread that works in its Project's folder. */
   rewindable?: (turn: TurnView) => Promise<number | null>
+  /** Where its machine keeps no history of the folder's files, as it has
+   * no Git: the engine's words, and its Set up (#3361); none where it
+   * does. Left out for a Thread in a Copy, which has Git. */
+  noHistory?: () => Promise<NoHistoryOf | undefined>
   /** Sends `turn`'s message again. */
   retry: (turn: TurnView) => void
   /** Moves the Thread to account `harness`, then sends `turn`'s message
@@ -217,6 +222,7 @@ export function ThreadAroundProvider({
   const canDraft = acts.draft !== undefined
   const canReply = acts.reply !== undefined
   const canRewindFiles = acts.rewindable !== undefined
+  const canKnowHistory = acts.noHistory !== undefined
   const stable = useMemo<ThreadActs>(
     () => ({
       openFile: (file) => latest.current.openFile(file),
@@ -230,6 +236,10 @@ export function ThreadAroundProvider({
       ...(canRewindFiles && {
         rewindable: (turn: TurnView) =>
           latest.current.rewindable?.(turn) ?? Promise.resolve(null),
+      }),
+      ...(canKnowHistory && {
+        noHistory: () =>
+          latest.current.noHistory?.() ?? Promise.resolve(undefined),
       }),
       retry: (turn) => latest.current.retry(turn),
       retryOn: (turn, harness) => latest.current.retryOn(turn, harness),
@@ -265,6 +275,7 @@ export function ThreadAroundProvider({
       canDraft,
       canReply,
       canRewindFiles,
+      canKnowHistory,
     ]
   )
   // Kept by sub-agent IDs, which no other Thread has.

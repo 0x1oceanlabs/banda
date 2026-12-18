@@ -628,7 +628,11 @@ PR.
     on. A new Thread shows the rows as "Connect an Agent" in place of
     its phrase while no Harness on the machine is `ready`, and an
     account's card in the settings has the same button while it does not
-    start or is signed out.
+    start or is signed out. Where Banda says it keeps no history as Git
+    is not installed (#3361), its Set up asks the verb `setup.agent@1`
+    with the Project and the entry: `agents.setup` answers it with the
+    same sheet in the Window's Top layer, of that entry or, where Banda
+    does not set that one up, of the one a new Task starts on.
   - The settings Pane's Agents, like T3 Code's provider settings, shows
     each entry with its CLI and adapter versions, who is signed in, Sign
     in, and Sign out where a logout ends the sign-in: an account's, not a

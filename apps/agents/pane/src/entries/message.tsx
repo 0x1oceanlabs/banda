@@ -52,6 +52,7 @@ export function MessageEntry({
       files={
         edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
       }
+      noHistory={acts.noHistory}
       text={body.text}
       images={body.images}
       about={about}

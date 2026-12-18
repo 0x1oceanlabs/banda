@@ -118,8 +118,9 @@ Elsewhere a git that did not start (`Reason::DidNotStart`) says the
 App's words for any failure, and the system's error to the log alone.
 One of Banda's own that did not start as the engine's machine has no
 Git, or only macOS's stub (`Reason::NotInstalled`), says "No history:
-Git is not installed.": `git.status` as a lasting problem, a Copy's
-start as `invalid`, and a Copy's removal keeps its folder (#3361).
+Git is not installed.": `git.status` as a lasting problem with
+`set_up`, which the window offers Agent setup for, and a Copy's start
+as `invalid` (#3361).
 
 A Project's file carries its folder as a git bundle (ADR 0184, decision
 2; `backup.rs`, `Copier::bundle` and `unbundle`; its header says the

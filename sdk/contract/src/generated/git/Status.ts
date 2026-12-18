@@ -22,6 +22,12 @@ repo: boolean,
  */
 problem?: string, 
 /**
+ * Git is not installed, and Agent setup installs it: `problem` says
+ * so, and the window offers its Set up (#3361). An engine from before
+ * says none.
+ */
+set_up?: boolean, 
+/**
  * The branch checked out; none when `HEAD` is detached.
  */
 branch?: string, 

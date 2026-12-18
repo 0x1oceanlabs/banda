@@ -15,7 +15,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
+import { NoHistory } from "@banda/ui/components/no-history"
 import { useProjects } from "@banda/ui/hooks/use-projects"
+import type { PaneProps } from "@banda/ui/pane"
+import { setUpOf } from "@banda/ui/components/no-history"
 import { ChevronDownIcon, CopyIcon, FolderIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -55,26 +58,50 @@ export function usualWords(usual: boolean, name: string | undefined): string {
  * its menu opens, never kept, as a first commit or a `git init` changes
  * it. None while it can, or while nobody knows yet. An engine that has no
  * such method is from before Copies, and would drop the choice unsaid.
+ * With it, whether it is as Git is not installed (`noGit`), which the
+ * menu offers to set up (#3361).
  */
-function useWhyNot(engine: Engine, project: ProjectId, open: boolean) {
-  const [why, setWhy] = useState<string | undefined>(undefined)
+function useWhyNot(
+  engine: Engine,
+  project: ProjectId,
+  open: boolean
+): { why?: string; noGit: boolean } {
+  // Set together, so a reason never shows with another's Set up.
+  const [said, setSaid] = useState<{ why?: string; noGit: boolean }>({
+    noGit: false,
+  })
   useEffect(() => {
     let current = true
     engine.call("projects.may_copy", { project }).then(
-      (may) => current && setWhy(may.why),
+      ({ why }) => {
+        if (!current) return
+        setSaid({ why, noGit: false })
+        // Whether that is as Git is not installed, which Set up mends
+        // (#3361): the status says it, never the words.
+        if (why === undefined) return
+        engine.call("git.status", {}, { project, once: true }).then(
+          (status) =>
+            current &&
+            status.set_up === true &&
+            setSaid((now) => (now.why === why ? { why, noGit: true } : now)),
+          () => {}
+        )
+      },
       (refused: unknown) =>
         current &&
-        setWhy(
-          refused instanceof Refused && refused.refusal.code === "invalid"
-            ? TOO_OLD
-            : undefined
-        )
+        setSaid({
+          why:
+            refused instanceof Refused && refused.refusal.code === "invalid"
+              ? TOO_OLD
+              : undefined,
+          noGit: false,
+        })
     )
     return () => {
       current = false
     }
   }, [engine, project, open])
-  return why
+  return said
 }
 
 export function WorksIn({
@@ -83,22 +110,28 @@ export function WorksIn({
   copy: chosen,
   disabled,
   onChange,
-  onSettings,
+  run,
+  harness,
 }: {
   engine: Engine
   project: ProjectId
   /** What its Person chose for it: a Copy of its own, or the folder;
    * neither, and its Project's settings say. */
   copy: boolean | undefined
-  /** Opens the Project's settings, where what its new Tasks start in is
-   * set; none where no window runs it. */
-  onSettings?: () => void
+  /** Runs what the menu opens: the Project's settings, where what its
+   * new Tasks start in is set, and Agent setup, where Git is not
+   * installed; none where no window runs actions. */
+  run?: PaneProps<unknown>["run"]
+  /** The entry the Task starts on, whose setup it opens. */
+  harness?: string
   disabled: boolean
   /** What its Person chooses; none, as its Project's settings say. */
   onChange: (copy: boolean | undefined) => void
 }) {
   const [open, setOpen] = useState(false)
-  const why = useWhyNot(engine, project, open)
+  const { why, noGit } = useWhyNot(engine, project, open)
+  const onSettings = run && (() => run("projects.settings", { project }))
+  const setUp = setUpOf(run, project, harness)
   const { listed } = useProjects(engine)
   const its =
     listed.state === "ready"
@@ -169,11 +202,25 @@ export function WorksIn({
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           {/* Outside the row it turns off, so it reads at full strength. */}
-          {why !== undefined && (
-            <p className="px-2.5 pb-1.5 text-meta text-muted-foreground">
-              {why}
-            </p>
-          )}
+          {why !== undefined &&
+            (noGit ? (
+              <NoHistory
+                says={why}
+                onSetUp={
+                  // The menu goes first, so the sheet has the focus.
+                  setUp &&
+                  (() => {
+                    setOpen(false)
+                    setUp()
+                  })
+                }
+                className="pr-1.5 pb-1.5 pl-2.5"
+              />
+            ) : (
+              <p className="px-2.5 pb-1.5 text-meta text-muted-foreground">
+                {why}
+              </p>
+            ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
