@@ -17,6 +17,7 @@ import {
   browserWatching,
   type KeptArgs,
   readArgs,
+  type Watched,
   watchingAt,
 } from "./tabs"
 
@@ -74,37 +75,47 @@ function phonePane(project: ProjectId, tab: number): Holder | undefined {
 }
 
 /**
- * Shows the machine's tab `tab` of `project`, last seen at `url`, beside
- * the Thread `thread`, whose Agent opened it; a Pane that shows it
- * already stays as it is. `own`, as on a phone, the tab takes the whole
- * screen: in the browser that watches the Project's machine tabs
- * already, brought to the front, and in a new one only when there is
- * none.
+ * Shows the machine's tabs `tabs` of `project`, each last seen at its
+ * `url`, beside the Thread `thread`, whose Agent opened them, all in one
+ * Pane: the one beside it, or one new Pane, which shows the last of them
+ * (#4292). Another Pane that shows one of them keeps it. `own`, as on a
+ * phone, they take the whole screen: in the browser that watches the
+ * Project's machine tabs already, brought to the front, and in a new one
+ * only when there is none.
  */
 export function watchBeside(
   window: WindowApi,
   {
     project,
     thread,
-    tab,
-    url,
-  }: { project: ProjectId; thread: string; tab: number; url?: string },
+    tabs,
+  }: { project: ProjectId; thread: string; tabs: readonly Watched[] },
   own: boolean
 ): void {
-  if (own) {
-    const there = phonePane(project, tab)
-    if (there) {
-      there.front()
-      return there.watch(tab, url)
-    }
-  } else if (watcherOf(project, tab)) return
+  const last = tabs.at(-1)
+  const there = own && last && phonePane(project, last.tab)
+  if (there) {
+    there.front()
+    for (const { tab, url } of tabs) there.watch(tab, url)
+    return
+  }
+  const watchers = tabs.map(({ tab }) =>
+    own ? undefined : watcherOf(project, tab)
+  )
+  const rest = tabs.filter((_, at) => !watchers[at])
+  if (rest.length === 0) return
   const listed = window.items.get()[project] ?? []
   const agent = listed.find((each) => each.id === thread)?.agent
   placeBeside(
     window,
     agent,
-    (holder) => holder.watch(tab, url),
-    browserWatching(tab, url),
+    // One it shows already it shows again in its turn, so the last
+    // still shows last.
+    (holder) => {
+      for (const [at, { tab, url }] of tabs.entries())
+        if (!watchers[at] || watchers[at] === holder) holder.watch(tab, url)
+    },
+    browserWatching(rest),
     { project, own }
   )
 }

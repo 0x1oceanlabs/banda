@@ -14,6 +14,7 @@
  * the Person out of the Task: the card opens it there, the whole screen.
  */
 import type { ProjectId } from "@banda/contract"
+import type { SeenTab } from "@banda/contract/browser"
 import { useMachineOf } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
 import { MachineMark } from "@banda/ui/components/machine-icon"
@@ -40,6 +41,7 @@ import {
   cardsOf,
   moreWords,
 } from "./tab-cards"
+import type { Watched } from "./tabs"
 import {
   answerSite,
   handBackThere,
@@ -53,6 +55,9 @@ type Named = React.ComponentProps<typeof MachineMark>["named"]
 /** The tabs this window showed by itself already, each by its Project
  * and its id: one the Person stopped watching stays away. */
 const shownOnce = new Set<string>()
+
+/** A listed tab, as `watchBeside` takes it. */
+const watchedOf = (tab: SeenTab): Watched => ({ tab: tab.id, url: tab.url })
 
 const NO_CARDS: ReturnType<typeof cardsOf> = { shown: [], more: [] }
 
@@ -82,15 +87,16 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
     if (!window) return
     // In the order they opened, so the one opened last shows, but the
     // one its Agent is in now last of all (#4257).
+    // All at once, so two that came together open one Pane (#4292).
     const tabs = [...shown, ...more]
       .map((card) => card.tab)
+      .filter((tab) => {
+        const by = `${project}:${tab.id}`
+        return !shownOnce.has(by) && !!shownOnce.add(by)
+      })
       .sort((a, b) => Number(!!a.here) - Number(!!b.here) || a.id - b.id)
-    for (const tab of tabs) {
-      const by = `${project}:${tab.id}`
-      if (shownOnce.has(by)) continue
-      shownOnce.add(by)
-      watchBeside(window, { project, thread, tab: tab.id, url: tab.url }, false)
-    }
+    if (tabs.length > 0)
+      watchBeside(window, { project, thread, tabs: tabs.map(watchedOf) }, false)
   }, [phone, running, shown, more, project, thread])
 
   if (shown.length === 0) return null
@@ -108,7 +114,7 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
         if (window)
           watchBeside(
             window,
-            { project, thread, tab: card.tab.id, url: card.tab.url },
+            { project, thread, tabs: [watchedOf(card.tab)] },
             phone
           )
       }}
