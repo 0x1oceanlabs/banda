@@ -122,13 +122,11 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await expect.poll(share).toBe(67)
   await page.keyboard.press("Alt+Shift+KeyR")
   await expect.poll(share).toBe(50)
-  // Alt+Ctrl+→ and ← step it wider and narrower, and stop at the ends
-  // (#4222).
+  // Alt+Ctrl+→ and ← step it wider and narrower (#4222); where they stop
+  // is `agentStep`'s test.
   for (const [key, want] of [
     ["Alt+Control+ArrowRight", 67],
-    ["Alt+Control+ArrowRight", 67],
     ["Alt+Control+ArrowLeft", 50],
-    ["Alt+Control+ArrowLeft", 33],
     ["Alt+Control+ArrowLeft", 33],
     ["Alt+Control+ArrowRight", 50],
   ] as const) {
