@@ -87,7 +87,7 @@ pub fn post(
         },
         _ => return Err(Refusal::invalid("This Question names no page to post on.").into()),
     };
-    keep(tx, author, item, Posted::Posting)?;
+    keep(tx, author, item, Kept::Posted(Posted::Posting))?;
     emit(tx, author, *thread, &fact)
 }
 
@@ -117,40 +117,44 @@ pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), E
     }
 }
 
-/// Keeps how the post of `item`'s answer stands on its Question.
-fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, now: Posted) -> Result<(), Error> {
-    let Some((thread, mut found)) = store::item(tx.sql(), item)? else {
-        return Ok(());
-    };
-    let Body::Question { posted, .. } = &mut found.body else {
-        return Ok(());
-    };
-    *posted = Some(now.clone());
-    store::set_body(tx.sql(), item, &found.body)?;
-    if now != Posted::Posting {
-        emit(
-            tx,
-            author,
-            thread,
-            &Fact::QuestionPosted { item, posted: now },
-        )?;
-    }
-    Ok(())
+/// What the Question keeps of its page: how its answer's post stands, or
+/// whether the page is private.
+enum Kept {
+    Posted(Posted),
+    Private(bool),
 }
 
-/// Keeps whether `item`'s page is private on its Question, for its
-/// card's mark.
-fn read(tx: &mut Tx<'_>, author: Participant, item: ItemId, is: bool) -> Result<(), Error> {
+/// Keeps `kept` on `item`'s Question, and says it to the window, but for
+/// a post that goes, which the answer's own fact says.
+fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, kept: Kept) -> Result<(), Error> {
     let Some((thread, mut found)) = store::item(tx.sql(), item)? else {
         return Ok(());
     };
-    let Body::Question { private, .. } = &mut found.body else {
+    let Body::Question {
+        posted, private, ..
+    } = &mut found.body
+    else {
         return Ok(());
     };
-    *private = Some(is);
+    let fact = match kept {
+        Kept::Posted(Posted::Posting) => {
+            *posted = Some(Posted::Posting);
+            None
+        }
+        Kept::Posted(now) => {
+            *posted = Some(now.clone());
+            Some(Fact::QuestionPosted { item, posted: now })
+        }
+        Kept::Private(is) => {
+            *private = Some(is);
+            Some(Fact::QuestionPrivate { item, private: is })
+        }
+    };
     store::set_body(tx.sql(), item, &found.body)?;
-    let fact = Fact::QuestionPrivate { item, private: is };
-    emit(tx, author, thread, &fact)
+    match fact {
+        Some(fact) => emit(tx, author, thread, &fact),
+        None => Ok(()),
+    }
 }
 
 /// `answer.posted`, `answer.unposted` or `page.read`, as `pulls` says it.
@@ -194,14 +198,20 @@ pub async fn follow(mut heard: Listener) {
 
 /// Keeps what `event` says of a post, or of a page, on its Question.
 fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
-    let Ok(said) = serde_json::from_value::<Said>(event.payload.clone()) else {
+    let Ok(said) = Said::deserialize(&event.payload) else {
         return Ok(());
     };
-    let (author, item) = (event.author, said.item);
-    match (event.kind.as_str(), said.url, said.why, said.private) {
-        ("answer.posted", Some(url), ..) => keep(tx, author, item, Posted::Posted { url }),
-        ("answer.unposted", _, Some(why), _) => keep(tx, author, item, Posted::NotPosted { why }),
-        ("page.read", .., Some(is)) => read(tx, author, item, is),
-        _ => Ok(()),
-    }
+    let item = said.item;
+    let kept = match (event.kind.as_str(), said) {
+        ("answer.posted", Said { url: Some(url), .. }) => Kept::Posted(Posted::Posted { url }),
+        ("answer.unposted", Said { why: Some(why), .. }) => Kept::Posted(Posted::NotPosted { why }),
+        (
+            "page.read",
+            Said {
+                private: Some(is), ..
+            },
+        ) => Kept::Private(is),
+        _ => return Ok(()),
+    };
+    keep(tx, event.author, item, kept)
 }
