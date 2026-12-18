@@ -88,7 +88,8 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   // Alt+W there brings it back, its tabs too.
   const closed = popped.waitForEvent("close")
   await popped.getByText("You said: hello").click()
-  await popped.keyboard.press("Alt+KeyW")
+  // The window goes as the key goes down, before it comes up.
+  await popped.keyboard.press("Alt+KeyW").catch(() => undefined)
   await closed
   await expect(card.getByText(/^In its own window/)).toHaveCount(0)
   await expect(card.getByRole("tab", { name: "sh" })).toBeVisible()
