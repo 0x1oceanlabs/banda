@@ -2,7 +2,7 @@
 //! them. It routes each call (`router.rs`), opens the scopes and their
 //! stores (`scopes.rs`), and serves its own `projects.*` (`projects.rs`).
 
-use crate::access::{Caller, Members};
+use crate::access::{self, Caller, Members};
 use crate::apps::App;
 use crate::environment::Environment;
 use crate::listens::Readers;
@@ -13,7 +13,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{Code, Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -354,7 +354,8 @@ impl Kernel {
     /// Access fails closed: where the read fails, or does not end in
     /// time, and the Agent stands above one not known here, the call is
     /// refused as `busy`, to be tried again, as a member may have written
-    /// meanwhile. Nothing is kept of it and nothing is said: its next call
+    /// meanwhile. Nothing is said, and only that it failed is kept: until
+    /// a read ends well, the Agent changes no Person's own. Its next call
     /// reads again.
     pub(crate) async fn learn(&self, caller: &Caller) -> Result<(), Refusal> {
         let (Participant::Agent(agent), Some(project), Some(subject)) =
@@ -366,14 +367,11 @@ impl Kernel {
             return Ok(());
         };
         let unread = || {
-            if !self.members.may_fall(agent) {
-                return Ok(());
+            self.members.unread(agent);
+            match self.members.may_fall(agent) {
+                true => Err(access::unread()),
+                false => Ok(()),
             }
-            Err(Refusal::new(
-                Code::Busy,
-                "Banda could not read in time who wrote here, so this call did not run. Try \
-                 it again.",
-            ))
         };
         let Ok(project) = open_in(&self.projects, project).await else {
             return unread();
