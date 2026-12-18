@@ -2816,10 +2816,7 @@ impl Module for Agents {
     }
 
     async fn can_move(&self, project: ModuleProject) -> Result<(), Refusal> {
-        let (_, busy) = project.view(|sql| {
-            Ok(sql.query_row("SELECT EXISTS(SELECT 1 FROM agents_turns WHERE state IN ('running', 'queued'))", [], |row| row.get::<_, bool>(0))?)
-        }).await?;
-        if busy {
+        if project.read(store::any_ongoing).await? {
             return Err(Refusal::conflict(
                 "A Turn is running or queued in this Project. Stop it before moving the folder.",
             ));

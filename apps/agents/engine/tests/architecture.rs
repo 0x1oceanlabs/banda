@@ -447,12 +447,7 @@ fn the_store_and_the_model_call_no_rule() {
 #[test]
 fn only_the_store_keeps_a_turns_rows() {
     // list: agents-turns-sql
-    let left: &[(&str, usize)] = &[
-        ("lib.rs", 1),
-        ("marks.rs", 1),
-        ("pages.rs", 1),
-        ("queue.rs", 1),
-    ];
+    let left: &[(&str, usize)] = &[("marks.rs", 1), ("pages.rs", 1)];
     for (path, code) in code() {
         let file = in_src(&path);
         if in_store(&file) {
