@@ -3,7 +3,7 @@
 //! from there (ADR 0098, decision 14). Pure: the caller brings the
 //! Thread's times and state, all the engine's.
 
-use crate::model::{Archived, ListedThread};
+use crate::model::{Archived, ListedThread, TaskCan};
 use crate::rules::kept;
 use banda_kernel::Refusal;
 
@@ -77,6 +77,27 @@ impl ListedThread {
     pub fn is_archived(&self) -> bool {
         let asks = !self.asking.is_empty();
         holds(self.archived, self.thread.updated_at, self.works(), asks)
+    }
+
+    /// What the Person who reads it may do with it now (P1-11): the rules
+    /// its commands ask, by its state as listed, where they hold the
+    /// right those commands' methods ask (`Manage`), as `manages` says.
+    pub fn can(&self, manages: bool) -> TaskCan {
+        let (main, changed) = (self.thread.main, self.thread.updated_at);
+        let (works, asks) = (self.works(), self.asks());
+        let may = |rule: Result<(), Refusal>| manages && rule.is_ok();
+        TaskCan {
+            archive: may(may_archive(main, works, asks)),
+            delete: may(may_delete(main, self.archived, changed, works, asks)),
+            pin: may(may_pin(self.archived, changed, works, asks)),
+        }
+    }
+
+    /// Whether it asks its Person, as its commands ask it (`store::asks`):
+    /// a Question of its Agent's, not a message Banda holds for their yes
+    /// (ADR 0166).
+    fn asks(&self) -> bool {
+        self.asking.iter().any(|asking| asking.held.is_none())
     }
 }
 

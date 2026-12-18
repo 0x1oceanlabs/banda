@@ -19,7 +19,7 @@ import { ArchiveIcon, ArchiveRestoreIcon } from "lucide-react"
 import { itemsOf, kinds } from "../registry"
 import type { StandRow } from "../tiling/PaneMenu"
 import type { Shell } from "./actions"
-import { mayArchive } from "@banda/ui/status"
+import { may } from "@banda/ui/status"
 import { toggled } from "./archived"
 
 /**
@@ -46,8 +46,8 @@ export const archiving: ItemAction<Shell> = {
       : {
           title: "Archive thread",
           icon: ArchiveIcon,
-          // Not while it works or asks.
-          ...(mayArchive(item) ? {} : { off: true }),
+          // Where its engine says it may not be.
+          ...(may(item, "archive") ? {} : { off: true }),
         },
   run: (shell, args) => {
     const at = itemOf(shell, args)

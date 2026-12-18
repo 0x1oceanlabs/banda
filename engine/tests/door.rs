@@ -2412,6 +2412,11 @@ async fn a_viewer_is_only_made_of_a_member_an_admin_lowers() {
         refused["error"]["message"], "A viewer of this machine reads, and changes nothing.",
         "{refused}"
     );
+    // Her list offers her no Task to archive, delete or pin (P1-11).
+    let listed = commanded(&mut session, "agents.tasks", Some(work), json!({})).await;
+    let none = json!({ "archive": false, "delete": false, "pin": false });
+    assert_eq!(listed["ok"]["tasks"][0]["can"], none, "{listed}");
+    assert_eq!(listed["ok"]["tasks"][0]["manages"], false, "{listed}");
     // Nor does she bring in a device of her own, by an invitation made
     // as a member either.
     let id = json!({ "id": made["ok"]["id"] });

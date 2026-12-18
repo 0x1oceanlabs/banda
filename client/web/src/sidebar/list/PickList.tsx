@@ -16,6 +16,7 @@ import { type Handler, useScope } from "@banda/ui/hooks/use-scope"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { focusedTile, type PaneState } from "@banda/ui/pane"
 import { PROJECT_CARD } from "@banda/ui/lib/not-now"
+import { may } from "@banda/ui/status"
 import { actsOf } from "../model/acts"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
@@ -170,8 +171,15 @@ export function useSidebarKeys(
         })
       case "archive": {
         const act = row.stand === "archived" ? "unarchive" : "archive"
+        // Where the engine said no and the window has no words for it, it
+        // asks the engine, whose refusal says why; a card put off is no
+        // Archive's.
         if (actsOf(row.stand, listed).includes(act)) actOn(row, act, on)
-        else refused(row, keyLabel(keyId("later")))
+        else if (
+          !refused(row, keyLabel(keyId("later"))) &&
+          row.stand !== "later"
+        )
+          doing(row, "archive", { archived: true })
         return
       }
       case "later":
@@ -187,7 +195,7 @@ export function useSidebarKeys(
         return
       case "pin":
         // Only a list in sections has Pinned, and the Archive pins none.
-        if (sections && row.stand !== "archived")
+        if (sections && row.stand !== "archived" && may(listed, "pin"))
           doing(row, "pin", { pinned: listed.pinned === undefined })
         return
       case "rename":
@@ -199,7 +207,7 @@ export function useSidebarKeys(
       case "menu":
         return openCardMenu(at)
       case "delete":
-        if (row.stand === "archived") view.ask(row)
+        if (row.stand === "archived" && may(listed, "delete")) view.ask(row)
         return
     }
   }

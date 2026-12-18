@@ -7,7 +7,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { Lists } from "@banda/ui/pane"
-import { mayArchive } from "@banda/ui/status"
+import { may } from "@banda/ui/status"
 
 /**
  * What Alt+S makes the row of `project` that is `thing`: archived, or back
@@ -22,5 +22,5 @@ export function toggled(
   const listed = lists[project]?.find((row) => row.id === thing)
   if (!listed) return undefined
   if (listed.archived) return false
-  return mayArchive(listed) ? true : undefined
+  return may(listed, "archive") ? true : undefined
 }

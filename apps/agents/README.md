@@ -414,6 +414,14 @@ PR.
   posted, changed, taken back, sent now, or put back to wait when its turn
   could not take it. Each asks the one rule whether a message sent now
   joins the turn that runs (ADR 0170, decision 5).
+- **The engine says what a Person may do with a Task in the list**
+  (P1-11; `rules/archive.rs`). Each listed Task a Person reads carries
+  `can`: archive, delete and pin, by the rules those commands ask and the
+  right their methods ask (`Manage`), for that reader. An Agent reads
+  none, and its `manages` says whether they hold that right. Each
+  `thread.stands` says what one who does may do now, which the list takes
+  where its reader does, with no read; the window offers only what it
+  allows.
 - **The engine says what a Person may do in a Task** (ADR 0170,
   decision 2; `queue.rs`). A Task as read carries what may be done with
   each turn (`can`) and what a message sent now does (`now`: it starts a

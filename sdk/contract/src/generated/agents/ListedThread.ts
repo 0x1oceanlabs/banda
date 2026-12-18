@@ -13,6 +13,7 @@ import type { Ring } from "./Ring";
 import type { Shows } from "./Shows";
 import type { Stands } from "./Stands";
 import type { Subagents } from "./Subagents";
+import type { TaskCan } from "./TaskCan";
 import type { TaskKind } from "./TaskKind";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
@@ -127,7 +128,20 @@ crew_ended?: CrewEnded,
  * engine says it at the time it was listed (ADR 0169): `thread.stands`
  * says each change after. None from an engine that does not say it.
  */
-stands?: Stands, id: ThreadId, 
+stands?: Stands, 
+/**
+ * What the Person who reads the list may do with it, as its commands
+ * would decide it at the time it was listed (P1-11,
+ * `ListedThread::can`). None for an Agent that reads it, and from an
+ * engine that does not say it.
+ */
+can?: TaskCan, 
+/**
+ * Whether the Person who reads the list holds the right those
+ * commands ask (`Manage`): where they do, each `thread.stands` says
+ * what they may do with it once it moved. None as `can` is.
+ */
+manages?: boolean, id: ThreadId, 
 /**
  * The Harness it runs on, by its ID in the Harness list; chosen when
  * it starts, it stays (ADR 0006). Empty for a Thread from before

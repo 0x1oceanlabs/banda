@@ -55,7 +55,7 @@ import {
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import type { Listed } from "@banda/ui/pane"
-import { mayArchive, type Stand } from "@banda/ui/status"
+import { atRest, may, type Stand } from "@banda/ui/status"
 import {
   AppWindowIcon,
   CircleDotIcon,
@@ -83,10 +83,8 @@ import {
   useArcOffer,
   useMenuProjects,
 } from "../../titles/ThreadMenu"
-import { actsOf } from "../model/acts"
 import type { Row } from "../model/rows"
 import { ACT_LOOK } from "../cards/ThreadCard"
-import { refused } from "../model/refusals"
 import { type Does, keyId } from "../model/keys"
 import { useOpen } from "./open"
 import { inSections, useView, ViewContext, type ViewState } from "./view"
@@ -139,7 +137,7 @@ export type Entry =
  */
 export function entriesOf(
   stand: Stand,
-  listed: Pick<Listed, "mark" | "seen" | "waitsOn" | "pinned" | "arc">,
+  listed: Pick<Listed, "can" | "mark" | "seen" | "waitsOn" | "pinned" | "arc">,
   {
     moves,
     scratch,
@@ -164,6 +162,9 @@ export function entriesOf(
       : [listed.seen ? "unread" : "read"]
   // Stop waiting, after Later…, while it waits on something (#3323).
   const waits: Entry[] = listed.waitsOn?.length ? ["stop-waiting"] : []
+  // Archive only where its engine says it may be: never the main Arc, nor
+  // what asks or works.
+  const archives: Entry[] = may(listed, "archive") ? ["archive"] : []
   const acts: Entry[] =
     stand === "archived"
       ? ["unarchive"]
@@ -171,14 +172,14 @@ export function entriesOf(
         ? ["wake", "later", ...waits]
         : stand === "working"
           ? ["later", "done", ...waits, "stop"]
-          : ["archive", "later", ...waits, ...unread]
+          : [...archives, "later", ...waits, ...unread]
   const pin: Entry[] =
-    pins && stand !== "archived"
+    pins && stand !== "archived" && may(listed, "pin")
       ? [listed.pinned === undefined ? "pin" : "unpin"]
       : []
   const naming: Entry[] = [
     "rename",
-    ...(mayArchive(listed) ? ["fork" as const] : []),
+    ...(atRest(listed) ? ["fork" as const] : []),
     ...(moves ? ["move" as const] : []),
     ...(scratch ? ["make" as const] : []),
     ...(arc ? ["arc" as const] : []),
@@ -189,16 +190,11 @@ export function entriesOf(
     pin,
     naming,
     ["copy", "folder"],
-    stand === "archived" ? ["delete"] : [],
+    stand === "archived" && may(listed, "delete") ? ["delete"] : [],
   ]
   const line = isLine(stand, listed, pins)
-  // The main Arc is never archived, nor is a line that asks, which has no
-  // Later to be told of.
-  const keeps = listed.arc?.main || (line && !mayArchive(listed))
   const has = (entry: Entry) =>
-    !(far && HERE.has(entry)) &&
-    !(line && TASKS.has(entry)) &&
-    !(entry === "archive" && keeps)
+    !(far && HERE.has(entry)) && !(line && TASKS.has(entry))
   return groups
     .map((group) => group.filter(has))
     .filter((group) => group.length > 0)
@@ -344,10 +340,7 @@ function Entries({
     open: () => open("pane.pick", { project, pane: listed.pane }),
     beside: () => open("pane.beside", { project, pane: listed.pane }),
     window: () => open("pane.pop-out", { project, pane: listed.pane }),
-    archive: () =>
-      actsOf(row.stand, listed).includes("archive")
-        ? actOn(row, "archive", on())
-        : refused(row, keyFor(keyId("later"))),
+    archive: () => actOn(row, "archive", on()),
     unarchive: () => actOn(row, "unarchive", on()),
     // The picker takes the focus once the menu has gone.
     later: () => later(() => actOn(row, "later", on())),

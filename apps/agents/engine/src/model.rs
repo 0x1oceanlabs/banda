@@ -1381,6 +1381,33 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands: Option<Stands>,
+    /// What the Person who reads the list may do with it, as its commands
+    /// would decide it at the time it was listed (P1-11,
+    /// `ListedThread::can`). None for an Agent that reads it, and from an
+    /// engine that does not say it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can: Option<TaskCan>,
+    /// Whether the Person who reads the list holds the right those
+    /// commands ask (`Manage`): where they do, each `thread.stands` says
+    /// what they may do with it once it moved. None as `can` is.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manages: Option<bool>,
+}
+
+/// What a Person may do with a Task in the list now, as the rules and the
+/// right its commands ask say (ADR 0014, decision 2): the window offers
+/// only what this allows, as a turn's [`Can`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TaskCan {
+    /// Archive it (`agents.archive`).
+    pub archive: bool,
+    /// Delete it for good (`agents.delete`).
+    pub delete: bool,
+    /// Pin it, or take its pin off (`agents.pin`).
+    pub pin: bool,
 }
 
 impl ListedThread {
@@ -1811,6 +1838,12 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<PersonId>,
+        /// What one who holds `Manage` may do with it now (P1-11), as its
+        /// row's `can` says it to them: the list follows it so, and reads
+        /// nothing again. None in a fact from before.
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        can: Option<TaskCan>,
     },
     /// The Thread's Agent keeps its Plan (ADR 0163): `steps` is the whole
     /// of it now, none once it cleared it.

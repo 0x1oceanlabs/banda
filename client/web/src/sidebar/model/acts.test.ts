@@ -22,3 +22,11 @@ test("each place offers d10's acts, Later first (ADR 0098, decision 10)", () => 
 test("a Woke card that asks again is never archived while it asks (decision 11)", () => {
   expect(acts("turn", "asking")).not.toContain("archive")
 })
+
+test("its engine's word wins: no Archive where it says none (P1-11)", () => {
+  const can = { archive: false, delete: false, pin: true }
+  expect(actsOf("turn", { mark: "done", can })).toEqual(["later"])
+  expect(actsOf("open", { mark: "idle", arc: { main: true } })).toEqual([
+    "later",
+  ])
+})
