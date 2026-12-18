@@ -82,7 +82,7 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
 function useFront(): (row: Row) => boolean {
   const next = useHere((here) => here.next === true)
   const inFocus = useTaskInFocus()
-  return (row) => next && inFocus() === `${row.project.id}:${row.listed.id}`
+  return (row) => next && inFocus === `${row.project.id}:${row.listed.id}`
 }
 
 /** Why the Window does not reach `row`'s machine now, in the words its
