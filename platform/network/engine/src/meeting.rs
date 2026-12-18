@@ -12,7 +12,7 @@
 //!
 //! [`DeviceId::of_machine`]: banda_kernel::DeviceId::of_machine
 
-use crate::{Entry, MET, Member, Paired, VERSION, now_ms, written};
+use crate::{Entry, Member, Paired, VERSION, now_ms, written};
 use async_trait::async_trait;
 use banda_kernel::{Code, DeviceId, Participant, Refusal, WeakModuleProject};
 use schemars::JsonSchema;
@@ -38,6 +38,12 @@ pub struct Unmet {
     /// Why not, and what to do.
     pub why: String,
 }
+
+/// The fact that another machine of the network and this one, after a try
+/// of either did not reach the other, are met again (#3170): its subject
+/// is the ID that machine is at this machine's door. What did not reach
+/// it meanwhile, as an Arc's wake, is caught up.
+pub const MET: &str = "met";
 
 /// What `network.meet` is said: the log of the machine that says it, and
 /// whether it did not meet this one at a try before.
@@ -321,6 +327,27 @@ fn not_met(unmet: &mut Vec<Unmet>, other: &Member, why: String) {
             why,
         }),
     }
+}
+
+/// `network.meet` at this machine's door, said by the machine `by`: takes
+/// the log it says, answers the one this machine has then, and says it met
+/// again where it did not meet this one at a try before.
+pub(crate) async fn at_door(
+    paired: &Paired,
+    by: Option<DeviceId>,
+    Meeting { entries, again }: Meeting,
+) -> Result<Vec<Entry>, Refusal> {
+    let Some(other) = by.and_then(|id| paired.meets(id)) else {
+        return Err(Refusal::forbidden(
+            "Only a machine of this machine's network shares its log here.",
+        ));
+    };
+    let taking = paired.clone();
+    let taken = written(move || taking.take(crate::invited::Owner::machine(), entries)).await?;
+    if again {
+        paired.met(&other, true);
+    }
+    Ok(taken)
 }
 
 /// Shares the log with `other`; how many entries both have then. An
