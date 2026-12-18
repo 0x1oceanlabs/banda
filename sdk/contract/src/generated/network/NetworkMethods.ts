@@ -26,6 +26,7 @@ import type { Joining } from "./Joining";
 import type { KeepPhrase } from "./KeepPhrase";
 import type { Link } from "./Link";
 import type { Listed } from "./Listed";
+import type { Meeting } from "./Meeting";
 import type { Member } from "./Member";
 import type { Mine } from "./Mine";
 import type { Near } from "./Near";
@@ -129,7 +130,7 @@ unite: CommandMethod<Unite, United>,
  * writes: said over and over, it keeps no receipt of each log
  * it answered, and said twice it changes nothing more.
  */
-meet: CallMethod<Entries, Array<Entry>>, 
+meet: CallMethod<Meeting, Array<Entry>>, 
 /**
  * Dials another machine by its host key, through a relay (ADR
  * 0177, decision 4), for this machine's window, which speaks no

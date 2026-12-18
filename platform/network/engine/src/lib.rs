@@ -135,7 +135,7 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{broadcast, oneshot, watch};
 use ts_rs::TS;
 
 /// The host key's file in the engine's state: an Ed25519 key, as PKCS#8.
@@ -183,9 +183,10 @@ pub const REMOVED: &str = "removed";
 /// it stood by until now, and its payload's `now` the one it stands by.
 pub const ID_CHANGED: &str = "id_changed";
 
-/// The fact that another machine of the network, not met at a try before,
-/// is met again (#3170): its subject is the ID it is at this machine's
-/// door. What waited for that machine, as an Arc's catch-up, goes on.
+/// The fact that another machine of the network and this one, after a try
+/// of either did not reach the other, are met again (#3170): its subject
+/// is the ID that machine is at this machine's door. What did not reach
+/// it meanwhile, as an Arc's wake, is caught up.
 pub const MET: &str = "met";
 
 /// The version of every event this module writes.
@@ -407,6 +408,9 @@ struct Kept {
     dialler: Arc<dialled::Dialler>,
     /// The others not met at their last try, and why (#2831).
     unmet: watch::Sender<Vec<meeting::Unmet>>,
+    /// The others met again after a try not met, here or at theirs, by
+    /// their host keys, as each is: what says [`MET`] hears them.
+    met_again: broadcast::Sender<String>,
     /// The machines the network removed that are told so now, by their
     /// host keys: this machine dials them for that alone.
     telling: Mutex<BTreeSet<String>>,
@@ -532,6 +536,7 @@ impl Paired {
             dialled: Mutex::default(),
             dialler: Arc::default(),
             unmet: watch::channel(Vec::new()).0,
+            met_again: broadcast::channel(16).0,
             telling: Mutex::default(),
             owner,
             nowhere: ProjectId::new(),
@@ -1557,7 +1562,7 @@ banda_kernel::methods! {
         /// machine expected for a move, are refused. A `call`, though it
         /// writes: said over and over, it keeps no receipt of each log
         /// it answered, and said twice it changes nothing more.
-        call meet(Entries) -> Vec<Entry>, Administer, guest;
+        call meet(Meeting) -> Vec<Entry>, Administer, guest;
         /// Dials another machine by its host key, through a relay (ADR
         /// 0177, decision 4), for this machine's window, which speaks no
         /// iroh: answers a port of this machine's loopback that carries
@@ -2026,6 +2031,20 @@ pub struct Entries {
     entries: Vec<Entry>,
 }
 
+/// What `network.meet` is said: the log of the machine that says it, and
+/// whether it did not meet this one at a try before.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Meeting {
+    entries: Vec<Entry>,
+    /// It did not meet this machine at a try before: this one says [`MET`]
+    /// of it, as it does of one it did not meet (#3170). A Banda before
+    /// it says nothing of it.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    again: bool,
+}
+
 /// What `network.join` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
@@ -2107,14 +2126,22 @@ impl NetworkModule {
         Ok(self.paired.entries())
     }
 
-    async fn meet(&self, call: Call, Entries { entries }: Entries) -> Result<Vec<Entry>, Refusal> {
+    async fn meet(
+        &self,
+        call: Call,
+        Meeting { entries, again }: Meeting,
+    ) -> Result<Vec<Entry>, Refusal> {
         let paired = self.paired.clone();
-        if call.device().and_then(|id| paired.meets(id)).is_none() {
+        let Some(other) = call.device().and_then(|id| paired.meets(id)) else {
             return Err(Refusal::forbidden(
                 "Only a machine of this machine's network shares its log here.",
             ));
+        };
+        let taken = (written(move || paired.take(Owner::machine(), entries))).await?;
+        if again {
+            self.paired.met_again(&other);
         }
-        written(move || paired.take(Owner::machine(), entries)).await
+        Ok(taken)
     }
 
     async fn team_door(&self, _: Call, at: TeamAt) -> Result<(), Refusal> {
@@ -2300,10 +2327,7 @@ impl Module for NetworkModule {
     /// each machine met again.
     async fn opened(&self, machine: ModuleProject) -> Result<(), banda_kernel::Error> {
         tokio::spawn(went::follow(self.paired.clone(), machine.downgrade()));
-        tokio::spawn(meeting::follow_met(
-            self.paired.clone(),
-            machine.downgrade(),
-        ));
+        tokio::spawn(meeting::say_met(self.paired.clone(), machine.downgrade()));
         Ok(())
     }
 
