@@ -2,7 +2,8 @@
 //! Question an Agent asked with `ask` (`own_asks.rs`), open or answered,
 //! read where its Task keeps it (ADR 0191, decision 4). No copy is kept
 //! and no second table: an answer is read where it was given, and only
-//! `questions.rs` and `asks.rs` write it.
+//! `questions.rs` and `asks.rs` write it; where it was posted, `posts.rs`
+//! (#4297).
 
 use crate::model::{Body, ItemId, Posted, QuestionState, ThreadId};
 use crate::own_asks::{self, Offered};

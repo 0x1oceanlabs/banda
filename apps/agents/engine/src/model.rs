@@ -2034,8 +2034,6 @@ pub enum Fact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         values: Option<Values>,
     },
-    /// It can no longer be answered, closed by the event's author, who
-    /// said `why`, if they did (#4001).
     /// The Person answered `item` with its switch on: `words`, and only
     /// they, go as their comment on `page`, which `pulls` posts (#4297).
     #[serde(rename = "question.posting")]
@@ -2047,6 +2045,8 @@ pub enum Fact {
     /// How the post of the answer to `item` stands now (#4297).
     #[serde(rename = "question.posted")]
     QuestionPosted { item: ItemId, posted: Posted },
+    /// It can no longer be answered, closed by the event's author, who
+    /// said `why`, if they did (#4001).
     #[serde(rename = "question.closed")]
     QuestionClosed {
         item: ItemId,
