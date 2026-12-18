@@ -233,22 +233,35 @@ const several = (
 
 /**
  * Tiling as the new window draws it (ADR 0188; #2742, walk 7): of its
- * file, the Agent's set widths alone, which its Alt+R steps through
- * (`agentStep`). The Flow, a new column's width, Stack or Deck and the
- * rules are the old window's, which the new one does not draw. Its list
- * has no Tiling (`NAV_NEXT`): the steps are no row for a Person (ADR
- * 0149, decision 1), so a search or a link lands here on them alone.
+ * file, what it reads: the Agent's set widths, which its Alt+R steps
+ * through (`agentStep`), and the rules, by which the engine places what
+ * an Agent opens. The Flow, a new column's width and Stack or Deck are
+ * the old window's, which the new one does not draw. Its list has no
+ * Tiling (`NAV_NEXT`): the steps are no row for a Person (ADR 0149,
+ * decision 1), so a search or a link lands here.
  */
 const TILING_NEXT: Section = {
   ...sectionBy("tiling"),
-  files: [{ name: "tiling.toml", keys: ["columns.presets"] }],
-  openFile: undefined,
-  Foot: undefined,
+  files: [
+    {
+      name: "tiling.toml",
+      keys: ["columns.presets", "rule"],
+      drawn: ["rule"],
+      found: [RULES_ROW],
+    },
+  ],
+  about: "The Agent's set widths, and the rules by kind of Pane.",
+  custom: { "columns.presets": Shares },
 }
 
-/** A section as the new window draws it, where it draws less. */
-export const inNext = (section: Section): Section =>
-  section.id === TILING_NEXT.id ? TILING_NEXT : section
+/** A section as the new window draws it, where it draws less: all of
+ * it where a link names a `key` of it the less does not draw, so a link
+ * from the old window still shows what it names. */
+export function inNext(section: Section, key?: string): Section {
+  if (section.id !== TILING_NEXT.id) return section
+  const keys = TILING_NEXT.files![0]!.keys!
+  return key === undefined || keys.includes(key) ? TILING_NEXT : section
+}
 
 /** The list of sections, in its groups (ADR 0149, decision 4): the
  * window's own; `Work`, who works and where; `Apps`, each App's own, as
@@ -433,7 +446,7 @@ const indexOf = (sections: Section[]) =>
     ]
   })
 const INDEX = indexOf(SECTIONS)
-const INDEX_NEXT = indexOf(SECTIONS.map(inNext))
+const INDEX_NEXT = indexOf(SECTIONS.map((section) => inNext(section)))
 
 /** The rows in any section that say `words`, as the window's machines
  * stand: `others`, another machine in `hosts.toml`; `next`, of the
