@@ -81,7 +81,7 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
     "true"
   )
   // Here, the card says where the Task is, and draws none of its Panes.
-  await expect(card.getByText(/^In its own window/)).toBeVisible()
+  await expect(card.getByText(/^In its own window/).first()).toBeVisible()
   await expect(card.getByRole("tab", { name: "sh" })).toHaveCount(0)
   await shoot("own", popped)
 

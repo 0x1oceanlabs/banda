@@ -167,7 +167,11 @@ export function Shell({
   const here = useKeptHere(drawnNow, around, showsOf)
   // The Panes in windows of their own (ADR 0025, decision 9): main keeps
   // which, and their places here keep stand-ins.
-  const { away, awayNow, popOut, togglePopOut } = usePoppedOut(drawnNow)
+  const { away, awayNow, popOut, togglePopOut } = usePoppedOut(
+    drawnNow,
+    workspaces,
+    next
+  )
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   const { goTo, stepBy } = useGoes(change)
   // The actions with the keys in force (keys.ts).
