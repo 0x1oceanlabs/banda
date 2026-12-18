@@ -402,12 +402,15 @@ test("Alt+L gives the list the focus on the open Task's card, from the chat or w
   await expect(two).toHaveAttribute("aria-current", "true")
   await expect(chat).toBeFocused()
 
-  // Esc gives the focus back to the chat.
+  // Esc gives the focus back to the chat's Pane: what is typed goes to
+  // its composer.
   await page.keyboard.press("Alt+KeyL")
   await expect(list).toBeFocused()
   await expect(two).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("Escape")
-  await expect(chat).toBeFocused()
+  await expect(list).not.toBeFocused()
+  await page.keyboard.type("back")
+  await expect(chat).toContainText("back")
 
   // Hidden, the sidebar shows with the focus in its list.
   await page.locator("[data-logo]").click()
