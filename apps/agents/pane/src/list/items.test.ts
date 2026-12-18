@@ -448,7 +448,7 @@ test("Archive goes to the Thread's host with what the sidebar list asks, and put
   const { window, sent, ran } = fake(listed())
   archive.run(window, { ...at, archived: true })
   expect(sent).toEqual([["agents.archive", { thread: "t1" }]])
-  expect(ran).toEqual([["pane.put-away", at]])
+  expect(ran).toEqual([["pane.put-away", { ...at, group: true }]])
   archive.run(window, { ...at, archived: false })
   expect(sent.at(-1)).toEqual(["agents.unarchive", { thread: "t1" }])
   // Asked for neither, it does nothing.
@@ -481,21 +481,21 @@ test("Archive puts the Thread away on the press, and its answer, however late, c
   // Brought back before the host answered: its Panes, opened again, stay.
   const back = held(listed())
   archive.run(back.window, { ...at, archived: true })
-  expect(back.ran).toEqual([["pane.put-away", at]])
+  expect(back.ran).toEqual([["pane.put-away", { ...at, group: true }]])
   archive.run(back.window, { ...at, archived: false })
   back.waiting[0]!.answer()
   back.waiting[1]!.answer()
   await back.heard()
-  expect(back.ran).toEqual([["pane.put-away", at]])
+  expect(back.ran).toEqual([["pane.put-away", { ...at, group: true }]])
 
   // Opened from Archive before the host answered: its answer puts
   // nothing away, so that Pane stays.
   const opened = held(listed())
   archive.run(opened.window, { ...at, archived: true })
-  expect(opened.ran).toEqual([["pane.put-away", at]])
+  expect(opened.ran).toEqual([["pane.put-away", { ...at, group: true }]])
   opened.waiting[0]!.answer()
   await opened.heard()
-  expect(opened.ran).toEqual([["pane.put-away", at]])
+  expect(opened.ran).toEqual([["pane.put-away", { ...at, group: true }]])
   expect(said.errors).toEqual([])
 })
 
@@ -506,13 +506,13 @@ test("an archive its host refuses, or whose host goes, comes back in the list wi
     const { window, ran, engine, waiting, heard } = held(listed())
     action("agents.archive-task").run(window, { ...at, archived: true })
     expect(sendingTo(engine).t1?.archived?.to).toBe(true)
-    expect(ran).toEqual([["pane.put-away", at]])
+    expect(ran).toEqual([["pane.put-away", { ...at, group: true }]])
     waiting[0]!.refuse(error)
     await vi.waitFor(() => expect(said.errors).toHaveLength(1))
     await heard()
     // Shown as its host lists it again, and nothing opens its Panes.
     expect(sendingTo(engine)).toEqual({})
-    expect(ran).toEqual([["pane.put-away", at]])
+    expect(ran).toEqual([["pane.put-away", { ...at, group: true }]])
   }
 })
 
@@ -541,7 +541,9 @@ test("Delete goes to the Thread's host for the Thread it names, and puts it away
   remove.run(window, at)
   expect(sent).toEqual([["agents.delete", { thread: "t1" }]])
   expect(ran).toEqual([])
-  await vi.waitFor(() => expect(ran).toEqual([["pane.put-away", at]]))
+  await vi.waitFor(() =>
+    expect(ran).toEqual([["pane.put-away", { ...at, group: true }]])
+  )
   expect(said.errors).toEqual([])
 })
 
