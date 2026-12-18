@@ -115,9 +115,10 @@ function reach(entry: string, at: number): DOMRect | undefined {
  * pictures, then what the keys do to a Pane and its column, each with its
  * key. Its button at the header's end and a right click on the header
  * open it; a row runs the action its key runs. In the new window's card
- * (`card`, ADR 0188) only what the card draws: the zoom, its own window,
- * its Item's rows and Close. A width, a height, a column or a workspace
- * would move the Pane where nothing draws it (#2742, walk 3).
+ * (`card`, ADR 0188) only what moves nothing the card does not draw: the
+ * zoom and its own window (or the way back), as its doors; its Item's
+ * rows; and Close. A width, a height, a column or a workspace would move
+ * the Pane where nothing draws it (#2742, walk 3).
  */
 export function PaneMenu({
   entry,
