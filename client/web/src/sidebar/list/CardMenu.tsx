@@ -83,7 +83,6 @@ import {
   useArcOffer,
   useMenuProjects,
 } from "../../titles/ThreadMenu"
-import { device } from "../../boot"
 import { actsOf } from "../model/acts"
 import type { Row } from "../model/rows"
 import { ACT_LOOK } from "../cards/ThreadCard"
@@ -371,7 +370,7 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const offer = useArcOffer(listed)
-  const windows = useHere((here) => here.next === true) && device.has("webview")
+  const windows = useHere((here) => here.windows === true)
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
   const line = isLine(row.stand, listed, sections)

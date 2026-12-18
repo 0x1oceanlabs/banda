@@ -50,6 +50,9 @@ export type Here = {
   /** This device draws the new window, built beside the one it knows
    * (ADR 0188, decision 2); left out where it draws that one. */
   next?: true
+  /** This device opens a Task in a window of its own in place of beside:
+   * the new window on the desktop, which has windows to open (#4263). */
+  windows?: true
 }
 
 /** Here as a Window keeps it: what it is now, the Tiling's last change

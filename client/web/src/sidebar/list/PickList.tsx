@@ -17,7 +17,6 @@ import { FIELDS } from "@banda/ui/lib/keys"
 import { focusedTile, type PaneState } from "@banda/ui/pane"
 import { PROJECT_CARD } from "@banda/ui/lib/not-now"
 import { actsOf } from "../model/acts"
-import { device } from "../../boot"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
 import type { ProjectAsks, Tab } from "../model/inbox"
@@ -94,7 +93,7 @@ export function useSidebarKeys(
   const actOn = useActs()
   const doing = useDoing()
   const run = useRun()
-  const windows = useHere((here) => here.next === true) && device.has("webview")
+  const windows = useHere((here) => here.windows === true)
   // What opens a Pane or a menu lets the Sidebar over the Strip go first,
   // as `useOpen` does for its parts: these keys run outside the Dismiss
   // they read, so by `onDismiss` itself.

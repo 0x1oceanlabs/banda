@@ -24,6 +24,7 @@ import { inFront } from "@banda/ui/hooks/use-in-front"
 import { ItemsContext } from "@banda/ui/hooks/use-item"
 import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
+import { device } from "../boot"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
 import { copyOf, draftOf, nameOf, showsOf, useLabel } from "../registry"
@@ -108,6 +109,7 @@ export function hereOf(
     project: projectIn(state) ?? around.home,
     starts: startsIn(workspace, entry, around),
     ...(around.next && { next: true }),
+    ...(around.next && device.has("webview") && { windows: true }),
   }
 }
 
