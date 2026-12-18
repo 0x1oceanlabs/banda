@@ -387,6 +387,35 @@ test("the view button in the new sidebar's foot, before the bell, opens its thre
   await shoot("view-menu-728")
 })
 
+test("with the sidebar hidden, the counts' small inbox's \"1 at work ›\" shows the list with the pick on Working's card, its ring on (#4252)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  for (const text of ["read one", "wait one"]) await send(window, text)
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sidebar = sidebarOf(page)
+  await expect(cardOf(placeOf(sidebar, "Working"), "wait one")).toBeVisible()
+  await page.keyboard.press("Alt+KeyA")
+  await expect(sidebar).toBeHidden()
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: /at work/ })
+    .click()
+  await page
+    .getByRole("dialog", { name: "Inbox" })
+    .getByRole("button", { name: /at work/ })
+    .click()
+  const list = sidebar.getByRole("listbox", { name: "Tasks" })
+  await expect(list).toBeFocused()
+  await expect(list).toHaveAttribute("data-keyed", "")
+  await expect(cardOf(sidebar, "wait one")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await shoot("at-work")
+})
+
 test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {
   window = await startWindow()
   const { page } = window
