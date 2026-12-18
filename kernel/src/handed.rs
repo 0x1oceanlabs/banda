@@ -127,6 +127,16 @@ pub(crate) fn last(sql: &Connection) -> Result<Option<(String, String, String)>,
     Ok(sql.query_row(LAST, KINDS, row).optional()?)
 }
 
+/// Whether a file of the Project whose log here is `sql`, at `epoch`,
+/// takes its place as it lands, by the epochs: it was handed on from here
+/// by a move the file comes after, as `pack` asks of a move's file. As it
+/// lands, [`meets`] decides by the two logs, and refuses a file of a copy
+/// that changed apart, with no write to one fenced here.
+pub(crate) fn taken_by(sql: &Connection, epoch: u64) -> Result<bool, Error> {
+    let fence = fence_of(sql)?;
+    Ok(fence.is_some_and(|fence| !fence.doubled && epoch >= fence.epoch))
+}
+
 /// Whether the landed file whose log is `file` replaces the copy here whose
 /// log is `at`, by their lineage, not their epochs alone (#3064): refused
 /// as the older where its last handing event as it came, `was`, is here or

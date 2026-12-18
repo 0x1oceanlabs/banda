@@ -6,4 +6,9 @@ export type Browse = {
  * in `/` lists that folder; another lists the folders beside it whose
  * names start with its last part.
  */
-partial: string, };
+partial: string, 
+/**
+ * Lists the files whose names end in `.` and this beside the folders,
+ * as `banda` for a Project's file; none lists folders alone.
+ */
+ending?: string, };

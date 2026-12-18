@@ -292,6 +292,7 @@ projects.listed	read	read	call	-	-	-	-
 projects.locate	manage	act	command	-	-	-	-
 projects.may_copy	read	read	call	-	-	-	-
 projects.move_to	administer	act	command	-	-	-	-
+projects.peek	manage	read	call	-	-	-	-
 projects.remove	manage	act	command	-	-	-	-
 projects.restore	manage	act	command	-	-	-	-
 projects.sealed_to	manage	read	call	-	-	-	-

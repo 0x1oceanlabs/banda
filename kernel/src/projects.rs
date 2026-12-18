@@ -117,7 +117,12 @@ crate::methods! {
         /// wrapping its own key, as a device of the Person's unwraps one
         /// with its seal key to open it (`restore`'s `key`). Only a Person
         /// asks.
-        call sealed_to(crate::backup::SealedToAsk) -> crate::backup::SealedTo, Manage, read;
+        call sealed_to(crate::peek::SealedToAsk) -> crate::peek::SealedTo, Manage, read;
+        /// What a Project's file on this machine says it holds, opened as
+        /// `restore` opens it and refused as it would be: its Project's
+        /// name, when it was made, and whether that Project is here, so
+        /// it lands only as a copy. Writes nothing. Only a Person asks.
+        call peek(crate::peek::PeekAsk) -> crate::peek::Peeked, Manage, read;
         /// Whether a move of the Project at `epoch` landed here: it is here
         /// at that epoch or past it. Its source asks before taking it back,
         /// as the machine expected for that Project's move: one boolean,
@@ -220,6 +225,11 @@ struct Browse {
     /// in `/` lists that folder; another lists the folders beside it whose
     /// names start with its last part.
     partial: String,
+    /// Lists the files whose names end in `.` and this beside the folders,
+    /// as `banda` for a Project's file; none lists folders alone.
+    #[serde(default)]
+    #[ts(optional)]
+    ending: Option<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -230,8 +240,8 @@ pub struct Browsed {
     /// Whether the path as typed is a folder already: "Add" it, or else
     /// "Create & Add".
     pub exists: bool,
-    /// Its subfolders that match, by name. Hidden ones only once a dot is
-    /// typed.
+    /// Its subfolders that match, by name, and its files of the ending
+    /// asked. Hidden ones only once a dot is typed.
     pub entries: Vec<BrowsedFolder>,
 }
 
@@ -240,6 +250,14 @@ pub struct Browsed {
 pub struct BrowsedFolder {
     pub name: String,
     pub path: String,
+    /// A file's size in bytes; none for a folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub(crate) size: Option<u64>,
+    /// When a file last changed, in ms since the epoch; none for a folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub(crate) modified: Option<i64>,
 }
 
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -434,6 +452,15 @@ pub(crate) const SCRATCH_TRUSTED: &str =
 
 /// Where the scratch Projects' folders go, under the root (ADR 0046).
 const SCRATCH: &str = "scratch";
+
+/// Whether `name` is one of the root's own folders, where the scratch
+/// Projects' and every Project's Copies go, which are no Project's: in
+/// any case of letters, as some file systems tell none apart.
+pub(crate) fn banda_s_own(name: &str) -> bool {
+    [SCRATCH, crate::copies::COPIES]
+        .iter()
+        .any(|own| own.eq_ignore_ascii_case(name))
+}
 
 /// What a pick makes of a Project's sign, and the picture it keeps in
 /// `data` when it picks one: checked and kept before the manifest names it.
@@ -806,13 +833,7 @@ impl Kernel {
         command: CommandId,
     ) -> Result<ProjectSummary, Refusal> {
         let name = Project::plain_name(name)?;
-        // The root's own folders, where the scratch Projects' and every
-        // Project's Copies go, are no Project's: in any case of letters,
-        // as some file systems tell none apart.
-        if [SCRATCH, crate::copies::COPIES]
-            .iter()
-            .any(|own| own.eq_ignore_ascii_case(name))
-        {
+        if banda_s_own(name) {
             return Err(Refusal::invalid(format!(
                 "Banda keeps its own in a folder named {name}: give the Project another name."
             )));
@@ -1014,7 +1035,11 @@ impl Kernel {
         Ok(summary)
     }
 
-    async fn browse(&self, _: Own<'_>, Browse { partial }: Browse) -> Result<Browsed, Refusal> {
+    async fn browse(
+        &self,
+        _: Own<'_>,
+        Browse { partial, ending }: Browse,
+    ) -> Result<Browsed, Refusal> {
         // By the text: a path ends its `.` and `..` as it reads, not as typed.
         let partial = partial.trim();
         let (parent, prefix) = match partial.rsplit_once('/') {
@@ -1025,10 +1050,14 @@ impl Kernel {
         let (parent, prefix) = (from_home(parent)?, prefix.to_owned());
         let typed = from_home(partial)?;
         let parent_shown = parent.display().to_string();
-        let (exists, entries) =
-            tokio::task::spawn_blocking(move || (typed.is_dir(), subfolders(&parent, &prefix)))
-                .await
-                .map_err(|_| Error::Closed)?;
+        let (exists, entries) = tokio::task::spawn_blocking(move || {
+            (
+                typed.is_dir(),
+                subfolders(&parent, &prefix, ending.as_deref()),
+            )
+        })
+        .await
+        .map_err(|_| Error::Closed)?;
         Ok(Browsed {
             parent: parent_shown,
             exists,

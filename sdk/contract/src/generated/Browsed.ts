@@ -12,7 +12,7 @@ parent: string,
  */
 exists: boolean, 
 /**
- * Its subfolders that match, by name. Hidden ones only once a dot is
- * typed.
+ * Its subfolders that match, by name, and its files of the ending
+ * asked. Hidden ones only once a dot is typed.
  */
 entries: Array<BrowsedFolder>, };

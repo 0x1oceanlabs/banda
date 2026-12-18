@@ -21,6 +21,8 @@ import type { Nothing } from "./Nothing";
 import type { OneCopy } from "./OneCopy";
 import type { OneFolder } from "./OneFolder";
 import type { OneProject } from "./OneProject";
+import type { PeekAsk } from "./PeekAsk";
+import type { Peeked } from "./Peeked";
 import type { ProjectCopy } from "./ProjectCopy";
 import type { ProjectList } from "./ProjectList";
 import type { ProjectSummary } from "./ProjectSummary";
@@ -171,6 +173,13 @@ restore: CommandMethod<RestoreProject, ProjectSummary>,
  * asks.
  */
 sealed_to: CallMethod<SealedToAsk, SealedTo>, 
+/**
+ * What a Project's file on this machine says it holds, opened as
+ * `restore` opens it and refused as it would be: its Project's
+ * name, when it was made, and whether that Project is here, so
+ * it lands only as a copy. Writes nothing. Only a Person asks.
+ */
+peek: CallMethod<PeekAsk, Peeked>, 
 /**
  * Whether a move of the Project at `epoch` landed here: it is here
  * at that epoch or past it. Its source asks before taking it back,

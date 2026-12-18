@@ -84,7 +84,11 @@ The kernel holds only what every module needs, and it names no module.
   machine lets manage Projects (`Manage`), the owner alone while a
   member's keys wait (#3049); `projects.sealed_to {from}` says the
   keys a file's key is wrapped to, which a device's page unwraps
-  (`client/web/src/devices/seal.ts`); `projects.restore {from,
+  (`client/web/src/devices/seal.ts`); `projects.peek {from, phrase |
+  key}` opens it as a restore would and reads its first entry alone:
+  its Project's name, when it was made, a folder under the root free
+  for it, and `here`, its Project on this machine and not handed on,
+  writing nothing (`peek.rs`); `projects.restore {from,
   phrase | key, folder, copy?, trusted?}` lands it, by one of them, as `projects.add` adds a
   Project. Neither is an Agent's: a file carries the whole conversation
   past its wall. Its folder goes as `folder.bundle`, which the `Copier`
@@ -834,6 +838,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `old.rs` | What older engines kept, moved once to where this one keeps it |
 | `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription; `outbox/carried.rs` has each module hear what a Project's file abandoned of them, once, as its Project opens (#3555) |
 | `passes.rs` | An Agent's pass: its Project, its Thread and when it ends |
+| `peek.rs` | What a Project's file says before it lands: the keys it is sealed to, and its Project's name, a free folder and whether it is here (`projects.peek`) |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it; an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
 | `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/folders.rs` reads the folder a Person writes |

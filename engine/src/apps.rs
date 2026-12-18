@@ -1307,6 +1307,10 @@ mod tests {
                 "projects.sealed_to",
                 "it reads the keys a Project's file is sealed to, for the Person alone",
             ),
+            (
+                "projects.peek",
+                "it reads what a Project's file says it holds, for the Person alone",
+            ),
             ("window.requests", "it listens for what to ask the window"),
             (
                 "agents.upload",
