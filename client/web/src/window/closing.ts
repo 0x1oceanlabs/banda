@@ -41,6 +41,20 @@ export type Asked = { entry: string; close: () => void; front?: () => void }
 export const endsOf = (entry: string): string | undefined =>
   saidNow().get(entry)?.ends
 
+/** Closes the Pane of `entry` with `close` at once, or, where it says
+ * what its close ends, asks about it first in `closing`: as a Group put
+ * away closes its Panes, and as a window of its own closes the Pane it
+ * draws, where that Pane says what it ends (#4277). */
+export function askingFirst(
+  closing: Closing,
+  entry: string,
+  close: () => void,
+  front?: () => void
+): void {
+  if (endsOf(entry) === undefined) close()
+  else closing.ask(entry, close, front)
+}
+
 /** One per Window: the question, while it stands. */
 export class Closing {
   readonly #asked = new Store<Asked | undefined>(undefined)
@@ -163,11 +177,13 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
           ? groupOf(on.drawn(), { project: project as ProjectId, about: item })
           : []
       action.run(on, args)
-      for (const entry of rest) {
-        const close = () => on.change(() => closing(entry))
-        if (endsOf(entry) === undefined) close()
-        else on.closing.ask(entry, close, inFront(on, entry))
-      }
+      for (const entry of rest)
+        askingFirst(
+          on.closing,
+          entry,
+          () => on.change(() => closing(entry)),
+          inFront(on, entry)
+        )
     },
   }
 }

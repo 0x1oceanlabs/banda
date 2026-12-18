@@ -10,6 +10,7 @@ import {
   Store,
   useNamedOf,
   useOurs,
+  useSelected,
 } from "@banda/core/react"
 import { leads, nameOf, previewers, slotsOf, useLabel } from "../registry"
 import { ROUTING } from "./actions"
@@ -30,6 +31,8 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { Previewers } from "@banda/ui/lib/previewers"
 import { Slots } from "@banda/ui/slots"
 import { Toaster } from "@banda/ui/components/sonner"
+import { Asks } from "../next/Asks"
+import { askingFirst, Closing } from "./closing"
 
 /**
  * A Pane in a window of its own (ADR 0025, decision 9). The window keeps
@@ -73,6 +76,11 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     [engine, keptNow]
   )
   useEffect(() => () => naming.stop(), [naming])
+  // In the new window a hand's close asks first where the Pane says what
+  // closing it ends (`closing.ts`, row 56), here, where the Pane is drawn
+  // and says it: the Window has it away and would close it at once (#4277).
+  const [closing] = useState(() => new Closing())
+  const asked = useSelected(closing.subscribe, closing.get)
   const around: Around = useMemo(
     () => ({
       focus: () => undefined,
@@ -81,20 +89,35 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
           open: { project, pane: opened, from, ...(place && { place }) },
         }),
       name: (id) => naming.said(id),
-      run: (action, args, from) =>
-        device.popped.ask({
-          run: { action, ...(args && { args }), ...(from && { from }) },
-        }),
+      run: (action, args, from) => {
+        const run = () =>
+          device.popped.ask({
+            run: { action, ...(args && { args }), ...(from && { from }) },
+          })
+        const entry = args?.entry
+        if (next && action === "pane.close" && typeof entry === "string")
+          askingFirst(closing, entry, run)
+        else run()
+      },
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
-    [back, naming]
+    [back, naming, next, closing]
   )
   const { entry, found, frame, close } = usePoppedPane(
     engine,
     kept,
     pane,
     around
+  )
+  // Its head's × and Alt+W, as the hand's close.
+  const byHand = useCallback(
+    () => (next ? askingFirst(closing, pane, close) : close()),
+    [next, closing, pane, close]
+  )
+  const own = useMemo(
+    () => ({ ...frame, closeByHand: byHand }),
+    [frame, byHand]
   )
   // Closed, by Alt+W here or by an Agent, it takes its window with it;
   // a Task's card Alt+W brings back instead.
@@ -123,7 +146,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   // Of the window's keys, this window takes the two that are its Pane's,
   // and its scopes' (keys.ts).
   const { mod, keyed, keys } = useKeys()
-  usePoppedKeys(keyed, mod, group ? back : close, back)
+  usePoppedKeys(keyed, mod, group ? back : byHand, back)
 
   const projectOf = (of: Entry | undefined) =>
     projects.state === "ready"
@@ -168,7 +191,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
                         marked={false}
                         project={projectOf(entry)}
                         mixed={false}
-                        frame={frame}
+                        frame={own}
                         alone
                       />
                     )}
@@ -184,6 +207,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
                 : "Banda's engine is starting…"}
             </p>
           )}
+          {asked && <Asks asked={asked} closing={closing} />}
           {/* What its Pane says, as a message to its Thread that came back
             (ADR 0105), it says here. */}
           <Toaster />

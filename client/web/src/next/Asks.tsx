@@ -14,12 +14,13 @@ import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useLabel } from "../registry"
 import type { Asked, Closing } from "../window/closing"
 
-/** Where the question stands: under the Pane's tab, or with none, as
- * for a Pane alone, under its head, from its name: the head's right end
- * is where the toasts stand, as "Archived" does when an archive asks. */
+/** Where the question stands: under the Pane's tab, in the card or a
+ * Task's own window, or with none, as for a Pane alone, under its head,
+ * from its name: the head's right end is where the toasts stand, as
+ * "Archived" does when an archive asks. */
 const anchorOf = (entry: string) => () =>
   document.querySelector(
-    `[data-next-card] [role="tab"][data-pane="${CSS.escape(entry)}"]`
+    `:is([data-next-card], [data-popped-task]) [role="tab"][data-pane="${CSS.escape(entry)}"]`
   ) ??
   document.querySelector(
     `[data-tile="${CSS.escape(entry)}"] header[data-handle]`
