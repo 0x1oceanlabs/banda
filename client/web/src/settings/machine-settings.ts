@@ -2,12 +2,13 @@
  * Another machine's settings, as Settings shows them for it (ADR 0106,
  * decision 7, step 5b): only the machine's parts of its files, which that
  * machine's engine reads (`keys.settings_read`), follows
- * (`keys.settings_changed`) and writes (`keys.settings_set`, a command). The rest of
- * every file stays this device's, as the look reads it here. Whose copy a
- * key is, its schema says (`x-class`).
+ * (`keys.settings_changed`) and writes (`keys.settings_set`, a command),
+ * and says what of them the Person may change (`settings.may`). The rest
+ * of every file stays this device's, as the look reads it here. Whose
+ * copy a key is, its schema says (`x-class`).
  */
 import { useCallback, useMemo, useState } from "react"
-import { type Engine, Refused } from "@banda/contract"
+import { type Engine, lacks, Refused } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
 import {
   classOf,
@@ -81,12 +82,32 @@ export function useMachineSettings(
   }, [read])
 }
 
+/** `settings.may` of `file` on `engine`: none from an engine from before
+ * it, which has no such method; any other refusal is said as it is, and
+ * a machine away is asked again (`useRead`). */
+const askMay = (engine: Engine, file: string) =>
+  engine.call("settings.may", { file }).catch((error: unknown) => {
+    if (error instanceof Refused && lacks(error.refusal, "settings.may"))
+      return undefined
+    throw error
+  })
+
+/** Why the caller may not change the machine's part of `file` on
+ * `engine`: by `settings.may`, or, from an engine from before it, by the
+ * words its read of the file says (`refused`). */
+async function machineMay(engine: Engine, file: string) {
+  const may = await askMay(engine, file)
+  if (may !== undefined) return may.machine
+  return (await engine.call("keys.settings_read", { file })).refused
+}
+
 /**
- * Why the caller may not change `file` on `engine`'s machine, in the
- * words its engine refuses a change with, read while `on`, and again as
- * `members` is read anew, as a role may have changed: none where they
- * may, or until it is read (ADR 0179). A row says these words after its
- * own (`withRefused`) and offers no change.
+ * Why the caller may not change the machine's part of `file` on
+ * `engine`'s machine, in the words its engine refuses a change with
+ * (`machineMay`), asked while `on`, and again as `members` is read anew,
+ * as a role may have changed: none where they may, or until it is read
+ * (ADR 0179). A row says these words after its own (`withRefused`) and
+ * offers no change.
  */
 export function useRefused(
   engine: Engine,
@@ -95,22 +116,14 @@ export function useRefused(
   members: unknown
 ): string | undefined {
   const read = useMemo(
-    () => (on ? () => engine.call("keys.settings_read", { file }) : null),
-    // A new read of the members reads it again.
+    () => (on ? () => machineMay(engine, file) : null),
+    // A new read of the members asks it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [engine, file, on, members]
   )
   const said = useRead(read)
-  return said.state === "ready" ? said.value.refused : undefined
+  return said.state === "ready" ? said.value : undefined
 }
-
-/** `settings.may` of `file` on `engine`: none where it refuses it, as an
- * engine from before it does; a machine away is asked again (`useRead`). */
-const askMay = (engine: Engine, file: string) =>
-  engine.call("settings.may", { file }).catch((error: unknown) => {
-    if (error instanceof Refused) return undefined
-    throw error
-  })
 
 /**
  * Why the caller may not change a key of `files`, in the words the engine

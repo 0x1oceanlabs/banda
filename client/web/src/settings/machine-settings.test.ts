@@ -15,8 +15,16 @@ import {
   type MachineSettings,
   useMachineSettings,
   useMay,
+  useRefused,
   writerOf,
 } from "./machine-settings"
+
+/** What an engine from before `settings.may` says of it. */
+const NO_MAY = {
+  code: "invalid" as const,
+  message: "There is no method settings.may.",
+  unknown: "settings.may",
+}
 
 test("a key is the machine's, shared or the device's by its top-level key's class, the device's in doubt", () => {
   expect(classOf("agents.toml", "start.account")).toBe("machine")
@@ -154,15 +162,13 @@ test("a row says why it may not be changed in the words of the engine that write
   const shown = {
     call: vi.fn(async (method: string, params: { file: string }) => {
       asked.push([method, params])
-      if (params.file === "terminal.toml")
-        throw new Refused({ code: "invalid", message: "There is no method" })
+      if (params.file === "terminal.toml") throw new Refused(NO_MAY)
       return words
     }),
   } as unknown as Engine
   const here = {
     call: vi.fn(async (_: string, params: { file: string }) => {
-      if (params.file === "terminal.toml")
-        throw new Refused({ code: "invalid", message: "There is no method" })
+      if (params.file === "terminal.toml") throw new Refused(NO_MAY)
       return { device: "Change it in Banda's app there." }
     }),
   } as unknown as Engine
@@ -188,4 +194,39 @@ test("a row says why it may not be changed in the words of the engine that write
   )
   // An engine from before: the row offers the change.
   expect(may?.("terminal.toml", "font")).toBeUndefined()
+})
+
+test("a machine's own is refused in the words settings.may says, an engine from before it says them in its read, and another refusal offers no change it guessed", async () => {
+  const words = "Only the owner or an admin of arc changes this."
+  const engine = (may: () => Promise<unknown>) =>
+    ({
+      call: vi.fn(async (method: string) =>
+        method === "settings.may" ? may() : { refused: "As it reads." }
+      ),
+    }) as unknown as Engine
+  const asks = {
+    now: engine(async () => ({ machine: words })),
+    before: engine(async () => {
+      throw new Refused(NO_MAY)
+    }),
+    away: engine(async () => {
+      throw new Refused({ code: "forbidden", message: "Not now." })
+    }),
+  }
+  const said: { [one: string]: string | undefined } = {}
+  function Probe() {
+    said.now = useRefused(asks.now, "machine.toml", true, undefined)
+    said.before = useRefused(asks.before, "machine.toml", true, undefined)
+    said.away = useRefused(asks.away, "machine.toml", true, undefined)
+    return null
+  }
+  ;(
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true
+  const root = createRoot(document.createElement("div"))
+  roots.push(root)
+  await act(async () => root.render(createElement(Probe)))
+  expect(said).toEqual({ now: words, before: "As it reads.", away: undefined })
+  // A refusal that is no missing method reads nothing else.
+  expect(asks.away.call).toHaveBeenCalledTimes(1)
 })
