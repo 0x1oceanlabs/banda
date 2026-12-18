@@ -52,9 +52,10 @@ export function PoppedTask({
   }
   const shown = panes.find((pane) => pane.id === front) ?? panes[0]
   // The focus on a tab that closed goes to the one in front, or the Agent.
-  const focus = panes.some(({ id }) => id === focused)
-    ? focused
-    : (shown?.id ?? lead.id)
+  const focus =
+    focused === lead.id || panes.some(({ id }) => id === focused)
+      ? focused
+      : (shown?.id ?? lead.id)
   const focusOn = useMemo(
     () => (entry: string) => {
       setFocus(entry)
@@ -63,10 +64,6 @@ export function PoppedTask({
     [lead.id]
   )
   const own = useMemo<Frame>(
-    () => ({ ...frame, focus: focusOn }),
-    [frame, focusOn]
-  )
-  const around = useMemo<Around>(
     () => ({ ...frame, focus: focusOn }),
     [frame, focusOn]
   )
@@ -115,9 +112,7 @@ export function PoppedTask({
                 pane === shown ? "flex" : "hidden"
               )}
             >
-              {tab(pane.id, around, (entry, frame) =>
-                tile(entry, "tab", frame)
-              )}
+              {tab(pane.id, own, (entry, frame) => tile(entry, "tab", frame))}
             </div>
           ))}
         </div>
