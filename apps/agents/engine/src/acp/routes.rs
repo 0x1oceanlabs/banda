@@ -22,7 +22,9 @@ pub enum Between {
 /// Each session's listeners, by the session.
 #[derive(Clone, Default)]
 pub(super) struct Routes {
-    turns: Arc<Mutex<HashMap<acp::SessionId, mpsc::UnboundedSender<Said>>>>,
+    /// The prompt that runs in each session; `None` once given up, which
+    /// takes what the session says until it is forgotten.
+    turns: Arc<Mutex<HashMap<acp::SessionId, Option<Prompting>>>>,
     between: Arc<Mutex<HashMap<acp::SessionId, mpsc::UnboundedSender<Between>>>>,
     /// Each sub-agent's child session, as it was announced.
     children: Arc<Mutex<HashMap<acp::SessionId, Child>>>,
@@ -40,6 +42,16 @@ pub(super) struct Routes {
     /// What Claude's raw frames tie each sub-agent to, by its root session
     /// and the tool use that launched it.
     ties: Arc<Mutex<HashMap<(acp::SessionId, String), Tie>>>,
+}
+
+/// A turn's prompt in its session: where what the session says goes, and
+/// how it is given up.
+struct Prompting {
+    said: mpsc::UnboundedSender<Said>,
+    /// Told only when the prompt is given up; dropped as its route ends.
+    abandoned: oneshot::Sender<()>,
+    /// Asks the Harness to drop the request: `None` in a test.
+    cancel: Option<RequestCancellationHandle>,
 }
 
 /// A sub-agent's child session, as Banda maps it.
@@ -78,7 +90,7 @@ impl Routes {
             return Some(Route::Lane(lane, session.0.to_string()));
         }
         if let Some(turn) = self.turns.lock().unwrap().get(session) {
-            return Some(Route::Turn(turn.clone()));
+            return turn.as_ref().map(|turn| Route::Turn(turn.said.clone()));
         }
         let between = self.between.lock().unwrap();
         between.get(session).cloned().map(Route::Between)
@@ -86,18 +98,31 @@ impl Routes {
 
     /// A turn's prompt goes to `session`: what it says from now on is the
     /// turn's, and whoever hears it between turns hears that. What the turn
-    /// hears, and its route, which [`ended`](Self::ended) names.
+    /// hears, its route, which [`ended`](Self::ended) names, and what says
+    /// it was [`abandoned`](Self::abandon). `cancel` asks the Harness to
+    /// drop the request.
     pub(super) fn prompt(
         &self,
         session: &acp::SessionId,
-    ) -> (mpsc::UnboundedReceiver<Said>, mpsc::UnboundedSender<Said>) {
+        cancel: Option<RequestCancellationHandle>,
+    ) -> (
+        mpsc::UnboundedReceiver<Said>,
+        mpsc::UnboundedSender<Said>,
+        oneshot::Receiver<()>,
+    ) {
         let (said, hear) = mpsc::unbounded_channel();
+        let (abandoned, given_up) = oneshot::channel();
         let route = said.clone();
-        self.turns.lock().unwrap().insert(session.clone(), said);
+        let prompting = Prompting {
+            said,
+            abandoned,
+            cancel,
+        };
+        (self.turns.lock().unwrap()).insert(session.clone(), Some(prompting));
         if let Some(between) = self.between.lock().unwrap().get(session) {
             let _ = between.send(Between::Prompted);
         }
-        (hear, route)
+        (hear, route, given_up)
     }
 
     /// The prompt of the turn whose route is `route` was answered: what
@@ -105,10 +130,28 @@ impl Routes {
     /// late answer never ends it.
     pub(super) fn ended(&self, session: &acp::SessionId, route: &mpsc::UnboundedSender<Said>) {
         let mut turns = self.turns.lock().unwrap();
-        if let Some(turn) = turns.get(session)
-            && turn.same_channel(route)
+        if let Some(Some(turn)) = turns.get(session)
+            && turn.said.same_channel(route)
         {
             turns.remove(session);
+        }
+    }
+
+    /// Gives up the prompt that runs in `session`, if one does: its turn
+    /// hears nothing more, nor does anyone else until the session is
+    /// forgotten, its waiting for an answer ends, and the Harness is asked
+    /// to drop the request, which it may not do.
+    pub(super) fn abandon(&self, session: &acp::SessionId) {
+        let mut turns = self.turns.lock().unwrap();
+        let Some(prompting) = turns.get_mut(session).and_then(Option::take) else {
+            return;
+        };
+        drop(turns);
+        let _ = prompting.abandoned.send(());
+        if let Some(cancel) = prompting.cancel
+            && let Err(error) = cancel.cancel()
+        {
+            tracing::info!(%error, "a given-up prompt's request was not cancelled");
         }
     }
 
@@ -131,7 +174,7 @@ impl Routes {
 
     /// Whether a turn's prompt runs in `session` now.
     pub(super) fn prompting(&self, session: &acp::SessionId) -> bool {
-        self.turns.lock().unwrap().contains_key(session)
+        matches!(self.turns.lock().unwrap().get(session), Some(Some(_)))
     }
 
     /// Whether a turn's prompt runs in a session, or work of a Thread's
@@ -139,7 +182,9 @@ impl Routes {
     /// (ADR 0103, decision 11), counting nothing of `session`'s.
     pub(super) fn busy_besides(&self, session: Option<&acp::SessionId>) -> bool {
         let other = |on: &acp::SessionId| Some(on) != session;
-        if self.turns.lock().unwrap().keys().any(other) {
+        let prompts =
+            |(on, turn): (&acp::SessionId, &Option<Prompting>)| turn.is_some() && other(on);
+        if self.turns.lock().unwrap().iter().any(prompts) {
             return true;
         }
         let background = self.background.lock().unwrap();
@@ -347,7 +392,40 @@ impl Routes {
     }
 }
 
+/// A [`Route`] that keeps nobody listening: a Question's, which may wait
+/// longer than the turn it asks in, so a turn given up while it asks hears
+/// no more. A withdrawal that comes once its turn ended is not said: the
+/// turn's end closed the Question.
+pub(super) enum WeakRoute {
+    Turn(mpsc::WeakUnboundedSender<Said>),
+    Between(mpsc::WeakUnboundedSender<Between>),
+    Lane(mpsc::WeakUnboundedSender<LaneSaid>, String),
+}
+
+impl WeakRoute {
+    /// False when nobody listens any more.
+    pub(super) fn send(&self, said: Said) -> bool {
+        let route = match self {
+            WeakRoute::Turn(turn) => turn.upgrade().map(Route::Turn),
+            WeakRoute::Between(between) => between.upgrade().map(Route::Between),
+            WeakRoute::Lane(lane, child) => {
+                lane.upgrade().map(|lane| Route::Lane(lane, child.clone()))
+            }
+        };
+        route.is_some_and(|route| route.send(said))
+    }
+}
+
 impl Route {
+    /// The route, held so that it keeps nobody listening.
+    pub(super) fn downgrade(&self) -> WeakRoute {
+        match self {
+            Route::Turn(turn) => WeakRoute::Turn(turn.downgrade()),
+            Route::Between(between) => WeakRoute::Between(between.downgrade()),
+            Route::Lane(lane, child) => WeakRoute::Lane(lane.downgrade(), child.clone()),
+        }
+    }
+
     /// False when nobody listens any more.
     pub(super) fn send(&self, said: Said) -> bool {
         match self {
@@ -375,8 +453,8 @@ mod tests {
     #[test]
     fn a_turns_route_ends_with_its_own_answer_and_never_a_newer_ones() {
         let (routes, session) = (Routes::default(), acp::SessionId::new("s"));
-        let (_old, old) = routes.prompt(&session);
-        let (mut hear, new) = routes.prompt(&session);
+        let (_old, old, _) = routes.prompt(&session, None);
+        let (mut hear, new, _) = routes.prompt(&session, None);
         routes.ended(&session, &old);
         assert!(routes.prompting(&session), "the newer turn keeps its route");
         let Some(turn @ Route::Turn(_)) = routes.of(&session) else {
@@ -393,7 +471,7 @@ mod tests {
     fn a_session_heard_before_its_prompt_hears_what_follows_its_answer() {
         let (routes, session) = (Routes::default(), acp::SessionId::new("s"));
         let mut between = routes.hear(&session).unwrap();
-        let (_hear, route) = routes.prompt(&session);
+        let (_hear, route, _) = routes.prompt(&session, None);
         assert!(matches!(between.try_recv(), Ok(Between::Prompted)));
         routes.ended(&session, &route);
         let Some(heard @ Route::Between(_)) = routes.of(&session) else {
@@ -404,6 +482,55 @@ mod tests {
             between.try_recv(),
             Ok(Between::Said(Said::Reply { text, .. })) if text == "after"
         ));
+    }
+
+    #[test]
+    fn an_abandoned_prompt_is_told_so_and_its_turn_hears_no_more() {
+        let (routes, session) = (Routes::default(), acp::SessionId::new("s"));
+        let (mut hear, route, mut abandoned) = routes.prompt(&session, None);
+        routes.abandon(&session);
+        assert_eq!(abandoned.try_recv(), Ok(()));
+        assert!(!routes.prompting(&session));
+        let between = routes.hear(&session);
+        assert!(
+            routes.of(&session).is_none(),
+            "nor to whoever hears it between"
+        );
+        drop(between);
+        drop(route);
+        assert!(
+            hear.try_recv()
+                .is_err_and(|error| error == mpsc::error::TryRecvError::Disconnected)
+        );
+    }
+
+    #[test]
+    fn a_prompt_answered_or_forgotten_is_not_abandoned() {
+        let (routes, session) = (Routes::default(), acp::SessionId::new("s"));
+        let (_hear, route, mut answered) = routes.prompt(&session, None);
+        routes.ended(&session, &route);
+        let ended = answered.try_recv();
+        assert_eq!(ended, Err(oneshot::error::TryRecvError::Closed));
+        let (_hear, _route, mut forgotten) = routes.prompt(&session, None);
+        routes.forget(&session);
+        let forgot = forgotten.try_recv();
+        assert_eq!(forgot, Err(oneshot::error::TryRecvError::Closed));
+    }
+
+    #[test]
+    fn a_questions_route_keeps_no_turn_listening() {
+        let (routes, session) = (Routes::default(), acp::SessionId::new("s"));
+        let (mut hear, route, _) = routes.prompt(&session, None);
+        let asked = routes.of(&session).unwrap().downgrade();
+        assert!(asked.send(reply("asks")), "heard while its turn is");
+        assert!(hear.try_recv().is_ok());
+        routes.abandon(&session);
+        drop(route);
+        assert!(!asked.send(reply("withdrawn")), "nobody listens");
+        assert!(
+            hear.try_recv()
+                .is_err_and(|error| error == mpsc::error::TryRecvError::Disconnected)
+        );
     }
 
     fn child_of(root: &acp::SessionId) -> Child {
