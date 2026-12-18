@@ -191,6 +191,8 @@ const KINDS: ReadonlySet<string> = new Set(
     "question.asked": true,
     "question.answered": true,
     "question.closed": true,
+    "question.posting": true,
+    "question.posted": true,
     "item.reacted": true,
     "notice.posted": true,
     "subagent.started": true,

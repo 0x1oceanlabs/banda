@@ -142,6 +142,7 @@ pub fn ask(
         answered_at: None,
         closed_by: None,
         closed_why: None,
+        posted: None,
         about: None,
         on: None,
         note: None,
@@ -188,6 +189,11 @@ pub struct Answer {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub values: Option<Values>,
+    /// Whether the answer goes as the Person's comment on the page the
+    /// Question decides too (#4297).
+    #[serde(default)]
+    #[ts(optional)]
+    pub post: bool,
 }
 
 /// A Person's answer to Question `item`: the Thread keeps it, and the
@@ -777,6 +783,7 @@ mod tests {
             answered_at: None,
             closed_by: None,
             closed_why: None,
+            posted: None,
             about: None,
             on: None,
             note: None,
