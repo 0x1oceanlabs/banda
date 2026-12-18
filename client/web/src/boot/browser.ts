@@ -182,6 +182,17 @@ export function selfOf(agent: string): Self {
 /** How long a door has to say whose it is. */
 export const ANSWERS_IN = 5000
 
+/** A signal that ends a fetch after `ms`, as `AbortSignal.timeout` would
+ * where the browser has it: Safari has it from 16 alone (#4118). */
+export function within(ms: number): AbortSignal {
+  const ending = new AbortController()
+  setTimeout(
+    () => ending.abort(new DOMException("signal timed out", "TimeoutError")),
+    ms
+  )
+  return ending.signal
+}
+
 /** The name the machine at this page's door gives itself, as its one
  * line says it to anyone who reaches it; none where nothing answers so. */
 export async function machineAtDoor(
@@ -190,7 +201,7 @@ export async function machineAtDoor(
   try {
     const answer = await get("/", {
       headers: { accept: "text/plain" },
-      signal: AbortSignal.timeout(ANSWERS_IN),
+      signal: within(ANSWERS_IN),
     })
     if (!answer.ok) return undefined
     return /^Banda on (.+) · \S+\s*$/.exec(await answer.text())?.[1]
