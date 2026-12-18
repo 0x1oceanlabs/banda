@@ -297,6 +297,47 @@ fn no_module_touches_the_kernels_tables() {
     }
 }
 
+/// Where a part still writes a fact by its kind's string with `tx.emit(`,
+/// by file and how often, in the code that runs: a part writes its facts
+/// by their declaration (`facts!`, ADR 0082, decision 2), which says each
+/// kind, its version and its payload once, and the contract lists (P4-4 of
+/// #2571). A list that only falls, to none.
+// list: emit-undeclared
+const EMIT_UNDECLARED: &[(&str, usize)] = &[
+    ("apps/browser/engine/src/asks.rs", 5),
+    ("apps/browser/engine/src/lib.rs", 1),
+    ("apps/git/engine/src/act.rs", 1),
+    ("apps/pulls/engine/src/posts.rs", 1),
+    ("apps/pulls/engine/src/reader.rs", 1),
+    ("apps/pulls/engine/src/store.rs", 2),
+    ("apps/pulls/engine/src/watch.rs", 1),
+    ("platform/apps/engine/src/lib.rs", 2),
+    ("platform/apps/engine/src/served.rs", 1),
+    ("platform/harnesses/engine/src/accounts/mod.rs", 3),
+    ("platform/harnesses/engine/src/limits.rs", 2),
+    ("platform/harnesses/engine/src/usage/store.rs", 2),
+    ("platform/network/engine/src/meeting.rs", 1),
+    ("platform/network/engine/src/went.rs", 2),
+    ("platform/problems/engine/src/lib.rs", 2),
+    ("platform/settings/engine/src/module.rs", 1),
+    ("platform/workspaces/engine/src/lib.rs", 2),
+    ("platform/workspaces/engine/src/stood.rs", 3),
+];
+
+#[test]
+fn a_part_writes_its_facts_by_their_declaration() {
+    let found = counted(&modules(), |_, _, code| {
+        (cut::plain(code).iter())
+            .map(|line| line.matches("tx.emit(").count())
+            .sum()
+    });
+    falls(
+        found,
+        EMIT_UNDECLARED,
+        "Where a part writes a fact undeclared",
+    );
+}
+
 /// Each App's folder in `apps/`, whose name is the App's id.
 fn apps() -> Vec<PathBuf> {
     modules()

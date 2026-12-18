@@ -271,7 +271,7 @@ fn apps() {
          /// the lists still kept by hand to the list.\n\
          #[cfg(test)]\n\
          pub(crate) mod scanned {\n    \
-             use super::{HostContext, build, typed};\n\n    \
+             use super::{HostContext, Typed, build, typed};\n\n    \
              /// Each engine part, as its builder makes it, by its App: for the\n    \
              /// tests that read what a part says of itself.\n    \
              pub fn parts(host: &HostContext<'_>) -> Vec<(&'static str, Box<dyn banda_kernel::Module>)> {\n        \
@@ -303,8 +303,9 @@ fn apps() {
     out.push_str(
         "    ];\n\n    \
          /// Each engine part's methods as TypeScript, by its App: the type\n    \
-         /// its `methods!` table writes, and the folder it writes it in.\n    \
-         pub const TYPES: &[(&str, (&str, &str))] = &[\n",
+         /// its `methods!` table writes, the folder it writes it in, and\n    \
+         /// the type of the facts it names.\n    \
+         pub const TYPES: &[(&str, Typed)] = &[\n",
     );
     for part in &engines {
         writeln!(out, "        ({id:?}, typed(build::{id})),", id = part.id).unwrap();

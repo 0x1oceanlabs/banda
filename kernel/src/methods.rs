@@ -426,6 +426,10 @@ pub trait MethodTable {
     /// The folder of the contract's `generated/` it writes it in, after
     /// `in`.
     const DIR: &'static str;
+    /// The TypeScript type of its part's facts and its folder: the enum
+    /// [`facts!`](crate::facts) declares, which its table names after
+    /// `facts`. None for a part that writes none so.
+    const FACTS: Option<(&'static str, &'static str)> = None;
 
     /// Every line of its table (ADR 0022, decision 1).
     fn method_list() -> Vec<Method>;
@@ -472,6 +476,68 @@ pub fn own() -> Vec<OwnTable> {
         table::<crate::window::Window>("window"),
         table::<crate::access::Members>("members"),
     ]
+}
+
+/// Declares a part's facts once (ADR 0082, decision 2; ADR 0002, decision
+/// 6), as an enum whose variants are its kinds, each renamed to its kind
+/// as the log holds it, with the version every payload has now:
+///
+/// ```ignore
+/// banda_kernel::facts! {
+///     /// What the agents module writes.
+///     #[derive(Clone, Debug)]
+///     pub enum Fact in "agents/", version 1 {
+///         #[serde(rename = "thread.started")]
+///         ThreadStarted { thread: ThreadId, title: String },
+///     }
+/// }
+/// ```
+///
+/// Each variant is one fact, its fields the payload: an Event's `kind` and
+/// `payload`. It makes, on the enum, `VERSION` and `emit(tx, subject,
+/// author)`, which writes the fact with its kind and version, so no part
+/// says them twice; and its TypeScript type, written in the folder after
+/// `in`, which the part's `methods!` names after `facts` so the contract
+/// lists it. Every fact is its part's own: none is published yet (ADR
+/// 0082, decision 5).
+#[macro_export]
+macro_rules! facts {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident in $dir:literal, version $version:literal {
+            $($body:tt)*
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(serde::Serialize, serde::Deserialize, ts_rs::TS)]
+        #[serde(tag = "kind", content = "payload")]
+        #[ts(export, export_to = $dir)]
+        $vis enum $name {
+            $($body)*
+        }
+
+        impl $name {
+            /// The version of each of its payloads today.
+            $vis const VERSION: u32 = $version;
+            /// The folder of the contract's `generated/` its TypeScript
+            /// type is written in.
+            $vis const DIR: &'static str = $dir;
+
+            /// Writes it in `tx`, about `subject`, by `author`: its kind,
+            /// its version and its payload, as the log holds them.
+            $vis fn emit<'t>(
+                &self,
+                tx: &'t mut $crate::Tx<'_>,
+                subject: Option<&str>,
+                author: $crate::Participant,
+            ) -> Result<&'t $crate::Event, $crate::Error> {
+                let mut both = serde_json::to_value(self)?;
+                let kind = both["kind"].as_str().unwrap_or_default().to_owned();
+                let payload = both["payload"].take();
+                tx.emit(&kind, Self::VERSION, subject, author, &payload)
+            }
+        }
+    };
 }
 
 /// How the window types one kind of method: its params, its answer, and
@@ -563,7 +629,7 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 #[macro_export]
 macro_rules! methods {
     (
-        $ty:ident($ask:ty) as $ts:literal in $dir:literal {
+        $ty:ident($ask:ty) as $ts:literal in $dir:literal $(facts $facts:ident)? {
             $(
                 $(#[doc = $doc:literal])*
                 $kind:ident $name:ident($params:ty) -> $answer:ty, $right:ident $(, $mark:ident $($tool:literal)?)*;
@@ -655,6 +721,7 @@ macro_rules! methods {
         impl $crate::methods::MethodTable for $ty {
             const TS: &'static str = $ts;
             const DIR: &'static str = $dir;
+            const FACTS: Option<(&'static str, &'static str)> = $crate::methods!(@facts $($facts)?);
 
             fn method_list() -> Vec<$crate::methods::Method> {
                 vec![$(
@@ -695,6 +762,9 @@ macro_rules! methods {
         }
     };
 
+    // The facts its part declares, as the contract names them.
+    (@facts) => { None };
+    (@facts $facts:ident) => { Some((stringify!($facts), $facts::DIR)) };
     (@kind call) => { $crate::Kind::Call };
     (@kind command) => { $crate::Kind::Command };
     (@kind stream) => { $crate::Kind::Stream };

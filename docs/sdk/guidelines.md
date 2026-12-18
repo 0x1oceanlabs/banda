@@ -635,8 +635,13 @@ banda_kernel::methods! {
 }
 
 banda_kernel::facts! {
-    /// A habit was ticked off: `{habit, day}`.
-    habit.done@1(HabitDone),
+    /// What the habits App writes.
+    #[derive(Clone, Debug)]
+    pub enum Fact in "habits/", version 1 {
+        /// A habit was ticked off.
+        #[serde(rename = "habit.done")]
+        HabitDone { habit: HabitId, day: String },
+    }
 }
 
 fn today(read: &Read, _: ViewAsk<Nothing, Nothing>) -> Result<Tree, Refusal> {

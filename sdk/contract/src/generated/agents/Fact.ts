@@ -52,7 +52,7 @@ import type { WhySupervised } from "./WhySupervised";
 import type { WokeSeen } from "./WokeSeen";
 
 /**
- * What the agents module publishes, version 1: each fact is an Event's
+ * What the agents module writes, version 1: each fact is an Event's
  * `kind` and `payload`. A fact says what happened, in its own fields, and
  * copies no view: the Event around it carries who and when. A Thread's
  * facts have the Thread as their subject, so a Pane follows one Thread.

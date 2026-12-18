@@ -82,6 +82,7 @@ export {
 } from "./door"
 export { newId } from "./ids"
 export type { AtWork } from "./generated/machines/AtWork"
+export type { Facts } from "./generated/Facts"
 export { atWork, quitAsks, type QuitAsks } from "./quit"
 export type {
   Answer,

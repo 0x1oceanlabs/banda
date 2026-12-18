@@ -125,7 +125,7 @@ use marks::{ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
     AccountUse, CrewId, CrewView, Fact, Fit, Image, ImageId, ItemId, Listing, Offer, Opener,
     Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView, TurnId,
-    VERSION, VisualId,
+    VisualId,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
@@ -621,7 +621,7 @@ impl Agents {
 }
 
 banda_kernel::methods! {
-    Agents(Call) as "AgentsMethods" in "agents/" {
+    Agents(Call) as "AgentsMethods" in "agents/" facts Fact {
         /// The Tasks of this Project, the latest first, and how each stands.
         /// With `scope: person`, your Person's other Projects' too, on any
         /// machine, as short cards. In a Project your Person has not
@@ -1528,12 +1528,8 @@ fn write_fact(
     thread: Option<ThreadId>,
     fact: &Fact,
 ) -> Result<i64, Error> {
-    let mut both = serde_json::to_value(fact)?;
-    let kind = both["kind"].as_str().unwrap_or_default().to_owned();
-    let payload = both["payload"].take();
     let subject = thread.map(|thread| thread.to_string());
-    let written = tx.emit(&kind, VERSION, subject.as_deref(), author, &payload)?;
-    Ok(written.seq)
+    Ok(fact.emit(tx, subject.as_deref(), author)?.seq)
 }
 
 /// The handlers of the module's methods, one each (ADR 0014).

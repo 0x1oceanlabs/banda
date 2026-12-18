@@ -16,6 +16,13 @@
 // TypeScript says which: an old method's params must be assignable to the
 // new ones, and a new answer to the old one.
 //
+// It compares the facts too, each part's as its `facts!` declares them
+// (Facts.ts), by `<module>.<kind>`: a fact still here, a client built at
+// <base> reads its payload as written now, and this one reads it as the
+// log holds it from <base>. Where <base> has no Facts.ts yet, its facts
+// are read from the same types at <base>. TypeScript sees no serde default:
+// a fact's field an old log lacks is `#[ts(optional)]` too.
+//
 // A break that is meant is said in a commit of the branch, one trailer per
 // method, with what an older window does without it:
 //
@@ -151,24 +158,39 @@ try {
   execFileSync("tar", ["-x", "-C", work], { input: archive })
   cpSync(join(work, GENERATED), join(work, "old"), { recursive: true })
   cpSync(GENERATED, join(work, "new"), { recursive: true })
+  facted(work)
 
   const meant =
     [...said.keys()].map((m) => JSON.stringify(m)).join(" | ") || "never"
   const checks = {
+    factGone: "Exclude<keyof OldFact, keyof NewFact>",
+    factRead: `{ [F in SharedFact]: [NewFact[F]] extends [OldFact[F]] ? never : F }[SharedFact]`,
+    factLog: `{ [F in SharedFact]: [OldFact[F]] extends [NewFact[F]] ? never : F }[SharedFact]`,
     gone: "Exclude<keyof Old, keyof New>",
     kind: `{ [M in Shared]: [New[M]["kind"]] extends [Old[M]["kind"]] ? never : M }[Shared]`,
     params: `{ [M in Shared]: [Old[M]["params"]] extends [New[M]["params"]] ? never : M }[Shared]`,
     answer: `{ [M in Shared]: [New[M]["answer"]] extends [Old[M]["answer"]] ? never : M }[Shared]`,
   }
   const names = Object.keys(checks)
+  const prelude = [
+    `import type { Methods as Old } from "./old/Methods"`,
+    `import type { Methods as New } from "./new/Methods"`,
+    `import type { Facts as OldFacts } from "./old/Facts"`,
+    `import type { Facts as NewFacts } from "./new/Facts"`,
+    // Each fact by `<module>.<kind>`, with its payload.
+    `type Keyed<F> = { [P in keyof F & string]: F[P] extends infer U ? U extends { kind: infer K extends string } ? { key: \`\${P}.\${K}\`; payload: U extends { payload: infer X } ? X : undefined } : never : never }[keyof F & string]`,
+    `type Flat<F> = { [E in Keyed<F> as E["key"]]: E["payload"] }`,
+    `type OldFact = Flat<OldFacts>`,
+    `type NewFact = Flat<NewFacts>`,
+    `type SharedFact = keyof OldFact & keyof NewFact`,
+    `type Meant = ${meant}`,
+    `type Shared = keyof Old & keyof New`,
+    `type Expect<T extends never> = T`,
+  ]
   writeFileSync(
     join(work, "check.ts"),
     [
-      `import type { Methods as Old } from "./old/Methods"`,
-      `import type { Methods as New } from "./new/Methods"`,
-      `type Meant = ${meant}`,
-      `type Shared = keyof Old & keyof New`,
-      `type Expect<T extends never> = T`,
+      ...prelude,
       ...names.map(
         (name) =>
           `export type ${name} = Expect<Exclude<${checks[name]}, Meant>>`
@@ -218,12 +240,15 @@ try {
         older: "a window of the last Dev",
         breaks: `The contract breaks windows of ${base.slice(0, 9)} (ADR 0119, decision 6):`,
         fix:
-          "Keep the old method or field beside the new one, make the new field optional, or say the break\n" +
+          "Keep the old method or field beside the new one, make the new field optional (a fact's: #[ts(optional)] too), or say the break\n" +
           "in a commit's trailer: Contract-Break: <method>, <what an older window does without it>",
         works: `contract: the windows of ${base.slice(0, 9)} work with this engine`,
       }
 
   const why = {
+    factGone: `a fact gone: the log keeps it, and this build reads it no more`,
+    factRead: `a fact ${say.older} cannot read as written now (a field gone, or a wider type)`,
+    factLog: `a fact this build cannot read as the log holds it (a new required field, or a narrower type)`,
     gone: `gone: ${say.older} calls it`,
     kind: `another kind: ${say.older} sends it as it was`,
     params: `takes less: ${say.older} sends what it took (a new required field, or a narrower type)`,
@@ -233,8 +258,8 @@ try {
   for (const line of output.split("\n")) {
     const at = line.match(/^check\.ts\((\d+),/)
     if (!at) continue
-    const name = names[Number(at[1]) - 6]
-    const methods = [...line.matchAll(/"([a-z_]+\.[a-z_.]+)"/g)].map(
+    const name = names[Number(at[1]) - prelude.length - 1]
+    const methods = [...line.matchAll(/"([a-z_]+\.[a-z_.-]+)"/g)].map(
       (m) => m[1]
     )
     if (!name || !methods.length) {
@@ -262,4 +287,29 @@ try {
   console.log(say.works)
 } finally {
   rmSync(work, { recursive: true, force: true })
+}
+
+/** Gives `work`'s old tree a Facts.ts where <base> has none yet, from the
+ * types the new one names that <base> has. Remove once the last Stable
+ * holds a Facts.ts (P4-4 of #2571). */
+function facted(work) {
+  const now = join(work, "new", "Facts.ts")
+  const old = join(work, "old", "Facts.ts")
+  if (existsSync(old)) return
+  const kept = readFileSync(now, "utf8")
+    .split("\n")
+    .map((line) =>
+      line.match(/^import type \{ (\w+) as (\w+)_facts \} from "\.\/(.+)"$/)
+    )
+    .filter((at) => at && existsSync(join(work, "old", `${at[3]}.ts`)))
+  writeFileSync(
+    old,
+    [
+      ...kept.map((at) => at[0]),
+      `export type Facts = {`,
+      ...kept.map((at) => `  ${at[2]}: ${at[2]}_facts`),
+      `}`,
+      "",
+    ].join("\n")
+  )
 }
