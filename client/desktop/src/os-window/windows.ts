@@ -31,18 +31,11 @@ import { channel, titled } from "../channel"
 import { hidesOnClose, onClose } from "../closing"
 import { revive } from "../revive"
 import { Dock } from "./dock"
+import { drawn } from "./drawn"
 import { Material } from "./material"
 import { MAIN_PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { sayStillRuns } from "./still-runs"
-
-/** What the page answers once it has drawn the frame it is at. */
-const DRAWN =
-  "new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))"
-
-/** How long a closing window waits for that, at most: a page that does
- * not draw, as one busy or out of sight, is hidden all the same. */
-export const DRAWS = "250 millis"
 
 /** What the windows ask of main's root, which keeps it. */
 export type Root = {
@@ -211,11 +204,7 @@ const make = (root: Root) =>
             root.closePopped()
             const mine = (hiding = {})
             const waits = () => hiding === mine && !opened.isDestroyed()
-            const drawn = Effect.tryPromise(() =>
-              opened.webContents.executeJavaScript(DRAWN)
-            ).pipe(
-              Effect.timeout(DRAWS),
-              Effect.ignore,
+            const hideOnceDrawn = drawn(opened).pipe(
               Effect.map(() => {
                 if (!waits()) return
                 hiding = null
@@ -224,12 +213,12 @@ const make = (root: Root) =>
               })
             )
             if (platform !== "darwin" || !opened.isFullScreen())
-              return void run(drawn)
+              return void run(hideOnceDrawn)
             // On macOS a window hidden in full screen would leave its
             // Space black: it leaves full screen first, and comes back
             // windowed.
             opened.once("leave-full-screen", () => {
-              if (waits()) run(drawn)
+              if (waits()) run(hideOnceDrawn)
             })
             opened.setFullScreen(false)
           }

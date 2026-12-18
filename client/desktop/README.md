@@ -8,6 +8,11 @@ page is one part of. A change to main changes this page in the same PR.
 
 ## What it does
 
+- **The Mac's system glass** stays installed when the main window hides
+  or minimises. Until the first frame back, and as the window maximises
+  or changes full screen, the look's background covers the desktop while
+  macOS restores the blur (`os-window/material.ts`, ADR 0030).
+
 - **The page reaches the engine only through the API.** Electron main gives
   it one thing: the engine's address, through `window.banda.engine()` in
   a sandboxed preload. That address is the engine's door (ADR 0124,

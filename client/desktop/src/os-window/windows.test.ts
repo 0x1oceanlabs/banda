@@ -124,11 +124,12 @@ import { TestClock } from "effect/testing"
 import type { BrowserWindow, WebContents } from "electron"
 import type { Closing } from "../closing"
 import { Dock } from "./dock"
+import { DRAWS } from "./drawn"
 import { Material } from "./material"
 import { MAIN_PAGE } from "./page"
 import { Quitting } from "./quitting"
 import { SAID, stillRuns } from "./still-runs"
-import { DRAWS, type Root, Windows } from "./windows"
+import { type Root, Windows } from "./windows"
 
 /** A window of the fake Electron above. */
 type Fake = BrowserWindow & {

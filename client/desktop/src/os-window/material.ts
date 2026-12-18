@@ -17,7 +17,7 @@ import {
   type MacMaterial,
 } from "@banda/contract/look"
 import { type Answers, Look, none, tellPage } from "@banda/desktop-kit"
-import { Context, Effect, Layer, Stream } from "effect"
+import { Context, Effect, FiberSet, Layer, Stream } from "effect"
 import {
   app,
   BrowserWindow,
@@ -26,6 +26,7 @@ import {
 } from "electron"
 import { BRIDGE } from "../bridge"
 import { firstFrame } from "../look"
+import { drawn } from "./drawn"
 
 /**
  * How a window lets the system's material through (ADR 0030): vibrancy
@@ -140,6 +141,10 @@ export class Material extends Context.Service<
     Layer.effect(Material)(
       Effect.gen(function* () {
         const look = yield* Look
+        const run = yield* FiberSet.makeRuntime()
+        let current: LookValue | null = null
+        // A new cover supersedes an earlier frame still waiting to draw.
+        let covered: { until: "show" | "resized" | "drawn" } | null = null
         const material = systemMaterial(platform, version)
         const ownFrame = platform === "darwin"
         /** The main window, while it is open. */
@@ -171,6 +176,7 @@ export class Material extends Context.Service<
             : now
 
         const listen = (now: LookValue) => {
+          current = now
           // Native parts (scrollbars, menus) and the page's own
           // prefers-color-scheme follow the look's mode.
           nativeTheme.themeSource = now.mode
@@ -184,10 +190,10 @@ export class Material extends Context.Service<
             clear = kind ? main : null
             shows = kind
             set(main, kind)
-            if (kind) main.setBackgroundColor(CLEAR)
+            if (kind && !covered) main.setBackgroundColor(CLEAR)
           }
           for (const shown of windows) {
-            if (background && shown !== clear)
+            if (background && (shown !== clear || covered))
               shown.setBackgroundColor(background)
             tellPage(shown.webContents, BRIDGE.look.listen, lookIn(shown, now))
           }
@@ -233,6 +239,63 @@ export class Material extends Context.Service<
                 shows = kindOf(now)
               }
               if (isMain && ownFrame) {
+                current = now
+                // macOS may show the desktop before its blur is back.
+                // Keep vibrancy installed, but paint the look's colour
+                // over it while away and through the first frame back.
+                const cover = (until: "show" | "resized") => {
+                  if (opened !== clear || !current) return
+                  const colour = firstFrame(
+                    current,
+                    nativeTheme.shouldUseDarkColors
+                  )
+                  if (!colour) return
+                  if (!covered) opened.setBackgroundColor(colour)
+                  covered = { until }
+                }
+                const reveal = () => {
+                  if (!covered || covered.until === "drawn") return
+                  const mine = (covered = { until: "drawn" })
+                  run(
+                    drawn(opened).pipe(
+                      Effect.map(() => {
+                        if (covered !== mine) return
+                        covered = null
+                        if (opened === clear) opened.setBackgroundColor(CLEAR)
+                      })
+                    )
+                  )
+                }
+                // During full screen changes a hidden window can still
+                // report isVisible(). Wait for show even if resized fires.
+                opened.on("hide", () => cover("show"))
+                opened.on("minimize", () => cover("show"))
+                opened.on("show", reveal)
+                opened.on("restore", reveal)
+                // On macOS "maximize" arrives after the animation.
+                // Its first resize has no preceding drag (will-resize).
+                let dragging = false
+                opened.on("will-resize", () => {
+                  dragging = true
+                })
+                opened.on("resize", () => {
+                  if (dragging || (covered && covered.until !== "drawn")) return
+                  cover("resized")
+                  const mine = covered
+                  if (!mine) return
+                  // A single, unanimated change of bounds can omit "resized".
+                  run(
+                    Effect.sleep("1 second").pipe(
+                      Effect.map(() => {
+                        if (covered === mine) reveal()
+                      })
+                    )
+                  )
+                })
+                opened.on("resized", () => {
+                  dragging = false
+                  if (covered?.until === "resized") reveal()
+                })
                 // In full screen the system hides the window buttons: the
                 // bar takes back their room.
                 const tellFrame = () =>
@@ -246,7 +309,10 @@ export class Material extends Context.Service<
               }
               opened.on("closed", () => {
                 windows.delete(opened)
-                if (main === opened) main = null
+                if (main === opened) {
+                  main = null
+                  covered = null
+                }
                 if (clear === opened) clear = null
               })
               return opened

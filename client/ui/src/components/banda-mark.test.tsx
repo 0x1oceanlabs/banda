@@ -288,6 +288,11 @@ test("the logo while the window starts has the logo's tiles", () => {
       css
     )![1]!
   )
+  // The tilted hat reaches y = -4.02. Centre the painted bounds
+  // (0..100, -4..100) with room for antialiasing on every side.
+  expect(mask).toContain("viewBox='-4 -6 108 108'")
+  // The first look may change the root font size while the logo shows.
+  expect(css).toMatch(/#splash::before \{[^}]*width: \d+px;/)
   const rects = (svg: string, quote: string) =>
     [...svg.matchAll(/<rect([^>]*)>/g)].map(([, attributes]) => {
       const of = (name: string) =>
