@@ -46,7 +46,8 @@ pub struct WidthsSettings {
     /// The widths the keys that widen and narrow a column go through.
     #[schemars(with = "Option<Vec<String>>", title = "Steps")]
     pub presets: Option<Vec<Spanned<String>>>,
-    /// A Pane's steps in its column, as shares of it.
+    /// The heights the keys that make a Pane taller and shorter go through,
+    /// as shares of its column, or of the side panel where it is split.
     #[schemars(with = "Option<Vec<String>>")]
     pub heights: Option<Vec<Spanned<String>>>,
     /// Its Panes one above another, or as a Deck: one at a time, the

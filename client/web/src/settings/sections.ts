@@ -253,7 +253,7 @@ const TILING_NEXT: Section = {
     },
   ],
   about:
-    "The Agent's set widths, the side panel's set heights, and the rules by kind of Pane.",
+    "The Agent's set widths, the split panel's set heights, and the rules by kind of Pane.",
   custom: { "columns.presets": Shares, "columns.heights": Shares },
 }
 
