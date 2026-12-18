@@ -18,4 +18,13 @@ export type Sidebar = {
  * writes its keys into it, and opens it. [`resolve`] says it; a
  * value resolved by the file alone leaves it empty.
  */
-file: string, group: GroupBy, card: Card, inbox: Inbox, sort: Sort, projects: Projects, bar: BarCounts, later: Later, machines: Machines, arcs: Arcs, };
+file: string, group: GroupBy, 
+/**
+ * A card's lines as the old window draws them, "section" as 3.
+ */
+card: Card, 
+/**
+ * Whether `card` says "section": the new window's list in sections
+ * gives a card its section's lines (#4241).
+ */
+bySection: boolean, inbox: Inbox, sort: Sort, projects: Projects, bar: BarCounts, later: Later, machines: Machines, arcs: Arcs, };

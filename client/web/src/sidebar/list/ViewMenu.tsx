@@ -99,7 +99,8 @@ export const NEXT_ROWS: readonly (Choice | Toggle)[] = [
       [1, "1"],
       [2, "2"],
     ],
-    value: ({ card }) => (card === 3 ? 2 : card),
+    value: ({ card, bySection }) =>
+      bySection ? "section" : card === 3 ? 2 : card,
   },
 ]
 

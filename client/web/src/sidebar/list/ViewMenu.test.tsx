@@ -64,7 +64,7 @@ const switchOf = (label: string) =>
 const writes = () => vi.mocked(onThisDevice.set).mock.calls
 
 test("the view menu picks how the list is grouped, a card's lines and Your turn's order, each as sidebar.toml has it (ADR 0098, decisions 3, 7 and 9)", () => {
-  draw({ ...DEFAULT_SIDEBAR, group: "project", card: 2 })
+  draw({ ...DEFAULT_SIDEBAR, group: "project", card: 2, bySection: false })
   expect(
     [...page.querySelectorAll("[role=radiogroup]")].map((one) => [
       one.getAttribute("aria-label"),
@@ -95,16 +95,16 @@ test("the old window's 3 is by section: it shows either so, and writes the defau
   draw(DEFAULT_SIDEBAR)
   expect(picked("Card lines")).toEqual(["3"])
   act(() => root?.unmount())
-  draw({ ...DEFAULT_SIDEBAR, card: 3 })
+  draw({ ...DEFAULT_SIDEBAR, card: 3, bySection: false })
   expect(picked("Card lines")).toEqual(["3"])
   act(() => root?.unmount())
-  draw({ ...DEFAULT_SIDEBAR, card: 1 })
+  draw({ ...DEFAULT_SIDEBAR, card: 1, bySection: false })
   act(() => option("Card lines", "3").click())
   expect(writes()).toEqual([["sidebar.toml", "card", '"section"']])
 })
 
 test("the new window's menu has what its list reads: Your turn's order, the Tasks an Arc leads and a card's lines by section, 1 or 2, three standing as two, and no file (Roma, 2026-12-18; #4241)", () => {
-  draw({ ...DEFAULT_SIDEBAR, card: 3 }, true)
+  draw({ ...DEFAULT_SIDEBAR, card: 3, bySection: false }, true)
   expect(
     [...page.querySelectorAll("[role=radiogroup], [role=switch]")].map((one) =>
       one.getAttribute("aria-label")

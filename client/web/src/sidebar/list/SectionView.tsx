@@ -190,8 +190,12 @@ export function SectionView({
   // has as many lines as the Person picked.
   const sections = useView(inSections)
   const view = useMemo<CardView>(
-    () => ({ group: settings.group, lines: settings.card, sections }),
-    [settings.group, settings.card, sections]
+    () => ({
+      group: settings.group,
+      lines: settings.bySection ? ("section" as const) : settings.card,
+      sections,
+    }),
+    [settings.group, settings.card, settings.bySection, sections]
   )
   // Grouped by Project, this machine's groups stand under its own label,
   // as another's do, where the Person asked it named too (ADR 0095,

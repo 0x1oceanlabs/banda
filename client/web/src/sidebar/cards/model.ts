@@ -41,7 +41,11 @@ import type { OnRow } from "../model/machine-on-row"
  * and `"section"`, the default, gives its place's lines: two in Your
  * turn, one anywhere else; else one or two everywhere, as it says, three
  * being two there, which has no third line (Roma, 2026-12-18; #4241). */
-export type CardView = { group: GroupBy; lines: Card; sections?: boolean }
+export type CardView = {
+  group: GroupBy
+  lines: Card | "section"
+  sections?: boolean
+}
 
 /** A call's colour (decision 8): on its mark and its time, and nowhere
  * else. */
@@ -345,7 +349,7 @@ export function cardOf(input: CardOf): CardModel {
  * its Group's Panes before that. */
 export function linesAt(
   lines: readonly [Line, Line, Line],
-  size: Exclude<Card, "section">
+  size: Card
 ): Line[] {
   const [first, second, third] = lines
   if (size === 3) return [first, second, third]
