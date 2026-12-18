@@ -57,6 +57,9 @@ export function usePoppedOut(
   // stands, a pick away (#4263), or its window comes to the front; one
   // whose pick is refused is no longer waited for.
   const wanted = useRef<Picked[]>([])
+  const drop = (want: Picked) => {
+    wanted.current = wanted.current.filter((one) => one !== want)
+  }
   const goes = useCallback(
     (state: Workspaces) => {
       for (const want of wanted.current) {
@@ -64,7 +67,7 @@ export function usePoppedOut(
           (entry) => leads(entry) && samePane(entry, want, identityOf)
         )
         if (!lead) continue
-        wanted.current = wanted.current.filter((one) => one !== want)
+        drop(want)
         popOut(lead.id)
       }
     },
@@ -77,10 +80,8 @@ export function usePoppedOut(
       if (task) {
         const want = pickOf(task)
         if (!want) return
-        const forget = () => {
-          wanted.current = wanted.current.filter((one) => one !== want)
-        }
         wanted.current = [...wanted.current, want]
+        const forget = () => drop(want)
         void picked?.then((route) => route.runs || forget(), forget)
         return goes(drawnNow())
       }
