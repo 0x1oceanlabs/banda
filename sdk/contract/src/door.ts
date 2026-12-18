@@ -91,6 +91,24 @@ export const helloMessage = (
   nonce: string
 ): string => `banda-door/hello/1\n${doorNonce}\n${hostKey}\n${origin}\n${nonce}`
 
+/** Whether `message` is the `hello` a page signs for the door that
+ * proves `hostKey`, from `origin` (`helloMessage`), and nothing more.
+ * Who holds a device's key for a page signs this for it and refuses the
+ * rest: a window's main process, a phone's app. */
+export function helloTo(
+  message: string,
+  hostKey: string,
+  origin: string
+): boolean {
+  const lines = message.split("\n")
+  return (
+    lines.length === 5 &&
+    lines[0] === "banda-door/hello/1" &&
+    lines[2] === hostKey &&
+    lines[3] === origin
+  )
+}
+
 /** What a host key signs in a `welcome`: the client's nonce, and the
  * device it welcomes. */
 export const welcomeMessage = (nonce: string, device: string): string =>
