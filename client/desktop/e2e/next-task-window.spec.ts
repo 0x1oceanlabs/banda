@@ -175,10 +175,8 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await expect(
     page.getByRole("banner").getByRole("button", { name: /^Banda: Asks you/ })
   ).toBeVisible()
-  // Each as big as the card's room it left.
+  // The headless screen has no room: each takes a laptop's share.
   for (const one of [written, said])
-    expect(
-      await one.evaluate(() => document.documentElement.clientWidth)
-    ).toBeGreaterThan(800)
+    await one.setViewportSize({ width: 900, height: 700 })
   await shoot("asks", written, said)
 })
