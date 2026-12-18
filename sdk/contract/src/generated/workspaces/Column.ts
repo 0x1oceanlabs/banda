@@ -15,6 +15,14 @@ panes: Array<Pane>,
  */
 width?: string, 
 /**
+ * Where it is the upper tile of its Group's side panel in the new
+ * window's card (ADR 0188; #4201), the share of the panel's height
+ * it has, such as `"1/3"`: the lower tile has the rest. Left out,
+ * half. The old window draws a column the screen's height and reads
+ * none.
+ */
+height?: string, 
+/**
  * It takes the whole screen over its width.
  */
 full: boolean, 
