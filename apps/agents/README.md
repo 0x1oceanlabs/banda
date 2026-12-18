@@ -169,8 +169,11 @@ PR.
   the Projects a wake would pick it for. What it was told is kept by
   Task, cause and turn, never by a time of another machine, and while
   the Task stands so: a week after it stands so no more. An Arc made now
-  keeps what stands then as told. The network coming back under a running engine
-  is not caught up (#3170). The first run's Arc and how the window shows
+  keeps what stands then as told. The network coming back under a running
+  engine catches it up the same way (#3170): the network says `met` on the
+  machine's log as it meets again a machine it did not meet, which listener
+  `arc-met` hears, and the Arc's line says the machines did not reach each
+  other. The first run's Arc and how the window shows
   one are later slices (#2748).
 
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,

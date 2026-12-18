@@ -183,6 +183,11 @@ pub const REMOVED: &str = "removed";
 /// it stood by until now, and its payload's `now` the one it stands by.
 pub const ID_CHANGED: &str = "id_changed";
 
+/// The fact that another machine of the network, not met at a try before,
+/// is met again (#3170): its subject is the ID it is at this machine's
+/// door. What waited for that machine, as an Arc's catch-up, goes on.
+pub const MET: &str = "met";
+
 /// The version of every event this module writes.
 pub const VERSION: u32 = 1;
 
@@ -2286,9 +2291,14 @@ impl Module for NetworkModule {
         &[went::HERE]
     }
 
-    /// Says who went from here on, and while the engine was stopped.
+    /// Says who went from here on, and while the engine was stopped, and
+    /// each machine met again.
     async fn opened(&self, machine: ModuleProject) -> Result<(), banda_kernel::Error> {
         tokio::spawn(went::follow(self.paired.clone(), machine.downgrade()));
+        tokio::spawn(meeting::follow_met(
+            self.paired.clone(),
+            machine.downgrade(),
+        ));
         Ok(())
     }
 

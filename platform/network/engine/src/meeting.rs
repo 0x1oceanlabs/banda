@@ -12,9 +12,9 @@
 //!
 //! [`DeviceId::of_machine`]: banda_kernel::DeviceId::of_machine
 
-use crate::{Entry, Member, Paired, now_ms, written};
+use crate::{Entry, MET, Member, Paired, VERSION, now_ms, written};
 use async_trait::async_trait;
-use banda_kernel::{Code, Refusal};
+use banda_kernel::{Code, DeviceId, Participant, Refusal, WeakModuleProject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -152,6 +152,44 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
             round(&paired, doors.as_ref(), &mut met, all).await;
         }
     });
+}
+
+/// Says [`MET`] of each machine that leaves those not met while it is still
+/// in the network, until the machine's store closes. One that leaves the
+/// network says nothing. No state is kept: an engine starts with none not
+/// met, and what waits for a machine looks again as it starts.
+pub(crate) async fn follow_met(paired: Paired, machine: WeakModuleProject) {
+    let mut unmet = paired.0.unmet.subscribe();
+    let keys = |unmet: &[Unmet]| -> HashSet<String> {
+        unmet.iter().map(|one| one.host_key.clone()).collect()
+    };
+    let mut was = keys(&unmet.borrow_and_update());
+    while unmet.changed().await.is_ok() {
+        let now = keys(&unmet.borrow_and_update());
+        let others = paired.others();
+        let back: Vec<String> = (was.difference(&now))
+            .filter(|key| others.iter().any(|one| &&one.host_key == key))
+            .cloned()
+            .collect();
+        was = now;
+        if back.is_empty() {
+            continue;
+        }
+        let Some(open) = machine.upgrade() else {
+            return;
+        };
+        let owner = Participant::Person(paired.0.owner);
+        let said = open.write(move |tx| {
+            for key in back {
+                let id = DeviceId::of_machine(&key).to_string();
+                tx.emit(MET, VERSION, Some(&id), owner, &Value::Null)?;
+            }
+            Ok(())
+        });
+        if let Err(error) = said.await {
+            tracing::warn!(%error, "a machine of the network met again is not said");
+        }
+    }
 }
 
 /// Tells the machines the network removed lately that they are out, as
@@ -521,6 +559,53 @@ mod tests {
 
     /// A machine not met is said, with since when and why in words, and
     /// goes once they meet (#2831): one with no relay says it has none.
+    /// A machine not met at a round, then met again, says `met` once; one
+    /// the network removed meanwhile says nothing, and a round that meets
+    /// them all again says no more (#3170).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_met_again_is_said_once_and_one_removed_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let arc = doorless(&dir, "arc").await;
+        let (mac, pc) = (doorless(&dir, "mac").await, doorless(&dir, "pc").await);
+        for (other, name) in [(&mac, "m1pro"), (&pc, "pc")] {
+            let admit = Admit {
+                host_key: other.host_key_text(),
+                name: name.to_owned(),
+            };
+            let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+            other
+                .join(crate::invited::Owner::machine(), log, None)
+                .unwrap();
+        }
+        let at = dir.path().join("engine");
+        let here = crate::tests::kernel(&at, &arc).await;
+        let doors = Fake::default();
+        *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone(), pc.clone()];
+        let mut met = Met::new();
+        let said = async || crate::went::tests::said(&here, &arc, MET, 1).await;
+
+        // Both asleep: not met, and nothing said.
+        *doors.away.lock().unwrap() = true;
+        round(&arc, &doors, &mut met, true).await;
+        assert_eq!(arc.0.unmet.borrow().len(), 2);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        // The PC leaves the network; the Mac wakes and is met.
+        arc.remove_machine(crate::invited::Owner::machine(), &pc.host_key_text(), None)
+            .unwrap();
+        *doors.away.lock().unwrap() = false;
+        round(&arc, &doors, &mut met, true).await;
+        assert!(arc.0.unmet.borrow().is_empty());
+        let mac_id = DeviceId::of_machine(&mac.host_key_text()).to_string();
+        let ids = |said: Vec<(String, Participant, Value)>| -> Vec<String> {
+            said.into_iter().map(|(id, _, _)| id).collect()
+        };
+        assert_eq!(ids(said().await), [mac_id.clone()]);
+
+        // Met again at the next round of all, it was never away.
+        round(&arc, &doors, &mut met, true).await;
+        assert_eq!(ids(said().await), [mac_id]);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_machine_not_met_is_said_with_why_until_they_meet() {
         let dir = tempfile::tempdir().unwrap();

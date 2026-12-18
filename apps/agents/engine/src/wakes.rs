@@ -12,7 +12,8 @@
 //! that hear all would wake each other. No words cross: a wake says the
 //! Task, why and which turn, and the Arc's engine says the line itself.
 //!
-//! As its engine opens its Project, an Arc catches up once (decision 9):
+//! As its engine opens its Project, and as a machine of the network is met
+//! again under it (the network's `met`, #3170), an Arc catches up once (decision 9):
 //! it reads which of its Person's Tasks stand at their turn on each
 //! machine (`agents.at_turn`), and is told in one turn of those it was
 //! not woken for ([`CATCH_UP`]). What it was told of, by a wake or a
@@ -51,8 +52,12 @@ const LISTENER: &str = "arc-wakes";
 /// The effect that carries a fact to the Arcs it wakes.
 pub const WAKE: &str = "wake-arcs";
 
-/// The effect that catches an Arc up as its engine opens its Project.
+/// The effect that catches an Arc up as its engine opens its Project, or
+/// a machine of the network is met again.
 pub const CATCH_UP: &str = "arc-catch-up";
+
+/// The listener of the machine's network, as `app.toml` declares it.
+const MET: &str = "arc-met";
 
 /// How often a catch-up runs as its engine starts: it first lets the
 /// network join, then reads again while a machine of the Person's does
@@ -198,10 +203,25 @@ pub async fn start(project: &ModuleProject, known: Arc<Known>) -> Result<(), Err
     if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
         tokio::spawn(limits::watch(heard));
     }
+    if let Some(heard) = project.listen_to_machine(MET, project.hears(MET)?).await? {
+        tokio::spawn(met(heard));
+    }
     if project.trusted() {
-        project.write(catch_ups).await?;
+        project.write(|tx| catch_ups(tx, false)).await?;
     }
     Ok(())
+}
+
+/// Catches each Arc of this Project up as a machine of the network is met
+/// again under its running engine (#3170): what came to its Person's turn
+/// while they did not reach each other is told once, as at a start.
+async fn met(mut heard: Listener) {
+    while let Ok(Some(event)) = heard.next().await {
+        if let Err(error) = heard.once(&event, |tx| catch_ups(tx, true)).await {
+            tracing::warn!(%error, "a machine met again caught no Arc up");
+            return;
+        }
+    }
 }
 
 /// Runs an effect of this module's: [`WAKE`], [`limits::WARN`] or
@@ -662,17 +682,20 @@ fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
 /// was not told; `quiet` keeps it all as told, as an Arc is made, so it
-/// is not told of what stood before it.
+/// is not told of what stood before it; `back`, as a machine is met
+/// again, says so to it.
 #[derive(Deserialize, Serialize)]
 struct CatchUp {
     arc: ThreadId,
     agent: AgentId,
     quiet: bool,
+    #[serde(default)]
+    back: bool,
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
-/// it.
-fn catch_ups(tx: &mut Tx<'_>) -> Result<(), Error> {
+/// it, or `back`, as a machine of the network is met again.
+fn catch_ups(tx: &mut Tx<'_>, back: bool) -> Result<(), Error> {
     let mut read = tx
         .sql()
         .prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
@@ -688,6 +711,7 @@ fn catch_ups(tx: &mut Tx<'_>) -> Result<(), Error> {
             arc,
             agent,
             quiet: false,
+            back,
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{now}"), &up)?;
     }
@@ -704,6 +728,7 @@ pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
         arc: task,
         agent,
         quiet: true,
+        back: false,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
@@ -718,7 +743,13 @@ async fn catch_up(
     known: &Known,
     bound: Option<u32>,
 ) -> Outcome {
-    let Ok(CatchUp { arc, agent, quiet }) = CatchUp::deserialize(&effect.payload) else {
+    let Ok(CatchUp {
+        arc,
+        agent,
+        quiet,
+        back,
+    }) = CatchUp::deserialize(&effect.payload)
+    else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
     };
     if !project.trusted() {
@@ -786,8 +817,13 @@ async fn catch_up(
         if quiet || new == 0 {
             return Ok(());
         }
+        let when = if back {
+            "While this machine and your Person's others did not reach each other"
+        } else {
+            "While Banda was off here"
+        };
         let says = format!(
-            "While Banda was off here, {new} of your Person's Tasks came to their turn. \
+            "{when}, {new} of your Person's Tasks came to their turn. \
              `tasks` with `scope: person` shows them."
         );
         waits::tell_within(tx, arc, &says, bound)
