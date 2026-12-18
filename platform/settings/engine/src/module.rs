@@ -70,37 +70,32 @@ pub struct RenameSetting {
     pub to: String,
 }
 
-/// What the log keeps of a key changed through the engine, with the
-/// command's receipt (P1-4, #3093): the file and the key, and what a
-/// rename made of it, never the value, as a setting may hold an address
-/// or a key. It is the machine's own, in its store.
-#[derive(Serialize)]
-struct Changed {
-    file: String,
-    key: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    to: Option<String>,
+banda_kernel::facts! {
+    /// What the settings module writes: a key set, reset or renamed
+    /// through the engine, with the command's receipt (P1-4, #3093). It
+    /// says the file and the key, and what a rename made of it, never the
+    /// value, as a setting may hold an address or a key. It is the
+    /// machine's own, in its store.
+    pub enum Fact in "settings/", version 1 {
+        #[serde(rename = "set")]
+        Set { file: String, key: String },
+        #[serde(rename = "reset")]
+        Reset { file: String, key: String },
+        #[serde(rename = "renamed")]
+        Renamed { file: String, key: String, to: String },
+    }
 }
 
-/// Commits the fact `kind` of `key` in `file` changed, with `call`'s
-/// receipt, as soon as the file is written, so a change on disk has its
-/// fact whatever follows: a resend of the command is answered from it and
-/// writes nothing again.
-async fn record(
-    call: &Call,
-    kind: &'static str,
-    file: &str,
-    key: &str,
-    to: Option<&str>,
-) -> Result<(), Refusal> {
+/// Commits `fact`, about its settings file, with `call`'s receipt, as
+/// soon as the file is written, so a change on disk has its fact whatever
+/// follows: a resend of the command is answered from it and writes
+/// nothing again.
+async fn record(call: &Call, fact: Fact) -> Result<(), Refusal> {
     let author = call.participant();
-    let fact = Changed {
-        file: file.to_owned(),
-        key: key.to_owned(),
-        to: to.map(str::to_owned),
-    };
     call.command(move |tx| {
-        tx.emit(kind, 1, Some(&fact.file), author, &fact)?;
+        let (Fact::Set { file, .. } | Fact::Reset { file, .. } | Fact::Renamed { file, .. }) =
+            &fact;
+        fact.emit(tx, Some(file), author)?;
         Ok(())
     })
     .await
@@ -306,7 +301,11 @@ impl SettingsModule {
             .set(&self.config, &file, &key, &value)
             .map_err(refused)?;
         self.heard.send_replace(());
-        record(&call, "set", &file, &key, None).await?;
+        let fact = Fact::Set {
+            file: file.clone(),
+            key: key.clone(),
+        };
+        record(&call, fact).await?;
         self.tell(call.participant(), |chose| chose(&file, &key, Some(&value)))?;
         Ok(format!("{key} is {value} in {file} now"))
     }
@@ -320,7 +319,11 @@ impl SettingsModule {
             .reset(&self.config, &file, &key)
             .map_err(refused)?;
         self.heard.send_replace(());
-        record(&call, "reset", &file, &key, None).await?;
+        let fact = Fact::Reset {
+            file: file.clone(),
+            key: key.clone(),
+        };
+        record(&call, fact).await?;
         self.tell(call.participant(), |chose| chose(&file, &key, None))?;
         Ok(format!("{key} is as Banda has it in {file} now"))
     }
@@ -339,7 +342,12 @@ impl SettingsModule {
             .rename(&self.config, &file, &key, &to)
             .map_err(refused)?;
         self.heard.send_replace(());
-        record(&call, "renamed", &file, &key, Some(&to)).await?;
+        let fact = Fact::Renamed {
+            file: file.clone(),
+            key: key.clone(),
+            to: to.clone(),
+        };
+        record(&call, fact).await?;
         self.tell(call.participant(), |chose| {
             crate::chose_renamed(chose.as_ref(), &file, &key, &to)
         })?;
@@ -403,7 +411,7 @@ pub fn refused(problems: Vec<Problem>) -> Refusal {
 }
 
 banda_kernel::methods! {
-    SettingsModule(Call) as "SettingsMethods" in "settings/" {
+    SettingsModule(Call) as "SettingsMethods" in "settings/" facts Fact {
         /// Sets a key of one of Banda's settings files, as `banda settings
         /// set` does (and does through this under your pass: behind the
         /// fence the files are read-only). It refuses what only your

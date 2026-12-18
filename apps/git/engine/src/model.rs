@@ -423,6 +423,14 @@ pub struct Acted {
     pub notice: String,
 }
 
+banda_kernel::facts! {
+    /// What the git module writes: a step a Task's card asked for was done.
+    pub enum Fact in "git/", version 1 {
+        #[serde(rename = "git.acted")]
+        Acted(Acted),
+    }
+}
+
 /// What `git.act` says as it goes: a step, a hook and what it prints,
 /// then how it ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

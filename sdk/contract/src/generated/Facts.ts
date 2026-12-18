@@ -1,10 +1,14 @@
 // Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.
 import type { Fact as agents_facts } from "./agents/Fact"
+import type { Fact as git_facts } from "./git/Fact"
 import type { Fact as problems_facts } from "./problems/Fact"
+import type { Fact as settings_facts } from "./settings/Fact"
 
 /** Every fact a part declares, by the module the log names: each
  * kind with its payload (ADR 0082, decision 2). */
 export type Facts = {
   agents: agents_facts
+  git: git_facts
   problems: problems_facts
+  settings: settings_facts
 }

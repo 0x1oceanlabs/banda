@@ -39,7 +39,7 @@ mod watch;
 
 use banda_kernel::{Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Stream};
 use model::{
-    ActAsk, BranchAsk, ChangeAsk, Commit, CommitsAsk, Contents, ContentsAsk, Diff, DiffAsk,
+    ActAsk, BranchAsk, ChangeAsk, Commit, CommitsAsk, Contents, ContentsAsk, Diff, DiffAsk, Fact,
     FolderAsk, FolderFor, Message, NamedAsk, PackFolder, PackedFolder, Progress, PromptAsk,
     Prompted, Ref, RefsAsk, Rewindable, Status, SwitchAsk, TurnAsk, UnpackFolder, UnpackedFolder,
     WrittenAsk,
@@ -156,7 +156,7 @@ impl Git {
 }
 
 banda_kernel::methods! {
-    Git(Call) as "GitMethods" in "git/" {
+    Git(Call) as "GitMethods" in "git/" facts Fact {
         /// The branch checked out, its upstream and how far ahead and
         /// behind it is, the default branch, and each file changed against
         /// `HEAD` with its lines added and removed.
