@@ -145,6 +145,7 @@ export function resolved(
         active: looked.active[column.id]?.at ?? 0,
       }
       if (column.width !== undefined) next.width = column.width
+      if (column.height !== undefined) next.height = column.height
       if (column.full) next.full = true
       if (looked.whole?.includes(column.id)) next.whole = true
       if (column.display !== undefined) next.display = column.display
@@ -377,6 +378,7 @@ export function keptOf(state: Workspaces): Kept[] {
         ...(entry.height !== undefined && { height: entry.height }),
       })),
       ...(column.width !== undefined && { width: column.width }),
+      ...(column.height !== undefined && { height: column.height }),
       full: column.full === true,
       ...(column.display !== undefined && { display: column.display }),
       ...(column.group !== undefined && { group: column.group }),

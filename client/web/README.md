@@ -195,7 +195,11 @@ PR.
   Alt+R and Alt+Shift+R step it round them (row 53; `agentStep` of
   `tiling/card.ts`, which the old window's width keys run there); dots and
   a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
-  sidebar's own three on its edge. Every Pane of every workspace stays
+  sidebar's own three on its edge. The line between the split panel's two
+  tiles is the same border down the card (#4201): the upper tile's column
+  keeps its share of the panel (`workspaces.tile_height`; halves with
+  none), held at `tiling.toml`'s `heights`, and Ctrl+Alt+Up and Down step
+  the tile in focus (`tileStep`). Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
   sides every Pane is a tab, the Thread first. "Open beside" a Task

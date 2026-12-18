@@ -84,7 +84,8 @@ use banda_kernel::{
 };
 pub use commands::{
     Arrange, Fill, Follow, Followed, Height, Maximize, MoveColumn, MovePane, MoveWorkspace,
-    NamePane, OneColumn, OneGroup, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, Update,
+    NamePane, OneColumn, OneGroup, OnePane, Open, Regroup, ShowAs, Size, Take, Tidy, TileHeight,
+    Update,
 };
 use kept::{LastArrange, keep_arranged, keep_aside, load_arranged, load_aside, parsed};
 use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
@@ -334,6 +335,9 @@ banda_kernel::methods! {
         /// Gives a Pane its share of its column's height; left out, an
         /// even one.
         command height(Height) -> Done, Write;
+        /// Gives the upper tile of a Group's side panel, in the new
+        /// window's card, its share of the panel's height; left out, half.
+        command tile_height(TileHeight) -> Done, Write;
         /// Makes every Pane of a column as high as the others.
         command even(OneColumn) -> Done, Write;
         /// Whether a column takes the whole screen.
@@ -1107,6 +1111,14 @@ impl Workspaces {
         let Height { pane, height } = height;
         self.done(&call, "heightened", pane, Say::Whole, move |list, _, _| {
             Ok(model::height(list, pane, height)?)
+        })
+        .await
+    }
+
+    async fn tile_height(&self, call: Call, tile: TileHeight) -> Result<Done, Refusal> {
+        let TileHeight { column, height } = tile;
+        self.done(&call, "tiled", column, Say::Whole, move |list, _, _| {
+            Ok(model::tile_height(list, column, height)?)
         })
         .await
     }

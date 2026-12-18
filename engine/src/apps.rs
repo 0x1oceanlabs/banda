@@ -1891,6 +1891,7 @@ mod tests {
                     "workspaces.move_workspace",
                     "workspaces.size",
                     "workspaces.height",
+                    "workspaces.tile_height",
                     "workspaces.even",
                     "workspaces.maximize",
                     "workspaces.display",

@@ -35,7 +35,7 @@
 import { followMoves } from "@banda/ui/lib/frames"
 import { boxOf, type TileBox, type TileState } from "@banda/ui/lib/tile"
 import type { Moving } from "../motion"
-import { AGENT_LEAST, type CardRoom, PANEL_LEAST } from "./card"
+import { AGENT_LEAST, type CardRoom, PANEL_LEAST, TILE_LEAST } from "./card"
 import {
   type ColumnMotion,
   type Place,
@@ -225,6 +225,28 @@ export function cardRoom(): CardRoom | undefined {
     least: AGENT_LEAST * rem,
     most: 1 - PANEL_LEAST * rem,
     scale,
+  }
+}
+
+/** The split panel's two tiles as the card draws them now (#4201): the
+ * upper tile's share of the two tiles' bodies, which the line between
+ * them divides, the least and the most it can have, how many pixels the
+ * two are, and how far down the card the upper one starts. None where
+ * the panel is not in two, or the card has no border to drag. */
+export function tileRoom(): CardRoom | undefined {
+  const card = document.querySelector(`${CARD_SIDES}:not([inert])`)
+  if (!card) return undefined
+  const rows = getComputedStyle(card).gridTemplateRows.split(" ")
+  const [head, upper, , lower] = rows.map(parseFloat)
+  const scale = upper + lower
+  if (rows.length !== 4 || !(scale > 0)) return undefined
+  const least = (TILE_LEAST * remInPx()) / scale
+  return {
+    share: upper / scale,
+    least,
+    most: 1 - least,
+    scale,
+    start: head,
   }
 }
 

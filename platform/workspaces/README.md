@@ -88,6 +88,10 @@ Group, and for the Project a Task left as its Group follows it.
   the focus goes between its columns and as one of them closes, and the
   focus on the other side gives it back. Every window runs the rule
   (`whole_in`), but only the new one sets a side whole and draws it.
+  The upper tile's column keeps the share of the panel's height the
+  Person gave it (`Column.height`, by `tile_height`; #4201): halves with
+  none, and the old window, which draws a column the screen's height,
+  reads none.
   It is a leaf, with no store, file or clock, so it also
   builds for a client as WebAssembly (`cargo build -p banda-tiling
   --target wasm32-unknown-unknown`; ADR 0088, decision 11), and its

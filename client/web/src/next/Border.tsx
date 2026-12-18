@@ -1,14 +1,15 @@
 /**
- * The border between the card's two sides, which the mouse drags to
- * size the Agent's column (#2742, row 52; ADR 0188). It keeps nothing:
- * while it is dragged the card is drawn straight, as the pointer moves,
- * and let go it says the share the column was drawn at, which the card
- * asks the engine to keep and the Tiling draws at once: what the drag
- * drew goes with the drag. Near one of the look's set widths it holds
- * there (row 53): they show on the card's top edge while it is dragged,
- * and for a moment as a key steps the column. A double-click, or Enter,
- * gives the look's width back; Esc puts it back as it was; ← and → size
- * it too.
+ * A border of the card the mouse drags (#2742, row 52; ADR 0188): the
+ * one between the card's two sides, which sizes the Agent's column, and
+ * the line between the split panel's two tiles, which sizes the upper one
+ * (#4201). It keeps nothing: while it is dragged the card is drawn
+ * straight, as the pointer moves, and let go it says the share it was
+ * drawn at, which the card asks the engine to keep and the Tiling draws
+ * at once: what the drag drew goes with the drag. Near one of the look's
+ * set shares it holds there (row 53): they show on the card's edge while
+ * it is dragged, and for a moment as a key steps it. A double-click, or
+ * Enter, gives the look's own back; Esc puts it back as it was; the
+ * arrows size it too.
  */
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -18,70 +19,130 @@ import {
   useRef,
   useState,
 } from "react"
+import type { Columns } from "@banda/contract/look"
 import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
 import { THRESHOLD } from "@banda/ui/lib/borders"
+import { cn } from "@banda/ui/lib/utils"
 import { columnsOf } from "../look"
 import { type CardRoom, pulledBy, setWidths } from "../tiling/card"
 import { free, share as shareOf, type Width } from "../tiling/model"
-import { cardRoom } from "../tiling/tiles"
+import { cardRoom, tileRoom } from "../tiling/tiles"
 
 /** The custom property the card's first column is as wide as. */
 export const AGENT_WIDTH = "--agent-width"
-/** And the one a drag draws it with, over that one, while it lasts: the
- * card's own drawing is never written over. */
-const AGENT_DRAG = "--agent-drag"
-/** Where the border stands, dragged or not. */
-const STANDS = `var(${AGENT_DRAG}, var(${AGENT_WIDTH}))`
+/** The one the split panel's rows are, under the card's head. */
+export const TILE_ROWS = "--tile-rows"
 
 /** The Agent's column `share` of the card wide, as the card draws it:
  * never under its own least, nor leaving the side panel under its. */
 export const widthOf = (share: number, least: number, beside: number) =>
   `clamp(${least}rem, ${Math.round(share * 1000) / 10}%, calc(100% - ${beside}rem))`
 
-/** A step of the keys, of the card's width. */
+/** The split panel's rows, its upper tile `share` of the two tiles'
+ * bodies, the lower tile's tabs between them. */
+export const rowsOf = (share: number) =>
+  `minmax(0,${share}fr) auto minmax(0,${1 - share}fr)`
+
+/** What a border sizes, and how it stands. */
+type Axis = {
+  /** Across the card, sideways; else down it. */
+  across: boolean
+  label: string
+  /** The custom property the card draws it by, and the one a drag draws
+   * it with, over that one, while it lasts: the card's own drawing is
+   * never written over. */
+  own: string
+  drag: string
+  room: () => CardRoom | undefined
+  steps: (look: Columns) => readonly Width[]
+  /** Where its handle stands in the card. */
+  place: string
+}
+
+const AXES = {
+  agent: {
+    across: true,
+    label: "The Agent's width",
+    own: AGENT_WIDTH,
+    drag: "--agent-drag",
+    room: cardRoom,
+    steps: (look) => look.presets,
+    // On the panel's side of the line: the Thread's scrollbar is at the
+    // other, and stays the pointer's.
+    place:
+      "inset-y-0 left-[var(--agent-drag,var(--agent-width))] w-1.5 cursor-col-resize",
+  },
+  tiles: {
+    across: false,
+    label: "The upper tile's height",
+    own: TILE_ROWS,
+    drag: "--tile-drag",
+    room: tileRoom,
+    steps: (look) => look.heights,
+    // At the top of the lower tile's tabs, its grid area: it goes with
+    // them as the rows change.
+    place: "inset-x-0 top-0 h-1.5 -translate-y-1/2 cursor-row-resize",
+  },
+} satisfies Record<string, Axis>
+
+/** A step of the keys, of the room. */
 const STEP = 0.02
 
-/** How long the set widths show once a key sized the column, in ms. */
+/** How long the set shares show once a key sized it, in ms. */
 const FLASH = 900
 
-/** The column's `width` as its marks say it: the set widths the card has
- * `room` for, the one it is at, and its name, else its share. */
-function marksOf(width: Width, room?: CardRoom): Marks | undefined {
-  const at = shareOf(width)
-  if (!room || at === undefined) return undefined
-  const dots = setWidths(room, columnsOf()).map((step) => {
+/** Where `share` of the `room` stands from the card's edge. */
+const at = (room: CardRoom, share: number) =>
+  `${(room.start ?? 0) + share * room.scale}px`
+
+/** The border at `width` as its marks say it: the set shares the `room`
+ * has, the one it is at, and its name, else its share. */
+function marksOf(
+  axis: Axis,
+  width: Width,
+  room: CardRoom | undefined
+): Marks | undefined {
+  const now = shareOf(width)
+  if (!room || now === undefined) return undefined
+  const dots = setWidths(room, axis.steps(columnsOf())).map((step) => {
     const stands = shareOf(step) ?? 0
     // A share is kept to three places (`free`).
-    const held = step === width || free(stands) === free(at)
-    return { step, held, at: `${stands * 100}%` }
+    const held = step === width || free(stands) === free(now)
+    return { step, held, at: at(room, stands) }
   })
   return {
     dots,
-    at: STANDS,
-    says: dots.find((dot) => dot.held)?.step ?? `${Math.round(at * 100)}%`,
+    at: at(room, now),
+    says: dots.find((dot) => dot.held)?.step ?? `${Math.round(now * 100)}%`,
   }
 }
 
 export function Border({
+  sizes,
   card,
   share,
   draw,
   onWidth,
+  className,
 }: {
+  /** The Agent's column, or the split panel's upper tile. */
+  sizes: keyof typeof AXES
   card: RefObject<HTMLDivElement | null>
-  /** The share the engine keeps for the column; none, the look's own. */
+  /** The share the engine keeps; none, the look's own. */
   share: number | undefined
-  /** A share as the card draws it (`widthOf`, with its leasts). */
+  /** A share as the card draws it (`widthOf`, `rowsOf`). */
   draw: (share: number) => string
-  /** The width to keep; none for the look's own. */
+  /** The share to keep; none for the look's own. */
   onWidth: (width: Width | undefined) => void
+  className?: string
 }) {
+  const axis: Axis = AXES[sizes]
   const [dragging, setDragging] = useState(false)
-  // What the set widths say while it is dragged, and a key's moment.
+  // What the set shares say while it is dragged, and a key's moment.
   const [marks, setMarks] = useState<Marks>()
   const [flash, setFlash] = useState<Marks>()
-  // A width the engine keeps that no drag here gave came by a key, or
-  // from another window: the set widths show for a moment.
+  // A share the engine keeps that no drag here gave came by a key, or
+  // from another window: the set shares show for a moment.
   const was = useRef(share)
   const dragged = useRef<number>(undefined)
   useEffect(() => {
@@ -90,10 +151,10 @@ export function Border({
     const own = dragged.current === share
     dragged.current = undefined
     if (own || share === undefined) return setFlash(undefined)
-    setFlash(marksOf(free(share), cardRoom()))
+    setFlash(marksOf(axis, free(share), axis.room()))
     const timer = setTimeout(() => setFlash(undefined), FLASH)
     return () => clearTimeout(timer)
-  }, [share])
+  }, [share, axis])
   // A drag ends with the border: one side whole, or a window grown
   // narrow, takes the border away under the pointer.
   const stop = useRef<() => void>(undefined)
@@ -101,26 +162,27 @@ export function Border({
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const element = card.current
-    const room = cardRoom()
+    const room = axis.room()
     if (event.button !== 0 || !element || !room) return
     event.preventDefault()
     const handle = event.currentTarget
     handle.setPointerCapture(event.pointerId)
     const root = document.documentElement
-    root.dataset.drag = "width"
-    const x0 = event.clientX
+    root.dataset.drag = axis.across ? "width" : "height"
+    const from = axis.across ? event.clientX : event.clientY
     const look = columnsOf()
+    const steps = axis.steps(look)
     let width: Width | undefined
 
     // A move comes once a frame, and draws the card straight: the line
     // goes as far as the pointer went, from where it was.
     // A click's shake moves nothing: the magnet would take it far.
     const move = (to: PointerEvent) => {
-      const by = to.clientX - x0
+      const by = (axis.across ? to.clientX : to.clientY) - from
       if (width === undefined && Math.abs(by) < THRESHOLD) return
-      width = pulledBy(room, by, look)
-      element.style.setProperty(AGENT_DRAG, draw(shareOf(width) ?? room.share))
-      setMarks(marksOf(width, room))
+      width = pulledBy(room, by, steps, look.snap)
+      element.style.setProperty(axis.drag, draw(shareOf(width) ?? room.share))
+      setMarks(marksOf(axis, width, room))
     }
     const finish = (keep: boolean) => {
       stop.current = undefined
@@ -134,7 +196,7 @@ export function Border({
       // The card draws what the engine keeps, so the drag's drawing goes
       // first: a share the engine keeps already, or refuses, draws
       // nothing anew.
-      element.style.removeProperty(AGENT_DRAG)
+      element.style.removeProperty(axis.drag)
       if (!keep || width === undefined) return
       const kept = shareOf(width)
       if (kept !== share) dragged.current = kept
@@ -162,20 +224,23 @@ export function Border({
       onWidth(undefined)
       return
     }
-    const by = { ArrowLeft: -STEP, ArrowRight: STEP }[event.key]
-    const room = cardRoom()
+    const arrows: Record<string, number> = axis.across
+      ? { ArrowLeft: -STEP, ArrowRight: STEP }
+      : { ArrowUp: -STEP, ArrowDown: STEP }
+    const by = arrows[event.key]
+    const room = axis.room()
     if (by === undefined || !room) return
     event.preventDefault()
-    const at = Math.max(room.least, Math.min(room.most, room.share + by))
-    onWidth(free(at))
+    const to = Math.max(room.least, Math.min(room.most, room.share + by))
+    onWidth(free(to))
   }
 
   return (
     <>
       <div
         role="separator"
-        aria-orientation="vertical"
-        aria-label="The Agent's width"
+        aria-orientation={axis.across ? "vertical" : "horizontal"}
+        aria-label={axis.label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={
@@ -183,16 +248,23 @@ export function Border({
         }
         tabIndex={0}
         data-dragging={dragging ? "" : undefined}
-        // On the panel's side of the line: the Thread's scrollbar is at
-        // the other, and stays the pointer's.
-        className="group/border absolute inset-y-0 left-[var(--agent-drag,var(--agent-width))] z-raised w-1.5 cursor-col-resize touch-none outline-none"
+        className={cn(
+          "group/border absolute z-raised touch-none outline-none",
+          axis.place,
+          className
+        )}
         onPointerDown={onPointerDown}
         onDoubleClick={() => onWidth(undefined)}
         onKeyDown={onKeyDown}
       >
-        <span className="pointer-events-none absolute inset-y-0 left-0 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/border:opacity-100 group-focus-visible/border:opacity-100 group-data-dragging/border:opacity-100" />
+        <span
+          className={cn(
+            "pointer-events-none absolute bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/border:opacity-100 group-focus-visible/border:opacity-100 group-data-dragging/border:opacity-100",
+            axis.across ? "inset-y-0 left-0 w-px" : "inset-x-0 top-1/2 h-px"
+          )}
+        />
       </div>
-      <WidthMarks now={marks ?? flash} />
+      <WidthMarks now={marks ?? flash} down={!axis.across} />
     </>
   )
 }

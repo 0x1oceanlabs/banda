@@ -67,7 +67,8 @@ export function useKeys(next = false) {
  * (`column.maximize`): what the side panel's buttons do. The zoom's key
  * gives the Pane in focus the whole window, the sidebar's room too, and
  * takes it back (row 97). The two that step a column's width round step
- * the Agent's there (row 53). The overview's draws every open Task as a
+ * the Agent's there (row 53), and the two that make a Pane taller and
+ * shorter step the split panel's tile in focus (#4201). The overview's draws every open Task as a
  * small card (row 99). The arrows go between the Agent and its tabs
  * (`cardStep`, #3927).
  */
@@ -78,6 +79,8 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "column.maximize",
   "column.next-width",
   "column.previous-width",
+  "pane.taller",
+  "pane.shorter",
   "pane.zoom",
   "overview.toggle",
   "pane.focus-left",

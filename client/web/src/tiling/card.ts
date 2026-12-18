@@ -42,6 +42,8 @@ import { fitting, widthFor } from "./sizing"
 export const AGENT_LEAST = 21.25
 /** The side panel at its least beside the Agent, in rem (row 52). */
 export const PANEL_LEAST = 20
+/** A tile of the split panel at its least under its tabs, in rem. */
+export const TILE_LEAST = 8
 
 /** A tile of the side panel: its tabs in their order, and which of them
  * is in front. */
@@ -78,12 +80,16 @@ type InCard = {
   /** The Thread's column, where the two sides are two columns. None
    * where they share one, as the Person may have stacked them in the old
    * window: one column cannot say which side has the card, and has no
-   * width of the Agent's alone. */
-  columns?: { thread: string }
+   * width of the Agent's alone. With the panel in two tiles, the upper
+   * one's column too, which keeps their heights (#4201). */
+  columns?: { thread: string; upper?: string }
   /** The share of the card the Agent's column has, as the Person sized
    * the Thread's column (`workspaces.size`); none for the look's own, as
    * where the two sides are not two columns. */
   width?: number
+  /** The share of the split panel's height the upper tile has, as the
+   * Person sized it (`workspaces.tile_height`); none for half. */
+  height?: number
 }
 
 /**
@@ -167,10 +173,15 @@ export function cardOf(
     focus: focus?.id,
     ...(two && {
       ...(whole && { whole: focus === thread ? "agent" : "panel" }),
-      columns: { thread: agent.id },
+      columns: {
+        thread: agent.id,
+        ...(lower.length > 0 && deck && { upper: deck.id }),
+      },
       // The Agent's column alone is as wide as it says: one that holds
       // the two sides says how wide the two are.
       ...(agent.width !== undefined && { width: share(agent.width) }),
+      ...(lower.length > 0 &&
+        deck?.height !== undefined && { height: share(deck.height) }),
     }),
   }
 }
@@ -443,32 +454,62 @@ export function sized(column: string, width?: Width): Plan {
   }
 }
 
-/** The card's two sides as they are drawn (`tiles.ts`'s `cardRoom`): the
- * share the Agent's column has, the least and the most it can have, and
- * how many pixels the whole is. */
+/** What keeps the split panel's upper tile, its `column`, a `height` of
+ * the panel, as the Person sized it; with none, half. */
+export function tiled(column: string, height?: Width): Plan {
+  return {
+    command: {
+      method: "workspaces.tile_height",
+      params: { column, ...(height !== undefined && { height }) },
+    },
+  }
+}
+
+/** Where a border of the card stands as it is drawn (`tiles.ts`'s
+ * `cardRoom` and `tileRoom`): the share the first side has, the Agent's
+ * column or the upper tile, the least and the most it can have, how many
+ * pixels the whole is, and how far from the card's edge it starts. */
 export type CardRoom = {
   share: number
   least: number
   most: number
   scale: number
+  start?: number
 }
 
-/** The look's set widths the card has room for, between its two sides'
+/** The look's set shares, `steps`, the room has, between its two sides'
  * leasts. */
 export const setWidths = (
   { least, most }: CardRoom,
-  { presets }: Pick<Columns, "presets">
-): Width[] => fitting(presets, least, most)
+  steps: readonly Width[]
+): Width[] => fitting(steps, least, most)
 
-/** The width the Agent's column takes dragged `by` pixels from where the
- * card drew it: held at a set width when near one. */
+/** The share a border dragged `by` pixels gives, from where the card drew
+ * it: held at one of the `steps` when near one. */
 export function pulledBy(
   { share, least, most, scale }: CardRoom,
   by: number,
-  { presets: steps, snap }: Pick<Columns, "presets" | "snap">
+  steps: readonly Width[],
+  snap: number
 ): Width {
   const held = { steps, snap: magnetOf(snap), scale }
   return widthFor(share + by / scale, held, least, most)
+}
+
+/** The set share one on from `now`, or back, of those the room has:
+ * within a pixel of one, it is at it, however it got there. */
+function stepped(
+  room: CardRoom,
+  steps: readonly Width[],
+  now: number,
+  by: 1 | -1,
+  wrap: boolean
+): Width | undefined {
+  const fit = setWidths(room, steps)
+  const at = fit
+    .map((step) => share(step) ?? 0)
+    .find((step) => Math.abs(step - now) * room.scale < 1)
+  return nextStep(fit, at ?? now, by, wrap)
 }
 
 /**
@@ -488,15 +529,38 @@ export function agentStep(
   const { workspace, ...beside } = besideIn(state, leads)
   const shown = cardOf(workspace, leads, false, beside)
   if (!room || !shown?.columns || shown.whole) return undefined
-  const { least, most, scale } = room
+  const { least, most } = room
   // What the column keeps goes before what is drawn: a second press may
   // come before the first one's drawing.
   const now = Math.min(most, Math.max(least, shown.width ?? room.share))
-  const fit = setWidths(room, look)
-  // Within a pixel of a set width it is at it, however it got there.
-  const at = fit
-    .map((step) => share(step) ?? 0)
-    .find((step) => Math.abs(step - now) * scale < 1)
-  const next = nextStep(fit, at ?? now, by, wrap)
+  const next = stepped(room, look.presets, now, by, wrap)
   return next === undefined ? undefined : sized(shown.columns.thread, next)
+}
+
+/**
+ * The split panel's tile in focus one set height taller, or shorter
+ * (#4201): of the look's `heights`, those the panel has room for, never
+ * round. The lower tile taller is the upper one shorter. None where the
+ * panel is not in two tiles, or the focus is in neither.
+ */
+export function tileStep(
+  state: Workspaces,
+  leads: (entry: Entry) => boolean,
+  room: CardRoom | undefined,
+  look: Pick<Columns, "heights">,
+  by: 1 | -1
+): Plan | undefined {
+  const { workspace, ...beside } = besideIn(state, leads)
+  const shown = cardOf(workspace, leads, false, beside)
+  const upper = shown?.columns?.upper
+  if (!room || !shown || upper === undefined) return undefined
+  const [top, bottom] = shown.tiles
+  const inTile = (tile: CardTile | undefined) =>
+    tile?.panes.some((pane) => pane.id === shown.focus) === true
+  const toward = inTile(top) ? by : inTile(bottom) ? -by : undefined
+  if (toward === undefined) return undefined
+  const { least, most } = room
+  const now = Math.min(most, Math.max(least, shown.height ?? room.share))
+  const next = stepped(room, look.heights, now, toward as 1 | -1, false)
+  return next === undefined ? undefined : tiled(upper, next)
 }
