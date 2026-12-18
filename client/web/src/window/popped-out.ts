@@ -5,6 +5,7 @@
  * Task's card (#4263): they are away here too, for all that leaves a
  * Pane away to its window, and its key brings the Task back.
  */
+import type { Route } from "@banda/core"
 import type { Args } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { device } from "../boot"
@@ -12,6 +13,8 @@ import { identityOf, leads } from "../registry"
 import { awayWith, groupsOf } from "../tiling/card"
 import { entries, focused, samePane, type Workspaces } from "../tiling/model"
 import { pickOf } from "../tiling/opening"
+
+type Picked = NonNullable<ReturnType<typeof pickOf>>
 
 export function usePoppedOut(
   drawnNow: () => Workspaces,
@@ -51,28 +54,34 @@ export function usePoppedOut(
     device.popped.open(entry, size?.width ?? 0, size?.height ?? 0)
   }, [])
   // A Task named goes to a window of its own once its Agent's Pane
-  // stands, a pick away (#4263): at once where it stands already.
-  const wanted = useRef<ReturnType<typeof pickOf>>(undefined)
+  // stands, a pick away (#4263), or its window comes to the front; one
+  // whose pick is refused is no longer waited for.
+  const wanted = useRef<Picked[]>([])
   const goes = useCallback(
     (state: Workspaces) => {
-      const want = wanted.current
-      const lead =
-        want &&
-        entries(state).find(
+      for (const want of wanted.current) {
+        const lead = entries(state).find(
           (entry) => leads(entry) && samePane(entry, want, identityOf)
         )
-      if (!lead) return
-      wanted.current = undefined
-      if (!awayNow.current.has(lead.id)) popOut(lead.id)
+        if (!lead) continue
+        wanted.current = wanted.current.filter((one) => one !== want)
+        popOut(lead.id)
+      }
     },
     [popOut]
   )
   useEffect(() => goes(workspaces), [goes, workspaces])
   // The Pane in focus goes to a window of its own, or comes back.
   const togglePopOut = useCallback(
-    (task?: Args) => {
+    (task?: Args, picked?: Promise<Route>) => {
       if (task) {
-        wanted.current = pickOf(task)
+        const want = pickOf(task)
+        if (!want) return
+        const forget = () => {
+          wanted.current = wanted.current.filter((one) => one !== want)
+        }
+        wanted.current = [...wanted.current, want]
+        void picked?.then((route) => route.runs || forget(), forget)
         return goes(drawnNow())
       }
       const entry = focused(drawnNow())?.id

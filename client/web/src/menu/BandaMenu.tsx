@@ -495,6 +495,7 @@ function Menu({
       actions,
       group,
       sections,
+      windows: sections && device.has("webview"),
       theme,
       now: laterClock,
       items: itemActionsOf,

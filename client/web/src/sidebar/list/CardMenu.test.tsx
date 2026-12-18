@@ -14,6 +14,10 @@ test("the card's menu by place: Open, its acts, its names, Copy and Show folder;
   ]
   // Done and seen, in Open.
   expect(entriesOf("open", { mark: "done", seen: true }, MOVES)).toEqual(base)
+  // A window of its own in place of beside, on the desktop's new window.
+  expect(
+    entriesOf("open", { mark: "done" }, { ...MOVES, windows: true })[0]
+  ).toEqual(["open", "window"])
   // Done and unseen, in Your turn: Mark as read.
   expect(entriesOf("turn", { mark: "done", seen: false }, MOVES)[1]).toEqual([
     "archive",

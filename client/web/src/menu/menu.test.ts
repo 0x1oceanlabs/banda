@@ -612,6 +612,12 @@ describe("its branches and acts", () => {
       actsOf(asks, sources).map((act) => act.title),
       "one that asks may be put off, not archived (ADR 0098, decision 11)"
     ).toEqual(["Open", "Open beside", "Later…"])
+    // The new window on the desktop opens it in a window of its own.
+    const [, own] = actsOf(t2, { ...sources, windows: true })
+    expect(own).toMatchObject({
+      title: "Open in a new window",
+      row: { kind: "thread", beside: "window" },
+    })
   })
 
   test("Tab on New Thread lists what its source says: each Harness", () => {

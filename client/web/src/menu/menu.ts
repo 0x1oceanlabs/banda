@@ -302,10 +302,12 @@ export type Sources = {
   /** How the sidebar's list is grouped now. */
   group: GroupBy
   /** Whether the sidebar's list is in sections, the new window's, which
-   * has no groups: then no row leads to the sidebar's view (#3957), and a
-   * Task's Shift+Enter opens it in a window of its own (#4263).
+   * has no groups: then no row leads to the sidebar's view (#3957).
    * "views" as a route still does, which writes the old window's. */
   sections?: boolean
+  /** Whether a Task's Shift+Enter opens it in a window of its own, in
+   * place of beside: the new window, on the desktop (#4263). */
+  windows?: boolean
   /** The theme in force, and the themes there are; none in a device
    * with no pick of a theme, which shows its machine's look and offers
    * no row that would only refuse (ADR 0146, decision 4). */
@@ -647,9 +649,9 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
       return [
         { title: "Open", key: OPEN, row },
         {
-          title: sources.sections ? "Open in a new window" : "Open beside",
+          title: sources.windows ? "Open in a new window" : "Open beside",
           key: BESIDE,
-          row: { ...row, beside: sources.sections ? "window" : "here" },
+          row: { ...row, beside: sources.windows ? "window" : "here" },
         },
         ...items,
       ]
