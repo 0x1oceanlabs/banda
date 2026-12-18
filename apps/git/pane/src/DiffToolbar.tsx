@@ -11,7 +11,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
-import { cn } from "@banda/ui/lib/utils"
 import {
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
@@ -126,7 +125,6 @@ function Tool({
       aria-label={label}
       title={label}
       {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
-      className={cn(pressed && "bg-muted text-foreground")}
       onClick={onClick}
     >
       {children}
