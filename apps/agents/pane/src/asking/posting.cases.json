@@ -1,0 +1,151 @@
+[
+  {
+    "title": "Merge the *sidebar*'s lists?",
+    "form": [
+      {
+        "id": "answer",
+        "title": "Answer",
+        "required": false,
+        "secret": false,
+        "input": {
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "1",
+              "name": "One list"
+            },
+            {
+              "value": "2",
+              "name": "Two lists?"
+            }
+          ],
+          "default": "1"
+        },
+        "other": "answer_custom"
+      }
+    ],
+    "values": {
+      "answer": "1"
+    },
+    "words": "**Merge the \\*sidebar\\*'s lists?**\nOne list.\n\n<sub>Answered in Banda.</sub>"
+  },
+  {
+    "title": "Merge the *sidebar*'s lists?",
+    "form": [
+      {
+        "id": "answer",
+        "title": "Answer",
+        "required": false,
+        "secret": false,
+        "input": {
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "1",
+              "name": "One list"
+            },
+            {
+              "value": "2",
+              "name": "Two lists?"
+            }
+          ],
+          "default": "1"
+        },
+        "other": "answer_custom"
+      }
+    ],
+    "values": {
+      "answer": "2"
+    },
+    "words": "**Merge the \\*sidebar\\*'s lists?**\nTwo lists?\n\n<sub>Answered in Banda.</sub>"
+  },
+  {
+    "title": "Merge the *sidebar*'s lists?",
+    "form": [
+      {
+        "id": "answer",
+        "title": "Answer",
+        "required": false,
+        "secret": false,
+        "input": {
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "1",
+              "name": "One list"
+            },
+            {
+              "value": "2",
+              "name": "Two lists?"
+            }
+          ],
+          "default": "1"
+        },
+        "other": "answer_custom"
+      }
+    ],
+    "values": {
+      "answer": "1",
+      "answer_custom": "  Keep two till the phone lands. "
+    },
+    "words": "**Merge the \\*sidebar\\*'s lists?**\nOne list. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>"
+  },
+  {
+    "title": "Merge the *sidebar*'s lists?",
+    "form": [
+      {
+        "id": "answer",
+        "title": "Answer",
+        "required": false,
+        "secret": false,
+        "input": {
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "1",
+              "name": "One list"
+            },
+            {
+              "value": "2",
+              "name": "Two lists?"
+            }
+          ],
+          "default": "1"
+        },
+        "other": "answer_custom"
+      }
+    ],
+    "values": {
+      "answer_custom": "Neither."
+    },
+    "words": "**Merge the \\*sidebar\\*'s lists?**\nNeither.\n\n<sub>Answered in Banda.</sub>"
+  },
+  {
+    "title": "Merge the *sidebar*'s lists?",
+    "form": [
+      {
+        "id": "answer",
+        "title": "Answer",
+        "required": false,
+        "secret": false,
+        "input": {
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "1",
+              "name": "One list"
+            },
+            {
+              "value": "2",
+              "name": "Two lists?"
+            }
+          ],
+          "default": "1"
+        },
+        "other": "answer_custom"
+      }
+    ],
+    "values": {},
+    "words": null
+  }
+]
