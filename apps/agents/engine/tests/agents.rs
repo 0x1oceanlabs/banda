@@ -12528,6 +12528,76 @@ async fn an_agent_reads_once_of_a_plan_its_last_turn_ended_without() {
     assert!(!read.contains(reminded), "{read}");
 }
 
+/// After its Harness summarised the conversation, the next message its
+/// Agent reads starts with what its Task still owes, once (#4233).
+#[tokio::test]
+async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "Hello").await;
+    let thread = sent["task"].clone();
+    let done = async |sent: &Value| {
+        let view = world
+            .until(&thread, |v| {
+                state(v, &sent["turn"]) == Some(TurnState::Done)
+            })
+            .await;
+        last_reply(&view)
+    };
+    done(&sent).await;
+    let said = async |text: &str| done(&world.send(Some(&thread), text).await).await;
+    let compacts = async || {
+        let sent = world.send(Some(&thread), "doing compact").await;
+        world.steer(&thread, "that is all").await;
+        done(&sent).await;
+    };
+    let owes = "Your conversation was summarised. What your Task still owes";
+
+    // Summarised with nothing owed: nothing is said.
+    compacts().await;
+    let read = said("what do you owe").await;
+    assert!(!read.contains(owes), "{read}");
+
+    let agent = Participant::Agent(world.threads().await.threads[0].agent);
+    let wait = json!({ "after": "1h", "to": "show Roma the pictures" });
+    world.call(agent, "agents.wait", wait).await.unwrap();
+    let steps = json!([
+        { "text": "Write the ADR", "state": "done" },
+        { "text": "Answer the ground lead", "state": "in_progress" },
+    ]);
+    (world.call(agent, "agents.plan", json!({ "steps": steps })))
+        .await
+        .unwrap();
+    // Not summarised: nothing is said.
+    let read = said("what do you owe").await;
+    assert!(!read.contains(owes), "{read}");
+
+    compacts().await;
+    let read = said("what do you owe").await;
+    assert!(read.contains(owes), "{read}");
+    assert!(
+        read.contains("where you meant to: show Roma the pictures"),
+        "{read}"
+    );
+    assert!(
+        read.contains("Answer the ground lead (doing now)"),
+        "{read}"
+    );
+    assert!(!read.contains("Write the ADR"), "{read}");
+    assert!(read.ends_with("\n\nwhat do you owe"), "{read}");
+    // Once: the message after says nothing of it.
+    let read = said("what do you owe").await;
+    assert!(!read.contains(owes), "{read}");
+    // What the Person wrote stays as written.
+    let view = world.thread(&thread).await;
+    let persons = (view.items.iter()).filter(|item| matches!(item.author, Participant::Person(_)));
+    assert!(
+        persons
+            .map(|item| entries(std::slice::from_ref(item)))
+            .all(|said| !said[0].contains(owes))
+    );
+}
+
 #[tokio::test]
 async fn an_agent_drafts_an_issue_that_only_its_person_answers() {
     let root = tempfile::tempdir().unwrap();
