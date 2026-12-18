@@ -404,3 +404,33 @@ test("in the card a key, or the Banda menu's line, opens its Pane as a tab besid
   await expect(said).toBeVisible()
   await shoot("key")
 })
+
+test("Alt+W leaves a Task's Agent, which has no ×, and closes a Pane beside it, which Ctrl+Shift+T brings back (row 56; #4248)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const upper = card.locator("[data-tabs='0']")
+  const names = () => upper.locator("[data-carries]").allInnerTexts()
+  const said = card.getByText("You said: hello")
+  await said.click()
+  await page.keyboard.press("Alt+KeyE")
+  await expect.poll(names).toEqual(["Work"])
+  // The Agent in focus: the key leaves it, and its Pane.
+  await said.click()
+  await page.keyboard.press("Alt+KeyW")
+  await page.waitForTimeout(300)
+  await expect(said).toBeVisible()
+  await expect.poll(names).toEqual(["Work"])
+  // Files in focus: it closes, and comes back.
+  await upper.getByRole("tab", { name: "Work", exact: true }).click()
+  await page.keyboard.press("Alt+KeyW")
+  await expect.poll(names).toEqual([])
+  await expect(said).toBeVisible()
+  await page.keyboard.press("Control+Shift+KeyT")
+  await expect.poll(names).toEqual(["Work"])
+})
