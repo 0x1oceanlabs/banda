@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, test } from "vitest"
 import type { ProjectSummary } from "@banda/contract"
 import type { Listed } from "@banda/ui/pane"
@@ -27,6 +29,7 @@ import {
   machinesOn,
   onIn,
   restarted,
+  SOURCE_ORDER,
   trustBranch,
   wordsIn,
 } from "./add"
@@ -1061,6 +1064,18 @@ describe("banda menu ROUTE", () => {
       ["project.add", "project.add.file"],
       "~/",
     ])
+  })
+  test("each way of Add Project has its door in the Banda skill (#4271)", () => {
+    // An Agent opens the way its Person asks for by its route, so the
+    // skill's topic `projects` names every route the menu opens.
+    const topic = readFileSync(
+      join(import.meta.dirname, "../../../../kernel/skill/projects.md"),
+      "utf8"
+    )
+    for (const way of SOURCE_ORDER) {
+      expect(topic).toContain(`\`project.add.${way}\``)
+      expect(where(`project.add.${way}`)[1]).toContain(`project.add.${way}`)
+    }
   })
   test("project.add@arc opens it on that machine, as a door that knows its own", () => {
     const on = (route: string) => {

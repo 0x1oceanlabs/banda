@@ -104,8 +104,9 @@ as asked.
 `banda menu [route]` opens the Banda menu in the window, as Alt+Space
 does: `banda menu actions` at its Actions, each with its key;
 `banda menu project.<name>` in a Project, its Tasks and a new one there;
-`banda menu project.add` at "Add Project" (its ways are in the topic
-`projects`);
+`banda menu project.add` at "Add Project" (`project.add.new`,
+`project.add.folder` or `project.add.file` at one of its ways: the topic
+`projects` says each);
 `banda menu views` at the sidebar's ways to group; `banda menu
 settings.<section>.<row>` opens the settings Pane there. Other words
 open it with them typed in, as a search. It exits 2 when the window is

@@ -47,7 +47,9 @@ Person makes it in the Project's settings, the Backup group, which `banda
 menu settings.projects.<id>` opens. To restore one, `banda menu
 project.add.file` opens "Add Project" at the file's path: tell them the
 path. Banda opens it with this device's key, or asks for the recovery
-phrase.
+phrase. Then it asks where the Project's folder goes, whether to restore
+it as a copy when the Project is on this machine already, and whether to
+trust it: tell them the folder too, when they named one.
 
 The recovery phrase is your Person's alone, and is never in your hands:
 never ask for it, never take it into a message, a command or a file, and
