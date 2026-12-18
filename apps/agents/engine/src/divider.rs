@@ -121,19 +121,23 @@ pub fn compacted(
         ..Changed::default()
     };
     let divider = staying(tx.sql(), thread)?;
+    tx.sql().execute(
+        "UPDATE agents_threads SET summarised = 1 WHERE id = ?1",
+        rusqlite::params![thread],
+    )?;
     moved(tx, agent, thread, turn, divider, changed)
 }
 
-/// Whether `thread`'s Harness compacted its session in `turn`: a divider
-/// of it is there.
-pub fn compacted_in(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_items WHERE thread = ?1 AND turn = ?2
-            AND json_extract(body, '$.kind') = 'moved'
-            AND json_extract(body, '$.changed.session') = 'compacted')",
-        rusqlite::params![thread, turn],
-        |row| row.get(0),
-    )?)
+/// Whether `thread`'s Harness compacted its session since this was last
+/// asked, as a message its Agent reads is made, so what it owes is said
+/// once a summary (#4233). A message that runs as a command asks nothing,
+/// so the next that does not is told.
+pub fn summarised(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let cleared = sql.execute(
+        "UPDATE agents_threads SET summarised = NULL WHERE id = ?1 AND summarised IS NOT NULL",
+        rusqlite::params![thread],
+    )?;
+    Ok(cleared > 0)
 }
 
 /// A divider's account where it stays on its own.

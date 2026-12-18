@@ -12509,18 +12509,19 @@ async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
         let moved = |item: &&Item| matches!(item.body, Body::Moved { .. });
         view.items.iter().filter(moved).count()
     };
+    // The fake compacts until a message is sent into its turn: that one
+    // is the first it reads after the summary, and it says it back.
     let compacts = async || {
         let before = dividers(&world.thread(&thread).await);
         let sent = world.send(Some(&thread), "doing compact").await;
         world.until(&thread, |v| dividers(v) > before).await;
-        world.steer(&thread, "that is all").await;
-        done(&sent).await;
+        world.steer(&thread, "what do you owe").await;
+        done(&sent).await
     };
     let owes = "Your conversation was summarised. What your Task still owes";
 
     // Summarised with nothing owed: nothing is said.
-    compacts().await;
-    let read = said("what do you owe").await;
+    let read = compacts().await;
     assert!(!read.contains(owes), "{read}");
 
     let agent = Participant::Agent(world.threads().await.threads[0].agent);
@@ -12537,8 +12538,7 @@ async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
     let read = said("what do you owe").await;
     assert!(!read.contains(owes), "{read}");
 
-    compacts().await;
-    let read = said("what do you owe").await;
+    let read = compacts().await;
     assert!(read.contains(owes), "{read}");
     assert!(
         read.contains("where you meant to: show Roma the pictures"),
@@ -12549,18 +12549,15 @@ async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
         "{read}"
     );
     assert!(!read.contains("Write the ADR"), "{read}");
-    assert!(read.ends_with("\n\nwhat do you owe"), "{read}");
+    assert!(read.ends_with("\n\nwhat do you owe."), "{read}");
     // Once: the message after says nothing of it.
     let read = said("what do you owe").await;
     assert!(!read.contains(owes), "{read}");
     // What the Person wrote stays as written.
     let view = world.thread(&thread).await;
     let persons = (view.items.iter()).filter(|item| matches!(item.author, Participant::Person(_)));
-    assert!(
-        persons
-            .map(|item| entries(std::slice::from_ref(item)))
-            .all(|said| !said[0].contains(owes))
-    );
+    let theirs = persons.map(|item| entries(std::slice::from_ref(item)).concat());
+    assert!(theirs.into_iter().all(|said| !said.contains(owes)));
 }
 
 #[tokio::test]

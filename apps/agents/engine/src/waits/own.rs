@@ -158,17 +158,14 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
 /// `text` as `thread`'s Agent reads it at the start of a turn, after what
 /// it owes: the line of its Plan where the last turn ended without it
 /// ([`plans::reminder`]), and before that, where its Harness summarised its
-/// conversation in that turn, what its Task still owes (#4233): its
-/// waits, with its words, and its Plan's steps not done. Once, as the next
-/// turn ends another; nothing where it owes nothing. Only the Agent reads
-/// it: the message stays as written.
+/// conversation since it was last told, what its Task still owes (#4233):
+/// its waits, with its words, and its Plan's steps not done. Once a
+/// summary; nothing where it owes nothing. Only the Agent reads it: the
+/// message stays as written.
 pub fn owed(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String, Error> {
     let text = plans::reminder(tx, thread, text)?;
     let sql = tx.sql();
-    let Some(turn) = store::latest_ended(sql, thread)? else {
-        return Ok(text);
-    };
-    if !crate::divider::compacted_in(sql, thread, turn)? {
+    if !crate::divider::summarised(sql, thread)? {
         return Ok(text);
     }
     let waits = store::waits_up(sql, thread, i64::MAX)?;

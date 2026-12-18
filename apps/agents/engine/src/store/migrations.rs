@@ -571,4 +571,5 @@ UPDATE agents_turns SET times = (
 )
 WHERE opener = 'told' AND news IS NOT NULL AND state IN ('queued', 'running');
 "#,
+    "ALTER TABLE agents_threads ADD COLUMN summarised INTEGER;", // its session was compacted since its Agent was told what it owes (#4233; `divider.rs`)
 ];
