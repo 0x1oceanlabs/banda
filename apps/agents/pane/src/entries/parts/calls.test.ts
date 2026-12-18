@@ -22,6 +22,22 @@ test("a command its Harness says the purpose of says it, and keeps the command f
     })
 })
 
+test("a card shortens a long file argument only after success and keeps the command to open", () => {
+  const path =
+    "/home/me/.local/share/banda/projects/01234567-89ab-cdef/files/review.zip"
+  const title = "unzip -l " + path
+  expect(said(call(title), "done", true)).toEqual({
+    verb: "Ran",
+    subject: "unzip -l …/review.zip",
+    command: title,
+  })
+  expect(said(call(title), "done").subject).toBe(title)
+  for (const state of ["failed", "waiting", "running", "stopped"] as const)
+    expect(said(call(title), state, true).subject).toBe(title)
+  for (const other of ["ls /tmp/file", title + " && ls", 'cat "' + path + '"'])
+    expect(said(call(other), "done", true).subject).toBe(other)
+})
+
 test("a call says its verb in the tense of how it stands, and what it acted on", () => {
   const command = call("pnpm vitest writer")
   expect(said(command, "done")).toEqual({

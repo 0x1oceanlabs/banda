@@ -99,6 +99,16 @@ test("tool calls and thoughts in a row are one line of work", () => {
   ])
 })
 
+test("a Task card names the running call once, beside the clock only when grouped", () => {
+  const single = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
+  expect(shape(timeline(single, "Claude", true))).toEqual(["m", "a", "working"])
+  expect(shape(timeline(apply(single, tool("b")), "Claude", true))).toEqual([
+    "m",
+    { work: ["a", "b"] },
+    "working, calling",
+  ])
+})
+
 test("the turn that runs says so at its live edge, after what it did", () => {
   const started = play(asked(), event("turn.started", { turn: "u" }))
   expect(shape(timeline(started, "Claude"))).toEqual(["m", "working"])

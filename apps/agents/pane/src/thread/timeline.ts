@@ -108,7 +108,7 @@ export function timeline(
   )
   const lines = inChat ? withLanesAsks(came, state) : came
   return turn
-    ? working(lines, turn, doing(state, turn))
+    ? working(lines, turn, doing(state, turn), inChat)
     : stillAtWork(lines, state, short)
 }
 
@@ -505,15 +505,29 @@ function opened(line: Line): Line[] {
 function working(
   lines: Line[],
   turn: TurnView,
-  now: Doing | undefined
+  now: Doing | undefined,
+  inChat: boolean
 ): Line[] {
-  const row: Line = { kind: "working", turn, ...(now && { doing: now }) }
   const last = lines.findLastIndex((line) => turnOf(line) === turn.id)
   const message = lines.findIndex(
     (line) => line.kind === "item" && line.item.id === turn.message
   )
   const after = Math.max(last, message)
   const at = after >= 0 ? after + 1 : lines.length
+  // A single call already says what is running just above the clock.
+  // Keep the detail on the clock when the call is inside a closed group.
+  const above = lines[at - 1]
+  const repeats =
+    inChat &&
+    now?.kind === "calling" &&
+    above?.kind === "item" &&
+    above.item.turn === turn.id &&
+    above.item.body.kind === "tool"
+  const row: Line = {
+    kind: "working",
+    turn,
+    ...(now && !repeats && { doing: now }),
+  }
   return [...lines.slice(0, at), row, ...lines.slice(at)]
 }
 

@@ -1160,10 +1160,11 @@ PR.
   message box. What it says between turns reaches the Thread at once.
 - **Messages on the Task card** (#2743, ADR 0188). The transcript
   sets the summary of work close to its reply and leaves more room
-  before the next request. The latest reply keeps its actions in view.
-  On earlier messages they appear with the time on hover or keyboard
-  focus, and stay visible on touch screens. Another Task's name opens
-  it from inside its message. The old window keeps its layout.
+  before the next request. The clock sits close to the work it times.
+  Hovering it shows the stop key while the key can stop the turn.
+  On every message the actions and time appear together on hover or
+  keyboard focus and stay visible on touch screens. Another Task's name
+  opens it from inside its message. The old window keeps its layout.
 - **A message the Harness names anew** (ACP's `messageId`) starts a new
   entry.
 - **Slash commands** come from the Harness with what it offers the

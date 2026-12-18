@@ -4,7 +4,7 @@ import { agentSays, firstThread, startWindow, type Window } from "./window"
 let window: Window
 test.afterEach(async () => window?.close())
 
-test("the Task card keeps the last reply's actions in reach and each writer with their message", async () => {
+test("the Task card reveals actions on hover or focus and keeps each writer with their message", async () => {
   window = await startWindow()
   const { page } = window
   const { composer } = await firstThread(page)
@@ -32,8 +32,14 @@ test("the Task card keeps the last reply's actions in reach and each writer with
       )
     })
   await page.mouse.move(0, 0)
+  await expect(actions).toHaveCSS("opacity", "0")
+  const height = () => replies.evaluate((reply) => reply.clientHeight)
+  const resting = await height()
+  await replies.hover()
   await expect(actions).toHaveCSS("opacity", "1")
-  await expect(actions.locator("time")).toHaveCSS("opacity", "0")
+  expect(await height()).toBe(resting)
+  await page.mouse.move(0, 0)
+  await expect(actions).toHaveCSS("opacity", "0")
 
   await expect.poll(aligned).toBeLessThan(1)
   await box.fill("again")
@@ -41,7 +47,7 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   await expect(replies.last()).toContainText("You said: again")
   await expect(actions).toHaveCount(2)
   await expect(actions.first()).toHaveCSS("opacity", "0")
-  await expect(actions.last()).toHaveCSS("opacity", "1")
+  await expect(actions.last()).toHaveCSS("opacity", "0")
   const copy = actions.first().getByRole("button", { name: "Copy the message" })
   await copy.focus()
   await expect(actions.first()).toHaveCSS("opacity", "1")
@@ -88,6 +94,45 @@ test("the Task card keeps the last reply's actions in reach and each writer with
   await expect.poll(aligned).toBeLessThan(1)
   await work.click()
   await expect(work).toHaveAttribute("aria-expanded", "true")
+})
+
+test("the clock follows a running command and the short path opens to the whole command", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  const command =
+    "unzip -l /home/demo/example/project/folder/attachments/01234567-89ab-cdef/files/review.zip"
+  await composer.fill("doing execute " + command)
+  await composer.press("Enter")
+  await expect(page.getByText(/^Working for/)).toBeVisible()
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 390, height: 800 })
+  const card = page.locator("[data-next-card]")
+  const call = card.getByText(/^Running unzip/)
+  const clock = card.getByText(/^Working for/)
+  await expect(clock).toBeVisible()
+  await expect(call).toHaveCount(1)
+  // The shimmer and the overflow fade compete for the same CSS animation.
+  await expect
+    .poll(() =>
+      call.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth &&
+          parseFloat(getComputedStyle(el).getPropertyValue("--scroll-fade-e")) >
+            0
+      )
+    )
+    .toBe(true)
+  const step = (await call.boundingBox())!
+  const time = (await clock.boundingBox())!
+  expect(step.x).toBe(time.x)
+  expect(time.y - step.y).toBe(28)
+  const box = card.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("answered README.md")
+  await box.press("Enter")
+  await card.getByRole("button", { name: "Ran unzip -l …/review.zip" }).click()
+  await expect(card.getByText("$ " + command, { exact: true })).toBeVisible()
+  await expect(card.getByRole("button", { name: "Copy command" })).toBeVisible()
 })
 
 test("the Task card previews an exchange and Find opens both sides without losing a manual expansion", async () => {

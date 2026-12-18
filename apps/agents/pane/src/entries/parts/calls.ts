@@ -40,8 +40,8 @@ export function outcome(tool: Tool, turn?: TurnState, asks = false): Outcome {
 
 /** What a call's line says: its verb, quiet, what it acted on, and a
  * quieter note after them, as the size of the screen it looked at.
- * `command` is the command whole, when the line says what it does in its
- * place: it shows once the call is opened. */
+ * `command` is the command whole, when the line shows a short path or
+ * describes its purpose. Opening the call shows the whole command. */
 export type Said = {
   verb?: string
   subject: string
@@ -140,7 +140,7 @@ const VERBS: ReadonlyMap<string, Verb> = new Map(
  * "Run the skill crate's tests", and keeps the command for when it is
  * opened.
  */
-export function said(tool: Tool, now: Outcome): Said {
+export function said(tool: Tool, now: Outcome, shortenPath = false): Said {
   if (looks(tool)) {
     const note = screenSize(tool)
     return { verb: formOf(LOOK, now), subject: "", ...(note && { note }) }
@@ -159,6 +159,16 @@ export function said(tool: Tool, now: Outcome): Said {
     madeFiles(tool) && (which.ask === "Write" || which.ask === "Edit")
   const words = made ? CREATE : which
   const form = formOf(words, now)
+  // Keep the file name in view for a simple command on a deep path.
+  // Never abbreviate a request for permission or a command that failed.
+  if (shortenPath && tool.tool === "execute" && now === "done") {
+    const file =
+      /^([\w.-]+(?: -[\w-]+)* )\/[\w./-]{48,}\/([\p{L}\p{N}_.+-]+)$/u.exec(
+        subject
+      )
+    if (file)
+      return { verb: form, subject: file[1] + "…/" + file[2], command: subject }
+  }
   // "Searched for for x" says the word twice.
   if (words === SEARCH && /^for\s/i.test(subject))
     return { verb: form.split(" ")[0], subject }

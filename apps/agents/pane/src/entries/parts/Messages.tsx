@@ -370,7 +370,8 @@ export function AgentMessage({
       ref={menu}
       className={cn(
         (!from || card) && THREAD_ZOOM,
-        card && "min-w-0 text-pretty"
+        card && "min-w-0 text-pretty",
+        card && !from && "[&_[data-streamdown=inline-code]]:bg-block"
       )}
     >
       {show ? (
@@ -616,7 +617,7 @@ export function Writer({
 /**
  * Copy, the message's `actions` and the time, shown on hover or focus, and
  * always on a touch screen. In a Task card the actions take the space
- * between messages, and the latest reply keeps its buttons visible.
+ * between messages.
  * In the old window they float, and its own controls, as Show more, sit
  * over them (ADR 0058).
  */
@@ -644,9 +645,8 @@ function Meta({
           "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
           floats
             ? "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5"
-            : "-mt-1.5",
-          card && "h-auto min-h-6 max-w-full flex-wrap",
-          card && (align === "end" ? "-mt-2.5 -mr-1" : "-ml-1"),
+            : "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap",
+          card && (align === "end" ? "-mr-1" : "-ml-1"),
           align === "end"
             ? "end-0 flex-row-reverse self-end"
             : "start-0 self-start"
@@ -657,18 +657,14 @@ function Meta({
           className={cn(
             "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
             card
-              ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 in-[[data-latest-reply]]:pointer-events-auto in-[[data-latest-reply]]:opacity-100 motion-reduce:transition-none"
+              ? "group-[:hover]/message:pointer-events-auto group-[:hover]/message:opacity-100 motion-reduce:transition-none"
               : "group-hover/message:pointer-events-auto group-hover/message:opacity-100"
           )}
         >
           {text && <CopyButton text={text} label="Copy the message" />}
           {actions}
           <time
-            className={
-              card
-                ? "tabular-nums opacity-0 group-focus-within/message:opacity-100 group-[:hover]/message:opacity-100 pointer-coarse:opacity-100"
-                : undefined
-            }
+            className={card ? "tabular-nums" : undefined}
             dateTime={new Date(at).toISOString()}
             title={fullDate(at)}
           >
