@@ -21,6 +21,7 @@ import { shot } from "./arc"
 import {
   doorOf,
   firstThread,
+  projectId,
   send,
   startWindow,
   threadNamed,
@@ -993,4 +994,72 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   await expect(lena.settings.getByRole("switch")).toHaveCount(0)
   await expect(lena.settings.getByRole("button", openFile)).toHaveCount(0)
   await shot(lena.tab, "settings-member-tab")
+})
+
+test("a tab at #one shows one Task's Thread and nothing of the window, with no composer where the place says so; a browser not let in sees the door's card, not the Thread (#4283)", async () => {
+  test.setTimeout(180_000)
+  window = await startWindow()
+  await firstThread(window.page)
+  await send(window, "Hello from the phone")
+  const task = threadNamed(window, "Hello from the phone")!
+  const project = projectId(window, "Work")
+  /** The route of the Task's Thread, by its ID alone. */
+  const one = `#one/${project}/agents.task/${task.id}`
+  // The Thread with no composer: the place writes, as the phone's frame.
+  const bare = `${one}/writes`
+
+  // This machine's own browser, let in, then at #one.
+  const { tab, door } = await atDoor(window)
+  await letIn(window, tab)
+  await expect(tab.locator("[data-pairing]")).toHaveCount(0, {
+    timeout: 30_000,
+  })
+  await tab.setViewportSize({ width: 390, height: 844 })
+  const at = async (route: string) => {
+    await tab.evaluate((route) => {
+      location.hash = route
+      location.reload()
+    }, route)
+    await expect(tab.locator("[data-one]")).toBeVisible({ timeout: 30_000 })
+  }
+  await at(bare)
+  const shown = tab.locator("[data-one]")
+  await expect(shown).toContainText("You said: Hello from the phone")
+  // Nothing of the window: no tile, sidebar or list; no composer, and
+  // nothing in focus to raise a phone's keyboard.
+  await expect(tab.locator("[data-tile], [data-stack]")).toHaveCount(0)
+  await expect(tab.getByRole("complementary")).toHaveCount(0)
+  await expect(tab.getByRole("textbox")).toHaveCount(0)
+  expect(await tab.evaluate(() => document.activeElement?.tagName)).toBe("BODY")
+  await expect(tab).toHaveTitle(/Hello from the phone/)
+  await tab.emulateMedia({ colorScheme: "light" })
+  await shot(tab, "one-thread-light", { at: { x: 0, y: 0 } })
+  await tab.emulateMedia({ colorScheme: "dark" })
+  await shot(tab, "one-thread-dark", { at: { x: 0, y: 0 } })
+  await tab.emulateMedia({ colorScheme: "light" })
+  // Where the place does not write, the same Thread draws its composer.
+  await at(one)
+  await expect(
+    tab.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toHaveCount(1)
+
+  // A browser the machine has not let in meets its door, not the Thread.
+  const [stranger] = await Promise.all([
+    window.app.waitForEvent("window"),
+    window.app.evaluate(
+      ({ BrowserWindow }, at) => {
+        const browser = new BrowserWindow({
+          show: false,
+          webPreferences: { partition: "stranger" },
+        })
+        void browser.loadURL(at)
+      },
+      `${new URL(door).origin}/${bare}`
+    ),
+  ])
+  await expect(stranger.locator("[data-pairing]")).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(stranger.locator("[data-one]")).toHaveCount(0)
+  await expect(stranger.getByText("Hello from the phone")).toHaveCount(0)
 })

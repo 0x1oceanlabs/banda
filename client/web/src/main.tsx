@@ -22,6 +22,7 @@ import { OFFER_AFTER, starting, waits } from "./safe/starts"
 import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
 import { DIRECTORY } from "./directory"
+import { oneOf, type Shown } from "./one/route"
 
 // Whether the page is in Banda's desktop window, which alone draws a page
 // in it: a browser's is at a machine's door.
@@ -103,6 +104,9 @@ function open(engine: Engine) {
   settingsThrough(engine)
   // A Pane in a window of its own draws alone (ADR 0025, decision 9).
   const popped = poppedOf(location.hash)
+  // One Task's Thread, with nothing of the window, as the phone's frame
+  // shows it (ADR 0202, decision 2).
+  const one = !popped && oneOf(location.hash)
   // The other machines a browser was handed by a window that joined
   // one (ADR 0152, decision 6), now and as they change: it reaches them
   // beside its own. The desktop's main reads them from its engine
@@ -113,36 +117,33 @@ function open(engine: Engine) {
     engine.stream(undefined, "network.machines", {}, hand, () => {})
   const show = () => {
     const view = popped
-      ? import("./window/Popped").then(({ Popped }) => {
-          // A Pane on another host reaches it from here too (ADR 0081),
-          // for the window's life; one of this machine's, its engine.
-          // What waits for a host is the main window's to send: this one
-          // queues it there, through the device (#1299). It finds which
-          // machine has its Project where the main window keeps it (ADR
-          // 0106, decision 1).
-          const names = {
-            seen: seenNamed,
-            follow: followNamed,
-            followHere: followThisNamed,
-          }
-          const hosts = new KeptHosts(device.hosts, names, engine, {
-            waiting: onDevice(() => localStorage, window),
-            drains: false,
-            directory: DIRECTORY,
-            relay: relayBytesFrom,
+      ? import("./window/Popped").then(({ Popped }) => (
+          <HostsContext value={hostsBeside(engine)}>
+            <Popped engine={engine} pane={popped} />
+          </HostsContext>
+        ))
+      : one
+        ? import("./one/One").then(({ One, IN_TAB }) => {
+            const hosts = hostsBeside(engine)
+            const drawn = (shown: Shown) => (
+              <HostsContext value={hosts}>
+                <One engine={engine} shown={shown} said={IN_TAB} />
+              </HostsContext>
+            )
+            // The place names another Thread by the route, and it shows.
+            // Another route is another start.
+            window.addEventListener("hashchange", () => {
+              const next = oneOf(location.hash)
+              if (next) draw(drawn(next))
+              else location.reload()
+            })
+            return drawn(one)
           })
-          window.addEventListener("pagehide", hosts.follow())
-          return (
-            <HostsContext value={hosts}>
-              <Popped engine={engine} pane={popped} />
-            </HostsContext>
-          )
-        })
-      : import("./App").then(({ App }) => <App engine={engine} />)
+        : import("./App").then(({ App }) => <App engine={engine} />)
     void comes(view.then(draw))
   }
   // The main window counts its starts; after two that broke, it asks.
-  if (!popped && starting() >= OFFER_AFTER)
+  if (!popped && !one && starting() >= OFFER_AFTER)
     root.render(
       <BrokeCard engine={engine} broke={{ what: "starts" }} onOpen={show} />
     )
@@ -164,6 +165,30 @@ else
       })
     )
   )
+
+/**
+ * The hosts of a page that is not the main window, as a Pane's window of
+ * its own or one Pane with no window: another host's Panes reach it from
+ * here too (ADR 0081), for the page's life; one of this machine's, its
+ * engine. What waits for a host is the main window's to send: this one
+ * queues it there, through the device (#1299). It finds which machine has
+ * its Project where the main window keeps it (ADR 0106, decision 1).
+ */
+function hostsBeside(engine: Engine): KeptHosts {
+  const names = {
+    seen: seenNamed,
+    follow: followNamed,
+    followHere: followThisNamed,
+  }
+  const hosts = new KeptHosts(device.hosts, names, engine, {
+    waiting: onDevice(() => localStorage, window),
+    drains: false,
+    directory: DIRECTORY,
+    relay: relayBytesFrom,
+  })
+  window.addEventListener("pagehide", hosts.follow())
+  return hosts
+}
 
 /** Says what broke, in place of the window (ADR 0039, decision 2), once
  * React has let go of the one that broke. */

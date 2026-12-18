@@ -23,6 +23,8 @@ export const threadPane = definePane<ThreadArgs>({
   // The Copy it works in, after its title (ADR 0145, decision 10).
   detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
+  // A Task that is there, by its ID alone, as a link names it (ADR 0202).
+  named: (thread) => threadArgs({ thread }),
   // A new Arc's draft stands in the Arcs' folder (#3842).
   draft: (args) => (args.arc && !args.thread ? "arc" : null),
   // A started Task is the same Pane whatever its header says now, as a

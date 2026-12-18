@@ -287,6 +287,24 @@ test("only the new window and a Task's own window take the card's parts, which t
 })
 
 /**
+ * One Pane with no window (ADR 0202, decision 2): the entry the phone's
+ * frame shows leaves the shell out by what it takes, never hides it by
+ * styles. Of the window's parts it takes only what mounts a Pane.
+ */
+test("the one-Pane entry takes nothing of the window's shell but what mounts a Pane (#4283)", () => {
+  const root = join(app, "web/src")
+  const shell = /^(window|next|sidebar|card|tiling)(\/|$)/
+  const taken = sources(join(root, "one")).flatMap((file) =>
+    imports(readFileSync(file, "utf8"))
+      .filter((name) => name.startsWith("."))
+      .map((name) => relative(root, join(dirname(file), name)))
+      .filter((path) => shell.test(path) && path !== "tiling/mount")
+      .map((path) => `${relative(root, file)}: ${path}`)
+  )
+  expect(taken).toEqual([])
+})
+
+/**
  * A Thread's Mark on its Pane's header and on its tile in the Overview is
  * Threads' part of the Slot `pane.header` (ADR 0062, decision 17): nothing
  * in the Tiling draws one itself.
