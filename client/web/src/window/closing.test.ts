@@ -122,3 +122,45 @@ test("a key on a Pane that ends nothing is the close itself, with nothing read f
   // What lies over the Panes is the close's own to take off.
   expect(key.run).toHaveBeenCalledWith(key.on, undefined)
 })
+
+test("the key leaves a Task's Agent, which has no ×, but for what lies over it, and takes a Thread beside another's out of the card (row 56; #4248)", () => {
+  const thread = (id: string) => ({
+    ...pane(id),
+    pane: { kind: "agents.thread", args: { thread: id } } as PaneState,
+  })
+  const task: Workspaces = {
+    ...state,
+    list: [
+      {
+        id: "w",
+        focus: 0,
+        columns: [
+          { id: "c1", entries: [thread("agent")], active: 0 },
+          { id: "c2", entries: [pane("shell")], active: 0 },
+        ],
+      },
+    ],
+  }
+  const key = wrapped(false, task)
+  key.close()
+  expect(key.run).not.toHaveBeenCalled()
+  expect(key.change).not.toHaveBeenCalled()
+  // What lies over it goes, and the Agent stays.
+  const uncover = vi.fn(() => true)
+  const over = wrapped(false, task)
+  over.on.uncover = uncover
+  over.close()
+  expect(uncover).toHaveBeenCalledOnce()
+  expect(over.run).not.toHaveBeenCalled()
+  // A Thread beside another's: the close's own, which takes it out.
+  const beside = wrapped(false, {
+    ...task,
+    beside: [{ host: "other", thread: "agent" }],
+  })
+  beside.close()
+  expect(beside.run).toHaveBeenCalledWith(beside.on, undefined)
+  // The tab's × names its Pane: as it was.
+  const named = wrapped(false, task)
+  named.close({ entry: "agent" })
+  expect(named.run).toHaveBeenCalledWith(named.on, { entry: "agent" })
+})
