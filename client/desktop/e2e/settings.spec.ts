@@ -1209,7 +1209,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
 })
 
-test("in the new window Layout is the sidebar's alone, and a search for the Agent's steps lands on a Tiling page of that row alone; the old window's Tiling is as it was (#2742, walk 7)", async () => {
+test("in the new window Layout is the sidebar's alone, and a search for the Agent's steps lands on a Tiling page of what the new window reads, the steps and the rules; the old window's Tiling is as it was (#2742, walk 7)", async () => {
   window = await startWindow()
   const { page } = window
   const { composer } = await firstThread(page)
@@ -1229,9 +1229,9 @@ test("in the new window Layout is the sidebar's alone, and a search for the Agen
   // The search finds the steps, and no row the new window does not read.
   const field = settings.getByRole("textbox", { name: "Search settings" })
   await field.fill("flow")
-  await expect(settings.getByRole("button", { name: /· flow$/ })).toHaveCount(0)
+  await expect(settings.getByText("No setting says “flow”.")).toBeVisible()
   await find(settings, "columns.presets")
-  await expect(settings.locator("[data-key]")).toHaveCount(1)
+  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
   await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
   await pictures(window, "next-layout-search", [1440])
 
