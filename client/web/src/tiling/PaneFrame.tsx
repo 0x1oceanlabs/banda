@@ -678,8 +678,8 @@ export const menuOf = (
  * sidebar's rows (ADR 0143, decision 3): each the header's own rows, run
  * once its Pane has the focus, on whichever workspace it stands (`change`
  * takes the Strip there). Nothing is zoomed while a list shows, as a zoom
- * covers the window. In the new window (`card`) only the rows its card
- * draws (`PaneMenu`).
+ * covers the window. In the new window (`card`) none that moves the Pane
+ * where its card does not draw it (`PaneMenu`).
  */
 export function useListedMenus(
   frame: Frame,
