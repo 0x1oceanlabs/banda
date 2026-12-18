@@ -49,15 +49,14 @@ export type At = "root" | "actions"
 
 /** One row, and what choosing it does. */
 export type Choice =
-  /** Opens the Thread; `beside` brings it to this workspace, and in the
-   * new window `window` to a window of its own (#4263). */
+  /** Opens the Thread; `beside` brings it to this workspace, or to a
+   * window of its own in the new window (#4263). */
   | {
       kind: "thread"
       id: string
       project: ProjectId
       listed: Listed
-      beside?: true
-      window?: true
+      beside?: "here" | "window"
     }
   /** A branch: the Project's Threads, and a new one there. */
   | { kind: "project"; id: string; project: ProjectSummary }
@@ -647,17 +646,11 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
       })
       return [
         { title: "Open", key: OPEN, row },
-        sources.sections
-          ? {
-              title: "Open in a new window",
-              key: BESIDE,
-              row: { ...row, window: true },
-            }
-          : {
-              title: "Open beside",
-              key: BESIDE,
-              row: { ...row, beside: true },
-            },
+        {
+          title: sources.sections ? "Open in a new window" : "Open beside",
+          key: BESIDE,
+          row: { ...row, beside: sources.sections ? "window" : "here" },
+        },
         ...items,
       ]
     }
