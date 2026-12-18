@@ -54,7 +54,12 @@ export function useThreadAsks({
   /** A turn of the Thread's runs. */
   running: boolean
   answering: boolean
-  onAnswer: (ask: Item["id"], choice: string, values?: Values) => void
+  onAnswer: (
+    ask: Item["id"],
+    choice: string,
+    values?: Values,
+    post?: boolean
+  ) => void
   /** Scrolls the chat to a Question. */
   onGo: (ask: string) => void
 }) {
@@ -102,7 +107,9 @@ export function useThreadAsks({
       name={name}
       short={short}
       answering={answering}
-      onAnswer={(choice, values) => onAnswer(ask.id, choice, values)}
+      onAnswer={(choice, values, post) =>
+        onAnswer(ask.id, choice, values, post)
+      }
       keys={ask.id === its ? keys : undefined}
       keyed={ask.id === its}
       inChat={inChat}

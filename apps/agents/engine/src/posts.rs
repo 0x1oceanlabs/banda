@@ -5,7 +5,7 @@
 //! is private. `pulls` hears `question.posting`, posts them as the Person
 //! and says how it went, which the Question keeps.
 
-use crate::model::{Body, Fact, ItemId, Posted, ThreadId};
+use crate::model::{Body, Fact, Field, ItemId, Posted, ThreadId, Values};
 use crate::own_asks::{self, APP};
 use crate::{emit, store};
 use banda_kernel::{Error, Event, Listener, Participant, Refusal, Tx};
@@ -53,7 +53,13 @@ fn answer_of(body: &Body) -> Option<String> {
     else {
         return None;
     };
-    match own_asks::chosen(form, answer, values.as_ref()) {
+    answer_in(form, answer, values.as_ref())
+}
+
+/// The answer `answer` with `values` to such a Question's `form`, as it
+/// is posted.
+fn answer_in(form: &[Field], answer: &str, values: Option<&Values>) -> Option<String> {
+    match own_asks::chosen(form, answer, values) {
         (Some(chosen), Some(own)) => Some(format!("{} {own}", ended(chosen))),
         (Some(chosen), None) => Some(ended(chosen)),
         (None, Some(own)) => Some(own.to_owned()),
@@ -214,4 +220,53 @@ fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
         _ => return Ok(()),
     };
     keep(tx, event.author, item, kept)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{answer_in, words};
+    use serde_json::{Value, json};
+
+    /// The words each answer goes out in, which the card shows before it
+    /// goes: written for the pane's `posting.test.ts`, which makes them
+    /// too and is held equal to these (#4297).
+    #[test]
+    fn the_cards_words_are_the_engines() {
+        let choices = json!([
+            { "value": "1", "name": "One list" },
+            { "value": "2", "name": "Two lists?" },
+        ]);
+        let form = json!([{
+            "id": "answer", "title": "Answer", "required": false, "secret": false,
+            "input": { "kind": "choice", "choices": choices, "default": "1" },
+            "other": "answer_custom",
+        }]);
+        let title = "Merge the *sidebar*'s lists?";
+        let cases: Vec<Value> = [
+            json!({ "answer": "1" }),
+            json!({ "answer": "2" }),
+            json!({ "answer": "1", "answer_custom": "  Keep two till the phone lands. " }),
+            json!({ "answer_custom": "Neither." }),
+            json!({}),
+        ]
+        .into_iter()
+        .map(|values| {
+            let form = serde_json::from_value::<Vec<super::Field>>(form.clone()).unwrap();
+            let read = serde_json::from_value::<super::Values>(values.clone()).unwrap();
+            let answer = answer_in(&form, "accept", Some(&read));
+            let words = answer.map(|answer| words(title, &answer));
+            json!({ "title": title, "form": form, "values": values, "words": words })
+        })
+        .collect();
+        let written = serde_json::to_string_pretty(&cases).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../pane/src/asking/posting.cases.json");
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(written.as_str()) {
+            std::fs::write(&path, written).unwrap();
+            panic!(
+                "{} was stale: written; review it and run again",
+                path.display()
+            );
+        }
+    }
 }

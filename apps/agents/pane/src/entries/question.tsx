@@ -8,6 +8,7 @@ export function QuestionEntry({ item, agent }: EntryProps<"question">) {
   return (
     <Question
       question={item.body}
+      item={item.id}
       card={useCardInChat(item.id)}
       askedAt={item.at}
       agent={agent}
