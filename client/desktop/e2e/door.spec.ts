@@ -380,9 +380,41 @@ test("another machine answers at the address of a browser's: the window in use s
   await expect(card).toHaveCount(0)
   expect(await knows()).toBe(its)
 
+  // Its window's code long on its way, the card does not wait for it,
+  // and the code that arrives later draws nothing over it (#4118).
+  let arrive = () => {}
+  const arrived = new Promise<void>((done) => (arrive = done))
+  const code = /\/assets\/App-[^/]*\.js/
+  await tab.route(code, async (route) => {
+    await arrived
+    await route.continue()
+  })
+  try {
+    there = true
+    await tab.reload()
+    // Well before the page would say it is still loading, at 15 s.
+    await expect(card).toHaveAttribute("data-pairing", "another", {
+      timeout: 10_000,
+    })
+    const came = tab.waitForResponse(code)
+    arrive()
+    const answer = await came
+    // The same module asked for settles once the window's code was read,
+    // and what it draws is drawn right after.
+    await tab.evaluate(
+      (at) =>
+        import(at).then(() => new Promise((done) => setTimeout(done, 500))),
+      answer.url()
+    )
+    await expect(card).toHaveAttribute("data-pairing", "another")
+    await expect(shown).toHaveCount(0)
+  } finally {
+    arrive()
+    await tab.unroute(code)
+  }
+
   // Told to pair with what answers there, it forgets, and asks that one
   // as a first time. (The machine it knew would let its key in at once.)
-  there = true
   await tab.reload()
   await expect(card).toHaveAttribute("data-pairing", "another")
   await press("Pair with it")

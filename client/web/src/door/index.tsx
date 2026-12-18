@@ -44,8 +44,11 @@ export async function atDoor(
       // then is the Person's to say (#2057).
       if (status.another)
         return void other.then(async ({ AnotherKey, sayAnotherKey }) => {
+          // A window in use says it at once, and does not wait for a name.
           if (used && toastsShow()) return sayAnotherKey()
           const machine = await machineAtDoor()
+          // The window may have come as its name was asked.
+          if (used && toastsShow()) return sayAnotherKey()
           show(<AnotherKey machine={machine} onPair={again} />)
         })
       // Why a door lets a device in no more, for good: it was removed
