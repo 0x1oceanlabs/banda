@@ -115,10 +115,9 @@ PR.
   with its Memory whole, and the next move keeps the part that came
   aside and comes whole. A move the Memory stops says so and names the
   file (`to_project::refusal`, #3741): one Banda cannot read, as the copy
-  says (`host::unread_at`, #3812), a link where the Memory goes, and one
-  the machine it goes to cannot hold by its name, be it read there as
-  another or too like one beside it (`memory::Landing`, by the host's
-  `refused_path` and `name_not_held`).
+  says (`host::copy_beneath`, #3812), a link where the Memory goes, and
+  one the machine it goes to cannot hold by its name, be it read there as
+  another or too like one beside it (`memory::Landing`).
   The Harness's process is the Project's, so its fence hole is the whole
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).
