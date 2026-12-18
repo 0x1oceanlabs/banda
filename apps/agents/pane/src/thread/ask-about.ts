@@ -6,7 +6,8 @@
  * Ask Claude to go on asks the same way, with a ready message (decision
  * 26).
  */
-import { useSyncExternalStore } from "react"
+import { type RefObject, useEffect, useSyncExternalStore } from "react"
+import type { ComposerHandle } from "../composer/Composer"
 
 /** What a Thread's composer is asked to start: a message about the
  * sub-agent `about`, its chip first, or the ready message `draft`. */
@@ -57,4 +58,21 @@ export function tookAsk(project: string, thread: string, ask: Ask) {
   if (asked.get(key) !== ask) return
   asked.delete(key)
   tell()
+}
+
+/** Puts what Thread `thread` is asked to start in its `composer`, once
+ * its Thread is `ready`: a sub-agent's chip, or a draft; then takes it. */
+export function useTakeAskedAbout(
+  project: string,
+  thread: string | null,
+  ready: boolean,
+  composer: RefObject<ComposerHandle | null>
+) {
+  const askedAbout = useAskedAbout(project, thread)
+  useEffect(() => {
+    if (askedAbout === undefined || thread === null || !ready) return
+    if ("about" in askedAbout) composer.current?.about(askedAbout.about)
+    else composer.current?.putBack(askedAbout.draft, [])
+    tookAsk(project, thread, askedAbout)
+  }, [askedAbout, project, thread, ready, composer])
 }
