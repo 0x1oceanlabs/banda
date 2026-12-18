@@ -134,7 +134,7 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> Result<(), 
             None => return Ok(()),
         }
     }
-    copy_found((found, at), there.as_ref().unwrap_or(to), last, write)
+    copy_found(found, at, there.as_ref().unwrap_or(to), last, write)
 }
 
 /// How many folders deep a folder copied whole goes, it counted: Claude
@@ -147,7 +147,8 @@ const DEEPEST: usize = 8;
 /// the folder `to`: a folder by walking it, each folder on the way down
 /// held open while the names in it are copied, [`DEEPEST`] at most.
 fn copy_found(
-    (found, at): (Found, PathBuf),
+    found: Found,
+    at: PathBuf,
     to: &Dir,
     name: &OsStr,
     write: bool,
