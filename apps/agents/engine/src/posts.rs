@@ -24,9 +24,19 @@ pub struct PostAgain {
 }
 
 /// The words that go: the question in bold, the Person's answer as they
-/// gave it, and where they gave it.
+/// gave it, and where they gave it. A title is one line already; its
+/// stars are written as stars, so the bold holds.
 pub fn words(title: &str, answer: &str) -> String {
+    let title = title.replace('*', "\\*");
     format!("**{title}**\n{answer}\n\n<sub>Answered in Banda.</sub>")
+}
+
+/// `name`, ended as a sentence: its own mark where it has one.
+fn ended(name: &str) -> String {
+    match name.ends_with(['.', '?', '!']) {
+        true => name.to_owned(),
+        false => format!("{name}."),
+    }
 }
 
 /// The Person's answer to such a Question, as it is posted: the answer
@@ -43,8 +53,8 @@ fn answer_of(body: &Body) -> Option<String> {
         return None;
     };
     match own_asks::chosen(form, answer, values.as_ref()) {
-        (Some(chosen), Some(own)) => Some(format!("{chosen}. {own}")),
-        (Some(chosen), None) => Some(format!("{chosen}.")),
+        (Some(chosen), Some(own)) => Some(format!("{} {own}", ended(chosen))),
+        (Some(chosen), None) => Some(ended(chosen)),
         (None, Some(own)) => Some(own.to_owned()),
         (None, None) => None,
     }
@@ -52,14 +62,17 @@ fn answer_of(body: &Body) -> Option<String> {
 
 /// The Person answered `item` with its switch on, or asks again that it
 /// go: its words go to `pulls` to post on the Question's page, and the
-/// Question says it posts. Refused for a Question that is no Agent's
-/// `ask` with a page; nothing for one they skipped.
+/// Question says it posts. Nothing for one they skipped; refused for a
+/// Question that is no Agent's `ask` with a page.
 pub fn post(
     tx: &mut Tx<'_>,
     author: Participant,
     item: ItemId,
     (thread, body): &(ThreadId, Body),
 ) -> Result<(), Error> {
+    let Some(answer) = answer_of(body) else {
+        return Ok(());
+    };
     let Body::Question {
         app: Some(app),
         title,
@@ -72,9 +85,6 @@ pub fn post(
     if app != APP {
         return Err(Refusal::invalid("This Question names no page to post on.").into());
     }
-    let Some(answer) = answer_of(body) else {
-        return Ok(());
-    };
     let fact = Fact::QuestionPosting {
         item,
         page: page.clone(),
@@ -84,20 +94,29 @@ pub fn post(
     emit(tx, author, *thread, &fact)
 }
 
-/// The Question `item`, answered, whose post did not go: it goes again.
+/// The Question `item`, answered with its switch on and not posted yet,
+/// as its answer did not go or nothing came back of it: it goes again, as
+/// its one who answered alone asks, under their own sign-in.
 pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), Error> {
     let (thread, found) = store::item(tx.sql(), item)?
         .ok_or_else(|| Refusal::not_found("There is no such Question."))?;
-    match &found.body {
-        Body::Question {
-            posted: Some(Posted::NotPosted { .. }),
-            ..
-        } => post(tx, author, item, &(thread, found.body)),
-        Body::Question {
-            posted: Some(Posted::Posted { .. } | Posted::Posting),
-            ..
-        } => Err(Refusal::conflict("Its answer is posted, or goes now.").into()),
-        _ => Err(Refusal::invalid("Its answer was not posted.").into()),
+    let Body::Question {
+        posted,
+        answered_by,
+        ..
+    } = &found.body
+    else {
+        return Err(Refusal::not_found("There is no such Question.").into());
+    };
+    match posted {
+        _ if *answered_by != Some(author) => {
+            Err(Refusal::forbidden("Only the one who answered posts their answer.").into())
+        }
+        Some(Posted::NotPosted { .. } | Posted::Posting) => {
+            post(tx, author, item, &(thread, found.body))
+        }
+        Some(Posted::Posted { .. }) => Err(Refusal::conflict("Its answer is posted.").into()),
+        None => Err(Refusal::invalid("Its answer was not posted.").into()),
     }
 }
 

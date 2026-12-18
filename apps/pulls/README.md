@@ -35,7 +35,10 @@ it again (`pulls.act_issue`, theirs alone), and "Start a Task on it" asks
 `draft.message@1` to write the engine's words (`IssuePage.work`) into a
 New Task's composer. A link to one opens it once the engine has read it;
 another repository's issue the engine refuses, and it opens as a page.
-An Agent opens either Pane, which only shows.
+An Agent opens either Pane, which only shows. A number written bare in
+a reply, as `#42`, is a link to the pull request or the issue it is in
+the Project's repository, as GitHub says which (`pulls.named`, the
+claim's `names`; ADR 0154, decision 1).
 
 The Person's answer to a Question on a pull request's or an issue's page
 goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
@@ -43,10 +46,9 @@ goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
 words as they are with the Person's own sign-in, `addComment` on the
 page's node. It acks the fact before it posts, so a comment in their
 name goes once at most, and says `answer.posted` with the comment's
-address, or `answer.unposted` with why. A number written bare in
-a reply, as `#42`, is a link to the pull request or the issue it is in
-the Project's repository, as GitHub says which (`pulls.named`, the
-claim's `names`; ADR 0154, decision 1).
+address, or `answer.unposted` with why. A page of another repository
+than the Project's is posted on too: the Person sees it on the card
+before they answer.
 
 In the new window a Task that links pull requests has them in its details
 too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'
