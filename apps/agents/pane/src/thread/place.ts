@@ -23,14 +23,25 @@ export const MARK = "data-marked"
  * take their room: a row never drawn counts as 10rem until it is, so the
  * row gone to moves after it was measured (#4101). */
 const SETTLING = 3000
-/** What the Person does to scroll the chat themselves, which ends that. */
-const OWN_SCROLL = ["wheel", "touchstart", "pointerdown", "keydown"]
+/** What the Person does in the chat, its scrollbar, its ↓ or its minimap
+ * to move it themselves, which ends that. */
+const OWN_MOVES = ["wheel", "touchstart", "pointerdown"]
+/** The keys that scroll the chat, which end it too. */
+const SCROLL_KEYS = new Set([
+  "PageUp",
+  "PageDown",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  " ",
+])
 
 /** Takes the mark off the row that has it: one row is marked at a time,
  * the last one gone to. */
 let unmark: (() => void) | undefined
-/** Stops keeping the last row gone to in place. */
-let unsettle: (() => void) | undefined
+/** Stops keeping the row gone to in place, for each chat's view. */
+const settling = new WeakMap<HTMLElement, () => void>()
 
 /** Shows the row of `items` at `at`, or the first drawn after it, in the
  * messages inside `area`; whether there was one. */
@@ -50,9 +61,10 @@ export function goTo(
     const view = row.closest<HTMLElement>(VIEW)
     if (!view) return false
     // A Question's card, which a plan may stand above in its row: with its
-    // answers, where it is too tall for the room under the peek.
-    const ask = row.querySelector("[data-ask]")
+    // answers, where it is too tall for the room under the peek. Answered,
+    // the card goes and its row is what stays in place.
     const aim = () => {
+      const ask = row.querySelector("[data-ask]")
       const edge = view.getBoundingClientRect()
       const box = (ask ?? row).getBoundingClientRect()
       const under = box.top - edge.top - PEEK
@@ -77,38 +89,43 @@ export function goTo(
   return false
 }
 
-/** Scrolls `view` to where `aim` says, and again each time that moves while
- * `row` is there, for `SETTLING` or until the Person scrolls it. */
+/** Scrolls `view` to where `aim` says, and again each time that moves as
+ * what the chat holds changes size while `row` is there, for `SETTLING`
+ * or until the Person moves the chat. */
 function settle(
   view: HTMLElement,
   row: HTMLElement,
   aim: () => number,
   behavior: ScrollBehavior
 ) {
-  unsettle?.()
+  settling.get(view)?.()
   let top = aim()
   view.scrollTo({ top, behavior })
-  const again = () => {
-    if (!row.isConnected) return unsettle?.()
+  const stop = new AbortController()
+  const end = () => {
+    stop.abort()
+    grows.disconnect()
+    clearTimeout(timer)
+    if (settling.get(view) === end) settling.delete(view)
+  }
+  const grows = new ResizeObserver(() => {
+    if (!row.isConnected) return end()
     const now = aim()
     if (Math.abs(now - top) <= 1) return
     top = now
     view.scrollTo({ top, behavior })
-  }
-  const stop = new AbortController()
-  const end = () => unsettle?.()
-  const grows = new ResizeObserver(again)
+  })
   for (const part of view.children) grows.observe(part)
-  view.addEventListener("scroll", again, { passive: true, signal: stop.signal })
-  for (const kind of OWN_SCROLL)
-    view.addEventListener(kind, end, { passive: true, signal: stop.signal })
+  const on = { passive: true, signal: stop.signal }
+  for (const kind of OWN_MOVES)
+    (view.parentElement ?? view).addEventListener(kind, end, on)
+  view.addEventListener(
+    "keydown",
+    (event) => SCROLL_KEYS.has(event.key) && end(),
+    on
+  )
   const timer = setTimeout(end, SETTLING)
-  unsettle = () => {
-    stop.abort()
-    grows.disconnect()
-    clearTimeout(timer)
-    unsettle = undefined
-  }
+  settling.set(view, end)
 }
 
 /** How a step of the Plan goes to `at` in `area`, which shows `state`'s
