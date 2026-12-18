@@ -190,7 +190,9 @@ fn taken(
     let before = match found(&place)? {
         None => None,
         Some(at) if at.is_dir() && !went_on(from, to, arc, &mark) => {
-            if files(&here)?.is_empty() {
+            let listed =
+                files(&here).map_err(|(folder, error)| unread(&own.join(folder), error))?;
+            if listed.is_empty() {
                 if let Err(error) = add_days(from, to, &own, &BTreeMap::new()) {
                     tracing::warn!(%error, "an Arc's log could not be added to the one there");
                 }
@@ -353,7 +355,7 @@ impl Mark {
 /// file past [`FILE_MOST`] fails it.
 fn digest(data: &Path, own: &Path) -> io::Result<String> {
     let mut all = Sha256::new();
-    for file in files(&data.join(own))? {
+    for file in files(&data.join(own)).map_err(|(_, error)| error)? {
         let bytes = read_beneath(data, &own.join(&file), FILE_MOST + 1)?.unwrap_or_default();
         if bytes.len() as u64 > FILE_MOST {
             return Err(io::Error::from(io::ErrorKind::FileTooLarge));
@@ -370,16 +372,18 @@ fn digest(data: &Path, own: &Path) -> io::Result<String> {
 /// The files its Agent keeps in the Memory's `folder`, by their paths in it,
 /// in one order on every system: none where no folder is. Not the days of
 /// Banda's log ([`is_day`]), nor what the system puts there, nor a link, which
-/// none carries.
-fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    if found(folder)?.is_none() {
+/// none carries. One it cannot list fails it, with where in `folder`.
+fn files(folder: &Path) -> Result<Vec<PathBuf>, (PathBuf, io::Error)> {
+    let at = |within: &Path| move |error: io::Error| (within.to_owned(), error);
+    if found(folder).map_err(at(Path::new("")))?.is_none() {
         return Ok(Vec::new());
     }
     let (mut files, mut left) = (Vec::new(), vec![PathBuf::new()]);
     while let Some(within) = left.pop() {
-        for entry in std::fs::read_dir(folder.join(&within))? {
-            let entry = entry?;
-            let (path, kind) = (within.join(entry.file_name()), entry.file_type()?);
+        for entry in std::fs::read_dir(folder.join(&within)).map_err(at(&within))? {
+            let entry = entry.map_err(at(&within))?;
+            let kind = entry.file_type().map_err(at(&within))?;
+            let path = within.join(entry.file_name());
             if kind.is_dir() {
                 left.push(path);
             } else if kind.is_file() && !is_day(&path) && entry.file_name() != SYSTEMS {

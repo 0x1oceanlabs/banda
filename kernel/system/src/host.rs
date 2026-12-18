@@ -923,11 +923,18 @@ mod tests {
         assert_eq!(refused_path(b"memory/arcs/a/b\xff.md"), cfg!(windows));
         assert!(!refused_path(b"memory/arcs/a/MEMORY.md"));
         use std::io::{Error, ErrorKind};
-        for kind in [ErrorKind::AlreadyExists, ErrorKind::InvalidFilename, ErrorKind::NotADirectory] {
+        for kind in [
+            ErrorKind::AlreadyExists,
+            ErrorKind::InvalidFilename,
+            ErrorKind::NotADirectory,
+        ] {
             assert!(name_not_held(&Error::from(kind)), "{kind:?}");
         }
         assert!(!name_not_held(&Error::from(ErrorKind::StorageFull)));
-        assert_eq!(name_not_held(&Error::from_raw_os_error(92)), cfg!(target_os = "macos"));
+        assert_eq!(
+            name_not_held(&Error::from_raw_os_error(92)),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[cfg(unix)]
