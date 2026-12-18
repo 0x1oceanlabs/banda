@@ -286,6 +286,7 @@ export function PaneMount({
   selected,
   peek,
   alone,
+  writes,
   handle,
   run,
 }: {
@@ -306,6 +307,8 @@ export function PaneMount({
   peek?: boolean
   /** Nothing can be drawn beside it now (`PaneProps.alone`). */
   alone?: boolean
+  /** The place writes the messages (`PaneProps.writes`). */
+  writes?: PaneProps<Args>["writes"]
   handle: Handle
   run: ((action: string, args?: Args) => void) | undefined
 }) {
@@ -349,6 +352,7 @@ export function PaneMount({
               selected={selected}
               {...(peek && { peek })}
               {...(alone && { alone })}
+              {...(writes && { writes })}
               {...handle}
               open={open}
               {...handles}

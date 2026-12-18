@@ -35,6 +35,7 @@ import { AsksInChat } from "../asking/InChat"
 import { useThreadAsks } from "../asking/useThreadAsks"
 import { byLabel } from "./subagents"
 import { useTakeAskedAbout } from "./ask-about"
+import { useWrittenThere } from "./placed"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { byApp, byOther } from "./asks"
 import { opensBeside } from "./SubagentPane"
@@ -113,6 +114,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     file,
     alone = false,
     composer: says,
+    writes: place,
   } = props
   const machine = useMachine(engine)
   const unplaced = project === machine
@@ -218,6 +220,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const { links } = usePaneLinks({ run, runs, engine }, project)
   const root = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  useWrittenThere(composer, place)
   // The Banda menu's words that did not go wait in the composer.
   useEffect(() => {
     if (unsent) composer.current?.putBack(unsent.text, [])
@@ -295,9 +298,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     [take]
   )
   useEffect(() => {
-    says?.(take)
+    says?.(place ? null : take)
     return () => says?.(null)
-  }, [says, take])
+  }, [says, take, place])
   const details = useDetailsSwitch(
     wide,
     args.details !== false,
@@ -550,8 +553,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         }
       }}
       onDragOver={(event) => {
-        // Under a screen, its composer takes nothing.
-        if (covered) return
+        // Under a screen, or with no composer, nothing is taken.
+        if (covered || place) return
         const data = event.dataTransfer
         if (!data.types.includes("Files") && !carries(data)) return
         event.preventDefault()
@@ -864,89 +867,91 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           />
         )}
         {replies.line}
-        <Composer
-          ref={composer}
-          name={name}
-          machine={on}
-          held={whenBack === undefined ? held : undefined}
-          whenBack={whenBack}
-          thread={draft}
-          history={history}
-          placeholder={whileWaiting(name, {
-            unreached:
-              whenBack &&
-              at &&
-              unreachedWords(at.key, at.shown, status, seenNamed),
-            // One that did not let this window in is away, and stays so.
-            comesBack:
-              at?.shown?.state.state === "away" &&
-              at.shown.state.notLetIn === undefined,
-            lined: ofArc,
-            held: whenBack === undefined ? held : undefined,
-            asking:
-              asking &&
-              (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
-            planned: planned !== undefined,
-            next,
-            // The first Arc's says whom it writes to, as one made does.
-            arc: newArc !== undefined && !args.first,
-          })}
-          arc={ofArc ? own.title : args.first ? FIRST_ARC : undefined}
-          plan={plan}
-          focused={focused && !covered}
-          busy={sending}
-          working={turn}
-          steering={steering}
-          takesOver={takesOver}
-          usage={state?.usage}
-          commands={commands}
-          skills={offer.skills}
-          about={labels}
-          images={images}
-          dropping={dropping}
-          onPlanMode={setPlan}
-          onEditLast={editLast}
-          findFiles={findFiles}
-          keep={keep}
-          onSend={replies.send}
-          onStop={stop}
-          asked={asks.takesEsc}
-          paste={
-            run && ((plain) => run(plain ? "edit.paste-plain" : "edit.paste"))
-          }
-        >
-          {settings && (
-            <>
-              {modeShown && (
-                <ModeMenu
-                  settings={settings}
-                  offer={{ ...offer, options: choice.picked.rest }}
-                  disabled={acting}
-                  onChange={configure}
-                  fence={{ fence, onLearn: learn, project }}
-                />
-              )}
-              {thread !== null && who && (
-                <WhoPicker
-                  who={who}
-                  engine={engine}
-                  on={on ?? at?.key ?? THIS_COMPUTER}
-                  there={on}
-                  disabled={acting}
-                  onPick={choice.pickWho}
-                />
-              )}
-              {how && howActs && (
-                <HowPicker
-                  how={how}
-                  disabled={acting}
-                  emblem={thread === null ? choice.start.now : undefined}
-                  {...howActs}
-                />
-              )}
-            </>
-          )}
-        </Composer>
+        {!place && (
+          <Composer
+            ref={composer}
+            name={name}
+            machine={on}
+            held={whenBack === undefined ? held : undefined}
+            whenBack={whenBack}
+            thread={draft}
+            history={history}
+            placeholder={whileWaiting(name, {
+              unreached:
+                whenBack &&
+                at &&
+                unreachedWords(at.key, at.shown, status, seenNamed),
+              // One that did not let this window in is away, and stays so.
+              comesBack:
+                at?.shown?.state.state === "away" &&
+                at.shown.state.notLetIn === undefined,
+              lined: ofArc,
+              held: whenBack === undefined ? held : undefined,
+              asking:
+                asking &&
+                (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
+              planned: planned !== undefined,
+              next,
+              // The first Arc's says whom it writes to, as one made does.
+              arc: newArc !== undefined && !args.first,
+            })}
+            arc={ofArc ? own.title : args.first ? FIRST_ARC : undefined}
+            plan={plan}
+            focused={focused && !covered}
+            busy={sending}
+            working={turn}
+            steering={steering}
+            takesOver={takesOver}
+            usage={state?.usage}
+            commands={commands}
+            skills={offer.skills}
+            about={labels}
+            images={images}
+            dropping={dropping}
+            onPlanMode={setPlan}
+            onEditLast={editLast}
+            findFiles={findFiles}
+            keep={keep}
+            onSend={replies.send}
+            onStop={stop}
+            asked={asks.takesEsc}
+            paste={
+              run && ((plain) => run(plain ? "edit.paste-plain" : "edit.paste"))
+            }
+          >
+            {settings && (
+              <>
+                {modeShown && (
+                  <ModeMenu
+                    settings={settings}
+                    offer={{ ...offer, options: choice.picked.rest }}
+                    disabled={acting}
+                    onChange={configure}
+                    fence={{ fence, onLearn: learn, project }}
+                  />
+                )}
+                {thread !== null && who && (
+                  <WhoPicker
+                    who={who}
+                    engine={engine}
+                    on={on ?? at?.key ?? THIS_COMPUTER}
+                    there={on}
+                    disabled={acting}
+                    onPick={choice.pickWho}
+                  />
+                )}
+                {how && howActs && (
+                  <HowPicker
+                    how={how}
+                    disabled={acting}
+                    emblem={thread === null ? choice.start.now : undefined}
+                    {...howActs}
+                  />
+                )}
+              </>
+            )}
+          </Composer>
+        )}
       </div>
       {/* After the dock: as they go, the row they went from takes the
           focus after its composer did. */}
