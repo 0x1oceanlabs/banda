@@ -11,10 +11,11 @@ import type { Args } from "@banda/core"
 import { cn } from "@banda/ui/lib/utils"
 import type { LucideIcon } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
+import { Button } from "@banda/ui/components/button"
 import { useOpen } from "../list/open"
 import { pickProps } from "../list/usePick"
 import { ChildArrow } from "./parts"
-import { RowAct, RowActs, rowLook } from "./row"
+import { ROW_ACT, RowActs, rowLook } from "./row"
 
 /** One line of a card, drawn: what stands at its left, and at its right;
  * none at its right leaves it out. What `stays` stands before its right,
@@ -164,19 +165,21 @@ export function Card({ card }: { card: Drawn }) {
       {/* Over line 1's right, whose cell keeps their room: an option holds
           no buttons. */}
       <RowActs one={one}>
-        {acts.map(({ id, icon, name, title, run }) => (
-          <RowAct
+        {acts.map(({ id, icon: Icon, name, title, run }) => (
+          <Button
             key={id}
-            icon={icon}
-            name={name}
+            {...ROW_ACT}
+            aria-label={name}
             title={title}
-            data={{ "data-act": id }}
+            data-act={id}
             onClick={(event) =>
               run(
                 event.currentTarget.closest("[data-row]") ?? event.currentTarget
               )
             }
-          />
+          >
+            <Icon className="size-3.5" />
+          </Button>
         ))}
       </RowActs>
     </div>

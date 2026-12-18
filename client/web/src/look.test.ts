@@ -277,7 +277,7 @@ const LISTED: Listed[] = [
       "client/ui/src/components/virtual-list.tsx: z-10",
       "client/ui/src/components/zoom-badge.tsx: z-10",
       "client/web/src/bar/Bar.tsx: z-10",
-      "client/web/src/sidebar/cards/Card.tsx: -z-10",
+      "client/web/src/sidebar/cards/row.tsx: -z-10",
       "client/web/src/tiling/Overview.tsx: z-1",
       "client/web/src/tiling/Overview.tsx: z-1",
       "client/web/src/tiling/Overview.tsx: z-1",

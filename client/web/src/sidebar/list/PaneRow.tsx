@@ -4,11 +4,12 @@ import {
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
 import { callColor, ThreadMark } from "@banda/ui/components/banda-mark"
+import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import type { CSSProperties } from "react"
 import { Meta, ProjectEnd } from "../cards/parts"
-import { RowAct, RowActs, rowLook } from "../cards/row"
+import { ROW_ACT, RowActs, rowLook } from "../cards/row"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
 import type { PaneRow as Row } from "../model/panes"
@@ -118,13 +119,15 @@ export function PaneRow({
         </button>
         {/* Over the row's right, as a card's acts: the menu has Close. */}
         <RowActs>
-          <RowAct
-            icon={XIcon}
-            name={`Close ${title}`}
+          <Button
+            {...ROW_ACT}
+            aria-label={`Close ${title}`}
             title="Close"
-            data={{ "data-pane-close": "" }}
+            data-pane-close=""
             onClick={() => run("pane.close", { entry: pane.id })}
-          />
+          >
+            <XIcon className="size-3.5" />
+          </Button>
         </RowActs>
       </ContextMenuTrigger>
       <ContextMenuContent aria-label="Pane menu" className="w-72">
