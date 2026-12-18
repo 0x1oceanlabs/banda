@@ -259,6 +259,34 @@ test("only the Window's root takes the new window, and the new window none of th
 })
 
 /**
+ * The card's parts both windows draw, its tabs and what carries them
+ * (`card/`, #4263): the new window's card and a Task's own window take
+ * them, and they take neither window, so neither reaches the other by
+ * them.
+ */
+test("only the new window and a Task's own window take the card's parts, which take neither window (#4263)", () => {
+  const root = join(app, "web/src")
+  const of = (file: string) =>
+    imports(readFileSync(file, "utf8"))
+      .filter((name) => name.startsWith("."))
+      .map((name) => relative(root, join(dirname(file), name)))
+  const taking = sources(root)
+    .map((file) => relative(root, file))
+    .filter((file) => !file.startsWith("card/"))
+    .filter((file) =>
+      of(join(root, file)).some((path) => path.startsWith("card/"))
+    )
+    .filter((file) => !file.startsWith("next/"))
+  expect(taking).toEqual(["window/PoppedTask.tsx"])
+  const taken = sources(join(root, "card")).flatMap((file) =>
+    of(file)
+      .filter((path) => /^(next|window)(\/|$)/.test(path))
+      .map((path) => `${relative(root, file)}: ${path}`)
+  )
+  expect(taken).toEqual([])
+})
+
+/**
  * A Thread's Mark on its Pane's header and on its tile in the Overview is
  * Threads' part of the Slot `pane.header` (ADR 0062, decision 17): nothing
  * in the Tiling draws one itself.
