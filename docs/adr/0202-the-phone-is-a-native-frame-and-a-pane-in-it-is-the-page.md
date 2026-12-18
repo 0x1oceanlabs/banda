@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-18
 ---
 
 # The phone is a native frame, and a Pane in it is the page
 
-_Proposed on 2026-12-18 by the `phone` track (#2993), on Roma's words in
+_Accepted by Roma on 2026-12-18; proposed by the `phone` track (#2993), on Roma's words in
 its Task of 2026-12-15 and 2026-12-17. It serves
 [what we build](../what-we-build.md), principle 4 (the engine is the
 operating system, the client is the browser) and story 1 (one Banda on
