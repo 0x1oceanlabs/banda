@@ -47,14 +47,6 @@
       .replace(/\//g, "_")
       .replace(/=+$/, "")
   }
-  var unb64 = function (text) {
-    return Uint8Array.from(
-      atob(text.replace(/-/g, "+").replace(/_/g, "/")),
-      function (c) {
-        return c.charCodeAt(0)
-      }
-    )
-  }
 
   /** Whether the WebView's own `crypto.subtle` checks an Ed25519
    * signature here, or the page must ask the phone. */
@@ -198,11 +190,7 @@
           place.origin
       )
       say({ says: "title", title: "Fixture: " + (location.hash || "no route") })
-      return ask({ says: "random", length: 16 })
-        .then(function (bytes) {
-          write("random: " + unb64(bytes).length + " bytes")
-          return ask({ says: "sign", message: "pay Bob" })
-        })
+      return ask({ says: "sign", message: "pay Bob" })
         .then(function () {
           write("SIGNED what is no hello", true)
         }, refused("a signature of what is no hello"))
