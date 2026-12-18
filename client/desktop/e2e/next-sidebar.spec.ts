@@ -269,6 +269,43 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
   expect((await main.boundingBox())!.x).toBeGreaterThan(card.x)
 })
 
+test("Quiet's bell stands in the sidebar's foot before the gear: its popover turns Quiet on, and the bell and the Mark say so (#4192)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const logo = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Banda(:|$)/ })
+  const bell = sidebar.getByRole("button", { name: /^Quiet/ })
+  await expect(bell).toHaveAccessibleName("Quiet")
+  await expect(bell).toHaveAttribute("title", "Quiet · Alt+Q")
+  await expect(logo.locator("[data-quiet]")).toHaveCount(0)
+  await bell.click()
+  const popover = page.getByRole("dialog", { name: "Quiet" })
+  await expect(popover.getByRole("button")).toHaveText([
+    "30 minutes",
+    "1 hour",
+    /^Until (tomorrow )?9:00$/,
+    "Until I turn it off",
+  ])
+  await shoot("quiet-popover")
+  await popover.getByRole("button", { name: "Until I turn it off" }).click()
+  await expect(popover).toBeHidden()
+  await expect(bell).toHaveAccessibleName("Quiet on")
+  await expect(bell).toHaveAttribute("data-quiet", "")
+  await expect(logo).toHaveAccessibleName(/Quiet on/)
+  await leaveSidebar(page)
+  await shoot("quiet-on")
+  await bell.click()
+  await page
+    .getByRole("dialog", { name: /^Quiet/ })
+    .getByRole("button", { name: "Turn off" })
+    .click()
+  await expect(bell).toHaveAccessibleName("Quiet")
+})
+
 test("the list of every action and its key names what the new window has: no digit of the old sidebar's tabs, no view of its groups, no column (#3957)", async () => {
   window = await startWindow()
   const { page } = window
