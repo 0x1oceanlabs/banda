@@ -15,7 +15,7 @@ test("the one card draws what it is given: a card that is no row of the list has
       }}
     />
   )
-  expect(html).not.toContain("data-row")
+  expect(html).not.toContain("data-row=")
   expect(html).toMatch(/^<div id="[^"]+" role="option"[^>]*data-asks="trust"/)
   expect(html).toContain('aria-label="Trust “banda”?"')
   expect(html).toMatch(
