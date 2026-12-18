@@ -570,7 +570,9 @@ and that Pane reads only its top folder there.
   (#2448); its page says what to write instead. Of ADR 0087's checks, three ratchets that only
   fall hold what the Tiling imports of the Window, the App strings in the
   Window, the Tiling and the sidebar list, and a line ceiling on the
-  Window's root (decisions 1 and 5); what the sidebar list's components
+  Window's root (decisions 1 and 5); only the new window and a Task's own
+  window (`window/PoppedTask.tsx`) take the card's parts in `card/`, its
+  tabs and what carries them, which take neither window (#4263); what the sidebar list's components
   still take as code is listed, none of it a Project's or a Thread's verb,
   and the list pins no Project and writes no `agents.toml` or `tiling.toml`,
   as it runs the actions by id with the `run` only the Window gives
