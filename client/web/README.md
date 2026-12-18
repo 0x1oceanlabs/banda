@@ -231,7 +231,8 @@ PR.
   through `window/closing.ts`, one question for each Window, which
   closes at once where nothing ends and else brings the Pane in front
   and has the card ask under its tab (`next/Asks.tsx`: Keep, Esc; Close,
-  Enter). What the window draws runs an action as its key does there
+  Enter). A Task has no ×: the key leaves its Agent in focus, as its tab
+  has none, but a Thread beside another's, which leaves the card (#4248). What the window draws runs an action as its key does there
   (`byHand`). It is a courtesy to the hand and no right: a Pane that
   closes itself (`PaneProps.close`), an Agent's close and the CLI's are
   not asked, and the engine checks nothing. What a close took comes

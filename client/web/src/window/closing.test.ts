@@ -126,7 +126,7 @@ test("a key on a Pane that ends nothing is the close itself, with nothing read f
 test("the key leaves a Task's Agent, which has no ×, but for what lies over it, and takes a Thread beside another's out of the card (row 56; #4248)", () => {
   const thread = (id: string) => ({
     ...pane(id),
-    pane: { kind: "agents.thread", args: { thread: id } } as PaneState,
+    pane: { kind: "agents.task", args: { thread: id } } as PaneState,
   })
   const task: Workspaces = {
     ...state,
