@@ -1,6 +1,6 @@
 //! A Task's turns as code outside the turn core asks for them (#3189): those
-//! that wait, the last that failed, those Banda opened by telling, and a
-//! new one that waits.
+//! that wait, the last that failed, those Banda opened by telling, the
+//! Tasks with one going on, and a new one that waits.
 
 use super::{TURN, Turn, read_turn, word};
 use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
@@ -61,4 +61,24 @@ pub fn told_since(sql: &Connection, thread: ThreadId, since: i64) -> Result<u32,
     let (told_by, withdrawn) = (word(Opener::Told), word(TurnState::Withdrawn));
     let params = params![thread, told_by, since, withdrawn];
     Ok(sql.query_row(told, params, |row| row.get(0))?)
+}
+
+/// Whether a turn of the Project waits or runs.
+pub fn any_ongoing(sql: &Connection) -> Result<bool, Error> {
+    let any = "SELECT EXISTS(SELECT 1 FROM agents_turns WHERE state IN (?1, ?2))";
+    let [queued, running] = [TurnState::Queued, TurnState::Running].map(word);
+    Ok(sql.query_row(any, params![queued, running], |row| row.get(0))?)
+}
+
+/// The Tasks with a turn that waits or runs, with their Agents.
+pub fn ongoing_threads(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error> {
+    let [queued, running] = [TurnState::Queued, TurnState::Running].map(word);
+    let mut statement = sql.prepare(
+        "SELECT id, agent FROM agents_threads \
+         WHERE id IN (SELECT thread FROM agents_turns WHERE state IN (?1, ?2))",
+    )?;
+    let rows = statement.query_map(params![queued, running], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

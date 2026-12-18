@@ -34,7 +34,7 @@ pub use images::{
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
 pub use reactions::{reacted, reactions_read, set_reactions_read};
-pub use turns::{last_failed, queued, queued_word, told_since};
+pub use turns::{any_ongoing, last_failed, ongoing_threads, queued, queued_word, told_since};
 pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
 
 /// How many Tasks that left a Project it remembers, the newest: a window

@@ -237,14 +237,19 @@ pub fn drained(tx: &mut Tx<'_>, draining: bool) -> Result<(), Error> {
         )?,
         false => tx.sql().execute("DELETE FROM agents_drains", [])?,
     };
-    let threads: Vec<(ThreadId, AgentId)> = tx
+    let mut threads = store::ongoing_threads(tx.sql())?;
+    let restarting: Vec<(ThreadId, AgentId)> = tx
         .sql()
         .prepare(
-            "SELECT id, agent FROM agents_threads WHERE json_extract(said, '$.now') = 'restarts' \
-             OR id IN (SELECT thread FROM agents_turns WHERE state IN ('queued', 'running'))",
+            "SELECT id, agent FROM agents_threads WHERE json_extract(said, '$.now') = 'restarts'",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
+    for one in restarting {
+        if !threads.contains(&one) {
+            threads.push(one);
+        }
+    }
     for (thread, agent) in threads {
         say(tx, Participant::Agent(agent), thread)?;
     }
