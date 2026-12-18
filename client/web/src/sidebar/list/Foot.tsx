@@ -61,7 +61,7 @@ const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
  * Quiet's bell (ADR 0098, decision 21): crossed while it is on, the one
  * crossfading into the other. Its popover turns it on for 30 minutes, an
  * hour, until 9:00 or until turned off, or off, in the prototype's words.
- * The new window has it on its Bar, and here on a phone, which has none.
+ * The new window has it in its sidebar's foot too, before the gear (#4192).
  */
 export function QuietBell() {
   const on = useQuiet()
