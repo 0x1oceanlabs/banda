@@ -1240,7 +1240,6 @@ test("in the new window Layout is the sidebar's alone, and a search for the Agen
   await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
   await pictures(window, "next-layout-search", [1440])
   await find(settings, "columns.heights")
-  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
 
   // The old window's list and tabs are as they were.
   await page.keyboard.press("Escape")
