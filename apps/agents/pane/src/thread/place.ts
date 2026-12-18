@@ -19,10 +19,18 @@ const MARKED = 1200
 const FOOT = 16
 /** What marks it: the Transcript's rows fade a faint fill on it. */
 export const MARK = "data-marked"
+/** How long going keeps its row in place, in ms, as the rows on the way
+ * take their room: a row never drawn counts as 10rem until it is, so the
+ * row gone to moves after it was measured (#4101). */
+const SETTLING = 3000
+/** What the Person does to scroll the chat themselves, which ends that. */
+const OWN_SCROLL = ["wheel", "touchstart", "pointerdown", "keydown"]
 
 /** Takes the mark off the row that has it: one row is marked at a time,
  * the last one gone to. */
 let unmark: (() => void) | undefined
+/** Stops keeping the last row gone to in place. */
+let unsettle: (() => void) | undefined
 
 /** Shows the row of `items` at `at`, or the first drawn after it, in the
  * messages inside `area`; whether there was one. */
@@ -41,18 +49,21 @@ export function goTo(
     // it shows and the fade at the top does not cover it.
     const view = row.closest<HTMLElement>(VIEW)
     if (!view) return false
-    const edge = view.getBoundingClientRect()
     // A Question's card, which a plan may stand above in its row: with its
     // answers, where it is too tall for the room under the peek.
     const ask = row.querySelector("[data-ask]")
-    const box = (ask ?? row).getBoundingClientRect()
-    const under = box.top - edge.top - PEEK
-    const top =
-      view.scrollTop +
-      (ask ? Math.max(under, box.bottom - edge.bottom + FOOT) : under)
+    const aim = () => {
+      const edge = view.getBoundingClientRect()
+      const box = (ask ?? row).getBoundingClientRect()
+      const under = box.top - edge.top - PEEK
+      return (
+        view.scrollTop +
+        (ask ? Math.max(under, box.bottom - edge.bottom + FOOT) : under)
+      )
+    }
     // Else a reply that grows takes it back to what it followed.
     stopFollowing(view, true)
-    view.scrollTo({ top, behavior: still ? "auto" : "smooth" })
+    settle(view, row, aim, still ? "auto" : "smooth")
     unmark?.()
     row.toggleAttribute(MARK, true)
     const timer = setTimeout(() => unmark?.(), MARKED)
@@ -64,6 +75,40 @@ export function goTo(
     return true
   }
   return false
+}
+
+/** Scrolls `view` to where `aim` says, and again each time that moves while
+ * `row` is there, for `SETTLING` or until the Person scrolls it. */
+function settle(
+  view: HTMLElement,
+  row: HTMLElement,
+  aim: () => number,
+  behavior: ScrollBehavior
+) {
+  unsettle?.()
+  let top = aim()
+  view.scrollTo({ top, behavior })
+  const again = () => {
+    if (!row.isConnected) return unsettle?.()
+    const now = aim()
+    if (Math.abs(now - top) <= 1) return
+    top = now
+    view.scrollTo({ top, behavior })
+  }
+  const stop = new AbortController()
+  const end = () => unsettle?.()
+  const grows = new ResizeObserver(again)
+  for (const part of view.children) grows.observe(part)
+  view.addEventListener("scroll", again, { passive: true, signal: stop.signal })
+  for (const kind of OWN_SCROLL)
+    view.addEventListener(kind, end, { passive: true, signal: stop.signal })
+  const timer = setTimeout(end, SETTLING)
+  unsettle = () => {
+    stop.abort()
+    grows.disconnect()
+    clearTimeout(timer)
+    unsettle = undefined
+  }
 }
 
 /** How a step of the Plan goes to `at` in `area`, which shows `state`'s
