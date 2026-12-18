@@ -287,7 +287,9 @@ same PR.
   another, so none it had is lost.
 - **The Banda skill is text for Agents** (ADR 0012). `banda skill`
   prints its core, `banda skill <topic>` a topic, and
-  `banda skill --export <folder>` writes an Agent Skills folder. Each
+  `banda skill --export <folder>` writes an Agent Skills folder, named
+  `banda` as the format asks (in `<folder>/banda` unless `<folder>` is
+  so named), and prints where. Each
   part of Banda writes its topics in a `skill/` folder beside its code,
   and `platform/skill` gathers them when it is built; a topic may include a
   file the part ships, such as `platform/look/sidebar.toml`.
