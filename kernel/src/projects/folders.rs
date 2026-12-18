@@ -63,19 +63,22 @@ pub(crate) fn from_home(path: &str) -> Result<PathBuf, Refusal> {
 }
 
 /// The subfolders of `parent` whose names start with `prefix`, any case,
-/// by name; hidden ones only when `prefix` starts with a dot. A folder
+/// by name, and its files whose names end in `.` and `ending` where it
+/// says one; hidden ones only when `prefix` starts with a dot. A folder
 /// that cannot be read has none.
-pub(super) fn subfolders(parent: &Path, prefix: &str) -> Vec<BrowsedFolder> {
+pub(super) fn subfolders(parent: &Path, prefix: &str, ending: Option<&str>) -> Vec<BrowsedFolder> {
     let Ok(read) = std::fs::read_dir(parent) else {
         return Vec::new();
     };
     let prefix = prefix.to_lowercase();
+    let ending = ending.map(|ending| format!(".{}", ending.to_lowercase()));
     let mut entries: Vec<BrowsedFolder> = read
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let shown = name.to_lowercase().starts_with(&prefix)
-                && (prefix.starts_with('.') || !name.starts_with('.'));
+            let lower = name.to_lowercase();
+            let shown =
+                lower.starts_with(&prefix) && (prefix.starts_with('.') || !name.starts_with('.'));
             if !shown {
                 return None;
             }
@@ -83,13 +86,22 @@ pub(super) fn subfolders(parent: &Path, prefix: &str) -> Vec<BrowsedFolder> {
             let path = entry.path();
             let kind = entry.file_type().ok()?;
             let folder = kind.is_dir() || (kind.is_symlink() && path.is_dir());
-            folder.then(|| BrowsedFolder {
+            let file = match folder {
+                true => None,
+                false => {
+                    ending.as_deref().filter(|ending| lower.ends_with(ending))?;
+                    Some(path.metadata().ok().filter(|found| found.is_file())?)
+                }
+            };
+            Some(BrowsedFolder {
                 path: path.display().to_string(),
                 name,
+                size: file.as_ref().map(|file| file.len()),
+                modified: file.and_then(|file| file.modified().ok()).map(crate::ms_of),
             })
         })
         .collect();
-    entries.sort_by_key(|entry| entry.name.to_lowercase());
+    entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
     entries.truncate(BROWSED);
     entries
 }

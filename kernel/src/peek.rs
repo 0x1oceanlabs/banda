@@ -1,0 +1,140 @@
+//! What a Project's file (ADR 0184) on this machine says before it lands,
+//! to a Person alone: the keys it is sealed to, and what it holds, opened
+//! as its restore opens it. The file is made, and landed, by
+//! [`crate::backup`].
+
+use crate::backup::{Wrapped, contents, opened, opening};
+use crate::kernel::Kernel;
+use crate::project::DATABASE;
+use crate::projects::{Own, banda_s_own};
+use crate::{Error, ProjectId, Refusal};
+use rusqlite::{Connection, OpenFlags};
+use serde::{Deserialize, Serialize};
+use std::io;
+use std::path::PathBuf;
+use ts_rs::TS;
+
+/// `projects.sealed_to`'s ask.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct SealedToAsk {
+    /// The file, on this machine: absolute, or from the home folder.
+    from: String,
+}
+
+/// What `projects.sealed_to` says of a file.
+#[derive(Serialize, TS, schemars::JsonSchema)]
+pub(crate) struct SealedTo {
+    /// Its key as each key it was sealed to wraps it: a device tries each
+    /// with its seal key, and one opens where the file was sealed to it.
+    keys: Vec<Wrapped>,
+}
+
+/// `projects.peek`'s ask: a file, opened as `restore` opens it.
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+pub(crate) struct PeekAsk {
+    /// The file, on this machine: absolute, or from the home folder.
+    from: String,
+    /// The recovery phrase it was sealed to, its words as they are typed;
+    /// or else `key`.
+    #[serde(default)]
+    #[ts(optional)]
+    phrase: Option<String>,
+    /// The file's own key, as a device of the Person's unwrapped it
+    /// (`projects.sealed_to`).
+    #[serde(default)]
+    #[ts(optional)]
+    key: Option<String>,
+}
+
+/// What a Project's file says it holds, before it is restored.
+#[derive(Serialize, TS, schemars::JsonSchema)]
+pub(crate) struct Peeked {
+    /// Its Project's name where the file was made.
+    name: String,
+    /// When the file was made, in ms since the epoch.
+    #[ts(type = "number")]
+    made_at: i64,
+    /// A folder it may land in, as a new Project of its name would: under
+    /// Banda's root, by its name, and `-2`, `-3` on where that is there.
+    folder: String,
+    /// Its Project is on this machine, and the file does not come after a
+    /// move that handed it on from here: it lands here only under an id of
+    /// its own, as `restore` is asked.
+    here: bool,
+}
+
+impl Kernel {
+    /// `projects.sealed_to`: a Person's, as a restore is.
+    pub(crate) async fn sealed_to(
+        &self,
+        ask: Own<'_>,
+        asked: SealedToAsk,
+    ) -> Result<SealedTo, Refusal> {
+        self.persons(&ask, "opens a Project's file")?;
+        let sealer = self.sealer()?;
+        let file = opened(&asked.from)?;
+        let keys = tokio::task::spawn_blocking(move || sealer.wrapped(Box::new(file)));
+        let keys = keys.await.map_err(|_| Error::Closed)??;
+        Ok(SealedTo { keys })
+    }
+
+    /// `projects.peek`: what the file `from` says it holds, opened as a
+    /// restore opens it, and whether its Project is here. Only the file's
+    /// first entry is read, and nothing is written: what the rest holds,
+    /// whole or cut short, is found as it lands.
+    pub(crate) async fn peek(&self, ask: Own<'_>, peek: PeekAsk) -> Result<Peeked, Refusal> {
+        self.persons(&ask, "opens a Project's file")?;
+        let by = opening(peek.phrase, peek.key)?;
+        let sealer = self.sealer()?;
+        let file = opened(&peek.from)?;
+        let said = tokio::task::spawn_blocking(move || {
+            contents(sealer.open(Box::new(io::BufReader::new(file)), &by)?)
+        });
+        let (made_at, held) = said.await.map_err(|_| Error::Closed)??;
+        Ok(Peeked {
+            here: self.here(held.id, held.epoch).await?,
+            folder: self.free_folder(&held.name).await.display().to_string(),
+            name: held.name,
+            made_at,
+        })
+    }
+
+    /// Whether the Project `id` is here, so that a file of it at `epoch`
+    /// lands only under an id of its own: it is, unless the file comes
+    /// after the move that handed it on from here (`handed::taken_by`).
+    async fn here(&self, id: ProjectId, epoch: u64) -> Result<bool, Refusal> {
+        let data = self
+            .projects
+            .read()
+            .await
+            .get(&id)
+            .map(|entry| entry.data());
+        let Some(data) = data else {
+            return Ok(false);
+        };
+        let here = tokio::task::spawn_blocking(move || -> Result<bool, Error> {
+            let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+            let sql = Connection::open_with_flags(data.join(DATABASE), flags)?;
+            Ok(!crate::handed::taken_by(&sql, epoch)?)
+        });
+        Ok(here.await.map_err(|_| Error::Closed)??)
+    }
+
+    /// A folder under the root that is not there and is no Project's, by
+    /// `name`, as `projects.create` makes one, then `-2`, `-3` on: the
+    /// root's own names are passed by.
+    async fn free_folder(&self, name: &str) -> PathBuf {
+        let name = crate::plain_name(name).unwrap_or("Project");
+        let named =
+            std::iter::once(name.to_owned()).chain((2..=100).map(|n| format!("{name}-{n}")));
+        for named in named.filter(|named| !banda_s_own(named)) {
+            let folder = self.root.join(named);
+            let gone = tokio::fs::symlink_metadata(&folder).await;
+            let free = gone.is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+            if free && self.at(&folder).await.is_none() {
+                return folder;
+            }
+        }
+        self.root.join(name)
+    }
+}

@@ -73,6 +73,7 @@ mod named;
 mod old;
 mod outbox;
 mod passes;
+mod peek;
 mod peers;
 mod project;
 mod projects;
@@ -291,9 +292,12 @@ pub fn plain_name(name: &str) -> Option<&str> {
 
 /// Milliseconds since the Unix epoch: the one clock reading the kernel uses.
 pub fn now_ms() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    ms_of(std::time::SystemTime::now())
+}
+
+/// `at` in milliseconds since the Unix epoch; 0 for a time before it.
+pub(crate) fn ms_of(at: std::time::SystemTime) -> i64 {
+    at.duration_since(std::time::UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }

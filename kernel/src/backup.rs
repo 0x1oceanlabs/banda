@@ -549,21 +549,6 @@ pub(crate) struct Backed {
     size: u64,
 }
 
-/// `projects.sealed_to`'s ask.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-pub(crate) struct SealedToAsk {
-    /// The file, on this machine: absolute, or from the home folder.
-    from: String,
-}
-
-/// What `projects.sealed_to` says of a file.
-#[derive(Serialize, TS, schemars::JsonSchema)]
-pub(crate) struct SealedTo {
-    /// Its key as each key it was sealed to wraps it: a device tries each
-    /// with its seal key, and one opens where the file was sealed to it.
-    keys: Vec<Wrapped>,
-}
-
 /// `projects.restore`'s ask.
 #[derive(Deserialize, TS, schemars::JsonSchema)]
 pub(crate) struct RestoreProject {
@@ -662,15 +647,7 @@ impl Kernel {
     ) -> Result<ProjectSummary, Refusal> {
         self.persons(&ask, "restores a Project's file")?;
         let by_whom = ask.participant;
-        let by = match (restore.phrase, restore.key) {
-            (Some(words), None) => Opening::Phrase(words),
-            (None, Some(key)) => Opening::Key(zeroize::Zeroizing::new(key)),
-            _ => {
-                return Err(Refusal::invalid(
-                    "Open a Project's file by its recovery phrase or by a device's key: one of them.",
-                ));
-            }
-        };
+        let by = opening(restore.phrase, restore.key)?;
         let file = opened(&restore.from)?;
         let landing = Landing {
             folder: from_home(&restore.folder)?,
@@ -681,25 +658,22 @@ impl Kernel {
         let (_, summary) = self.unpack(io::BufReader::new(file), by, landing).await?;
         self.find_sign_now(summary).await
     }
+}
 
-    /// `projects.sealed_to`: a Person's, as a restore is.
-    pub(crate) async fn sealed_to(
-        &self,
-        ask: Own<'_>,
-        asked: SealedToAsk,
-    ) -> Result<SealedTo, Refusal> {
-        self.persons(&ask, "opens a Project's file")?;
-        let sealer = self.sealer()?;
-        let file = opened(&asked.from)?;
-        let keys = tokio::task::spawn_blocking(move || sealer.wrapped(Box::new(file)));
-        let keys = keys.await.map_err(|_| Error::Closed)??;
-        Ok(SealedTo { keys })
+/// How a file is opened, by the phrase or a device's key: one of them.
+pub(crate) fn opening(phrase: Option<String>, key: Option<String>) -> Result<Opening, Refusal> {
+    match (phrase, key) {
+        (Some(words), None) => Ok(Opening::Phrase(words)),
+        (None, Some(key)) => Ok(Opening::Key(zeroize::Zeroizing::new(key))),
+        _ => Err(Refusal::invalid(
+            "Open a Project's file by its recovery phrase or by a device's key: one of them.",
+        )),
     }
 }
 
 /// The file at `from`, absolute or from the home folder, opened to be
 /// read; or why not in words.
-fn opened(from: &str) -> Result<File, Refusal> {
+pub(crate) fn opened(from: &str) -> Result<File, Refusal> {
     let from = from_home(from)?;
     File::open(&from).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => {
@@ -865,6 +839,46 @@ struct Version {
     made_by: Option<String>,
 }
 
+/// When an opened file `from` was made, and its Project, as its first
+/// entry alone says: the rest of it is not read.
+pub(crate) fn contents(from: impl Read) -> Result<(i64, Held), Refusal> {
+    let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
+    let mut entries = tar.entries().map_err(not_one)?;
+    let contents = said(&next(&mut entries, CONTENTS)?)?;
+    let held = contents
+        .projects
+        .into_iter()
+        .next()
+        .ok_or_else(|| not_one(()))?;
+    Ok((contents.made_at, held))
+}
+
+/// The next entry of a file, which is `name`, read whole.
+fn next<R: Read>(entries: &mut tar::Entries<'_, R>, name: &str) -> Result<Vec<u8>, Refusal> {
+    let entry = entries.next().transpose().map_err(not_one)?;
+    let mut entry = entry.ok_or_else(|| not_one(()))?;
+    if entry.path().map_err(not_one)? != Path::new(name) {
+        return Err(not_one(()));
+    }
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes).map_err(not_one)?;
+    Ok(bytes)
+}
+
+/// A file's first entry, `said`, as what it holds; refused where a newer
+/// Banda wrote it.
+fn said(said: &[u8]) -> Result<Contents, Refusal> {
+    let version: Version = serde_json::from_slice(said).map_err(not_one)?;
+    if version.format > FORMAT {
+        return Err(Refusal::invalid(format!(
+            "This file was made by Banda {}, newer than this Banda's {}: update Banda here to read it.",
+            version.made_by.as_deref().unwrap_or("?"),
+            crate::version()
+        )));
+    }
+    serde_json::from_slice(said).map_err(not_one)
+}
+
 /// Reads a file from `from` into `projects/`: its Project's manifest as
 /// `land` makes it this machine's, its store and its data, placed whole or
 /// not at all. Answers what it held, the manifest and where it went. What
@@ -878,28 +892,8 @@ fn read(
 ) -> Result<(Contents, Manifest, PathBuf), Error> {
     let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
     let mut entries = tar.entries().map_err(not_one)?;
-    let mut next = |name: &str| -> Result<Vec<u8>, Refusal> {
-        let entry = entries.next().transpose().map_err(not_one)?;
-        let mut entry = entry.ok_or_else(|| not_one(()))?;
-        if entry.path().map_err(not_one)? != Path::new(name) {
-            return Err(not_one(()));
-        }
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(not_one)?;
-        Ok(bytes)
-    };
-    let said = next(CONTENTS)?;
-    let version: Version = serde_json::from_slice(&said).map_err(not_one)?;
-    if version.format > FORMAT {
-        return Err(Refusal::invalid(format!(
-            "This file was made by Banda {}, newer than this Banda's {}: update Banda here to read it.",
-            version.made_by.as_deref().unwrap_or("?"),
-            crate::version()
-        ))
-        .into());
-    }
-    let contents: Contents = serde_json::from_slice(&said).map_err(not_one)?;
-    let own = next(&format!("{DATA}/{MANIFEST}"))?;
+    let contents = said(&next(&mut entries, CONTENTS)?)?;
+    let own = next(&mut entries, &format!("{DATA}/{MANIFEST}"))?;
     let mut manifest: Manifest = serde_json::from_slice(&own).map_err(not_one)?;
     if contents.projects.iter().all(|held| held.id != manifest.id) {
         return Err(not_one(()).into());

@@ -1074,7 +1074,38 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     assert_eq!(both.code, Code::Invalid, "{both:?}");
     let wrong = by(json!({ "key": "CAgICAgICAgICAgICAgICA" }));
     assert_eq!(wrong.await.unwrap_err().code, Code::Forbidden);
+    // What the file holds is told before it lands, opened as it would be,
+    // and refused as it would be: to a Person alone, writing nothing.
+    let peek = |caller: Participant, opening: Value| {
+        let mut ask = json!({ "from": file });
+        ask.as_object_mut()
+            .unwrap()
+            .extend(opening.as_object().unwrap().clone());
+        other.call(caller, "projects.peek", None, None, ask)
+    };
+    let peeked = peek(person, json!({ "key": seven })).await.unwrap();
+    assert_eq!(peeked["name"], json!("Research"), "{peeked}");
+    assert_eq!(peeked["here"], json!(false), "{peeked}");
+    let free = there.path().join("Research");
+    assert!(free.exists(), "its root's Research is there already");
+    let suggested = peeked["folder"].as_str().unwrap();
+    assert!(suggested.ends_with("Research-2"), "{peeked}");
+    assert!(peeked["made_at"].as_i64().unwrap() > 0, "{peeked}");
+    let by_phrase = peek(person, json!({ "phrase": "right" })).await.unwrap();
+    assert_eq!(by_phrase["name"], json!("Research"));
+    let wrong = peek(person, json!({ "phrase": "wrong" }))
+        .await
+        .unwrap_err();
+    assert_eq!(wrong.code, Code::Forbidden, "{wrong:?}");
+    let wrong = peek(person, json!({ "key": "CAgICAgICAgICAgICAgICA" }));
+    assert_eq!(wrong.await.unwrap_err().code, Code::Forbidden);
+    let agent = Participant::Agent(banda_kernel::AgentId::new());
+    let refused = peek(agent, json!({ "key": seven })).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(other.projects().await.is_empty(), "a peek lands nothing");
     let back = by(json!({ "key": seven })).await.unwrap();
+    let peeked = peek(person, json!({ "key": seven })).await.unwrap();
+    assert_eq!(peeked["here"], json!(true), "it is here now: {peeked}");
     assert_eq!(back["id"], json!(project.id));
     assert_eq!(back["trusted"], json!(false), "trusted only as said here");
     let listed = (other.call(person, "notes.list", Some(project.id), None, Value::Null))
@@ -1387,6 +1418,11 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
         open(b.path(), owner, &notes).await,
     );
     let project = create(&here, owner, "Atlas").await;
+    // A backup made before the move, which the move goes past.
+    let before = a.path().join("before.banda");
+    let made = std::fs::File::create(&before).unwrap();
+    let whose = banda_kernel::SealedFor::Person(owner);
+    here.pack(project.id, whose, made).await.unwrap();
     let to_b = (a.path().join("1.banda"), b.path().join("Atlas"));
     let moves = (&*here, &*there);
     let landed = move_by_file(moves, project.id, b.path(), (&to_b.0, &to_b.1), person);
@@ -1417,6 +1453,14 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     let follow = |id: u64| json!({ "type": "subscribe", "id": id, "project": project.id, "after": 0, "filter": { "module": "notes", "kinds": ["added"] } });
     say(&mut window, follow(1)).await;
     assert_eq!(next(&mut window).await["ok"]["subscription"], 1);
+    // Peeked here, the file made after the move takes the place of the
+    // copy it left, and the one made before lands only anew.
+    for (file, here_still) in [(&file, false), (&before, true)] {
+        let ask = json!({ "from": file, "phrase": "right" });
+        let peeked = here.call(person, "projects.peek", None, None, ask);
+        let peeked = peeked.await.unwrap();
+        assert_eq!(peeked["here"], json!(here_still), "{}", file.display());
+    }
     let landing = Landing {
         folder: a.path().join("Restored"),
         anew: false,
@@ -5706,6 +5750,19 @@ async fn the_owner_browses_the_folders_as_a_path_is_typed() {
     );
     let relative = browse("code/".into()).await;
     assert_eq!(relative.unwrap_err().code, Code::Invalid);
+    // With an ending, its files come beside the folders, each with its
+    // size and when it changed; a folder says neither.
+    std::fs::write(place.path().join("Atlas.BANDA"), "sealed").unwrap();
+    let ending = json!({ "partial": format!("{base}/a"), "ending": "banda" });
+    let files = projects(&kernel, owner, "browse", ending).await.unwrap();
+    assert_eq!(
+        names(files.clone()),
+        ["Alpha", "alps", "also", "Atlas.BANDA"]
+    );
+    let atlas = &files["entries"][3];
+    assert_eq!(atlas["size"], json!(6), "{atlas}");
+    assert!(atlas["modified"].as_i64().unwrap() > 0, "{atlas}");
+    assert_eq!(files["entries"][0].get("size"), None, "a folder has none");
 
     let agent = Participant::Agent(AgentId::new());
     for (method, params) in [

@@ -31,6 +31,7 @@ export const DOES = {
   "projects.backup": "act",
   "projects.restore": "act",
   "projects.sealed_to": "read",
+  "projects.peek": "read",
   "projects.landed": "read",
   "projects.move_to": "act",
   "projects.keep_here": "act",
