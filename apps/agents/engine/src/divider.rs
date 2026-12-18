@@ -9,7 +9,7 @@ use crate::model::{
 };
 use crate::{emit, store};
 use banda_kernel::{Error, Participant, Tx};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension as _};
 use serde::{Deserialize, Serialize};
 
 /// What a Thread's turn ran with, which the divider of the next says what
@@ -129,7 +129,7 @@ pub fn compacted(
 
 /// What a Thread's Agent lost of its conversation since it was last told
 /// (#4233, #4236): kept as a number, the more it lost the higher.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Forgot {
     /// Its Harness compacted the session: the Agent has it in summary.
     Summarised = 1,
@@ -148,11 +148,9 @@ impl Forgot {
                 owed.map(|owed| format!("Your conversation was summarised. {owed}"))
             }
             Forgot::Afresh => {
-                let afresh = format!(
-                    "Your session started afresh: what was said before, read with Banda's \
-                     `read` tool, task {thread}. It answers the latest page, and `before` \
-                     with an answer's `earlier` reads the page before."
-                );
+                let read = crate::handoff::read_with(thread);
+                let afresh =
+                    format!("Your session started afresh: what was said before, read with {read}");
                 Some(match owed {
                     Some(owed) => format!("{afresh} {owed}"),
                     None => afresh,
@@ -167,20 +165,21 @@ impl Forgot {
 /// command asks nothing, so the next that does not is told.
 pub fn forgot(sql: &Connection, thread: ThreadId) -> Result<Option<Forgot>, Error> {
     let kept = "SELECT forgot FROM agents_threads WHERE id = ?1";
-    let mut kept = sql.prepare_cached(kept)?;
-    let mut rows = kept.query(rusqlite::params![thread])?;
-    let forgot = match rows.next()? {
-        Some(row) => row.get::<_, Option<i64>>(0)?,
-        None => None,
-    };
-    let Some(forgot) = forgot else {
+    let kept: Option<i64> = (sql.prepare_cached(kept)?)
+        .query_row(rusqlite::params![thread], |row| row.get(0))
+        .optional()?
+        .flatten();
+    let Some(kept) = kept else {
         return Ok(None);
     };
     let taken = "UPDATE agents_threads SET forgot = NULL WHERE id = ?1";
-    sql.execute(taken, rusqlite::params![thread])?;
-    Ok(Some(match forgot {
-        2 => Forgot::Afresh,
-        _ => Forgot::Summarised,
+    sql.prepare_cached(taken)?
+        .execute(rusqlite::params![thread])?;
+    let afresh = kept == Forgot::Afresh as i64;
+    Ok(Some(if afresh {
+        Forgot::Afresh
+    } else {
+        Forgot::Summarised
     }))
 }
 
