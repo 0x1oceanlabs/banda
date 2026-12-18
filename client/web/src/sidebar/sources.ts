@@ -115,7 +115,7 @@ export function useOpenPanes(): Opened {
  * front (#4281). It draws nothing again as the focus or a list changes. */
 export function useInFront(): (project: ProjectId, thing: string) => boolean {
   const { shows, draft, tasks } = useContext(NamingContext)
-  const read = useTiledNow((workspaces) => workspaces)
+  const read = useTiledNow()
   return (project, thing) => {
     const workspaces = read()
     const listed = (of: ProjectId, one: string) =>
