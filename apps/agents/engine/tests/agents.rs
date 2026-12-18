@@ -1438,8 +1438,9 @@ fn a_session_lost_is_told_once_where_to_read_what_was_said_and_what_it_owes() {
             let task = thread.as_str().unwrap();
             let afresh = format!(
                 "Your session started afresh: what was said before, read with Banda's `read` \
-                 tool, task {task}. It answers the latest page, and `before` reads the page \
-                 before. What your Task still owes, as Banda keeps it."
+                 tool, task {task}. It answers the latest page, and `before` with an \
+                 answer's `earlier` reads the page before. What your Task still owes, as Banda \
+                 keeps it."
             );
             assert!(read.starts_with(&afresh), "{read}");
             assert!(
