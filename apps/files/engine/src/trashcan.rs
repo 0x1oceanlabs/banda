@@ -8,6 +8,7 @@
 //! moves to the Trash, and Finder puts back.
 
 use crate::model::Trashed;
+use banda_kernel::Refusal;
 use std::path::{Path, PathBuf};
 
 /// What macOS says to a put back or a delete.
@@ -107,30 +108,39 @@ pub fn list(reached: impl Fn(&Path) -> bool) -> Result<Option<Vec<Trashed>>, Str
     }
 }
 
-/// Puts back the items `ids` names, where `reached` says each may go:
-/// where each is now.
-pub fn restore(ids: &[String], reached: impl Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
+/// Puts back the items `ids` names, where `reached` says each may go and
+/// `fence` lets it be written: where each came from.
+pub fn restore(
+    ids: &[String],
+    reached: impl Fn(&Path) -> bool,
+    fence: impl Fn(&Path) -> Result<(), Refusal>,
+) -> Result<Vec<PathBuf>, Refusal> {
     #[cfg(not(target_os = "macos"))]
     {
-        let items = picked(ids, &reached)?;
-        let paths = items.iter().map(trash::TrashItem::original_path).collect();
-        trash::os_limited::restore_all(items).map_err(|error| match error {
-            trash::Error::RestoreCollision { path, .. } => format!(
-                "{} is there again, so it cannot be put back.",
-                crate::shown(&path)
-            ),
-            trash::Error::RestoreTwins { path, .. } => format!(
-                "Two items would go back to {}: put back one at a time.",
-                crate::shown(&path)
-            ),
-            error => said(error),
+        let items = picked(ids, &reached).map_err(Refusal::conflict)?;
+        let paths: Vec<PathBuf> = items.iter().map(trash::TrashItem::original_path).collect();
+        for path in &paths {
+            fence(path)?;
+        }
+        trash::os_limited::restore_all(items).map_err(|error| {
+            Refusal::conflict(match error {
+                trash::Error::RestoreCollision { path, .. } => format!(
+                    "{} is there again, so it cannot be put back.",
+                    crate::shown(&path)
+                ),
+                trash::Error::RestoreTwins { path, .. } => format!(
+                    "Two items would go back to {}: put back one at a time.",
+                    crate::shown(&path)
+                ),
+                error => said(error),
+            })
         })?;
         Ok(paths)
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = (ids, reached);
-        Err(FINDERS.to_owned())
+        let _ = (ids, reached, fence);
+        Err(Refusal::conflict(FINDERS.to_owned()))
     }
 }
 

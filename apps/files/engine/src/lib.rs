@@ -482,6 +482,32 @@ fn reached(call: &Call) -> impl Fn(&Path) -> bool + Send + 'static {
     }
 }
 
+/// Refuses `path`, as `asked`, when it is in `.git` or in Banda's
+/// settings folder `config`, or in what the fence keeps read-only from
+/// the caller (`kept`); and, where it would go, when it holds them.
+fn fence_of(
+    config: Option<&Path>,
+    kept: &[PathBuf],
+    path: &Path,
+    asked: &str,
+    goes: bool,
+) -> Result<(), Refusal> {
+    if let Some(why) = write::fenced(path, config, kept) {
+        return Err(unwritten(asked, write::Unwritten::Locked(why)));
+    }
+    let holds = |config: &Path| {
+        host::within(config, path)
+            || dunce::canonicalize(config).is_ok_and(|real| host::within(&real, path))
+    };
+    let mut settings = config.into_iter().chain(kept.iter().map(PathBuf::as_path));
+    if goes && settings.any(holds) {
+        return Err(Refusal::forbidden(format!(
+            "{asked} holds Banda's settings, which stay where they are."
+        )));
+    }
+    Ok(())
+}
+
 /// A refusal for why `asked` was not written.
 fn unwritten(asked: &str, why: write::Unwritten) -> Refusal {
     use write::Unwritten;
@@ -572,26 +598,16 @@ impl Files {
         }
     }
 
-    /// Refuses `path`, as `asked`, when it is in `.git` or in Banda's
-    /// settings, or for an Agent's `call` in what the fence keeps
-    /// read-only from it; and, where it would go, when it holds them.
+    /// [`fence_of`] for `call`'s caller: what the fence keeps read-only
+    /// from an Agent too.
     fn fence(&self, call: &Call, path: &Path, asked: &str, goes: bool) -> Result<(), Refusal> {
-        let config = self.config.as_deref();
-        let kept = self.kept_from(call);
-        if let Some(why) = write::fenced(path, config, &kept) {
-            return Err(unwritten(asked, write::Unwritten::Locked(why)));
-        }
-        let holds = |config: &Path| {
-            host::within(config, path)
-                || dunce::canonicalize(config).is_ok_and(|real| host::within(&real, path))
-        };
-        let mut settings = config.into_iter().chain(kept.iter().map(PathBuf::as_path));
-        if goes && settings.any(holds) {
-            return Err(Refusal::forbidden(format!(
-                "{asked} holds Banda's settings, which stay where they are."
-            )));
-        }
-        Ok(())
+        fence_of(
+            self.config.as_deref(),
+            &self.kept_from(call),
+            path,
+            asked,
+            goes,
+        )
     }
 
     async fn list(&self, call: Call, ask: ListAsk) -> Result<Listing, Refusal> {
@@ -1059,12 +1075,15 @@ impl Files {
 
     async fn restore(&self, call: Call, ask: ItemsAsk) -> Result<Done, Refusal> {
         let reached = reached(&call);
-        let back = blocking(move || trashcan::restore(&ask.items, reached)).await?;
-        let back: Vec<String> = back
-            .map_err(Refusal::conflict)?
-            .iter()
-            .map(|path| shown(path))
-            .collect();
+        // Each goes back only where the caller may write, as Files writes:
+        // where its place really is, its links followed.
+        let (config, kept) = (self.config.clone(), self.kept_from(&call));
+        let fence = move |path: &Path| {
+            let real = Reach::of(&call, path)?.into_path();
+            fence_of(config.as_deref(), &kept, &real, &shown(path), true)
+        };
+        let back = blocking(move || trashcan::restore(&ask.items, reached, fence)).await?;
+        let back: Vec<String> = back?.iter().map(|path| shown(path)).collect();
         Ok(Done {
             undo: vec![Step::Trash {
                 paths: back.clone(),

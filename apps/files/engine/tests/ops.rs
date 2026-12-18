@@ -978,6 +978,7 @@ fn the_trash_is_tried_in_a_throwaway_home() {
         "trash_takes_what_a_replace_replaced_and_undone_it_comes_back",
         "trash_takes_what_a_file_from_another_machine_replaced",
         "trash_takes_what_an_agents_replace_replaced_though_its_move_is_kept_to_its_project",
+        "trash_puts_nothing_back_into_bandas_settings",
     ] {
         assert!(said.contains(&format!("test {test} ... ok")), "{said}");
     }
@@ -1016,6 +1017,47 @@ async fn trash_takes_what_a_file_from_another_machine_replaced() {
     assert_eq!((paths.len(), items.len()), (1, 1));
     world.undo(&done.undo).await;
     assert_eq!(world.text("a.txt"), "here");
+}
+
+/// What came from Banda's settings folder is not put back there, as
+/// Files writes nothing there: the settings are changed through Settings.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[tokio::test]
+#[ignore = "run by the_trash_is_tried_in_a_throwaway_home"]
+async fn trash_puts_nothing_back_into_bandas_settings() {
+    if !throwaway() {
+        return;
+    }
+    let world = World::new().await;
+    let config = world.config();
+    std::fs::create_dir_all(&config).unwrap();
+    let keys = config.join("keys.toml");
+    // Something outside Banda put it in the Trash; and one from the
+    // Project's folder, which a link then leads into the settings.
+    std::fs::write(&keys, "mod = \"Alt\"\n").unwrap();
+    trash::delete(&keys).unwrap();
+    world.write("sub/look.toml", "mode = \"dark\"\n");
+    world
+        .did("files.trash", json!({ "paths": ["sub/look.toml"] }))
+        .await;
+    std::fs::remove_dir(world.folder.join("sub")).unwrap();
+    std::os::unix::fs::symlink(&config, world.folder.join("sub")).unwrap();
+    let can: Trashcan = world.ask("files.trashed", json!({})).await;
+    for name in ["keys.toml", "look.toml"] {
+        let item = (can.items.iter().flatten())
+            .find(|one| one.name == name)
+            .unwrap();
+        let put = world
+            .command("files.restore", json!({ "items": [item.id] }))
+            .await;
+        // The next test's Trash holds none of it.
+        let gone = world
+            .command("files.delete", json!({ "items": [item.id] }))
+            .await;
+        assert_eq!(refused(put).code, Code::Forbidden, "{name}");
+        assert_eq!(gone.unwrap(), json!(1), "{name}");
+        assert!(!config.join(name).exists(), "{name}");
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
