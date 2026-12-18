@@ -62,4 +62,9 @@ asked: number,
  * Where the answer went as the Person's comment on `on`, if they
  * posted it (#4297).
  */
-posted?: Posted, };
+posted?: Posted, 
+/**
+ * Whether the page's repository is private, once `pulls` read it
+ * (#4297).
+ */
+private?: boolean, };
