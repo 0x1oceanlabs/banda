@@ -56,6 +56,8 @@ export type Around = {
   sidebar: boolean
   /** This device draws the new window (`which.ts`). */
   next: boolean
+  /** It opens a Task in a window of its own (`Here.windows`). */
+  windows?: boolean
   /** The Window is in front. */
   front: boolean
   /** The Project where a Pane of no Project starts. */
@@ -109,7 +111,7 @@ export function hereOf(
     project: projectIn(state) ?? around.home,
     starts: startsIn(workspace, entry, around),
     ...(around.next && { next: true }),
-    ...(around.next && device.has("webview") && { windows: true }),
+    ...(around.windows && { windows: true }),
   }
 }
 
@@ -162,6 +164,7 @@ export function useKeptHere(
           {
             sidebar: now.sidebar,
             next: now.next,
+            windows: now.next && device.has("webview"),
             front: inFront(),
             home: now.home,
             machine: now.machine,

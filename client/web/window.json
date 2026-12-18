@@ -634,7 +634,7 @@
     },
     {
       "id": "sidebar.open-picked-beside",
-      "title": "Open the picked Task in a window of its own; in the old window, beside it",
+      "title": "Open the picked Task in a window of its own; in the old window or a browser, beside it",
       "section": "Sidebar",
       "keys": [
         {
