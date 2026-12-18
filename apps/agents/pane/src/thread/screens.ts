@@ -13,24 +13,35 @@ import { type Head, headOf, OPEN_BESIDE } from "./beside"
 import { askerOf } from "./subagents"
 
 /** How a Thread's Pane opens one of its sub-agents from its row: beside
- * it, as a Pane in its Group, where the window has room; or over it, as a
- * screen, where the Pane is alone. */
-export type Opens = "beside" | "over"
+ * it, as a Pane in its Group, where the window has room; as a tab of its
+ * card, the same Pane where the new window draws its Group (#2742, the
+ * second-agent mock); or over it, as a screen, where the Pane is alone. */
+export type Opens = "beside" | "tab" | "over"
 
-/** How a Thread's Pane opens its sub-agents, `alone` or not, where their
- * Pane opens from it at all (`beside`, as `opensBeside` answers): none
- * where it does not, as on another host's Thread, whose rows opened in
- * place show them. */
-export function opensOf(alone: boolean, beside: boolean): Opens | undefined {
+/** How a Thread's Pane opens its sub-agents, `alone` or not, in the new
+ * window (`next`) or not, where their Pane opens from it at all
+ * (`beside`, as `opensBeside` answers): none where it does not, as on
+ * another host's Thread, whose rows opened in place show them. */
+export function opensOf(
+  alone: boolean,
+  beside: boolean,
+  next = false
+): Opens | undefined {
   if (!beside) return undefined
-  return alone ? "over" : "beside"
+  if (alone) return "over"
+  return next ? "tab" : "beside"
 }
 
-/** What a row's button that opens its sub-agent reads: "Open beside", or,
- * over its Thread, "Open". */
-export function openWords(opens: Opens): string {
-  return opens === "over" ? "Open" : "Open beside"
+/** What a door that opens its sub-agent, or a Task an Arc leads, reads. */
+const WORDS: Record<Opens, string> = {
+  beside: "Open beside",
+  tab: "Open as a tab",
+  over: "Open",
 }
+
+/** What a row's button that opens its sub-agent reads: "Open beside", "Open
+ * as a tab" in the new window, or, over its Thread, "Open". */
+export const openWords = (opens: Opens): string => WORDS[opens]
 
 /** The screens over a Thread's Pane, from the first one opened, one of
  * the Thread's sub-agents, to the one on top. None: the Thread shows. */

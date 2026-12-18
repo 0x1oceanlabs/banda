@@ -99,9 +99,19 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await pictures(window, "next-arc-tasks")
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  // A click opens the Task beside the Arc, with its Question; the list
-  // stays a tab.
-  await card.locator("[data-led]", { hasText: "Move the list" }).click()
+  // The keys on a row show what a click does in its time's place, Open as
+  // a tab, as a sub-agent's row does (#4261). The window under test
+  // matches no (hover: hover), so the keys, not the pointer.
+  const move = card.locator("[data-led]", { hasText: "Move the list" })
+  await move.focus()
+  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(move.getByText("Open as a tab")).toBeVisible()
+  await page.screenshot({ path: "test-results/next-arc-open-as-a-tab.png" })
+
+  // A click opens the Task as a tab of the Arc's card, with its Question;
+  // the list stays a tab.
+  await move.click()
   await expect(
     card.getByRole("tab", { name: /^Move the list/ })
   ).toHaveAttribute("aria-selected", "true")
@@ -110,4 +120,41 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(tab).toBeVisible()
   await leaveSidebar(page)
   await pictures(window, "next-arc-tasks-open")
+})
+
+test("in the new window a sub-agent's row opens it as a tab of its Task's card, and says so; the old window still says Open beside (#4261)", async () => {
+  window = await startWindow({
+    env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
+  })
+  const { page } = window
+  const { thread, composer } = await firstThread(page)
+  await composer.fill("sub-agents outlive")
+  await composer.press("Enter")
+  const name = "Read a.txt one line"
+  // The old window is as it was.
+  await thread.getByRole("button", { name, exact: true }).click()
+  await expect(
+    thread
+      .locator("[data-slot=subagent]")
+      .getByRole("button", { name: "Open beside", exact: true })
+  ).toBeVisible()
+
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const open = card
+    .locator("[data-slot=subagent]")
+    .getByRole("button", { name: "Open as a tab", exact: true })
+  const row = card.getByRole("button", { name, exact: true })
+  if ((await open.count()) === 0) await row.click()
+  await expect(open).toBeVisible()
+  await expect(
+    card.getByRole("button", { name: "Open beside", exact: true })
+  ).toHaveCount(0)
+  await pictures(window, "next-subagent-open-as-a-tab")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open.click()
+  await expect(
+    card.getByRole("tab", { name: /^Read a\.txt one line/ })
+  ).toHaveAttribute("aria-selected", "true")
 })
