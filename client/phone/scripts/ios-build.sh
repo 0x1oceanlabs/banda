@@ -11,6 +11,7 @@ sdk="${1:?iphonesimulator or iphoneos}"
 shift
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 scripts/link-ios.sh
+scripts/page.sh
 pnpm install --frozen-lockfile
 pnpm exec expo prebuild --platform ios --clean --no-install
 (cd ios && pod install)

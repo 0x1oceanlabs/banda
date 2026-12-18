@@ -1,0 +1,32 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'so.banda.page'
+version = '0.0.0'
+
+// The page's files are copied by `client/phone/scripts/page.sh` before
+// Gradle, into `src/main/assets/page`: this build refuses to go on
+// without them.
+def page = file('src/main/assets/page/index.html')
+
+android {
+  namespace "so.banda.page"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.0"
+  }
+}
+
+tasks.named('preBuild') {
+  doFirst {
+    if (!page.isFile()) {
+      throw new GradleException("The page is not in the app: run client/phone/scripts/page.sh first.")
+    }
+  }
+}
+
+dependencies {
+  implementation 'androidx.webkit:webkit:1.14.0'
+}
