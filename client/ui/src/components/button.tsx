@@ -12,11 +12,10 @@ const buttonVariants = cva(
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        // Pressed or on, it stands on a faint fill, as the list's open
-        // row, and under the pointer too (#4341): `aria-pressed` on a
-        // toggle, `data-pressed` on one whose click opens a popup.
+        // Pressed or on (`pressed:`, globals.css), it stands on a faint
+        // fill, as the list's open row, under the pointer too (#4341).
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground aria-pressed:hover:bg-foreground/8 data-pressed:bg-foreground/8 data-pressed:text-foreground data-pressed:hover:bg-foreground/8 dark:hover:bg-muted/50",
+          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 pressed:bg-foreground/8 pressed:text-foreground pressed:hover:bg-foreground/8",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",

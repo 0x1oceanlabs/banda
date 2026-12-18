@@ -13,6 +13,10 @@
 @custom-variant glass (&:is([data-glass] *));
 /* Where Banda draws the window's title bar, as on macOS (ADR 0030). */
 @custom-variant frame (&:is([data-frame] *));
+/* A button pressed or on (#4341): a toggle's `aria-pressed`, a popup's
+   trigger's `data-pressed`. Declared after `dark`, so it wins over
+   `dark:hover:` too. */
+@custom-variant pressed (&:is([aria-pressed="true"], [data-pressed]));
 @source "../../../web/src/**/*.{ts,tsx}";
 @source "../../../../apps/*/pane/src/**/*.{ts,tsx}";
 @source "../../../../platform/*/pane/src/**/*.{ts,tsx}";

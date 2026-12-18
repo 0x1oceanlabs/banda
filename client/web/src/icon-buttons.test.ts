@@ -2,7 +2,7 @@
  * Icon buttons have three sizes and one pressed look, in `@banda/ui`'s
  * Button (#4341; the inventory's second item, #4085): 28 px, `icon-sm`,
  * in the bar and the sidebar's foot, 24, `icon-xs`, in a head, 20,
- * `icon-row`, inside a row or a tab; pressed or on, `aria-pressed`, a
+ * `icon-row`, inside a row or a tab; pressed or on, `pressed:`, a
  * ghost one stands on a faint fill. Here no icon Button of the window
  * sets its own size, and nothing of the window's or an App's draws a
  * pressed look by hand.
@@ -51,7 +51,7 @@ function iconTags(text: string): string[] {
 const OWN_SIZE = /(?:^|[\s"'`:])size-\d/
 
 /** A pressed look drawn by hand. */
-const OWN_PRESSED = /(?:aria|data)-pressed:/
+const OWN_PRESSED = /(?:^|[\s"'`:-])pressed:[\w[]/
 
 // list: icon-buttons-own-look
 const ALLOWED = [
