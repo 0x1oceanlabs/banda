@@ -33,7 +33,7 @@ import {
   type HostState,
   type HostTest,
 } from "@banda/core"
-import { askBy, type DeviceKey, helloTo } from "./key"
+import { askBy, type DeviceKey, ORIGIN } from "./key"
 import {
   Cause,
   Console,
@@ -49,6 +49,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { helloTo } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import { moved, wasOf } from "./doors-moved"
 import {
@@ -781,7 +782,7 @@ export class Hosts extends Context.Service<
               list.some(
                 ({ address }) =>
                   address !== undefined &&
-                  helloTo(message, address.door.hostKey)
+                  helloTo(message, address.door.hostKey, ORIGIN)
               )
                 ? key.sign(message)
                 : undefined

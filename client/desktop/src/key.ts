@@ -38,25 +38,6 @@ export const ORIGIN = "app://banda"
  * client/desktop's package.json. */
 export const DEV_ORIGIN = "http://localhost:5173"
 
-/** Whether `message` is the `hello` a page of Banda's signs for the door
- * that proves `hostKey` (`helloMessage` in the contract), from `origin`,
- * Banda's own or the page served for development's (`WindowKey`):
- * nothing else is signed with this device's key, but its own `ask` at a
- * door (`askBy`). */
-export function helloTo(
-  message: string,
-  hostKey: string,
-  origin = ORIGIN
-): boolean {
-  const lines = message.split("\n")
-  return (
-    lines.length === 5 &&
-    lines[0] === "banda-door/hello/1" &&
-    lines[2] === hostKey &&
-    lines[3] === origin
-  )
-}
-
 /** Whether `message` is the `ask` a window of Banda's signs at a door, as
  * the device of `key` (`askMessage` in the contract; ADR 0152, decision
  * 1): from Banda's own origin, as a desktop, by this key and no other. An
