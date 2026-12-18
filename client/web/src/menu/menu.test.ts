@@ -8,6 +8,7 @@ import {
   actsOf,
   back,
   branchName,
+  chipsOf,
   type Branch,
   type Choice,
   type Found,
@@ -872,7 +873,7 @@ describe("Add Project (ADR 0026)", () => {
       id: "project.add.landing",
       how: restoring,
     }
-    expect(wordsIn([add, landing])).toBe("/home/r/Banda/atlas")
+    expect(wordsIn([add, landing])).toBe("~/Banda/atlas")
     const atlas = {
       partial: "/home/r/Banda/atlas",
       parent: "/home/r/Banda",
@@ -925,7 +926,14 @@ describe("Add Project (ADR 0026)", () => {
       [phrase, landing, vouch].map((one) => one.id).join(" ")
     ).not.toContain("orbit")
     expect([phrase, landing, vouch].map(branchName)).toEqual([
-      "Recovery phrase",
+      "atlas.banda",
+      "atlas.banda",
+      "atlas",
+    ])
+    // The way goes once a file is chosen, and the file is named once.
+    expect(chipsOf([add, file])).toEqual(["Add Project", "From a backup file"])
+    expect(chipsOf([add, file, phrase, landing, vouch])).toEqual([
+      "Add Project",
       "atlas.banda",
       "atlas",
     ])
@@ -1033,6 +1041,11 @@ describe("banda menu ROUTE", () => {
       "root",
       ["project.add", "project.add.new"],
       "",
+    ])
+    expect(where("project.add.file")).toEqual([
+      "root",
+      ["project.add", "project.add.file"],
+      "~/",
     ])
   })
   test("project.add@arc opens it on that machine, as a door that knows its own", () => {

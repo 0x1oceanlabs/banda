@@ -156,6 +156,21 @@ const GROUPS = Object.keys(GROUP_WORDS) as GroupBy[]
 /** T3 Code's words for finding a missing folder. */
 export const LOCATE = "Locate folder"
 
+/** The chips the field shows for `path`, by name: a file chosen says its
+ * way, and each name shows once, as the steps of a file's restore name
+ * the file. */
+export function chipsOf(path: readonly Branch[]): string[] {
+  const names = path
+    .filter(
+      (branch, at) =>
+        branch.kind !== "source" ||
+        branch.source !== "file" ||
+        at === path.length - 1
+    )
+    .map(branchName)
+  return names.filter((name, at) => name !== names[at - 1])
+}
+
 /** Where ⌫ on an empty field goes: the branch above, its field as it is
  * there, or as Add Project's steps say (`wordsBack`). */
 export function back(path: readonly Branch[]): {
@@ -213,8 +228,8 @@ export function settingsLinkOf(route: string): string | undefined {
  * Where `banda menu ROUTE` opens the menu (ADR 0017, decision 7): an
  * empty route at its root, `actions` at its Actions, `views` in the
  * sidebar's view, `project.add` in "Add Project" (`project.add.new`,
- * `project.add.folder` at one of its ways, ADR 0026; `project.add@arc` on
- * that machine, ADR 0120), `project.locate.<id>`
+ * `project.add.folder`, `project.add.file` at one of its ways, ADR 0026;
+ * `project.add@arc` on that machine, ADR 0120), `project.locate.<id>`
  * at "Locate folder" for a missing Project, `project.<name>` (or its ID) in
  * a Project, `find.<source>` in a module's source alone, as `find.files.find`
  * in the Project's files. Any other words open it with them typed in. A
@@ -244,7 +259,7 @@ export function openingOf(
   // `project.add@arc` is on that machine, `project.add@` on this one: a
   // machine the Window does not list, or reaches none but this, asks as
   // `project.add` does.
-  const adding = /^project\.add(?:\.(new|folder))?(?:@(.*))?$/.exec(words)
+  const adding = /^project\.add(?:\.(new|folder|file))?(?:@(.*))?$/.exec(words)
   if (adding) {
     const way = adding[1] as Source | undefined
     const host = adding[2]

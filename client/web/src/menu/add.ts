@@ -7,6 +7,7 @@
 import type { Foreign, Peeked, ProjectId } from "@banda/contract"
 import type { MachineIcon, Named } from "@banda/contract/machines"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
+import { tilde } from "../settings/whose"
 import { type Answer, ANSWERS } from "../trust/trust"
 import type { Branch, Browsing, Choice } from "./menu"
 
@@ -154,7 +155,6 @@ export const SOURCE_ORDER = ["new", "folder", "file"] as const
 export type Source = (typeof SOURCE_ORDER)[number]
 
 const ADD_PROJECT = "Add Project"
-const RECOVERY_PHRASE = "Recovery phrase"
 const AS_A_COPY = "As a copy"
 
 /** A branch of Add Project's name, as its chip in the field shows it. */
@@ -169,7 +169,7 @@ export function addName(
     case "trust":
       return folderName(branch.how.folder)
     case "phrase":
-      return RECOVERY_PHRASE
+      return folderName(branch.from)
     case "here":
       return folderName(branch.how.from)
     case "landing":
@@ -254,7 +254,7 @@ export function wordsIn(path: readonly Branch[]): string {
   if (inside?.kind === "locate")
     return inside.project.folder.replace(/[^/]*$/, "")
   if (inside?.kind === "landing")
-    return inside.how.folder ?? inside.how.peeked.folder
+    return inside.how.folder ?? tilde(inside.how.peeked.folder)
   return isPathField(inside) ? "~/" : ""
 }
 
