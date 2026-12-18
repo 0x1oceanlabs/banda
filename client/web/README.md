@@ -123,7 +123,8 @@ PR.
   in front then has the phone's way back at its header's start
   (`phone/back.tsx`, shown where `useSingle` holds). Its foot has
   Quiet's bell before the gear, as the old window's foot has it too
-  (#4192). On a
+  (#4192), and on its left, with another machine, the machines' dot
+  (`MachinesPopover`, #4299). On a
   phone the card that asks for pushes stands over the list, and a row's
   acts have a place of their own at its end. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine

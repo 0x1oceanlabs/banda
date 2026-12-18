@@ -72,6 +72,10 @@ test("in the new window, with another machine, the sidebar's foot has the machin
   await machines.click()
   const popover = page.getByRole("dialog", { name: "Machines" })
   await expect(popover.getByRole("group")).toHaveCount(2)
+  // It opens from the dot, its left edge at the dot's, in the window.
+  const list = (await popover.boundingBox())!
+  expect(list.x).toBeGreaterThanOrEqual(0)
+  expect(Math.abs(list.x - dot.x)).toBeLessThan(dot.width)
   await expect(
     popover
       .getByRole("group", { name: "arc", exact: true })
