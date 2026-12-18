@@ -148,7 +148,7 @@ test("a search finds the Flow, the widths, the steps and the rules in the Tiling
   }
 })
 
-test("the new window lists no Tiling, and a search lands on what of it the new window reads, the Agent's steps and the rules; the old window's list is as it was (#2742, walk 7)", () => {
+test("the new window lists no Tiling, and a search lands on what of it the new window reads, the Agent's steps, the tiles' heights and the rules; the old window's list is as it was (#2742, walk 7)", () => {
   const titles = (list: typeof NAV_NEXT) =>
     list.flatMap((group) =>
       group.entries.map((entry) => [
@@ -165,19 +165,24 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   const tiling = inNext(sectionOf("tiling"))
   expect(entryOf(tiling, true).title).toBe("Layout")
   expect(groupsOf(tiling)).toEqual([])
-  expect(restOf(tiling).map((row) => row.key)).toEqual(["columns.presets"])
+  expect(restOf(tiling).map((row) => row.key)).toEqual([
+    "columns.presets",
+    "columns.heights",
+  ])
   expect(tiling.Foot).toBe(sectionOf("tiling").Foot)
   const there = (words: string) =>
     search(words, true, true)
       .filter((one) => one.section.id === "tiling")
       .map((one) => one.row.key)
   expect(there("steps")).toEqual(["columns.presets"])
+  expect(there("heights")).toEqual(["columns.heights"])
   expect(there("rules")).toEqual(["rule"])
-  for (const words of ["flow", "column alone", "heights"])
+  for (const words of ["flow", "column alone", "new column"])
     expect(there(words), words).toEqual([])
   // A link to what it does not draw shows the whole section.
   expect(inNext(sectionOf("tiling"), "flow")).toBe(sectionOf("tiling"))
   expect(inNext(sectionOf("tiling"), "columns.presets")).toBe(tiling)
+  expect(inNext(sectionOf("tiling"), "columns.heights")).toBe(tiling)
   // Every other section is the same in both.
   expect(inNext(sectionOf("sidebar"))).toBe(sectionOf("sidebar"))
 })

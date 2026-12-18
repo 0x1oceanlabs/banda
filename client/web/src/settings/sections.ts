@@ -234,13 +234,14 @@ const several = (
 /**
  * Tiling as the new window draws it (ADR 0188; #2742, walk 7): of its
  * file, what it reads: the Agent's set widths, which its Alt+R steps
- * through (`agentStep`), and the rules, by which the engine places what
- * an Agent opens. The Flow, a new column's width and Stack or Deck are
- * the old window's, which the new one does not draw. Its list has no
- * Tiling (`NAV_NEXT`): the steps are no row for a Person (ADR 0149,
- * decision 1), so a search or a link lands here.
+ * through (`agentStep`), the split panel's set heights, which its line
+ * holds at (`tileStep`, #4201), and the rules, by which the engine places
+ * what an Agent opens. The Flow, a new column's width and Stack or Deck
+ * are the old window's, which the new one does not draw. Its list has no
+ * Tiling (`NAV_NEXT`): the steps and the heights are no rows for a Person
+ * (ADR 0149, decision 1), so a search or a link lands here.
  */
-const READ_NEXT = ["columns.presets", "rule"]
+const READ_NEXT = ["columns.presets", "columns.heights", "rule"]
 const TILING_NEXT: Section = {
   ...sectionBy("tiling"),
   files: [
@@ -251,8 +252,9 @@ const TILING_NEXT: Section = {
       found: [RULES_ROW],
     },
   ],
-  about: "The Agent's set widths, and the rules by kind of Pane.",
-  custom: { "columns.presets": Shares },
+  about:
+    "The Agent's set widths, the side panel's set heights, and the rules by kind of Pane.",
+  custom: { "columns.presets": Shares, "columns.heights": Shares },
 }
 
 /** A section as the new window draws it, where it draws less: all of
