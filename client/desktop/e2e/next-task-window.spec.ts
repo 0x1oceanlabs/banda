@@ -211,6 +211,8 @@ test("in a window of its own a terminal that runs a program asks before it close
   const alone = await going
   await alone.waitForLoadState()
   await alone.setViewportSize({ width: 900, height: 700 })
+  // Its label there says what runs, once its screen has heard it.
+  await expect(alone.getByRole("heading", { name: /sleep/ })).toBeVisible()
   await alone.locator("header").first().click()
   await alone.keyboard.press("Alt+KeyW")
   await expect(asked(alone)).toContainText("still runs. Closing ends it.")
