@@ -20,11 +20,12 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::broadcast;
 use ts_rs::TS;
 
-/// Another machine of the network this one did not meet at its last try
-/// (#2831): since when, and why, in words a window shows as they are. It
-/// goes as they meet again.
+/// Another machine of the network this one did not meet at its last try,
+/// or that a road to it found away since (#2831): since when, and why, in
+/// words a window shows as they are. It goes as they meet again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Unmet {
@@ -78,11 +79,35 @@ impl Paired {
         crate::tell_changed(&self.0.unmet, unmet);
     }
 
-    /// Says `other` met: no longer among those not met.
+    /// Says `other` met: no longer among those not met, and met again if
+    /// it was.
     fn met(&self, other: &Member) {
         let mut unmet = self.0.unmet.borrow().clone();
+        let was = unmet.len();
         unmet.retain(|one| one.host_key != other.host_key);
+        if unmet.len() < was {
+            self.met_again(&other.host_key);
+        }
         crate::tell_changed(&self.0.unmet, unmet);
+    }
+
+    /// Says `other`, by its host key, met again after a try not met, here
+    /// or at its own ([`say_met`]).
+    pub(crate) fn met_again(&self, other: &str) {
+        // None hears it while no machine's store is open.
+        let _ = self.0.met_again.send(other.to_owned());
+    }
+
+    /// Says `other` not met, as a road to it found it away: what goes to
+    /// it meanwhile, as a wake, does not reach it, and as they meet again
+    /// each says [`MET`].
+    pub fn away(&self, other: &Member) {
+        self.not_met(other, self.unreached(other));
+    }
+
+    /// Whether `other` is among those not met.
+    fn unmet(&self, other: &Member) -> bool {
+        (self.0.unmet.borrow().iter()).any(|one| one.host_key == other.host_key)
     }
 
     /// The network's other machines this one reaches, as its log has them
@@ -154,37 +179,25 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
     });
 }
 
-/// Says [`MET`] of each machine that leaves those not met while it is still
-/// in the network, until the machine's store closes. One that leaves the
-/// network says nothing. No state is kept: an engine starts with none not
-/// met, and what waits for a machine looks again as it starts.
-pub(crate) async fn follow_met(paired: Paired, machine: WeakModuleProject) {
-    let mut unmet = paired.0.unmet.subscribe();
-    let keys = |unmet: &[Unmet]| -> HashSet<String> {
-        unmet.iter().map(|one| one.host_key.clone()).collect()
-    };
-    let mut was = keys(&unmet.borrow_and_update());
-    while unmet.changed().await.is_ok() {
-        let now = keys(&unmet.borrow_and_update());
-        let others = paired.others();
-        let back: Vec<String> = (was.difference(&now))
-            .filter(|key| others.iter().any(|one| &&one.host_key == key))
-            .cloned()
-            .collect();
-        was = now;
-        if back.is_empty() {
-            continue;
-        }
+/// Says [`MET`] of each machine met again, until the machine's store
+/// closes. No state is kept: an engine starts with none not met, and its
+/// Projects' own start catches up what came while it was off.
+pub(crate) async fn say_met(paired: Paired, machine: WeakModuleProject) {
+    let mut again = paired.0.met_again.subscribe();
+    loop {
+        let key = match again.recv().await {
+            Ok(key) => key,
+            // One not said is caught up as the next is.
+            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(broadcast::error::RecvError::Closed) => return,
+        };
         let Some(open) = machine.upgrade() else {
             return;
         };
-        let owner = Participant::Person(paired.0.owner);
+        let (id, owner) = (DeviceId::of_machine(&key).to_string(), paired.0.owner);
         let said = open.write(move |tx| {
-            for key in back {
-                let id = DeviceId::of_machine(&key).to_string();
-                tx.emit(MET, VERSION, Some(&id), owner, &Value::Null)?;
-            }
-            Ok(())
+            let by = Participant::Person(owner);
+            tx.emit(MET, VERSION, Some(&id), by, &Value::Null).map(drop)
         });
         if let Err(error) = said.await {
             tracing::warn!(%error, "a machine of the network met again is not said");
@@ -309,7 +322,12 @@ fn not_met(unmet: &mut Vec<Unmet>, other: &Member, why: String) {
 /// than that, and the next round says it.
 async fn meet(paired: &Paired, doors: &dyn Doors, other: &Member) -> Result<usize, Refusal> {
     let mine = paired.entries();
-    let theirs = (doors.ask(other, "network.meet", json!({ "entries": mine }))).await?;
+    let mut meeting = json!({ "entries": mine });
+    // Not met before: it says met as well, as this one does.
+    if paired.unmet(other) {
+        meeting["again"] = Value::Bool(true);
+    }
+    let theirs = (doors.ask(other, "network.meet", meeting)).await?;
     let theirs: Vec<Entry> = serde_json::from_value(theirs)
         .map_err(|_| Refusal::invalid("That machine answered no log."))?;
     // What it answered holds what it was said, where it took it.
@@ -329,7 +347,7 @@ async fn meet(paired: &Paired, doors: &dyn Doors, other: &Member) -> Result<usiz
 mod tests {
     use super::*;
     use crate::Admit;
-    use banda_kernel::PersonId;
+    use banda_kernel::{Caller, PersonId};
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use std::sync::Mutex;
@@ -340,6 +358,8 @@ mod tests {
         machines: Mutex<Vec<Paired>>,
         asked: Mutex<usize>,
         away: Mutex<bool>,
+        /// The machines asked as ones not met before, by their host keys.
+        again: Mutex<Vec<String>>,
     }
 
     #[async_trait]
@@ -349,6 +369,9 @@ mod tests {
             *self.asked.lock().unwrap() += 1;
             if *self.away.lock().unwrap() {
                 return Err(Refusal::app_unavailable("It sleeps."));
+            }
+            if params["again"] == true {
+                self.again.lock().unwrap().push(other.host_key.clone());
             }
             let machines = self.machines.lock().unwrap().clone();
             let there = (machines.iter())
@@ -557,11 +580,10 @@ mod tests {
             .expect("met at once");
     }
 
-    /// A machine not met is said, with since when and why in words, and
-    /// goes once they meet (#2831): one with no relay says it has none.
-    /// A machine not met at a round, then met again, says `met` once; one
-    /// the network removed meanwhile says nothing, and a round that meets
-    /// them all again says no more (#3170).
+    /// A machine not met at a round, then met again, says `met` once and
+    /// tells that machine so, which says it too; one the network removed
+    /// meanwhile says nothing, and a round that meets them all again says
+    /// no more (#3170).
     #[tokio::test(flavor = "multi_thread")]
     async fn a_machine_met_again_is_said_once_and_one_removed_is_not() {
         let dir = tempfile::tempdir().unwrap();
@@ -599,13 +621,56 @@ mod tests {
         let ids = |said: Vec<(String, Participant, Value)>| -> Vec<String> {
             said.into_iter().map(|(id, _, _)| id).collect()
         };
-        assert_eq!(ids(said().await), [mac_id.clone()]);
+        assert_eq!(ids(said().await), std::slice::from_ref(&mac_id));
+        let mac_key = mac.host_key_text();
+        assert_eq!(*doors.again.lock().unwrap(), std::slice::from_ref(&mac_key));
 
         // Met again at the next round of all, it was never away.
         round(&arc, &doors, &mut met, true).await;
         assert_eq!(ids(said().await), [mac_id]);
+        assert_eq!(*doors.again.lock().unwrap(), [mac_key]);
     }
 
+    /// A machine that did not meet this one at a try before says so as it
+    /// meets it, and this one says `met` of it, though it never missed it:
+    /// so the machine that was away hears it too (#3170). Met so again, it
+    /// says no more.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_that_did_not_meet_this_one_has_it_say_met() {
+        let dir = tempfile::tempdir().unwrap();
+        let (arc, mac) = (doorless(&dir, "arc").await, doorless(&dir, "mac").await);
+        let admit = Admit {
+            host_key: mac.host_key_text(),
+            name: "m1pro".to_owned(),
+        };
+        let log = (arc.admit(crate::invited::Owner::machine(), admit, None)).unwrap();
+        mac.join(crate::invited::Owner::machine(), log, None)
+            .unwrap();
+        let here = crate::tests::kernel(&dir.path().join("engine"), &arc).await;
+        let mac_id = DeviceId::of_machine(&mac.host_key_text());
+        let meets = async |again: Option<bool>| {
+            let mut meeting = json!({ "entries": mac.entries() });
+            if let Some(again) = again {
+                meeting["again"] = json!(again);
+            }
+            let by = Caller::from(Participant::Person(arc.0.owner)).on(mac_id);
+            let answer = here.answer(by, "network.meet", None, None, meeting);
+            answer.await.unwrap();
+        };
+
+        meets(None).await;
+        meets(Some(false)).await;
+        let said = crate::went::tests::said(&here, &arc, MET, 1).await;
+        assert!(said.is_empty());
+        meets(Some(true)).await;
+        meets(None).await;
+        let said = crate::went::tests::said(&here, &arc, MET, 2).await;
+        let ids: Vec<String> = said.into_iter().map(|(id, _, _)| id).collect();
+        assert_eq!(ids, [mac_id.to_string()]);
+    }
+
+    /// A machine not met is said, with since when and why in words, and
+    /// goes once they meet (#2831): one with no relay says it has none.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_machine_not_met_is_said_with_why_until_they_meet() {
         let dir = tempfile::tempdir().unwrap();

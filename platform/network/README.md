@@ -104,10 +104,11 @@ first out: it reaches a machine dialled at the same relay, and one at
 another relay only by a direct path. The door holds a machine of the
 network in the pool of its devices only while it is one: removed, it is
 a stranger at once, and its connections end. A machine not met at its last
-try is in `network.unmet`, with since when and why in words: the relay
+try, or that a road to it found away since (a command brought to its
+Projects), is in `network.unmet`, with since when and why in words: the relay
 refuses this machine's key, or the other does not answer by its key there
 (asleep, or at another relay, which the log says but the meeting does
-not read yet, #3045), or this machine names no relay; it goes once they meet (#2831), and the machine's log says `met` with that machine for its subject, so what waited for it goes on, as an Arc's catch-up (#3170). `network.remove_machine`, on another machine of the
+not read yet, #3045), or this machine names no relay; it goes once they meet (#2831). Then the machine's log says `met` with that machine for its subject, and this one tells it so as it meets it (`network.meet`'s `again`), so its log says `met` too: what did not reach either meanwhile, as an Arc's wake, is caught up (#3170). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, nor its own window (the device whose
 `window_of` it is, the CLI's too), nor what it was expected as, and the

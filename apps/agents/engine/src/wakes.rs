@@ -203,23 +203,36 @@ pub async fn start(project: &ModuleProject, known: Arc<Known>) -> Result<(), Err
     if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
         tokio::spawn(limits::watch(heard));
     }
-    if let Some(heard) = project.listen_to_machine(MET, project.hears(MET)?).await? {
-        tokio::spawn(met(heard));
-    }
+    let mut opened = 0;
     if project.trusted() {
-        project.write(|tx| catch_ups(tx, false)).await?;
+        let start = project.write(|tx| {
+            let now = tx.now();
+            catch_ups(tx, false, now).map(|()| now)
+        });
+        opened = start.await?;
+    }
+    if let Some(heard) = project.listen_to_machine(MET, project.hears(MET)?).await? {
+        tokio::spawn(met(heard, opened));
     }
     Ok(())
 }
 
 /// Catches each Arc of this Project up as a machine of the network is met
 /// again under its running engine (#3170): what came to its Person's turn
-/// while they did not reach each other is told once, as at a start.
-async fn met(mut heard: Listener) {
+/// while they did not reach each other is told once, after the catch-up
+/// of its start, `opened`. One said while the Project was closed, that
+/// start's covers; one in a Project not trusted, none.
+async fn met(mut heard: Listener, opened: i64) {
     while let Ok(Some(event)) = heard.next().await {
-        if let Err(error) = heard.once(&event, |tx| catch_ups(tx, true)).await {
+        let trusted = heard.project().is_some_and(|project| project.trusted());
+        let caught = if heard.late(&event) || !trusted {
+            heard.ack_through(event.seq).await
+        } else {
+            let caught = heard.once(&event, move |tx| catch_ups(tx, true, opened));
+            caught.await.map(drop)
+        };
+        if let Err(error) = caught {
             tracing::warn!(%error, "a machine met again caught no Arc up");
-            return;
         }
     }
 }
@@ -694,8 +707,9 @@ struct CatchUp {
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
-/// it, or `back`, as a machine of the network is met again.
-fn catch_ups(tx: &mut Tx<'_>, back: bool) -> Result<(), Error> {
+/// it at `opened`, or `back`, as a machine of the network is met again
+/// since.
+fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), Error> {
     let mut read = tx
         .sql()
         .prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
@@ -704,8 +718,9 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool) -> Result<(), Error> {
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
     drop(read);
     // A key of this start's own: one a start before left waiting for a
-    // machine holds this one back by nothing.
-    let now = tx.now();
+    // machine holds this one back by nothing, and one as a machine is met
+    // again waits for this start's, which tells what came while Banda was
+    // off as so.
     for (arc, agent) in arcs {
         let up = CatchUp {
             arc,
@@ -713,7 +728,7 @@ fn catch_ups(tx: &mut Tx<'_>, back: bool) -> Result<(), Error> {
             quiet: false,
             back,
         };
-        tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{now}"), &up)?;
+        tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
     Ok(())
 }
