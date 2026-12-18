@@ -462,8 +462,8 @@ fn set_main(
 
 /// The Project's Arcs not archived, their unread messages added
 /// (`store::unread`) by the marks `by` reads ([`whose`]), and those that
-/// have any, the latest first: what its list says for the Arcs' folder,
-/// whatever the list keeps
+/// have any, the latest first, and what waits in its outbox: what
+/// its list says for the Arcs' folder, whatever the list keeps
 /// ([`ArcsUnread`]).
 pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
     let mut arcs = sql.prepare(
@@ -481,6 +481,7 @@ pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
             sum.of.push(arc);
         }
     }
+    sum.waiting = crate::queued::waiting_by(sql)?;
     Ok(sum)
 }
 

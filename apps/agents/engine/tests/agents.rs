@@ -9605,6 +9605,47 @@ async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_aw
     assert!(fourth.get("paused").is_none(), "{fourth}");
 }
 
+/// What waits for a Task of a machine away is counted in the list of the
+/// Project whose Tasks sent it, by that Task, and no more as it goes
+/// (#3188): how many wait for an Arc that is away (ADR 0187, decision 8).
+#[tokio::test]
+async fn a_list_counts_what_waits_for_a_task_of_a_machine_away_until_it_goes() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    let (c, _) = on_mac.finish(None, "good day").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let (d, agent_d) = on_arc.at_work().await;
+    let tell =
+        |to: &Value, text: &str| json!({ "thread": to, "project": on_mac.project, "text": text });
+    let waiting = async || {
+        let list = on_arc.call(on_arc.person(), "agents.tasks", json!({}));
+        list.await.unwrap()["arcs"]["waiting"].clone()
+    };
+    assert_eq!(waiting().await, Value::Null);
+
+    // Two Tasks write to B, one of them to C too, while the Mac is away.
+    away.store(true, SeqCst);
+    for (agent, to, text) in [
+        (agent_a, &b, "first"),
+        (agent_a, &b, "second"),
+        (agent_d, &b, "theirs"),
+        (agent_a, &c, "to C"),
+    ] {
+        let told = on_arc.call(agent, "agents.tell", tell(to, text));
+        told.await.unwrap();
+    }
+    let counts = json!([{ "thread": b, "count": 3 }, { "thread": c, "count": 1 }]);
+    assert_eq!(waiting().await, counts);
+
+    away.store(false, SeqCst);
+    let went = on_arc.until_within(Duration::from_secs(30), &a, sent_stand(3, "(Delivered)"));
+    went.await;
+    let went = on_arc.until_within(Duration::from_secs(30), &d, sent_stand(1, "(Delivered)"));
+    went.await;
+    assert_eq!(waiting().await, Value::Null);
+}
+
 /// Two messages of one Task to a Task on the Mac, the first held for its
 /// older Banda and the second sent once the Mac was updated and had not
 /// said so: by the road it would arrive at once, and by the outbox ahead
