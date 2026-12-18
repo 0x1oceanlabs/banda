@@ -112,7 +112,7 @@ export function Settings({
 
   // The new window draws less of a section where it does less (ADR 0188).
   const next = useHere(nextOf)
-  const section = next ? inNext(at.section) : at.section
+  const section = next ? inNext(at.section, at.key) : at.section
   const others = useAnyHost()
   const {
     kept,
@@ -174,9 +174,9 @@ export function Settings({
     [words, others, next]
   )
   const current = entryOf(section, next)
-  const go = (next: Section, key?: string) => {
+  const go = (to: Section, key?: string) => {
     setWords("")
-    const link = key ? `${next.id}/${key}` : next.id
+    const link = key ? `${to.id}/${key}` : to.id
     if (link !== args.link) update({ ...args, link })
   }
   // A problem shows at the row of its key; the rest, above the section.
