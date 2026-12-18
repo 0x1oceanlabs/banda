@@ -33,9 +33,10 @@ pub fn words(title: &str, answer: &str) -> String {
 
 /// `name`, ended as a sentence: its own mark where it has one.
 fn ended(name: &str) -> String {
-    match name.ends_with(['.', '?', '!']) {
-        true => name.to_owned(),
-        false => format!("{name}."),
+    if name.ends_with(['.', '?', '!']) {
+        name.to_owned()
+    } else {
+        format!("{name}.")
     }
 }
 
@@ -73,24 +74,20 @@ pub fn post(
     let Some(answer) = answer_of(body) else {
         return Ok(());
     };
-    let Body::Question {
-        app: Some(app),
-        title,
-        on: Some(page),
-        ..
-    } = body
-    else {
-        return Err(Refusal::invalid("This Question names no page to post on.").into());
+    let fact = match body {
+        Body::Question {
+            app: Some(app),
+            title,
+            on: Some(page),
+            ..
+        } if app == APP => Fact::QuestionPosting {
+            item,
+            page: page.clone(),
+            words: words(title, &answer),
+        },
+        _ => return Err(Refusal::invalid("This Question names no page to post on.").into()),
     };
-    if app != APP {
-        return Err(Refusal::invalid("This Question names no page to post on.").into());
-    }
-    let fact = Fact::QuestionPosting {
-        item,
-        page: page.clone(),
-        words: words(title, &answer),
-    };
-    keep(tx, author, *thread, item, Posted::Posting)?;
+    keep(tx, author, item, Posted::Posting)?;
     emit(tx, author, *thread, &fact)
 }
 
@@ -108,10 +105,10 @@ pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), E
     else {
         return Err(Refusal::not_found("There is no such Question.").into());
     };
+    if *answered_by != Some(author) {
+        return Err(Refusal::forbidden("Only the one who answered posts their answer.").into());
+    }
     match posted {
-        _ if *answered_by != Some(author) => {
-            Err(Refusal::forbidden("Only the one who answered posts their answer.").into())
-        }
         Some(Posted::NotPosted { .. } | Posted::Posting) => {
             post(tx, author, item, &(thread, found.body))
         }
@@ -121,14 +118,8 @@ pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), E
 }
 
 /// Keeps how the post of `item`'s answer stands on its Question.
-fn keep(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    item: ItemId,
-    now: Posted,
-) -> Result<(), Error> {
-    let Some((_, mut found)) = store::item(tx.sql(), item)? else {
+fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, now: Posted) -> Result<(), Error> {
+    let Some((thread, mut found)) = store::item(tx.sql(), item)? else {
         return Ok(());
     };
     let Body::Question { posted, .. } = &mut found.body else {
@@ -193,8 +184,5 @@ fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
         ("answer.unposted", _, Some(why)) => Posted::NotPosted { why },
         _ => return Ok(()),
     };
-    let Some((thread, _)) = store::item(tx.sql(), said.item)? else {
-        return Ok(());
-    };
-    keep(tx, event.author, thread, said.item, now)
+    keep(tx, event.author, said.item, now)
 }

@@ -291,11 +291,18 @@ pub fn mutation(step: &Step, id: &str, branch: Option<&str>, seen: Option<&str>)
             "mutation {{ deleteRef(input: {{ refId: {} }}) {{ clientMutationId }} }}",
             quoted(branch?)
         ),
-        Step::Comment { body } => format!(
-            "mutation {{ addComment(input: {{ subjectId: {id}, body: {} }}) {{ clientMutationId }} }}",
-            quoted(body)
-        ),
+        Step::Comment { body } => comment(&id, body),
     })
+}
+
+/// The mutation that comments `body` on the pull request or issue of
+/// GitHub's `id`, quoted already: it answers the comment's address.
+pub fn comment(id: &str, body: &str) -> String {
+    format!(
+        "mutation {{ addComment(input: {{ subjectId: {id}, body: {} }}) \
+         {{ commentEdge {{ node {{ url }} }} }} }}",
+        quoted(body)
+    )
 }
 
 /// GitHub's name of a way.

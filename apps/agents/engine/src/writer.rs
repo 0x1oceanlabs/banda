@@ -4,6 +4,8 @@
 //! turns. It reads what the engine knows of the turn, asks
 //! [`rules::next`], and writes the [`Step`] in the caller's transaction:
 //! the turn's state, its facts, the hold, and what the step sets going.
+//! What an Agent's tool shows in its turn that runs is written here too,
+//! by [`agent_item`].
 //!
 //! A move `next` refuses writes nothing, and comes back as the inner
 //! `Err`: a command hands it to the Person; the outbox and the Harness

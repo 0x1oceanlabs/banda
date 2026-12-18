@@ -5,7 +5,7 @@
 
 use crate::github::{self, COMMENTS, Missed};
 use crate::model::{IssuePage, IssueStep, PullRef};
-use crate::steps::quoted;
+use crate::steps::{self, quoted};
 use serde_json::Value;
 use std::path::Path;
 
@@ -62,10 +62,7 @@ fn mutation(step: &IssueStep, id: &str) -> String {
     match step {
         IssueStep::Close => on("closeIssue"),
         IssueStep::Reopen => on("reopenIssue"),
-        IssueStep::Comment { body } => format!(
-            "mutation {{ addComment(input: {{ subjectId: {id}, body: {} }}) {{ clientMutationId }} }}",
-            quoted(body)
-        ),
+        IssueStep::Comment { body } => steps::comment(&id, body),
     }
 }
 

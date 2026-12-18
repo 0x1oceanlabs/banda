@@ -7,7 +7,7 @@
 
 use crate::github::{self, Missed};
 use crate::model::PullRef;
-use crate::steps::quoted;
+use crate::steps::{self, quoted};
 use crate::store::VERSION;
 use banda_kernel::{Listener, Participant};
 use serde::Deserialize;
@@ -91,13 +91,7 @@ async fn post(gh: &Path, page: &PullRef, words: &str) -> Result<String, Missed> 
     let id = ids["data"]["repository"]["issueOrPullRequest"]["id"]
         .as_str()
         .ok_or_else(gone)?;
-    let mutation = format!(
-        "mutation {{ addComment(input: {{ subjectId: {}, body: {} }}) \
-         {{ commentEdge {{ node {{ url }} }} }} }}",
-        quoted(id),
-        quoted(words)
-    );
-    let answer = github::ask(gh, &page.host, &mutation).await?;
+    let answer = github::ask(gh, &page.host, &steps::comment(&quoted(id), words)).await?;
     github::took(&answer)?;
     let url = answer["data"]["addComment"]["commentEdge"]["node"]["url"].as_str();
     Ok(url.map_or_else(|| page.url(), str::to_owned))
