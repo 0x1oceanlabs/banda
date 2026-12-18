@@ -75,7 +75,7 @@
           }
         },
         "heights": {
-          "description": "The heights the keys that make a Pane taller and shorter go through,\nas shares of its column, or of the side panel where it is split.",
+          "description": "The steps a Pane's height goes through with the keys that make it\ntaller and shorter, as shares of its column, or of the side panel\nsplit in two tiles.",
           "type": "array",
           "items": {
             "type": "string"
