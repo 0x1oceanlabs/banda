@@ -79,8 +79,11 @@ import {
   pathAdding,
   trustBranch,
   endingIn,
+  isRestoreStep,
   type Restoring,
 } from "./add"
+import { toast } from "@banda/ui/components/sonner"
+import { problem as problemOf } from "@banda/ui/lib/words"
 import { keyFor, restoreLine, restorePlaceholder } from "./restore"
 import { Isolated, Keys, PhraseField, RowKey, RowView } from "./rows"
 import {
@@ -624,29 +627,45 @@ function Menu({
   // A Project's file chosen opens (ADR 0184): by this device's key, or
   // else by the phrase its step takes, which goes with the step. What it
   // holds decides the next: a copy asked first where its Project is
-  // here, then its folder.
+  // here, then its folder. Its opening and its restore are one act, whose
+  // refusal shows on its steps until the Person moves on; an answer for a
+  // step the Person left is let go.
   const { busy: unsealing, problem: unopened, act: unseal } = useAct()
-  // A phrase typed again after a refusal takes the refusal away.
-  const [retyped, setRetyped] = useState(false)
+  const [moved, setMoved] = useState(false)
+  const busy = adding || unsealing || lookingIn
+  const pathNow = useRef(path)
+  const gone = useRef(false)
+  useEffect(() => {
+    pathNow.current = path
+  }, [path])
+  useEffect(() => {
+    gone.current = false
+    return () => void (gone.current = true)
+  }, [])
   const open = async (from: string, phrase?: string) => {
-    if (unsealing || adding || lookingIn) return
+    if (busy) return
+    const at = path
+    const phraseStep: Branch = {
+      kind: "phrase",
+      id: "project.add.phrase",
+      from,
+    }
     setNote(undefined)
-    setRetyped(false)
+    setMoved(false)
     let opening: Restoring["opening"]
     if (phrase === undefined) {
       const sealed = await unseal(() => keyFor(there, from))
-      if (!sealed) return
-      if (sealed.key === undefined)
-        return restart([
-          ...path,
-          { kind: "phrase", id: "project.add.phrase", from },
-        ])
+      if (!sealed || pathNow.current !== at) return
+      if (sealed.key === undefined) return restart([...path, phraseStep])
       opening = { key: sealed.key }
     } else opening = { phrase }
     const peeked = await unseal(() =>
       there.call("projects.peek", { from, ...opening })
     )
-    if (!peeked) return
+    if (pathNow.current !== at) return
+    // A key that does not open it leaves the phrase, saying why.
+    if (!peeked)
+      return "key" in opening ? restart([...path, phraseStep]) : undefined
     const how: Restoring = { from, opening, peeked }
     if (peeked.here)
       restart([...path, { kind: "here", id: "project.add.here", how }])
@@ -657,7 +676,7 @@ function Menu({
   // it, shows at the folder, to name another.
   const restore = async (how: Restoring | undefined) => {
     if (!how) return onCancel()
-    if (adding || unsealing) return
+    if (busy) return
     if (how.folder === undefined)
       return restart([
         ...path,
@@ -666,17 +685,26 @@ function Menu({
     if (how.trusted === undefined)
       return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
     const { from, opening, peeked, folder, trusted } = how
-    const project = await act(() =>
-      there.command("projects.restore", {
-        from,
-        ...opening,
-        folder,
-        ...(peeked.here && { copy: true }),
-        trusted,
-      })
+    const at = path
+    setMoved(false)
+    // A refusal after the menu closed is said all the same.
+    const project = await unseal(() =>
+      there
+        .command("projects.restore", {
+          from,
+          ...opening,
+          folder,
+          ...(peeked.here && { copy: true }),
+          trusted,
+        })
+        .catch((error: unknown) => {
+          if (gone.current)
+            toast.error(`${peeked.name} was not restored: ${problemOf(error)}`)
+          throw error
+        })
     )
-    if (!project) return restart(path.slice(0, -1), folder)
-    landed(project, !trusted, true)
+    if (project) landed(project, !trusted, true)
+    else if (pathNow.current === at) restart(path.slice(0, -1), folder)
   }
   // The system's folder picker: the folder picked is added at once, as
   // T3 Code does; the field takes the keys back when it is cancelled.
@@ -764,6 +792,7 @@ function Menu({
   }, [escapeRef, acting, taking])
 
   const goBack = () => {
+    setMoved(true)
     const went = back(path)
     restart(went.path, went.words)
   }
@@ -812,22 +841,23 @@ function Menu({
 
   // The question a folder that looks foreign asks, and why.
   const asked = inside?.kind === "trust" ? askedOf(inside.foreign) : undefined
+  // A file's steps say their own refusal, not one of adding.
+  const restoring =
+    inside?.kind === "phrase" ||
+    isRestoreStep(inside) ||
+    endingIn(inside) !== undefined
   const said =
     note ??
-    problem ??
-    unseen ??
-    ((inside?.kind === "phrase" && !retyped) || endingIn(inside)
-      ? unopened
-      : undefined) ??
+    (restoring ? (moved ? undefined : unopened) : (problem ?? unseen)) ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"
       : unsealing
-        ? "Opening the file…"
+        ? inside?.kind === "vouch"
+          ? "Restoring the Project…"
+          : "Opening the file…"
         : adding
-          ? inside?.kind === "vouch"
-            ? "Restoring the Project…"
-            : "Adding the Project…"
+          ? "Adding the Project…"
           : refused.length > 0
             ? refused.join("; ")
             : restoreLine(inside, onName))
@@ -853,7 +883,7 @@ function Menu({
           <PhraseField
             onOpen={(phrase) => void open(inside.from, phrase)}
             onBack={goBack}
-            onType={() => setRetyped(true)}
+            onType={() => setMoved(true)}
           />
         ) : (
           <input
@@ -971,7 +1001,7 @@ function Menu({
           {isPathField(inside) && picker && (
             <button
               type="button"
-              disabled={picker.busy || adding || lookingIn}
+              disabled={picker.busy || busy}
               onClick={() => void picker.pick()}
               className="hover:text-foreground disabled:opacity-50"
             >
