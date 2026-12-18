@@ -18,13 +18,7 @@ import {
   DialogTitle,
 } from "@banda/ui/components/dialog"
 import { type At, renameAll } from "./acts"
-import {
-  inOrder,
-  namesText,
-  type Named,
-  readNames,
-  type Renaming,
-} from "./bulk"
+import { namesText, type Named, readNames, type Renaming } from "./bulk"
 
 const NONE: ReadonlySet<string> = new Set()
 /** A number for each bulk rename, for its editor's own history. */
@@ -105,7 +99,7 @@ function Renamer({
   const rename = async () => {
     if (!review) return
     setBusy(true)
-    await renameAll(at, inOrder(review))
+    await renameAll(at, review)
     setBusy(false)
     onClose()
   }

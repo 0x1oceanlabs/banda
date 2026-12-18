@@ -11,14 +11,18 @@ import {
   type ProjectId,
   Refused,
 } from "@banda/contract"
-import type { Job, Step } from "@banda/contract/files"
+import type { Job, RenameAsk, Step } from "@banda/contract/files"
+
+/** One step of an undo: one a Files command answered, or the renames
+ * `files.rename_all` answered, put back by one more of it. */
+export type UndoStep = Step | { kind: "renames"; renames: RenameAsk[] }
 
 /** One operation that can be undone: what it was, and its steps. */
 export type Undoable = {
   /** As a toast says it: `Moved a.txt to the Trash`. */
   title: string
   project: ProjectId
-  steps: readonly Step[]
+  steps: readonly UndoStep[]
 }
 
 /** How many operations a window keeps to undo. */
@@ -59,7 +63,7 @@ export function forgetAll(): void {
 export async function runSteps(
   engine: Engine,
   project: ProjectId,
-  steps: readonly Step[]
+  steps: readonly UndoStep[]
 ): Promise<void> {
   for (const step of steps) {
     switch (step.kind) {
@@ -70,6 +74,16 @@ export async function runSteps(
           project
         )
         break
+      case "renames": {
+        const done = await engine.command(
+          "files.rename_all",
+          { renames: step.renames },
+          project
+        )
+        if (done.failed)
+          throw new Refused({ code: "conflict", message: done.failed })
+        break
+      }
       case "move": {
         const job = await lastPiece(engine, project, "files.move", {
           paths: step.paths,

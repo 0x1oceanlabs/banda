@@ -9,10 +9,11 @@
 
 #[cfg(all(unix, not(target_os = "macos")))]
 use banda_files::model::Trashcan;
-use banda_files::model::{Done, Job, Searched, Step};
+use banda_files::model::{Done, Job, RenamedAll, Searched, Step};
 use banda_kernel::{Code, CommandId, Participant, ProjectId, Refusal};
 use banda_system::host::pieces::PIECE;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -52,6 +53,12 @@ impl World {
 
     async fn did(&self, method: &str, params: Value) -> Done {
         serde_json::from_value(self.command(method, params).await.unwrap()).unwrap()
+    }
+
+    /// `files.rename_all` of `renames`, as the window asks it.
+    async fn renamed_all(&self, renames: Value) -> RenamedAll {
+        let done = self.command("files.rename_all", json!({ "renames": renames }));
+        serde_json::from_value(done.await.unwrap()).unwrap()
     }
 
     /// `path`, named with `/`, in the Project's folder as Files names it:
@@ -171,6 +178,75 @@ async fn rename_renames_in_its_folder_and_answers_how_to_name_it_back() {
     world.undo(&done.undo).await;
     assert_eq!(world.text("a.txt"), "a");
     assert!(!world.has("c.txt") && !world.has("C.txt"));
+}
+
+#[tokio::test]
+async fn rename_all_renames_a_ring_and_a_folder_in_one_and_undoes_them_in_one() {
+    let world = World::new().await;
+    for (path, text) in [("a", "a"), ("b", "b"), ("f/x", "x"), ("f/y", "y")] {
+        world.write(path, text);
+    }
+    let renames = json!([
+        // One asked as the Project's, another whole: the ring is one.
+        { "path": "a", "name": "b" },
+        { "path": world.path("b"), "name": "a" },
+        { "path": world.path("f"), "name": "g" },
+        { "path": world.path("f/x"), "name": "y" },
+        { "path": world.path("f/y"), "name": "x" },
+    ]);
+    let done = world.renamed_all(renames).await;
+    assert_eq!(done.failed, None);
+    assert_eq!((world.text("a"), world.text("b")), ("b".into(), "a".into()));
+    assert_eq!(
+        (world.text("g/y"), world.text("g/x")),
+        ("x".into(), "y".into())
+    );
+    assert!(!world.has(".a.banda-rename") && !world.has("f"));
+    assert!(!world.has("g/.x.banda-rename"));
+    let now = BTreeSet::from_iter(done.paths.clone());
+    let all = ["a", "b", "g", "g/x", "g/y"].map(|path| world.path(path));
+    assert_eq!(now, BTreeSet::from(all));
+    // Its undo is one command, and gives every name back.
+    let back = world.renamed_all(json!(done.undo)).await;
+    assert_eq!(back.failed, None);
+    assert_eq!((world.text("a"), world.text("b")), ("a".into(), "b".into()));
+    assert_eq!(
+        (world.text("f/x"), world.text("f/y")),
+        ("x".into(), "y".into())
+    );
+}
+
+#[tokio::test]
+async fn rename_all_stops_at_the_first_it_cannot_do_and_undoes_what_it_did() {
+    let world = World::new().await;
+    for path in ["one", "two", "taken"] {
+        world.write(path, path);
+    }
+    let renames = json!([
+        { "path": world.path("one"), "name": "uno" },
+        { "path": world.path("two"), "name": "taken" },
+    ]);
+    let done = world.renamed_all(renames).await;
+    // It says why it stopped, and which it renamed: only those.
+    assert!(done.failed.is_some(), "{done:?}");
+    assert_eq!(done.paths, vec![world.path("uno")]);
+    assert_eq!(
+        (world.text("uno"), world.text("two")),
+        ("one".into(), "two".into())
+    );
+    assert_eq!(world.text("taken"), "taken");
+    let back = world.renamed_all(json!(done.undo)).await;
+    assert_eq!(back.failed, None);
+    assert_eq!(world.text("one"), "one");
+    assert!(!world.has("uno"));
+    // One that cannot do its first is refused, as `rename` would be.
+    let first = json!([{ "path": world.path("two"), "name": "taken" }]);
+    let refusal = refused(
+        world
+            .command("files.rename_all", json!({ "renames": first }))
+            .await,
+    );
+    assert_eq!(refusal.code, Code::Conflict, "{refusal:?}");
 }
 
 #[tokio::test]

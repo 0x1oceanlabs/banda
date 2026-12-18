@@ -65,4 +65,17 @@ test("the renames go where each name is free, and a ring through a name aside", 
     { path: "/w/src/main.rs", name: "lib.rs" },
     { path: "/w/src", name: "lib" },
   ])
+  // A ring in it too, before the folder.
+  expect(
+    inOrder([
+      { path: "/w/f", name: "g" },
+      { path: "/w/f/x", name: "y" },
+      { path: "/w/f/y", name: "x" },
+    ])
+  ).toEqual([
+    { path: "/w/f/x", name: ".x.banda-rename" },
+    { path: "/w/f/y", name: "x" },
+    { path: "/w/f/.x.banda-rename", name: "y" },
+    { path: "/w/f", name: "g" },
+  ])
 })

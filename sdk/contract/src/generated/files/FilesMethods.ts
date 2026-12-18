@@ -30,7 +30,9 @@ import type { PlaceAsk } from "./PlaceAsk";
 import type { Places } from "./Places";
 import type { ReadAsk } from "./ReadAsk";
 import type { RecentAsk } from "./RecentAsk";
+import type { RenameAllAsk } from "./RenameAllAsk";
 import type { RenameAsk } from "./RenameAsk";
+import type { RenamedAll } from "./RenamedAll";
 import type { SearchAsk } from "./SearchAsk";
 import type { Searched } from "./Searched";
 import type { Sheet } from "./Sheet";
@@ -125,6 +127,14 @@ make: CommandMethod<MakeAsk, Done>,
  * case apart.
  */
 rename: CommandMethod<RenameAsk, Done>, 
+/**
+ * Renames many in one, each as `rename` does, in an order that
+ * names none over another: a ring of names through one aside.
+ * It stops at the first it cannot do, saying why, where each it
+ * renamed is now (`paths`), and the renames that put back all
+ * that moved.
+ */
+rename_all: CommandMethod<RenameAllAsk, RenamedAll>, 
 /**
  * Moves paths into a folder: within a disk a rename, else a copy
  * that then removes the first. Where a name is taken it asks
