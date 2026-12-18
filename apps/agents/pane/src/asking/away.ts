@@ -56,7 +56,7 @@ export function quietOf(code: string): string | undefined {
 }
 
 /** What a card shows after a read refused with `code`: one that did not
- * reach that machine (`blink`) keeps the card as last read, so the chat
+ * reach that machine (`blink`) keeps what it showed as last read, so the chat
  * does not jump as a relay blinks; its answer says so where it goes
  * nowhere. */
 export function refusedAfter(
@@ -64,7 +64,7 @@ export function refusedAfter(
   code: string,
   blink: boolean
 ): Reading {
-  return blink && last.state === "ready" ? last : { state: "refused", code }
+  return blink && last.state !== "loading" ? last : { state: "refused", code }
 }
 
 /** Whether its Question waits for an answer, as read. */
@@ -72,10 +72,11 @@ const open = (view: Pointed) =>
   view.question.body.kind === "question" && view.question.body.state === "open"
 
 /** Whether a card reads again as it comes into sight or the window comes
- * to the front: one that waits, in sight; one out of reach, which then
- * waits for the next; never one answered or gone. */
+ * to the front: one that waits, in sight; one that did not reach that
+ * machine, which then waits for the next; never one answered, gone,
+ * refused there, or of a machine from before. */
 export function looks(reading: Reading, seen: boolean): boolean {
-  if (reading.state === "refused") return reading.code !== "not_found"
+  if (reading.state === "refused") return reading.code === "unreached"
   return seen && reading.state === "ready" && open(reading.view)
 }
 

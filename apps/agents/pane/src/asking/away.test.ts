@@ -115,6 +115,8 @@ test("a read that does not reach that machine keeps the card as last read; one r
     state: "refused",
     code: "not_found",
   })
+  const gone = { state: "refused", code: "not_found" } as const
+  expect(refusedAfter(gone, "unreached", true)).toBe(gone)
   expect(refusedAfter({ state: "loading" }, "unreached", true)).toEqual({
     state: "refused",
     code: "unreached",
@@ -128,5 +130,6 @@ test("it reads again in sight or to the front while it waits, or while out of re
   expect(looks({ state: "ready", view: asked("answered") }, true)).toBe(false)
   expect(looks({ state: "refused", code: "not_found" }, true)).toBe(false)
   expect(looks({ state: "refused", code: "unreached" }, false)).toBe(true)
+  expect(looks({ state: "refused", code: "forbidden" }, true)).toBe(false)
   expect(looks({ state: "loading" }, true)).toBe(false)
 })
