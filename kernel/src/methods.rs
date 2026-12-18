@@ -870,23 +870,21 @@ macro_rules! methods {
         // The kernel refuses a module's command with no ID before it runs;
         // this guards its own `projects.*`, which keep no receipt yet.
         $crate::methods!(@check $kind $ask);
-        $crate::methods!(@boxed async move {
+        $crate::methods!(@boxed {
             let params: $p = $crate::methods::read(&$ask, $params)?;
             let answer: $a = $self.$name($ask, params).await?;
             $crate::methods::answer(answer)
         })
-        .await
     }};
     (@check command $ask:ident) => {
         $crate::methods::Asks::command_id(&$ask)?;
     };
     (@check call $ask:ident) => {};
     (@stream stream $self:ident $ask:ident $params:ident $name:ident $p:ty) => {{
-        $crate::methods!(@boxed async move {
+        $crate::methods!(@boxed {
             let params: $p = $crate::methods::read(&$ask, $params)?;
             $self.$name($ask, params).await
         })
-        .await
     }};
     // A line's work, built in a frame of its own and boxed: in a debug
     // build a dispatch's frame keeps a slot for each line's future, its
@@ -894,13 +892,13 @@ macro_rules! methods {
     // test thread's stack on Windows (#4302). The box stays in a release
     // build too: one allocation a call, beside the JSON it reads and
     // writes.
-    (@boxed $future:expr) => {{
+    (@boxed $work:block) => {{
         fn boxed<F: ::std::future::Future>(
             make: impl FnOnce() -> F,
         ) -> ::std::pin::Pin<::std::boxed::Box<F>> {
             ::std::boxed::Box::pin(make())
         }
-        boxed(|| $future)
+        boxed(|| async move $work).await
     }};
     (@stream $kind:ident $self:ident $ask:ident $params:ident $name:ident $p:ty) => {
         Err($crate::Refusal::invalid(format!("{} is not a stream.", $crate::methods::bare(stringify!($name)))))
