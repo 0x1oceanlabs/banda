@@ -4,13 +4,13 @@
  * by the Window's `agents.answer`, which goes to that machine.
  *
  * Nothing tells this machine as that Question is answered there (#4096):
- * its card reads it again as it comes into sight, as the window takes the
- * focus, right before it sends an answer, and every {@link AGAIN} while it
+ * its card reads it again as it comes into sight, as the window comes to
+ * the front, as it sends an answer, and every {@link AGAIN} while it
  * waits in sight. The asking engine judges an answer all the same: one to
  * a Question answered, closed or gone it refuses, in its own words, and
  * the card's next read draws it so.
  */
-import type { JsonValue } from "@banda/contract"
+import { Lost, Refused, Unreachable, type JsonValue } from "@banda/contract"
 import type { Pointed } from "@banda/contract/agents"
 import type { Values } from "./form"
 
@@ -55,17 +55,23 @@ export function quietOf(code: string): string | undefined {
   return undefined
 }
 
-/** What a card shows after a read refused with `code`: one that did not
- * reach that machine (`blink`) keeps what it showed as last read, so the chat
- * does not jump as a relay blinks; its answer says so where it goes
- * nowhere. */
-export function refusedAfter(
-  last: Reading,
-  code: string,
-  blink: boolean
-): Reading {
-  return blink && last.state !== "loading" ? last : { state: "refused", code }
+/** What a card shows after a read that failed with `error`: one refused
+ * says why; one that did not reach that machine (`Lost`, `Unreachable`)
+ * keeps what the card showed, so the chat does not jump as a relay
+ * blinks, and is out of reach where it showed nothing yet. A refusal sent
+ * or not, as for a method that engine lacks, is no blink. */
+export function readingAfter(last: Reading, error: unknown): Reading {
+  if (error instanceof Refused)
+    return { state: "refused", code: error.refusal.code }
+  const blink = error instanceof Lost || error instanceof Unreachable
+  return blink && last.state !== "loading"
+    ? last
+    : { state: "refused", code: "unreached" }
 }
+
+/** Whether it was read waiting for an answer. */
+const waits = (reading: Reading) =>
+  reading.state === "ready" && open(reading.view)
 
 /** Whether its Question waits for an answer, as read. */
 const open = (view: Pointed) =>
@@ -77,7 +83,7 @@ const open = (view: Pointed) =>
  * refused there, or of a machine from before. */
 export function looks(reading: Reading, seen: boolean): boolean {
   if (reading.state === "refused") return reading.code === "unreached"
-  return seen && reading.state === "ready" && open(reading.view)
+  return seen && waits(reading)
 }
 
 /** How often a card that waits in sight reads its Question again. */
@@ -91,20 +97,15 @@ export const FRESH = 5_000
  * window in front, and no answer of its own on the way. Answered, gone,
  * out of reach or away, it does not spin. */
 export function due(reading: Reading, seen: boolean, busy: boolean): boolean {
-  return seen && !busy && reading.state === "ready" && open(reading.view)
+  return seen && !busy && waits(reading)
 }
 
-/** The clock of a card's reads: `read` every {@link AGAIN} while what it
- * is told is due, and none once it is not. */
-export function rereads(read: () => void): (due: boolean) => void {
-  let timer: ReturnType<typeof setInterval> | undefined
-  return (due) => {
-    if (due && timer === undefined) timer = setInterval(read, AGAIN)
-    if (!due && timer !== undefined) {
-      clearInterval(timer)
-      timer = undefined
-    }
-  }
+/** The clock of a card's reads: `read` every {@link AGAIN} while `due`;
+ * it gives what stops it. */
+export function rereads(read: () => void, due: boolean): () => void {
+  if (!due) return () => {}
+  const timer = setInterval(read, AGAIN)
+  return () => clearInterval(timer)
 }
 
 /** When it reads again after its Person answered, which tells this Pane
