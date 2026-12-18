@@ -364,6 +364,30 @@ export function invitedIn(fragment: string): Invited | "cut" | undefined {
   return hostKey && secret ? { hostKey, secret } : "cut"
 }
 
+/** What a Person gave, as a door: its address, and the invitation its
+ * link carries, where it is one. */
+export type Door = { door: string; invited?: Invited }
+
+/** `text` as a door: an `http` or `https` address with no path, and in
+ * its fragment, where it has one, an invitation, `<host key>.<secret>`
+ * (`network.invite`). None for anything else, as an ssh address; and a
+ * fragment that is no invitation is none either, so a link cut short
+ * says so. */
+export function doorIn(text: string): Door | "cut" | undefined {
+  const given = text.trim()
+  if (!/^https?:\/\//i.test(given)) return undefined
+  let link: URL
+  try {
+    link = new URL(given)
+  } catch {
+    return undefined
+  }
+  if (link.pathname !== "/" || link.search !== "") return undefined
+  const door = link.origin
+  const invited = invitedIn(link.hash)
+  return invited === "cut" ? "cut" : { door, invited }
+}
+
 /** The proof that the device of `key` holds the invitation of `secret`,
  * on the connection the door gave `doorNonce`: an HMAC-SHA-256 under its
  * 32 bytes, as base64url. None for a secret that does not read so, or

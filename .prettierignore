@@ -26,3 +26,9 @@ client/ghostty/src/t3/
 # The mock kit, kept as the mocks that link it have it (docs/design).
 docs/design/kit/*
 !docs/design/kit/shot.mjs
+# Written by the phone's builds (client/phone/README.md).
+client/phone/android/
+client/phone/ios/
+client/phone/.expo/
+client/phone/modules/banda-link/android/build/
+client/phone/modules/banda-link/*/prebuilt/

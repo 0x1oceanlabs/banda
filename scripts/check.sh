@@ -227,6 +227,12 @@ ts() {
   pnpm exec eslint .
   quiet pnpm -r typecheck
   quiet pnpm -r test
+  # The phone's frame is outside the workspace, with a lockfile of its own
+  # (client/phone/README.md): its types and tests, on the install above,
+  # which its links to the contract and the core read.
+  quiet pnpm --dir client/phone install --frozen-lockfile
+  quiet pnpm --dir client/phone typecheck
+  quiet pnpm --dir client/phone test
 
   step "No build or test reads the Markdown that ci's changes step skips (#3344)"
   node scripts/skipped.mjs

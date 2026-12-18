@@ -1,0 +1,42 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'so.banda.link'
+version = '0.0.0'
+
+// libbanda_link_ffi.so and the Kotlin bindings that match it are built by
+// `client/phone/scripts/link-android.sh` before Gradle, into `prebuilt/`:
+// this build needs no Rust, and refuses to go on without them.
+def prebuilt = file('prebuilt')
+
+android {
+  namespace "so.banda.link"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.0"
+    // The keep rules travel with the module into whatever app minifies.
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+  sourceSets {
+    main {
+      jniLibs.srcDirs += new File(prebuilt, 'jniLibs')
+      java.srcDirs += new File(prebuilt, 'kotlin')
+    }
+  }
+}
+
+tasks.named('preBuild') {
+  doFirst {
+    if (!new File(prebuilt, 'kotlin').isDirectory() || !new File(prebuilt, 'jniLibs').isDirectory()) {
+      throw new GradleException("The link is not built: run client/phone/scripts/link-android.sh first.")
+    }
+  }
+}
+
+dependencies {
+  // UniFFI's Kotlin bindings call the library through JNA. The AAR brings
+  // libjnidispatch.so for each ABI; the plain jar does not.
+  implementation 'net.java.dev.jna:jna:5.19.1@aar'
+}

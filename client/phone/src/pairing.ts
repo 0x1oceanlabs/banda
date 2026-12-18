@@ -1,0 +1,86 @@
+/**
+ * How the phone pairs with a machine and keeps the pairing (ADR 0124,
+ * decision 6; ADR 0152): an invitation's link names the relay, the
+ * machine's host key and what lets one device in. Asking at the door is
+ * `sdk/contract`'s `ask`; this only reads the link and keeps the answer.
+ */
+import { askAtDoor, type Asking, doorIn } from "@banda/contract"
+
+import type { Link, Native } from "./link"
+
+export type { Asking }
+
+/** The machine this phone is paired with, and the device it is there. */
+export type Paired = {
+  device: string
+  hostKey: string
+  /** The machine's address, as the link made it. */
+  address: string
+}
+
+const KEPT = "paired.json"
+const text = (value: unknown): value is string =>
+  typeof value === "string" && value !== ""
+
+/** The pairing kept from before, if it reads. */
+export function kept(native: Native): Paired | undefined {
+  try {
+    const { device, hostKey, address } = JSON.parse(
+      native.read(KEPT) ?? "null"
+    ) as Partial<Paired>
+    return text(device) && text(hostKey) && text(address)
+      ? { device, hostKey, address }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Forgets the pairing: the phone asks to be paired again. */
+export const forget = (native: Native): void => native.write(KEPT, "")
+
+/** An invitation's link, `<relay>/#<host key>.<secret>`, as every client
+ * reads a door's (`doorIn`): `"cut"` for one cut short, none for a text
+ * that is no invitation. */
+export function invitation(link: string) {
+  const door = doorIn(link)
+  if (door === "cut") return door
+  return door?.invited ? { relay: door.door, invited: door.invited } : undefined
+}
+
+/**
+ * Pairs by the invitation `text` holds, under the name the machine shows
+ * this phone by. `heard` hears how it stands, last `paired`, `refused` or
+ * `lost`; a pairing is kept before it is told. Returns how to stop the
+ * asking, which the door hears; where none was asked, `"cut"` for a link
+ * cut short and nothing for a text that is no invitation.
+ */
+export function pair(
+  native: Native,
+  link: Link,
+  text: string,
+  name: string,
+  heard: (asking: Asking, paired?: Paired) => void
+): (() => void) | "cut" | undefined {
+  const read = invitation(text)
+  if (!read || read === "cut") return read
+  let address: string
+  try {
+    address = native.machine(read.invited.hostKey, read.relay)
+  } catch {
+    // A key that is no key, or a relay's address that does not read: the
+    // link refuses what only looked like an invitation.
+    return undefined
+  }
+  return askAtDoor(
+    address,
+    { key: link.key, sign: link.sign, name, kind: "phone" },
+    (asking) => {
+      if (asking.state !== "paired") return heard(asking)
+      const paired = { device: asking.device, hostKey: asking.hostKey, address }
+      native.write(KEPT, JSON.stringify(paired))
+      heard(asking, paired)
+    },
+    read.invited
+  )
+}

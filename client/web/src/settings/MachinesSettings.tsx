@@ -22,7 +22,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
+import { type Door, doorIn, type Engine, type ProjectId } from "@banda/contract"
 import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { Button } from "@banda/ui/components/button"
@@ -81,14 +81,7 @@ import {
 } from "@banda/core/react"
 import { BatteryIcon } from "@banda/ui/components/battery-icon"
 import { device } from "../boot"
-import {
-  type Door,
-  doorIn,
-  join,
-  type Joining,
-  KeyRefused,
-  Stopped,
-} from "./join"
+import { join, type Joining, KeyRefused, Stopped } from "./join"
 import { useTurnsOn } from "../calls/battery"
 import { useLookProblems, useLookSettings } from "../look"
 import { Copyable } from "./Fence"

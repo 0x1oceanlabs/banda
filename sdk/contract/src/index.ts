@@ -75,6 +75,8 @@ export {
   ask as askAtDoor,
   type Asker,
   type Asking,
+  type Door,
+  doorIn,
   type Invited,
   invitedIn,
   base64url,

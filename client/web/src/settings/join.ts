@@ -5,7 +5,7 @@
  * in at that door afterwards, from Banda's own origin; the desktop signs
  * the `ask` and keeps what the door let in (`device.hosts`).
  */
-import { askAtDoor, type Invited, invitedIn } from "@banda/contract"
+import { askAtDoor, type Door } from "@banda/contract"
 import { doorSocket, type HostEntry } from "@banda/core"
 import { device } from "../boot"
 import { Told } from "./machines"
@@ -23,30 +23,6 @@ export class KeyRefused extends Told {
     this.key = key
     this.relay = relay
   }
-}
-
-/** What the Person gave, as a door: its address, and the invitation its
- * link carries, where it is one. */
-export type Door = { door: string; invited?: Invited }
-
-/** `text` as a door: an `http` or `https` address with no path, and in
- * its fragment, where it has one, an invitation, `<host key>.<secret>`
- * (`network.invite`). None for anything else, as an ssh address; and a
- * fragment that is no invitation is none either, so a link cut short
- * says so. */
-export function doorIn(text: string): Door | "cut" | undefined {
-  const given = text.trim()
-  if (!/^https?:\/\//i.test(given)) return undefined
-  let link: URL
-  try {
-    link = new URL(given)
-  } catch {
-    return undefined
-  }
-  if (link.pathname !== "/" || link.search !== "") return undefined
-  const door = link.origin
-  const invited = invitedIn(link.hash)
-  return invited === "cut" ? "cut" : { door, invited }
 }
 
 /** How an asking at a door stands for Add: the machine's own name, as
