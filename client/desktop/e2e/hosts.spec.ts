@@ -2464,7 +2464,11 @@ test("Add Project asks where first: on arc, the path field lists arc's folders, 
   await options.nth(1).click()
 
   // On arc: its folders are its own, and no picker of this device's.
-  await expect(options).toHaveText([/^New Project/, /^Folder on arc/])
+  await expect(options).toHaveText([
+    /^New Project/,
+    /^Folder on arc/,
+    /^Backup file on arc/,
+  ])
   await shot(page, "add-there-2-how")
   await options.nth(1).click()
   await expect(search).toHaveValue("~/")
@@ -2498,7 +2502,11 @@ test("Add Project asks where first: on arc, the path field lists arc's folders, 
     .getByRole("menu")
     .getByRole("menuitem", { name: "Add Project" })
     .click()
-  await expect(options).toHaveText([/^New Project/, /^Folder on arc/])
+  await expect(options).toHaveText([
+    /^New Project/,
+    /^Folder on arc/,
+    /^Backup file on arc/,
+  ])
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
 
