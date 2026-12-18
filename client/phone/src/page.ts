@@ -10,7 +10,7 @@
  * (`heard`), and writes a line back only to the document whose token it
  * is given (`say`). A load ends what the document before it had open.
  */
-import { base64url, bytesOf, helloTo, type Socket } from "@banda/contract"
+import { bytesOf, helloTo, type Socket } from "@banda/contract"
 import {
   type Asks,
   type PageAsks,
@@ -25,8 +25,6 @@ import type { Paired } from "./pairing"
 
 /** The most sockets one document holds: the page opens one a machine. */
 const SOCKETS = 4
-/** The most random bytes one ask is given: a nonce, a secret. */
-const RANDOM = 1024
 
 /** What the bridge does on the place that shows the page. */
 export type Shows = {
@@ -95,14 +93,6 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           bytesOf(asked.message),
           bytesOf(asked.sig)
         )
-      case "hmac":
-        return base64url(
-          await link.runs.hmac(bytesOf(asked.secret), bytesOf(asked.message))
-        )
-      case "random":
-        if (asked.length > RANDOM)
-          throw new Error(`No more than ${RANDOM} random bytes at once.`)
-        return base64url(link.runs.random(asked.length))
     }
   }
 
