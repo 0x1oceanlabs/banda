@@ -28,6 +28,8 @@ import type {
 import type { ImageReader } from "../entries/parts/MessageImages"
 import type { Opens } from "./screens"
 import { useShownBeside } from "./shown-beside"
+import { toast } from "@banda/ui/components/sonner"
+import { problem } from "@banda/ui/lib/words"
 import type { VisualArgs } from "../visual/Frame"
 
 /** What a part of the Thread may ask, named for what it asks, not for who
@@ -93,6 +95,9 @@ export type ThreadActs = {
   /** Makes the next message answer `item`, with its quote over the
    * composer (#2742, row 68). Only in an Arc's chat. */
   reply?: (item: Item) => void
+  /** Sets the Person's `emoji` on `item`, or takes it back (#2742, rows
+   * 68 and 81). Only in an Arc's chat, where the provider makes it. */
+  react?: (item: Item, emoji: string, on: boolean) => void
 }
 
 export type ThreadAround = {
@@ -275,7 +280,23 @@ export function ThreadAroundProvider({
       host,
       reader,
       agent,
-      acts: stable,
+      // A reaction, in an Arc's chat, is the engine's to keep (#4146).
+      acts:
+        card && arc
+          ? {
+              ...stable,
+              react: (item: Item, emoji: string, on: boolean) =>
+                void engine
+                  .command(
+                    "agents.react",
+                    { thread, item: item.id, emoji, on },
+                    project
+                  )
+                  .catch((error: unknown) =>
+                    toast.error(problem(error, "React"))
+                  ),
+            }
+          : stable,
       opened,
     }),
     [card, arc, engine, project, thread, host, reader, agent, stable, opened]

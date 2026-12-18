@@ -16,6 +16,7 @@ import type { Output } from "./Output";
 import type { PlanStep } from "./PlanStep";
 import type { Pointer } from "./Pointer";
 import type { QuestionState } from "./QuestionState";
+import type { Reaction } from "./Reaction";
 import type { SentState } from "./SentState";
 import type { SentTo } from "./SentTo";
 import type { SubagentId } from "./SubagentId";
@@ -52,6 +53,11 @@ question?: ItemId,
  * quote over it and the Harness reads first (#2742, row 68).
  */
 replies?: ItemId, 
+/**
+ * The reactions set on it, each by whom (#2742, rows 68 and 81).
+ * A Person it names is named anew as a Task moves, as `edited_by`.
+ */
+reactions?: Array<Reaction>, 
 /**
  * Each other than its author who changed it while it waited: its
  * Task's Agent counts them among those who wrote to it (#3407).

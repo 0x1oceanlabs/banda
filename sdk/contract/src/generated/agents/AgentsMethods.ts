@@ -70,6 +70,7 @@ import type { Pointed } from "./Pointed";
 import type { PointedAsk } from "./PointedAsk";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
+import type { React } from "./React";
 import type { ReadAsk } from "./ReadAsk";
 import type { Rename } from "./Rename";
 import type { SearchAsk } from "./SearchAsk";
@@ -554,6 +555,12 @@ import_marks: CommandMethod<ImportMarks, Imported>,
  * (ADR 0162, decision 6).
  */
 rename: CommandMethod<Rename, null>, 
+/**
+ * Sets a Person's reaction on a message of a Task, one of 👍 ❤️ 😂
+ * 🎉 👀 ✅, or takes it back: its Agent reads it with its next
+ * turn, and it wakes nothing. An Agent answers in words.
+ */
+react: CommandMethod<React, null>, 
 /**
  * Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
  * trusted Project. An Arc is woken unasked, which widens what its

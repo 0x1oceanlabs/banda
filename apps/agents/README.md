@@ -188,6 +188,20 @@ PR.
   and its Agent stands as the lowest role among them. Each time that
   fell, the Task says so, in a line its Agent reads too.
 
+- **A message answers another, and carries its Person's reactions**
+  (#4146, rows 68 and 81 of #2742). `agents.send`'s `replies` names a
+  message of the same Task, and the engine refuses any other. The message
+  keeps it, `message.posted` and `message.steered` carry it, and the
+  Harness reads that message's first line before the words:
+  `In reply to:\n> …` (`queue::replying`). A fork's copy answers the
+  copy. `agents.react` sets or takes back one of the six `REACTIONS` on a
+  message. It is a Person's Write, and an Agent is refused: it answers in
+  words. The message keeps them, `reactions`, as `item.reacted` says, and
+  each Person's emoji is named anew as a Task moves. A reaction opens no
+  turn and wakes nothing. The next prompt reads those set since the Agent
+  last read them, once (`reactions.rs`; the Task's `reactions_read`). A
+  turn that runs a command leaves them for the next.
+
 - **A Thread works in its Project's folder, or in a Copy of its own**
   (ADR 0145). `agents.send` with `copy: true` starts a new Task in a Copy
   the engine makes for it first (`ModuleProject::make_copy`), named by the

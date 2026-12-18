@@ -7,9 +7,11 @@ import {
   useState,
 } from "react"
 import { GitForkIcon, PencilIcon, ReplyIcon } from "lucide-react"
+import { ReactButton, Reactions, type Reacts } from "./Reactions"
 import type {
   FromTask,
   Image,
+  Reaction,
   ListedThread,
   Subagent,
 } from "@banda/contract/agents"
@@ -77,6 +79,8 @@ export function PersonMessage({
   files,
   quote,
   onReply,
+  reactions,
+  onReact,
 }: {
   text: string
   images: Image[]
@@ -99,6 +103,10 @@ export function PersonMessage({
   quote?: React.ReactNode
   /** Makes the next message answer it; none where none may. */
   onReply?: () => void
+  /** The reactions set on it, and how the Person sets theirs; none where
+   * they may not (#2742, rows 68 and 81). */
+  reactions?: Reaction[]
+  onReact?: Reacts
 }) {
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
@@ -140,6 +148,9 @@ export function PersonMessage({
             </BubbleContent>
           </Bubble>
         )}
+        {reactions && (
+          <Reactions reactions={reactions} align="end" onReact={onReact} />
+        )}
         <Meta
           at={at}
           text={text}
@@ -155,6 +166,7 @@ export function PersonMessage({
                 />
               )}
               {onReply && <ReplyButton onReply={onReply} />}
+              {onReact && <ReactButton onReact={onReact} />}
             </>
           }
         >
@@ -313,6 +325,8 @@ export function AgentMessage({
   found,
   onFork,
   onReply,
+  reactions,
+  onReact,
 }: {
   /** The message's id, by which its tables are looked at whole. */
   entry?: string
@@ -328,6 +342,9 @@ export function AgentMessage({
   onFork?: (() => void) | null
   /** Makes the next message answer it; none where none may. */
   onReply?: () => void
+  /** The reactions set on it, and how the Person sets theirs. */
+  reactions?: Reaction[]
+  onReact?: Reacts
 }) {
   const { card, arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
@@ -404,6 +421,9 @@ export function AgentMessage({
         ) : (
           reply
         )}
+        {reactions && (
+          <Reactions reactions={reactions} align="start" onReact={onReact} />
+        )}
         {!live && (
           <Meta
             at={at}
@@ -412,6 +432,7 @@ export function AgentMessage({
             actions={
               <>
                 {onReply && <ReplyButton onReply={onReply} />}
+                {onReact && <ReactButton onReact={onReact} />}
                 {onFork !== undefined && (
                   <Button
                     variant="ghost"

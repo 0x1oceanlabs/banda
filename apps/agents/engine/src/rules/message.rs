@@ -227,6 +227,13 @@ pub fn from_machine(now: Option<&WrittenFrom>, before: Option<&WrittenFrom>, tex
     format!("{said}\n\n{text}")
 }
 
+/// What a quote of a message says: the first line of its words, or that
+/// it was images, as a reply and a reaction name it (#2742, rows 68, 81).
+pub fn first_line(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+    line.unwrap_or("(images)").to_owned()
+}
+
 /// A message as its Agent reads it when it answers another of its Thread
 /// (#2742, row 68): the first line of that one, `quoted`, before it.
 pub fn replying(quoted: Option<&str>, text: &str) -> String {

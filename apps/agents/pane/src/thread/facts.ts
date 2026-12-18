@@ -9,6 +9,7 @@ import type {
   Body,
   Fact,
   Item,
+  Reaction,
   Subagent,
   SubagentState,
 } from "@banda/contract/agents"
@@ -159,6 +160,7 @@ export function namedBy(fact: Fact): string | undefined {
     case "subagent.messaged":
     case "message.sent":
     case "message.edited":
+    case "item.reacted":
       return fact.payload.item
     default:
       return undefined
@@ -229,6 +231,24 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
           ...(fact.payload.why && { closed_why: fact.payload.why }),
         }),
       }
+    }
+    // A Person's reaction, set or taken back, as the engine keeps it
+    // (#2742, rows 68 and 81): once each, and none left is no list.
+    case "item.reacted": {
+      if (body.kind !== "message") return body
+      const { emoji, on } = fact.payload
+      const by = event.author
+      const theirs = (one: Reaction) =>
+        one.emoji === emoji && one.by.kind === by.kind && one.by.id === by.id
+      const was = body.reactions ?? []
+      if (was.some(theirs) === on) return body
+      const reactions = on
+        ? [...was, { by, emoji, at: event.at }]
+        : was.filter((one) => !theirs(one))
+      if (reactions.length > 0) return { ...body, reactions }
+      const rest = { ...body }
+      delete rest.reactions
+      return rest
     }
     // A waiting message's new words, and who changed it besides its
     // author, as the engine keeps them (#3407).

@@ -570,6 +570,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "question.closed":
     case "plan.changed":
     case "message.edited":
+    case "item.reacted":
       return { ...next, ...changeNamed(state, fact, event) }
     // What the Agent wrote to a sub-agent after its brief (ADR 0103,
     // decision 25), or sent another Task (ADR 0166, decision 11): given

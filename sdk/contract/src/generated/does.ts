@@ -106,6 +106,7 @@ export const DOES = {
   "agents.delete": "act",
   "agents.import_marks": "act",
   "agents.rename": "act",
+  "agents.react": "act",
   "agents.make_arc": "act",
   "agents.suggest_title": "act",
   "agents.switch": "act",

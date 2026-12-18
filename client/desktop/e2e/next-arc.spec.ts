@@ -129,3 +129,38 @@ test("a message in an Arc's chat answers one it names: a line over the composer 
   await card.getByRole("button", { name: "Don't reply" }).click()
   await expect(line).toHaveCount(0)
 })
+
+test("a Person reacts to a message in an Arc's chat: React under the pointer opens the six, and a chip with its count stands under the message until taken back (#2742, rows 68 and 81)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "banda arc")
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "banda arc")!.id,
+    arc: true,
+  })
+  window.banda("act", "window.next")
+  const card = page.locator("[data-next-card]")
+  await sidebarOf(page).locator("[data-arc]").click()
+  const answer = card
+    .locator("[data-chat] [data-slot=message]")
+    .filter({ hasText: "You said: banda arc" })
+    .last()
+  await answer.hover()
+  await answer.getByRole("button", { name: "React", exact: true }).click()
+  const six = page.getByRole("dialog", { name: "Reactions" })
+  await expect(six.getByRole("button")).toHaveCount(6)
+  await leaveSidebar(page)
+  await answer.hover()
+  await pictures(window, "next-arc-reacting", [1440])
+
+  await six.getByRole("button", { name: "👍" }).click()
+  const chip = answer.getByRole("button", { name: "👍 1" })
+  await expect(chip).toHaveAttribute("aria-pressed", "true")
+  await page.mouse.move(0, 0)
+  await pictures(window, "next-arc-reacted", [1440])
+
+  // Its own chip takes it back.
+  await chip.click()
+  await expect(answer.locator("[data-slot=reactions]")).toHaveCount(0)
+})

@@ -72,6 +72,8 @@ export type { Pointer } from "./generated/agents/Pointer"
 export type { Pointed } from "./generated/agents/Pointed"
 export type { QuestionState } from "./generated/agents/QuestionState"
 export type { ReadAsk } from "./generated/agents/ReadAsk"
+export type { Reaction } from "./generated/agents/Reaction"
+export { REACTIONS } from "./generated/agents/REACTIONS"
 export type { Found } from "./generated/agents/Found"
 export type { Hit } from "./generated/agents/Hit"
 export type { SearchAsk } from "./generated/agents/SearchAsk"
@@ -187,6 +189,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "question.asked": true,
     "question.answered": true,
     "question.closed": true,
+    "item.reacted": true,
     "notice.posted": true,
     "subagent.started": true,
     "subagent.changed": true,

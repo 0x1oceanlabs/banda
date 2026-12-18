@@ -150,6 +150,23 @@ test("a reply names the message it answers, posted or steered into the turn that
   expect(steered.body).toMatchObject({ kind: "message", replies: "m" })
 })
 
+test("a reaction is set on a message once, and taken back leaves no list (#2742, rows 68 and 81)", () => {
+  const posted = event("message.posted", {
+    item: "m",
+    turn: "u",
+    text: "hi",
+    images: [],
+  })
+  const react = (emoji: string, on: boolean) =>
+    event("item.reacted", { item: "m", emoji, on }, { author: person })
+  const set = play(posted, react("👍", true), react("👍", true))
+  expect(set.items[0].body).toMatchObject({
+    reactions: [{ by: person, emoji: "👍" }],
+  })
+  const back = apply(set, react("👍", false))
+  expect(back.items[0].body).not.toHaveProperty("reactions")
+})
+
 test("a Question opens, then is answered or closed", () => {
   const asked = play(
     event(

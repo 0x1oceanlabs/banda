@@ -9,6 +9,7 @@ mod later;
 mod list;
 mod modes;
 mod opener;
+mod reactions;
 mod steps;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
@@ -21,6 +22,7 @@ pub use later::*;
 pub use list::*;
 pub use modes::*;
 pub use opener::*;
+pub use reactions::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub use steps::*;
@@ -596,6 +598,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<ItemId>,
+        /// The reactions set on it, each by whom (#2742, rows 68 and 81).
+        /// A Person it names is named anew as a Task moves, as `edited_by`.
+        #[ts(as = "Option<Vec<Reaction>>", optional)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        reactions: Vec<Reaction>,
         /// Each other than its author who changed it while it waited: its
         /// Task's Agent counts them among those who wrote to it (#3407).
         /// A Person it names is named anew as a Task moves between machines
@@ -2016,6 +2023,15 @@ pub enum Fact {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         why: Option<String>,
+    },
+    /// The event's author reacted with `emoji` to the message `item`, or
+    /// took it back (#2742, rows 68 and 81). It opens no turn and wakes
+    /// nothing.
+    #[serde(rename = "item.reacted")]
+    ItemReacted {
+        item: ItemId,
+        emoji: String,
+        on: bool,
     },
     /// The Thread moved to another account or Harness, and its divider
     /// went in before `turn`'s first reply (ADR 0078).

@@ -93,6 +93,7 @@ impl Text {
                 from: None,
                 question: None,
                 replies: None,
+                reactions: Vec::new(),
                 edited_by: Vec::new(),
                 points: None,
             },

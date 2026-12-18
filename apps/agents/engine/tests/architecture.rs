@@ -546,6 +546,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
     ("pages", &["pages"]),
     ("divider", &["divider"]),
     ("rewinding", &["rewinding"]),
+    ("reactions", &["reactions"]),
 ];
 
 /// The edges between the module's contexts, the core left out: which
