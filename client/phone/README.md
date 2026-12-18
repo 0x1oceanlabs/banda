@@ -3,9 +3,10 @@
 Banda on a phone: a native frame, one code for iOS and Android, written
 with Expo and React Native
 ([ADR 0202](../../docs/adr/0202-the-phone-is-a-native-frame-and-a-pane-in-it-is-the-page.md)).
-The frame draws the phone's own screens; a Pane in it will be the page
+The frame draws the phone's own screens; a Pane in it is the page
 (`client/web`'s one Pane with no shell). Today it pairs with a machine by
-an invitation and shows the live list of that machine's Tasks.
+an invitation, shows the live list of that machine's Tasks, and opens a
+Task as the page under a bar of its own.
 
 ## What is where
 
@@ -17,7 +18,11 @@ an invitation and shows the live list of that machine's Tasks.
 | `src/tasks.ts` | Each Project's `agents.tasks`, read again as its Agents say anything. A row is the contract's `ListedThread`: the frame keeps no model of a Task |
 | `src/words.ts`, `src/look.ts` | The frame's own words for where a Task stands and why there is no link, and its colours |
 | `src/frame.tsx` | The screens: pair, then the Tasks |
+| `src/task.tsx` | A Task's screen: the frame's bar, with the title the page says, over the page |
+| `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
+| `modules/banda-page` | The page's native view: a WebView of the app's own, which serves the page's files from the app and hears its main document alone |
+| `fixtures/page` | A fixture that stands for the page's files and only tries the bridge, until the page's entry for the phone is built |
 
 The client is the window's: the same `Engine` of `@banda/contract` and the
 same `@banda/core`, read where they lie in the repository. A retry, a lost
@@ -27,6 +32,39 @@ The device's key is an Ed25519 seed. On Android it lies in the app's folder
 sealed by an AES-GCM key of the Keystore; on iOS it is an item of the
 Keychain, this device's alone. The pairing (the device, the host key, the
 machine's address) is a text in the app's folder, and is no secret.
+
+## The page in the frame
+
+The page is a second session of the same device (ADR 0202, decisions 3 to
+6). It has no key and no link: across the bridge it asks the app where its
+engine is, for its hello's signature and for its sockets, and the app
+carries a socket's text without reading it. What crosses is written once,
+in `@banda/contract/phone`. The app's side holds four rules, each with a
+test in `src/page.test.ts`:
+
+- **The device's key signs one thing for the page:** its hello to the door
+  of the machine the phone paired with, from the link's origin
+  (`helloTo`). The page never pairs.
+- **A socket opens to that machine alone,** on the link's one connection
+  to it, beside the frame's own session.
+- **One origin is said at the door,** the link's (`ORIGIN`), by the frame's
+  sessions and the page's. It is not the document's own.
+- **Only the main document is heard.** The native view serves the page's
+  files from the app at one origin of its own (Android:
+  `https://page.banda.invalid` by a request it answers itself; iOS: the
+  scheme `banda-page`), never from `file://`. It writes a new token into
+  each load of the main document, hands on what the main frame alone
+  wrote, and writes back only to the document whose token a line was
+  meant for. A load, or the renderer's death, ends the sockets and asks
+  of the document before. No link takes the view to another origin: one
+  that would is refused, in this slice with no word.
+
+In the page, the bridge is `window.bandaPhone`, there before any of its
+scripts: `token`, `say(line)` to write a line to the app, and `hears`,
+which the page sets to take a line from it.
+
+`scripts/page.sh <folder>` copies the page as built into the app; with no
+folder it is the fixture.
 
 ## Outside the pnpm workspace
 
@@ -71,7 +109,7 @@ native module's `prebuilt/`, then writes the native project from `app.json`
 
 ## Not here yet
 
-A Task as the page, the message box, the mock's three screens, what the
+The page's own entry in place of the fixture, the message box, the mock's three screens, what the
 frame does when the system takes its sockets away, notifications, a
 scanned invitation (it is pasted), a release's version said at the door:
 the slices of #2993.
