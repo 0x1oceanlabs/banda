@@ -741,6 +741,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         posted: Option<Posted>,
+        /// Whether `on`'s repository is private, as `pulls` read it; none
+        /// until it did, and the card then shows no mark (#4297).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        private: Option<bool>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -2060,6 +2065,9 @@ pub enum Fact in "agents/", version 1 {
     /// How the post of the answer to `item` stands now (#4297).
     #[serde(rename = "question.posted")]
     QuestionPosted { item: ItemId, posted: Posted },
+    /// Whether the page of `item` is private, as `pulls` read it (#4297).
+    #[serde(rename = "question.private")]
+    QuestionPrivate { item: ItemId, private: bool },
     /// It can no longer be answered, closed by the event's author, who
     /// said `why`, if they did (#4001).
     #[serde(rename = "question.closed")]

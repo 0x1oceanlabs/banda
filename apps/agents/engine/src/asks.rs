@@ -248,6 +248,7 @@ pub(crate) fn write(
             closed_by: None,
             closed_why: None,
             posted: None,
+            private: None,
             about,
             on,
         },

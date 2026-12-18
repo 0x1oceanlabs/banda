@@ -748,11 +748,12 @@ async fn one_who_only_reads_opens_the_pages_of_the_projects_pull_requests() {
 }
 
 /// A `gh` that answers each query as GitHub answers both of a post
-/// (#4297): the page's id, then the comment's address.
+/// (#4297), the page's id and then the comment's address, and says the
+/// repository is private.
 #[cfg(unix)]
 fn gh_that_posts(root: &Path) -> PathBuf {
     let answer = json!({ "data": {
-        "repository": { "issueOrPullRequest": { "id": "I_kw1" } },
+        "repository": { "issueOrPullRequest": { "id": "I_kw1" }, "isPrivate": true },
         "addComment": { "commentEdge": { "node": { "url": "https://github.com/o/r/issues/8#issuecomment-1" } } },
     } });
     gh(root, &answer)
@@ -819,4 +820,48 @@ async fn the_persons_answer_is_posted_as_its_words_and_an_agents_is_not() {
         asked[1]
     );
     assert!(asked[1].contains(&body), "{}", asked[1]);
+}
+
+/// Each Question on a page is told whether its repository is private,
+/// read once a repository; one with no page is not read (#4297).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_questions_page_is_read_private_once_a_repository() {
+    let world = World::new(gh_that_posts).await;
+    let asked = |item: &str, on: Option<&str>| {
+        let payload =
+            json!({ "item": item, "turn": "u", "title": "Merge?", "choices": [], "on": on });
+        json!({ "kind": "question.asked", "thread": "t1", "payload": payload })
+    };
+    let agent = Participant::Agent(AgentId::new());
+    for (item, on) in [
+        ("q1", Some("https://github.com/o/r/pull/1")),
+        ("q2", None),
+        ("q3", Some("https://github.com/o/r/issues/2")),
+        ("q4", Some("https://github.com/o/s/pull/3")),
+    ] {
+        let said = world.call(agent, "agents.say", asked(item, on)).await;
+        said.unwrap();
+    }
+    let project = world.kernel.project(world.project).await.unwrap();
+    let filter = || EventFilter {
+        module: Some("pulls".into()),
+        subject: Some("t1".into()),
+        kinds: Some(vec!["page.read".into()]),
+    };
+    let mut said = Vec::new();
+    for _ in 0..100 {
+        said = project.events_after(0, filter(), usize::MAX).await.unwrap();
+        if said.len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let said: Vec<_> = said.into_iter().map(|e| e.payload).collect();
+    let read = |item: &str| json!({ "item": item, "private": true });
+    assert_eq!(said, [read("q1"), read("q3"), read("q4")]);
+    let asked = std::fs::read_to_string(world._root.path().join("asked")).unwrap();
+    let asked: Vec<&str> = asked.split("\n---\n").filter(|a| !a.is_empty()).collect();
+    assert_eq!(asked.len(), 2, "o/r once, o/s once: {asked:?}");
+    assert!(asked.iter().all(|a| a.contains("isPrivate")), "{asked:?}");
 }

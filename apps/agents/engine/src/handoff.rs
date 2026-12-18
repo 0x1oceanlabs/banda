@@ -398,6 +398,7 @@ mod tests {
                 closed_by: None,
                 closed_why: None,
                 posted: None,
+                private: None,
                 about: None,
                 on: None,
                 note: None,

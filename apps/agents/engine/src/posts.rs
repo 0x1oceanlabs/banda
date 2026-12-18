@@ -138,7 +138,22 @@ fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, now: Posted) -> Resu
     Ok(())
 }
 
-/// `answer.posted` or `answer.unposted`, as `pulls` says it.
+/// Keeps whether `item`'s page is private on its Question, for its
+/// card's mark.
+fn read(tx: &mut Tx<'_>, author: Participant, item: ItemId, is: bool) -> Result<(), Error> {
+    let Some((thread, mut found)) = store::item(tx.sql(), item)? else {
+        return Ok(());
+    };
+    let Body::Question { private, .. } = &mut found.body else {
+        return Ok(());
+    };
+    *private = Some(is);
+    store::set_body(tx.sql(), item, &found.body)?;
+    let fact = Fact::QuestionPrivate { item, private: is };
+    emit(tx, author, thread, &fact)
+}
+
+/// `answer.posted`, `answer.unposted` or `page.read`, as `pulls` says it.
 #[derive(Deserialize)]
 struct Said {
     item: ItemId,
@@ -146,10 +161,13 @@ struct Said {
     url: Option<String>,
     #[serde(default)]
     why: Option<String>,
+    #[serde(default)]
+    private: Option<bool>,
 }
 
-/// Keeps what `pulls` says of each post on its Question, once, as the fact
-/// is acked in the same transaction. One that does not fit is skipped.
+/// Keeps what `pulls` says of each post, and of each page, on its
+/// Question, once, as the fact is acked in the same transaction. One that
+/// does not fit is skipped.
 pub async fn follow(mut heard: Listener) {
     loop {
         let event = match heard.next().await {
@@ -174,15 +192,16 @@ pub async fn follow(mut heard: Listener) {
     }
 }
 
-/// Keeps what `event` says of a post on its Question.
+/// Keeps what `event` says of a post, or of a page, on its Question.
 fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
     let Ok(said) = serde_json::from_value::<Said>(event.payload.clone()) else {
         return Ok(());
     };
-    let now = match (event.kind.as_str(), said.url, said.why) {
-        ("answer.posted", Some(url), _) => Posted::Posted { url },
-        ("answer.unposted", _, Some(why)) => Posted::NotPosted { why },
-        _ => return Ok(()),
-    };
-    keep(tx, event.author, said.item, now)
+    let (author, item) = (event.author, said.item);
+    match (event.kind.as_str(), said.url, said.why, said.private) {
+        ("answer.posted", Some(url), ..) => keep(tx, author, item, Posted::Posted { url }),
+        ("answer.unposted", _, Some(why), _) => keep(tx, author, item, Posted::NotPosted { why }),
+        ("page.read", .., Some(is)) => read(tx, author, item, is),
+        _ => Ok(()),
+    }
 }

@@ -205,6 +205,11 @@ test("a Question opens, then is answered or closed", () => {
   const posted = { state: "posted", url: "https://github.com/o/r/pull/8#c" }
   const done = apply(posting, event("question.posted", { item: "q", posted }))
   expect(done.items[1].body).toMatchObject({ state: "answered", posted })
+  const read = apply(
+    asked,
+    event("question.private", { item: "q", private: true })
+  )
+  expect(read.items[1].body).toMatchObject({ state: "open", private: true })
 })
 
 test("an issue the Agent drafted waits, then goes as the Person wrote it, or not (ADR 0039)", () => {

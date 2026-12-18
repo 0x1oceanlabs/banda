@@ -23211,6 +23211,20 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
 
     // Chosen, with the Person's own words: the question and the answer.
     let item = asked(Some(page)).await;
+    // Before, pulls says its page is private: the Question keeps it.
+    let read = json!({ "kind": "page.read", "item": item, "private": true, "thread": task });
+    world.call(world.person(), "pulls.say", read).await.unwrap();
+    let private_in = |view: &ThreadView| {
+        let found = view.items.iter().find(|i| i.id == item).unwrap();
+        matches!(
+            found.body,
+            Body::Question {
+                private: Some(true),
+                ..
+            }
+        )
+    };
+    world.until(&task, private_in).await;
     let values = json!({ "answer": "1", "answer_custom": "Keep two till the phone lands." });
     answer(item, values, true).await.unwrap();
     let said = postings().await;

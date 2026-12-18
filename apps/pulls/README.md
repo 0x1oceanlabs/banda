@@ -48,7 +48,10 @@ page's node. It acks the fact before it posts, so a comment in their
 name goes once at most, and says `answer.posted` with the comment's
 address, or `answer.unposted` with why. A page of another repository
 than the Project's is posted on too: the Person sees it on the card
-before they answer.
+before they answer. The same listener hears `question.asked` with a page,
+reads whether its repository is private once a repository while the
+engine runs, and says `page.read`, for the card's mark; one it cannot
+read it says nothing of.
 
 In the new window a Task that links pull requests has them in its details
 too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'
