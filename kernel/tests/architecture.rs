@@ -1895,12 +1895,7 @@ fn reads_words(code: &str) -> usize {
 /// marked `fallback: Stable <version>`, which `scripts/fallbacks.mjs`
 /// says to remove once a newer Stable is out. A list that only falls.
 // list: kernel-message-words
-const MESSAGE_WORDS: &[(&str, usize)] = &[
-    // A stream called as a call, from an engine without `wants`.
-    ("engine/src/main.rs", 1),
-    // A call that needs a command ID, from an engine without `wants`.
-    ("engine/src/peers.rs", 1),
-];
+const MESSAGE_WORDS: &[(&str, usize)] = &[];
 
 #[test]
 fn nothing_is_told_by_a_messages_words_but_what_the_list_holds() {

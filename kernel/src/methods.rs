@@ -361,7 +361,7 @@ fn acts() -> Does {
 /// The refusal for a command sent with no command ID: what a client of
 /// an older build gets of a method that became a command since, and shows
 /// as it is (#3093), so it says what to do in the Person's words. A
-/// newer client knows it by `wants`, and 0.3159 by these words.
+/// newer client knows it by `wants`.
 pub(crate) fn needs_command_id(method: &str) -> Refusal {
     Refusal {
         wants: Some(banda_base::Wants::Command),
