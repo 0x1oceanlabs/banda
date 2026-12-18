@@ -66,6 +66,11 @@ export type ViewState = {
 
 const NONE: ReadonlySet<string> = new Set()
 
+/** The attribute of a stop of the pick in the list: its key. A card has
+ * `data-card` too, a Project's card among them; a group's header
+ * `data-group`, its key, and `aria-expanded`; "+ N more" `data-more`. */
+export const PICK = "data-pick"
+
 /** The Archive's section's key. */
 const ARCHIVE = sectionKey("archive")
 
@@ -97,6 +102,8 @@ export class SidebarView implements Readable<ViewState> {
   #list: HTMLElement | null = null
   readonly #scrolls = new Map<Tab, number>()
   #at: string | undefined
+  // The section whose first card is picked once it is drawn.
+  #first: string | undefined
 
   constructor(small = false, sections = false) {
     this.small = small
@@ -140,14 +147,35 @@ export class SidebarView implements Readable<ViewState> {
   /** As a section asked for is drawn (`show`): the block asked for comes
    * to the list's top, where the list draws it. */
   readonly scrollTo = () => {
+    if (!this.get().sections) return
+    this.#pickFirst()
     const at = this.#at
-    if (!at || !this.get().sections) return
+    if (!at) return
     this.#at = undefined
     const scroller = scrollerOf(this.#list)
     const block = scroller?.querySelector(`[data-block="${at}"]`)
     if (scroller && block)
       scroller.scrollTop +=
         block.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  }
+
+  /** The first card of the section asked for (`show`'s `first`), as it
+   * is drawn, or its head where it holds none drawn (#4252). */
+  #pickFirst() {
+    const section = this.#first
+    this.#first = undefined
+    const head =
+      section && this.#list?.querySelector(`[data-block="${section}"]`)
+    if (!head) return
+    const stops = [...this.#list!.querySelectorAll(`[${PICK}]`)]
+    const next = stops.slice(stops.indexOf(head) + 1)
+    const end = next.findIndex((stop) =>
+      stop.matches('[data-block^="section:"]')
+    )
+    const card = (end < 0 ? next : next.slice(0, end)).find((stop) =>
+      stop.hasAttribute("data-card")
+    )
+    this.pick(this.get().tab, (card ?? head).getAttribute(PICK)!)
   }
 
   /**
@@ -158,19 +186,24 @@ export class SidebarView implements Readable<ViewState> {
    * that had it may go with the tab it was in: the focus never falls to
    * the page.
    */
-  readonly show = (next: Tab, block?: string) => {
+  readonly show = (next: Tab, block?: string, first = false): boolean => {
     const { tab, sections, folded } = this.get()
-    if (this.small || next === tab) return
     // In sections the place is in the list already, and the tab stays the
     // Inbox: its section unfolds, and its head, or `block`, comes to the
-    // top once it is drawn.
-    if (sections) {
-      if (next === "inbox") return
-      this.#at = block ?? sectionKey(next)
-      if (sectionFolded(next, folded)) this.toggle(sectionKey(next))
+    // top once it is drawn, Your turn's but for the Inbox, which stays.
+    // With `first`, its first card is picked then. It answers whether the
+    // section is drawn.
+    if (sections && !this.small) {
+      const section = next === "inbox" ? "turn" : next
+      const key = sectionKey(section)
+      if (!this.#list?.querySelector(`[data-block="${key}"]`)) return false
+      if (first) this.#first = key
+      if (next !== "inbox") this.#at = block ?? key
+      if (sectionFolded(section, folded)) this.toggle(key)
       else this.scrollTo()
-      return
+      return true
     }
+    if (this.small || next === tab) return false
     const list = this.#list
     const scroller = scrollerOf(list)
     if (scroller) this.#scrolls.set(tab, scroller.scrollTop)
@@ -182,6 +215,7 @@ export class SidebarView implements Readable<ViewState> {
       focused?.getAttribute("role") !== "listbox"
     )
       document.getElementById(tabId(next))?.focus()
+    return true
   }
 
   /** Folds or unfolds the group of that key. The Archive's section,
