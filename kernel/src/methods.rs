@@ -871,7 +871,7 @@ macro_rules! methods {
         // this guards its own `projects.*`, which keep no receipt yet.
         $crate::methods!(@check $kind $ask);
         let params: $p = $crate::methods::read(&$ask, $params)?;
-        let answer: $a = $self.$name($ask, params).await?;
+        let answer: $a = $crate::methods!(@boxed $self.$name($ask, params)).await?;
         $crate::methods::answer(answer)
     }};
     (@check command $ask:ident) => {
@@ -880,7 +880,19 @@ macro_rules! methods {
     (@check call $ask:ident) => {};
     (@stream stream $self:ident $ask:ident $params:ident $name:ident $p:ty) => {{
         let params: $p = $crate::methods::read(&$ask, $params)?;
-        $self.$name($ask, params).await
+        $crate::methods!(@boxed $self.$name($ask, params)).await
+    }};
+    // The handler's future, built in a frame of its own and boxed: in a
+    // debug build a dispatch's frame keeps a slot for each line's future,
+    // and a module of a hundred lines overflowed a test thread's stack on
+    // Windows (#4302).
+    (@boxed $future:expr) => {{
+        fn boxed<F: ::std::future::Future>(
+            make: impl FnOnce() -> F,
+        ) -> ::std::pin::Pin<::std::boxed::Box<F>> {
+            ::std::boxed::Box::pin(make())
+        }
+        boxed(|| $future)
     }};
     (@stream $kind:ident $self:ident $ask:ident $params:ident $name:ident $p:ty) => {
         Err($crate::Refusal::invalid(format!("{} is not a stream.", $crate::methods::bare(stringify!($name)))))
