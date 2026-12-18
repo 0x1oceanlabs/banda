@@ -87,6 +87,7 @@ import {
   pageAt,
   pageOf,
   pagesVersion,
+  tabBack,
   toFront,
   watchPages,
 } from "./pages"
@@ -107,7 +108,6 @@ import {
   type TabKey,
   watchingAt,
   withChanged,
-  withTabBack,
   withoutTab,
   withTab,
 } from "./tabs"
@@ -199,21 +199,12 @@ function BrowserPane({
       now.current = { ...now.current, args: next }
       now.current.update(next)
     }
-    // A tab given an address that showed nothing in it, a file shown in
-    // Files (#2763) or a download (#3366), shows again what it showed.
-    const back = (id: string) => {
-      const page = pageAt(id)
-      const was = page?.stay() ?? ""
-      change(withTabBack(now.current.args, id, was, newId(), page?.opener))
-    }
+    const back = (id: string) => change(tabBack(now.current.args, id))
     return {
       project,
       open: (url, { from, background = false } = {}) => {
         const tab = { ...blankTab(newId()), url }
-        // Its page is made now, to know its opener; out of sight while
-        // it is in the background.
-        const page = pageOf(tab.id, url)
-        if (page) page.opener = from
+        pageOf(tab.id, url, from)
         const after = from === undefined ? undefined : at(from) + 1 || undefined
         change(withTab(now.current.args, tab, after, background))
         return tab.id
