@@ -1526,6 +1526,11 @@ mod tests {
                 &["projects.trust"],
             ),
             (
+                Persons,
+                "a reaction is a Person's gesture; an Agent answers in words, and reacting is a right Roma gives later (#4146)",
+                &["agents.react"],
+            ),
+            (
                 Called,
                 "a Person makes an Arc with Trust, and of Agents only their main Arc's, seldom, with `banda call` (ADR 0185, 0187)",
                 &["agents.make_arc"],

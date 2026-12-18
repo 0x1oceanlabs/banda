@@ -510,14 +510,14 @@ pub struct ImageRow {
     pub(crate) item: Option<ItemId>,
 }
 
-/// `body`, each Person it names as who answered, closed or changed it being
-/// `person` instead, each once; none where it names no Person, or is no
-/// body this build reads.
+/// `body`, each Person it names as who answered, closed, changed or
+/// reacted to it being `person` instead, each once; none where it names no
+/// Person, or is no body this build reads.
 fn named_as(body: &str, person: &serde_json::Value) -> Option<String> {
-    // Most bodies name no one who answered, closed or changed them
-    // (each key ends in `_by`), or no Person, and are read no further: a
+    // Most bodies name no one who answered, closed, changed or reacted to them
+    // (each key ends in `by`), or no Person, and are read no further: a
     // quote in their text is escaped.
-    if !body.contains("_by\"") || !body.contains("\"person\"") {
+    if !body.contains("by\"") || !body.contains("\"person\"") {
         return None;
     }
     let is_person = |one: &serde_json::Value| one["kind"] == "person";
@@ -540,6 +540,22 @@ fn named_as(body: &str, person: &serde_json::Value) -> Option<String> {
             }
             one.clone_from(person);
             std::mem::take(&mut first)
+        });
+        named = true;
+    }
+    if let Some(reactions) = read.get_mut("reactions").and_then(|all| all.as_array_mut())
+        && reactions.iter().any(|one| is_person(&one["by"]))
+    {
+        // Each reaction of a Person is this one's here, each emoji once.
+        let mut kept = Vec::new();
+        reactions.retain_mut(|one| {
+            if !is_person(&one["by"]) {
+                return true;
+            }
+            one["by"].clone_from(person);
+            let fresh = !kept.contains(&one["emoji"]);
+            kept.push(one["emoji"].clone());
+            fresh
         });
         named = true;
     }
@@ -685,6 +701,7 @@ mod tests {
                 from: None,
                 question: None,
                 replies: None,
+                reactions: Vec::new(),
                 edited_by: Vec::new(),
                 points: None,
             };
@@ -741,8 +758,8 @@ mod tests {
     }
 
     /// A Thread from another machine names its Persons as this one's: its
-    /// authors, who answered its Questions and who changed its messages
-    /// (#3407). An Agent's stays its own.
+    /// authors, who answered its Questions, who changed its messages
+    /// (#3407) and who reacted to them (#2742, row 68). An Agent's stays its own.
     #[test]
     fn a_thread_from_another_machine_names_its_persons_as_this_ones() {
         use rusqlite::types::Value;
@@ -761,6 +778,11 @@ mod tests {
                         "kind": "message",
                         "text": "hi",
                         "edited_by": [person(there), agent, person(other)],
+                        "reactions": [
+                            { "by": person(there), "emoji": "👍", "at": 1 },
+                            { "by": person(other), "emoji": "👍", "at": 2 },
+                            { "by": person(other), "emoji": "🎉", "at": 3 },
+                        ],
                     })),
                 ],
                 vec![
@@ -785,6 +807,12 @@ mod tests {
         let here = serde_json::json!(here);
         assert_eq!(read(0, 0), serde_json::json!(agent));
         assert_eq!(read(0, 1)["edited_by"], serde_json::json!([here, agent]));
+        // Each emoji once, as this machine's Person's.
+        let reactions = serde_json::json!([
+            { "by": here, "emoji": "👍", "at": 1 },
+            { "by": here, "emoji": "🎉", "at": 3 },
+        ]);
+        assert_eq!(read(0, 1)["reactions"], reactions);
         assert_eq!(read(1, 1)["answered_by"], here);
         assert_eq!(read(1, 1)["closed_by"], here);
         assert_eq!(read(2, 0), here);

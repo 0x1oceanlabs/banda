@@ -262,7 +262,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
-  const replies = useReplying(thread, state, send, composer)
+  // Reply only in the new window's card (#4146).
+  const replies = useReplying(thread, next ? state : undefined, send, composer)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).

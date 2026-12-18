@@ -22678,3 +22678,68 @@ async fn a_send_with_a_word_this_engine_does_not_know_is_sent() {
         "{view:?}"
     );
 }
+
+/// A Person's reaction to a message is a field of it, which `item.reacted`
+/// says, and it starts no turn: the next turn's Agent reads it once, and
+/// one taken back says nothing. Only a Person reacts, with one of the six
+/// (#2742, rows 68 and 81).
+#[tokio::test]
+async fn a_reaction_starts_no_turn_and_the_next_turn_reads_it_once() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let (thread, view) = world.finish(None, "the plan\nits second line").await;
+    let reply = (view.items.iter().rev())
+        .find(|item| item.author != person && matches!(item.body, Body::Message { .. }))
+        .unwrap()
+        .id;
+    let react = |emoji: &str, on: bool| json!({ "thread": thread, "item": reply, "emoji": emoji, "on": on });
+    for (emoji, on) in [("👍", true), ("🎉", true), ("🎉", false)] {
+        world
+            .call(person, "agents.react", react(emoji, on))
+            .await
+            .unwrap();
+    }
+    // An Agent answers in words, and a seventh is no reaction.
+    let agent = Participant::Agent(world.listed(&thread).await.agent);
+    let refused = world.call(agent, "agents.react", react("👍", true)).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert_eq!(
+        refused.message,
+        "A reaction is a Person's gesture; an Agent answers in words."
+    );
+    let refused = world.call(person, "agents.react", react("🦄", true)).await;
+    assert_eq!(refused.unwrap_err().code, Code::Invalid);
+
+    let now = world.thread(&thread).await;
+    assert_eq!(
+        now.turns.len(),
+        view.turns.len(),
+        "a reaction starts no turn"
+    );
+    let item = now.items.iter().find(|item| item.id == reply).unwrap();
+    let Body::Message { reactions, .. } = &item.body else {
+        panic!("a message: {item:?}");
+    };
+    let set: Vec<_> = (reactions.iter())
+        .map(|one| (one.by, one.emoji.as_str()))
+        .collect();
+    assert_eq!(set, [(person, "👍")]);
+    let facts = world.facts("item.reacted").await;
+    assert_eq!(facts.len(), 3);
+    assert_eq!(
+        facts[0].payload,
+        json!({ "item": reply, "emoji": "👍", "on": true })
+    );
+
+    // The next turn reads it, and the one after it not again.
+    let (_, view) = world.finish(Some(&thread), "go on").await;
+    let read = last_reply(&view);
+    let said = "since you last read their reactions. It is no request:\n\
+                - 👍 to: You said: the plan\n\ngo on";
+    assert!(read.contains(said), "{read}");
+    let (_, view) = world.finish(Some(&thread), "and then").await;
+    let read = last_reply(&view);
+    assert!(!read.contains("reacted"), "{read}");
+}

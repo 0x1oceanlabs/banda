@@ -20,6 +20,7 @@ mod elsewhere;
 mod images;
 mod latest;
 mod migrations;
+mod reactions;
 mod waits;
 pub use elsewhere::{
     asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds, keep_answer, keep_asker,
@@ -31,6 +32,7 @@ pub use images::{
 };
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
+pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -3262,6 +3264,7 @@ mod tests {
             from: None,
             question: None,
             replies: None,
+            reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         });
@@ -3694,6 +3697,7 @@ mod tests {
                     from: None,
                     question: None,
                     replies: None,
+                    reactions: Vec::new(),
                     edited_by: Vec::new(),
                     points: None,
                 }
@@ -3802,6 +3806,7 @@ mod tests {
             from: None,
             question: None,
             replies: None,
+            reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         }
@@ -4738,6 +4743,7 @@ mod tests {
             from: None,
             question: None,
             replies: None,
+            reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         });
@@ -4754,6 +4760,7 @@ mod tests {
             from: None,
             question: None,
             replies: None,
+            reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         });
@@ -4867,6 +4874,7 @@ mod tests {
                 from: None,
                 question: None,
                 replies: None,
+                reactions: Vec::new(),
                 edited_by: Vec::new(),
                 points: None,
             },
@@ -5101,6 +5109,7 @@ mod tests {
                 from: None,
                 question: None,
                 replies: None,
+                reactions: Vec::new(),
                 edited_by: Vec::new(),
                 points: None,
             },

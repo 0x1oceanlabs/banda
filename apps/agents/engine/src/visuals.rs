@@ -10,12 +10,12 @@
 //! as an image no message took does.
 
 use crate::images::{blocking, let_go_unnamed, remove, write_whole};
-use crate::model::{Fit, VisualId};
+use crate::model::{Body, Fact, Fit, VisualId};
 use crate::rules::message::{LARGEST_IMAGE, MB};
 use crate::store;
 use crate::visual_page::{grows, image_kind, named_images, with_put};
 use banda_kernel::Refusal;
-use banda_kernel::{Error, ModuleProject};
+use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -234,6 +234,37 @@ pub async fn sweep_unnamed(project: ModuleProject, visuals: Visuals) {
     if let Err(error) = swept {
         tracing::warn!(%error, "could not sweep the Visuals no item names");
     }
+}
+
+/// Writes a Visual into the Agent's own Thread, in its turn that runs.
+pub(crate) fn show(
+    tx: &mut Tx<'_>,
+    agent: AgentId,
+    visual: VisualId,
+    title: String,
+    height: u32,
+    heights: Vec<Fit>,
+) -> Result<(), Error> {
+    let body = Body::Visual {
+        visual,
+        title,
+        height,
+        heights,
+    };
+    let refused = "A Visual shows in a turn that runs.";
+    let (thread, item, turn) = crate::agent_item(tx, agent, refused, body)?;
+    let Body::Visual { title, heights, .. } = item.body else {
+        unreachable!("a Visual was written")
+    };
+    let fact = Fact::VisualShown {
+        item: item.id,
+        turn,
+        visual,
+        title,
+        height,
+        heights,
+    };
+    crate::emit(tx, Participant::Agent(agent), thread, &fact)
 }
 
 #[cfg(test)]

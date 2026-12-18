@@ -557,4 +557,5 @@ CREATE TABLE agents_landed (
     // The moves the landings a job began are known as where they went, so a
     // job cut short by a restart asks their copies back (#3938).
     "ALTER TABLE agents_moves ADD COLUMN landings TEXT NOT NULL DEFAULT '[]';",
+    "ALTER TABLE agents_threads ADD COLUMN reactions_read INTEGER;", // when its Agent last read its Person's reactions (#4146; `reactions.rs`)
 ];

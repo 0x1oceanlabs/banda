@@ -19,6 +19,10 @@ export function MessageEntry({
   const { reader, acts, agent } = useThreadAround()
   const body = item.body
   const onReply = acts.reply && (() => acts.reply?.(item))
+  const onReact =
+    acts.react &&
+    ((emoji: string, on: boolean) => acts.react?.(item, emoji, on))
+  const reactions = { reactions: body.reactions, onReact }
   const reply = (
     <AgentMessage
       entry={item.id}
@@ -28,6 +32,7 @@ export function MessageEntry({
       found={found}
       onFork={forks && (() => acts.fork(forks))}
       onReply={onReply}
+      {...reactions}
       from={
         writer && (
           <Writer
@@ -55,6 +60,7 @@ export function MessageEntry({
       reader={reader}
       quote={quotes && <ReplyQuote item={quotes} agent={agent} />}
       onReply={onReply}
+      {...reactions}
     />
   ) : body.points ? (
     // Another Task's Question its Agent pointed at (#3493), in place of

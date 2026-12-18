@@ -69,6 +69,7 @@ mod points;
 mod questions;
 mod queue;
 mod queued;
+mod reactions;
 mod retirements;
 mod rewinding;
 pub mod rings;
@@ -945,6 +946,10 @@ banda_kernel::methods! {
         /// back. An Agent renames one where its Person trusts its Project
         /// (ADR 0162, decision 6).
         command rename(Rename) -> (), Manage;
+        /// Sets a Person's reaction on a message of a Task, one of 👍 ❤️ 😂
+        /// 🎉 👀 ✅, or takes it back: its Agent reads it with its next
+        /// turn, and it wakes nothing. An Agent answers in words.
+        command react(reactions::React) -> (), Write;
         /// Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
         /// trusted Project. An Arc is woken unasked, which widens what its
         /// Agent does: its Person makes one with `Trust`, and of Agents only
@@ -2290,6 +2295,12 @@ impl Agents {
             .await
     }
 
+    async fn react(&self, call: Call, ask: reactions::React) -> Result<(), Refusal> {
+        let author = call.participant();
+        call.command(move |tx| reactions::react(tx, author, ask))
+            .await
+    }
+
     async fn wake_arc(&self, call: Call, wake: wakes::ArcWake) -> Result<(), Refusal> {
         wakes::wake(call, wake, self.turns_a_day()).await
     }
@@ -2542,7 +2553,7 @@ impl Agents {
         // The file first: an item never names a page that is not there.
         visuals.keep(visual, html).await.map_err(Error::from)?;
         let shown = call
-            .command(move |tx| show_visual(tx, agent, visual, title, height, heights))
+            .command(move |tx| visuals::show(tx, agent, visual, title, height, heights))
             .await;
         if shown.is_err() {
             visuals.forget(visual).await;
@@ -2844,37 +2855,6 @@ fn decoded(data: &str, what: &str) -> Result<Vec<u8>, Refusal> {
     BASE64
         .decode(data.as_bytes())
         .map_err(|_| Refusal::invalid(format!("The {what}'s bytes are not base64.")))
-}
-
-/// Writes a Visual into the Agent's own Thread, in its turn that runs.
-fn show_visual(
-    tx: &mut Tx<'_>,
-    agent: AgentId,
-    visual: VisualId,
-    title: String,
-    height: u32,
-    heights: Vec<Fit>,
-) -> Result<(), Error> {
-    let body = Body::Visual {
-        visual,
-        title,
-        height,
-        heights,
-    };
-    let refused = "A Visual shows in a turn that runs.";
-    let (thread, item, turn) = agent_item(tx, agent, refused, body)?;
-    let Body::Visual { title, heights, .. } = item.body else {
-        unreachable!("a Visual was written")
-    };
-    let fact = Fact::VisualShown {
-        item: item.id,
-        turn,
-        visual,
-        title,
-        height,
-        heights,
-    };
-    emit(tx, Participant::Agent(agent), thread, &fact)
 }
 
 /// Writes `body` by the Agent into its own Thread, in its turn that runs,

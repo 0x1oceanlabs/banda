@@ -378,6 +378,7 @@ pub fn post(
             from: from.clone(),
             question,
             replies,
+            reactions: Vec::new(),
             edited_by: Vec::new(),
             points: None,
         },
@@ -566,7 +567,7 @@ pub fn replies(sql: &Connection, item: ItemId) -> Result<Option<ItemId>, Error> 
 /// What the message `item` answers, as its Harness reads it: the first
 /// line of that message's words, cut to [`QUOTED`] characters, or that it
 /// was images.
-pub fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
+fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
     let Some(answered) = replies(sql, item)? else {
         return Ok(None);
     };
@@ -577,13 +578,19 @@ pub fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
                 body: Body::Message { text, images, .. },
                 ..
             },
-        )) => {
-            let line = text.lines().map(str::trim).find(|line| !line.is_empty());
-            let line = line.map(|line| line.chars().take(QUOTED).collect());
-            line.or_else(|| (!images.is_empty()).then(|| IMAGES.to_owned()))
+        )) if !text.trim().is_empty() || !images.is_empty() => {
+            let line = crate::rules::message::first_line(&text);
+            Some(line.chars().take(QUOTED).collect())
         }
         _ => None,
     })
+}
+
+/// The message `item`'s `text` as its Harness reads it: what it answers
+/// first, if it is a reply (#2742, row 68).
+pub fn replying(sql: &Connection, item: ItemId, text: &str) -> Result<String, Error> {
+    let quoted = quoted(sql, item)?;
+    Ok(crate::rules::message::replying(quoted.as_deref(), text))
 }
 
 /// What a reply that names no message of its Task is told.
@@ -605,9 +612,6 @@ pub fn may_reply(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<(),
 
 /// How much of the message it answers a reply quotes to its Harness.
 const QUOTED: usize = 200;
-
-/// What a reply quotes of a message of images and no words.
-const IMAGES: &str = "(images)";
 
 /// A message its turn could not take waits for a turn of its own, once.
 pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
