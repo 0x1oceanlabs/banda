@@ -161,7 +161,7 @@ test("a machine's tab is in the row as any other, and names the tab it watches",
   // Its close button takes it out of the row alone; the last one closes
   // the Pane.
   expect(ids(withoutTab(args, 2))).toBe("ab:1")
-  const alone = browserWatching(100001, "https://m.test/")
+  const alone = browserWatching([{ tab: 100001, url: "https://m.test/" }])
   expect(alone.tabs).toHaveLength(1)
   expect(alone.tabs[0]).toMatchObject({ machine: 100001 })
   expect(withoutTab(alone, 0)).toBeNull()

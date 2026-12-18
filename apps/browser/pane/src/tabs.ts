@@ -216,9 +216,14 @@ export function readArgs(kept: KeptArgs): BrowserArgs {
   return { tabs, shown: Math.min(before.length, Math.max(tabs.length - 1, 0)) }
 }
 
-/** A browser whose one tab watches the machine's tab `machine`. */
-export function browserWatching(machine: number, url?: string): BrowserArgs {
-  return { tabs: [machineTab(newId(), machine, url)], shown: 0 }
+/** A machine's tab to watch, last seen at `url`. */
+export type Watched = { tab: number; url?: string }
+
+/** A browser whose tabs watch the machine's tabs `watched`, and show the
+ * last of them. */
+export function browserWatching(watched: readonly Watched[]): BrowserArgs {
+  const tabs = watched.map(({ tab, url }) => machineTab(newId(), tab, url))
+  return { tabs, shown: Math.max(tabs.length - 1, 0) }
 }
 
 /** A browser that opens `url` in its one tab, `id`. */

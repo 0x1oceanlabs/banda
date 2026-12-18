@@ -345,7 +345,9 @@ PR.
     site's Question with Deny, Always and Once, which the Task then
     draws no drawer for. Two cards show, and more fold into one line. A
     tab that appears while the Task is shown and its turn runs opens
-    beside it by itself, once, but on a phone. The list comes on
+    beside it by itself, once, but on a phone; tabs that appear together
+    go into one Pane, the browser beside the Task or one new one, which
+    shows the tab the Agent is in (`watchBeside`, #4292). The list comes on
     `browser.following`, one stream a Project while anything follows it
     (`machine-tabs.ts`); a machine with no such stream is read with
     `browser.tabs` as before.
