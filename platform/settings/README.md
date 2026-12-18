@@ -45,6 +45,12 @@ the one writer, for the settings Pane, `banda settings` and an Agent, whose
 files are read-only behind the fence; what only the Person changes is
 refused an Agent with the file's reason (ADR 0083), and a change the Person
 makes is told to what follows it, as the mode for a Harness's new Threads.
+A Person changes a machine's settings files by `Administer`, as an
+owner or an admin (`may_change_file`); a member changes none of them,
+and a viewer nothing. An Agent changes them as its method's right lets
+it, but machine.toml, harnesses.toml and sharing.toml, which ask
+`Administer`. The keys module's `bind`, `free`, `reset` and `set_mod`
+ask the same of keys.toml.
 The three are commands (#3093): sent again with their ID after a broken
 connection, they are answered as they were and write nothing again, and
 each keeps a fact in the machine's own log (`set`, `reset`, `renamed`)

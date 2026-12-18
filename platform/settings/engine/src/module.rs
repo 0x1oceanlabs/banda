@@ -109,12 +109,18 @@ async fn record(
 /// their Agent where they trust its Project (ADR 0179; Roma, 2026-12-09).
 const THE_MACHINES: [&str; 3] = ["machine.toml", "harnesses.toml", "sharing.toml"];
 
-/// Whether the caller of `call` may change the file `name`: the
-/// machine's own files ask `Administer`.
-async fn may_change_file(call: &Call, name: &str) -> Result<(), Refusal> {
-    match THE_MACHINES.contains(&name) {
-        true => call.allowed(Right::Administer).await,
-        false => Ok(()),
+/// Whether the caller of `call` may change the settings file `name` on
+/// this machine. A Person changes none of them but by `Administer`, an
+/// owner or an admin: a member and a viewer change nothing of the
+/// machine's, nor of its owner's own (#4198), which are told apart once
+/// the kernel says who its owner is to a module. An Agent changes them
+/// as its method's right lets it, but the machine's own files, which ask
+/// `Administer`.
+pub async fn may_change_file(call: &Call, name: &str) -> Result<(), Refusal> {
+    match call.participant() {
+        Participant::Person(_) => call.allowed(Right::Administer).await,
+        _ if THE_MACHINES.contains(&name) => call.allowed(Right::Administer).await,
+        _ => Ok(()),
     }
 }
 
@@ -199,8 +205,8 @@ impl SettingsModule {
     async fn set(&self, call: Call, set: SetSetting) -> Result<String, Refusal> {
         let SetSetting { file, key, value } = set;
         let why = self.settings.only_the_person(&file, &key, Some(&value));
-        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
+        may_change_file(&call, &file).await?;
         self.settings
             .set(&self.config, &file, &key, &value)
             .map_err(refused)?;
@@ -213,8 +219,8 @@ impl SettingsModule {
     async fn reset(&self, call: Call, reset: ResetSetting) -> Result<String, Refusal> {
         let ResetSetting { file, key } = reset;
         let why = self.settings.only_the_person(&file, &key, None);
-        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
+        may_change_file(&call, &file).await?;
         self.settings
             .reset(&self.config, &file, &key)
             .map_err(refused)?;
@@ -227,8 +233,8 @@ impl SettingsModule {
     async fn rename(&self, call: Call, rename: RenameSetting) -> Result<String, Refusal> {
         let RenameSetting { file, key, to } = rename;
         let why = self.settings.only_the_person_renames(&file, &key, &to);
-        may_change_file(&call, &file).await?;
         may_change(call.participant(), &file, &key, why)?;
+        may_change_file(&call, &file).await?;
         self.settings
             .rename(&self.config, &file, &key, &to)
             .map_err(refused)?;
