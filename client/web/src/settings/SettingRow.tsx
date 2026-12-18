@@ -11,7 +11,12 @@ import type { Problem } from "@banda/contract/look"
 import { type Row, type Setting, tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
-import { Choice, Many, RowFrame } from "@banda/ui/components/setting-row"
+import {
+  Choice,
+  Many,
+  RowFrame,
+  wordsOf,
+} from "@banda/ui/components/setting-row"
 import { Slider } from "@banda/ui/components/slider"
 import { Switch } from "@banda/ui/components/switch"
 import { Textarea } from "@banda/ui/components/textarea"
@@ -21,6 +26,8 @@ import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
 import { FileCogIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { onThisDevice } from "./write"
+import { Stands } from "./SwitchRow"
+import { withRefused } from "./machine-settings"
 import { device } from "../boot"
 
 export function SettingRow({
@@ -32,6 +39,7 @@ export function SettingRow({
   writer = onThisDevice,
   here = true,
   where,
+  refused: still,
 }: {
   row: Row
   setting?: Setting
@@ -50,13 +58,18 @@ export function SettingRow({
   /** In a narrow card, as a widget's (#3926): its control stands under its
    * name but a switch, and what it does is said under the pointer. */
   plain?: boolean
+  /** Why the Person may not change it, as its engine says (`useMay`):
+   * said after `about`, and how it stands in place of its control. */
+  refused?: string
 }) {
   // What was wrong when it was refused.
   const { refused, write, forget } = useWrite({ against: setting?.value })
   const set = (value: string) => write(writer.set(row.file, row.key, value))
   const reset = () => write(writer.reset(row.file, row.key))
   const stacked = plain && row.control.kind !== "switch"
-  const control = (
+  const control = still ? (
+    <Stood row={row} value={setting?.value} />
+  ) : (
     <Control
       row={row}
       value={setting?.value}
@@ -69,15 +82,15 @@ export function SettingRow({
     <RowFrame
       dataKey={row.key}
       title={plain ? <span title={row.about}>{row.title}</span> : row.title}
-      about={plain ? undefined : row.about}
+      about={plain ? undefined : withRefused(row.about, still) || undefined}
       file={row.file}
       where={where}
       from={setting?.from}
-      onReset={reset}
+      onReset={still ? undefined : reset}
       wrong={[...problems.map((p) => p.message), ...refused]}
       wide={row.control.kind === "lines" || stacked}
     >
-      {Custom ? (
+      {Custom && !still ? (
         <Custom
           row={row}
           setting={setting}
@@ -93,6 +106,35 @@ export function SettingRow({
         control
       )}
     </RowFrame>
+  )
+}
+
+/** How a key the Person may not change stands, in words, where its
+ * control would be: an option as `Choice` words it. */
+function Stood({ row, value }: { row: Row; value?: JsonValue }) {
+  const control = row.control
+  if (control.kind === "switch") return <Stands on={value === true} />
+  if (control.kind === "file")
+    return (
+      <span className="text-meta text-muted-foreground">In {row.file}</span>
+    )
+  const options = "options" in control ? control.options : []
+  const worded = (one: JsonValue) => {
+    const option = options.find((each) => each.value === one)
+    return option ? wordsOf(option) : String(one)
+  }
+  const shown =
+    value === undefined
+      ? "Auto"
+      : Array.isArray(value)
+        ? value.map(worded).join(", ")
+        : typeof value === "object" && value !== null
+          ? JSON.stringify(value)
+          : worded(value)
+  return (
+    <span className="shrink-0 truncate text-meta text-muted-foreground">
+      {shown}
+    </span>
   )
 }
 

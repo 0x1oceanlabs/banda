@@ -494,6 +494,13 @@ PR.
     `writerOf` in `machine-settings.ts`, writes a machine's key through
     its engine as the Person and the rest to this device's files, for its
     rows and its Body alike.
+  - What of it the Person may change, the engine that writes it says
+    (`useMay`, `settings.may`, #4198): a row it would refuse says the
+    engine's words and how it stands, with no control; an engine from
+    before answers it not, and the row offers the change. A browser tab
+    writes as the desktop does. `device.settings.own` says only whether
+    this device is its machine's own window, which picks its look (ADR
+    0146, decision 4).
   - The words of a row, its title, its about and its options, are the
     Rust doc comments the schema carries, never typed here again.
 

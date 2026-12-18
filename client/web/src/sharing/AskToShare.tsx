@@ -70,7 +70,8 @@ export function AskToShare({ engine }: { engine: Engine }) {
   // What goes, as the engine makes each event: the same code sends them.
   const read = useCallback(() => engine.call("sharing.example", {}), [engine])
   const example = useRead(asked ? null : read)
-  if (asked || !device.settings.writes()) return null
+  // The machine's own window asks it, once.
+  if (asked || !device.settings.own()) return null
 
   const answer = (chosen: Shares) =>
     act(async () => {

@@ -7,13 +7,14 @@
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
-import { type Engine, Unreachable } from "@banda/contract"
+import { type Engine, Refused, Unreachable } from "@banda/contract"
 import { classOf } from "@banda/contract/settings"
 import { settingsThrough } from "./write"
 import {
   hasMachinePart,
   type MachineSettings,
   useMachineSettings,
+  useMay,
   writerOf,
 } from "./machine-settings"
 
@@ -119,12 +120,8 @@ test("a section writes a key of the machine's through its engine, which says a r
     "arc is away: nothing was sent.",
   ])
   await writer.reset("agents.toml", "start.account")
-  // This device's: none in a browser, which writes no machine's files;
-  // in Banda's app, through the engine its window opened, none before.
-  expect(await writer.set("look.toml", "tile.border", "2")).toEqual([
-    "Only Banda's app writes the settings.",
-  ])
-  vi.stubGlobal("window", { ...window, banda: {} })
+  // This device's, in a browser as in Banda's app: through the engine
+  // its window opened, which says what the Person may change; none before.
   expect(await writer.set("look.toml", "tile.border", "2")).toEqual([
     "Banda has not reached this machine's engine yet.",
   ])
@@ -149,4 +146,46 @@ test("a section writes a key of the machine's through its engine, which says a r
       { file: "agents.toml", key: "enter", value: '"queue"' },
     ],
   ])
+})
+
+test("a row says why it may not be changed in the words of the engine that writes it, by its key's class, and none where an engine from before answers not", async () => {
+  const words = { machine: "Only an admin of this machine changes this." }
+  const asked: unknown[][] = []
+  const shown = {
+    call: vi.fn(async (method: string, params: { file: string }) => {
+      asked.push([method, params])
+      if (params.file === "terminal.toml")
+        throw new Refused({ code: "invalid", message: "There is no method" })
+      return words
+    }),
+  } as unknown as Engine
+  const here = {
+    call: vi.fn(async (_: string, params: { file: string }) => {
+      if (params.file === "terminal.toml")
+        throw new Refused({ code: "invalid", message: "There is no method" })
+      return { device: "Change it in Banda's app there." }
+    }),
+  } as unknown as Engine
+  settingsThrough(here)
+  let may: ((file: string, key: string) => string | undefined) | undefined
+  function Probe() {
+    may = useMay(shown, ["agents.toml", "look.toml", "terminal.toml"])
+    return null
+  }
+  ;(
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true
+  const root = createRoot(document.createElement("div"))
+  roots.push(root)
+  await act(async () => root.render(createElement(Probe)))
+  // The machine shown is asked only of a file with a part of its own.
+  expect(asked).toEqual([["settings.may", { file: "agents.toml" }]])
+  // The machine's, by the machine shown; the rest, by this device's.
+  expect(may?.("agents.toml", "start.account")).toBe(words.machine)
+  expect(may?.("agents.toml", "enter")).toBeUndefined()
+  expect(may?.("look.toml", "tile.border")).toBe(
+    "Change it in Banda's app there."
+  )
+  // An engine from before: the row offers the change.
+  expect(may?.("terminal.toml", "font")).toBeUndefined()
 })

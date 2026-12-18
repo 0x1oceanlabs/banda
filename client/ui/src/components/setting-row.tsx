@@ -194,7 +194,9 @@ function keyOf(value: JsonValue | undefined): string {
 /** An option of a choice, in words of its own instead of its value. */
 export type Worded = Option & { words?: string }
 
-function wordsOf(option: Worded): string {
+/** An option in words: its own, its title, or its value as a Person
+ * reads it. */
+export function wordsOf(option: Worded): string {
   if (option.words !== undefined) return option.words
   if (option.title !== undefined) return option.title
   if (option.value === true) return "On"

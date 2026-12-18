@@ -7,7 +7,7 @@
  * key is, its schema says (`x-class`).
  */
 import { useCallback, useMemo, useState } from "react"
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { Problem } from "@banda/contract/look"
 import {
   classOf,
@@ -31,7 +31,7 @@ import {
   started,
   type Wrote,
 } from "./machines"
-import { onThisDevice, throughEngine } from "./write"
+import { onThisDevice, openedEngine, throughEngine } from "./write"
 
 /** Whether `file` has a part of the machine's. */
 export const hasMachinePart = (file: string) =>
@@ -102,6 +102,63 @@ export function useRefused(
   )
   const said = useRead(read)
   return said.state === "ready" ? said.value.refused : undefined
+}
+
+/** `settings.may` of `file` on `engine`: none where it refuses it, as an
+ * engine from before it does; a machine away is asked again (`useRead`). */
+const askMay = (engine: Engine, file: string) =>
+  engine.call("settings.may", { file }).catch((error: unknown) => {
+    if (error instanceof Refused) return undefined
+    throw error
+  })
+
+/**
+ * Why the caller may not change a key of `files`, in the words the engine
+ * that writes it refuses a change with (#4198): a key of the machine's,
+ * the machine shown's on `engine`; the rest, the engine the window opened
+ * (`writerOf`). None where they may, until it is read, and where an
+ * engine answers it not: the row offers the change, and the engine says
+ * no. With no `engine`, as before the window opened one, none.
+ */
+export function useMay(
+  engine: Engine | undefined,
+  files: readonly string[]
+): (file: string, key: string) => string | undefined {
+  const named = files.join(" ")
+  const here = openedEngine() ?? engine
+  const read = useMemo(
+    () =>
+      engine && here
+        ? () =>
+            Promise.all(
+              files.map(async (file) => {
+                // One engine for both, or each where it writes a key.
+                if (here === engine) {
+                  const both = await askMay(engine, file)
+                  return [file, { there: both, mine: both }] as const
+                }
+                const [there, mine] = await Promise.all([
+                  hasMachinePart(file) ? askMay(engine, file) : undefined,
+                  askMay(here, file),
+                ])
+                return [file, { there, mine }] as const
+              })
+            ).then((each) => new Map(each))
+        : null,
+    // The files by their names.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, here, named]
+  )
+  const said = useRead(read)
+  const mays = said.state === "ready" ? said.value : undefined
+  return useCallback(
+    (file: string, key: string) => {
+      const may = mays?.get(file)
+      const of = classOf(file, key)
+      return of === "machine" ? may?.there?.machine : may?.mine?.[of]
+    },
+    [mays]
+  )
 }
 
 /** A row's own words, and why the Person may not change it after them. */

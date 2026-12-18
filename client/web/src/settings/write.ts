@@ -3,7 +3,6 @@ import type { Listed } from "@banda/contract/look"
 import { problem } from "@banda/ui/lib/words"
 import type { SettingsWriter } from "@banda/ui/settings"
 import type { WindowApi } from "@banda/ui/module"
-import { device } from "../boot"
 
 /** What a write of a settings file came to, to the console where it went
  * wrong: the look brings a change back, so nothing else waits on it. */
@@ -24,9 +23,8 @@ export type Write = WindowApi["writeSetting"]
 
 /* Settings have one road, the engine's (P1-4, #3093): this device's files
  * are written, and its themes listed, through the engine the window
- * opened, as another machine's keys are through that machine's. Which
- * device may write them is still the device's to say
- * (`device.settings.writes`). */
+ * opened, as another machine's keys are through that machine's. What the
+ * Person may change there, that engine says (`settings.may`, #4198). */
 
 /** A writer that also names a key otherwise, as Keys and the mod do. */
 export type SettingsRenamer = SettingsWriter & {
@@ -60,23 +58,21 @@ export function settingsThrough(engine: Engine) {
   opened = { engine, writer: throughEngine(engine) }
 }
 
-const NOT_YET = ["Banda has not reached this machine's engine yet."]
-const ONLY_THE_APP = ["Only Banda's app writes the settings."]
+/** The engine the window opened, once it has. */
+export const openedEngine = (): Engine | undefined => opened?.engine
 
-/** A writer that writes nothing, and says `why`. */
-const refusing = (why: string[]): SettingsRenamer => ({
-  set: () => Promise.resolve(why),
-  reset: () => Promise.resolve(why),
-  rename: () => Promise.resolve(why),
-})
+const NOT_YET = ["Banda has not reached this machine's engine yet."]
+
+/** A writer before the window opened its engine: it writes nothing. */
+const notYet: SettingsRenamer = {
+  set: () => Promise.resolve(NOT_YET),
+  reset: () => Promise.resolve(NOT_YET),
+  rename: () => Promise.resolve(NOT_YET),
+}
 
 /** Where this device's settings go now: through the engine its window
- * opened, where the device writes them at all; a browser writes no
- * machine's files (`device.settings.writes`). */
-const here = (): SettingsRenamer =>
-  !device.settings.writes()
-    ? refusing(ONLY_THE_APP)
-    : (opened?.writer ?? refusing(NOT_YET))
+ * opened. */
+const here = (): SettingsRenamer => opened?.writer ?? notYet
 
 /** This device's files, through the engine the window opened. */
 export const onThisDevice: SettingsRenamer = {
@@ -86,9 +82,6 @@ export const onThisDevice: SettingsRenamer = {
 }
 
 /** The themes this machine has, as `banda look themes` lists them (ADR
- * 0007); none where the device writes no settings, or before the window
- * opened its engine. */
+ * 0007); none before the window opened its engine. */
 export const themesHere = (): Promise<Listed[]> =>
-  device.settings.writes() && opened
-    ? opened.engine.call("look.themes", {})
-    : Promise.resolve([])
+  opened ? opened.engine.call("look.themes", {}) : Promise.resolve([])

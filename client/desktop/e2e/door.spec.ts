@@ -905,3 +905,86 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   )
   await shot(lena, "devices-viewer")
 })
+
+test("a tab changes what its engine lets it of the machine's settings: the owner's the machine's, a member's nothing, in the engine's words, and neither the machine's own window's (#4198)", async () => {
+  test.setTimeout(180_000)
+  // A `tailscale` of the test's own, which says it serves this door.
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  mkdirSync(join(dir, "bin"))
+  writeFileSync(
+    join(dir, "bin/tailscale"),
+    `#!/bin/sh
+port=$(sed -n 's/.*"door": *\\([0-9]*\\).*/\\1/p' "$BANDA_STATE/engine.json")
+printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}}}}}' "$port"
+`
+  )
+  chmodSync(join(dir, "bin/tailscale"), 0o755)
+  window = await startWindow({
+    dir,
+    next: true,
+    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
+  })
+  const call = (method: string, params = {}) =>
+    (
+      JSON.parse(window.banda("call", method, JSON.stringify(params))) as {
+        ok: never
+      }
+    ).ok as unknown
+  /** A browser of its own, let in by invitation `params`, at Settings. */
+  const comesIn = async (params: object, who: string) => {
+    const { id } = call("network.invite", params) as { id: string }
+    const { links } = call("network.invitation", { id }) as { links: string[] }
+    const door = new URL(await doorAt(window))
+    const at = `${door.origin}/${new URL(links[0]!).hash}`
+    const [tab] = await Promise.all([
+      window.app.waitForEvent("window"),
+      window.app.evaluate(
+        ({ BrowserWindow }, { at, who }) => {
+          const browser = new BrowserWindow({
+            show: false,
+            webPreferences: { partition: who },
+          })
+          void browser.loadURL(at)
+        },
+        { at, who }
+      ),
+    ])
+    await tab.setViewportSize({ width: 1280, height: 800 })
+    await expect(tab.locator("[data-pairing]")).toHaveCount(0, {
+      timeout: 30_000,
+    })
+    await expect(tab.locator("html[data-phone]")).toHaveCount(0)
+    const settings = tab.getByRole("region", { name: "Settings", exact: true })
+    await expect(async () => {
+      await tab.keyboard.press("Alt+Comma")
+      await expect(settings).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
+    return { tab, settings }
+  }
+  const ONLY_AN_ADMIN = "Only an admin of this machine changes this."
+  const ITS_WINDOW =
+    "This is this machine's own window's: change it in Banda's app there."
+
+  // The owner's own browser changes what Banda sends, the machine's.
+  // An invitation with no role is a device of the owner's own.
+  const owner = await comesIn({}, "owner")
+  await toSection(owner.settings, "Sharing")
+  const sends = owner.settings.getByRole("switch")
+  await expect(sends.first()).toBeVisible()
+  await expect(owner.settings.getByText(ONLY_AN_ADMIN)).toHaveCount(0)
+  await shot(owner.tab, "settings-owner-tab")
+  // Its sounds are the machine's own window's: said, and not offered.
+  await toSection(owner.settings, "Notifications")
+  await expect(owner.settings.getByText(ITS_WINDOW).first()).toBeVisible()
+  await shot(owner.tab, "settings-owner-tab-sounds")
+  await toSection(owner.settings, "Appearance")
+  await expect(owner.settings.locator("[data-shown-look]")).toBeVisible()
+  await shot(owner.tab, "settings-owner-tab-appearance")
+
+  // A member's changes none of the machine's, and says why.
+  const lena = await comesIn({ role: "member", name: "Lena" }, "lena")
+  await toSection(lena.settings, "Sharing")
+  await expect(lena.settings.getByText(ONLY_AN_ADMIN).first()).toBeVisible()
+  await expect(lena.settings.getByRole("switch")).toHaveCount(0)
+  await shot(lena.tab, "settings-member-tab")
+})
