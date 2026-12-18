@@ -182,6 +182,17 @@ function slowed(): string | undefined {
     : undefined
 }
 
+/**
+ * Why this machine draws the window without a GPU: on Linux, no
+ * `/dev/dri`, as on devbox and GitHub's runners. Chromium draws in
+ * software there, and a workspace key takes 30 to 35 ms at rest (#4220):
+ * the machine's speed, not the window's.
+ */
+function software(): string | undefined {
+  if (process.platform !== "linux" || existsSync("/dev/dri")) return undefined
+  return "no GPU: drawn in software"
+}
+
 /** A page titled Page, served here; its address. */
 async function pageSite(): Promise<string> {
   site = createServer((_, response) => {
@@ -425,7 +436,8 @@ for (const latency of [0, 150]) {
       // one times itself, not the window (focus and workspace keys, which
       // T-pred left as they were, took 35 to 90 ms before it at load 18 of
       // 20), and so does a slowed one (workspace and move keys took 20 to
-      // 30 on a laptop on battery in power-saver, #1045). There the ms are
+      // 30 on a laptop on battery in power-saver, #1045), and so does one with
+      // no GPU (a workspace key took 30 to 35 on devbox, #4220). There the ms are
       // only told, as the plan's §8.11 has them, a soft gate. The frames
       // late above hold either way. A close is only told: its commit lets
       // a Tile go in the key's own task, and takes longer than 16 (#894).
@@ -436,7 +448,7 @@ for (const latency of [0, 150]) {
       const runner = process.env.CI
         ? `a runner at load ${loadACore().toFixed(2)} a core`
         : undefined
-      const why = runner ?? busy() ?? slowed()
+      const why = runner ?? busy() ?? slowed() ?? software()
       if (why)
         test.info().annotations.push({
           type: "slowest keys",
