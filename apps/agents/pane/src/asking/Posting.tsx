@@ -10,7 +10,8 @@
  *
  * `PostedLine`, under the answered Question's line: posting, posted with
  * its comment a click away, or not posted with why and Post again. The
- * answer stands either way.
+ * answer stands either way. A post nothing came back of in half a minute,
+ * as when the engine stopped while it went, may go again too.
  */
 import type { ItemId, Posted } from "@banda/contract/agents"
 import { Badge } from "@banda/ui/components/badge"
@@ -19,6 +20,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
+import { useEffect, useState } from "react"
 import { useThreadAround } from "../thread/context"
 import { pageName, pageNumber } from "./posting"
 
@@ -82,6 +84,9 @@ export function PostBlock({
   )
 }
 
+/** How long a post may go before it is offered again. */
+const STUCK_MS = 30_000
+
 export function PostedLine({
   item,
   page,
@@ -94,14 +99,36 @@ export function PostedLine({
   const { engine, project, acts } = useThreadAround()
   const { busy, problem, act } = useAct()
   const number = pageNumber(page)
-  const again = () =>
-    act(() => engine.command("agents.post", { item }, project))
+  const posting = posted.state === "posting"
+  // Each try waits its half minute anew before it is offered again.
+  const [tries, setTries] = useState(0)
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    setLate(false)
+    if (!posting) return
+    const timer = setTimeout(() => setLate(true), STUCK_MS)
+    return () => clearTimeout(timer)
+  }, [posting, tries])
+  const again = (
+    <Button
+      size="xs"
+      variant="outline"
+      disabled={busy}
+      onClick={() => {
+        setTries((n) => n + 1)
+        void act(() => engine.command("agents.post", { item }, project))
+      }}
+    >
+      Post again
+    </Button>
+  )
   return (
     <div className="flex min-w-0 flex-col gap-0.5 pl-3.5 text-meta">
-      {posted.state === "posting" ? (
-        <span className="flex items-center gap-2 text-muted-foreground">
+      {posting ? (
+        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <Spinner className="size-3.5" />
           {`Posting on ${number}…`}
+          {late && again}
         </span>
       ) : posted.state === "posted" ? (
         <span className="flex items-center gap-2 text-muted-foreground">
@@ -122,14 +149,7 @@ export function PostedLine({
           <span className="min-w-0 text-muted-foreground">
             {`Not posted on ${number}: ${posted.why}`}
           </span>
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void again()}
-          >
-            Post again
-          </Button>
+          {again}
         </span>
       )}
       {problem && (

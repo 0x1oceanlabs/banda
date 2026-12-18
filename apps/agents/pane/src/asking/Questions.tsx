@@ -65,9 +65,8 @@ import { PostBlock, PostedLine } from "./Posting"
 import { ASKS, ownWords, postAnswer } from "./posting"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
-/** How a Question is answered: with one of its choices, and what its form
- * holds. */
-/** An answer, and whether it is posted on the Question's page (#4297). */
+/** How a Question is answered: with one of its choices, what its form
+ * holds, and whether it is posted on the Question's page (#4297). */
 export type Answer = (choice: string, values?: Values, post?: boolean) => void
 
 /** What a key free in the Pane does to the Question in the drawer: Esc
@@ -380,6 +379,7 @@ export function QuestionCard({
                     : undefined
                 }
                 mainName={post ? "Answer and post" : undefined}
+                shows={post}
               />
             ) : (
               <Answers
