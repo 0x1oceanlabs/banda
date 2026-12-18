@@ -119,7 +119,7 @@ export function Card({ card }: { card: Drawn }) {
       data-tone={card.tone}
       {...card.data}
       data-card=""
-      data-fill={look["data-fill"]}
+      data-row-fill={look["data-row-fill"]}
       data-away={card.away ? "" : undefined}
       className={cn(
         // The list's row; the open Thread's card a fill, with no shadow

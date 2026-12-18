@@ -14,7 +14,7 @@ import type { LucideIcon } from "lucide-react"
 import type { MouseEvent, ReactNode } from "react"
 
 /** The hover's fill, a layer under a row that fades: it shows where the
- * row, `data-fill`, or the row its acts stand in, is under the pointer
+ * row, `data-row-fill`, or the row its acts stand in, is under the pointer
  * (`globals.css`). At once in, over 100 ms out, by its opacity alone. */
 export const HOVER_FILL =
   "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
@@ -29,9 +29,9 @@ export function rowLook({
   current?: boolean
   /** It is one line. */
   one?: boolean
-} = {}): { "data-fill": ""; className: string } {
+} = {}): { "data-row-fill": ""; className: string } {
   return {
-    "data-fill": "",
+    "data-row-fill": "",
     className: cn(
       "relative isolate rounded-control",
       HOVER_FILL,
@@ -58,6 +58,7 @@ export function RowActs({
       data-acts=""
       className={cn(
         "absolute right-2 flex items-center gap-0.5",
+        // By the first line: in the middle of a row of one, 28 px.
         one ? "top-1" : "top-1.5"
       )}
     >

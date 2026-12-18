@@ -6,23 +6,24 @@
  * 30 px high, `min-h-7.5`, where the design's row is 28.
  */
 import { readdirSync, readFileSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join } from "node:path"
 import { expect, test } from "vitest"
 
 const SRC = join(__dirname, "../..")
 
-/** The files that draw the list's rows. */
+/** The files that draw the list's rows. The Bar's widgets, `sidebar/bar`,
+ * draw a popover's lines, the popovers' item (#4085, 3). */
 const ROWS = [
   ...["sidebar/list", "sidebar/cards"].flatMap((folder) =>
     readdirSync(join(SRC, folder))
-      .filter((file) => file.endsWith(".tsx") && !file.includes(".test."))
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
       .map((file) => join(folder, file))
   ),
   "next/Side.tsx",
 ]
 
 /** A hover fill or a height of their own. */
-const OWN = /(?:^|[\s"'`])(?:group-)?hover(?:\/[\w-]+)?:bg-|\bmin-h-7\.5\b/
+const OWN = /(?:^|[\s"'`:])(?:group-)?hover(?:\/[\w-]+)?:bg-|\bmin-h-7\.5\b/
 
 // list: rows-own-look
 const ALLOWED = [
@@ -35,6 +36,6 @@ const ALLOWED = [
 test("no row of the list draws its hover or its height but as the one row does (#4325)", () => {
   const own = ROWS.filter((file) =>
     OWN.test(readFileSync(join(SRC, file), "utf8"))
-  ).map((file) => relative(".", file))
+  )
   expect(own.sort()).toEqual(ALLOWED)
 })

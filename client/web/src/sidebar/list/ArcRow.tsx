@@ -104,7 +104,7 @@ export function ArcRow({
   const look = rowLook({ current })
   const line = (
     <div
-      data-fill={look["data-fill"]}
+      data-row-fill={look["data-row-fill"]}
       className={cn(look.className, "group/arc flex items-center gap-1 pr-1")}
     >
       {field ? (
@@ -190,7 +190,7 @@ export function NewArcRow({
       {...pickProps(stop, picked)}
       data-new-arc={first ? "first" : ""}
       data-current={current || undefined}
-      data-fill={look["data-fill"]}
+      data-row-fill={look["data-row-fill"]}
       tabIndex={-1}
       className={cn(
         look.className,

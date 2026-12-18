@@ -75,7 +75,7 @@ export function PaneRow({
           {...pickProps(stop, picked)}
           data-pane={pane.id}
           data-current={current || undefined}
-          data-fill={look["data-fill"]}
+          data-row-fill={look["data-row-fill"]}
           title={says}
           tabIndex={-1}
           className={cn(
