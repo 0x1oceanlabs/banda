@@ -9,16 +9,18 @@ import {
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { duration } from "@banda/ui/lib/words"
+import { useThreadAround } from "../thread/context"
 import type { LineProps } from "./types"
 
 /**
  * The turn that runs, at its live edge (ADR 0058, decision 5): how long it
  * has worked, "Working for 45s", and what it does now: "· Running pnpm
  * test · 11s", "· 3 sub-agents at work" (ADR 0103, decision 19), or
- * "· Waiting for you". In the new window it ends with the key that stops
- * it, "· esc to stop" ({@link EscStops}).
+ * "· Waiting for you". On hover in the new window it ends
+ * with the stop key, "· Esc to stop" ({@link EscStops}).
  */
 export function WorkingLine({ line, facts }: LineProps<"working">) {
+  const { card } = useThreadAround()
   const { turn, doing } = line
   const { name, escStops } = facts
   const since = doing?.kind === "calling" ? doing.since : undefined
@@ -29,7 +31,10 @@ export function WorkingLine({ line, facts }: LineProps<"working">) {
       : `Working for ${duration(now - turn.started)}`
   return (
     <Trace>
-      <TraceLine status="running">
+      <TraceLine
+        status={card ? undefined : "running"}
+        className={card ? "group/working min-h-6" : undefined}
+      >
         <TraceIcon>
           <Spinner className="motion-reduce:animate-none" />
         </TraceIcon>
@@ -79,9 +84,9 @@ function EscStops() {
     <span
       ref={at}
       hidden={!writing || !key}
-      className="shrink-0 whitespace-nowrap text-muted-foreground/70"
+      className="max-w-28 shrink-0 truncate text-meta group-[:not(:hover)]/working:hidden"
     >
-      · {key?.toLowerCase()} to stop
+      · {key} to stop
     </span>
   )
 }

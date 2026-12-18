@@ -68,6 +68,9 @@ change.
 5. **The live line is at the live edge.** While a turn runs, "Working for
    45s" sits at the end of the turn, after what it has done, with what it
    does now: "· Running pnpm test · 11s", or "· Waiting for you".
+   _Amended 2026-12-18 for the Task card (#2743): a single running call
+   just above the clock names itself once. The clock still names a call
+   inside a group._
 
 6. **Decisions dock on the composer** (_decided_). This replaces ADR 0010,
    decision 5, first point.
@@ -102,6 +105,9 @@ change.
    "esc to stop". Two points are the build's default, passed by central on
    2026-12-16, not Roma's: that line shows only while Esc stops the turn,
    and where Enter queues the empty field says "Write what comes next…"._
+   _Amended 2026-12-18 for the Task card by Roma's choice (#2743):
+   the stop key appears on hover over the clock while the key applies.
+   The stop button keeps the key in its tooltip._
 
 9. **Later, each its own decision.** A plan to comment on by selecting its
    text (Claude Code), a Progress and Outputs panel (Cowork, Work),

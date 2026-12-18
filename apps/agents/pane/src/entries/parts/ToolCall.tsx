@@ -36,6 +36,8 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
+import { useThreadAround } from "../../thread/context"
+import { FADES } from "./RowTrigger"
 import { looks, type Outcome, outcome, said } from "./calls"
 import { type FileChange, fileChange, total } from "./changes"
 import { FileDiff } from "./FileDiff"
@@ -88,10 +90,12 @@ export function ToolCall({
   useEffect(() => {
     if (shows && more) void onOpen?.().then((came) => setFailed(!came))
   }, [shows, more, onOpen])
+  const { card } = useThreadAround()
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const { verb, subject, note, command } = said(tool, now)
+  const quiet = card && now === "done"
+  const { verb, subject, note, command } = said(tool, now, card)
   const pictures = tool.content.flatMap((part) =>
     part.kind === "image" ? [part.image] : []
   )
@@ -119,15 +123,18 @@ export function ToolCall({
     />
   )
   const line = (
-    <TraceLine status={now === "running" ? "running" : undefined}>
+    <TraceLine
+      className={card ? "min-h-6" : undefined}
+      status={!card && now === "running" ? "running" : undefined}
+    >
       <TraceIcon>
         <Icon />
       </TraceIcon>
-      <TraceTitle>
+      <TraceTitle className={card ? FADES + " text-clip" : undefined}>
         {verb}
         {verb && subject && " "}
         {subject && (
-          <span className={verb ? "text-foreground" : undefined}>
+          <span className={verb && !quiet ? "text-foreground" : undefined}>
             {subject}
           </span>
         )}

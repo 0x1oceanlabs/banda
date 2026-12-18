@@ -36,9 +36,7 @@ export function WorkFold({
   return (
     <TraceCollapsible {...open}>
       <TraceCollapsibleTrigger>
-        <TraceLine
-          className={card ? "min-h-6 gap-1.5 text-meta leading-5" : undefined}
-        >
+        <TraceLine className={card ? "min-h-6" : undefined}>
           <TraceIcon>{icon}</TraceIcon>
           <TraceTitle
             className={

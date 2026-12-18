@@ -29,7 +29,6 @@ import { isPersons, orbAt } from "./arc-chat"
 import { isOpenAsk } from "./asks"
 import {
   isCut,
-  isReply,
   pointsAt,
   type Listing,
   threadOf,
@@ -37,6 +36,7 @@ import {
   writerOf,
 } from "./state"
 import { type QueueActions, steerable, type Waiting } from "./queued"
+import { isWorkKind } from "../entries/kinds"
 import type { Asker } from "../entries/parts/Brief"
 import { Writer } from "../entries/parts/Messages"
 import { namesSubagent } from "../entries/parts/messageText"
@@ -247,18 +247,6 @@ export function Transcript({
       ? [{ id: line.item.id, text: line.item.body.text }]
       : []
   )
-  // Keep the latest finished reply's controls at hand, even with a
-  // changes card below it. Only top-level replies count, never a folded
-  // note or a message from another Task.
-  const latest =
-    card &&
-    lines.findLast(
-      (line) =>
-        line.kind === "item" &&
-        isReply(line.item) &&
-        line.item !== known.live &&
-        !writerOf(writers, line.item)
-    )
   // Rows come after the lines: the last line is then not the last row.
   // Said here, not asked of the page with `:has`: every row was asked
   // again at each row a Thread gained (#2448).
@@ -319,7 +307,6 @@ export function Transcript({
                   line.item.author.kind === "person" &&
                   line.item.body.kind !== "question"
                 }
-                data-latest-reply={line === latest || undefined}
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
@@ -436,12 +423,21 @@ function cardRoom(
   last: boolean,
   live?: Item
 ) {
+  // Keep the clock with the work it times, even for a single call.
+  const workTurn =
+    before?.kind === "work"
+      ? before.turn
+      : before?.kind === "item" && isWorkKind(before.item.body.kind)
+        ? before.item.turn
+        : undefined
+  if (line.kind === "working" && line.turn.id === workTurn) return "-mt-4"
   // One that points at a Question draws it, with no actions under it.
   if (line.kind !== "item" || line.item.body.kind !== "message") return
   if (pointsAt(line.item)) return
   const person = line.item.author.kind === "person"
   return cn(
-    !last && (person || line.item !== live) && "-mb-5",
+    !last && (person || line.item !== live ? "-mb-5" : "mb-1"),
+    !person && workTurn && workTurn === line.item.turn && "mt-1",
     person &&
       before &&
       (before.kind === "item" && before.item.body.kind === "message"
