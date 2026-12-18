@@ -8,27 +8,21 @@
 import type { Field } from "@banda/contract/agents"
 import type { Values } from "./form"
 
-/** The App of a Question an Agent asked with Banda's `ask`. */
-export const ASKS = "agents.asks"
+/** Where the words say they were given. */
+export const ANSWERED_IN = "Answered in Banda."
 
 /** The words that go: the question in bold, the answer as given, and
  * where it was given. A title's stars are written as stars. */
 export function postWords(title: string, answer: string): string {
   const bold = title.replaceAll("*", "\\*")
-  return `**${bold}**\n${answer}\n\n<sub>Answered in Banda.</sub>`
+  return `**${bold}**\n${answer}\n\n<sub>${ANSWERED_IN}</sub>`
 }
 
 /** The answer of `values` to such a Question's `form`, as it goes: the
  * answer chosen, the Person's own words, or both; none for neither. */
 export function postAnswer(form: Field[], values: Values): string | undefined {
-  const text = (id: string) => {
-    const value = values[id]
-    return typeof value === "string" && value.trim() !== ""
-      ? value.trim()
-      : undefined
-  }
   const answer = form.find((field) => field.id === "answer")
-  const value = text("answer")
+  const value = text(values, "answer")
   const chosen =
     value === undefined
       ? undefined
@@ -36,7 +30,7 @@ export function postAnswer(form: Field[], values: Values): string | undefined {
         ? (answer.input.choices.find((choice) => choice.value === value)
             ?.name ?? value)
         : value
-  const own = text("answer_custom")
+  const own = ownWords(values)
   if (chosen !== undefined && own !== undefined)
     return `${ended(chosen)} ${own}`
   if (chosen !== undefined) return ended(chosen)
@@ -48,10 +42,17 @@ function ended(name: string): string {
   return /[.?!]$/.test(name) ? name : `${name}.`
 }
 
-/** Whether the Person's own words are in `values`. */
-export function ownWords(values: Values): boolean {
-  const own = values.answer_custom
-  return typeof own === "string" && own.trim() !== ""
+/** The Person's own words in `values`, trimmed; none for none. */
+export function ownWords(values: Values): string | undefined {
+  return text(values, "answer_custom")
+}
+
+/** The text of field `id`, trimmed; none for none. */
+function text(values: Values, id: string): string | undefined {
+  const value = values[id]
+  return typeof value === "string" && value.trim() !== ""
+    ? value.trim()
+    : undefined
 }
 
 /** A page as its card names it: `owner/repo#12`, or the address whole
