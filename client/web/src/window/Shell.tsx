@@ -235,7 +235,7 @@ export function Shell({
   const bar = { ...drawn, engine, projects, onArrange }
   const chosen = useChosen(parts, here, opening, projects, onCreated)
   const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
-  const menus = useListedMenus(frame, tiling.change)
+  const menus = useListedMenus(frame, tiling.change, next)
   // What draws the Panes takes, the layout the Person knows and the new.
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown

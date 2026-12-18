@@ -308,6 +308,39 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
   await expect(bell).toHaveAccessibleName("Quiet")
 })
 
+test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files" }).click()
+  const row = sidebarOf(page).locator("[role=option][data-pane]")
+  await expect(row).toHaveCount(1)
+  await row.click({ button: "right" })
+  const menu = page.getByRole("menu", { name: "Pane menu" })
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^Zoom/,
+    /^In its own window/,
+    /^Close/,
+  ])
+  await expect(menu.getByText("Width")).toHaveCount(0)
+  await shoot("pane-menu")
+  // Its Zoom gives the Pane the whole window, as Alt+Shift+F does.
+  await row.click({ button: "right" })
+  await menu.getByRole("menuitem", { name: /^Zoom/ }).click()
+  const back = page.getByRole("button", { name: /^Back in the card/ })
+  await expect(back).toBeVisible()
+  await back.click()
+  await expect(back).toHaveCount(0)
+  // Its Close closes the Pane.
+  await row.click({ button: "right" })
+  await menu.getByRole("menuitem", { name: /^Close/ }).click()
+  await expect(row).toHaveCount(0)
+})
+
 test("the list of every action and its key names what the new window has: no digit of the old sidebar's tabs, no view of its groups, no column (#3957)", async () => {
   window = await startWindow()
   const { page } = window
