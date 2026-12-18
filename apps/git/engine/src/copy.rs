@@ -8,7 +8,7 @@
 //! LFS's. Reading what would be lost is Banda's own bookkeeping.
 
 use crate::repo::{Repo, in_way};
-use crate::run::{Failure, Opts, Pool, Reason, git};
+use crate::run::{Failure, NOT_INSTALLED, Opts, Pool, Reason, git};
 use banda_kernel::{Environment, Lost, Refusal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -456,7 +456,15 @@ const NO_GIT: &str = "This Project's folder is no git repository: a Copy needs g
 
 /// The repository `of`, a Project's folder, is the top of.
 pub(crate) async fn top_at(of: &Path, environment: Arc<dyn Environment>) -> Result<Repo, Refusal> {
-    let repo = (Repo::in_folder(of, environment).await?).ok_or_else(|| Refusal::invalid(NO_GIT))?;
+    // No Git makes no Copy, as no repository does: `invalid` says so
+    // before anyone asks for one (#3361).
+    let found = Repo::in_folder(of, environment)
+        .await
+        .map_err(|failure| match failure {
+            Failure(Reason::NotInstalled) => Refusal::invalid(NOT_INSTALLED),
+            failure => failure.into(),
+        });
+    let repo = found?.ok_or_else(|| Refusal::invalid(NO_GIT))?;
     // A worktree is of the whole repository: a Project that is a folder
     // inside one would get more than its own.
     let same = |a: &Path, b: &Path| match (dunce::canonicalize(a), dunce::canonicalize(b)) {
@@ -557,8 +565,9 @@ impl banda_kernel::Copier for Worktrees {
         let repo = match top_at(of, environment).await {
             Ok(repo) => repo,
             // The Project's folder is no repository any more: with `all`,
-            // the Copy's folder goes all the same.
-            Err(_) if all => {
+            // the Copy's folder goes all the same. Not where Git is gone,
+            // which reads nothing of what it would lose (#3361).
+            Err(_) if all && banda_git_cli::found().is_some() => {
                 if copy.folder.exists() {
                     std::fs::remove_dir_all(&copy.folder).map_err(banda_kernel::Error::from)?;
                 }

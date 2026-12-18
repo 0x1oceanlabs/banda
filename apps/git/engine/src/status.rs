@@ -135,3 +135,25 @@ async fn ahead_of(repo: &Repo, tip: &Found) -> Result<Option<u32>, Failure> {
         .await?;
     Ok(counted.text().parse().ok())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::Reason;
+
+    /// A machine with no Git has a status, no repository and why, as
+    /// the Diff says it; a lock held is an error still (#3361).
+    #[tokio::test]
+    async fn no_git_is_a_status_that_says_so() {
+        let repositories = Repositories::default();
+        let status = |reason| read(Err(Failure(reason)), 7, &repositories);
+        let none = status(Reason::NotInstalled).await.unwrap();
+        assert!(!none.repo);
+        assert_eq!(none.at, 7);
+        assert_eq!(
+            none.problem.as_deref(),
+            Some("No history: Git is not installed.")
+        );
+        assert!(status(Reason::Locked).await.is_err());
+    }
+}

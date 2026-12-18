@@ -582,6 +582,28 @@ pub fn remove_stale_lock(lock: &Path, started: SystemTime) -> bool {
 /// called.
 pub const NAME: &str = "git";
 
+/// Whether `error` is a git's that did not start as git is not there: none
+/// the host finds, or only macOS's [`stub`] (#3361).
+pub fn not_installed(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<NotInstalled>())
+}
+
+/// Git is not there, in the Person's words, with no command, on every
+/// system: any of Banda's gits may pass it on to them, inside a sentence
+/// of its own ([`base`]).
+#[derive(Debug)]
+struct NotInstalled;
+
+impl std::fmt::Display for NotInstalled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Git is not installed yet")
+    }
+}
+
+impl std::error::Error for NotInstalled {}
+
 /// How macOS's install waits for Apple's installer (#3359), in `sh`, given
 /// `app`, the installer's path as `pgrep -f` matches it (one letter in
 /// brackets, so it matches no shell that runs this, whose line holds it),
@@ -668,9 +690,7 @@ fn stub(path: &Path) -> bool {
 /// by itself: it takes the git [`found`] takes, and with none, git is not
 /// there, as on a Linux without git, and Agent setup says so (#449).
 fn base(dir: &Path) -> io::Result<Command> {
-    // In the Person's words, with no command, on every system: any of
-    // Banda's gits may pass it on to them, inside a sentence of its own.
-    let missing = || io::Error::new(io::ErrorKind::NotFound, "Git is not installed yet");
+    let missing = || io::Error::new(io::ErrorKind::NotFound, NotInstalled);
     let mut git = banda_system::host::own(NAME).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => missing(),
         _ => error,
@@ -972,6 +992,18 @@ fn os(bytes: Vec<u8>) -> io::Result<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only the git Banda finds none of is no Git: a program or a folder
+    /// not found otherwise is another failure (#3361).
+    #[test]
+    fn only_a_git_not_found_is_not_installed() {
+        let none = io::Error::new(io::ErrorKind::NotFound, NotInstalled);
+        assert!(not_installed(&none));
+        assert_eq!(none.to_string(), "Git is not installed yet");
+        assert!(!not_installed(&io::Error::from(io::ErrorKind::NotFound)));
+        let said = io::Error::new(io::ErrorKind::NotFound, "Git is not installed yet");
+        assert!(!not_installed(&said));
+    }
 
     /// The hooks folder, emptied by many threads at once as a test's
     /// threads each name it for their first git, is emptied one at a time:

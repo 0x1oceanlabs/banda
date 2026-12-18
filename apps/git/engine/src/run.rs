@@ -232,13 +232,17 @@ pub enum Reason {
     /// Git did not start, as the system said: the refusal made of it
     /// leaves the error out and says `Other`'s words.
     DidNotStart(String),
+    /// Banda's own git did not start as there is none, or only macOS's
+    /// stub (`banda_git_cli::not_installed`): Banda keeps no history of
+    /// files then (#3361).
+    NotInstalled,
 }
 
 impl Reason {
     /// Whether it stays till the Person changes something, unlike a lock
     /// held or a remote out of reach: the status says it then.
     pub fn lasting(&self) -> bool {
-        matches!(self, Reason::Untrusted)
+        matches!(self, Reason::Untrusted | Reason::NotInstalled)
     }
 
     /// The reason in what git wrote on stderr, from its `fatal:` and
@@ -357,6 +361,7 @@ impl From<Failure> for Refusal {
                 "The branch {branch} is in this repository already, with what is on it: Banda makes no Copy over it. Rename or delete that branch, then try again."
             )),
             Reason::Untrusted => Refusal::conflict(UNTRUSTED),
+            Reason::NotInstalled => Refusal::conflict(NOT_INSTALLED),
             Reason::Other | Reason::DidNotStart(_) => {
                 Refusal::conflict("Git could not read this; the engine's log says why.")
             }
@@ -366,6 +371,8 @@ impl From<Failure> for Refusal {
 
 /// What the git methods but `status` say in a folder git does not know.
 const NOT_A_REPOSITORY: &str = "This Project's folder is not a git repository.";
+/// What every method says, and `status` too, on a machine with no Git.
+pub(crate) const NOT_INSTALLED: &str = "No history: Git is not installed.";
 /// What they say, and `status` too, in a repository git does not trust.
 const UNTRUSTED: &str = "Git does not trust this folder, as another user owns it: add it to git's safe.directory to use it here.";
 
@@ -420,6 +427,11 @@ async fn once(
         Pool::Long => None,
     };
     let did_not_start = |error: std::io::Error| {
+        // No Git lasts, and a Pane's watch asks every few seconds.
+        if banda_git_cli::not_installed(&error) {
+            tracing::debug!(args = %said, "git is not installed");
+            return Failure(Reason::NotInstalled);
+        }
         tracing::warn!(%error, args = %said, "git did not start");
         Failure(Reason::DidNotStart(error.to_string()))
     };
@@ -819,6 +831,15 @@ mod tests {
         assert_eq!(Reason::of(used), topic("/w x"));
         let older = "fatal: 'topic' is already checked out at '/w'\n";
         assert_eq!(Reason::of(older), topic("/w"));
+    }
+
+    /// No Git is lasting, and every method says so (#3361).
+    #[test]
+    fn no_git_says_so_and_lasts() {
+        assert!(Reason::NotInstalled.lasting());
+        let refused = Refusal::from(Failure(Reason::NotInstalled));
+        assert_eq!(refused.code, banda_kernel::Code::Conflict);
+        assert_eq!(refused.message, "No history: Git is not installed.");
     }
 
     /// A repository in a folder of its own, its one file committed and

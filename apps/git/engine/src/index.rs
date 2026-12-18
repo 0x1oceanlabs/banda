@@ -160,7 +160,8 @@ pub async fn own_index(repo: &Repo) -> Result<(tempfile::TempDir, PathBuf), Refu
 
 /// A git of `own_index`'s that ran well, `what` it was in words; or why
 /// not: git's stderr whole for no reason the App words, and the system's
-/// error for one that did not start.
+/// error for one that did not start, but where there is no Git, which
+/// says so.
 fn checked(result: Result<Ran, Failure>, what: impl FnOnce() -> String) -> Result<Ran, Refusal> {
     let why = match result {
         Ok(ran) if ran.success => return Ok(ran),
