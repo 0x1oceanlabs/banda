@@ -20,8 +20,9 @@ import {
 let window: Window
 test.afterEach(async () => window?.close())
 
-/** Both windows' pictures, in the light and the dark. */
-async function shoot(name: string, popped: Page) {
+/** The windows' pictures, in the light and the dark: the main one's and
+ * each of its own. */
+async function shoot(name: string, ...popped: Page[]) {
   const { page, dir } = window
   wallpaper(dir)
   for (const mode of ["light", "dark"] as const) {
@@ -29,7 +30,7 @@ async function shoot(name: string, popped: Page) {
       join(dir, "config/look.toml"),
       `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
     )
-    for (const one of [page, popped]) {
+    for (const one of [page, ...popped]) {
       const html = expect(one.locator("html"))
       await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
     }
@@ -38,9 +39,10 @@ async function shoot(name: string, popped: Page) {
     await page.screenshot({
       path: `test-results/next-task-window-${name}-${mode}.png`,
     })
-    await popped.screenshot({
-      path: `test-results/next-task-window-${name}-own-${mode}.png`,
-    })
+    for (const [at, one] of popped.entries())
+      await one.screenshot({
+        path: `test-results/next-task-window-${name}-own${at ? at + 1 : ""}-${mode}.png`,
+      })
   }
 }
 
@@ -142,6 +144,7 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await expect(menu.getByRole("menuitem", { name: "Open beside" })).toHaveCount(
     0
   )
+  await shoot("menu")
   const docs = app.waitForEvent("window")
   await menu.getByRole("menuitem", { name: "Open in a new window" }).click()
   const written = await docs
@@ -169,4 +172,5 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await expect(
     page.getByRole("banner").getByRole("button", { name: /^Banda: Asks you/ })
   ).toBeVisible()
+  await shoot("asks", written, said)
 })
