@@ -761,8 +761,9 @@ PR.
   `compact`, the divider's Compacted), the next message its Agent reads
   starts with one line of what the Task still owes: its waits with their
   words, and its Plan's steps not done (`waits::owed`, #4233). It comes
-  once, with `plans::reminder`, and only when something is owed; the
-  message stays as written. A wait the Task has already, as a linked pull request's,
+  once, in the Plan's reminder's place, and only when something is owed;
+  the message stays as written (`before.rs`, what an Agent reads before a
+  message). A wait the Task has already, as a linked pull request's,
   takes its words by its name: `on: "#42"` with `to` (`waits::worded`),
   or its address where two are called so; `on` alone is refused, so it
   takes no words off. They never pass through

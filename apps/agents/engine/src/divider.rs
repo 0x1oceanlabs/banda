@@ -121,10 +121,7 @@ pub fn compacted(
         ..Changed::default()
     };
     let divider = staying(tx.sql(), thread)?;
-    tx.sql().execute(
-        "UPDATE agents_threads SET summarised = 1 WHERE id = ?1",
-        rusqlite::params![thread],
-    )?;
+    set_summarised(tx.sql(), thread)?;
     moved(tx, agent, thread, turn, divider, changed)
 }
 
@@ -133,11 +130,17 @@ pub fn compacted(
 /// once a summary (#4233). A message that runs as a command asks nothing,
 /// so the next that does not is told.
 pub fn summarised(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let cleared = sql.execute(
+    let mut taken = sql.prepare_cached(
         "UPDATE agents_threads SET summarised = NULL WHERE id = ?1 AND summarised IS NOT NULL",
-        rusqlite::params![thread],
     )?;
-    Ok(cleared > 0)
+    Ok(taken.execute(rusqlite::params![thread])? > 0)
+}
+
+/// Keeps that `thread`'s Harness compacted its session, for [`summarised`].
+fn set_summarised(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    let set = "UPDATE agents_threads SET summarised = 1 WHERE id = ?1";
+    sql.execute(set, rusqlite::params![thread])?;
+    Ok(())
 }
 
 /// A divider's account where it stays on its own.

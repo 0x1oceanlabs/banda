@@ -7,8 +7,8 @@ use super::on_time;
 use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
-use crate::{plans, store, times};
-use banda_kernel::{AgentId, Call, Error, ProjectId, Refusal, Tx};
+use crate::{store, times};
+use banda_kernel::{AgentId, Call, Error, ProjectId, Refusal};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -155,33 +155,30 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
     Ok(waits.await?)
 }
 
-/// `text` as `thread`'s Agent reads it at the start of a turn, after what
-/// it owes: the line of its Plan where the last turn ended without it
-/// ([`plans::reminder`]), and before that, where its Harness summarised its
-/// conversation since it was last told, what its Task still owes (#4233):
-/// its waits, with its words, and its Plan's steps not done. Once a
-/// summary; nothing where it owes nothing. Only the Agent reads it: the
-/// message stays as written.
-pub fn owed(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String, Error> {
-    let text = plans::reminder(tx, thread, text)?;
-    let sql = tx.sql();
+/// What `thread`'s Task still owes, as its Agent reads it before the next
+/// message once its Harness summarised its conversation (#4233): its
+/// waits, with its words, and its Plan's steps not done. Once a summary,
+/// and none where it owes nothing.
+pub fn owed(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
     if !crate::divider::summarised(sql, thread)? {
-        return Ok(text);
+        return Ok(None);
     }
-    let waits = store::waits_up(sql, thread, i64::MAX)?;
-    let waits: Vec<_> = (waits.into_iter())
-        .map(|(on, ..)| (on.label, on.words))
-        .collect();
+    let waits = own(sql, thread)?.waits.unwrap_or_default();
     let plan = store::thread(sql, thread)?.map_or_else(Vec::new, |summary| summary.plan);
-    Ok(match owes(&waits, &plan) {
-        Some(line) => format!("{line}\n\n{text}"),
-        None => text,
-    })
+    Ok(owes(&waits, &plan))
 }
 
 /// The line of what a Task owes, by its `waits`, each by its label and
-/// with its Agent's words, and its `plan`: none where it owes nothing.
-fn owes(waits: &[(String, Option<String>)], plan: &[TaskStep]) -> Option<String> {
+/// with its Agent's words as its news says them ([`super::meant`]), and
+/// its `plan`: none where it owes nothing.
+fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
+    let mut parts = Vec::new();
+    if !waits.is_empty() {
+        let on: Vec<&str> = waits.iter().map(|wait| wait.on.as_str()).collect();
+        parts.push(format!("you wait on {}.", on.join("; ")));
+        let meant = |wait: &OwnWait| super::meant(Some(&wait.on), wait.to.as_deref());
+        parts.extend(waits.iter().map(meant).filter(|said| !said.is_empty()));
+    }
     let steps: Vec<String> = (plan.iter())
         .filter_map(|step| {
             let state = match step.state {
@@ -193,26 +190,14 @@ fn owes(waits: &[(String, Option<String>)], plan: &[TaskStep]) -> Option<String>
             Some(format!("{} ({state})", step.text))
         })
         .collect();
-    if waits.is_empty() && steps.is_empty() {
-        return None;
-    }
-    let mut line =
-        "Your conversation was summarised. What your Task still owes, as Banda keeps it:"
-            .to_owned();
-    if !waits.is_empty() {
-        let each = waits.iter().map(|(on, to)| match to {
-            Some(to) => format!(
-                "{on}, where you meant to: {}",
-                to.trim_end_matches(['.', ';'])
-            ),
-            None => on.clone(),
-        });
-        line += &format!(" you wait on {}.", each.collect::<Vec<_>>().join("; "));
-    }
     if !steps.is_empty() {
-        line += &format!(" Your Plan's steps not done: {}.", steps.join("; "));
+        parts.push(format!(
+            " Your Plan's steps not done: {}.",
+            steps.join("; ")
+        ));
     }
-    Some(line)
+    let owes = "Your conversation was summarised. What your Task still owes, as Banda keeps it:";
+    (!parts.is_empty()).then(|| format!("{owes} {}", parts.concat().trim_start()))
 }
 
 /// `thread`'s waits, as its own Agent reads them.
@@ -314,14 +299,20 @@ mod tests {
         }
     }
 
+    fn wait(on: &str, to: Option<&str>) -> OwnWait {
+        OwnWait {
+            on: on.to_owned(),
+            to: to.map(str::to_owned),
+            since: String::new(),
+            ends: String::new(),
+        }
+    }
+
     #[test]
     fn what_a_task_owes_is_said_by_its_waits_words_and_its_steps_not_done() {
         let waits = [
-            (
-                "#3831".to_owned(),
-                Some("show Roma the pictures.".to_owned()),
-            ),
-            ("09:00 every day".to_owned(), None),
+            wait("#3831", Some("show Roma the pictures.")),
+            wait("09:00 every day", None),
         ];
         let plan = [
             step("the card is merged", TaskStepState::Done),
@@ -332,7 +323,7 @@ mod tests {
         assert_eq!(
             owes(&waits, &plan).unwrap(),
             "Your conversation was summarised. What your Task still owes, as Banda keeps it: \
-             you wait on #3831, where you meant to: show Roma the pictures; 09:00 every day. \
+             you wait on #3831; 09:00 every day. On #3831, you meant to: show Roma the pictures. \
              Your Plan's steps not done: answer the ground lead (doing now); Roma picks a look \
              (waits for your Person); send the report (to do)."
         );
