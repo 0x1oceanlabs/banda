@@ -13,7 +13,8 @@ open the window where they do it and tell them what to type.
 `banda menu project.add` opens "Add Project" at its ways, each with its
 route: `project.add.new` at a new Project's name, `project.add.folder` at
 a folder's path field, `project.add.file` at a Project's `.banda` file to
-restore. `project.add@<host>` opens it on that machine.
+restore. `project.add@<host>` opens it on that machine. Behind Banda's
+fence `banda menu` exits 2: tell them Alt+Space, then the route's words.
 
 When they ask for a folder to become a Project, run `banda menu
 project.add.folder` and tell them the path. In their own terminal,
@@ -45,10 +46,10 @@ data and its folder, sealed to the Person's devices and their recovery
 phrase (ADR 0184). The Person makes it in the Project's settings, the
 Backup group. To restore one, run `banda menu project.add.file` and tell
 them the file's path. Banda opens it with this device's key, or asks for
-the recovery phrase. Then it asks where the Project's folder goes,
-whether to restore it as a copy when the Project is on this machine
-already, and whether to trust it: tell them the folder too, when they
-named one.
+the recovery phrase. When the Project is on this machine already, it
+offers to restore it as a copy beside it. Then it asks where the
+Project's folder goes and whether to trust it: tell them the folder too,
+when they named one.
 
 The recovery phrase is your Person's alone, and is never in your hands:
 never ask for it, never take it into a message, a command or a file, and
