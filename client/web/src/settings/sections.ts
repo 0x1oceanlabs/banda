@@ -240,12 +240,13 @@ const several = (
  * Tiling (`NAV_NEXT`): the steps are no row for a Person (ADR 0149,
  * decision 1), so a search or a link lands here.
  */
+const READ_NEXT = ["columns.presets", "rule"]
 const TILING_NEXT: Section = {
   ...sectionBy("tiling"),
   files: [
     {
       name: "tiling.toml",
-      keys: ["columns.presets", "rule"],
+      keys: READ_NEXT,
       drawn: ["rule"],
       found: [RULES_ROW],
     },
@@ -259,8 +260,7 @@ const TILING_NEXT: Section = {
  * from the old window still shows what it names. */
 export function inNext(section: Section, key?: string): Section {
   if (section.id !== TILING_NEXT.id) return section
-  const keys = TILING_NEXT.files![0]!.keys!
-  return key === undefined || keys.includes(key) ? TILING_NEXT : section
+  return key === undefined || READ_NEXT.includes(key) ? TILING_NEXT : section
 }
 
 /** The list of sections, in its groups (ADR 0149, decision 4): the
@@ -319,18 +319,13 @@ export const NAV_NEXT = NAV.map((group) => ({
 }))
 
 /** The line of the list a section is under, as the window, the new one
- * where `next`, draws it. */
+ * where `next`, draws it: the two lists have their lines in one order. */
 export function entryOf(section: Section, next = false): Entry {
-  const find = (list: typeof NAV, title?: string) =>
-    list
-      .flatMap((group) => group.entries)
-      .find((entry) =>
-        title === undefined
-          ? entry.sections.some((one) => one.id === section.id)
-          : entry.title === title
-      )!
-  const entry = find(NAV)
-  return next ? find(NAV_NEXT, entry.title) : entry
+  const lines = (list: typeof NAV) => list.flatMap((group) => group.entries)
+  const at = lines(NAV).findIndex((entry) =>
+    entry.sections.some((one) => one.id === section.id)
+  )
+  return lines(next ? NAV_NEXT : NAV)[at]!
 }
 
 /** Each section's rows, file by file (ADR 0149, decisions 1 and 2): those
