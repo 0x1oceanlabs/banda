@@ -22,7 +22,7 @@ import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
 import { followTasks, type Row } from "./tasks"
-import { linkSaid, standSaid } from "./words"
+import { linkSaid, notAsked, standSaid } from "./words"
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -116,51 +116,47 @@ function Pair({
       setAsking(false)
       setSaid(notPaired(now, link.why()))
     })
-    if (typeof asked !== "function")
-      return setSaid(
-        asked === "cut"
-          ? "This invitation's link is cut short. Copy it whole."
-          : "This is not an invitation's link."
-      )
+    if (typeof asked !== "function") return setSaid(notAsked(asked))
     stop.current = asked
     setSaid(undefined)
     setAsking(true)
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.pair}
-      // iOS lays nothing out again for its keyboard; Android resizes the window.
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <Text style={styles.title}>Pair with your machine</Text>
-      <Text style={styles.muted}>
-        On your machine, open Banda's Settings, Devices, and make an invitation.
-        Paste its link here.
-      </Text>
-      <TextInput
-        accessibilityLabel="Invitation link"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus
-        editable={!asking}
-        onChangeText={setText}
-        onSubmitEditing={ask}
-        placeholder="Invitation link"
-        placeholderTextColor={look.muted}
-        returnKeyType="go"
-        style={styles.input}
-        value={text}
-      />
-      <Pressable
-        accessibilityRole="button"
-        disabled={asking || text.trim() === ""}
-        onPress={ask}
-        style={[styles.button, (asking || text.trim() === "") && styles.dim]}
-      >
-        <Text style={styles.buttonText}>{asking ? "Pairing…" : "Pair"}</Text>
-      </Pressable>
-      {said ? <Text style={styles.refused}>{said}</Text> : null}
+    // Neither system lays the screen out again for its keyboard: Android
+    // draws edge to edge, so its window is not resized either. The padding
+    // is the keyboard's height over this view, none where it covers none.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <View style={styles.pair}>
+        <Text style={styles.title}>Pair with your machine</Text>
+        <Text style={styles.muted}>
+          On your machine, open Banda's Settings, Devices, and make an
+          invitation. Paste its link here.
+        </Text>
+        <TextInput
+          accessibilityLabel="Invitation link"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+          editable={!asking}
+          onChangeText={setText}
+          onSubmitEditing={ask}
+          placeholder="Invitation link"
+          placeholderTextColor={look.muted}
+          returnKeyType="go"
+          style={styles.input}
+          value={text}
+        />
+        <Pressable
+          accessibilityRole="button"
+          disabled={asking || text.trim() === ""}
+          onPress={ask}
+          style={[styles.button, (asking || text.trim() === "") && styles.dim]}
+        >
+          <Text style={styles.buttonText}>{asking ? "Pairing…" : "Pair"}</Text>
+        </Pressable>
+        {said ? <Text style={styles.refused}>{said}</Text> : null}
+      </View>
     </KeyboardAvoidingView>
   )
 }

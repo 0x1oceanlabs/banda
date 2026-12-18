@@ -39,3 +39,12 @@ export function linkSaid(status: Status): string | undefined {
         : `Your machine refused this phone: ${status.refusal.message}`
   }
 }
+
+/** Why nothing was asked of a text the Person gave as an invitation: a
+ * link whose fragment does not read (`"cut"`) may be cut short or have a
+ * wrong character, and which of the two no client can tell; a text that
+ * is no link of a door at all is said so. */
+export const notAsked = (read: "cut" | undefined): string =>
+  read === "cut"
+    ? "This invitation's link does not read: it is cut short or mistyped. Copy it whole, or make a new one on your machine."
+    : "This is not an invitation's link."
