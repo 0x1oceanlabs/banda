@@ -237,6 +237,12 @@ From the audit (`2-code.md`):
     **Delete…**, the only place to delete, after a confirmation. On a
     working card: Later — when done, and Stop. A right click on line 3's
     sign opens the Project's menu.
+
+    _As built 2026-12-18, by Roma's word that day (the second-agent mock,
+    #2742): in the new window, `Shift+Enter` (13) and this menu's second
+    row open the Task in a window of its own, "Open in a new window"
+    (#4263); the old window keeps Open beside._
+
 15. **Several at once.**
     - The pointer over Your turn's header shows **Archive N done**: only
       Done, not Asks, Failed or Woke. A toast undoes it.
