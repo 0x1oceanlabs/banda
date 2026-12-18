@@ -34,8 +34,10 @@ pub enum GroupBy {
 /// 3, 2 or 1 wherever it stands; or, the default, by the section it
 /// stands in, which the new window draws (two in Your turn, one
 /// elsewhere) and the old one draws as three (Roma, 2026-12-18; #4241).
+/// The window reads it as lines, "section" as 3, which a Banda of the
+/// last Stable reads too, and `Sidebar::by_section` beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, TS)]
-#[ts(export, export_to = "sidebar/", type = "\"section\" | 3 | 2 | 1")]
+#[ts(export, export_to = "sidebar/", type = "3 | 2 | 1")]
 pub enum Card {
     Section,
     Three,
@@ -59,6 +61,17 @@ impl TryFrom<toml::Value> for Card {
                     .to_owned(),
             ),
             value => Err(format!("card is \"section\", 3, 2 or 1, not {value}")),
+        }
+    }
+}
+
+impl Card {
+    /// How many lines the old window draws: three by section.
+    fn lines<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Card::Section | Card::Three => serializer.serialize_u8(3),
+            Card::Two => serializer.serialize_u8(2),
+            Card::One => serializer.serialize_u8(1),
         }
     }
 }
@@ -324,7 +337,12 @@ pub struct Sidebar {
     /// value resolved by the file alone leaves it empty.
     pub file: String,
     pub group: GroupBy,
+    /// A card's lines as the old window draws them, "section" as 3.
+    #[serde(serialize_with = "Card::lines")]
     pub card: Card,
+    /// Whether `card` says "section": the new window's list in sections
+    /// gives a card its section's lines (#4241).
+    pub by_section: bool,
     pub inbox: Inbox,
     pub sort: Sort,
     pub projects: Projects,
@@ -538,6 +556,7 @@ impl OneFile for SidebarSettings {
             file: String::new(),
             group: all.group.unwrap_or(GroupBy::None),
             card: all.card.unwrap_or(Card::Section),
+            by_section: all.card.unwrap_or(Card::Section) == Card::Section,
             inbox: Inbox {
                 order: all.inbox.order.unwrap_or(InboxOrder::Oldest),
                 open: all.inbox.open.unwrap_or(true),
@@ -720,16 +739,24 @@ mod tests {
     /// section (#4241), as the Person picks, and written back so.
     #[test]
     fn a_card_has_as_many_lines_as_the_person_picks() {
+        let read = |sidebar: &Sidebar| {
+            let json = serde_json::to_value(sidebar).unwrap();
+            (json["card"].clone(), json["bySection"].clone())
+        };
         for (lines, card) in [(3, Card::Three), (2, Card::Two), (1, Card::One)] {
             let (sidebar, problems) = with(&format!("card = {lines}\n"));
             assert!(problems.is_empty(), "{problems:?}");
             assert_eq!(sidebar.card, card);
-            assert_eq!(serde_json::to_value(sidebar.card).unwrap(), lines);
+            assert_eq!(read(&sidebar), (lines.into(), false.into()));
+            assert_eq!(serde_json::to_value(card).unwrap(), lines, "written so");
         }
+        // By section the window reads 3 beside it, which a Banda of the
+        // last Stable draws as it did.
         let (sidebar, problems) = with("card = \"section\"\n");
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(sidebar.card, Card::Section);
-        assert_eq!(serde_json::to_value(sidebar.card).unwrap(), "section");
+        assert_eq!(read(&sidebar), (3.into(), true.into()));
+        assert_eq!(serde_json::to_value(Card::Section).unwrap(), "section");
     }
 
     #[test]
