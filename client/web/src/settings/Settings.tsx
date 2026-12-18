@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Problem } from "@banda/contract/look"
+import type { Here } from "@banda/core"
 import {
   type Class,
   classOf,
@@ -20,7 +21,7 @@ import {
 import { PaneHeader } from "@banda/ui/components/pane-header"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { cn } from "@banda/ui/lib/utils"
-import { useAnyHost, useHereNamed } from "@banda/core/react"
+import { useAnyHost, useHere, useHereNamed } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import type { PaneProps } from "@banda/ui/pane"
 import type { Section, SectionProps } from "@banda/ui/settings"
@@ -31,6 +32,7 @@ import { useLookConfig, useLookSettings } from "../look"
 import {
   entryOf,
   groupsOf,
+  inNext,
   NAV,
   ownFile,
   restOf,
@@ -53,6 +55,7 @@ import { useWrong } from "./wrong"
 import { useShownMachine } from "./use-shown-machine"
 
 const NONE: Problem[] = []
+const nextOf = (here: Here) => here.next === true
 
 export function Settings({
   engine,
@@ -106,7 +109,9 @@ export function Settings({
   const wrong = useWrong()
   const [firstFile, [first] = []] = [...wrong.entries()][0] ?? []
 
-  const section = at.section
+  // The new window draws less of a section where it does less (ADR 0188).
+  const next = useHere(nextOf)
+  const section = next ? inNext(at.section) : at.section
   const others = useAnyHost()
   const {
     kept,
@@ -164,8 +169,8 @@ export function Settings({
   // that file, and the last's under all its rows.
   const bodyLine = section.Body && restLines.length > 0
   const found = useMemo(
-    () => (words.trim() ? search(words, others) : []),
-    [words, others]
+    () => (words.trim() ? search(words, others, next) : []),
+    [words, others, next]
   )
   const current = entryOf(section)
   const go = (next: Section, key?: string) => {
@@ -344,11 +349,11 @@ export function Settings({
                   key={part.id}
                   type="button"
                   role="tab"
-                  aria-selected={part === section}
+                  aria-selected={part.id === section.id}
                   onClick={() => go(part)}
                   className={cn(
                     "rounded-control px-2.5 py-1 text-ui text-muted-foreground hover:bg-accent/60",
-                    part === section && "bg-accent text-foreground"
+                    part.id === section.id && "bg-accent text-foreground"
                   )}
                 >
                   {part.title}

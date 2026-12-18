@@ -231,6 +231,23 @@ const several = (
   ...ids: string[]
 ): Entry => ({ title, icon, sections: ids.map(sectionBy) })
 
+/**
+ * Tiling as the new window draws it (ADR 0188; #2742, walk 7): the
+ * Agent's set widths alone, which its Alt+R steps through (`agentStep`).
+ * The Flow, a new column's width, Stack or Deck and the rules are the old
+ * window's, which the new one does not draw.
+ */
+const TILING_NEXT: Section = {
+  ...sectionBy("tiling"),
+  files: [{ name: "tiling.toml", keys: ["columns.presets"], title: "Widths" }],
+  openFile: undefined,
+  Foot: undefined,
+}
+
+/** A section as the new window draws it, where it draws less. */
+export const inNext = (section: Section): Section =>
+  section.id === TILING_NEXT.id ? TILING_NEXT : section
+
 /** The list of sections, in its groups (ADR 0149, decision 4): the
  * window's own; `Work`, who works and where; `Apps`, each App's own, as
  * it declares it; and at the foot, Banda itself. */
@@ -276,10 +293,10 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   },
 ]
 
-/** The line of the list a section is under. */
+/** The line of the list a section is under, as either window draws it. */
 export function entryOf(section: Section): Entry {
   return NAV.flatMap((group) => group.entries).find((entry) =>
-    entry.sections.includes(section)
+    entry.sections.some((one) => one.id === section.id)
   )!
 }
 
@@ -289,7 +306,7 @@ export function entryOf(section: Section): Entry {
  * what a file says is `drawn`, marked or not. The schemas never
  * change, so once. */
 const GROUPS = new Map(
-  SECTIONS.map((section) => {
+  [...SECTIONS, TILING_NEXT].map((section) => {
     const parts = (section.files ?? []).map((file) => {
       const own = (row: Row) =>
         file.drawn === true || !!file.drawn?.includes(row.key)
@@ -325,6 +342,7 @@ function rowsFor(file: SectionFile): Row[] {
     .flatMap((f) => f.tables ?? [])
   return rowsOf(file.name).filter((row) => {
     const table = row.key.split(".")[0]!
+    if (file.keys) return file.keys.includes(row.key)
     return file.tables ? file.tables.includes(table) : !taken.includes(table)
   })
 }
@@ -368,40 +386,45 @@ export function restOf(section: Section): Row[] {
   return GROUPS.get(section)?.rest ?? []
 }
 
-/** Every row, with the words a search looks in. */
-const INDEX = SECTIONS.flatMap((section) => {
-  const entry = (row: Row, others?: boolean) => ({
-    section,
-    row,
-    others,
-    words: `${row.title} ${row.key} ${row.about}`.toLowerCase(),
+/** Every row of `sections`, with the words a search looks in. */
+const indexOf = (sections: Section[]) =>
+  sections.flatMap((section) => {
+    const entry = (row: Row, others?: boolean) => ({
+      section,
+      row,
+      others,
+      words: `${row.title} ${row.key} ${row.about}`.toLowerCase(),
+    })
+    // The rows a Body draws in its own words.
+    const found = (section.files ?? []).flatMap((file) =>
+      (file.found ?? []).map((row) => ({ row, others: file.others }))
+    )
+    const words = new Set(found.map(({ row }) => row.key))
+    return [
+      ...groupsOf(section).flatMap((group) =>
+        group.rows.map((row) => entry(row))
+      ),
+      ...restOf(section).map((row) => entry(row)),
+      ...found.map(({ row, others }) => entry(row, others)),
+      // What a Body draws and says in no words of its own: the schema's.
+      ...(GROUPS.get(section)?.body ?? [])
+        .filter(({ row }) => !words.has(row.key))
+        .map(({ row, others }) => entry(row, others)),
+    ]
   })
-  // The rows a Body draws in its own words.
-  const found = (section.files ?? []).flatMap((file) =>
-    (file.found ?? []).map((row) => ({ row, others: file.others }))
-  )
-  const words = new Set(found.map(({ row }) => row.key))
-  return [
-    ...groupsOf(section).flatMap((group) =>
-      group.rows.map((row) => entry(row))
-    ),
-    ...restOf(section).map((row) => entry(row)),
-    ...found.map(({ row, others }) => entry(row, others)),
-    // What a Body draws and says in no words of its own: the schema's.
-    ...(GROUPS.get(section)?.body ?? [])
-      .filter(({ row }) => !words.has(row.key))
-      .map(({ row, others }) => entry(row, others)),
-  ]
-})
+const INDEX = indexOf(SECTIONS)
+const INDEX_NEXT = indexOf(SECTIONS.map(inNext))
 
 /** The rows in any section that say `words`, as the window's machines
- * stand: `others`, another machine in `hosts.toml`. */
+ * stand: `others`, another machine in `hosts.toml`; `next`, of the
+ * sections as the new window draws them. */
 export function search(
   words: string,
-  others = true
+  others = true,
+  next = false
 ): { section: Section; row: Row }[] {
   const wanted = words.trim().toLowerCase()
-  return INDEX.filter(
+  return (next ? INDEX_NEXT : INDEX).filter(
     (entry) => entry.words.includes(wanted) && (others || !entry.others)
   )
 }
