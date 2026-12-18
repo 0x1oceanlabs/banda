@@ -247,5 +247,5 @@ allows only falls, and `scripts/lists.mjs` holds each marked one.
   latency, and writes them to `client/desktop/test-results/speed.json`. Its
   budgets are loose: they catch a regression.
 - **`scripts/check.sh`** runs every check in the order a failure is
-  cheapest to find. It also fails when `cargo test` rewrites the generated
-  TypeScript types, so the window never builds against stale ones.
+  cheapest to find. It also fails when `cargo test` changes a file of the
+  checkout, as the generated types, so nothing stale passes on a retry.
