@@ -13,7 +13,15 @@ import { share } from "./network"
 /** A machine's devices, as it says them to the caller. */
 export type Seen = Pick<Listed, "devices" | "pushed" | "invited" | "guests"> &
   Partial<
-    Pick<Listed, "doors" | "relay" | "calling" | "recovery" | "makes_recovery">
+    Pick<
+      Listed,
+      | "doors"
+      | "relay"
+      | "calling"
+      | "removable"
+      | "recovery"
+      | "makes_recovery"
+    >
   > & {
     /** Only the caller's own: every Person's it says an admin alone. */
     own: boolean

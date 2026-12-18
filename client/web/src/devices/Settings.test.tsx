@@ -37,6 +37,8 @@ const PHONE = {
   added_at: 1,
 }
 
+const LAPTOP = { ...PHONE, id: "laptop", name: "Ann's laptop" }
+
 const MINE = {
   devices: [PHONE],
   invited: [],
@@ -191,6 +193,40 @@ test.each([
     expect(root.querySelector('[aria-label^="Remove Ann"]')).toBeNull()
   }
 )
+
+test("a device is offered for removal where the engine says it may be, and only there", async () => {
+  const root = await shown({
+    "network.list": {
+      ...MINE,
+      devices: [PHONE, LAPTOP],
+      guests: [],
+      removable: ["laptop"],
+    },
+  })
+  expect(
+    root.querySelector('[aria-label^="Remove Ann\'s laptop"]')
+  ).not.toBeNull()
+  // The phone is no device in use here, and still the engine says no.
+  expect(root.querySelector('[aria-label^="Remove Ann\'s iPhone"]')).toBeNull()
+})
+
+test("a member is offered for removal what their engine says, and none where it says none", async () => {
+  const mine = (removable: string[]) =>
+    shown({
+      "network.list": forbidden,
+      "network.mine": { ...MINE, devices: [PHONE, LAPTOP], removable },
+      "members.list": you("read", "write"),
+    })
+  const some = await mine(["laptop"])
+  expect(
+    some.querySelector('[aria-label^="Remove Ann\'s laptop"]')
+  ).not.toBeNull()
+  expect(some.querySelector('[aria-label^="Remove Ann\'s iPhone"]')).toBeNull()
+  // None, where the rule the window kept would offer both.
+  const none = await mine([])
+  expect(none.querySelector('[aria-label^="Remove"]')).toBeNull()
+  expect(none.textContent).not.toContain("Remove one and it is cut")
+})
 
 test("one who is no admin of an engine from before network.mine reads that an admin sees the devices, and no refusal", async () => {
   const root = await shown({ "network.list": forbidden })

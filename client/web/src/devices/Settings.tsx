@@ -73,7 +73,19 @@ export function DevicesSettings({ engine }: SectionProps) {
             throw no
           }
         ))
-      return { ...seen, works }
+      // Which the caller may remove, the engine says, and it alone (#4169).
+      // One from before it says none, and the rule it kept stands here: one
+      // who is no admin removes only where the engine says which device
+      // asks (#4158), and never a machine's own window, which pairs itself
+      // again (ADR 0124, decision 6), nor the device in use, removed from
+      // another.
+      const kept = works && (!seen.own || seen.calling !== undefined)
+      const removable =
+        seen.removable ??
+        (kept ? seen.devices : [])
+          .filter((one) => !one.here && one.id !== seen.calling)
+          .map((one) => one.id)
+      return { ...seen, works, removable }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new round reads again
     [engine, round]
@@ -111,10 +123,9 @@ export function DevicesSettings({ engine }: SectionProps) {
     makes_recovery,
     own,
     works,
+    removable,
   } = listed.value
-  // One who is no admin removes only where the engine says which device
-  // asks, which came with what keeps that device (#4158).
-  const removes = works && (!own || calling !== undefined)
+  const removes = removable.length > 0
   // A device reaches the machine only where its door is served beyond it
   // (ADR 0152, decision 3), or through its relay (ADR 0177, decision 5):
   // an invitation of one served nowhere is none. An engine from before
@@ -184,10 +195,7 @@ export function DevicesSettings({ engine }: SectionProps) {
                     {pushed?.includes(device.id) && " · takes pushes"}
                   </span>
                 </div>
-                {/* A machine's own window pairs itself again, so
-                    removing it does nothing (ADR 0124, decision 6); the
-                    device in use is removed from another (#4158). */}
-                {removes && !device.here && device.id !== calling && (
+                {removable.includes(device.id) && (
                   <Button
                     size="sm"
                     variant="ghost"
