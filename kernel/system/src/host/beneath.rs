@@ -136,7 +136,12 @@ const DEEPEST: usize = 8;
 /// Copies `found`, at `at` beneath the folder copied from, as `name` in
 /// the folder `to`: a folder by walking it, each folder on the way down
 /// held open while the names in it are copied, [`DEEPEST`] at most.
-fn copy_found((found, at): (Found, PathBuf), to: &Dir, name: &OsStr, write: bool) -> io::Result<()> {
+fn copy_found(
+    (found, at): (Found, PathBuf),
+    to: &Dir,
+    name: &OsStr,
+    write: bool,
+) -> io::Result<()> {
     let folder = match found {
         Found::File(file) => return copy_file(file, to, name, write),
         Found::Folder(folder) => folder,
