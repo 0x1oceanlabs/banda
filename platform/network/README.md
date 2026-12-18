@@ -190,7 +190,8 @@ the Person the call is signed in as; another Person's is answered
 session asks is kept, `this_device`, and `network.mine` and `network.list`
 name it, `calling` (#4158). `network.remove` keeps it too, and both
 answers say what the caller may remove, `removable`, by the same rules
-(#4169). Only
+(#4169); `network.list` says whether the caller makes the recovery
+phrase, `makes_recovery`, the owner alone (#4210). Only
 the owner writes the network's log: another admin's `network.add` and
 `allow` pair a device of their own, kept apart so, and the rest that
 writes it (`admit`, `join`, `take`, `remove_machine`, `hand`, `unhand`,

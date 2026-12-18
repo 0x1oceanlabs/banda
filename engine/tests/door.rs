@@ -2268,6 +2268,8 @@ async fn a_person_removes_their_own_device_and_no_other() {
     // The owner, from no device, may remove every one (#4169).
     let listed = engine.banda(&["call", "network.list"])["ok"].clone();
     assert_eq!(listed["removable"], json!([phone, cys]), "{listed}");
+    // And makes the recovery phrase, which no other admin does (#4210).
+    assert_eq!(listed["makes_recovery"], true, "{listed}");
 
     // An admin who is not the owner may remove the members' devices, but
     // not the one in use, by `network.remove` neither (#4169).
@@ -2275,6 +2277,7 @@ async fn a_person_removes_their_own_device_and_no_other() {
     engine.banda(&["call", "members.role", "--params", &admin]);
     let listed = commanded(&mut session, "network.list", None, json!({})).await;
     assert_eq!(listed["ok"]["removable"], json!([cys]), "{listed}");
+    assert_eq!(listed["ok"]["makes_recovery"], false, "{listed}");
     let refused = commanded(&mut session, "network.remove", None, remove(&phone)).await;
     assert_eq!(refused["error"]["code"], "conflict", "{refused}");
     assert_eq!(names(), ["Ann's phone", "Cy's phone"]);

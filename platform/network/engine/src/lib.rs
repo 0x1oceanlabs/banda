@@ -1908,6 +1908,12 @@ pub struct Listed {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<DeviceId>>")]
     pub removable: Vec<DeviceId>,
+    /// Whether the caller makes the recovery phrase (`network.phrase`):
+    /// the network's owner alone (#4210). Absent from an engine before
+    /// it, which a reader takes for no.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub makes_recovery: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -2040,12 +2046,10 @@ impl NetworkModule {
 
     async fn list(&self, call: Call, _: Nothing) -> Result<Listed, Refusal> {
         let network = self.paired.named();
-        // The network's own are its owner's to remove; the rest any admin's.
-        let from = if self.owners(&call).is_ok() {
-            0
-        } else {
-            network.len()
-        };
+        // The network's own are its owner's to remove, and its recovery
+        // phrase theirs to make; the rest any admin's.
+        let owner = self.owners(&call).is_ok();
+        let from = if owner { 0 } else { network.len() };
         let devices: Vec<PairedDevice> = network
             .into_iter()
             .chain(self.paired.listed_apart())
@@ -2061,6 +2065,7 @@ impl NetworkModule {
             relay: self.paired.relay(),
             pushed: self.paired.pushed().into_values().flatten().collect(),
             recovery: self.paired.recovery_made(),
+            makes_recovery: owner,
             calling: call.device(),
         })
     }

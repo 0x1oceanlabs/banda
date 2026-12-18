@@ -1,10 +1,12 @@
 /**
  * The recovery phrase, shown once (ADR 0184, #3231): its words, Copy, and
  * what goes on once the Person ticked that they kept them, as a backup
- * does. The phrase is the network's: `network.phrase` makes it, and this
- * only shows it.
+ * does. The phrase is the network's: `network.phrase` makes it, and
+ * `usePhrase` shows it here and has the engine keep it, for a backup and
+ * for Settings → Devices alike (#4210).
  */
 import { useState } from "react"
+import { type Answer, type Engine, Refused } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
 import { CopyButton } from "@banda/ui/components/copy-button"
@@ -16,39 +18,80 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@banda/ui/components/dialog"
+import { problem as words } from "@banda/ui/lib/words"
 
-/** Open while `words` holds the phrase. `then` names what its button does,
- * as "Back up", off while it is `busy`, and `problem` says why it did not
- * go. */
+/** A phrase `network.phrase` made, while its dialog shows it, and its
+ * keeping on `engine`: busy, or why the engine did not keep it. `make`
+ * shows a new one, or says "kept" where one is kept already and `renew`
+ * was not asked, as the engine refuses it then. */
+export function usePhrase(engine: Engine) {
+  const [shown, setShown] = useState<Answer<"network.phrase">>()
+  const [keeping, setKeeping] = useState<{ busy?: true; problem?: string }>({})
+  const close = () => {
+    setShown(undefined)
+    setKeeping({})
+  }
+  const make = async (renew = false): Promise<"shown" | "kept"> => {
+    try {
+      setShown(await engine.call("network.phrase", renew ? { new: true } : {}))
+      return "shown"
+    } catch (error) {
+      if (error instanceof Refused && error.refusal.code === "conflict")
+        return "kept"
+      throw error
+    }
+  }
+  // The dialog stays until the engine kept the phrase, and says why not.
+  const keep = async (): Promise<boolean> => {
+    if (!shown) return false
+    setKeeping({ busy: true })
+    try {
+      await engine.command("network.keep_phrase", {
+        recipient: shown.recipient,
+      })
+    } catch (error) {
+      setKeeping({ problem: words(error) })
+      return false
+    }
+    close()
+    return true
+  }
+  return { shown, make, close, keep, keeping }
+}
+
+/** Open while `phrase` shows one. `then` names what its button does, as
+ * "Back up", and `onKept` goes on once the engine kept it; `onClose`, once
+ * it closed with none kept. */
 export function PhraseDialog({
-  words,
+  phrase,
   then,
-  onClose,
   onKept,
-  busy,
-  problem,
+  onClose,
 }: {
-  words: readonly string[] | undefined
+  phrase: ReturnType<typeof usePhrase>
   then: string
-  onClose: () => void
   onKept: () => void
-  busy: boolean
-  problem: string | undefined
+  onClose?: () => void
 }) {
+  const { shown, close, keep, keeping } = phrase
+  const closed = () => {
+    close()
+    onClose?.()
+  }
   return (
     <Dialog
-      open={words !== undefined}
-      onOpenChange={(open) => !open && onClose()}
+      open={shown !== undefined}
+      onOpenChange={(open) => !open && closed()}
     >
-      {words && (
+      {shown && (
         <DialogContent showCloseButton={false} className="sm:max-w-lg">
           <Phrase
-            words={words}
+            words={shown.words}
             then={then}
-            onClose={onClose}
-            onKept={onKept}
-            busy={busy}
-            problem={problem}
+            onClose={closed}
+            onKept={() => void keep().then((kept) => kept && onKept())}
+            busy={keeping.busy === true}
+            problem={keeping.problem}
           />
         </DialogContent>
       )}
