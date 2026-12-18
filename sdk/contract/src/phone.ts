@@ -18,8 +18,8 @@
  * asks: a late line of an old document reaches no new one.
  *
  * What comes from the other side is not trusted on either: `pageSaid`
- * and `phoneSaid` answer a message that reads whole, with the fields it
- * names and no other, or nothing.
+ * and `phoneSaid` answer a message that reads whole, given back with
+ * only the fields it names, or nothing.
  */
 import type { ProjectId } from "./generated/ProjectId"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
@@ -49,10 +49,14 @@ export type PhonePlace = {
  *   phone signs only the door's hello (`helloMessage`) for the host key
  *   it paired with and the origin of its `PhonePlace`, and refuses the rest:
  *   the page never pairs.
- * - `verify`, `hmac`, `random`: a client's checks (`Runs`), each as
- *   `Runs` says it with bytes as base64url. The page asks them only
- *   where the WebView's own `crypto.subtle` cannot answer: at an origin
- *   that is no secure context, or in a WebView with no Ed25519.
+ * - `verify`: a signature's check, as `Runs` says it with bytes as
+ *   base64url. The page asks it only where the WebView's own
+ *   `crypto.subtle` cannot answer: at an origin that is no secure
+ *   context, or in a WebView with no Ed25519.
+ *
+ * The other two of `Runs` do not cross. `random` is asked in code that cannot
+ * wait, and every WebView has `crypto.getRandomValues`; `hmac` proves
+ * an invitation, and the page never pairs.
  */
 export type Asks = {
   place: { given: object; answer: PhonePlace }
@@ -61,8 +65,6 @@ export type Asks = {
     given: { publicKey: string; message: string; sig: string }
     answer: boolean
   }
-  hmac: { given: { secret: string; message: string }; answer: string }
-  random: { given: { length: number }; answer: string }
 }
 
 /** An ask of the page: the phone answers it once, by its `id`. */
@@ -72,9 +74,11 @@ export type PageAsks = {
 
 /**
  * A socket of the page's, by the number the page gave it: the phone
- * opens one of its link's to `url`, which is its `PhonePlace`'s or refused,
- * and carries text both ways. Told, not answered: the phone says what
- * it heard (`PhoneHeard`).
+ * opens one of its link's to `url` and carries text both ways. Told,
+ * not answered: the phone says what it heard (`PhoneHeard`). A socket
+ * the phone will not open, as one to a `url` other than the one
+ * its `PhonePlace` names, the page hears `closed` for, as for one that ended,
+ * so it never waits for a socket without end.
  */
 export type PageSocket =
   | { says: "open"; socket: number; url: string }
@@ -141,8 +145,9 @@ function read(line: string): Read | undefined {
 /** What reads as each of a message's fields. */
 type Fields = { [field: string]: (value: unknown) => boolean }
 
-/** `said`'s fields that `fields` names, if each reads as its own, and
- * no other key; nothing if one does not. */
+/** `said` given back with only the fields that `fields` names, if each
+ * reads as its own: another key is dropped, not refused. Nothing if a
+ * named one does not read. */
 function only(said: Read, fields: Fields): Read | undefined {
   const whole: Read = {}
   for (const [field, reads] of Object.entries(fields)) {
@@ -165,8 +170,6 @@ const PAGE: { [Says in PageSays["says"]]: Fields } = {
   place: { id: count },
   sign: { id: count, message: text },
   verify: { id: count, publicKey: text, message: text, sig: text },
-  hmac: { id: count, secret: text, message: text },
-  random: { id: count, length: count },
   open: { socket: count, url: text },
   send: { socket: count, text },
   close: { socket: count },

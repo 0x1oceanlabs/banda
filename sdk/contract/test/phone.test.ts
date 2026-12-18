@@ -30,8 +30,6 @@ test("the phone reads a message of the page that carries its token, and gives it
       message: "m",
       sig: "s",
     },
-    { token: TOKEN, says: "hmac", id: 4, secret: "s", message: "m" },
-    { token: TOKEN, says: "random", id: 5, length: 32 },
     { token: TOKEN, says: "open", socket: 0, url: "banda://machine" },
     { token: TOKEN, says: "send", socket: 0, text: "{}" },
     { token: TOKEN, says: "close", socket: 0 },
@@ -87,7 +85,10 @@ test("the phone takes no line that does not read whole", () => {
       project: "p/q",
       pane: { kind: "k", args: {} },
     }),
-    line({ token: TOKEN, says: "random", id: 1, length: 1.5 }),
+    line({ token: TOKEN, says: "open", socket: 1.5, url: "u" }),
+    // What does not cross: `Runs`' `random` and `hmac`.
+    line({ token: TOKEN, says: "random", id: 1, length: 32 }),
+    line({ token: TOKEN, says: "hmac", id: 1, secret: "s", message: "m" }),
     // What only the phone says.
     line({ token: TOKEN, says: "answer", id: 1, ok: true }),
     line({ token: TOKEN, says: "text", socket: 0, text: "{}" }),
