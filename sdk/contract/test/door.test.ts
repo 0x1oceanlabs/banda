@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import {
+  askMessage,
   base64url,
   challengeMessage,
   goodbyeMessage,
@@ -14,7 +15,15 @@ import {
   type Hello,
 } from "../src/door"
 import type { Refusal } from "../src/generated/Refusal"
-import { type DoorKey, Engine, PROTOCOL, type Status } from "../src/index"
+import {
+  askAtDoor,
+  type DoorKey,
+  Engine,
+  PROTOCOL,
+  runsOn,
+  type Status,
+} from "../src/index"
+import { here } from "../src/runs"
 
 type Frame = { [key: string]: unknown }
 
@@ -24,7 +33,7 @@ class Socket {
   sent: Frame[] = []
   closed = false
   onopen: (() => void) | null = null
-  onmessage: ((message: { data: string }) => void) | null = null
+  onmessage: ((message: { data: unknown }) => void) | null = null
   onclose: (() => void) | null = null
   readonly url: string
   constructor(url: string) {
@@ -384,4 +393,93 @@ test("at a door, the window asks strictly, and a role goes to no engine without 
   })
   expect(socket.sent).toHaveLength(3)
   engine.close()
+})
+
+test("a client with no page takes its socket, its checks, its random bytes, its origin and its version from where it runs, and no WebSocket of a browser's (P4-13)", async () => {
+  // As the phone's frame: no browser's WebSocket in scope, and its own.
+  vi.stubGlobal("WebSocket", undefined)
+  const page = here()
+  const verify = vi.fn(page.verify)
+  const hmac = vi.fn(page.hmac)
+  const random = vi.fn(page.random)
+  const back = runsOn({
+    socket: (url) => new Socket(url),
+    verify,
+    hmac,
+    random,
+    origin: () => "app://phone",
+    version: () => "0.9999.0",
+  })
+  try {
+    const { engine, socket } = await knocking()
+    const door = doorOf(host)
+    socket.say(await door.challenge())
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+    const [hello] = socket.sent as [Frame]
+    // The host's signature was checked by what it runs on, and the hello
+    // names its version and signs its origin, with a nonce of its own.
+    expect(verify).toHaveBeenCalled()
+    expect(random).toHaveBeenCalledWith(32)
+    expect(hello).toMatchObject({ type: "hello", version: "0.9999.0" })
+    const said = helloMessage(
+      NONCE,
+      host.publicKey,
+      "app://phone",
+      String(hello.nonce)
+    )
+    expect(await signed(device.publicKey, said, String(hello.sig))).toBe(true)
+    engine.close()
+
+    // An ask with an invitation proves it by the HMAC it runs on.
+    const secret = base64url(new Uint8Array(32).fill(7))
+    const asker = { key: device.publicKey, sign: device.sign }
+    const stop = askAtDoor(
+      "ws://door",
+      { ...asker, name: "Pixel", kind: "phone" },
+      () => {},
+      { hostKey: host.publicKey, secret }
+    )
+    const asking = Socket.made.at(-1)!
+    asking.say(await door.challenge())
+    await vi.waitFor(() => expect(asking.sent).toHaveLength(1))
+    const [ask] = asking.sent as [Frame]
+    expect(hmac).toHaveBeenCalledOnce()
+    expect(ask).toMatchObject({ type: "ask", invited: expect.any(String) })
+    const asked = askMessage(
+      NONCE,
+      host.publicKey,
+      "app://phone",
+      device.publicKey,
+      "phone",
+      "Pixel"
+    )
+    expect(await signed(device.publicKey, asked, String(ask.sig))).toBe(true)
+    stop()
+  } finally {
+    back()
+  }
+})
+
+test("an invitation a client cannot prove where it runs is refused as no invitation, not lost (P4-13)", async () => {
+  const back = runsOn({
+    hmac: () => Promise.reject(new Error("no HMAC here")),
+  })
+  try {
+    const heard: unknown[] = []
+    const secret = base64url(new Uint8Array(32).fill(7))
+    const asker = { key: device.publicKey, sign: device.sign }
+    askAtDoor(
+      "ws://door",
+      { ...asker, name: "Pixel", kind: "phone" },
+      (asking) => heard.push(asking),
+      { hostKey: host.publicKey, secret }
+    )
+    const asking = Socket.made.at(-1)!
+    asking.say(await doorOf(host).challenge())
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    expect(heard[0]).toMatchObject({ state: "refused" })
+    expect(asking.sent).toEqual([])
+  } finally {
+    back()
+  }
 })

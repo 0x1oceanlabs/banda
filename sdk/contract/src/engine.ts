@@ -17,7 +17,8 @@ import type { JsonValue } from "./generated/serde_json/JsonValue"
 import { AtDoor, type DoorKey } from "./door"
 import { asked, type Hearing } from "./hearing"
 import { newId } from "./ids"
-import { MINE, Needs } from "./needs"
+import { Needs, versionSaid } from "./needs"
+import { here, type Socket } from "./runs"
 import { LOST, Lost, perhaps, Refused, Unreachable } from "./outcome"
 import type {
   Answer,
@@ -220,14 +221,17 @@ const FIRST_WAIT = 250
 /** A parameter a method does not take is refused, never dropped (ADR
  * 0183, decision 9). */
 // It reads all along, so its WebSocket answers the engine's pings (P2-4).
-const HELLO = {
-  type: "hello",
-  protocol: PROTOCOL_RANGE.min,
-  protocols: PROTOCOL_RANGE,
-  ...(MINE ? { version: MINE } : {}),
-  strict: true,
-  pongs: true,
-} as const
+// Its version is read as it is made, as a client with no page says it as
+// it starts (`runsOn`).
+const hello = () =>
+  ({
+    type: "hello",
+    protocol: PROTOCOL_RANGE.min,
+    protocols: PROTOCOL_RANGE,
+    ...versionSaid(),
+    strict: true,
+    pongs: true,
+  }) as const
 const LONGEST_WAIT = 5000
 
 /**
@@ -294,7 +298,7 @@ const hostTime = (at: number | undefined, offset: number | undefined) =>
  */
 export class Engine {
   readonly #address: () => Promise<Address>
-  #socket: WebSocket | null = null
+  #socket: Socket | null = null
   /** Its `hello` went on this connection: what it follows and hears from
    * then on goes at once, before the engine's `welcome`. */
   #helloed = false
@@ -1058,7 +1062,7 @@ export class Engine {
     }
     // Overtaken while it asked: by `away`, or by a later connect.
     if (go !== this.#go || this.#closed) return
-    const socket = new WebSocket(address.url)
+    const socket = here().socket(address.url)
     this.#socket = socket
     this.#helloed = false
     this.#pingEach()
@@ -1101,7 +1105,7 @@ export class Engine {
       const { secret } = address
       this.#secret = secret
       socket.onopen = () => {
-        this.#send({ ...HELLO, token: secret })
+        this.#send({ ...hello(), token: secret })
         this.#said()
       }
       socket.onmessage = (message) =>
@@ -1118,7 +1122,7 @@ export class Engine {
    * again would meet the same door; nothing it says after is heard.
    */
   async #atDoor(
-    socket: WebSocket,
+    socket: Socket,
     at: AtDoor,
     text: string,
     session: (message: { data: unknown }) => void

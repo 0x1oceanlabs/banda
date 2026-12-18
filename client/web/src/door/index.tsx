@@ -7,7 +7,7 @@
  * and forgets it as the Person asks (`AnotherKey.tsx`). A page
  * older than that machine's Banda loads itself again (`stale.ts`).
  */
-import { type Engine, MINE } from "@banda/contract"
+import { type Engine, mine } from "@banda/contract"
 import { invitedIn } from "@banda/contract/door"
 import { ownEngine } from "@banda/core"
 import { toastsShow } from "@banda/ui/components/sonner"
@@ -65,7 +65,7 @@ export async function atDoor(
     // What its Panes say comes with the window's code, not with the card's.
     void import("../registry").then(({ saidNow }) =>
       followStale(engine, {
-        mine: MINE,
+        mine: mine(),
         writing: writingOn(document, saidNow),
         door: machineAtDoor,
         load: servedAgain,

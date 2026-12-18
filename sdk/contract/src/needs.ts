@@ -20,6 +20,7 @@ import { DOES } from "./generated/does"
 import { NEEDS } from "./generated/network/NEEDS"
 import { OLDER } from "./generated/OLDER"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
+import { here } from "./runs"
 import { above } from "./version"
 import type { EngineFrame } from "./generated/EngineFrame"
 import type { Refusal } from "./generated/Refusal"
@@ -29,9 +30,15 @@ type Said = Pick<Extract<EngineFrame, { type: "welcome" }>, "named" | "version">
 
 /** This window's version, as the build says it (`BANDA_VERSION`); none
  * in a build by hand, which says no engine is older. Its `hello` says it,
- * so a refusal of its protocol names it (ADR 0183, decision 2). */
-export const MINE = (import.meta as { env?: { BANDA_VERSION?: string } }).env
-  ?.BANDA_VERSION
+ * so a refusal of its protocol names it (ADR 0183, decision 2). Read
+ * when asked, as a client with no page says it as it starts (`runsOn`). */
+export const mine = (): string | undefined => here().version()
+
+/** This window's version as a `hello` says it: none in a build by hand. */
+export function versionSaid(): { version?: string } {
+  const version = mine()
+  return version ? { version } : {}
+}
 
 /** Why this window shares no protocol with an engine that speaks the
  * protocols `theirs`, or only the one `protocol` as one from before
@@ -81,20 +88,20 @@ export class Needs {
    * engine older than it does not take says which Banda to update
    * (decision 4). A method this window does not know stays the engine's:
    * no Banda has it. */
-  said(refusal: Refusal, method: string, mine = MINE): Refusal {
+  said(refusal: Refusal, method: string, ours = mine()): Refusal {
     const theirs = this.#said?.version
-    if (!mine || !theirs || !above(mine, theirs)) return refusal
+    if (!ours || !theirs || !above(ours, theirs)) return refusal
     const { unknown } = refusal
     if (!unknown) return refusal
     if (unknown === method && !Object.hasOwn(DOES, method)) return refusal
-    const here = this.#door ? "that machine" : "this machine"
-    const machine = this.#said?.named?.name ?? here
+    const where = this.#door ? "that machine" : "this machine"
+    const machine = this.#said?.named?.name ?? where
     return {
       code: "invalid",
       unknown,
       message: OLDER.replaceAll("{machine}", machine)
         .replace("{theirs}", theirs)
-        .replace("{mine}", `this window's ${mine}`),
+        .replace("{mine}", `this window's ${ours}`),
     }
   }
 

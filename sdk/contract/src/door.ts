@@ -21,7 +21,8 @@ import type { DeviceKind } from "./generated/network/DeviceKind"
 import type { DoorFrame } from "./generated/DoorFrame"
 import type { EngineFrame } from "./generated/EngineFrame"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
-import { MINE } from "./needs"
+import { versionSaid } from "./needs"
+import { here } from "./runs"
 import type { Refusal } from "./generated/Refusal"
 import type { Protocols } from "./generated/Protocols"
 
@@ -172,15 +173,8 @@ export async function signed(
   sig: string
 ): Promise<boolean> {
   try {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      bytesOf(publicKey),
-      "Ed25519",
-      false,
-      ["verify"]
-    )
     const said = new TextEncoder().encode(message)
-    return await crypto.subtle.verify("Ed25519", key, bytesOf(sig), said)
+    return await here().verify(bytesOf(publicKey), said, bytesOf(sig))
   } catch {
     return false
   }
@@ -310,12 +304,12 @@ export class AtDoor {
     if (!theirs) return { refused: NOT_THE_MACHINE }
     if (host_key !== this.#key.hostKey)
       return { refused: ANOTHER_MACHINE, another: true }
-    const mine = base64url(crypto.getRandomValues(new Uint8Array(32)))
-    const origin = globalThis.location?.origin ?? ""
+    const ours = base64url(here().random(32))
+    const origin = here().origin()
     let signature: string
     try {
       signature = await this.#key.sign(
-        helloMessage(nonce, host_key, origin, mine)
+        helloMessage(nonce, host_key, origin, ours)
       )
     } catch {
       return "lost"
@@ -323,9 +317,9 @@ export class AtDoor {
     const hello: Hello = {
       type: "hello",
       protocol: PROTOCOL_RANGE,
-      ...(MINE ? { version: MINE } : {}),
+      ...versionSaid(),
       device: this.#key.device,
-      nonce: mine,
+      nonce: ours,
       sig: signature,
       // A parameter a method does not take is refused, never dropped
       // (ADR 0183, decision 9).
@@ -370,36 +364,23 @@ export function invitedIn(fragment: string): Invited | "cut" | undefined {
   return hostKey && secret ? { hostKey, secret } : "cut"
 }
 
-/** The key an invitation's proofs are made under, from its `secret`;
- * none for one that does not read as 32 bytes. */
-async function secretOf(secret: string): Promise<CryptoKey | undefined> {
+/** The proof that the device of `key` holds the invitation of `secret`,
+ * on the connection the door gave `doorNonce`: an HMAC-SHA-256 under its
+ * 32 bytes, as base64url. None for a secret that does not read so, or
+ * where this client cannot make one. */
+async function proofOf(
+  secret: string,
+  doorNonce: string,
+  key: string
+): Promise<string | undefined> {
   try {
-    const bytes = bytesOf(secret)
-    if (bytes.length !== 32) return undefined
-    return await crypto.subtle.importKey(
-      "raw",
-      bytes,
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    )
+    const under = bytesOf(secret)
+    if (under.length !== 32) return undefined
+    const said = new TextEncoder().encode(invitedMessage(doorNonce, key))
+    return base64url(await here().hmac(under, said))
   } catch {
     return undefined
   }
-}
-
-/** The proof that the device of `key` holds the invitation `under`, on
- * the connection the door gave `doorNonce`: an HMAC-SHA-256, as
- * base64url. */
-async function proofOf(
-  under: CryptoKey,
-  doorNonce: string,
-  key: string
-): Promise<string> {
-  const said = new TextEncoder().encode(invitedMessage(doorNonce, key))
-  return base64url(
-    new Uint8Array(await crypto.subtle.sign("HMAC", under, said))
-  )
 }
 
 /**
@@ -437,7 +418,7 @@ export function ask(
   heard: (asking: Asking) => void,
   invited?: Invited
 ): () => void {
-  const socket = new WebSocket(url)
+  const socket = here().socket(url)
   /** What the challenge said, once it proved its own key. */
   let door: { nonce: string; hostKey: string } | undefined
   let over = false
@@ -463,21 +444,20 @@ export function ask(
         if (invited && invited.hostKey !== host_key)
           return end({ state: "refused", refusal: NOT_THE_INVITING_MACHINE })
         door = { nonce, hostKey: host_key }
-        const origin = globalThis.location?.origin ?? ""
+        const origin = here().origin()
         const { key, kind, name } = asker
         let signature: string
-        let proof: string | undefined
         try {
           signature = await asker.sign(
             askMessage(nonce, host_key, origin, key, kind, name)
           )
-          const under = invited && (await secretOf(invited.secret))
-          if (invited && !under)
-            return end({ state: "refused", refusal: NO_INVITATION })
-          proof = under && (await proofOf(under, nonce, key))
         } catch {
           return end({ state: "lost" })
         }
+        // An invitation this client cannot prove is none.
+        const proof = invited && (await proofOf(invited.secret, nonce, key))
+        if (invited && proof === undefined)
+          return end({ state: "refused", refusal: NO_INVITATION })
         if (over) return
         const asks: DeviceFrame = {
           type: "ask",
