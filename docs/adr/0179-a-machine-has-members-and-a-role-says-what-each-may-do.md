@@ -158,6 +158,13 @@ the last comment). What was not chosen is said in a line.
       ask `Administer` too. That narrows ADR 0104, decision 4: an Agent's
       pass answers the first two where its Person may administer the
       machine and trusts its Project.
+      _Amended 2026-12-18, as built under Roma's answer «Дверь в ядре» of
+      that day to the Question on settings by role (#4198):_ a key's class
+      says who changes it. The machine's own keys, in any file, ask
+      `Administer`. The owner's copy and the machine's window's keys are
+      the owner's alone (`Call::as_owner`), an admin's no more than a
+      member's. It supersedes the interim #4202 put the same day, under
+      which a Person changed any file by `Administer`.
 
     _Not chosen:_ leaving `settings_set` at `Write` until a team asks, so
     that a member could turn the relay off or rename the machine.

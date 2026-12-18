@@ -45,15 +45,19 @@ the one writer, for the settings Pane, `banda settings` and an Agent, whose
 files are read-only behind the fence; what only the Person changes is
 refused an Agent with the file's reason (ADR 0083), and a change the Person
 makes is told to what follows it, as the mode for a Harness's new Threads.
-A Person changes a machine's settings files by `Administer`, as an
-owner or an admin (`may_change_file`); a member changes none of them,
-and a viewer nothing. An Agent changes them as its method's right lets
-it, but machine.toml, harnesses.toml and sharing.toml, which ask
-`Administer`. The machine's own window's keys (the `device` class, ADR
-0101, decision 3) are changed from that window or a program on the
-machine, never from another device at its door, as a tab shows the
-machine's look (ADR 0146, decision 4). The keys module's `bind`,
-`free`, `reset` and `set_mod` ask the same of keys.toml.
+Who changes a key is said by its class (ADR 0101, decision 3), for a
+Person and an Agent alike (`may_change_class`, #4198). The machine's
+own keys ask `Administer`: an owner or an admin, and their Agent where
+they trust its Project. The owner's own, their copy (`shared`) and the
+machine's window's (`device`), are the owner's alone, as the kernel's
+`Call::as_owner` says: an admin is refused them as a member is, and so
+is an Agent in a Task another Person wrote to. A viewer changes
+nothing. The machine's own window's keys are changed from that window
+or a program on the machine, never from another device at its door, as
+a tab shows the machine's look (ADR 0146, decision 4). The keys
+module's `bind`, `free`, `reset` and `set_mod` ask the same of
+keys.toml's `binds` and `mod`. `settings.read`'s `refused` is said of
+the machine's part, which is what it reads.
 `settings.may` says it of a file before a change: for each class, the
 words its change is refused with for the caller, from the same rule
 (`may_change_key`), so a window offers no change it would refuse; an

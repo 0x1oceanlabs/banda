@@ -1888,6 +1888,9 @@ const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 #[cfg(unix)]
 const ONLY_READS: &str = "A viewer of this machine reads, and changes nothing.";
 
+#[cfg(unix)]
+const ONLY_THE_OWNER: &str = "Only this machine's owner changes this: it is their own.";
+
 /// The session of a Person `engine`'s owner let in as `role`, by the name
 /// `name`, come in from a phone of theirs: invited so, or, as the viewer
 /// role is not given out yet (#3418), invited as a member and made one.
@@ -1923,10 +1926,10 @@ async fn refuses(session: &mut Socket, calls: &[(&str, Value)], words: &str) {
     }
 }
 
-/// A machine's settings, its own and those it keeps for its owner, are
-/// changed by an owner or an admin; a member changes none of them, and a
-/// viewer nothing (P1-1, #4198). `settings.read` says so in the words a
-/// change is refused with.
+/// A machine's own settings are changed by an owner or an admin, those it
+/// keeps for its owner by the owner alone; a member changes none of them,
+/// and a viewer nothing (P1-1, #4198). `settings.read` says so of the
+/// machine's in the words a change is refused with.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
@@ -1943,8 +1946,7 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
     let bind = json!({ "key": "Ctrl+Alt+F9", "action": "column.maximize" });
     let read = json!({ "file": "agents.toml" });
     let start = json!({ "role": "account", "harness": null });
-    let every = [
-        ("settings.set", machine.clone()),
+    let owners_own = [
         ("settings.set", shared.clone()),
         ("settings.set", device.clone()),
         (
@@ -1959,7 +1961,6 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
         ("keys.free", json!({ "key": "Ctrl+Alt+F9" })),
         ("keys.reset", json!({ "key": "Ctrl+Alt+F9" })),
         ("keys.set_mod", json!({ "keys": "Alt+Super" })),
-        ("harnesses.set_start", start.clone()),
     ];
     // The harnesses module writes the machine's too: no such Harness is
     // here, so an admin passes the door to be answered `invalid`.
@@ -1973,15 +1974,25 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
             json!({ "harness": "claude", "models": ["opus"] }),
         ),
     ];
-    let every: Vec<_> = every.into_iter().chain(harnesses.clone()).collect();
+    let machines: Vec<_> = [
+        ("settings.set", machine.clone()),
+        ("harnesses.set_start", start.clone()),
+    ]
+    .into_iter()
+    .chain(harnesses.clone())
+    .collect();
 
     // A member: nothing of them; a viewer: nothing.
     let said = commanded(&mut member, "settings.read", None, read.clone()).await;
     assert_eq!(said["ok"]["refused"], ONLY_AN_ADMIN, "{said}");
-    refuses(&mut member, &every, ONLY_AN_ADMIN).await;
+    refuses(&mut member, &machines, ONLY_AN_ADMIN).await;
+    refuses(&mut member, &owners_own, ONLY_THE_OWNER).await;
     let said = commanded(&mut viewer, "settings.read", None, read.clone()).await;
     assert_eq!(said["ok"]["refused"], ONLY_READS, "{said}");
-    refuses(&mut viewer, &every, ONLY_READS).await;
+    refuses(&mut viewer, &machines, ONLY_READS).await;
+    refuses(&mut viewer, &owners_own, ONLY_READS).await;
+    // An admin: nothing of the owner's own.
+    refuses(&mut admin, &owners_own, ONLY_THE_OWNER).await;
 
     // Nothing refused was written.
     let get = |file: &str, key: &str| {
@@ -2038,7 +2049,8 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
 /// `settings.may` says a change of a key refused in the words its change
 /// is refused with, and only there, for each who changes it: the owner on
 /// the machine and in a tab of theirs, which changes nothing of the
-/// machine's own window's, an admin, a member and a viewer (#4198).
+/// machine's own window's, an admin, who changes nothing of the owner's
+/// own, a member and a viewer (#4198).
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn settings_may_says_a_change_refused_where_it_is_refused() {
@@ -2071,9 +2083,10 @@ async fn settings_may_says_a_change_refused_where_it_is_refused() {
     }
     let its_window = "This is this machine's own window's: change it in Banda's app there.";
     let refused = |who: &str, class: &str| match (who, class) {
-        ("member", _) => json!(ONLY_AN_ADMIN),
         ("viewer", _) => json!(ONLY_READS),
-        (_, "device") => json!(its_window),
+        ("member", "machine") => json!(ONLY_AN_ADMIN),
+        ("member" | "admin", "shared" | "device") => json!(ONLY_THE_OWNER),
+        ("tab", "device") => json!(its_window),
         _ => Value::Null,
     };
     for (who, session) in [
@@ -2879,8 +2892,8 @@ async fn a_member_is_given_a_byte_token_for_a_file_of_the_copy_it_names() {
 
 /// A Task stands as the lowest role among those who wrote in it (#3374):
 /// once a member writes into an admin's Task, in a Project the admin
-/// trusts, its Agent administers the machine no more, and the Task says
-/// so once.
+/// trusts, its Agent administers the machine no more, changes its
+/// Person's own no more, and the Task says so once.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
@@ -2900,24 +2913,20 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
     ]);
     let task = sent["ok"]["task"].clone();
     assert!(task.is_string(), "{sent}");
-    let shells = engine.dir.path().join("shells.json");
-    let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
-    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    let agent = its_agent(&engine);
     let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
     let usage = usage.to_string();
     // What its Agent's `banda` answers, under its pass: to a change of
-    // the machine's own files, and of its Person's Quiet.
+    // the machine's own files, of its Person's Quiet, and of the owner's
+    // own settings, as the screen's volume.
     let quiet = json!({ "until": null }).to_string();
-    let calls = |method: &str, params: &str| {
-        let mut agent = banda(&engine.dir, &["call", method, "--params", params]);
-        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-            agent.env(name, shells["session"][name].as_str().unwrap());
-        }
-        agent.output().unwrap()
-    };
+    let volume = json!({ "file": "look.toml", "key": "sound.volume", "value": "0.25" });
+    let volume = volume.to_string();
+    let calls = |method: &str, params: &str| agent(&["call", method, "--params", params]);
     let administers = || calls("keys.settings_set", &usage);
     let quiets = || calls("network.quiet", &quiet);
-    for set in [administers(), quiets()] {
+    let looks = || calls("keys.settings_set", &volume);
+    for set in [administers(), quiets(), looks()] {
         assert!(set.status.success(), "the admin's own Task: {set:?}");
     }
     let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
@@ -2939,14 +2948,15 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
         ONLY_AN_ADMIN,
         "{set:?}"
     );
-    // Nor does it change its Person's own, as their Quiet: the Task is
-    // theirs alone no more.
-    let set = quiets();
-    assert!(!set.status.success(), "{set:?}");
-    let refused = refusal(&set.stderr);
-    assert_eq!(refused["error"]["code"], "forbidden", "{set:?}");
-    let words = refused["error"]["message"].as_str().unwrap_or_default();
-    assert!(words.contains("only they wrote to"), "{set:?}");
+    // Nor does it change its Person's own, as their Quiet and their look:
+    // the Task is theirs alone no more.
+    for set in [quiets(), looks()] {
+        assert!(!set.status.success(), "{set:?}");
+        let refused = refusal(&set.stderr);
+        assert_eq!(refused["error"]["code"], "forbidden", "{set:?}");
+        let words = refused["error"]["message"].as_str().unwrap_or_default();
+        assert!(words.contains("only they wrote to"), "{set:?}");
+    }
     let thread = json!({ "thread": task }).to_string();
     let view = engine.banda(&[
         "call",
@@ -2964,6 +2974,63 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
         .filter(|text| text.contains("its Agent now works with a member's rights"))
         .count();
     assert_eq!(lines, 1, "{view}");
+}
+
+/// What its Agent's `banda` answers, under the pass of the session
+/// `engine`'s fake agent opened, once it has: the call's whole output.
+#[cfg(unix)]
+fn its_agent(engine: &Engine) -> impl Fn(&[&str]) -> std::process::Output + '_ {
+    let shells = engine.dir.path().join("shells.json");
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
+    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
+    move |args| {
+        let mut agent = banda(&engine.dir, args);
+        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+            agent.env(name, shells["session"][name].as_str().unwrap());
+        }
+        agent.output().unwrap()
+    }
+}
+
+/// The owner's Agent in a Project they do not trust changes their own
+/// settings, as the screen's volume, and none of the machine's own, as
+/// files.toml's `pinned`, which ask `Administer` of an Agent there
+/// (#4198).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owners_agent_changes_their_own_settings_and_the_machines_only_where_they_trust_it() {
+    let engine = start_with_an_agent();
+    let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
+    let work = made["ok"]["id"].as_str().unwrap().to_owned();
+    let untrust = json!({ "project": work, "trusted": false }).to_string();
+    engine.banda(&["call", "projects.trust", "--params", &untrust]);
+    let hello = json!({ "harness": "fake", "text": "hello" }).to_string();
+    let sent = engine.banda(&[
+        "call",
+        "agents.send",
+        "--params",
+        &hello,
+        "--project",
+        &work,
+    ]);
+    assert!(sent["ok"]["task"].is_string(), "{sent}");
+    let agent = its_agent(&engine);
+    let sets = |file: &str, key: &str, value: &str| {
+        let set = json!({ "file": file, "key": key, "value": value }).to_string();
+        agent(&["call", "keys.settings_set", "--params", &set])
+    };
+    let own = sets("look.toml", "sound.volume", "0.25");
+    assert!(own.status.success(), "the owner's own: {own:?}");
+    let machines = sets("files.toml", "pinned", "[]");
+    assert!(
+        !machines.status.success(),
+        "the machine's own: {machines:?}"
+    );
+    assert_eq!(
+        refusal(&machines.stderr)["error"]["message"],
+        "Only an admin of this machine changes this in a Project its Person trusts.",
+        "{machines:?}"
+    );
 }
 
 #[cfg(unix)]

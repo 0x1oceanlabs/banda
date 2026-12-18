@@ -20,7 +20,7 @@ use banda_kernel::{Call, Can, Kind, Module, Participant, Refusal, Right, Scope, 
 use banda_look::Problem;
 use banda_look::keys::{self as look, Args, Keys, Mod, NONE};
 use banda_settings::Settings;
-use banda_settings::module::{OwnWindow, may_change_file, may_change_key, refused};
+use banda_settings::module::{OwnWindow, may_change_key, refused};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -472,25 +472,31 @@ impl KeysModule {
         Ok(format!("Banda's window ran “{title}”"))
     }
 
+    /// Whether the caller of `call` may change `table` of keys.toml, by
+    /// the settings module's rule.
+    async fn may_change(&self, call: &Call, table: &str) -> Result<(), Refusal> {
+        may_change_key(self.settings, call, &self.own, FILE, table).await
+    }
+
     async fn bind(&self, call: Call, key: Bind) -> Result<String, Refusal> {
-        may_change_file(&call, FILE).await?;
+        self.may_change(&call, "binds").await?;
         may_bind(self.settings, call.participant(), &key)?;
         bind(self.settings, &self.config, &key).map_err(refused)
     }
 
     async fn free(&self, call: Call, key: Key) -> Result<String, Refusal> {
-        may_change_file(&call, FILE).await?;
+        self.may_change(&call, "binds").await?;
         free(self.settings, &self.config, &key).map_err(refused)
     }
 
     async fn reset(&self, call: Call, key: Key) -> Result<String, Refusal> {
-        may_change_file(&call, FILE).await?;
+        self.may_change(&call, "binds").await?;
         reset(self.settings, &self.config, &key).map_err(refused)
     }
 
     async fn set_mod(&self, call: Call, set: SetMod) -> Result<String, Refusal> {
         // The mod is this machine's own window's.
-        may_change_key(self.settings, &call, &self.own, FILE, "mod").await?;
+        self.may_change(&call, "mod").await?;
         set_mod(self.settings, &self.config, &set).map_err(refused)
     }
 }
