@@ -1,6 +1,6 @@
 ---
 name: sidebar
-description: Arrange Banda's sidebar - group by Project or not, a card's lines by section or 3, 2 or 1, the Inbox's order and parts - in ~/.config/banda/sidebar.toml.
+description: Arrange Banda's sidebar - group by Project or not, a card's lines, the Inbox's order and parts - in ~/.config/banda/sidebar.toml.
 ---
 
 # The sidebar
