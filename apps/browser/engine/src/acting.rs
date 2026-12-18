@@ -181,6 +181,17 @@ pub struct TouchPoint {
 }
 
 impl Acts {
+    /// The jobs of the files given the tab that its inputs name.
+    pub(crate) fn given(&self) -> Vec<String> {
+        let jobs = (self.inputs.iter()).flat_map(|input| match input {
+            Input::Files { given, .. } | Input::Drop { given, .. } | Input::Paste { given, .. } => {
+                given.as_slice()
+            }
+            _ => &[],
+        });
+        jobs.cloned().collect()
+    }
+
     /// Reads the files a page's chooser is given, or dropped on it, as
     /// Files reads them for the Person who calls (#3559, #3610): inside
     /// the Project's folder, but for an admin, and whole. Those of their

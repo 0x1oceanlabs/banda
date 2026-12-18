@@ -186,10 +186,10 @@ input: CallMethod<Acts, null>,
  */
 put_file: CommandMethod<PutFile, string>, 
 /**
- * Takes back files the Person gave a machine's tab with
- * put_file, whole or not, where those given with them failed and
- * no page is given them (#3678). Only the Person takes one back.
- * Answers how many there were.
+ * Takes back files the Person gave a machine's tab with put_file,
+ * whole or not, where those given with them failed (#3678); one an
+ * input offered a page stays (#4214). Only the Person takes one
+ * back. Answers how many there were.
  */
 take_files: CommandMethod<TakeFiles, number>, 
 /**

@@ -1161,10 +1161,10 @@ banda_kernel::methods! {
         /// Project, which goes with the tab. Only the Person gives one.
         /// Answers the file's whole path on the tab's machine.
         command put_file(given::PutFile) -> String, Write;
-        /// Takes back files the Person gave a machine's tab with
-        /// put_file, whole or not, where those given with them failed and
-        /// no page is given them (#3678). Only the Person takes one back.
-        /// Answers how many there were.
+        /// Takes back files the Person gave a machine's tab with put_file,
+        /// whole or not, where those given with them failed (#3678); one an
+        /// input offered a page stays (#4214). Only the Person takes one
+        /// back. Answers how many there were.
         command take_files(given::TakeFiles) -> u32, Write;
         /// The Person stops the Agent that drives a machine's tab, the
         /// one whose call came to it last: its calls there are refused

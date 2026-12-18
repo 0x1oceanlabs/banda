@@ -94,6 +94,9 @@ struct Job {
     path: PathBuf,
     /// Whether its last piece came.
     whole: bool,
+    /// How many inputs offered it a page, or may have: none takes it
+    /// back while one does (#4214).
+    offered: u32,
 }
 
 impl Job {
@@ -148,6 +151,7 @@ impl Given {
                         job: job.clone(),
                         path: path.clone(),
                         whole: false,
+                        offered: 0,
                     });
                     path
                 }
@@ -175,18 +179,47 @@ impl Given {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    /// An input offers a page of `tab` the files `jobs`, or may: none is
+    /// taken back while one does (#4214).
+    pub fn offer(&self, tab: u32, jobs: &[String]) {
+        self.count(tab, jobs, |offered| offered + 1);
+    }
+
+    /// The input that offered `jobs` of `tab` was refused before a page
+    /// held them.
+    pub fn unoffer(&self, tab: u32, jobs: &[String]) {
+        self.count(tab, jobs, |offered| offered.saturating_sub(1));
+    }
+
+    fn count(&self, tab: u32, jobs: &[String], by: impl Fn(u32) -> u32) {
+        if jobs.is_empty() {
+            return;
+        }
+        let mut kept = self.jobs.lock().unwrap();
+        for of in kept
+            .iter_mut()
+            .filter(|of| of.tab == tab && jobs.contains(&of.job))
+        {
+            of.offered = by(of.offered);
+        }
+    }
+
     /// The files `jobs` of `tab` go, whole or not, from what is said and
     /// from its folder; a piece of one that comes after is refused, as is
-    /// one of a job not begun yet. Answers how many there were.
+    /// one of a job not begun yet. One a page was offered stays. Answers
+    /// how many there were.
     pub fn take(&self, tab: u32, jobs: &[String]) -> u32 {
-        let jobs: Vec<&String> = jobs.iter().filter(|job| job_named(job)).collect();
-        let taken = {
+        let (jobs, taken) = {
             let mut kept = self.jobs.lock().unwrap();
+            let offered = |job: &str| kept.iter().any(|of| of.is(tab, job) && of.offered > 0);
+            let jobs: Vec<&String> = (jobs.iter())
+                .filter(|job| job_named(job) && !offered(job))
+                .collect();
             let before = kept.len();
             kept.retain(|of| !(of.tab == tab && jobs.contains(&&of.job)));
             let mut taken = self.taken.lock().unwrap();
             (taken.entry(tab).or_default()).extend(jobs.iter().map(|job| (*job).clone()));
-            before - kept.len()
+            (jobs, before - kept.len())
         };
         if taken > 0 {
             self.tell();
