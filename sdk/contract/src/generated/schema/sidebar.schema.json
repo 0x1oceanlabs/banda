@@ -78,21 +78,21 @@
       "description": "How many lines a card has: by its section, or 3, 2 or 1 everywhere.",
       "oneOf": [
         {
-          "const": "section",
           "title": "By section",
-          "description": "Two lines in Your turn, one elsewhere; the old window draws three."
+          "description": "Two lines in Your turn, one elsewhere; the old window draws three.",
+          "const": "section"
         },
         {
-          "const": 3,
-          "title": "3"
+          "title": "3",
+          "const": 3
         },
         {
-          "const": 2,
-          "title": "2"
+          "title": "2",
+          "const": 2
         },
         {
-          "const": 1,
-          "title": "1"
+          "title": "1",
+          "const": 1
         }
       ]
     },
