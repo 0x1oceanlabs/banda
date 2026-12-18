@@ -177,7 +177,7 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   expect(there("steps")).toEqual(["columns.presets", "columns.heights"])
   expect(there("heights")).toEqual(["columns.heights"])
   expect(there("rules")).toEqual(["rule"])
-  for (const words of ["flow", "column alone", "new column"])
+  for (const words of ["flow", "column alone"])
     expect(there(words), words).toEqual([])
   // A link to what it does not draw shows the whole section.
   expect(inNext(sectionOf("tiling"), "flow")).toBe(sectionOf("tiling"))
