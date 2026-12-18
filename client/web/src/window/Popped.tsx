@@ -31,7 +31,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { Previewers } from "@banda/ui/lib/previewers"
 import { Slots } from "@banda/ui/slots"
 import { Toaster } from "@banda/ui/components/sonner"
-import { Asks } from "../next/Asks"
+import { Asks } from "./Asks"
 import { askingFirst, Closing } from "./closing"
 
 /**
@@ -78,7 +78,8 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   useEffect(() => () => naming.stop(), [naming])
   // In the new window a hand's close asks first where the Pane says what
   // closing it ends (`closing.ts`, row 56), here, where the Pane is drawn
-  // and says it: the Window has it away and would close it at once (#4277).
+  // and says it (#4277): a Pane alone by its × and Alt+W, a Task's tabs
+  // in `PoppedTask`.
   const [closing] = useState(() => new Closing())
   const asked = useSelected(closing.subscribe, closing.get)
   const around: Around = useMemo(
@@ -89,20 +90,14 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
           open: { project, pane: opened, from, ...(place && { place }) },
         }),
       name: (id) => naming.said(id),
-      run: (action, args, from) => {
-        const run = () =>
-          device.popped.ask({
-            run: { action, ...(args && { args }), ...(from && { from }) },
-          })
-        const entry = args?.entry
-        if (next && action === "pane.close" && typeof entry === "string")
-          askingFirst(closing, entry, run)
-        else run()
-      },
+      run: (action, args, from) =>
+        device.popped.ask({
+          run: { action, ...(args && { args }), ...(from && { from }) },
+        }),
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
-    [back, naming, next, closing]
+    [back, naming]
   )
   const { entry, found, frame, close } = usePoppedPane(
     engine,
@@ -172,6 +167,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
                         modules={modules}
                         project={projectOf}
                         frame={frame}
+                        closing={closing}
                         tab={(id, own, draw) => (
                           <PoppedPane
                             key={id}

@@ -3,7 +3,7 @@
  * 0188): the one place that says whether the Person is asked first. A
  * close closes at once, but where the Pane's label says what closing it
  * ends (`Label.ends`, as the program a shell runs in a terminal): then
- * the card asks once, under its tab (`next/Asks.tsx`), and the Pane
+ * the card asks once, under its tab (`window/Asks.tsx`), and the Pane
  * closes on the Person's word. It asks from the label alone and looks
  * into no Pane. The hand's closes come here, each as the action
  * `pane.close`: a tab's ×, a head's ×, the key and the sidebar's row; and

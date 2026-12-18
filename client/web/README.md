@@ -236,8 +236,10 @@ PR.
   and the tab's ×, a head's ×, the key and the sidebar's row all close
   through `window/closing.ts`, one question for each Window, which
   closes at once where nothing ends and else brings the Pane in front
-  and has the card ask under its tab (`next/Asks.tsx`: Keep, Esc; Close,
-  Enter). A Task has no ×: the key leaves its Agent in focus, as its tab
+  and has the card ask under its tab (`window/Asks.tsx`: Keep, Esc; Close,
+  Enter). A window of its own asks the same, in its own page, where the
+  Pane is drawn and says what it ends (#4277). A Task has no ×: the key
+  leaves its Agent in focus, as its tab
   has none, but a Thread beside another's, which leaves the card (#4248).
   An archive or a delete puts the Task away with its Group
   (`pane.put-away` with `group`, `puttingAway` of `window/closing.ts`,
