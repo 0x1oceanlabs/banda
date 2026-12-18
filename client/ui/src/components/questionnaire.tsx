@@ -177,7 +177,7 @@ function QuestionnaireInput({
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          "h-9 w-full min-w-0 rounded-control border border-border bg-transparent px-2.5 text-ui transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-row-filled:border-ring/45 data-row-filled:bg-ring/12",
+          "h-9 w-full min-w-0 rounded-control border border-border bg-transparent px-2.5 text-ui transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-filled:border-ring/45 data-filled:bg-ring/12",
           shortcut && "pr-9",
           className
         )}
