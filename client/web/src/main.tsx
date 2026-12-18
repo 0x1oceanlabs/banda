@@ -6,7 +6,7 @@ import {
   seenNamed,
 } from "@banda/ui/hooks/use-status"
 import type { Engine } from "@banda/contract"
-import { StrictMode } from "react"
+import { type ReactNode, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import "@banda/ui/globals.css"
 import { ownEngine } from "@banda/core"
@@ -62,20 +62,22 @@ const root = createRoot(document.getElementById("root")!, {
   },
 })
 
-/** The window's first drawing, once its code is here: a card of the door
- * that takes its place comes after it. */
-let drawn: Promise<void> = Promise.resolve()
+/** A card of the door shown once the window opened, as of a machine with
+ * another key: it stands in the window's place at once, for good, and
+ * nothing `draw` draws comes over it, its code late or never (#4118). Its
+ * Try again loads the page again. */
+let standing = false
+/** Draws what the window's start draws, where no card stands. */
+const draw = (node: ReactNode) => {
+  if (!standing) root.render(<StrictMode>{node}</StrictMode>)
+}
 
 /** Waits for what draws the page next. Where its code does not arrive, as
  * over a phone's network, or is long on its way to a browser, the page
  * says so (#2241); what comes late takes that card's place. */
 const comes = (next: Promise<void>): Promise<void> => {
   const notCome = (failed?: unknown) =>
-    root.render(
-      <StrictMode>
-        <NotCome failed={failed} engine={() => reached} />
-      </StrictMode>
-    )
+    draw(<NotCome failed={failed} engine={() => reached} />)
   if (!desktop) {
     const came = notComeIn(() => notCome())
     const waited = waits()
@@ -137,9 +139,7 @@ function open(engine: Engine) {
           )
         })
       : import("./App").then(({ App }) => <App engine={engine} />)
-    drawn = comes(
-      view.then((shown) => root.render(<StrictMode>{shown}</StrictMode>))
-    )
+    void comes(view.then(draw))
   }
   // The main window counts its starts; after two that broke, it asks.
   if (!popped && starting() >= OFFER_AFTER)
@@ -159,7 +159,8 @@ else
   void comes(
     import("./door").then(({ atDoor }) =>
       atDoor(open, (card) => {
-        void drawn.then(() => root.render(<StrictMode>{card}</StrictMode>))
+        standing = reached !== undefined
+        root.render(<StrictMode>{card}</StrictMode>)
       })
     )
   )
