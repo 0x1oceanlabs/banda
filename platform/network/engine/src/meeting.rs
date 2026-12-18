@@ -79,23 +79,18 @@ impl Paired {
         crate::tell_changed(&self.0.unmet, unmet);
     }
 
-    /// Says `other` met: no longer among those not met, and met again if
-    /// it was.
-    fn met(&self, other: &Member) {
+    /// Says `other`, by its host key, met: no longer among those not met,
+    /// and met again ([`say_met`]) where it was, or where `again`, as it
+    /// did not meet this one at a try of its own. Said once either way.
+    pub(crate) fn met(&self, other: &str, again: bool) {
         let mut unmet = self.0.unmet.borrow().clone();
         let was = unmet.len();
-        unmet.retain(|one| one.host_key != other.host_key);
-        if unmet.len() < was {
-            self.met_again(&other.host_key);
+        unmet.retain(|one| one.host_key != other);
+        if again || unmet.len() < was {
+            // None hears it while no machine's store is open.
+            let _ = self.0.met_again.send(other.to_owned());
         }
         crate::tell_changed(&self.0.unmet, unmet);
-    }
-
-    /// Says `other`, by its host key, met again after a try not met, here
-    /// or at its own ([`say_met`]).
-    pub(crate) fn met_again(&self, other: &str) {
-        // None hears it while no machine's store is open.
-        let _ = self.0.met_again.send(other.to_owned());
     }
 
     /// Says `other` not met, as a road to it found it away: what goes to
@@ -103,11 +98,6 @@ impl Paired {
     /// each says [`MET`].
     pub fn away(&self, other: &Member) {
         self.not_met(other, self.unreached(other));
-    }
-
-    /// Whether `other` is among those not met.
-    fn unmet(&self, other: &Member) -> bool {
-        (self.0.unmet.borrow().iter()).any(|one| one.host_key == other.host_key)
     }
 
     /// The network's other machines this one reaches, as its log has them
@@ -257,7 +247,7 @@ async fn round(paired: &Paired, doors: &dyn Doors, met: &mut Met, all: bool) {
         }
         let both = match meet(paired, doors, &other).await {
             Ok(both) => {
-                paired.met(&other);
+                paired.met(&other.host_key, false);
                 both
             }
             // A machine that sleeps, or a Banda from before machines
@@ -324,7 +314,8 @@ async fn meet(paired: &Paired, doors: &dyn Doors, other: &Member) -> Result<usiz
     let mine = paired.entries();
     let mut meeting = json!({ "entries": mine });
     // Not met before: it says met as well, as this one does.
-    if paired.unmet(other) {
+    let unmet = |one: &Unmet| one.host_key == other.host_key;
+    if paired.0.unmet.borrow().iter().any(unmet) {
         meeting["again"] = Value::Bool(true);
     }
     let theirs = (doors.ask(other, "network.meet", meeting)).await?;

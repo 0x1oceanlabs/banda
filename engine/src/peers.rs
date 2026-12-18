@@ -69,9 +69,6 @@ enum Came {
 impl Peers {
     async fn at(&self, other: &Member, bring: &Bring) -> Came {
         let Ok(mut client) = crate::meet::at_member(&self.paired, &self.kernel, other).await else {
-            // Said not met: as they meet again, each says so, and what
-            // did not reach it meanwhile, as an Arc's wake, is caught up.
-            self.paired.away(other);
             return Came::Away;
         };
         let cut = || match bring.command {

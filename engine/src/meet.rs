@@ -22,17 +22,22 @@ pub(crate) const ANSWERING: Duration = Duration::from_secs(30);
 /// A session at the doors of `other`, a machine of the network, as this
 /// machine: by its host key, as the device that key makes it, and only
 /// where the door proves the host key the log names. Else what a door
-/// refused it with, or none where no door answered. `kernel` hears the
-/// version it says as it welcomes this one, which wakes what was held
-/// for it (ADR 0183, decision 5).
+/// refused it with, or none where no door answered: the network says it
+/// not met then, and as they meet again each says so, so what did not
+/// reach it meanwhile, as an Arc's wake, is caught up (#3170). `kernel`
+/// hears the version it says as it welcomes this one, which wakes what
+/// was held for it (ADR 0183, decision 5).
 pub async fn at_member(
     paired: &Paired,
     kernel: &Kernel,
     other: &Member,
 ) -> Result<Client, Option<Refusal>> {
     let device = DeviceId::of_machine(&paired.host_key_text());
-    let client = (crate::hello::at(paired, &other.host_key, device, &other.doors, None).await)
-        .map_err(|gone| gone.refusal().ok())?;
+    let hello = crate::hello::at(paired, &other.host_key, device, &other.doors, None).await;
+    let client = hello.map_err(|gone| {
+        paired.away(other);
+        gone.refusal().ok()
+    })?;
     if let Some(version) = client.version() {
         kernel.machine_said(&other.host_key, version).await;
     }
