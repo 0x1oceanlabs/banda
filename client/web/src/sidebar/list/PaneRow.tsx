@@ -4,12 +4,12 @@ import {
   ContextMenuTrigger,
 } from "@banda/ui/components/context-menu"
 import { callColor, ThreadMark } from "@banda/ui/components/banda-mark"
-import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { cn } from "@banda/ui/lib/utils"
 import type { CSSProperties } from "react"
 import { Meta, ProjectEnd } from "../cards/parts"
+import { RowAct, RowActs, rowLook } from "../cards/row"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
 import type { PaneRow as Row } from "../model/panes"
@@ -57,6 +57,8 @@ export function PaneRow({
   const calls = mark && callColor(mark)
   // Closing changes in place: the Sidebar over the Strip stays.
   const run = useRun()
+  // In the open Task's block, the fill is the block's.
+  const look = rowLook({ current: current && under !== "block" })
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -73,15 +75,15 @@ export function PaneRow({
           {...pickProps(stop, picked)}
           data-pane={pane.id}
           data-current={current || undefined}
+          data-fill={look["data-fill"]}
           title={says}
           tabIndex={-1}
           className={cn(
-            "flex w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground outline-none group-hover/pane:bg-foreground/5 hover:text-foreground",
+            look.className,
+            "flex w-full min-w-0 items-center gap-2 px-2 py-1 text-left text-ui text-muted-foreground outline-none hover:text-foreground",
             under && "pl-7",
             (current || calls) && "text-foreground",
-            under === "block"
-              ? "min-h-7 py-0 pl-7.5 text-meta"
-              : current && "bg-foreground/8"
+            under === "block" && "py-0 pl-7.5 text-meta"
           )}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => open("pane.pick", { entry: pane.id })}
@@ -117,27 +119,16 @@ export function PaneRow({
             <span data-acts-room="" className="[grid-area:1/1]" />
           </span>
         </button>
-        {/* Over the row's right, as a card's acts: hidden from the keys
-            and a screen reader, which have the menu's Close. */}
-        <span
-          aria-hidden
-          data-acts=""
-          className="absolute top-1/2 right-1 -translate-y-1/2"
-        >
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            tabIndex={-1}
-            aria-label={`Close ${title}`}
+        {/* Over the row's right, as a card's acts: the menu has Close. */}
+        <RowActs>
+          <RowAct
+            icon={XIcon}
+            name={`Close ${title}`}
             title="Close"
-            data-pane-close=""
-            className="size-5 text-muted-foreground"
-            onMouseDown={(event) => event.preventDefault()}
+            data={{ "data-pane-close": "" }}
             onClick={() => run("pane.close", { entry: pane.id })}
-          >
-            <XIcon className="size-3.5" />
-          </Button>
-        </span>
+          />
+        </RowActs>
       </ContextMenuTrigger>
       <ContextMenuContent aria-label="Pane menu" className="w-72">
         {menus(pane.id)}

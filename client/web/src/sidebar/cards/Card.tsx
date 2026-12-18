@@ -8,19 +8,13 @@
  * would.
  */
 import type { Args } from "@banda/core"
-import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import type { LucideIcon } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
 import { useOpen } from "../list/open"
 import { pickProps } from "../list/usePick"
 import { ChildArrow } from "./parts"
-
-/** The hover's fill, a layer under a card or a group's header that fades
- * (globals.css): at once in, over 100 ms out, by its opacity alone (ADR
- * 0088, decision 2). */
-export const HOVER_FILL =
-  "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
+import { RowAct, RowActs, rowLook } from "./row"
 
 /** One line of a card, drawn: what stands at its left, and at its right;
  * none at its right leaves it out. What `stays` stands before its right,
@@ -111,6 +105,7 @@ export function Card({ card }: { card: Drawn }) {
   // A card with no acts around it is its row itself, as the list's glance
   // finds it (`glanceAt`).
   const bare = acts.length === 0
+  const look = rowLook({ current: card.current && !block, one })
   const drawn = (
     <div
       data-row={row && bare ? "" : undefined}
@@ -124,18 +119,18 @@ export function Card({ card }: { card: Drawn }) {
       data-tone={card.tone}
       {...card.data}
       data-card=""
+      data-fill={look["data-fill"]}
       data-away={card.away ? "" : undefined}
       className={cn(
-        "relative isolate flex w-full min-w-0 flex-col gap-0.5 rounded-control px-2 text-left",
+        // The list's row; the open Thread's card a fill, with no shadow
+        // and no border. Its fill stays while the pointer is on an act.
+        look.className,
+        "flex w-full min-w-0 flex-col gap-0.5 px-2 text-left",
         // Its machine out of reach, it dims where it stands, over
         // --dur-slow, and comes back alike (decision 18; spec §2.1).
         "transition-opacity duration-(--dur-slow) ease-(--ease)",
         card.away && "opacity-55",
-        // It stays while the pointer is on an act.
-        HOVER_FILL,
-        one ? "py-1" : "py-1.5",
-        // The open Thread's card: a fill, with no shadow and no border.
-        card.current && !block && "bg-foreground/8 before:hidden"
+        one ? "py-1" : "py-1.5"
       )}
       onClick={(event) => {
         if (block?.fold?.(event.detail)) return
@@ -169,37 +164,23 @@ export function Card({ card }: { card: Drawn }) {
     >
       {drawn}
       {/* Over line 1's right, whose cell keeps their room: an option holds
-          no buttons. Hidden from the keys and a screen reader, which have
-          the pick's keys and the menu's rows; a click takes no focus. */}
-      <span
-        aria-hidden
-        data-acts=""
-        className={cn(
-          "absolute right-2 flex items-center gap-0.5",
-          one ? "top-1" : "top-1.5"
-        )}
-      >
-        {acts.map(({ id, icon: Icon, name, title, run }) => (
-          <Button
+          no buttons. */}
+      <RowActs one={one}>
+        {acts.map(({ id, icon, name, title, run }) => (
+          <RowAct
             key={id}
-            variant="ghost"
-            size="icon-xs"
-            aria-label={name}
+            icon={icon}
+            name={name}
             title={title}
-            data-act={id}
-            tabIndex={-1}
-            className="size-5 text-muted-foreground"
-            onMouseDown={(event) => event.preventDefault()}
+            data={{ "data-act": id }}
             onClick={(event) =>
               run(
                 event.currentTarget.closest("[data-row]") ?? event.currentTarget
               )
             }
-          >
-            <Icon className="size-3.5" />
-          </Button>
+          />
         ))}
-      </span>
+      </RowActs>
     </div>
   )
 }
