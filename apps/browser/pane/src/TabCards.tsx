@@ -80,10 +80,11 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
     if (phone || !running) return
     const window = windowNow()
     if (!window) return
-    // In the order they opened, so the one opened last shows.
+    // In the order they opened, so the one opened last shows, but the
+    // one its Agent is in now last of all (#4257).
     const tabs = [...shown, ...more]
       .map((card) => card.tab)
-      .sort((a, b) => a.id - b.id)
+      .sort((a, b) => Number(!!a.here) - Number(!!b.here) || a.id - b.id)
     for (const tab of tabs) {
       const by = `${project}:${tab.id}`
       if (shownOnce.has(by)) continue

@@ -36,6 +36,7 @@ const tab = (id: number, more: Partial<SeenTab> = {}): SeenTab => ({
 })
 const drives = (step = "Reading the page", agent = "a1") => ({
   driving: { agent, step },
+  here: true,
 })
 
 let root: Root | undefined

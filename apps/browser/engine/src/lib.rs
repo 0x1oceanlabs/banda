@@ -136,6 +136,12 @@ pub struct SeenTab {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub driving: Option<Driving>,
+    /// Of a machine's tab, to the Person alone: whether `driving`'s Agent
+    /// is in it now, as its own call came here last of the machine's
+    /// tabs (#4257).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub here: bool,
     /// Of a machine's tab, or one lent from the Person's window, to the
     /// Person alone: the site that Agent may not use yet, when its Task
     /// asks the Person for the site of this page.

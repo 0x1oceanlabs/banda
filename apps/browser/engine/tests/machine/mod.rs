@@ -2732,12 +2732,12 @@ async fn quiet(following: &mut Stream) {
     assert!(said.is_err(), "a list was said again: {said:?}");
 }
 
-/// A machine's tab at `url` that the Agent `by` drives, at `step`, as a
-/// list says it to the Person; `more` is who waits there.
+/// A machine's tab at `url` that the Agent `by` drives, at `step`, and
+/// is in now, as a list says it to the Person; `more` is who waits there.
 fn followed(tab: u64, url: &str, by: AgentId, step: &str, more: Value) -> Value {
     let mut seen = json!({
         "id": tab, "url": url, "title": "Page", "driven": false, "lent": false,
-        "place": "machine", "driving": { "agent": by, "step": step },
+        "place": "machine", "driving": { "agent": by, "step": step }, "here": true,
     });
     for (key, value) in more.as_object().into_iter().flatten() {
         seen[key] = value.clone();
@@ -3226,6 +3226,54 @@ async fn until_listed(following: &mut Stream, wanted: &Value) -> Value {
         }
         seen.push(list);
     }
+}
+
+/// The Person's list says of a tab whether the Agent that drives it is in
+/// it now, as its own call came there last: an Agent that goes to another
+/// tab leaves it, and is in none once its tab closes. An Agent's list
+/// says it of none (#4257).
+#[tokio::test]
+async fn the_person_s_list_says_the_tab_an_agent_is_in_now() {
+    let machine = Machine::new().await;
+    let (by, other) = (AgentId::new(), AgentId::new());
+    let (a, b) = (machine.opened_by(by).await, machine.opened_by(by).await);
+    let elsewhere = machine.opened_by(other).await;
+    let mut following = machine.follow().await;
+    let here = async |following: &mut Stream, wanted: Vec<u64>| loop {
+        let list = listed(following).await;
+        let tabs = list.as_array().unwrap().iter();
+        let here: Vec<u64> = (tabs.filter(|tab| tab["here"] == json!(true)))
+            .map(|tab| tab["id"].as_u64().unwrap())
+            .collect();
+        if here == wanted {
+            return;
+        }
+    };
+    let go = async |agent, tab: u64| {
+        let to = json!({ "tab": tab, "to": "http://localhost/b" });
+        machine.by(agent, "browser.navigate", to).await.unwrap();
+    };
+    here(&mut following, vec![b, elsewhere]).await;
+    go(by, a).await;
+    here(&mut following, vec![a, elsewhere]).await;
+    let tabs = machine.by(by, "browser.tabs", Value::Null).await.unwrap();
+    assert!(
+        tabs.as_array()
+            .unwrap()
+            .iter()
+            .all(|tab| tab.get("here").is_none())
+    );
+    go(other, a).await;
+    here(&mut following, vec![a]).await;
+    go(by, b).await;
+    here(&mut following, vec![a, b]).await;
+    (machine.by(by, "browser.close", json!({ "tab": b })))
+        .await
+        .unwrap();
+    here(&mut following, vec![a]).await;
+    // Who drives `a` now goes elsewhere: no Agent drives it from there.
+    go(other, elsewhere).await;
+    here(&mut following, vec![elsewhere]).await;
 }
 
 /// A driver that ends took its tabs with it: the list is empty, and it
