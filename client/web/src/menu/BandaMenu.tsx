@@ -50,6 +50,8 @@ import {
 } from "@banda/core/react"
 import type { Action, MenuAt, MenuRow, Source } from "@banda/ui/module"
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   BadgeCheckIcon,
   BoxIcon,
   CheckIcon,
@@ -57,6 +59,7 @@ import {
   CircleDashedIcon,
   CornerDownLeftIcon,
   CornerLeftUpIcon,
+  CopyIcon,
   FileIcon,
   FolderIcon,
   FolderOpenIcon,
@@ -71,6 +74,7 @@ import {
   SunIcon,
   SunMoonIcon,
   SwatchBookIcon,
+  XIcon,
 } from "lucide-react"
 import { KEYS_FILE, writeBind } from "../actions/actions"
 import { useLists } from "../calls/stores"
@@ -110,7 +114,10 @@ import {
   lookedAt,
   pathAdding,
   trustBranch,
+  endingIn,
+  type Restoring,
 } from "./menu"
+import { keyFor, restoreLine, restorePlaceholder } from "./restore"
 import {
   PATH_PLACEHOLDER,
   PICK_FOLDER,
@@ -127,7 +134,8 @@ import {
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
 import { Soon, Waits } from "../trust/TrustCard"
-import { ASK, ASK_ABOUT, askedOf, ISOLATED } from "../trust/trust"
+import { ASK, ASK_ABOUT, askedOf, ISOLATED, RESTORED } from "../trust/trust"
+import { bytes, monthDay } from "@banda/ui/lib/words"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
 
 /**
@@ -156,8 +164,9 @@ export const BandaMenu = memo(function BandaMenu({
   /** Runs a chosen row, once the menu has closed. */
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
   /** Hears a Project the menu added, once it has closed (ADR 0026): on
-   * another machine, by its key `host` (ADR 0120, decision 1). */
-  onAdded: (project: ProjectSummary, host?: string) => void
+   * another machine, by its key `host` (ADR 0120, decision 1); one
+   * `restored` from its file (ADR 0184). */
+  onAdded: (project: ProjectSummary, host?: string, restored?: boolean) => void
   engine: Engine
   /** The modules the engine runs: the sources of the others find nothing. */
   modules: readonly string[]
@@ -294,10 +303,11 @@ export const BandaMenu = memo(function BandaMenu({
                 onClose()
                 onChoose(row)
               }}
-              onAdded={(project, host) => {
+              onAdded={(project, host, restored) => {
                 onClose()
-                onAdded(project, host)
+                onAdded(project, host, restored)
               }}
+              onCancel={onClose}
             />
           )}
         </DialogContent>
@@ -424,6 +434,7 @@ function Menu({
   escapeRef,
   onChoose,
   onAdded,
+  onCancel,
 }: {
   engine: Engine
   opening: Opening
@@ -438,7 +449,9 @@ function Menu({
   onLooking: (looking: Looking) => void
   escapeRef: React.RefObject<() => boolean>
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
-  onAdded: (project: ProjectSummary, host?: string) => void
+  onAdded: (project: ProjectSummary, host?: string, restored?: boolean) => void
+  /** Closes it, having done nothing. */
+  onCancel: () => void
 }) {
   const lists = useLists()
   const hosts = useHosts()
@@ -490,7 +503,13 @@ function Menu({
     [hereNamed, projects, hosts]
   )
   // The path field's folders, from that engine, as the path is typed.
-  const browsed = useBrowsed(there, isPathField(inside) ? words : undefined)
+  const browsed = useBrowsed(
+    there,
+    isPathField(inside) ? words : undefined,
+    endingIn(inside)
+  )
+  // The machine it lands on, by name, as a restore's steps say it.
+  const onName = onIn(path)?.name ?? (hereNamed ?? THIS_MACHINE).name
   // The other machines whose names fit the words, at the root.
   const machinesNamed = useMemo(
     () => (atRoot && query ? machinesFound(hosts, query) : undefined),
@@ -644,6 +663,74 @@ function Menu({
     folder ? void add(pathAdding(inside, folder)!) : field.current?.focus()
   )
   const picker = host === undefined ? picked : undefined
+  // A Project's file chosen opens (ADR 0184): by this device's key, or
+  // else by the phrase its step takes, which goes with the step. What it
+  // holds decides the next: a copy asked first where its Project is
+  // here, then its folder.
+  const { busy: unsealing, problem: unopened, act: unseal } = useAct()
+  const open = async (from: string, phrase?: string) => {
+    if (unsealing) return
+    setNote(undefined)
+    let opening: Restoring["opening"]
+    if (phrase === undefined) {
+      const sealed = await unseal(() => keyFor(there, from))
+      if (!sealed) return
+      if (sealed.key === undefined)
+        return restart(
+          [...path, { kind: "phrase", id: "project.add.phrase", from }],
+          ""
+        )
+      opening = { key: sealed.key }
+    } else opening = { phrase }
+    const peeked = await unseal(() =>
+      there.call("projects.peek", { from, ...opening })
+    )
+    if (!peeked) return
+    const how: Restoring = { from, opening, peeked, copy: false }
+    restart([
+      ...path,
+      peeked.here
+        ? { kind: "here", id: "project.add.here", how }
+        : { kind: "landing", id: "project.add.landing", how },
+    ])
+  }
+  // Each answer of a restore's steps goes on to the next; the trust said,
+  // it restores. What the engine refuses then, as a folder with files in
+  // it, shows at the folder, to name another.
+  const restore = async (how: Restoring | undefined) => {
+    if (!how) return onCancel()
+    if (how.folder === undefined)
+      return restart([
+        ...path,
+        { kind: "landing", id: "project.add.landing", how },
+      ])
+    if (how.trusted === undefined)
+      return restart(
+        [...path, { kind: "vouch", id: "project.add.vouch", how }],
+        ""
+      )
+    if (adding) return
+    const { from, opening, folder, copy, trusted } = how
+    const project = await act(() =>
+      there.command("projects.restore", {
+        from,
+        ...opening,
+        folder,
+        ...(copy && { copy }),
+        trusted,
+      })
+    )
+    if (!project) return restart(path.slice(0, -1), folder)
+    if (!trusted) notNow(project.id)
+    if (host !== undefined)
+      kept.projects(host, [
+        ...(kept.shown(host)?.projects ?? []).filter(
+          (one) => one.id !== project.id
+        ),
+        project,
+      ])
+    onAdded(project, host, true)
+  }
   const own = (row: Own) => {
     setActing(undefined)
     switch (row.kind) {
@@ -665,6 +752,10 @@ function Menu({
       case "adding":
       case "answer":
         return void add(row.how)
+      case "backup":
+        return void open(row.path)
+      case "restore":
+        return void restore(row.how)
     }
   }
   // A branch opens in the menu, and the menu does its own rows; any other
@@ -677,7 +768,7 @@ function Menu({
     if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else onChoose(row)
-    if (row.kind !== "folder" && row.kind !== "adding" && row.kind !== "answer")
+    if (!isOwn(row) || row.kind === "bind" || row.kind === "free")
       opened(row.id)
   }
 
@@ -738,6 +829,8 @@ function Menu({
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
     if (acting !== undefined) return choose(acts[acting].row)
+    // The phrase step opens the file by the words typed.
+    if (inside?.kind === "phrase") return void open(inside.from, query)
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -762,14 +855,19 @@ function Menu({
     note ??
     problem ??
     unseen ??
+    unopened ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"
-      : adding
-        ? "Adding the Project…"
-        : refused.length > 0
-          ? refused.join("; ")
-          : undefined)
+      : unsealing
+        ? "Opening the file…"
+        : adding
+          ? inside?.kind === "vouch"
+            ? "Restoring the Project…"
+            : "Adding the Project…"
+          : refused.length > 0
+            ? refused.join("; ")
+            : restoreLine(inside, onName))
   const From = asked?.from ? GitBranchIcon : FileIcon
   return (
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
@@ -799,7 +897,13 @@ function Menu({
             setActing(undefined)
           }}
           onKeyDown={onKeyDown}
-          placeholder={placeholderOf(taking, inside, at, machines.length > 0)}
+          placeholder={
+            restorePlaceholder(inside, onName) ??
+            placeholderOf(taking, inside, at, machines.length > 0)
+          }
+          // The phrase is typed for this step alone: nothing keeps it.
+          autoComplete={inside?.kind === "phrase" ? "off" : undefined}
+          spellCheck={inside?.kind === "phrase" ? false : undefined}
           aria-label="Search"
           role="combobox"
           aria-expanded
@@ -1141,7 +1245,12 @@ function RowView({
         </>
       )
     case "source": {
-      const Icon = row.source === "new" ? PlusIcon : FolderOpenIcon
+      const Icon =
+        row.source === "new"
+          ? PlusIcon
+          : row.source === "file"
+            ? ArchiveRestoreIcon
+            : FolderOpenIcon
       return (
         <>
           <Icon className="size-4 shrink-0 text-muted-foreground" />
@@ -1179,6 +1288,20 @@ function RowView({
         </>
       )
     }
+    case "backup":
+      return (
+        <>
+          <ArchiveIcon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{row.name}</span>
+          <Detail>
+            {row.modified === undefined
+              ? bytes(row.size)
+              : `${bytes(row.size)} · ${monthDay(row.modified)}`}
+          </Detail>
+        </>
+      )
+    case "restore":
+      return <RestoreRow how={row.how} id={row.id} />
     case "folder": {
       const Icon = row.up ? CornerLeftUpIcon : FolderIcon
       return (
@@ -1195,6 +1318,41 @@ function RowView({
     case "free":
       return null
   }
+}
+
+/** A row of a restore's steps, by what it goes on to. */
+function RestoreRow({ how, id }: { how?: Restoring; id: string }) {
+  if (!how)
+    return (
+      <>
+        <XIcon className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">Cancel</span>
+      </>
+    )
+  if (how.trusted !== undefined)
+    return (
+      <TwoLines
+        icon={how.trusted ? BadgeCheckIcon : ArchiveRestoreIcon}
+        {...(how.trusted ? RESTORED.trust : RESTORED.notYet)}
+      />
+    )
+  const [Icon, title, detail] =
+    id === "restore.copy"
+      ? [CopyIcon, "Restore as a copy", "A new Project with an id of its own"]
+      : [
+          how.create ? FolderPlusIcon : FolderIcon,
+          how.create ? "Create & Restore here" : "Restore here",
+          how.folder,
+        ]
+  return (
+    <>
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="shrink-0">{title}</span>
+      <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+        {detail}
+      </span>
+    </>
+  )
 }
 
 /** Each scheme's icon, as its row in the theme's branch shows it. */

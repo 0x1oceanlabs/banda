@@ -10,6 +10,7 @@
 import type {
   Browsed,
   Foreign,
+  Peeked,
   ProjectId,
   ProjectSummary,
 } from "@banda/contract"
@@ -104,6 +105,30 @@ export type Choice =
   | { kind: "folder"; id: string; name: string; path: string; up?: true }
   /** A branch: the path field that finds a missing Project's folder. */
   | { kind: "locate"; id: string; project: ProjectSummary }
+  /** A Project's file the path field lists (ADR 0184): choosing it opens
+   * it, by this device's key or else the phrase step. */
+  | {
+      kind: "backup"
+      id: string
+      name: string
+      path: string
+      size: number
+      modified?: number
+    }
+  /** A branch: the recovery phrase that opens `from`, which this device's
+   * key does not; the field takes its words, and they go with the step. */
+  | { kind: "phrase"; id: string; from: string }
+  /** A branch: the file's Project is on this machine already, and lands
+   * only as a copy. */
+  | { kind: "here"; id: string; how: Restoring }
+  /** A branch: the folder the file lands in, a path field. */
+  | { kind: "landing"; id: string; how: Restoring }
+  /** A branch: whether to trust the Project restored (ADR 0083, decision
+   * 5), Not yet first. */
+  | { kind: "vouch"; id: string; how: Restoring }
+  /** The next step of a restore, or the restore itself once its trust is
+   * said; with none, it is not done, and the menu closes. */
+  | { kind: "restore"; id: string; how?: Restoring }
   /** A branch: one module's source alone, its rows with no words too,
    * as quick open shows the Project's files (ADR 0073, decision 11). */
   | { kind: "finds"; id: string; source: string; label: string }
@@ -168,9 +193,25 @@ export type FolderAdding = {
   trusted?: boolean
 }
 
+/** A Project's file as the steps of its restore have it: where it is on
+ * the machine it lands on, what opened it, what it said of itself, and
+ * then what the Person chose. */
+export type Restoring = {
+  from: string
+  /** This device's key for it, or the phrase typed; held only here. */
+  opening: { key: string } | { phrase: string }
+  peeked: Peeked
+  /** Lands under an id of its own, beside the Project here. */
+  copy: boolean
+  folder?: string
+  /** Whether its folder is to be made. */
+  create?: boolean
+  trusted?: boolean
+}
+
 /** The ways to add a Project, as T3 Code's "Add project" lists them, in
- * their order. */
-export const SOURCE_ORDER = ["new", "folder"] as const
+ * their order; a Project's file last. */
+export const SOURCE_ORDER = ["new", "folder", "file"] as const
 export type Source = (typeof SOURCE_ORDER)[number]
 
 const BRANCHES = [
@@ -184,8 +225,20 @@ const BRANCHES = [
   "locate",
   "finds",
   "trust",
+  "phrase",
+  "here",
+  "landing",
+  "vouch",
 ] as const
-const OWN = ["bind", "free", "adding", "answer", "folder"] as const
+const OWN = [
+  "bind",
+  "free",
+  "adding",
+  "answer",
+  "folder",
+  "backup",
+  "restore",
+] as const
 
 /** A row the menu goes into rather than runs. */
 export type Branch = Extract<Choice, { kind: (typeof BRANCHES)[number] }>
@@ -225,9 +278,19 @@ export function branchName(branch: Branch): string {
       return branch.label
     case "trust":
       return folderName(branch.how.folder)
+    case "phrase":
+      return RECOVERY_PHRASE
+    case "here":
+      return folderName(branch.how.from)
+    case "landing":
+      return branch.how.copy ? AS_A_COPY : folderName(branch.how.from)
+    case "vouch":
+      return folderName(branch.how.folder ?? "")
   }
 }
 
+const RECOVERY_PHRASE = "Recovery phrase"
+const AS_A_COPY = "As a copy"
 const VIEWS = "Sidebar view"
 /** The ways to group the sidebar's list, in the view menu's order. */
 const GROUPS = Object.keys(GROUP_WORDS) as GroupBy[]
@@ -239,6 +302,10 @@ export const LOCATE = "Locate folder"
 export const SOURCES: Record<Source, { title: string; about: string }> = {
   new: { title: "New Project", about: "Start a new Project from a name" },
   folder: { title: "Local folder", about: "Browse a folder on disk" },
+  file: {
+    title: "From a backup file",
+    about: "Restore a Project from its .banda file",
+  },
 }
 
 /** A way's words on machine `on`: another machine's folders are its
@@ -247,9 +314,13 @@ export function sourceWords({ source, on }: { source: Source; on?: On }): {
   title: string
   about: string
 } {
-  return source === "folder" && on?.host !== undefined
+  if (on?.host === undefined || source === "new") return SOURCES[source]
+  return source === "folder"
     ? { title: `Folder on ${on.name}`, about: `Browse ${on.name}'s folders` }
-    : SOURCES[source]
+    : {
+        title: `Backup file on ${on.name}`,
+        about: `Restore a Project from a .banda file on ${on.name}`,
+      }
 }
 
 /** "Add Project", as the branch the menu goes into. */
@@ -282,8 +353,17 @@ export function onIn(path: readonly Branch[]): On | undefined {
 export function isPathField(inside: Branch | undefined): boolean {
   return (
     inside?.kind === "locate" ||
-    (inside?.kind === "source" && inside.source === "folder")
+    inside?.kind === "landing" ||
+    (inside?.kind === "source" && inside.source !== "new")
   )
+}
+
+/** The ending of the files a path field lists beside its folders: a
+ * Project's file's, where one is looked for. */
+export function endingIn(inside: Branch | undefined): string | undefined {
+  return inside?.kind === "source" && inside.source === "file"
+    ? "banda"
+    : undefined
 }
 
 /** What the field holds as the menu goes into `path`: the path field
@@ -292,6 +372,8 @@ export function wordsIn(path: readonly Branch[]): string {
   const inside = path.at(-1)
   if (inside?.kind === "locate")
     return inside.project.folder.replace(/[^/]*$/, "")
+  if (inside?.kind === "landing")
+    return inside.how.folder ?? inside.how.peeked.folder
   return isPathField(inside) ? "~/" : ""
 }
 
@@ -343,17 +425,47 @@ function trustRows(how: FolderAdding): AnswerRow[] {
 }
 
 /** Where ⌫ on an empty field goes: the branch above, its field as it is
- * there; back from the question, the path as it was typed. */
+ * there; back from the question, the path as it was typed; back from a
+ * file's steps to the path field, the file's folder, and the phrase typed
+ * goes. */
 export function back(path: readonly Branch[]): {
   path: Branch[]
   words: string
 } {
   const left = path.slice(0, -1)
   const from = path.at(-1)
+  const to = left.at(-1)
+  const file = from && fileOf(from)
   return {
     path: left,
-    words: from?.kind === "trust" ? from.how.folder : wordsIn(left),
+    words:
+      from?.kind === "trust"
+        ? from.how.folder
+        : from?.kind === "vouch"
+          ? (from.how.folder ?? "")
+          : to?.kind === "source" && file !== undefined
+            ? folderOf(file)
+            : to?.kind === "phrase" || to?.kind === "here"
+              ? ""
+              : wordsIn(left),
   }
+}
+
+/** The file a restore's step is of. */
+function fileOf(branch: Branch): string | undefined {
+  if (branch.kind === "phrase") return branch.from
+  if (
+    branch.kind === "here" ||
+    branch.kind === "landing" ||
+    branch.kind === "vouch"
+  )
+    return branch.how.from
+  return undefined
+}
+
+/** The folder a file is in, as a path field goes on from it. */
+function folderOf(file: string): string {
+  return file.replace(/[^/]*$/, "")
 }
 
 /** A folder's own name, the last of its path. */
@@ -685,6 +797,14 @@ export function menuOf({
         rows: fitting(trustRows(inside.how), (row) => [row.answer.title]),
       },
     ])
+  if (
+    inside?.kind === "here" ||
+    inside?.kind === "landing" ||
+    inside?.kind === "vouch"
+  )
+    return nonEmpty([
+      { label: "", rows: restoreRows(inside, query, sources.browsed) },
+    ])
 
   if (inside?.kind === "family")
     return nonEmpty([
@@ -865,9 +985,68 @@ function addRows(
 ): Choice[] {
   if (inside.kind === "source" && inside.source === "new")
     return query ? [{ kind: "adding", id: "adding", how: { name: query } }] : []
+  if (inside.kind === "source" && inside.source === "file")
+    return fileRows(query, browsed)
   const { create, folders } = folderRows(query, browsed)
   const how = query ? pathAdding(inside, query, create) : undefined
   return how ? [{ kind: "adding", id: "adding", how }, ...folders] : folders
+}
+
+/** The rows of a Project's file's path field: the folder above, then the
+ * files of its ending and the folders that fit, by name. A file chosen
+ * opens; a folder is gone into. */
+function fileRows(query: string, browsed: Browsing | undefined): Choice[] {
+  const { folders } = folderRows(query, browsed)
+  const above = folders.filter((folder) => folder.up)
+  const inside = folders.filter((folder) => !folder.up)
+  const files = (browsed?.entries ?? []).flatMap((entry): Choice[] =>
+    entry.size === undefined
+      ? []
+      : [
+          {
+            kind: "backup",
+            id: `backup:${entry.name}`,
+            name: entry.name,
+            path: entry.path,
+            size: entry.size,
+            ...(entry.modified !== undefined && { modified: entry.modified }),
+          },
+        ]
+  )
+  return [...above, ...files, ...inside]
+}
+
+/** The rows of a restore's step: Restore as a copy or Cancel, where its
+ * Project is here; the folder it lands in, then the folders to go into;
+ * or the question of its trust, Not yet first, which Enter takes. */
+function restoreRows(
+  inside: Extract<Branch, { kind: "here" | "landing" | "vouch" }>,
+  query: string,
+  browsed: Browsing | undefined
+): Choice[] {
+  const { how } = inside
+  if (inside.kind === "here")
+    return [
+      { kind: "restore", id: "restore.copy", how: { ...how, copy: true } },
+      { kind: "restore", id: "restore.cancel" },
+    ]
+  if (inside.kind === "vouch")
+    return [false, true].map((trusted) => ({
+      kind: "restore",
+      id: trusted ? "restore.trust" : "restore.not-yet",
+      how: { ...how, trusted },
+    }))
+  const { create, folders } = folderRows(query, browsed)
+  const here: Choice[] = query
+    ? [
+        {
+          kind: "restore",
+          id: "restore.here",
+          how: { ...how, folder: query, create },
+        },
+      ]
+    : []
+  return [...here, ...folders]
 }
 
 export type Folder = Extract<Choice, { kind: "folder" }>
@@ -898,13 +1077,14 @@ export function folderRows(
       up: true,
     })
   }
-  for (const { name } of browsed.entries)
-    folders.push({
-      kind: "folder",
-      id: `folder:${name}`,
-      name,
-      path: `${typed}${name}/`,
-    })
+  for (const { name, size } of browsed.entries)
+    if (size === undefined)
+      folders.push({
+        kind: "folder",
+        id: `folder:${name}`,
+        name,
+        path: `${typed}${name}/`,
+      })
   return { create: browsed.partial === query && !browsed.exists, folders }
 }
 

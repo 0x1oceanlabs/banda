@@ -23,6 +23,7 @@ import { sources } from "../registry"
 import { writeSidebar } from "../sidebar"
 import { runAction, type Shell } from "./actions"
 import { folderGone } from "@banda/ui/lib/projects"
+import { toast } from "@banda/ui/components/sonner"
 
 /** The modules' sources, as a route names one for the menu to show alone. */
 const menuSources = sources.map(({ source }) => source)
@@ -94,13 +95,20 @@ export function useChosen(
     [startThread, route, missing]
   )
   // A Project the menu added, as the engine answered it: the list may not
-  // know it yet. The menu offers no scratch Space's.
+  // know it yet. The menu offers no scratch Space's. One restored from its
+  // file brings its Tasks at rest: it says so, and starts none (ADR 0184).
   const added = useCallback(
-    (project: ProjectSummary, host?: string) => {
+    (project: ProjectSummary, host?: string, restored?: boolean) => {
       if (host === undefined) onCreated(project)
-      startThread(project.id)
+      if (!restored) return startThread(project.id)
+      toast(`Restored ${project.name}`, {
+        action: {
+          label: "Open",
+          onClick: () => route(`project.${project.id}`),
+        },
+      })
     },
-    [onCreated, startThread]
+    [onCreated, startThread, route]
   )
   const offered = useMemo(
     () => projects.filter((project) => !project.scratch),

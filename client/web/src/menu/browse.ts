@@ -29,24 +29,28 @@ export function usePickFolder(
   return { busy, problem, pick }
 }
 
-/** The folders that fit `partial`, from the engine: the last it said, so
- * the list stays while the next is read; none for no `partial`. */
+/** The folders that fit `partial`, from the engine, and the files of
+ * `ending` beside them where it says one: the last it said, so the list
+ * stays while the next is read; none for no `partial`. */
 export function useBrowsed(
   engine: Engine,
-  partial: string | undefined
+  partial: string | undefined,
+  ending?: string
 ): Browsing | undefined {
   const [said, setSaid] = useState<Browsing>()
   const typed = partial?.trim()
   useEffect(() => {
     if (!typed) return
     let stale = false
-    engine.call("projects.browse", { partial: typed }).then(
-      (browsed) => !stale && setSaid({ ...browsed, partial: typed }),
-      () => {}
-    )
+    engine
+      .call("projects.browse", { partial: typed, ...(ending && { ending }) })
+      .then(
+        (browsed) => !stale && setSaid({ ...browsed, partial: typed }),
+        () => {}
+      )
     return () => {
       stale = true
     }
-  }, [engine, typed])
+  }, [engine, typed, ending])
   return typed ? said : undefined
 }
