@@ -91,9 +91,16 @@ test("the view menu picks how the list is grouped, a card's lines and Your turn'
   ])
 })
 
-test("the old window's menu shows a card by section as three, its own default (#4241)", () => {
+test("the old window's 3 is by section: it shows either so, and writes the default back, which the new window draws by place (#4241)", () => {
   draw(DEFAULT_SIDEBAR)
   expect(picked("Card lines")).toEqual(["3"])
+  act(() => root?.unmount())
+  draw({ ...DEFAULT_SIDEBAR, card: 3 })
+  expect(picked("Card lines")).toEqual(["3"])
+  act(() => root?.unmount())
+  draw({ ...DEFAULT_SIDEBAR, card: 1 })
+  act(() => option("Card lines", "3").click())
+  expect(writes()).toEqual([["sidebar.toml", "card", '"section"']])
 })
 
 test("the new window's menu has what its list reads: Your turn's order, the Tasks an Arc leads and a card's lines by section, 1 or 2, three standing as two, and no file (Roma, 2026-12-18; #4241)", () => {

@@ -257,11 +257,17 @@ const TILING_NEXT: Section = {
   custom: { "columns.presets": Shares, "columns.heights": Shares },
 }
 
+/** The rows the new window's view menu has, in its order (#4241). */
+const SIDEBAR_MENU = ["inbox.order", "arcs.tasks", "card"]
+
+/** What the new window's list reads not: Group by is the old window's,
+ * and Sort by and Projects order no window reads (#4228). */
+const SIDEBAR_UNREAD = ["group", "sort.by", "projects.order"]
+
 /**
  * The Sidebar as the new window draws it (Roma, 2026-12-18; #4241): the
- * three rows of its view menu, what its list in sections reads. Group by
- * is the old window's, and Sort by and Projects order no window reads
- * (#4228).
+ * rows of its view menu, in their order, and the file's others but what
+ * its list reads not, which the search still finds.
  */
 const SIDEBAR_NEXT: Section = {
   ...sectionBy("sidebar"),
@@ -269,7 +275,12 @@ const SIDEBAR_NEXT: Section = {
     {
       name: "sidebar.toml",
       title: "",
-      keys: ["inbox.order", "arcs.tasks", "card"],
+      keys: [
+        ...new Set([
+          ...SIDEBAR_MENU,
+          ...rowsFor({ name: "sidebar.toml" }).map((row) => row.key),
+        ]),
+      ].filter((key) => !SIDEBAR_UNREAD.includes(key)),
     },
   ],
   custom: { card: LinesPerCard },
@@ -395,9 +406,11 @@ function rowsFor(file: SectionFile): Row[] {
   const taken = SECTIONS.flatMap((s) => s.files ?? [])
     .filter((f) => f.name === file.name)
     .flatMap((f) => f.tables ?? [])
-  return rowsOf(file.name).filter((row) => {
+  const rows = rowsOf(file.name)
+  if (file.keys)
+    return file.keys.flatMap((key) => rows.filter((row) => row.key === key))
+  return rows.filter((row) => {
     const table = row.key.split(".")[0]!
-    if (file.keys) return file.keys.includes(row.key)
     return file.tables ? file.tables.includes(table) : !taken.includes(table)
   })
 }

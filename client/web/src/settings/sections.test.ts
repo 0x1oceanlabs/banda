@@ -198,9 +198,13 @@ test("the new window's Sidebar draws the three rows of its view menu, and a link
     search(words, true, true)
       .filter((one) => one.section.id === "sidebar")
       .map((one) => one.row.key)
-  expect(there("card")).toEqual(["card"])
-  for (const key of ["group", "sort", "projects.order"])
-    expect(there(key), key).toEqual([])
+  expect(there("card")).toContain("card")
+  // What it does not draw, the search still finds, but what its list
+  // reads not.
+  expect(restOf(sidebar).map((row) => row.key)).toContain("later.presets")
+  expect(there("later.presets")).toEqual(["later.presets"])
+  for (const key of ["group", "sort.by", "projects.order"])
+    expect(there(key), key).not.toContain(key)
   expect(inNext(sectionOf("sidebar"), "card")).toBe(sidebar)
   expect(inNext(sectionOf("sidebar"), "group")).toBe(sectionOf("sidebar"))
 })

@@ -38,7 +38,9 @@ pub enum GroupBy {
 #[ts(export, export_to = "sidebar/", type = "\"section\" | 3 | 2 | 1")]
 pub enum Card {
     Section,
-    Lines(u8),
+    Three,
+    Two,
+    One,
 }
 
 impl TryFrom<toml::Value> for Card {
@@ -48,7 +50,9 @@ impl TryFrom<toml::Value> for Card {
     /// no more: it reads as the default, and says so at its line.
     fn try_from(value: toml::Value) -> Result<Card, String> {
         match value {
-            toml::Value::Integer(lines @ 1..=3) => Ok(Card::Lines(lines as u8)),
+            toml::Value::Integer(3) => Ok(Card::Three),
+            toml::Value::Integer(2) => Ok(Card::Two),
+            toml::Value::Integer(1) => Ok(Card::One),
             toml::Value::String(word) if word == "section" => Ok(Card::Section),
             toml::Value::String(word) if word == "auto" => Err(
                 "card = \"auto\" is no longer used: \"section\" gives a card the lines of where it stands"
@@ -69,7 +73,9 @@ impl Serialize for Card {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Card::Section => serializer.serialize_str("section"),
-            Card::Lines(lines) => serializer.serialize_u8(*lines),
+            Card::Three => serializer.serialize_u8(3),
+            Card::Two => serializer.serialize_u8(2),
+            Card::One => serializer.serialize_u8(1),
         }
     }
 }
@@ -419,7 +425,7 @@ const RETIRED: &[Retired] = &[
     Retired {
         at: "row",
         table: true,
-        says: "[row] is no longer used: card = 3, 2 or 1 says a card's lines",
+        says: "[row] is no longer used: card = \"section\", 3, 2 or 1 says a card's lines",
     },
     Retired {
         at: "hold",
@@ -675,7 +681,7 @@ mod tests {
         );
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(sidebar.group, GroupBy::Project);
-        assert_eq!(sidebar.card, Card::Lines(1));
+        assert_eq!(sidebar.card, Card::One);
         assert_eq!(
             sidebar.inbox,
             Inbox {
@@ -714,10 +720,10 @@ mod tests {
     /// section (#4241), as the Person picks, and written back so.
     #[test]
     fn a_card_has_as_many_lines_as_the_person_picks() {
-        for lines in [3, 2, 1] {
+        for (lines, card) in [(3, Card::Three), (2, Card::Two), (1, Card::One)] {
             let (sidebar, problems) = with(&format!("card = {lines}\n"));
             assert!(problems.is_empty(), "{problems:?}");
-            assert_eq!(sidebar.card, Card::Lines(lines));
+            assert_eq!(sidebar.card, card);
             assert_eq!(serde_json::to_value(sidebar.card).unwrap(), lines);
         }
         let (sidebar, problems) = with("card = \"section\"\n");
@@ -748,7 +754,7 @@ mod tests {
                 ),
                 (
                     9,
-                    "[row] is no longer used: card = 3, 2 or 1 says a card's lines"
+                    "[row] is no longer used: card = \"section\", 3, 2 or 1 says a card's lines"
                 ),
             ]
         );
@@ -875,7 +881,10 @@ mod tests {
         assert_eq!(consts("GroupBy"), ["none", "project"]);
         let ways = def("Card")["oneOf"].as_array().unwrap();
         let ways: Vec<_> = ways.iter().map(|way| way["const"].clone()).collect();
-        assert_eq!(ways, serde_json::json!(["section", 3, 2, 1]).as_array().unwrap().clone());
+        assert_eq!(
+            serde_json::Value::from(ways),
+            serde_json::json!(["section", 3, 2, 1])
+        );
         assert_eq!(keys(def("InboxSettings")), ["open", "order", "working"]);
         assert_eq!(consts("InboxOrder"), ["oldest", "newest"]);
         assert_eq!(keys(def("ProjectsSettings")), ["order", "rollup"]);

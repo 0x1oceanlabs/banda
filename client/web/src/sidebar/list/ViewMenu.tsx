@@ -44,8 +44,8 @@ const TURN: Choice = {
 
 /** The old window's choices, in the menu's order (ADR 0098, decisions 3,
  * 7 and 9): how the list is grouped, as it is drawn; how many lines a
- * card has, three where `sidebar.toml` says by section (#4241); and Your
- * turn's order. */
+ * card has, its 3 being by section, which it draws so and the new window
+ * draws by place (#4241); and Your turn's order. */
 export const CHOICES: readonly Choice[] = [
   {
     label: "Group by",
@@ -57,11 +57,11 @@ export const CHOICES: readonly Choice[] = [
     label: "Card lines",
     key: "card",
     options: [
-      [3, "3"],
+      ["section", "3"],
       [2, "2"],
       [1, "1"],
     ],
-    value: ({ card }) => (card === "section" ? 3 : card),
+    value: ({ card }) => (card === 3 ? "section" : card),
   },
   TURN,
 ]

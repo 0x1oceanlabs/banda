@@ -190,8 +190,8 @@ From the audit (`2-code.md`):
    число строк"; #4241): the size by where a card stands comes back as
    `card = "section"`, the default: in the new window's list in sections,
    two lines in Your turn and one elsewhere; the old window, which has no
-   sections, draws it as 3. The new window's menu offers By section, 1
-   and 2, and draws 3 as 2. `card = "auto"` still reads as the default,
+   sections, draws it as 3, and its menu's 3 writes it. The new window's
+   menu offers By section, 1 and 2, and draws 3 as 2. `card = "auto"` still reads as the default,
    and is told so at the line._
 
 ### Acting on it
