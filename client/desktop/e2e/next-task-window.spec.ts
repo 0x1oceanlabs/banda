@@ -144,6 +144,9 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await expect(menu.getByRole("menuitem", { name: "Open beside" })).toHaveCount(
     0
   )
+  await page.addStyleTag({
+    content: "[data-sonner-toast] { display: none !important }",
+  })
   await shoot("menu")
   const docs = app.waitForEvent("window")
   await menu.getByRole("menuitem", { name: "Open in a new window" }).click()
@@ -172,5 +175,10 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await expect(
     page.getByRole("banner").getByRole("button", { name: /^Banda: Asks you/ })
   ).toBeVisible()
+  // Each as big as the card's room it left.
+  for (const one of [written, said])
+    expect(
+      await one.evaluate(() => document.documentElement.clientWidth)
+    ).toBeGreaterThan(800)
   await shoot("asks", written, said)
 })
