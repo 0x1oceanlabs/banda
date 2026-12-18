@@ -72,6 +72,7 @@ add: CommandMethod<Add, PairedDevice>,
 /**
  * Removes a device: its sessions end at once, and it opens none
  * until it is paired again. Said in the machine's log, `removed`.
+ * The device whose session asks is refused (#4169).
  */
 remove: CommandMethod<Remove, null>, 
 /**

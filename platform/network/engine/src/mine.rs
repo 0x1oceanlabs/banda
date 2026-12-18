@@ -31,6 +31,13 @@ pub struct Mine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub calling: Option<DeviceId>,
+    /// Those of `devices` the caller may remove (`network.remove_own`):
+    /// all but `calling` and this machine's own window, and none to a
+    /// viewer (#4169). Absent from an engine before it, which a reader
+    /// that defaults it takes for none.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<DeviceId>>")]
+    pub removable: Vec<DeviceId>,
 }
 
 /// What `network.remove_own` answers, for the window to word.
@@ -72,8 +79,14 @@ impl NetworkModule {
     pub(super) async fn mine(&self, call: Call, _: Nothing) -> Result<Mine, Refusal> {
         let person = call.own(Right::Read).await?;
         let pushed = self.paired.pushed().remove(&person).unwrap_or_default();
+        let devices = self.paired.own_devices(person);
+        let removable = match call.allowed(Right::Write).await.is_ok() {
+            true => removable(&call, &devices),
+            false => Vec::new(),
+        };
         Ok(Mine {
-            devices: self.paired.own_devices(person),
+            devices,
+            removable,
             invited: self.paired.used_by(person),
             pushed,
             doors: self.doors().await,
@@ -136,4 +149,18 @@ impl NetworkModule {
             Err(_) => Vec::new(),
         }
     }
+}
+
+/// Of `devices`, those `call`'s caller may remove, as `network.remove` and
+/// `network.remove_own` hold it: none the device whose session asks
+/// (#4158, #4169), nor a machine's own window, which pairs itself again
+/// (ADR 0124, decision 6).
+pub(super) fn removable(call: &Call, devices: &[PairedDevice]) -> Vec<DeviceId> {
+    let calling = call.device();
+    let kept = |one: &&PairedDevice| one.here || Some(one.id) == calling;
+    devices
+        .iter()
+        .filter(|one| !kept(one))
+        .map(|one| one.id)
+        .collect()
 }
