@@ -479,6 +479,20 @@ pub struct Choice {
     pub always: bool,
 }
 
+/// The Person's answer, posted as their comment on the page its Question
+/// decides (#4297): `pulls` posts it, and says how it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Posted {
+    /// Asked, and not said yet.
+    Posting,
+    /// Posted, at `url`.
+    Posted { url: String },
+    /// Not posted: why, in GitHub's or Banda's words.
+    NotPosted { why: String },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "agents/")]
@@ -739,6 +753,11 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<String>,
+        /// Where the Person's answer went as their comment on `on`, once
+        /// they answered with its switch on (#4297).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        posted: Option<Posted>,
     },
     /// A line from Banda about the Thread, such as a session the
     /// Harness could not continue.
@@ -2017,6 +2036,17 @@ pub enum Fact {
     },
     /// It can no longer be answered, closed by the event's author, who
     /// said `why`, if they did (#4001).
+    /// The Person answered `item` with its switch on: `words`, and only
+    /// they, go as their comment on `page`, which `pulls` posts (#4297).
+    #[serde(rename = "question.posting")]
+    QuestionPosting {
+        item: ItemId,
+        page: String,
+        words: String,
+    },
+    /// How the post of the answer to `item` stands now (#4297).
+    #[serde(rename = "question.posted")]
+    QuestionPosted { item: ItemId, posted: Posted },
     #[serde(rename = "question.closed")]
     QuestionClosed {
         item: ItemId,

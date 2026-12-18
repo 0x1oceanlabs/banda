@@ -3,9 +3,9 @@
 
 use banda_agents::model::{
     Body, Choice, Crew, CrewState, CrewView, Exit, Failure, Item, ItemId, Mode, Now, Offer,
-    OptionValue, QuestionState, SentTo, Settings, StepState, Subagent, SubagentId, SubagentState,
-    SubagentView, TaskKind, ThreadList, ThreadView, ToolContent, ToolKind, ToolStatus, TurnId,
-    TurnState, Wake,
+    OptionValue, Posted, QuestionState, SentTo, Settings, StepState, Subagent, SubagentId,
+    SubagentState, SubagentView, TaskKind, ThreadList, ThreadView, ToolContent, ToolKind,
+    ToolStatus, TurnId, TurnState, Wake,
 };
 #[cfg(unix)]
 use banda_agents::model::{Field, Input};
@@ -134,7 +134,8 @@ impl banda_kernel::Module for Telling {
     ) -> Result<Value, banda_kernel::Refusal> {
         let by = call.participant();
         let kind = match method {
-            "say" => self.1.to_owned(),
+            // What it says, or another kind of its own it names.
+            "say" => told["kind"].as_str().unwrap_or(self.1).to_owned(),
             other => format!("{}.{other}", self.0),
         };
         call.command(move |tx| {
@@ -23082,4 +23083,125 @@ async fn a_reaction_starts_no_turn_and_the_next_turn_reads_it_once() {
     let (_, view) = world.finish(Some(&thread), "and then").await;
     let read = last_reply(&view);
     assert!(!read.contains("reacted"), "{read}");
+}
+
+/// The Person's answer to a Question on a page goes there as their
+/// comment when they ask (#4297): its words are the question and the
+/// answer, and nothing else of the Task; what `pulls` says of it the
+/// Question keeps, and one that did not go goes again. A Question with no
+/// page has nothing to post on, and a skipped one posts nothing.
+#[tokio::test]
+async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "remember SECRET-TITLE").await;
+    let agent = agent_of(&view);
+    let page = "https://github.com/o/r/pull/8";
+    let asked = async |on: Option<&str>| {
+        let choices =
+            json!([{ "name": "One list", "note": "SECRET-NOTE" }, { "name": "Two lists" }]);
+        let ask = json!({ "title": "Merge the lists?", "about": "SECRET-ABOUT", "choices": choices, "on": on });
+        let before = own_asked(&world.thread(&task).await).map(|(item, ..)| item);
+        world.call(agent, "agents.ask", ask).await.unwrap();
+        let view = (world.until(&task, |v| own_asked(v).map(|(item, ..)| item) != before)).await;
+        own_asked(&view).unwrap().0
+    };
+    let answer = |item: ItemId, values: Value, post: bool| {
+        let answer = json!({ "item": item, "choice": "accept", "values": values, "post": post });
+        world.call(world.person(), "agents.answer", answer)
+    };
+    let postings = async || {
+        let filter = EventFilter {
+            module: Some("agents".to_owned()),
+            subject: task.as_str().map(str::to_owned),
+            kinds: Some(vec!["question.posting".to_owned()]),
+        };
+        let project = world.kernel.project(world.project).await.unwrap();
+        let events = project.events_after(0, filter, usize::MAX).await.unwrap();
+        events
+            .into_iter()
+            .map(|event| event.payload)
+            .collect::<Vec<_>>()
+    };
+    let posted = async |item: ItemId| {
+        let view = world.thread(&task).await;
+        let found = view.items.iter().find(|i| i.id == item).unwrap();
+        match &found.body {
+            Body::Question { posted, .. } => posted.clone(),
+            _ => unreachable!(),
+        }
+    };
+
+    // No page: nothing to post on, and the answer is not taken either.
+    let item = asked(None).await;
+    let refused = answer(item, json!({ "answer": "1" }), true)
+        .await
+        .unwrap_err();
+    assert!(
+        refused.message.contains("no page to post on"),
+        "{refused:?}"
+    );
+    answer(item, json!({ "answer": "1" }), false).await.unwrap();
+
+    // Chosen, with the Person's own words: the question and the answer.
+    let item = asked(Some(page)).await;
+    let values = json!({ "answer": "1", "answer_custom": "Keep two till the phone lands." });
+    answer(item, values, true).await.unwrap();
+    let said = postings().await;
+    assert_eq!(
+        said,
+        [json!({
+            "item": item,
+            "page": page,
+            "words": "**Merge the lists?**\nOne list. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>",
+        })]
+    );
+    assert!(!said[0].to_string().contains("SECRET"), "{said:?}");
+    assert_eq!(posted(item).await, Some(Posted::Posting));
+
+    // pulls says it did not go: kept, and it goes again on the Person's word.
+    let unposted =
+        json!({ "kind": "answer.unposted", "item": item, "why": "No sign-in.", "thread": task });
+    world
+        .call(world.person(), "pulls.say", unposted)
+        .await
+        .unwrap();
+    let not = Some(Posted::NotPosted {
+        why: "No sign-in.".to_owned(),
+    });
+    for _ in 0..100 {
+        if posted(item).await == not {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(posted(item).await, not);
+    let again = json!({ "item": item });
+    (world
+        .call(world.person(), "agents.post", again.clone())
+        .await)
+        .unwrap();
+    assert_eq!(postings().await.len(), 2);
+    assert_eq!(posted(item).await, Some(Posted::Posting));
+    let twice = world.call(world.person(), "agents.post", again).await;
+    assert!(twice.is_err(), "it goes now");
+    let url = "https://github.com/o/r/pull/8#issuecomment-1";
+    let done = json!({ "kind": "answer.posted", "item": item, "url": url, "thread": task });
+    world.call(world.person(), "pulls.say", done).await.unwrap();
+    let done = Some(Posted::Posted {
+        url: url.to_owned(),
+    });
+    for _ in 0..100 {
+        if posted(item).await == done {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(posted(item).await, done);
+
+    // Skipped: nothing goes.
+    let item = asked(Some(page)).await;
+    answer(item, json!({}), true).await.unwrap();
+    assert_eq!(postings().await.len(), 2);
+    assert_eq!(posted(item).await, None);
 }

@@ -66,6 +66,7 @@ mod own_asks;
 mod pages;
 mod plans;
 mod points;
+mod posts;
 mod questions;
 mod queue;
 mod queued;
@@ -780,8 +781,12 @@ banda_kernel::methods! {
         /// before a Copy's files go back with it (ADR 0153), so a rewind
         /// that would be refused leaves them.
         call may_rewind(OneTurn) -> (), Read;
-        /// Answers a Question; `values` fill its form.
+        /// Answers a Question; `values` fill its form. With `post`, the
+        /// answer goes as the Person's comment on the page it decides too
+        /// (#4297), which needs the right to act as them.
         command answer(questions::Answer) -> (), Decide;
+        /// Posts again the answer to a Question that did not go (#4297).
+        command post(posts::PostAgain) -> (), Decide;
         /// A token to send bytes up by, `PUT /u/<token>`, for `attach` or
         /// `keep` to take, of at most `size` bytes: for a window, so a
         /// picture or a file is never base64 in a call (P4-2).
@@ -2080,7 +2085,12 @@ impl Agents {
             item,
             choice,
             values,
+            post,
         } = params;
+        // Posted as the Person, as `pulls.act` acts: a viewer does not.
+        if post {
+            call.allowed(Right::Run).await?;
+        }
         let author = call.participant();
         let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
         call.command(move |tx| {
@@ -2088,10 +2098,23 @@ impl Agents {
             // The engine's own: an Agent's ask (ADR 0191), a move's (#2866)
             // and a held message's (ADR 0166).
             own_asks::decided(tx, author, item, &answered)?;
+            if post {
+                posts::post(tx, author, item, &answered)?;
+            }
             switch_asks::decided(tx, &harnesses, author, item, answered)?;
             held::decided(tx, item, &choice)
         })
         .await
+    }
+
+    async fn post(
+        &self,
+        call: Call,
+        posts::PostAgain { item }: posts::PostAgain,
+    ) -> Result<(), Refusal> {
+        call.allowed(Right::Run).await?;
+        let author = call.participant();
+        call.command(move |tx| posts::again(tx, author, item)).await
     }
 
     async fn upload(&self, call: Call, ask: Upload) -> Result<Issued, Refusal> {
@@ -2762,6 +2785,9 @@ impl Module for Agents {
         // they answered.
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         tokio::spawn(asks::follow(heard.await?));
+        // How each answer posted on its page went (#4297).
+        let heard = project.listen(posts::HEARD, project.hears(posts::HEARD)?);
+        tokio::spawn(posts::follow(heard.await?));
         // A put-off Thread's failed turn goes on as its time comes.
         let heard = project.listen(time_comes::LISTENER, time_comes::put_off());
         tokio::spawn(time_comes::watch(heard.await?));

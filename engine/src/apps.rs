@@ -1633,7 +1633,12 @@ mod tests {
             (
                 Persons,
                 "a Person decides what an Agent asked, and how freely it acts",
-                &["agents.configure", "agents.answer", "agents.answer_issue"],
+                &[
+                    "agents.configure",
+                    "agents.answer",
+                    "agents.post",
+                    "agents.answer_issue",
+                ],
             ),
             (
                 Persons,

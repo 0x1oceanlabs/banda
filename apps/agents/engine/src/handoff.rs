@@ -397,6 +397,7 @@ mod tests {
                 answered_at: None,
                 closed_by: None,
                 closed_why: None,
+                posted: None,
                 about: None,
                 on: None,
                 note: None,

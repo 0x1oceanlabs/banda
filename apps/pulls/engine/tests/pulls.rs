@@ -744,3 +744,92 @@ async fn one_who_only_reads_opens_the_pages_of_the_projects_pull_requests() {
     assert_eq!(said(viewer, other).await.as_deref(), Some(words));
     assert_ne!(said(world.person(), other).await.as_deref(), Some(words));
 }
+
+/// A `gh` that keeps each query it is asked in `asked` beside it, and
+/// answers each as GitHub answers both of a post (#4297): the page's id,
+/// then the comment's address.
+#[cfg(unix)]
+fn gh_that_posts(root: &Path) -> PathBuf {
+    let answer = json!({ "data": {
+        "repository": { "issueOrPullRequest": { "id": "I_kw1" } },
+        "addComment": { "commentEdge": { "node": { "url": "https://github.com/o/r/issues/8#issuecomment-1" } } },
+    } });
+    let path = gh(root, &answer);
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n---\\n' \"$*\" >> '{asked}'\ncat '{answer}'\n",
+        asked = root.join("asked").display(),
+        answer = root.join("answer.json").display()
+    );
+    install(&path, &script);
+    path
+}
+
+#[cfg(unix)]
+fn install(path: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, script).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The Person's answer the Tasks ask to post goes out as its words, as
+/// they are, and the Tasks are told where; one an Agent's fact asks for
+/// goes nowhere (#4297).
+#[cfg(unix)]
+#[tokio::test]
+async fn the_persons_answer_is_posted_as_its_words_and_an_agents_is_not() {
+    let world = World::new(gh_that_posts).await;
+    let words = "**Merge the lists?**\nOne list.\n\n<sub>Answered in Banda.</sub>";
+    let posting = |item: &str| {
+        let payload =
+            json!({ "item": item, "page": "https://github.com/o/r/issues/8", "words": words });
+        json!({ "kind": "question.posting", "thread": "t1", "payload": payload })
+    };
+    let agent = Participant::Agent(AgentId::new());
+    world
+        .call(agent, "agents.say", posting("q0"))
+        .await
+        .unwrap();
+    world
+        .call(world.person(), "agents.say", posting("q1"))
+        .await
+        .unwrap();
+    let project = world.kernel.project(world.project).await.unwrap();
+    let filter = || EventFilter {
+        module: Some("pulls".into()),
+        subject: Some("t1".into()),
+        kinds: Some(vec!["answer.posted".into(), "answer.unposted".into()]),
+    };
+    let mut said = Vec::new();
+    for _ in 0..100 {
+        said = project.events_after(0, filter(), usize::MAX).await.unwrap();
+        if !said.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let said: Vec<_> = said.into_iter().map(|e| (e.kind, e.payload)).collect();
+    assert_eq!(
+        said,
+        [(
+            "answer.posted".to_owned(),
+            json!({ "item": "q1", "url": "https://github.com/o/r/issues/8#issuecomment-1" })
+        )],
+        "the Person's alone"
+    );
+    let asked = std::fs::read_to_string(world._root.path().join("asked")).unwrap();
+    let asked: Vec<&str> = asked.split("\n---\n").filter(|a| !a.is_empty()).collect();
+    assert_eq!(asked.len(), 2, "its id, then the comment: {asked:?}");
+    assert!(
+        asked[0].contains("issueOrPullRequest(number: 8)"),
+        "{}",
+        asked[0]
+    );
+    // The body is the words as the Tasks made them, and nothing else.
+    let body = format!("body: {}", serde_json::to_string(words).unwrap());
+    assert!(
+        asked[1].contains("addComment(input: { subjectId: \"I_kw1\""),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[1].contains(&body), "{}", asked[1]);
+}
