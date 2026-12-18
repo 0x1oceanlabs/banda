@@ -13,6 +13,9 @@ async-trait.workspace = true
 # 0184, decision 5).
 age.workspace = true
 age-core.workspace = true
+# The dial's settings, written once for the door and a phone's link (ADR
+# 0202, decision 9).
+banda-link = { path = "../../link" }
 banda-kernel = { path = "../../../kernel" }
 banda-system = { path = "../../../kernel/system" }
 base64.workspace = true

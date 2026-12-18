@@ -36,6 +36,7 @@ use crate::pipe::Owned;
 use crate::relayed::{ALPN, Closes, GONE, endpoint, piped};
 use banda_kernel::devices::Pipe;
 use banda_kernel::{DeviceId, Refusal};
+use banda_link::ANSWERS_WITHIN;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::Connection;
@@ -291,9 +292,8 @@ fn refused(relay: &RelayUrl, reason: &str) -> Refusal {
 
 /// The machine `host_key` (base64url) names.
 pub(crate) fn host_of(host_key: &str) -> Result<PublicKey, Refusal> {
-    key_bytes(host_key)
-        .and_then(|bytes| PublicKey::from_bytes(&bytes).ok())
-        .ok_or_else(|| Refusal::invalid("`host_key` is not an Ed25519 key in base64url."))
+    banda_link::key_of(host_key)
+        .map_err(|_| Refusal::invalid("`host_key` is not an Ed25519 key in base64url."))
 }
 
 /// Why a connection is closed for the next stream to dial anew: the
@@ -303,9 +303,6 @@ const AGAIN: iroh::endpoint::VarInt = iroh::endpoint::VarInt::from_u32(3);
 /// How long a dial waits for the relay to let this device in, or refuse
 /// it, before it answers the port.
 const STATUS_WITHIN: Duration = Duration::from_secs(5);
-
-/// How long a dial waits for the machine to answer through the relay.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(15);
 
 /// The line `seed`'s key dials the machine of `host_key` (base64url) on,
 /// at `relay`.

@@ -1,0 +1,40 @@
+[package]
+name = "banda-link-ffi"
+description = "The link as the phone's frame calls it: UniFFI's exports over banda-link, one call each, and Android's one JNI function. It holds no logic."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The library a phone loads: `cargo rustc -p banda-link-ffi --crate-type
+# cdylib` (Android) or `staticlib` (iOS). The engine's build never takes
+# this crate.
+[features]
+# The host's bindings generator: `cargo run -p banda-link-ffi --features cli --bin uniffi-bindgen`.
+cli = ["uniffi/cli"]
+
+[dependencies]
+banda-link = { path = ".." }
+thiserror.workspace = true
+uniffi.workspace = true
+
+# iroh on Android asks the system for its DNS servers and its interfaces
+# through JNI, and needs the JavaVM and a Context for it (`src/android.rs`).
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+ndk-context.workspace = true
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["cli"]
+
+# The workspace's lints, but for `unsafe_code`, which it forbids: UniFFI's
+# exports and Android's one JNI function cross to another language by
+# pointers. The link itself (`platform/link`) takes the workspace's.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

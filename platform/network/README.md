@@ -582,6 +582,12 @@ move needs. Each move is a guest of its own (#3717). A Project's move asks
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).
 
+The dial's settings (the ALPN, an endpoint's bounds, how long a dial
+waits) are not written here: `engine/` reads them from the link,
+[`platform/link`](../link/src/lib.rs), the leaf a phone's frame dials a
+door with (ADR 0202, decisions 4 and 9), so a door and what dials it
+cannot differ. The link takes nothing of this module.
+
 ## Its decisions
 
 [The index](../../docs/adr/README.md) says which of them still bind.
@@ -590,6 +596,7 @@ move needs. Each move is a guest of its own (#3717). A Project's move asks
 - [ADR 0125](../../docs/adr/0125-the-engines-carry-a-task-s-move-and-the-window-may-close.md): The engines carry a Task's move, and the window may close
 - [ADR 0152](../../docs/adr/0152-a-device-joins-a-machine-by-asking-at-its-door-and-an-invitation-carries-the-door.md): A device joins a machine by asking at its door, and an invitation carries the door
 - [ADR 0164](../../docs/adr/0164-the-person-s-machines-and-devices-are-one-network-kept-in-a-signed-log-on-every-machine.md): The Person's machines and devices are one network, kept in a signed log on every machine
+- [ADR 0202](../../docs/adr/0202-the-phone-is-a-native-frame-and-a-pane-in-it-is-the-page.md): The phone is a native frame, and a Pane in it is the page
 
 [The architecture](../../docs/architecture.md#modules) is the map this page
 is one part of. A change to this part changes this page in the same PR.

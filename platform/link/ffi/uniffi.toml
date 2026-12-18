@@ -1,0 +1,5 @@
+[bindings.kotlin]
+package_name = "so.banda.link.uniffi"
+cdylib_name = "banda_link_ffi"
+android = true
+generate_immutable_records = true

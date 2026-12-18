@@ -5,7 +5,8 @@
 //! it cannot, with no tailnet and no open port. It speaks one ALPN,
 //! `banda/door/1`, and each stream a device opens on it is one pipe to
 //! the door ([`banda_kernel::devices::Pipes`]): the door does not know it
-//! came this way. This is the one crate that names iroh.
+//! came this way. This crate and the link (`../link`), whose settings of
+//! the dial it reads, are the two that name iroh.
 //!
 //! No lookup service: the endpoint publishes nowhere, and a device learns
 //! the relay from its invitation, never from n0's DNS.
@@ -28,19 +29,17 @@ use crate::{Paired, key_bytes};
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use iroh::endpoint::{
-    Connection, IdleTimeout, Incoming, PortmapperConfig, QuicTransportConfig, RecvStream,
-    SendStream, VarInt, presets,
-};
-use iroh::{Endpoint, PublicKey, RelayMap, RelayMode, RelayUrl, SecretKey};
+use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream, VarInt};
+use iroh::{Endpoint, PublicKey, RelayUrl};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
-/// The one protocol the door speaks to a device that dials its key.
-pub(crate) const ALPN: &[u8] = b"banda/door/1";
+/// The one protocol the door speaks to a device that dials its key: the
+/// link's, which a phone dials with (ADR 0202, decision 9).
+pub(crate) use banda_link::ALPN;
 
 /// Where each stream goes to the door, with the key of the stranger that
 /// brought it, where one did (`devices::pipes`).
@@ -92,15 +91,6 @@ impl Bounds {
 /// carries each TCP connection of a window as one, its terminals' and
 /// Panes' sockets with them.
 const STREAMS_MOST: u32 = 128;
-
-/// Streams a key not paired may open at once: enough to pair, and for
-/// the page an invitation opens. Every connection starts so, and a
-/// device's is raised to [`STREAMS_MOST`] once its key is known.
-const STRANGER_STREAMS: u32 = 16;
-
-/// How long a connection whose other side says nothing lives: iroh's
-/// keep-alives hold one that is there, idle or not.
-const IDLE_FOR: Duration = Duration::from_secs(30);
 
 /// Keeps an endpoint of the host key `seed` bound while `relay` names a
 /// relay, closes it as it names none and binds again as it changes, and
@@ -198,20 +188,8 @@ pub(crate) async fn endpoint(
     relay: RelayUrl,
     alpns: Vec<Vec<u8>>,
 ) -> Result<Endpoint, iroh::endpoint::BindError> {
-    let transport = QuicTransportConfig::builder()
-        .max_concurrent_bidi_streams(VarInt::from_u32(STRANGER_STREAMS))
-        .max_concurrent_uni_streams(VarInt::from_u32(0))
-        .datagram_receive_buffer_size(None)
-        .max_idle_timeout(Some(IdleTimeout::try_from(IDLE_FOR).expect("30 s fits")))
-        .build();
-    let bound = Endpoint::builder(presets::Minimal)
-        .secret_key(SecretKey::from_bytes(seed))
-        .alpns(alpns)
-        .transport_config(transport)
-        .relay_mode(RelayMode::Custom(RelayMap::from_iter([relay])))
-        // It asks no router to open a port: the machine opens none, and
-        // the relay and hole punching reach it (ADR 0177, decision 3).
-        .portmapper_config(PortmapperConfig::Disabled);
+    // Its settings are the link's, written once for a door and what dials it.
+    let bound = banda_link::endpoint(seed, relay, alpns);
     // A test's relay has a certificate of its own making.
     #[cfg(test)]
     let bound = bound.ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify());
@@ -645,6 +623,8 @@ mod tests {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use iroh::EndpointAddr;
     use iroh::endpoint::ConnectionError;
+    use iroh::endpoint::presets;
+    use iroh::{RelayMode, SecretKey};
     use ring::signature::KeyPair;
 
     #[test]
@@ -1069,7 +1049,7 @@ mod tests {
         };
         let (stranger, _) = device(10, &paired, false).await;
         let stranger = stranger.connect(at.clone(), ALPN).await.unwrap();
-        assert_eq!(opens(stranger, 40).await, STRANGER_STREAMS as usize);
+        assert_eq!(opens(stranger, 40).await, banda_link::STREAMS as usize);
         let (mac, _) = device(1, &paired, true).await;
         let mac = mac.connect(at, ALPN).await.unwrap();
         assert_eq!(opens(mac, 40).await, 40);
