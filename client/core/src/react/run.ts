@@ -4,8 +4,9 @@ import type { Run } from "../run"
 /**
  * The Window's run (ADR 0087, decision 11): it acts with the Window's Here
  * as it runs, the Pane in focus, as each action reads where the Person is
- * then; what a part means it on says so in `args`. Only the Window gives
- * it; outside one nothing runs, as in a test or a Pane's own window.
+ * then; what a part means it on says so in `args`. The Window gives it,
+ * and a Pane's own window one that hands each action to the Window
+ * (#4122); outside them nothing runs, as in a test.
  */
 export const RunContext = createContext<Run>(() => undefined)
 

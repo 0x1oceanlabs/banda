@@ -39,7 +39,8 @@ PR.
   names. What a change does to the view (the focus, the screen, where the
   focus goes back to after a close) is the model's rule too, `view::look`
   (ADR 0135, decision 9). A popped-out Pane's window is the
-  Window's too (`window/Popped.tsx`). The Window routes the keys
+  Window's too (`window/Popped.tsx`): what its Pane runs, by its frame
+  or `useRun`, goes to the Window as a click in that Pane (#4122). The Window routes the keys
   (`window/keys.ts`). What lies over what in the Top layer, which part
   an Esc takes away and where the keys go back as it goes is one stack,
   `window/top/` (ADR 0110, step 3). The Window reaches the desktop only

@@ -76,7 +76,7 @@ export function useAsked(
           const { project, pane, from, place } = asked.open
           open(project, pane, from, place)
         } else if ("run" in asked) {
-          shell.run(asked.run.action, asked.run.args)
+          shell.run(asked.run.action, asked.run.args, asked.run.from)
         }
       }),
     [open, shell]

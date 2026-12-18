@@ -204,6 +204,9 @@ it("an ask is to open a Pane beside or to run an action, and nothing else", () =
   expect(decoded([{ run: { action: "pane.zoom", args: { by: 1 } } }])).toBe(
     true
   )
+  expect(decoded([{ run: { action: "agents.answer", from: "p-1" } }])).toBe(
+    true
+  )
   expect(decoded([{ open: { project: "p", pane, from: "p-1" } }])).toBe(true)
   expect(
     decoded([{ open: { project: "p", pane, from: "p-1", place: "right" } }])
