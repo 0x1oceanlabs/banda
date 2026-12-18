@@ -8,6 +8,7 @@
 import { Button } from "@banda/ui/components/button"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Popover, PopoverContent } from "@banda/ui/components/popover"
+import { keyLabel } from "@banda/ui/lib/keys"
 import { tileInFront } from "@banda/ui/pane"
 import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useLabel } from "../registry"
@@ -66,10 +67,15 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
         </p>
         <div className="flex justify-end gap-1.5">
           <Button variant="outline" size="sm" onClick={keep}>
-            Keep <Kbd>Esc</Kbd>
+            Keep <Kbd>{keyLabel({ code: "Escape" })}</Kbd>
           </Button>
           <Button ref={close} size="sm" onClick={() => closing.answer(true)}>
-            Close <Kbd>⏎</Kbd>
+            Close{" "}
+            {/* On the primary button, in its own colour: the cap's
+             * muted ones are the text's, which the button is. */}
+            <Kbd className="border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">
+              {keyLabel({ code: "Enter" })}
+            </Kbd>
           </Button>
         </div>
       </PopoverContent>
