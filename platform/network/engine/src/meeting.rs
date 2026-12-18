@@ -15,6 +15,7 @@
 use crate::{Entry, MET, Member, Paired, VERSION, now_ms, written};
 use async_trait::async_trait;
 use banda_kernel::{Code, DeviceId, Participant, Refusal, WeakModuleProject};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -36,6 +37,21 @@ pub struct Unmet {
     pub since: i64,
     /// Why not, and what to do.
     pub why: String,
+}
+
+/// What `network.meet` is said: the log of the machine that says it, and
+/// whether it did not meet this one at a try before.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Meeting {
+    pub(crate) entries: Vec<Entry>,
+    /// It did not meet this machine at a try before: this one says [`MET`]
+    /// of it, as it does of one it did not meet (#3170). A Banda before
+    /// it sends none, read as false, and takes it as a field it does not
+    /// know, which it lets be: nothing refuses it either way.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) again: bool,
 }
 
 /// How often every machine is met whether or not the log changed here:
@@ -658,6 +674,19 @@ mod tests {
         let said = crate::went::tests::said(&here, &arc, MET, 2).await;
         let ids: Vec<String> = said.into_iter().map(|(id, _, _)| id).collect();
         assert_eq!(ids, [mac_id.to_string()]);
+    }
+
+    /// `again` crosses Bandas of two versions (ADR 0183): one from before,
+    /// whose `meet` took `Entries`, reads past it, as a machine's session
+    /// is never read strictly; and a meeting without it is one not again.
+    #[test]
+    fn a_meeting_says_again_to_a_banda_before_it_and_hears_none_from_one() {
+        let said = json!({ "entries": [], "again": true });
+        let before: crate::Entries = banda_kernel::decode(said).unwrap();
+        assert!(before.entries.is_empty());
+        let from_before = json!({ "entries": [] });
+        let meeting: Meeting = banda_kernel::decode_strictly(from_before).unwrap();
+        assert!(!meeting.again);
     }
 
     /// A machine not met is said, with since when and why in words, and

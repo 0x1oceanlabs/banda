@@ -1562,7 +1562,7 @@ banda_kernel::methods! {
         /// machine expected for a move, are refused. A `call`, though it
         /// writes: said over and over, it keeps no receipt of each log
         /// it answered, and said twice it changes nothing more.
-        call meet(Meeting) -> Vec<Entry>, Administer, guest;
+        call meet(meeting::Meeting) -> Vec<Entry>, Administer, guest;
         /// Dials another machine by its host key, through a relay (ADR
         /// 0177, decision 4), for this machine's window, which speaks no
         /// iroh: answers a port of this machine's loopback that carries
@@ -2031,20 +2031,6 @@ pub struct Entries {
     entries: Vec<Entry>,
 }
 
-/// What `network.meet` is said: the log of the machine that says it, and
-/// whether it did not meet this one at a try before.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Meeting {
-    entries: Vec<Entry>,
-    /// It did not meet this machine at a try before: this one says [`MET`]
-    /// of it, as it does of one it did not meet (#3170). A Banda before
-    /// it says nothing of it.
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    again: bool,
-}
-
 /// What `network.join` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
@@ -2129,7 +2115,7 @@ impl NetworkModule {
     async fn meet(
         &self,
         call: Call,
-        Meeting { entries, again }: Meeting,
+        meeting::Meeting { entries, again }: meeting::Meeting,
     ) -> Result<Vec<Entry>, Refusal> {
         let paired = self.paired.clone();
         let Some(other) = call.device().and_then(|id| paired.meets(id)) else {
