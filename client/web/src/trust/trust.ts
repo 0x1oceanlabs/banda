@@ -147,7 +147,19 @@ export const ANSWERS = {
 } as const
 
 /** One of the question's answers. */
-export type Answer = (typeof ANSWERS)[keyof typeof ANSWERS]
+export type Answer = { readonly title: string; readonly about: string }
+
+/** The same answers, as a Project restored from its file asks them. */
+export const RESTORED: Record<keyof typeof ANSWERS, Answer> = {
+  notYet: {
+    title: "Not yet",
+    about: "Restore it now. Trust it later in Project settings.",
+  },
+  trust: {
+    title: "Trust",
+    about: `Restore it, and its settings, hooks and MCP servers load. ${GITHUB_AND_SSH}`,
+  },
+}
 
 /** Running a Project isolated, which is not built yet (ADR 0084). */
 export const ISOLATED = {

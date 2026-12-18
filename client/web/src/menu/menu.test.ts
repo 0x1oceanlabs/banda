@@ -23,6 +23,9 @@ import {
   type Sources,
   trustBranch,
   restarted,
+  endingIn,
+  isPathField,
+  wordsIn,
 } from "./menu"
 
 const thread = (id: string, title: string, more: Partial<Listed> = {}) =>
@@ -155,6 +158,15 @@ function nameOf(row: Choice): string {
       return `${row.answer.title.toLowerCase()} ${row.how.folder}`
     case "folder":
       return row.up ? `.. ${row.path}` : row.path
+    case "phrase":
+    case "here":
+    case "landing":
+    case "vouch":
+      return `${row.kind} ${branchName(row)}`
+    case "backup":
+      return `file ${row.path}`
+    case "restore":
+      return row.how ? `restore ${row.id}` : "cancel"
   }
 }
 
@@ -634,7 +646,7 @@ describe("Add Project (ADR 0026)", () => {
   test("it is an Action, and lists its ways", () => {
     expect(labels("add pr")).toContainEqual(["Actions", ["Add Project"]])
     expect(labels("", "root", add)).toEqual([
-      ["", ["New Project", "Local folder"]],
+      ["", ["New Project", "Local folder", "From a backup file"]],
     ])
     expect(labels("local", "root", add)).toEqual([["", ["Local folder"]]])
   })
@@ -659,12 +671,12 @@ describe("Add Project (ADR 0026)", () => {
       ["", ["on devbox"]],
     ])
     expect(labels("", "root", onDevbox, { machines })).toEqual([
-      ["", ["New Project", "Folder on devbox"]],
+      ["", ["New Project", "Folder on devbox", "Backup file on devbox"]],
     ])
     // This machine's ways are as they were.
     const here: Branch = { kind: "add", id: "project.add@", on: machines[0] }
     expect(labels("", "root", here, { machines })).toEqual([
-      ["", ["New Project", "Local folder"]],
+      ["", ["New Project", "Local folder", "From a backup file"]],
     ])
     expect(onIn([add, onDevbox, way("folder")])?.host).toBe("devbox")
     expect(onIn([add, way("folder")])).toBeUndefined()
@@ -792,6 +804,143 @@ describe("Add Project (ADR 0026)", () => {
       { how: { folder: "~/code/widget/new", create: true, trusted: false } },
       { how: { folder: "~/code/widget/new", create: true, trusted: true } },
     ])
+  })
+
+  const restoring = {
+    from: "/home/r/Downloads/atlas.banda",
+    opening: { key: "k" },
+    peeked: {
+      name: "atlas",
+      made_at: Date.UTC(2026, 11, 12),
+      folder: "/home/r/Banda/atlas",
+      here: false,
+    },
+    copy: false,
+  }
+
+  test("a Project's file is found by its path, beside the folders, and chosen opens", () => {
+    const file: Branch = {
+      kind: "source",
+      id: "project.add.file",
+      source: "file",
+    }
+    expect(isPathField(file) && endingIn(file)).toBe("banda")
+    expect(endingIn(way("folder"))).toBeUndefined()
+    const downloads = {
+      partial: "~/Downloads/",
+      parent: "/home/r/Downloads",
+      exists: true,
+      entries: [
+        {
+          name: "atlas.banda",
+          path: "/home/r/Downloads/atlas.banda",
+          size: 184e6,
+          modified: 1,
+        },
+        { name: "invoices", path: "/home/r/Downloads/invoices" },
+      ],
+    }
+    expect(
+      labels("~/Downloads/", "root", file, { browsed: downloads })
+    ).toEqual([
+      [
+        "",
+        [
+          ".. ~/",
+          "file /home/r/Downloads/atlas.banda",
+          "~/Downloads/invoices/",
+        ],
+      ],
+    ])
+  })
+
+  test("a file's steps: the phrase, a copy where its Project is here, its folder, then its trust", () => {
+    const here: Branch = {
+      kind: "here",
+      id: "project.add.here",
+      how: { ...restoring, peeked: { ...restoring.peeked, here: true } },
+    }
+    expect(labels("", "root", here)).toEqual([
+      ["", ["restore restore.copy", "cancel"]],
+    ])
+    const [copy] = menuFor("", "root", here)[0].rows
+    expect(copy).toMatchObject({ how: { copy: true } })
+    const landing: Branch = {
+      kind: "landing",
+      id: "project.add.landing",
+      how: restoring,
+    }
+    expect(wordsIn([add, landing])).toBe("/home/r/Banda/atlas")
+    const atlas = {
+      partial: "/home/r/Banda/atlas",
+      parent: "/home/r/Banda",
+      exists: false,
+      entries: [],
+    }
+    expect(
+      menuFor("/home/r/Banda/atlas", "root", landing, { browsed: atlas })[0]
+        .rows[0]
+    ).toMatchObject({
+      kind: "restore",
+      id: "restore.here",
+      how: { folder: "/home/r/Banda/atlas", create: true },
+    })
+    const vouch: Branch = {
+      kind: "vouch",
+      id: "project.add.vouch",
+      how: { ...restoring, folder: "/home/r/Banda/atlas" },
+    }
+    expect(menuFor("", "root", vouch)[0].rows).toMatchObject([
+      { id: "restore.not-yet", how: { trusted: false } },
+      { id: "restore.trust", how: { trusted: true } },
+    ])
+  })
+
+  test("no row of a file's steps is named by the phrase, and ⌫ takes the phrase with its step", () => {
+    const file: Branch = {
+      kind: "source",
+      id: "project.add.file",
+      source: "file",
+    }
+    const phrase: Branch = {
+      kind: "phrase",
+      id: "project.add.phrase",
+      from: restoring.from,
+    }
+    const how = { ...restoring, opening: { phrase: "orbit canal velvet" } }
+    const landing: Branch = { kind: "landing", id: "project.add.landing", how }
+    const vouch: Branch = {
+      kind: "vouch",
+      id: "project.add.vouch",
+      how: { ...how, folder: "/home/r/Banda/atlas" },
+    }
+    const ids = [landing, vouch].flatMap(
+      (inside) =>
+        menuFor("", "root", inside)[0]?.rows.map((row) => row.id) ?? []
+    )
+    expect(ids.join(" ")).not.toContain("orbit")
+    expect(
+      [phrase, landing, vouch].map((one) => one.id).join(" ")
+    ).not.toContain("orbit")
+    expect([phrase, landing, vouch].map(branchName)).toEqual([
+      "Recovery phrase",
+      "atlas.banda",
+      "atlas",
+    ])
+    expect(branchName({ ...landing, how: { ...how, copy: true } })).toBe(
+      "As a copy"
+    )
+    expect(back([add, file, phrase])).toEqual({
+      path: [add, file],
+      words: "/home/r/Downloads/",
+    })
+    expect(back([add, file, phrase, landing])).toEqual({
+      path: [add, file, phrase],
+      words: "",
+    })
+    expect(back([add, file, phrase, landing, vouch]).words).toBe(
+      "/home/r/Banda/atlas"
+    )
   })
 
   test("⌫ from the question goes back to the path as it was typed", () => {
