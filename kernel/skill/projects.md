@@ -13,8 +13,7 @@ open the window where they do it and tell them what to type.
 `banda menu project.add` opens "Add Project" at its ways, each with its
 route: `project.add.new` at a new Project's name, `project.add.folder` at
 a folder's path field, `project.add.file` at a Project's `.banda` file to
-restore. `project.add@<host>` opens it on that machine. Behind Banda's
-fence `banda menu` exits 2: tell them Alt+Space, then the route's words.
+restore. `project.add@<host>` opens it on that machine.
 
 When they ask for a folder to become a Project, run `banda menu
 project.add.folder` and tell them the path. In their own terminal,

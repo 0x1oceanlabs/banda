@@ -858,10 +858,9 @@ in `kernel/system/` (#3391). A crate that uses it takes it itself, and
 the kernel shows none of its names (#3553);
 [its page](system/README.md) has its files.
 
-The Banda skill's topic `projects` is the kernel's, in `kernel/skill/`:
-what an Agent tells its Person of adding, trusting, backing up and
-restoring a Project. `client/web/src/menu/menu.test.ts` holds that it
-names each of Add Project's routes.
+`skill/` holds the kernel's topic of the Banda skill, `projects`;
+`client/web/src/menu/menu.test.ts` holds that it names each of Add
+Project's routes.
 
 ## The command path
 
