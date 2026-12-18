@@ -47,12 +47,13 @@ test("in the new window, with another machine, the sidebar's foot has the machin
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
   const { app, page } = window
+  const sidebar = sidebarOf(page)
+  await expect(sidebar).toBeVisible()
   window.banda("act", "window.next")
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
   )
   await page.setViewportSize({ width: 1440, height: 900 })
-  const sidebar = sidebarOf(page)
   const machines = sidebar.getByRole("button", { name: /^Machines: / })
   await expect(machines).toHaveAccessibleName(
     "Machines: mac, this; arc, live",
