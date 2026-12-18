@@ -186,6 +186,14 @@ From the audit (`2-code.md`):
    stands: a file that says `card = "auto"` reads as 3, and is told so at
    the line._
 
+   _Amended 2026-12-18 by Roma (the new window's view menu, "C. Меню и
+   число строк"; #4241): the size by where a card stands comes back as
+   `card = "section"`, the default: in the new window's list in sections,
+   two lines in Your turn and one elsewhere; the old window, which has no
+   sections, draws it as 3. The new window's menu offers By section, 1
+   and 2, and draws 3 as 2. `card = "auto"` still reads as the default,
+   and is told so at the line._
+
 ### Acting on it
 
 10. **The pointer over a card shows its actions inline** at line 1's
