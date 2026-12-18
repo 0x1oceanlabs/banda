@@ -7,8 +7,8 @@ use super::on_time;
 use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
-use crate::{store, times};
-use banda_kernel::{AgentId, Call, Error, ProjectId, Refusal};
+use crate::{plans, store, times};
+use banda_kernel::{AgentId, Call, Error, ProjectId, Refusal, Tx};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -155,17 +155,21 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
     Ok(waits.await?)
 }
 
-/// `text` as `thread`'s Agent reads it, after a line of what its Task
-/// still owes where its Harness summarised its conversation in the turn
-/// that ended last (#4233): its waits, with its words, and its Plan's
-/// steps not done. Once, as the next turn ends another; `text` alone where
-/// it owes nothing. Only the Agent reads it: the message stays as written.
-pub fn owed(sql: &Connection, thread: ThreadId, text: &str) -> Result<String, Error> {
+/// `text` as `thread`'s Agent reads it at the start of a turn, after what
+/// it owes: the line of its Plan where the last turn ended without it
+/// ([`plans::reminder`]), and before that, where its Harness summarised its
+/// conversation in that turn, what its Task still owes (#4233): its
+/// waits, with its words, and its Plan's steps not done. Once, as the next
+/// turn ends another; nothing where it owes nothing. Only the Agent reads
+/// it: the message stays as written.
+pub fn owed(tx: &mut Tx<'_>, thread: ThreadId, text: &str) -> Result<String, Error> {
+    let text = plans::reminder(tx, thread, text)?;
+    let sql = tx.sql();
     let Some(turn) = store::latest_ended(sql, thread)? else {
-        return Ok(text.to_owned());
+        return Ok(text);
     };
     if !crate::divider::compacted_in(sql, thread, turn)? {
-        return Ok(text.to_owned());
+        return Ok(text);
     }
     let waits = store::waits_up(sql, thread, i64::MAX)?;
     let waits: Vec<_> = (waits.into_iter())
@@ -174,7 +178,7 @@ pub fn owed(sql: &Connection, thread: ThreadId, text: &str) -> Result<String, Er
     let plan = store::thread(sql, thread)?.map_or_else(Vec::new, |summary| summary.plan);
     Ok(match owes(&waits, &plan) {
         Some(line) => format!("{line}\n\n{text}"),
-        None => text.to_owned(),
+        None => text,
     })
 }
 

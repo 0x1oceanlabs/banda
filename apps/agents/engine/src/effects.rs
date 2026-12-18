@@ -381,11 +381,10 @@ async fn prompt_of(
         let text = std::mem::take(&mut prompt.text);
         let (notices, now, told, text) = project
             .write(move |tx| {
-                // What it answers; its Plan, when the last turn ended
-                // without it; the reactions since that began (#2742).
+                // What it answers; its Plan, and what it owes after a
+                // summary; the reactions since that began (#2742).
                 let text = crate::queue::replying(tx.sql(), item, &text)?;
-                let text = crate::plans::reminder(tx, thread, &text)?;
-                let text = crate::waits::owed(tx.sql(), thread, &text)?;
+                let text = crate::waits::owed(tx, thread, &text)?;
                 let text = crate::reactions::read(tx, thread, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;
