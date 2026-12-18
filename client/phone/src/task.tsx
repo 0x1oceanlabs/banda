@@ -39,9 +39,10 @@ export type Shown = {
 
 /** The page's route to a Task as its one Pane, as `oneOf` of
  * `client/web/src/one/route.ts` reads it: the Task's kind is the Agents
- * module's. */
+ * module's. `/writes` says the place writes for the Pane, so the page
+ * draws no message box of its own: the phone's is native. */
 export const routeTo = ({ project, task }: Row): string =>
-  `one/${project}/agents.task/${encodeURIComponent(task.id)}`
+  `one/${project}/agents.task/${encodeURIComponent(task.id)}/writes`
 
 export function Task({
   link,
