@@ -11,6 +11,7 @@ mod modes;
 mod opener;
 mod reactions;
 mod steps;
+mod turn_state;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub use steps::*;
 use ts_rs::TS;
+pub use turn_state::*;
 
 banda_kernel::id!(
     /// A Thread: one conversation between a Person and an Agent.
@@ -263,25 +265,6 @@ pub struct OptionChoice {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum TurnState {
-    /// Waiting for the Agent's earlier turns.
-    Queued,
-    Running,
-    /// The Agent finished.
-    Done,
-    /// A Person stopped it.
-    Stopped,
-    /// The Harness failed it or could not run it.
-    Failed,
-    /// The engine stopped while it ran.
-    Interrupted,
-    /// A Person took its message back before it ran.
-    Withdrawn,
 }
 
 /// Why a turn failed, so the Thread can offer what to do about it (ADR 0003,
@@ -1434,7 +1417,7 @@ impl ListedThread {
     /// sub-agent or a Crew of it works on after that turn ended (ADR 0103,
     /// decision 19). The list, the Mark, the bar and the sound all read it so.
     pub fn works(&self) -> bool {
-        let runs = (self.latest.as_ref()).is_some_and(|latest| latest.state == TurnState::Running);
+        let runs = (self.latest.as_ref()).is_some_and(|latest| latest.state.running());
         let lanes = self.subagents.as_ref().is_some_and(|subs| subs.working > 0);
         runs || lanes || self.crew.is_some()
     }

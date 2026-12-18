@@ -147,7 +147,7 @@ pub async fn stop(live: &Live, project: ModuleProject, effect: &Effect) -> Outco
         .read(move |sql| Ok(store::turn(sql, stop.turn)?.map(|t| t.state)))
         .await;
     match state {
-        Ok(Some(state)) if rules::ongoing(state) => match live.stop(stop.turn) {
+        Ok(Some(state)) if state.ongoing() => match live.stop(stop.turn) {
             Ok(()) => Outcome::Done,
             Err(error) => Outcome::Retry(error),
         },

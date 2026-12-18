@@ -21,6 +21,7 @@ mod images;
 mod latest;
 mod migrations;
 mod reactions;
+mod turns;
 mod waits;
 pub use elsewhere::{
     asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds, keep_answer, keep_asker,
@@ -33,6 +34,7 @@ pub use images::{
 pub use latest::{last_begun, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
 pub use reactions::{reacted, reactions_read, set_reactions_read};
+pub use turns::{last_failed, queued, queued_word, told_since};
 pub use waits::{Wait, keep_wait, keep_words, renew_waits, wait_ends, waiting, waits, waits_up};
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -769,15 +771,6 @@ pub fn turn(sql: &Connection, id: TurnId) -> Result<Option<Turn>, Error> {
         .optional()?)
 }
 
-/// The Thread's turns in `state`, in the order they were sent.
-pub fn turns_in(sql: &Connection, thread: ThreadId, state: TurnState) -> Result<Vec<Turn>, Error> {
-    let mut statement = sql.prepare(&format!(
-        "{TURN} WHERE thread = ?1 AND state = ?2 ORDER BY created_at, id"
-    ))?;
-    let rows = statement.query_map(params![thread, word(state)], read_turn)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// `thread`'s latest turn, ended or not, and the news that opened it:
 /// what marks a wake.
 pub fn latest_turn(
@@ -798,7 +791,7 @@ pub fn every_running(sql: &Connection) -> Result<Vec<Turn>, Error> {
 
 /// The Thread's turn that runs, if one does.
 pub fn running(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error> {
-    Ok(turns_in(sql, thread, TurnState::Running)?.pop())
+    Ok(turns::turns_in(sql, thread, TurnState::Running)?.pop())
 }
 
 /// Marks `turn`, which runs, as asked to stop.
@@ -851,7 +844,7 @@ pub fn set_turn(
 ) -> Result<(), Error> {
     let failure = failure.as_ref().map(json).transpose()?;
     let started = (state == TurnState::Running).then_some(at);
-    let ended = !matches!(state, TurnState::Queued | TurnState::Running);
+    let ended = !state.ongoing();
     sql.execute(
         "UPDATE agents_turns SET state = ?2, reason = ?3, failure = ?4,
          started_at = COALESCE(?5, started_at), ended_at = ?6 WHERE id = ?1",

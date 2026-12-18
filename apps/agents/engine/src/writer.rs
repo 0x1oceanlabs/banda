@@ -70,16 +70,8 @@ pub fn queue(
     from_thread: Option<ThreadId>,
 ) -> Result<TurnId, Error> {
     let turn = store::Turn {
-        id: TurnId::new(),
-        thread,
-        agent,
-        message,
-        state: TurnState::Queued,
-        opener,
         from_thread,
-        stopping: false,
-        news: None,
-        times: Vec::new(),
+        ..store::Turn::queued(thread, agent, message, opener)
     };
     make(tx, author, &turn, Event::Queue, None)?;
     Ok(turn.id)
@@ -169,7 +161,7 @@ fn write(
     if step.then == Some(Then::HandOver)
         && let Some(own) = store::running(tx.sql(), turn.thread)?
     {
-        let done = Event::End(Ending::new(TurnState::Done, None));
+        let done = Event::End(Ending::done());
         apply(tx, Participant::Agent(own.agent), &own, done)??;
     }
     match &step.ending {
@@ -300,7 +292,7 @@ pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<
     if !held_to(tx, author, thread, false)? {
         return Ok(());
     }
-    for waiting in store::turns_in(tx.sql(), thread, TurnState::Queued)? {
+    for waiting in store::queued(tx.sql(), thread)? {
         start_later(tx, thread, waiting.id)?;
     }
     Ok(())

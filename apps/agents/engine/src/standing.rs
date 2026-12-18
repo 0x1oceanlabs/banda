@@ -14,9 +14,7 @@
 //! the last of it, as a window that sent it waits for them.
 
 use crate::doing::AtWork;
-use crate::model::{
-    Asking, Calls, Does, Fact, ListedThread, Stand, Stands, TaskCan, ThreadId, TurnState,
-};
+use crate::model::{Asking, Calls, Does, Fact, ListedThread, Stand, Stands, TaskCan, ThreadId};
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};
@@ -135,11 +133,13 @@ fn ended(thread: &ListedThread) -> Option<Calls> {
     if thread.seen == Some(latest.turn) || !thread.rung.rings() {
         return None;
     }
-    match latest.state {
-        TurnState::Done if latest.into_wait && plans::waits(&thread.thread.plan).is_none() => None,
-        TurnState::Done => Some(Calls::Done),
-        TurnState::Failed | TurnState::Interrupted => Some(Calls::Failed),
-        _ => None,
+    let state = latest.state;
+    if state.done() {
+        // It ended into a wait, with no step of its Plan for its Person.
+        let quiet = latest.into_wait && plans::waits(&thread.thread.plan).is_none();
+        (!quiet).then_some(Calls::Done)
+    } else {
+        state.went_wrong().then_some(Calls::Failed)
     }
 }
 

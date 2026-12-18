@@ -694,7 +694,7 @@ fn line(
     let reply = store::last_reply(sql, turn.thread, turn.id, turn.agent)?;
     let said = match (reply.as_deref().map(first_line), state) {
         (None, state) => format!("{}, no reply", how(state)),
-        (Some(said), TurnState::Done) => said,
+        (Some(said), state) if state.done() => said,
         (Some(said), state) => format!("{}: {said}", how(state)),
     };
     Ok(Some(Line {
@@ -743,10 +743,12 @@ fn by(opener: Opener, from: Option<&str>) -> String {
 
 /// How a turn ended, as its log says it.
 fn how(state: TurnState) -> &'static str {
-    match state {
-        TurnState::Done => "done",
-        TurnState::Stopped => "stopped",
-        _ => "failed",
+    if state.done() {
+        "done"
+    } else if state.stopped() {
+        "stopped"
+    } else {
+        "failed"
     }
 }
 

@@ -8,7 +8,7 @@
 //! ([`crate::time_comes`]); a reader whose clock is ahead of that fact
 //! takes it as awake already. What wakes a Later walks every Person's.
 use crate::marks::{Caller, set_later};
-use crate::model::{Fact, Later, ThreadId, TurnId, TurnState, Until, Wake, Woke, WokeSeen};
+use crate::model::{Fact, Later, ThreadId, TurnId, Until, Wake, Woke, WokeSeen};
 use crate::rules::later::{asleep, may_end, may_put_off, sees, wake_of, wakes};
 use crate::starters::whose;
 use crate::{emit, store};
@@ -135,7 +135,7 @@ fn resumed(tx: &Tx<'_>, thread: ThreadId, until: Until) -> Result<TurnId, Error>
     if !matches!(until, Until::At(_)) {
         return Err(Refusal::invalid("A turn goes on by itself at a time: give `until`.").into());
     }
-    let failed = store::turns_in(tx.sql(), thread, TurnState::Failed)?.pop();
+    let failed = store::last_failed(tx.sql(), thread)?;
     let failed =
         failed.ok_or_else(|| Refusal::conflict("No turn of this Task failed to go on with."))?;
     Ok(failed.id)

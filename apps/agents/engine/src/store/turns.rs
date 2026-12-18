@@ -1,0 +1,64 @@
+//! A Task's turns as code outside the turn core asks for them (#3189): those
+//! that wait, the last that failed, those Banda opened by telling, and a
+//! new one that waits.
+
+use super::{TURN, Turn, read_turn, word};
+use crate::model::{ItemId, Opener, ThreadId, TurnId, TurnState};
+use banda_kernel::{AgentId, Error};
+use rusqlite::{Connection, params};
+
+impl Turn {
+    /// A new turn of `agent` in `thread`, for `message`, that waits to run.
+    pub fn queued(thread: ThreadId, agent: AgentId, message: ItemId, opener: Opener) -> Turn {
+        Turn {
+            id: TurnId::new(),
+            thread,
+            agent,
+            message,
+            state: TurnState::Queued,
+            opener,
+            from_thread: None,
+            stopping: false,
+            news: None,
+            times: Vec::new(),
+        }
+    }
+}
+
+/// The Thread's turns in `state`, in the order they were sent.
+pub(super) fn turns_in(
+    sql: &Connection,
+    thread: ThreadId,
+    state: TurnState,
+) -> Result<Vec<Turn>, Error> {
+    let mut statement = sql.prepare(&format!(
+        "{TURN} WHERE thread = ?1 AND state = ?2 ORDER BY created_at, id"
+    ))?;
+    let rows = statement.query_map(params![thread, word(state)], read_turn)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// How a turn that waits is kept, in its row's `state`.
+pub fn queued_word() -> String {
+    word(TurnState::Queued)
+}
+
+/// The Thread's turns that wait, in the order they were sent.
+pub fn queued(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
+    turns_in(sql, thread, TurnState::Queued)
+}
+
+/// The Thread's turn that failed last, if one did.
+pub fn last_failed(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error> {
+    Ok(turns_in(sql, thread, TurnState::Failed)?.pop())
+}
+
+/// How many turns Banda opened in `thread` by telling its Agent news since
+/// `since`: one taken back before it ran opened nothing.
+pub fn told_since(sql: &Connection, thread: ThreadId, since: i64) -> Result<u32, Error> {
+    let told = "SELECT COUNT(*) FROM agents_turns WHERE thread = ?1 AND opener = ?2
+                AND created_at >= ?3 AND state <> ?4";
+    let (told_by, withdrawn) = (word(Opener::Told), word(TurnState::Withdrawn));
+    let params = params![thread, told_by, since, withdrawn];
+    Ok(sql.query_row(told, params, |row| row.get(0))?)
+}

@@ -306,7 +306,7 @@ pub fn turn_ended(
     let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
     // Its reply is marked as its own, apart from Banda's words.
     let ended = match (state, reply) {
-        (TurnState::Done, Some(reply)) => format!("Its last reply: {reply}"),
+        (state, Some(reply)) if state.done() => format!("Its last reply: {reply}"),
         (state, reply) => crate::rules::to_thread::answer_of(state, reason, reply),
     };
     // The watch's end goes first: a long reply is cut at its end.
@@ -565,16 +565,7 @@ pub(crate) fn tell_within(
     let Some(most) = bound else {
         return tell(tx, thread, says);
     };
-    // One taken back before it ran opened nothing.
-    let told = "SELECT COUNT(*) FROM agents_turns WHERE thread = ?1 AND opener = ?2
-                AND created_at >= ?3 AND state <> ?4";
-    let (told_by, since) = (store::word(Opener::Told), midnight(tx.now()));
-    let withdrawn = store::word(TurnState::Withdrawn);
-    let today: u32 = (tx.sql()).query_row(
-        told,
-        rusqlite::params![thread, told_by, since, withdrawn],
-        |row| row.get(0),
-    )?;
+    let today = store::told_since(tx.sql(), thread, midnight(tx.now()))?;
     if today < most {
         return tell(tx, thread, says);
     }
@@ -714,16 +705,9 @@ fn tell_news(
         return put(tx, by, thread, &stays, None);
     }
     let turn = store::Turn {
-        id: TurnId::new(),
-        thread,
-        agent,
-        message: ItemId::new(),
-        state: TurnState::Queued,
-        opener: Opener::Told,
-        from_thread: None,
-        stopping: false,
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),
         times: news.map(|(_, times)| times).unwrap_or_default(),
+        ..store::Turn::queued(thread, agent, ItemId::new(), Opener::Told)
     };
     let item = Item {
         id: turn.message,
@@ -757,7 +741,7 @@ pub(crate) fn label_of(news: &str) -> String {
 fn told_waits(latest: &[(Opener, TurnState)]) -> bool {
     latest
         .iter()
-        .any(|&(opener, state)| opener == Opener::Told && state == TurnState::Queued)
+        .any(|&(opener, state)| opener == Opener::Told && state.queued())
 }
 
 /// Whether Banda opens a Task no turn more for news: it opened its
@@ -811,7 +795,7 @@ pub fn of_latest(sql: &Connection, turn: TurnId) -> Result<(bool, bool), Error> 
     let quiet = stays(&latest);
     let behind = latest
         .iter()
-        .any(|&(opener, state)| state == TurnState::Queued && !opener.by_person());
+        .any(|&(opener, state)| state.queued() && !opener.by_person());
     if !(waits || behind) || quiet {
         return Ok((false, quiet));
     }

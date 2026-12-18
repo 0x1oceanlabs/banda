@@ -138,7 +138,7 @@ pub fn from_agent(
 /// What goes back to the Thread that asked when the turn it opened ends:
 /// the turn's last reply, or how it ended and why.
 pub fn answer_of(state: TurnState, reason: Option<&str>, reply: Option<String>) -> String {
-    if state == TurnState::Done {
+    if state.done() {
         return reply.unwrap_or_else(|| "It ended its turn without a reply.".to_owned());
     }
     let state = format!("{state:?}").to_lowercase();

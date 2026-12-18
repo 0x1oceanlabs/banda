@@ -302,6 +302,36 @@ fn only_moving_names_a_tasks_rows() {
     }
 }
 
+/// A turn's state is named by its variants in the turn core alone
+/// (#3189): what keeps it, what moves it and how a Harness ends it. Any
+/// other file asks it what it is (`done`, `queued`…), so what each state
+/// means is said once. Nor does it name the type under another name.
+#[test]
+fn only_the_turn_core_names_a_turns_states() {
+    // list: agents-turn-state-files
+    const CORE: &[&str] = &[
+        "model/turn_state.rs", // it is defined there, with what it answers
+        "rules.rs",            // how a turn ends
+        "rules/moves.rs",      // what each event does to a turn
+        "writer.rs",           // what writes a turn's moves
+        "effects.rs",          // what runs a turn
+        "acp/failure.rs",      // how a Harness's stop ends a turn
+    ];
+    for (path, code) in code() {
+        let file = in_src(&path);
+        // The store keeps a turn's state as a word in its row.
+        if CORE.contains(&file.as_str()) || in_store(&file) {
+            continue;
+        }
+        let code = shipped(&code);
+        assert!(
+            !code.contains("TurnState::") && !code.contains("TurnState as"),
+            "{file} names a turn's state: ask it what it is (TurnState::done, \
+             queued…), or the store for the turns in one"
+        );
+    }
+}
+
 /// The code of a file without its tests, as the one cutter cuts them,
 /// nor its comments.
 fn shipped(code: &str) -> String {
@@ -422,7 +452,6 @@ fn only_the_store_keeps_a_turns_rows() {
         ("marks.rs", 1),
         ("pages.rs", 1),
         ("queue.rs", 1),
-        ("waits.rs", 1),
     ];
     for (path, code) in code() {
         let file = in_src(&path);

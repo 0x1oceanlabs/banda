@@ -12,7 +12,7 @@
 //! on the Harness's small model (ADR 0077, decision 4).
 
 use crate::acp::{Answer, Connection, Prompt, Said, Session};
-use crate::model::{Mode, OptionValue, Settings, TurnState};
+use crate::model::{Mode, OptionValue, Settings};
 use crate::questions::refuse_once;
 use crate::rules::Ending;
 use crate::rules::title::small_model;
@@ -135,7 +135,7 @@ async fn run(
         () = &mut stopped => return Err(cancel(session, &mut done, halted()).await),
     };
     let ending = done.await.map_err(|_| Refusal::internal())?;
-    if ending.state != TurnState::Done {
+    if !ending.state.done() {
         return Err(refused(ending, name, "did not answer"));
     }
     match reply.trim() {

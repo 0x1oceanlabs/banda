@@ -19,7 +19,7 @@ use crate::arcs::NewArc;
 use crate::effects::{Message, STEER, SteerEffect};
 use crate::model::{
     Body, Can, Fact, ImageId, Item, ItemId, Now, Opener, Settings, ThreadId, TurnCan, TurnId,
-    TurnState, TurnView, WrittenFrom,
+    TurnView, WrittenFrom,
 };
 use crate::rules::Event;
 use crate::{Error, Sent, emit, rules, search, sent, store, talk, turn_of, writer};
@@ -401,16 +401,8 @@ pub fn post(
         writer::resume(tx, author, thread)?;
     }
     let turn = store::Turn {
-        id: TurnId::new(),
-        thread,
-        agent,
-        message: item.id,
-        state: TurnState::Queued,
-        opener,
         from_thread,
-        stopping: false,
-        news: None,
-        times: Vec::new(),
+        ..store::Turn::queued(thread, agent, item.id, opener)
     };
     sent::here(tx, author, &turn, (&text, &from))?;
     let posted = Fact::MessagePosted {

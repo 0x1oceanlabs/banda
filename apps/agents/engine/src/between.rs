@@ -36,9 +36,7 @@ use crate::acp::{Between, Said, Session, WeakSession};
 use crate::doing::Doer;
 use crate::drive::drive;
 use crate::live::Live;
-use crate::model::{
-    Body, Fact, Failure, Item, ItemId, Opener, Settings, ThreadId, ToolStatus, TurnId, TurnState,
-};
+use crate::model::{Body, Fact, Failure, Item, ItemId, Opener, Settings, ThreadId, ToolStatus};
 use crate::rules::{Ending, Event};
 use crate::transcript::{self, Transcript};
 use crate::{emit, plain, store, writer};
@@ -183,7 +181,7 @@ impl Listener {
                     next = hear.recv() => match next {
                         // The session's words are a turn's now, and the
                         // Harness takes that turn's prompt into what it does.
-                        Some(Between::Prompted) => break Ending::new(TurnState::Done, None),
+                        Some(Between::Prompted) => break Ending::done(),
                         Some(Between::Said(said)) => {
                             if !calls.hear(&said) {
                                 continue;
@@ -203,7 +201,7 @@ impl Listener {
                                 // A Question asked just before is held first.
                                 let _ = wrote.wait_for(|wrote| *wrote >= sent).await;
                                 if !asking() {
-                                    break Ending::new(TurnState::Done, None);
+                                    break Ending::done();
                                 }
                                 held = true;
                             }
@@ -225,7 +223,7 @@ impl Listener {
                             // Its command ended since (#3263).
                             pending = false;
                         } else {
-                            break Ending::new(TurnState::Done, None);
+                            break Ending::done();
                         }
                     },
                 }
@@ -380,18 +378,7 @@ fn open(
         return Ok(None);
     }
     let by = Participant::Agent(agent);
-    let turn = store::Turn {
-        id: TurnId::new(),
-        thread,
-        agent,
-        message: ItemId::new(),
-        state: TurnState::Queued,
-        opener: Opener::ByItself,
-        from_thread: None,
-        stopping: false,
-        news: None,
-        times: Vec::new(),
-    };
+    let turn = store::Turn::queued(thread, agent, ItemId::new(), Opener::ByItself);
     let item = Item {
         id: turn.message,
         turn: None,
