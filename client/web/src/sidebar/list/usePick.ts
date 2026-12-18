@@ -12,12 +12,9 @@ import { flushSync } from "react-dom"
 import { useStore } from "@banda/core/react"
 import type { Tab } from "../model/inbox"
 import { pickAfter, pickIn, type Step, stepped } from "../model/pick"
-import { pickedOf, type SidebarView, tabInView } from "./view"
+import { PICK, pickedOf, type SidebarView, tabInView } from "./view"
 
-/** The attribute of a stop of the pick in the list: its key. A card has
- * `data-card` too, a Project's card among them; a group's header
- * `data-group`, its key, and `aria-expanded`; "+ N more" `data-more`. */
-export const PICK = "data-pick"
+export { PICK }
 
 /** How "+ N more" shows the rest and picks its first card, as `→` does:
  * the pick's, which works on the list as it is drawn; none outside one.
@@ -319,6 +316,13 @@ export function usePick({
     pick(pickAfter(before.cards, gone, picked))
   })
 
+  /** The pick's ring, as a key brings it, for a focus the list takes
+   * by a key elsewhere, or has already (#4225, #4252). */
+  const ring = () => {
+    byKey.current = !list.current?.contains(document.activeElement)
+    setKeyed(true)
+  }
+
   return {
     /** The stop picked, as drawn. */
     at: () => stopOf(now.current.picked),
@@ -327,15 +331,15 @@ export function usePick({
     /** Moves the pick by `step`, as the small inbox puts it on its first
      * card. */
     step: to,
-    /** Puts the pick on the stop `key`, or back on the open Thread's
-     * card, where it is drawn, with its ring, as the key to the list asks
-     * before it gives the list the focus (#4225), and a tab asked of a
-     * list in sections (#4252). */
-    toStop: (key = now.current.open) => {
-      if (stopOf(key)) pick(key)
-      byKey.current = true
-      setKeyed(true)
+    /** Puts the pick back on the open Thread's card, where it is drawn,
+     * with its ring, as the key to the list asks before it gives the list
+     * the focus (#4225). */
+    toOpen: () => {
+      const { open } = now.current
+      if (stopOf(open)) pick(open)
+      ring()
     },
+    ring,
     /** What Enter does on a stop that is no card: a group's header folds
      * or unfolds, and "+ N more" shows the rest (`expand`). */
     enter: (stop: Element) => (unfolded(stop) ? shut(stop) : expand(stop)),

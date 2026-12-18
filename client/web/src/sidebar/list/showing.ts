@@ -46,10 +46,12 @@ function taken(): Tab | typeof HERE | undefined {
  * shows, is shown by `show`, and once `tab`, the one in view, is it, the
  * list (`list`) takes the focus. The list asked for as it is takes it at
  * once, its pick put back on the open card first (`toOpen`). A list that
- * is not the sidebar's, as the small inbox's, takes none (`on`).
+ * is not the sidebar's, as the small inbox's, takes none (`on`). A list
+ * with no tabs (`tab` none), as one in sections, has `show` show each tab
+ * asked and give the focus itself (#4252).
  */
 export function useAskedTab(
-  tab: Tab,
+  tab: Tab | undefined,
   show: (tab: Tab) => void,
   list: RefObject<HTMLElement | null>,
   toOpen: () => void,
@@ -81,6 +83,8 @@ export function useAskedTab(
       }
       if (tab === HERE || tab === shown.current)
         return list.current?.focus({ preventScroll: true })
+      // A list with no tabs, as in sections, shows each one asked itself.
+      if (shown.current === undefined) return showing.current(tab)
       focusOn.current = tab
       showing.current(tab)
     }

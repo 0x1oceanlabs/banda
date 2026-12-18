@@ -227,7 +227,7 @@ test("asked for a tab, as by the small inbox's “at work ›”, the list in se
   expect(document.querySelector("[role=tabpanel]")).toBeNull()
 })
 
-test("asked for Working, the pick is on its first card, with its ring; asked for a folded place, on its head (#4252)", async () => {
+test("asked for a tab, the pick is on its place's first card, with its ring: Working's, a folded Later's once it unfolds, and the Inbox's in Your turn (#4252)", async () => {
   const picked = () =>
     document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
   await draw("Seen")
@@ -237,9 +237,13 @@ test("asked for Working, the pick is on its first card, with its ring; asked for
   expect(picked()).toMatch(/^Works/)
   expect(listbox.hasAttribute("data-keyed")).toBe(true)
   await act(async () => askTab("later"))
-  expect(
-    document.querySelector('[aria-selected="true"]')?.getAttribute("data-block")
-  ).toBe("section:later")
+  expect(picked()).toMatch(/^Sleeps/)
+  await act(async () => askTab("inbox"))
+  expect(picked()).toMatch(/^Asks/)
+  // The Archive holds none here: no place drawn, the pick stays.
+  await act(async () => askTab("archive"))
+  expect(picked()).toMatch(/^Asks/)
+  expect(document.activeElement).toBe(listbox)
 })
 
 test("asked for the list, as by its key, the list takes the focus on the open Task's card, drawn already or once drawn, as a hidden sidebar is shown (#4225)", async () => {

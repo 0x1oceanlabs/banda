@@ -19,7 +19,7 @@ import { PROJECT_CARD } from "@banda/ui/lib/not-now"
 import { actsOf } from "../model/acts"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
-import { type ProjectAsks, sectionKey, type Tab } from "../model/inbox"
+import type { ProjectAsks, Tab } from "../model/inbox"
 import { refused } from "../model/refusals"
 import {
   type Does,
@@ -35,7 +35,7 @@ import { firstAct } from "../cards/ProjectCard"
 import { useAskedTab } from "./showing"
 import { PANEL } from "./Tabs"
 import { useActs, useDoing } from "./useActs"
-import { Expand, isRow, PICK, pieceKey, usePick } from "./usePick"
+import { Expand, isRow, PICK, usePick } from "./usePick"
 import { type SidebarView, tabId, tabInView } from "./view"
 
 /** A menu or a popover that shows, as a card's menu or the view menu. */
@@ -221,20 +221,22 @@ export function useSidebarKeys(
   )
   const scope = useScope(SIDEBAR, handlers)
   // `sidebar.show {tab}` shows its tab, with the focus here; a list in
-  // sections, which changes no tab, brings its section up and takes the
-  // focus on its first card, or its head, as the old Working tab did for
-  // the small inbox's "7 at work ›" (#4252).
+  // sections, which changes no tab, brings its section up, picks its
+  // first card with its ring, as the old Working tab had the small
+  // inbox's "7 at work ›" (#4252), and takes the focus.
   const show = (asked: Tab) => {
-    view.show(asked)
+    const drawn = view.show(asked, undefined, sections)
     if (!sections) return
-    const region = sectionKey(asked === "inbox" ? "turn" : asked)
-    const first = ordered.items.find(
-      (item) => item.kind === "card" && item.region === region
-    )
-    picking.toStop(first?.key ?? pieceKey(undefined, region))
+    if (drawn) picking.ring()
     listbox.current?.focus({ preventScroll: true })
   }
-  useAskedTab(tab, show, listbox, picking.toStop, !passing)
+  useAskedTab(
+    sections ? undefined : tab,
+    show,
+    listbox,
+    picking.toOpen,
+    !passing
+  )
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {
