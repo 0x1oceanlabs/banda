@@ -227,6 +227,21 @@ test("asked for a tab, as by the small inbox's “at work ›”, the list in se
   expect(document.querySelector("[role=tabpanel]")).toBeNull()
 })
 
+test("asked for Working, the pick is on its first card, with its ring; asked for a folded place, on its head (#4252)", async () => {
+  const picked = () =>
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  await draw("Seen")
+  await act(async () => askTab("working"))
+  const listbox = document.activeElement as HTMLElement
+  expect(listbox.getAttribute("aria-label")).toBe("Tasks")
+  expect(picked()).toMatch(/^Works/)
+  expect(listbox.hasAttribute("data-keyed")).toBe(true)
+  await act(async () => askTab("later"))
+  expect(
+    document.querySelector('[aria-selected="true"]')?.getAttribute("data-block")
+  ).toBe("section:later")
+})
+
 test("asked for the list, as by its key, the list takes the focus on the open Task's card, drawn already or once drawn, as a hidden sidebar is shown (#4225)", async () => {
   const picked = () =>
     document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")

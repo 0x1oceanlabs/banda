@@ -327,12 +327,12 @@ export function usePick({
     /** Moves the pick by `step`, as the small inbox puts it on its first
      * card. */
     step: to,
-    /** Puts the pick back on the open Thread's card, where it is drawn,
-     * with its ring, as the key to the list asks before it gives the list
-     * the focus (#4225). */
-    toOpen: () => {
-      const { open } = now.current
-      if (stopOf(open)) pick(open)
+    /** Puts the pick on the stop `key`, or back on the open Thread's
+     * card, where it is drawn, with its ring, as the key to the list asks
+     * before it gives the list the focus (#4225), and a tab asked of a
+     * list in sections (#4252). */
+    toStop: (key = now.current.open) => {
+      if (stopOf(key)) pick(key)
       byKey.current = true
       setKeyed(true)
     },
