@@ -20634,53 +20634,6 @@ async fn a_thread_that_went_on_as_it_was_carried_stays_and_its_copy_is_given_bac
     home.call(person, "agents.give_back", back).await.unwrap();
 }
 
-/// A Task that landed just before its engine was updated is given back by
-/// what the Stable before kept of it, in a file (#3938).
-#[test]
-fn a_copy_an_engine_before_kept_in_a_file_is_given_back() {
-    let root = tempfile::tempdir().unwrap();
-    let file = |data: &Path, id: &Value| {
-        let folder = data.join("moves").join(id.as_str().unwrap());
-        folder.join("came.json")
-    };
-    across_a_restart_with(
-        root.path(),
-        || Agents::new(harnesses()),
-        async |work| {
-            let (home, _) = work.beside("Home").await;
-            let (thread, _) = work.finish(None, "hello").await;
-            let packed = carry(work, &home, &thread).await;
-            let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
-            home.call(work.person(), "agents.unpack_task", unpack)
-                .await
-                .unwrap();
-            (home.project, thread, packed["move"].clone())
-        },
-        |_, _, (home, thread, id)| {
-            let (sql, data) = store_in(root.path(), *home);
-            let came: String = sql
-                .query_row("SELECT came FROM agents_landed", [], |row| row.get(0))
-                .unwrap();
-            sql.execute("DELETE FROM agents_landed", []).unwrap();
-            let mut came: Value = serde_json::from_str(&came).unwrap();
-            (came["thread"], came["waits"]) = (thread.clone(), json!(false));
-            let kept = file(&data, id);
-            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
-            std::fs::write(kept, came.to_string()).unwrap();
-        },
-        async |work, (home, thread, id)| {
-            let home = work.of(home);
-            assert!(home.lists(&thread).await);
-            let (_, data) = store_in(root.path(), home.project);
-            assert!(!file(&data, &id).exists());
-            home.call(work.person(), "agents.give_back", json!({ "move": id }))
-                .await
-                .unwrap();
-            assert!(work.lists(&thread).await && !home.lists(&thread).await);
-        },
-    );
-}
-
 // A Task whose first landing was not heard of moves again and leaves: the
 // word that gives the first copy back, come late, takes nothing out (#3938).
 #[tokio::test]

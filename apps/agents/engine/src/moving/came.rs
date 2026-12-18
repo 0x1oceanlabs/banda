@@ -5,13 +5,10 @@
 //! give-back: the copy of a move given back first never lands.
 
 use super::rows::Came;
-use crate::images::blocking;
 use crate::model::ThreadId;
 use crate::store;
-use crate::to_machine::moves;
 use banda_kernel::{Error, ModuleProject, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Deserialize;
 use uuid::Uuid;
 
 /// How long a landing is kept, in ms.
@@ -19,7 +16,6 @@ const KEPT: i64 = super::BACK_WITHIN.as_millis() as i64;
 
 /// Lets go of what is kept no more, as a Project opens.
 pub async fn opened(project: &ModuleProject) -> Result<(), Error> {
-    from_files(project).await?;
     project.write(|tx| expire(tx)).await
 }
 
@@ -27,59 +23,6 @@ pub async fn opened(project: &ModuleProject) -> Result<(), Error> {
 fn expire(tx: &Tx<'_>) -> Result<(), Error> {
     let before = tx.now() - KEPT;
     (tx.sql()).execute("DELETE FROM agents_landed WHERE at < ?1", params![before])?;
-    Ok(())
-}
-
-/// Takes what the last Stable kept in a file of the move's folder,
-/// `came.json`, as rows, once: a Task may have landed just before its
-/// engine was updated.
-// fallback: Stable 0.3763.0
-async fn from_files(project: &ModuleProject) -> Result<(), Error> {
-    #[derive(Deserialize)]
-    struct Filed {
-        thread: ThreadId,
-        #[serde(flatten)]
-        came: Came,
-    }
-    let folder = moves(project.data());
-    let filed = blocking(move || {
-        let Ok(found) = std::fs::read_dir(folder) else {
-            return Ok(Vec::new());
-        };
-        let filed = found.flatten().filter_map(|one| {
-            let id = Uuid::try_parse(one.file_name().to_str()?).ok()?;
-            let file = one.path().join("came.json");
-            let filed: Filed = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
-            Some((file, id, filed))
-        });
-        Ok(filed.collect())
-    });
-    let filed = filed.await?;
-    if filed.is_empty() {
-        return Ok(());
-    }
-    let taken = project.write(move |tx| {
-        let mut files = Vec::new();
-        for (file, id, Filed { thread, came }) in filed {
-            if store::agent_of(tx.sql(), thread)?.is_some() {
-                tx.sql().execute(
-                    "INSERT OR IGNORE INTO agents_landed (id, thread, came, at)
-                       VALUES (?1, ?2, ?3, ?4)",
-                    params![id.to_string(), thread, store::json(&came)?, tx.now()],
-                )?;
-            }
-            files.push(file);
-        }
-        Ok(files)
-    });
-    let files = taken.await?;
-    let removed = blocking(move || {
-        let mut files = files.iter();
-        files.try_for_each(|file| banda_system::host::remove_left(file))
-    });
-    if let Err(error) = removed.await {
-        tracing::warn!(%error, "how a Task came could not be removed");
-    }
     Ok(())
 }
 
