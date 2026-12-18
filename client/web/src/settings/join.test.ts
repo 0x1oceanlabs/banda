@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest"
-import { doorIn, join, KeyRefused } from "./join"
+import { doorIn } from "@banda/contract"
+import { join, KeyRefused } from "./join"
 
 // A relay that refuses this device, as main says it.
 vi.mock("../boot", () => ({

@@ -147,6 +147,51 @@ export type { Written } from "./generated/agents/Written"
 
 export { VERSION }
 
+/**
+ * The facts a list of Threads is read by: which Threads there are, in
+ * what order, what each is called, where each one's work stands and the
+ * Person's marks on it. A reply as it streams is none of them. Every
+ * client's list follows these: the window's and the phone's.
+ */
+export const LIST_KINDS = [
+  "thread.started",
+  "message.posted",
+  "message.steered",
+  "message.edited",
+  "turn.queued",
+  "turn.started",
+  "turn.ended",
+  "thread.rewound",
+  "thread.deleted",
+  "thread.renamed",
+  "thread.kind",
+  "thread.planned",
+  "thread.stands",
+  "question.asked",
+  "question.answered",
+  "question.closed",
+  "thread.later",
+  "thread.woke",
+  "thread.woke_seen",
+  "thread.switched",
+  "thread.seen",
+  "thread.unseen",
+  "thread.archived",
+  "thread.unarchived",
+  "thread.pinned",
+  "marks.moved",
+  "thread.left",
+  "thread.arrived",
+  "subagent.started",
+  "subagent.changed",
+  "subagent.ended",
+  "crew.started",
+  "crew.progressed",
+  "crew.ended",
+  "wait.set",
+  "wait.ended",
+] satisfies Fact["kind"][]
+
 /** Every kind of fact; the compiler checks it against the generated union. */
 const KINDS: ReadonlySet<string> = new Set(
   Object.keys({

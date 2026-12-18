@@ -271,7 +271,7 @@ jobs:
           path: |
             ${{ steps.paths.outputs.store }}
             ~/.cache/electron
-          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml', 'client/phone/pnpm-lock.yaml') }}
           restore-keys: pnpm-
       - run: rustup toolchain install
       # The dependencies main's last `rust` built, which every Linux part
@@ -511,7 +511,7 @@ jobs:
           path: |
             ${{ steps.paths.outputs.store }}
             ~/.cache/electron
-          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml', 'client/phone/pnpm-lock.yaml') }}
           restore-keys: pnpm-
       - run: rustup toolchain install
       # `check`'s cache: main's `rust` saves it, a superset of these.
@@ -605,7 +605,7 @@ jobs:
           path: |
             ${{ steps.paths.outputs.store }}
             ~/.cache/electron
-          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml', 'client/phone/pnpm-lock.yaml') }}
           restore-keys: pnpm-
       - run: scripts/check.sh site
 

@@ -1,0 +1,41 @@
+/**
+ * The frame's own words for what the machine and the link say: where a
+ * Task stands, and why there is no list to show.
+ */
+import type { Status } from "@banda/contract"
+import type { ListedThread } from "@banda/contract/agents"
+
+/** Where a Task stands, in a word; none for one at rest with nothing to
+ * say. Where several are true at once the order is the window's
+ * (`MARK_ORDER` in `client/ui/src/lib/mark-state.ts`, ADR 0099, decision
+ * 9): failed, asking, woke, done, working, then what calls no one. */
+export function standSaid(task: ListedThread): string | undefined {
+  const { stand, calls } = task.stands ?? {}
+  if (calls === "failed") return "Failed"
+  if (task.asking.length > 0) return "Asks you"
+  if (calls === "woke") return "Woke"
+  if (calls === "done") return "Done"
+  if (stand === "working") return "Working"
+  if (stand === "waits_on") return "Waits"
+  if (stand === "later") return "Later"
+  return undefined
+}
+
+/** What the frame says while the list cannot be current; none while the
+ * link is open. A refusal is said in the machine's words, and a refusal of
+ * versions (ADR 0183) says which side to update as the machine wrote it. */
+export function linkSaid(status: Status): string | undefined {
+  switch (status.state) {
+    case "open":
+      return undefined
+    case "connecting":
+      return "Connecting to your machine…"
+    case "lost":
+    case "away":
+      return "No link to your machine. Trying again…"
+    case "refused":
+      return status.refusal.code === "protocol"
+        ? `This app and your machine's Banda do not match: ${status.refusal.message}`
+        : `Your machine refused this phone: ${status.refusal.message}`
+  }
+}

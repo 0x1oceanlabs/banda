@@ -188,8 +188,9 @@ test("Threads' part of a Pane's header finds its Thread among what the Apps list
 /**
  * The folder of each package of the workspace, from the root: those
  * `pnpm-workspace.yaml` lists that have a `package.json`. Its globs are
- * folders and `*`; another kind throws, so a package listed some new way
- * is not left unread.
+ * folders and `*`, and `!` before a folder takes that one out, as pnpm
+ * reads it; another kind throws, so a package listed some new way is not
+ * left unread.
  */
 function workspacePackages(): string[] {
   const listed = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")
@@ -197,7 +198,14 @@ function workspacePackages(): string[] {
   const globs = [...block.matchAll(/^\s*-\s*["']?([^"'\s]+)/gm)].map(
     (match) => match[1]!
   )
+  const out = globs
+    .filter((glob) => glob.startsWith("!"))
+    .map((glob) => glob.slice(1))
+  for (const folder of out)
+    if (!/^[\w.-]+(\/[\w.-]+)*$/.test(folder))
+      throw new Error(`pnpm-workspace.yaml takes out ${folder}, no folder`)
   return globs
+    .filter((glob) => !glob.startsWith("!"))
     .flatMap((glob) => {
       if (!/^(\*|[\w.-]+)(\/(\*|[\w.-]+))*$/.test(glob))
         throw new Error(
@@ -216,7 +224,10 @@ function workspacePackages(): string[] {
         [""]
       )
     })
-    .filter((folder) => existsSync(join(root, folder, "package.json")))
+    .filter(
+      (folder) =>
+        !out.includes(folder) && existsSync(join(root, folder, "package.json"))
+    )
 }
 
 /**

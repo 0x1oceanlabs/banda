@@ -1,0 +1,6 @@
+node_modules/
+.expo/
+dist/
+# The native projects, which `expo prebuild` writes from app.json.
+/android/
+/ios/

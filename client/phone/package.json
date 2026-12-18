@@ -1,0 +1,29 @@
+{
+  "name": "@banda/phone",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The phone's native frame (ADR 0202).",
+  "main": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "bundle": "expo export --platform android"
+  },
+  "dependencies": {
+    "@banda/contract": "link:../../sdk/contract",
+    "@banda/core": "link:../core",
+    "expo": "~58.1.3",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.5"
+  },
+  "packageManager": "pnpm@11.28.9"
+}

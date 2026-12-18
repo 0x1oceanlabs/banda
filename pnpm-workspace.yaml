@@ -1,6 +1,9 @@
 packages:
   - sdk/contract
   - client/*
+  # The phone's frame has a lockfile of its own: React Native's tree moves
+  # what the window resolves when it shares one (#4307).
+  - "!client/phone"
   - apps/*/pane
   - platform/*/pane
   - apps/*/desktop
