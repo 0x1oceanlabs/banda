@@ -106,14 +106,14 @@ export function Question({
   ) : (
     <div className="flex flex-col gap-1">
       <AnsweredLine
-      answered={answeredOf(question)}
-      about={question.about ? leadOf(question.about) : question.note}
-      askedAt={askedAt}
-      answeredAt={question.answered_at}
-      answeredBy={question.answered_by}
-      agent={agent}
-      task={task}
-    />
+        answered={answeredOf(question)}
+        about={question.about ? leadOf(question.about) : question.note}
+        askedAt={askedAt}
+        answeredAt={question.answered_at}
+        answeredBy={question.answered_by}
+        agent={agent}
+        task={task}
+      />
       {item && posted && on && (
         <PostedLine item={item} page={on} posted={posted} />
       )}
