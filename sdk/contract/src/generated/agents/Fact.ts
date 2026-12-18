@@ -35,6 +35,7 @@ import type { Stands } from "./Stands";
 import type { Subagent } from "./Subagent";
 import type { SubagentId } from "./SubagentId";
 import type { SubagentState } from "./SubagentState";
+import type { TaskCan } from "./TaskCan";
 import type { TaskKind } from "./TaskKind";
 import type { TaskStep } from "./TaskStep";
 import type { ThreadId } from "./ThreadId";
@@ -177,7 +178,13 @@ person?: PersonId, } } | { "kind": "marks.moved", "payload": Record<symbol, neve
  * another Person's reads its own row again. None in a fact from
  * before.
  */
-person?: PersonId, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
+person?: PersonId, 
+/**
+ * What one who holds `Manage` may do with it now (P1-11), as its
+ * row's `can` says it to them: the list follows it so, and reads
+ * nothing again. None in a fact from before.
+ */
+can?: TaskCan, } } | { "kind": "thread.planned", "payload": { thread: ThreadId, steps: Array<TaskStep>, } } | { "kind": "thread.told", "payload": { thread: ThreadId, told: SessionTold, } } | { "kind": "thread.switched", "payload": { thread: ThreadId, harness: string, was: string, } } | { "kind": "thread.left", "payload": { thread: ThreadId, to: ProjectId, 
 /**
  * The machine `to` is on, by its name, when it is another (ADR
  * 0116).

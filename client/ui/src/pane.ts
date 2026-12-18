@@ -10,7 +10,13 @@
 import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Engine, JsonValue, ProjectId } from "@banda/contract"
-import type { ChangedLines, Doing, Shows, Stands } from "@banda/contract/agents"
+import type {
+  ChangedLines,
+  Doing,
+  Shows,
+  Stands,
+  TaskCan,
+} from "@banda/contract/agents"
 import type { Pull } from "@banda/contract/pulls"
 import {
   type PaneDevice,
@@ -546,6 +552,10 @@ export type Listed = {
   /** When its Person pinned it, as its host keeps it (#3205): the list in
    * sections draws it in Pinned, the first pinned first. */
   pinned?: number
+  /** What its Person may do with it, archive, delete or pin it, as its
+   * engine says by the rules its commands ask (P1-11): `may` reads it.
+   * None from an engine that does not say it, and of what is no Task. */
+  can?: TaskCan
   /**
    * What answers its call there and then, as buttons on its toast (ADR
    * 0056, decision 3): each an action by its id and args, Allow and Deny

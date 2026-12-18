@@ -35,10 +35,10 @@ test("the card's menu by place: Open, its acts, its names, Copy and Show folder;
   ).toEqual(["rename", "fork"])
 })
 
-test("an asking card keeps Archive, which S's toast refuses, but no Mark as unread, and does not fork; it moves, once its turn ends", () => {
+test("an asking card has no Archive, as its engine archives none that asks, nor Mark as unread, and does not fork; it moves, once its turn ends", () => {
   expect(entriesOf("turn", { mark: "asking", seen: true }, MOVES)).toEqual([
     ["open", "beside"],
-    ["archive", "later"],
+    ["later"],
     ["rename", "move"],
     ["copy", "folder"],
   ])
@@ -115,6 +115,21 @@ test("Pin, or Unpin on one pinned, on its own after its acts, where the list has
   expect(entriesOf("archived", pinned, pins).flat()).not.toContain("unpin")
   // The old window's list has no section for it.
   expect(entriesOf("open", pinned, MOVES).flat()).not.toContain("unpin")
+})
+
+test("what its engine says may not be done is not offered: a viewer's card has no Archive, Pin nor Delete… (P1-11)", () => {
+  const pins = { ...MOVES, pins: true }
+  const can = { archive: false, delete: false, pin: false }
+  const viewer = { mark: "done", seen: true, can } as const
+  for (const stand of ["turn", "open", "archived"] as const) {
+    const offered = entriesOf(stand, viewer, pins).flat()
+    for (const entry of ["archive", "pin", "unpin", "delete"] as const)
+      expect(offered).not.toContain(entry)
+  }
+  // Where it says yes, as of an archived Task that came back since.
+  const back = { ...viewer, can: { ...can, archive: true, pin: true } }
+  expect(entriesOf("open", back, pins)[1]).toContain("archive")
+  expect(entriesOf("open", back, pins)[2]).toEqual(["pin"])
 })
 
 test("another machine's card: what its host does, and nothing of this machine's folders nor the title's field (#3773)", () => {

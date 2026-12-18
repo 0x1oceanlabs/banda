@@ -14,7 +14,9 @@
 //! the last of it, as a window that sent it waits for them.
 
 use crate::doing::AtWork;
-use crate::model::{Asking, Calls, Does, Fact, ListedThread, Stand, Stands, ThreadId, TurnState};
+use crate::model::{
+    Asking, Calls, Does, Fact, ListedThread, Stand, Stands, TaskCan, ThreadId, TurnState,
+};
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
 use crate::starters::{self, By};
@@ -22,6 +24,7 @@ use crate::{counts, listing, plans, sending, store, write_fact};
 use banda_kernel::{AgentId, Error, EventFilter, Listener, ModuleProject, Participant, Tx, now_ms};
 use banda_system::Watch;
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -373,7 +376,7 @@ fn moved(
     again: &[ThreadId],
     (now, (holds, rings)): (i64, (bool, Rings)),
     by: By,
-) -> Result<Vec<(ThreadId, AgentId, Stands)>, Error> {
+) -> Result<Vec<(ThreadId, AgentId, Said)>, Error> {
     let none = AtWork::new();
     let listed = match which {
         Which::All => listing::listed(sql, &none, (None, None), (by, rings))?,
@@ -393,9 +396,21 @@ fn moved(
     let mut moved = Vec::new();
     for thread in listed {
         let id = thread.thread.id;
-        let stands = stands(&thread, now, holds);
-        if again.contains(&id) || said(sql, id)?.unwrap_or(OPEN) != stands {
-            moved.push((id, thread.agent, stands));
+        let saying = Said {
+            stands: stands(&thread, now, holds),
+            can: Some(thread.can(true)),
+        };
+        // What may be done with it moves as it does, and where it stands
+        // not always (their main Arc, a Question that rings no one); one
+        // kept before it was is not said again for it.
+        let was = said(sql, id)?;
+        let can = was.as_ref().and_then(|was| was.can);
+        let stood = was.map_or(OPEN, |was| was.stands);
+        if again.contains(&id)
+            || stood != saying.stands
+            || can.is_some_and(|can| Some(can) != saying.can)
+        {
+            moved.push((id, thread.agent, saying));
         }
     }
     Ok(moved)
@@ -412,16 +427,17 @@ fn say(
     by: By,
 ) -> Result<Vec<(ThreadId, i64)>, Error> {
     let mut said = Vec::new();
-    for (thread, agent, stands) in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
+    for (thread, agent, now) in moved(tx.sql(), which, again, (tx.now(), chosen), by)? {
         tx.sql().execute(
             "UPDATE agents_threads SET stands = ?2 WHERE id = ?1",
-            params![thread, store::json(&stands)?],
+            params![thread, store::json(&now)?],
         )?;
         let person = Some(starters::whose(tx.sql(), by, thread)?);
         let fact = Fact::ThreadStands {
             thread,
-            stands,
+            stands: now.stands,
             person,
+            can: now.can,
         };
         let at = write_fact(tx, Participant::Agent(agent), Some(thread), &fact)?;
         said.push((thread, at));
@@ -429,9 +445,20 @@ fn say(
     Ok(said)
 }
 
-/// Where `thread` stands as last said; none for one none was said of, or
+/// What was last said of a Task: where it stands, and what one who holds
+/// `Manage` may do with it (P1-11), kept as one JSON that a reader of
+/// [`Stands`] reads as before. None of `can` where it was kept before.
+#[derive(Serialize, Deserialize)]
+struct Said {
+    #[serde(flatten)]
+    stands: Stands,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    can: Option<TaskCan>,
+}
+
+/// What was last said of `thread`; none for one none was said of, or
 /// said in a shape this engine does not read.
-fn said(sql: &Connection, thread: ThreadId) -> Result<Option<Stands>, Error> {
+fn said(sql: &Connection, thread: ThreadId) -> Result<Option<Said>, Error> {
     let text: Option<String> = sql.query_row(
         "SELECT stands FROM agents_threads WHERE id = ?1",
         params![thread],

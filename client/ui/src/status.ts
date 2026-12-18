@@ -7,7 +7,7 @@
  * so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
-import type { DoingKind, Stand, Stands } from "@banda/contract/agents"
+import type { DoingKind, Stand, Stands, TaskCan } from "@banda/contract/agents"
 import type { Count } from "@banda/contract/sidebar"
 import {
   loudest,
@@ -360,9 +360,22 @@ export function takes(count: Count, stand: Stand, mark: MarkState): boolean {
   return TAKES[count](stand, mark)
 }
 
-/** Whether the Person may archive `listed`: not at work, not asking. */
-export function mayArchive({ mark }: Pick<Listed, "mark">): boolean {
+/** Whether `listed` is at rest: not at work, not asking. Only what is at
+ * rest stays archived (ADR 0096, decision 4). */
+export function atRest({ mark }: Pick<Listed, "mark">): boolean {
   return !works(mark) && mark !== "asking"
+}
+
+/** Whether the Person may `act` on `listed`, archive, delete or pin it, as
+ * its engine says (`can`, P1-11). An engine from before says nothing:
+ * then what the window offered before it, an archive of what is at rest
+ * and not their main Arc. */
+export function may(
+  listed: Pick<Listed, "can" | "mark" | "arc">,
+  act: keyof TaskCan
+): boolean {
+  if (listed.can) return listed.can[act]
+  return act !== "archive" || (atRest(listed) && !listed.arc?.main)
 }
 
 /** The bar's Mark over every list at `now`: the loudest look of what is

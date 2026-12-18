@@ -1547,6 +1547,12 @@ impl Agents {
         let read = listing.limit.filter(|_| whole);
         // One Task's row or card reads that Task alone.
         let (only, rings) = (listing.task, self.rings());
+        // What a Person who reads it may do with each Task (P1-11), by the
+        // right its commands ask; an Agent reads none.
+        let manages = match call.participant() {
+            Participant::Person(_) => Some(call.allowed(Right::Manage).await.is_ok()),
+            _ => None,
+        };
         let listed = move |sql: &_| {
             let threads = listing::listed(sql, &doing, (only, read), (by, rings))?;
             let went = if only.is_some_and(|_| !short) {
@@ -1569,6 +1575,8 @@ impl Agents {
             let holds = (self.config.as_deref()).is_none_or(sending::waits_in_inbox);
             for thread in &mut threads {
                 thread.stands = Some(standing::stands(thread, now, holds));
+                thread.can = manages.map(|manages| thread.can(manages));
+                thread.manages = manages;
             }
             threads.retain(|thread| !listing.waits || counts::for_person(thread.stands));
         }

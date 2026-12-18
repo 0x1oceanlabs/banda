@@ -100,6 +100,8 @@ pub fn listed(
                 crew: crew(sql, thread.id)?,
                 crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
                 stands: None,
+                can: None,
+                manages: None,
                 latest,
                 asking,
                 message: store::latest_message(sql, thread.id)?,

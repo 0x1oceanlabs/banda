@@ -1141,3 +1141,21 @@ test("where a Task stands for another Person reads its row again; for the reader
   )
   expect(readsAgain(read, elsewhere)).toBe(false)
 })
+
+test("where a Task stands says what one who manages may do with it, which the row takes where its reader does, and reads nothing again (P1-11)", () => {
+  const rest = { archive: true, delete: false, pin: true }
+  const works = { archive: false, delete: false, pin: true }
+  const none = { archive: false, delete: false, pin: false }
+  const stands = { stand: "working" } as const
+  const told = of("thread.stands", { stands, person: "p", can: works })
+  const rowOf = (list: ThreadList) => list.tasks.find((one) => one.id === "t1")
+  for (const [can, manages, then] of [
+    [rest, true, works],
+    [none, false, none],
+  ] as const) {
+    const tasks = read.tasks.map((one) => ({ ...one, can, manages }))
+    const said = { ...read, tasks }
+    expect(readsAgain(said, told)).toBe(false)
+    expect(rowOf(applyThreads(said, told))?.can).toEqual(then)
+  }
+})

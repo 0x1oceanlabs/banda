@@ -13,7 +13,8 @@ import {
   hostsAway,
   lookOf,
   markSaid,
-  mayArchive,
+  atRest,
+  may,
   noArcYet,
   sameDoes,
   type Stand,
@@ -284,11 +285,26 @@ test("a Pane's header takes the look, and one open and seen rests there", () => 
   ).toEqual({ look: "working", doing: "edit" })
 })
 
-test("work going on, or a question, cannot be archived", () => {
-  expect(mayArchive(thing({ mark: "working" }))).toBe(false)
-  expect(mayArchive(thing({ mark: "asking" }))).toBe(false)
-  expect(mayArchive(thing({ mark: "done" }))).toBe(true)
-  expect(mayArchive(thing())).toBe(true)
+test("work going on, or a question, is not at rest", () => {
+  expect(atRest(thing({ mark: "working" }))).toBe(false)
+  expect(atRest(thing({ mark: "asking" }))).toBe(false)
+  expect(atRest(thing({ mark: "done" }))).toBe(true)
+  expect(atRest(thing())).toBe(true)
+})
+
+test("what may be done with a Task its engine says, else the rule before it", () => {
+  const none = { archive: false, delete: false, pin: false }
+  // A viewer's, at rest: the engine's word wins.
+  for (const act of ["archive", "delete", "pin"] as const)
+    expect(may(thing({ can: none }), act)).toBe(false)
+  expect(may(thing({ can: { ...none, pin: true } }), "pin")).toBe(true)
+  // An engine from before `can`: an archive of what is at rest and not
+  // the main Arc; the rest as offered.
+  expect(may(thing(), "archive")).toBe(true)
+  expect(may(thing({ mark: "asking" }), "archive")).toBe(false)
+  expect(may(thing({ arc: { main: true } }), "archive")).toBe(false)
+  expect(may(thing({ mark: "working" }), "pin")).toBe(true)
+  expect(may(thing(), "delete")).toBe(true)
 })
 
 test("an archived Thread with a Done unseen is no Call: Alt+U skips it", () => {

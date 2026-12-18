@@ -419,6 +419,8 @@ mod tests {
             crew: None,
             crew_ended: None,
             stands: None,
+            can: None,
+            manages: None,
         }
     }
 

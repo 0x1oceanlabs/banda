@@ -14,7 +14,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { Listed } from "@banda/ui/pane"
-import { mayArchive } from "@banda/ui/status"
+import { atRest } from "@banda/ui/status"
 import { ask, type End, type How } from "./move"
 /** The Top layer part that moves a Thread, as `WindowApi.top` asks for
  * it: its args are the Thread's `project` and `item`, and `to`, the
@@ -64,7 +64,7 @@ export function placesOf<M extends Machine>(
 }
 
 /** Whether a Thread works or asks: it moves once it is at rest. */
-export const busy = (mark: MarkState) => !mayArchive({ mark })
+export const busy = (mark: MarkState) => !atRest({ mark })
 
 /** How long an ask is quiet at first: a quick move only says its end. */
 const QUIET = 400

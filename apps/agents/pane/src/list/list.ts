@@ -20,7 +20,7 @@ import {
   type Source,
 } from "@banda/ui/hooks/use-live"
 import type { Left } from "@banda/ui/pane"
-import { markSaid, mayArchive } from "@banda/ui/status"
+import { atRest, markSaid } from "@banda/ui/status"
 import { waiting } from "../thread/plan"
 
 /** How much of a message the list keeps, as the engine does. */
@@ -410,11 +410,16 @@ function applied(state: ThreadList, event: Event): ThreadList {
     case "thread.stands": {
       // Where the engine says it stands (ADR 0169): its mark is made of
       // it, and `standOf` reads it.
-      // The same row when it says what the row was drawn ahead to.
-      const { stands } = fact.payload
-      return change(state, event, (thread) =>
-        sameData(thread.stands, stands) ? thread : { ...thread, stands }
-      )
+      // The same row when it says what the row was drawn ahead to. What
+      // one who manages may do moves with it (P1-11): a reader who does
+      // takes it, and nothing is read again.
+      const { stands, can: said } = fact.payload
+      return change(state, event, (thread) => {
+        const can = said && thread.manages ? said : thread.can
+        return sameData(thread.stands, stands) && sameData(thread.can, can)
+          ? thread
+          : { ...thread, stands, can }
+      })
     }
     case "question.asked": {
       const { item, title, choices, form, plan, asker, held } = fact.payload
@@ -616,7 +621,7 @@ function aheadOf(
       return { stand: "later", ...on }
     }
     case "archived":
-      return stands.stand !== "later" && mayArchive({ mark: does })
+      return stands.stand !== "later" && atRest({ mark: does })
         ? { stand: "archived" }
         : undefined
     case "unarchived":

@@ -4,7 +4,7 @@
  * in the Archive. Pure, so plain tests cover it.
  */
 import type { Listed } from "@banda/ui/pane"
-import { mayArchive, type Stand } from "@banda/ui/status"
+import { may, type Stand } from "@banda/ui/status"
 
 /** An act a card offers, by its id. */
 export type Act = "later" | "archive" | "wake" | "unarchive"
@@ -25,7 +25,7 @@ const UNARCHIVE: readonly Act[] = ["unarchive"]
  */
 export function actsOf(
   stand: Stand,
-  listed: Pick<Listed, "mark">
+  listed: Pick<Listed, "can" | "mark" | "arc">
 ): readonly Act[] {
   switch (stand) {
     case "later":
@@ -35,6 +35,6 @@ export function actsOf(
     case "working":
       return LATER
     default:
-      return mayArchive(listed) ? LATER_ARCHIVE : LATER
+      return may(listed, "archive") ? LATER_ARCHIVE : LATER
   }
 }

@@ -40,13 +40,16 @@ export function refusalOf(
 }
 
 /** Says why `S` leaves the card, by `refusalOf`, in a toast, never a
- * shake. */
+ * shake, and whether it said it. Where it has no words, as for a card
+ * its engine says may not be archived (`can`, P1-11), its caller asks
+ * that engine with no card moved, and it refuses in its own. */
 export function refused(
   card: Parameters<typeof refusalOf>[0],
   later: string | undefined
-): void {
+): boolean {
   const why = refusalOf(card, later)
   if (why) toast(why.title, { id: REFUSED, description: why.description })
+  return why !== undefined
 }
 
 /**

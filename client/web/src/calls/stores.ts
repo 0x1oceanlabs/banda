@@ -23,7 +23,7 @@ import {
   type PaneState,
   QUIET,
 } from "@banda/ui/pane"
-import { attentionOf, callsOf, mayArchive } from "@banda/ui/status"
+import { atRest, attentionOf, callsOf } from "@banda/ui/status"
 import { nextWake, wakeAfter } from "./later"
 
 /** What calls the Person now. */
@@ -442,9 +442,7 @@ export function workingHere(stores: Stores): number {
  * them. */
 export function threadlessIn(lists: Lists): ProjectId[] {
   return Object.entries(lists)
-    .filter(([, listed]) =>
-      listed.every((one) => one.archived && mayArchive(one))
-    )
+    .filter(([, listed]) => listed.every((one) => one.archived && atRest(one)))
     .map(([project]) => project as ProjectId)
 }
 

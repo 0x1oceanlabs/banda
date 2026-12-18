@@ -18,7 +18,7 @@ import type {
   Later,
   Subagents,
 } from "@banda/contract/agents"
-import { markSaid, mayArchive } from "@banda/ui/status"
+import { atRest, markSaid } from "@banda/ui/status"
 import {
   type Answering,
   type Listed,
@@ -154,9 +154,7 @@ export function listedOf(
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
   const archivedAt =
-    archiveHolds(thread) && mayArchive({ mark })
-      ? thread.archived?.at
-      : undefined
+    archiveHolds(thread) && atRest({ mark }) ? thread.archived?.at : undefined
   return {
     id: thread.id,
     title: thread.title || "New Task",
@@ -208,6 +206,7 @@ export function listedOf(
     pane: threadPaneOf(thread),
     ...(thread.later ? { later: laterOf(thread.later) } : {}),
     ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),
+    ...(thread.can ? { can: thread.can } : {}),
   }
 }
 

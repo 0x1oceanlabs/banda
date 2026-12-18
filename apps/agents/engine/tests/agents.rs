@@ -16083,6 +16083,84 @@ async fn a_thread_at_work_or_that_asks_cannot_be_archived_nor_deleted() {
     assert!(world.facts("thread.deleted").await.is_empty());
 }
 
+/// A Task's `can` in the list says what its Person may do with it, as its
+/// commands decide it (P1-11): each command is tried after the list is
+/// read, so one rule asked two ways is held equal; and the last
+/// `thread.stands` said of it says the same, so the list follows it with
+/// no read. An Agent reads none.
+#[tokio::test]
+async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
+    use banda_agents::model::TaskCan;
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    // `thread`'s `can` as listed, and each command tried on it after: a
+    // pin and an archive are taken back, so the next is tried on the same
+    // state, and the delete goes last.
+    let held = async |thread: &Value| {
+        let can = world.listed(thread).await.can;
+        let can = can.expect("a Person reads what they may do");
+        stands_said(&world, thread).await;
+        let said = world.facts("thread.stands").await;
+        let last = said.iter().rfind(|fact| fact.payload["thread"] == *thread);
+        assert_eq!(last.unwrap().payload["can"], json!(can), "{thread}");
+        let pin = async |pinned: bool| {
+            let params = json!({ "thread": thread, "pinned": pinned });
+            world.call(person, "agents.pin", params).await
+        };
+        let pinned = pin(true).await.is_ok();
+        if pinned {
+            pin(false).await.unwrap();
+        }
+        let was = world.listed(thread).await.is_archived();
+        let archived = world.archive(person, thread, true).await.is_ok();
+        if archived && !was {
+            world.archive(person, thread, false).await.unwrap();
+        }
+        let deleted = world.delete(person, thread).await.is_ok();
+        let done = TaskCan {
+            archive: archived,
+            delete: deleted,
+            pin: pinned,
+        };
+        assert_eq!(can, done, "{thread}");
+        can
+    };
+    let all = |archive, delete, pin| TaskCan {
+        archive,
+        delete,
+        pin,
+    };
+
+    // At rest, it is archived and pinned; not deleted outside Archive.
+    let (idle, view) = world.finish(None, "hello").await;
+    assert_eq!(held(&idle).await, all(true, false, true));
+    // In Archive, it is deleted; never pinned.
+    let (away, _) = world.finish(None, "put it away").await;
+    world.archive(person, &away, true).await.unwrap();
+    assert_eq!(held(&away).await, all(true, true, false));
+    // Their main Arc is neither archived nor deleted.
+    let (main, _) = world.finish(None, "keep it all in view").await;
+    arc_by(&world, person, world.project, &main, true)
+        .await
+        .unwrap();
+    world.until(&main, |v| v.thread.main).await;
+    assert_eq!(held(&main).await, all(false, false, true));
+    // One that asks, and one at work, are put away by neither.
+    let asks = world.send(None, "please ask first").await;
+    world.until(&asks["task"], asking).await;
+    assert_eq!(held(&asks["task"]).await, all(false, false, true));
+    let works = world.send(None, "wait for me").await;
+    let running = |v: &ThreadView| state(v, &works["turn"]) == Some(TurnState::Running);
+    world.until(&works["task"], running).await;
+    assert_eq!(held(&works["task"]).await, all(false, false, true));
+
+    // An Agent reads no `can`: what it may do its pass says.
+    let read = world.call(agent_of(&view), "agents.tasks", json!({})).await;
+    let list: ThreadList = serde_json::from_value(read.unwrap()).unwrap();
+    assert!(list.threads.iter().all(|listed| listed.can.is_none()));
+}
+
 #[tokio::test]
 async fn a_person_deletes_a_thread_and_it_leaves_every_list_and_the_project() {
     let root = tempfile::tempdir().unwrap();
