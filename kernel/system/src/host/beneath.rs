@@ -30,18 +30,28 @@ use std::path::{Component, Path, PathBuf};
 /// same, or goes on past the copy, stays. One that went another way
 /// refuses the copy as `AlreadyExists`; a link, or what is neither a file
 /// nor a folder, on the way to a place refuses it as `PermissionDenied`.
-/// Each is looked at first, so nothing is written then.
-pub fn copy_beneath(from: &Path, to: &Path, paths: &[PathBuf]) -> io::Result<()> {
-    let (from, to) = (Dir::root(from)?, Dir::root(to)?);
-    let paths: Vec<Vec<&OsStr>> = (paths.iter().map(PathBuf::as_path))
-        .map(names)
-        .collect::<Result<_, _>>()?;
-    for write in [false, true] {
-        for names in &paths {
-            copy_path(&from, &to, names, write)?;
+/// Each is looked at first, so nothing is written then. A failure says
+/// with it where beneath `from` the copy could not open or list a name,
+/// if there (#3812): none where it failed otherwise, as on the side it
+/// copies to, or reading a file that opened.
+pub fn copy_beneath(
+    from: &Path,
+    to: &Path,
+    paths: &[PathBuf],
+) -> Result<(), (io::Error, Option<PathBuf>)> {
+    let copied = || -> Result<(), Failed> {
+        let (from, to) = (Dir::root(from)?, Dir::root(to)?);
+        let paths: Vec<Vec<&OsStr>> = (paths.iter().map(PathBuf::as_path))
+            .map(names)
+            .collect::<Result<_, _>>()?;
+        for write in [false, true] {
+            for names in &paths {
+                copy_path(&from, &to, names, write)?;
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    };
+    copied().map_err(|Failed(error, at)| (error, at))
 }
 
 /// The file `path`, plain names beneath the folder `root`, read `most`
@@ -99,21 +109,21 @@ fn names(path: &Path) -> io::Result<Vec<&OsStr>> {
 
 /// Copies what `names` leads to beneath `from` to the same place beneath
 /// `to`, its folders made there when it `write`s; else it only looks.
-fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> io::Result<()> {
+fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> Result<(), Failed> {
     let Some((last, before)) = names.split_last() else {
         return Ok(());
     };
     let (mut here, mut at): (Option<Dir>, PathBuf) = (None, PathBuf::new());
     for name in before {
         at.push(name);
-        match (here.as_ref().unwrap_or(from).found(name)).map_err(|error| unread(&at, error))? {
+        match (here.as_ref().unwrap_or(from).found(name)).map_err(unread(&at))? {
             Some(Found::Folder(folder)) => here = Some(folder),
             _ => return Ok(()),
         }
     }
     at.push(last);
     let found = here.as_ref().unwrap_or(from).found(last);
-    let Some(found) = found.map_err(|error| unread(&at, error))? else {
+    let Some(found) = found.map_err(unread(&at))? else {
         return Ok(());
     };
     let mut there: Option<Dir> = None;
@@ -141,9 +151,9 @@ fn copy_found(
     to: &Dir,
     name: &OsStr,
     write: bool,
-) -> io::Result<()> {
+) -> Result<(), Failed> {
     let folder = match found {
-        Found::File(file) => return copy_file(file, to, name, write),
+        Found::File(file) => return Ok(copy_file(file, to, name, write)?),
         Found::Folder(folder) => folder,
     };
     let Some(into) = to.folder(name, write)? else {
@@ -151,7 +161,7 @@ fn copy_found(
     };
     // Each folder on the way down: the names in it still to copy, it,
     // where it is, and where they go.
-    let names = folder.names().map_err(|error| unread(&at, error))?;
+    let names = folder.names().map_err(unread(&at))?;
     let mut open = vec![(names, folder, at, into)];
     loop {
         let deep = open.len();
@@ -163,7 +173,7 @@ fn copy_found(
             continue;
         };
         let at = at.join(&name);
-        let inner = match folder.found(&name).map_err(|error| unread(&at, error))? {
+        let inner = match folder.found(&name).map_err(unread(&at))? {
             Some(Found::File(file)) => {
                 copy_file(file, into, &name, write)?;
                 continue;
@@ -172,7 +182,7 @@ fn copy_found(
             _ => continue,
         };
         if let Some(inside) = into.folder(&name, write)? {
-            let names = inner.names().map_err(|error| unread(&at, error))?;
+            let names = inner.names().map_err(unread(&at))?;
             open.push((names, inner, at, inside));
         }
     }
@@ -223,40 +233,19 @@ fn same_start(a: &mut File, b: &mut File, length: u64) -> io::Result<bool> {
     Ok(true)
 }
 
-/// A copy that could not open or list `path`, beneath the folder it
-/// copies from, for `error`: what [`unread_at`] reads.
-#[derive(Debug)]
-struct Unread {
-    path: PathBuf,
-    error: io::Error,
-}
+/// A copy's failure, and where beneath the folder it copies from it
+/// could not open or list a name, if there.
+struct Failed(io::Error, Option<PathBuf>);
 
-impl std::fmt::Display for Unread {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.path.display(), self.error)
+impl From<io::Error> for Failed {
+    fn from(error: io::Error) -> Self {
+        Self(error, None)
     }
 }
 
-impl std::error::Error for Unread {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.error)
-    }
-}
-
-/// `error`, of opening or listing `path` beneath the folder copied from.
-fn unread(path: &Path, error: io::Error) -> io::Error {
-    let kind = error.kind();
-    let path = path.to_owned();
-    io::Error::new(kind, Unread { path, error })
-}
-
-/// Where a [`copy_beneath`] that failed with `error` could not read,
-/// beneath the folder it copied from: a name there it could not open, or
-/// a folder it could not list. None where it failed otherwise, as on the
-/// side it copies to, or reading a file that opened.
-pub fn unread_at(error: &io::Error) -> Option<&Path> {
-    let unread = error.get_ref()?.downcast_ref::<Unread>()?;
-    Some(&unread.path)
+/// A failure of opening or listing `path` beneath the folder copied from.
+fn unread(path: &Path) -> impl FnOnce(io::Error) -> Failed + '_ {
+    move |error| Failed(error, Some(path.to_owned()))
 }
 
 /// What a name in a folder is, opened.
@@ -538,7 +527,7 @@ mod tests {
         write(from.join("new"), "new\n");
         write(from.join("apart"), "one\nthree\n");
         write(to.join("apart"), "one\ntwo\n");
-        let refused = copy_beneath(&from, &to, &paths(&["new", "apart"])).unwrap_err();
+        let (refused, _) = copy_beneath(&from, &to, &paths(&["new", "apart"])).unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
         assert!(!to.join("new").exists());
         assert_eq!(read(to.join("apart")), "one\ntwo\n");
@@ -557,23 +546,25 @@ mod tests {
         if std::fs::read(from.join("s/b/shut")).is_ok() {
             return; // Root reads all.
         }
-        let refused = copy_beneath(&from, &to, &paths(&["s"])).unwrap_err();
+        let unread =
+            |copied: &[&str], to: &Path| copy_beneath(&from, to, &paths(copied)).unwrap_err();
+        let (refused, at) = unread(&["s"], &to);
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(unread_at(&refused), Some(Path::new("s/b/shut")));
-        let refused = copy_beneath(&from, &to, &paths(&["s/b/shut"])).unwrap_err();
-        assert_eq!(unread_at(&refused), Some(Path::new("s/b/shut")));
+        assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
+        let (_, at) = unread(&["s/b/shut"], &to);
+        assert_eq!(at.as_deref(), Some(Path::new("s/b/shut")));
         std::fs::set_permissions(from.join("s/b/shut"), mode(0o600)).unwrap();
         std::fs::set_permissions(from.join("s/b"), mode(0o000)).unwrap();
-        let refused = copy_beneath(&from, &to, &paths(&["s"])).unwrap_err();
+        let (_, at) = unread(&["s"], &to);
         std::fs::set_permissions(from.join("s/b"), mode(0o700)).unwrap();
-        assert_eq!(unread_at(&refused), Some(Path::new("s/b")));
+        assert_eq!(at.as_deref(), Some(Path::new("s/b")));
 
         write(from.join("f"), "mine");
         std::fs::create_dir(to.join("in")).unwrap();
         std::fs::set_permissions(to.join("in"), mode(0o500)).unwrap();
-        let refused = copy_beneath(&from, &to.join("in"), &paths(&["f"])).unwrap_err();
+        let (_, at) = unread(&["f"], &to.join("in"));
         std::fs::set_permissions(to.join("in"), mode(0o700)).unwrap();
-        assert_eq!(unread_at(&refused), None);
+        assert_eq!(at, None);
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub mod pieces;
 #[cfg(windows)]
 mod windows;
 
-pub use beneath::{copy_beneath, read_beneath, unread_at, write_beneath};
+pub use beneath::{copy_beneath, read_beneath, write_beneath};
 
 /// What each program the engine starts on Windows starts with:
 /// `CREATE_NEW_PROCESS_GROUP`, and no `CREATE_NO_WINDOW`.
@@ -484,32 +484,6 @@ pub fn refused_name(name: &str) -> Option<&'static str> {
     windows_refuses(name).filter(|_| cfg!(windows))
 }
 
-/// Whether this host would take `written`, the bytes of a path another
-/// machine named, `/` between its names, for another path: on Windows one
-/// that is not UTF-8, and anywhere one with a name it refuses
-/// ([`refused_name`]).
-pub fn refused_path(written: &[u8]) -> bool {
-    match std::str::from_utf8(written) {
-        Ok(path) => path.split('/').any(|name| refused_name(name).is_some()),
-        Err(_) => cfg!(windows),
-    }
-}
-
-/// Whether `error`, of writing a file by a path another machine named,
-/// says this host's disk cannot hold it by that name: one it takes for
-/// another there (`AlreadyExists`), one it refuses (`InvalidFilename`), a
-/// folder on the way it takes for a file (`NotADirectory`), or on a Mac a
-/// name that is not UTF-8 (`EILSEQ`, which std has no kind for).
-pub fn name_not_held(error: &std::io::Error) -> bool {
-    use std::io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
-    let unspelt = cfg!(target_os = "macos") && error.raw_os_error() == Some(92);
-    unspelt
-        || matches!(
-            error.kind(),
-            AlreadyExists | InvalidFilename | NotADirectory
-        )
-}
-
 /// Why Windows refuses `name` for a file or a folder, if it does: one of
 /// `<>:"|?*\` in it, or a control character; a name its devices have, as
 /// `CON`, `NUL`, `COM1` or `LPT9`, with an extension or not; or an end in
@@ -911,30 +885,6 @@ mod tests {
             assert_eq!(windows_refuses(taken), None, "{taken:?}");
             assert_eq!(refused_name(taken), None);
         }
-    }
-
-    /// A path another machine named is one this host would take for
-    /// another where a name in it is refused here, or, on Windows, it is
-    /// no UTF-8; and a write by such a name says the disk cannot hold it
-    /// by its kind (#3812).
-    #[test]
-    fn a_path_named_elsewhere_is_held_by_name_or_said_not_to_be() {
-        assert_eq!(refused_path(b"memory/arcs/a/what?.md"), cfg!(windows));
-        assert_eq!(refused_path(b"memory/arcs/a/b\xff.md"), cfg!(windows));
-        assert!(!refused_path(b"memory/arcs/a/MEMORY.md"));
-        use std::io::{Error, ErrorKind};
-        for kind in [
-            ErrorKind::AlreadyExists,
-            ErrorKind::InvalidFilename,
-            ErrorKind::NotADirectory,
-        ] {
-            assert!(name_not_held(&Error::from(kind)), "{kind:?}");
-        }
-        assert!(!name_not_held(&Error::from(ErrorKind::StorageFull)));
-        assert_eq!(
-            name_not_held(&Error::from_raw_os_error(92)),
-            cfg!(target_os = "macos")
-        );
     }
 
     #[cfg(unix)]

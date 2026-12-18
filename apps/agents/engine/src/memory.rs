@@ -24,8 +24,7 @@ use crate::rules::title;
 use crate::{notices, store};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Tx, hidden};
 use banda_system::host::{
-    copy_beneath, move_folder, name_not_held, read_beneath, refused_path, remove_all, unread_at,
-    write_beneath,
+    copy_beneath, move_folder, read_beneath, refused_name, remove_all, write_beneath,
 };
 use chrono::TimeZone as _;
 use rusqlite::Connection;
@@ -142,20 +141,6 @@ pub fn take(
     arc: ThreadId,
     aside: impl FnOnce() -> io::Result<PathBuf>,
 ) -> io::Result<()> {
-    // The copy says which file it could not read, where one.
-    taken(from, to, arc, aside).map_err(|error| match unread_at(&error).map(Path::to_owned) {
-        Some(file) => unread(&file, error),
-        None => error,
-    })
-}
-
-/// [`take`], which names no file it could not read.
-fn taken(
-    from: &Path,
-    to: &Path,
-    arc: ThreadId,
-    aside: impl FnOnce() -> io::Result<PathBuf>,
-) -> io::Result<()> {
     let _writes = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
     let own = own(arc);
     let here = from.join(&own);
@@ -206,9 +191,13 @@ fn taken(
     if let Some(before) = &before {
         move_folder(&place, before)?;
     }
-    copy_beneath(from, to, std::slice::from_ref(&own)).inspect_err(|_| {
+    copy_beneath(from, to, std::slice::from_ref(&own)).map_err(|(error, unread_at)| {
         if let Err(error) = put_back(&place, before.as_deref()) {
             tracing::warn!(%error, "an Arc's Memory from before could not be put back");
+        }
+        match unread_at {
+            Some(file) => unread(&file, error),
+            None => error,
         }
     })?;
     // The Memory is there. Unmarked, it is only kept where it need not be.
@@ -267,7 +256,11 @@ impl Landing {
         if !holds(Path::new(&*file)) {
             return put();
         }
-        let put = if refused_path(written) {
+        // Windows would take such a name for another, as one that ends in a
+        // dot, or for a folder and a file, as one with a `\` in it.
+        let misread = (cfg!(windows) && std::str::from_utf8(written).is_err())
+            || file.split('/').any(|name| refused_name(name).is_some());
+        let put = if misread {
             Err(io::ErrorKind::InvalidFilename.into())
         } else if self.merged(root, Path::new(&*file)) {
             Err(io::ErrorKind::AlreadyExists.into())
@@ -293,7 +286,14 @@ impl Landing {
 /// an Arc's Memory by its name, the words its Person is told: as a Mac
 /// holds no two whose case alone differs, and Windows none with a `?`.
 fn unheld(file: &str, error: io::Error) -> io::Error {
-    if !name_not_held(&error) {
+    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
+    // A Mac's `EILSEQ`, of a name that is not UTF-8: std has no kind for it.
+    let unspelt = cfg!(target_os = "macos") && error.raw_os_error() == Some(92);
+    let named = matches!(
+        error.kind(),
+        AlreadyExists | InvalidFilename | NotADirectory
+    );
+    if !unspelt && !named {
         return error;
     }
     let said = format!(
@@ -374,7 +374,10 @@ fn digest(data: &Path, own: &Path) -> io::Result<String> {
 /// Banda's log ([`is_day`]), nor what the system puts there, nor a link, which
 /// none carries. One it cannot list fails it, with where in `folder`.
 fn files(folder: &Path) -> Result<Vec<PathBuf>, (PathBuf, io::Error)> {
-    let at = |within: &Path| move |error: io::Error| (within.to_owned(), error);
+    let at = |within: &Path| {
+        let within = within.to_owned();
+        move |error| (within, error)
+    };
     if found(folder).map_err(at(Path::new("")))?.is_none() {
         return Ok(Vec::new());
     }
@@ -438,7 +441,7 @@ fn add_days(from: &Path, to: &Path, own: &Path, known: &BTreeMap<String, u64>) -
 /// Adds one `day` of a log as [`add_days`] says.
 fn add_day(from: &Path, to: &Path, day: &Path, known: usize) -> io::Result<()> {
     if known == 0 && found(&to.join(day)).is_ok_and(|there| there.is_none()) {
-        return copy_beneath(from, to, &[day.to_owned()]);
+        return copy_beneath(from, to, &[day.to_owned()]).map_err(|(error, _)| error);
     }
     let (more, has) = (read_day(from, day)?, read_day(to, day)?);
     let got: HashSet<&[u8]> = past(&has, known).collect();

@@ -255,7 +255,7 @@ fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()> {
             paths.push(sessions.join("keys").join(key).join(session));
         }
     }
-    banda_system::host::copy_beneath(from, to, &paths)
+    banda_system::host::copy_beneath(from, to, &paths).map_err(|(error, _)| error)
 }
 
 /// `thread`, when its `rows` say it is an Arc: what keeps a Memory.
