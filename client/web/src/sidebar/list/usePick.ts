@@ -262,7 +262,9 @@ export function usePick({
     }
     setKeyed(byKey.current || event.currentTarget.matches(":focus-visible"))
     byKey.current = false
-    if (stopOf(picked)) return
+    // The view's pick as it is now, one put in the same tick too, as
+    // `sidebar.show` picks a place's first card and gives the focus.
+    if (stopOf(pickedOf(view.get()))) return
     const keys = stops().map(keyOf)
     pick(pickIn(keys, open, undefined))
   }
