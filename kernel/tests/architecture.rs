@@ -1490,7 +1490,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/listens", 3),
     ("kernel/src/members", 17),
     ("kernel/src/methods", 51),
-    ("kernel/src/module", 30),
+    ("kernel/src/module", 31),
     ("kernel/src/named", 7),
     ("kernel/src/outbox", 22),
     ("kernel/src/passes", 4),

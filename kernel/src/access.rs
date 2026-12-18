@@ -200,6 +200,10 @@ pub(crate) fn arrives(
 /// What a member, and an Agent of theirs, is told of the machine's own.
 const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 
+/// What one who is not the owner, an admin too, is told of the owner's
+/// own ([`Members::as_owner`]).
+const ONLY_THE_OWNER: &str = "Only this machine's owner changes this: it is their own.";
+
 /// A caller that stands as a member at most, as a machine expected for
 /// one move does (ADR 0125, decision 4), is refused what needs
 /// `Administer`, at the method's right and at [`Call::allowed`] alike.
@@ -380,6 +384,18 @@ impl Members {
             ));
         }
         Ok(whose)
+    }
+
+    /// Refused unless `person`, whose own a call acts on as
+    /// [`Members::own_to`] says, is this machine's owner, by any name of
+    /// theirs. The owner's own, as their look and their keys, is theirs
+    /// alone: an admin is refused it as a member is. An Agent in a Task
+    /// another Person wrote to `own_to` refuses already, above `Read`.
+    pub(crate) fn as_owner(&self, person: PersonId) -> Result<(), Refusal> {
+        match self.is_owner(person) {
+            true => Ok(()),
+            false => Err(Refusal::forbidden(ONLY_THE_OWNER)),
+        }
     }
 
     /// The Person whose own `participant` acts on, as a Person's Quiet
@@ -1334,6 +1350,68 @@ mod tests {
         // What it only reads of its own needs no trust.
         let reads = members.own_to(&Participant::Agent(anns), Right::Read, false);
         assert_eq!(reads, Ok(ann));
+    }
+
+    /// The owner's own is theirs alone: an admin, a member and an Agent
+    /// of theirs are refused it, and so is the owner's Agent once another
+    /// Person, an admin too, or an Agent not known wrote to its Task.
+    #[test]
+    fn only_the_owner_acts_as_the_owner() {
+        let (owner, admin, ann, network) = (
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+            PersonId::new(),
+        );
+        let members = Members::of(owner);
+        members.also_named(Some(network));
+        let (owners, admins, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
+        let (by_admin, by_ann, by_unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
+        members.acts_for(owners, Some(owner), &[network], false);
+        members.acts_for(admins, Some(admin), &[], false);
+        members.acts_for(by_admin, Some(owner), &[admin], false);
+        members.acts_for(by_ann, Some(owner), &[ann], false);
+        members.acts_for(by_unknown, Some(owner), &[], true);
+        let as_owner = |participant: Participant| {
+            let person = members.own_to(&participant, Right::Write, false)?;
+            members.as_owner(person)
+        };
+        // The owner alone: an Agent whose Person is not known acts for them.
+        assert_eq!(as_owner(Participant::Agent(unknown)), Ok(()));
+
+        let roles = [
+            (owner, Role::Admin),
+            (admin, Role::Admin),
+            (ann, Role::Member),
+        ];
+        members.read_as(BTreeMap::from(roles));
+        // The owner, by either name, and their Agent in a Task they alone
+        // wrote to, by either name.
+        assert_eq!(as_owner(Participant::Person(owner)), Ok(()));
+        assert_eq!(as_owner(Participant::Person(network)), Ok(()));
+        assert_eq!(as_owner(Participant::Agent(owners)), Ok(()));
+        // An admin as a member, and their Agent.
+        for refused in [
+            Participant::Person(admin),
+            Participant::Person(ann),
+            Participant::Agent(admins),
+        ] {
+            let refusal = Err(Refusal::forbidden(ONLY_THE_OWNER));
+            assert_eq!(as_owner(refused), refusal, "{refused:?}");
+        }
+        // The owner's Agent in a Task another wrote to, an admin too, or
+        // an Agent not known: `own_to` refuses it.
+        for refused in [by_admin, by_ann, by_unknown].map(Participant::Agent) {
+            let refusal = as_owner(refused).unwrap_err();
+            assert_eq!(refusal.code, crate::Code::Forbidden, "{refused:?}");
+            assert_ne!(refusal.message, ONLY_THE_OWNER, "{refused:?}");
+        }
+        // An Agent whose Person is not known says so, and a machine is
+        // no Person.
+        let unknown = as_owner(Participant::Agent(unknown)).unwrap_err();
+        assert_ne!(unknown.message, ONLY_THE_OWNER);
+        let machine = as_owner(Participant::Machine(DeviceId::new()));
+        assert_eq!(machine, Err(only_marked_for_a_machine()));
     }
 
     #[test]

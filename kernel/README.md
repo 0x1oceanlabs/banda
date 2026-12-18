@@ -283,6 +283,12 @@ The kernel holds only what every module needs, and it names no module.
   until a read ends well;
   an Agent whose Person is not known stands as the owner while the owner
   is the one member, and is refused once there are more (#2813).
+  What is the owner's alone, as their look and their keys, a module asks
+  of `Call::as_owner(right)` (`Members::as_owner`): refused unless
+  `own_to` says the owner, by any name of theirs, so an admin is refused
+  it as a member is, and so is a machine that brings a Task. It is the
+  one door a module has to "is this the owner?": none compares a Person
+  with the owner itself (the architecture's `kernel-owner-asked`).
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
   pass calls, subscribes and streams only in that pass's Project. The
   kernel checks it where it finds the Project, before the access decision

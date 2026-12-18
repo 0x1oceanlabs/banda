@@ -497,6 +497,17 @@ impl Call {
         (self.project.project.members()).own_to(&self.participant, right, trusts)
     }
 
+    /// Refused unless the call acts as this machine's owner, to do what
+    /// `right` names, for what is the owner's alone, as their look and
+    /// their keys (`Members::as_owner`): whom [`Call::own`] says is the
+    /// owner. A machine that brings a Task, a member at most, is refused.
+    pub async fn as_owner(&self, right: Right) -> Result<(), Refusal> {
+        // What is the owner's alone is above an admin's.
+        access::at_most_member(self.project.capped(), Right::Administer, &self.method)?;
+        let person = self.own(right).await?;
+        (self.project.project.members()).as_owner(person)
+    }
+
     /// Whether the Project its caller's pass keeps it in is trusted; none
     /// is for a caller with no wall.
     async fn trusts(&self) -> bool {
