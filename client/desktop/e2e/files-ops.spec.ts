@@ -333,14 +333,18 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
   await page.screenshot({ path: "test-results/files-bulk-rename.png" })
   await dialog.getByRole("button", { name: "Rename 3" }).click()
   await expect(dialog).toBeHidden()
-  await expect.poll(() => textOf(join(project, "docs/three.txt"))).toBe("c")
-  expect(textOf(join(project, "docs/one.txt"))).toBe("a")
-  expect(textOf(join(project, "docs/two.txt"))).toBe("b")
+  // The engine renames them one after another: each is read until all are.
+  const texts = (...names: string[]) =>
+    names.map((name) => textOf(join(project, "docs", name)))
+  await expect
+    .poll(() => texts("one.txt", "two.txt", "three.txt"))
+    .toEqual(["a", "b", "c"])
   // They undo as one.
   await row("one.txt").click()
   await page.keyboard.press("Control+z")
-  await expect.poll(() => textOf(join(project, "docs/a.txt"))).toBe("a")
-  expect(textOf(join(project, "docs/c.txt"))).toBe("c")
+  await expect
+    .poll(() => texts("a.txt", "b.txt", "c.txt"))
+    .toEqual(["a", "b", "c"])
 })
 
 test("names typed within one frame are drawn at once, and after many are pasted the next letter shows (#2918)", async () => {
