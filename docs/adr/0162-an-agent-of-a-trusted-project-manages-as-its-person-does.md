@@ -69,6 +69,9 @@ its Person to a menu. Roma said yes to the road (#2771):
    Their Quiet then goes where it goes when they set it themselves: the
    network's log for the owner, this machine and the team's machines
    their own engine carries it to for a member (ADR 0181, decision 5).
+   _Amended 2026-12-18 (accepted by Roma, 2026-12-18):_ it sets it only from a
+   Task none but that Person wrote to; one another Person wrote to
+   reads it and is refused the change (`Members::own_to`).
 
 ### Roma's word on names and moves, 2026-12-10
 

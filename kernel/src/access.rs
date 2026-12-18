@@ -4,7 +4,7 @@
 //! [`Module::right`](crate::Module::right) (ADR 0002, decision 9). The
 //! kernel asks here before it runs any of them.
 
-use crate::{AgentId, DeviceId, Participant, PersonId, ProjectId, Refusal};
+use crate::{AgentId, Code, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 use uuid::Uuid;
@@ -49,6 +49,8 @@ struct Acting {
     /// An Agent whose Person is not known wrote into it, as a Harness
     /// process's shells: it stands as such an Agent does.
     unknown: bool,
+    /// The last read of who wrote failed: another may have written since.
+    unread: bool,
 }
 
 /// The lower of two standings: none is below every role.
@@ -162,6 +164,14 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
 }
 
 /// What a machine is told of anything its word may not run.
+/// A read of whom an Agent acts for that failed, or did not end in time.
+pub(crate) fn unread() -> Refusal {
+    Refusal::new(
+        Code::Busy,
+        "Banda could not read in time who wrote here, so this call did not run. Try it again.",
+    )
+}
+
 fn only_marked_for_a_machine() -> Refusal {
     Refusal::forbidden("A machine's word runs only a method marked as coming from a machine.")
 }
@@ -336,7 +346,10 @@ impl Members {
     /// The Person whose own `participant` acts on, to do what `right`
     /// names (ADR 0181, decision 5): [`Members::own`], where an Agent may
     /// do it in a Project that is `trusted` or not (to change it,
-    /// `Manage`, where its Person trusts its Project; ADR 0162).
+    /// `Manage`, where its Person trusts its Project; ADR 0162). An Agent
+    /// changes a Person's own only where its subject is theirs alone: one
+    /// another Person wrote to is refused all but a read, and so, as
+    /// `busy`, is one whose last read of who wrote failed.
     pub fn own_to(
         &self,
         participant: &Participant,
@@ -344,10 +357,29 @@ impl Members {
         trusted: bool,
     ) -> Result<PersonId, Refusal> {
         // An Agent, by its Person's role, as `allows` decides it.
-        if participant.agent().is_some() {
-            self.allows(participant, right, trusted)?;
+        let Participant::Agent(agent) = participant else {
+            return self.own(participant);
+        };
+        self.allows(participant, right, trusted)?;
+        let whose = self.own(participant)?;
+        if right == Right::Read {
+            return Ok(whose);
         }
-        self.own(participant)
+        let acting = self.read_acting();
+        let Some(acting) = acting.get(agent) else {
+            return Ok(whose);
+        };
+        if acting.unread {
+            return Err(unread());
+        }
+        let theirs = |person: &PersonId| self.named(*person) == whose;
+        if acting.unknown || !acting.wrote.iter().all(theirs) {
+            return Err(Refusal::forbidden(
+                "A Person other than this Agent's own wrote to it: a Person's own is changed only \
+                 by them, or by an Agent only they wrote to.",
+            ));
+        }
+        Ok(whose)
     }
 
     /// The Person whose own `participant` acts on, as a Person's Quiet
@@ -449,6 +481,15 @@ impl Members {
         lower(now, self.unknown_stands()) != now
     }
 
+    /// Says the read of whom `agent` acts for failed: until one ends
+    /// well, it changes no Person's own ([`Members::own_to`]).
+    pub(crate) fn unread(&self, agent: AgentId) {
+        let mut acting = (self.acting.write()).unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(acting) = acting.get_mut(&agent) {
+            acting.unread = true;
+        }
+    }
+
     fn read_acting(&self) -> std::sync::RwLockReadGuard<'_, BTreeMap<AgentId, Acting>> {
         (self.acting.read()).unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -484,6 +525,7 @@ impl Members {
         was.wrote
             .extend(wrote.iter().map(|person| self.named(*person)));
         was.unknown |= unknown;
+        was.unread = false;
         let after = self.standing_of(Some(was));
         drop(acting);
         // A starter named late can raise it: only a fall is said.
@@ -1070,6 +1112,57 @@ mod tests {
         }
     }
 
+    /// An Agent changes a Person's own only where its subject is theirs
+    /// alone; it reads it as its starter's all the same.
+    #[test]
+    fn an_agent_changes_its_person_s_own_only_for_a_task_of_theirs_alone() {
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        let own = |agent, right| members.own_to(&Participant::Agent(agent), right, true);
+        // Heard of by no read, on a machine of one member: that one's.
+        let unheard = AgentId::new();
+        assert_eq!(own(unheard, Right::Write), Ok(owner));
+        // Its starter not known, written to by the one member alone.
+        let orphan = AgentId::new();
+        members.acts_for(orphan, None, &[owner], false);
+        assert_eq!(own(orphan, Right::Write), Ok(owner));
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        // On a team's machine, no one's.
+        assert!(own(unheard, Right::Write).is_err());
+
+        let alone = AgentId::new();
+        members.acts_for(alone, Some(owner), &[owner], false);
+        assert_eq!(own(alone, Right::Write), Ok(owner));
+        assert_eq!(own(alone, Right::Manage), Ok(owner));
+        let shared = AgentId::new();
+        members.acts_for(shared, Some(owner), &[ann], false);
+        let foreign = AgentId::new();
+        members.acts_for(foreign, Some(owner), &[], true);
+        for agent in [shared, foreign] {
+            assert_eq!(own(agent, Right::Read), Ok(owner));
+            for right in [Right::Write, Right::Manage] {
+                assert_eq!(own(agent, right).unwrap_err().code, Code::Forbidden);
+            }
+        }
+        // A member's own Task, theirs alone.
+        let anns = AgentId::new();
+        members.acts_for(anns, Some(ann), &[], false);
+        assert_eq!(own(anns, Right::Write), Ok(ann));
+        // A read that failed could have made it shared: until one ends
+        // well, it is refused but a read.
+        members.unread(anns);
+        assert_eq!(own(anns, Right::Write).unwrap_err().code, Code::Busy);
+        assert_eq!(own(anns, Right::Read), Ok(ann));
+        members.acts_for(anns, Some(ann), &[], false);
+        assert_eq!(own(anns, Right::Write), Ok(ann));
+        // The owner, written to by a name of theirs learned later.
+        let network = PersonId::new();
+        let renamed = AgentId::new();
+        members.acts_for(renamed, Some(owner), &[network], false);
+        members.also_named(Some(network));
+        assert_eq!(own(renamed, Right::Write), Ok(owner));
+    }
+
     /// An Agent stands as the lowest role among the Persons who wrote to
     /// its subject (#3374), as its module reads them at each call: a
     /// member who writes to an admin's leaves it a member's, said once as
@@ -1108,8 +1201,12 @@ mod tests {
         // A read begun before Ann wrote, and ended after: no higher.
         assert_eq!(members.acts_for(admins, Some(owner), &[], false), None);
         assert!(may(admins, Right::Administer).is_err());
-        // Its own Person stays the one who started it.
+        // Its own Person stays the one who started it, to read; to change
+        // their own, its subject is theirs alone no more.
         assert_eq!(members.own(&Participant::Agent(admins)), Ok(owner));
+        let own = |agent, right| members.own_to(&Participant::Agent(agent), right, true);
+        assert_eq!(own(admins, Right::Read), Ok(owner));
+        assert_eq!(own(admins, Right::Write).unwrap_err().code, Code::Forbidden);
 
         // First heard of after a restart, with a member's word in it: it
         // falls from its starter's.

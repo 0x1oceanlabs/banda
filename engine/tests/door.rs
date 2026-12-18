@@ -2883,20 +2883,21 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
     let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
     let usage = json!({ "file": "harnesses.toml", "key": "usage.read", "value": "false" });
     let usage = usage.to_string();
-    // What its Agent's `banda` answers, under its pass, to a change of
-    // the machine's own files.
-    let administers = || {
-        let mut agent = banda(
-            &engine.dir,
-            &["call", "keys.settings_set", "--params", &usage],
-        );
+    // What its Agent's `banda` answers, under its pass: to a change of
+    // the machine's own files, and of its Person's Quiet.
+    let quiet = json!({ "until": null }).to_string();
+    let calls = |method: &str, params: &str| {
+        let mut agent = banda(&engine.dir, &["call", method, "--params", params]);
         for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
             agent.env(name, shells["session"][name].as_str().unwrap());
         }
         agent.output().unwrap()
     };
-    let set = administers();
-    assert!(set.status.success(), "the admin's own Task: {set:?}");
+    let administers = || calls("keys.settings_set", &usage);
+    let quiets = || calls("network.quiet", &quiet);
+    for set in [administers(), quiets()] {
+        assert!(set.status.success(), "the admin's own Task: {set:?}");
+    }
     let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
 
     // Ann writes into it, twice: what its Agent then asks of the machine's
@@ -2916,6 +2917,14 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
         ONLY_AN_ADMIN,
         "{set:?}"
     );
+    // Nor does it change its Person's own, as their Quiet: the Task is
+    // theirs alone no more.
+    let set = quiets();
+    assert!(!set.status.success(), "{set:?}");
+    let refused = refusal(&set.stderr);
+    assert_eq!(refused["error"]["code"], "forbidden", "{set:?}");
+    let words = refused["error"]["message"].as_str().unwrap_or_default();
+    assert!(words.contains("only they wrote to"), "{set:?}");
     let thread = json!({ "thread": task }).to_string();
     let view = engine.banda(&[
         "call",

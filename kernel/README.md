@@ -277,7 +277,10 @@ The kernel holds only what every module needs, and it names no module.
   module asks of `Call::own(right)` (`Members::own_to`): a Person's, by that
   name; an Agent's Person's, the Person it stands as as `allows` reads
   it, decided at that right: it reads its own anywhere, and changes it
-  (`Manage`) only where its Person trusts its Project;
+  (`Manage`) only where its Person trusts its Project, and above `Read`
+  only where its subject is that Person's alone: one another wrote to is
+  refused, and so is one whose last read of who wrote failed, as `busy`,
+  until a read ends well;
   an Agent whose Person is not known stands as the owner while the owner
   is the one member, and is refused once there are more (#2813).
 - **The Project wall** (ADR 0019, decision 2). A caller with an Agent's
