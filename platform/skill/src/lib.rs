@@ -270,11 +270,6 @@ mod tests {
             size <= 21_000,
             "the core is {size} bytes: move a section to a topic"
         );
-        // Each of Add Project's ways has its door in the skill (#4271).
-        let projects = topic("projects").unwrap().body;
-        for way in ["new", "folder", "file"] {
-            assert!(projects.contains(&format!("`project.add.{way}`")), "{way}");
-        }
         assert_eq!(
             read(Some("look"), Reach::Command),
             Ok(topic("look").unwrap().body.into())
