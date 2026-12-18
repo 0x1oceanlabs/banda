@@ -178,6 +178,9 @@ export type Watched = {
    * and where its history goes are read again, as the browser may have
    * said the address before the page was there, or before why. */
   landed(): void
+  /** Its page set its title: it is read again, as the browser tells of
+   * none a script set (#4238). */
+  titled(): void
   /** Who drives the tab now. */
   drive(driver: Driving | null): void
   /** Whether the page's focus is where one types now. */
@@ -474,6 +477,7 @@ export async function watched(
     },
     again: recast,
     landed,
+    titled: look,
     drive: (driver) => all(stated(driver)),
     typing: (on) => all({ kind: "typing", on }),
     pointer: (now) => {

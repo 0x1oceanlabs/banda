@@ -229,6 +229,10 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/act") return html(ACT)
       if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
+      if (pathname === "/titled")
+        return html(
+          `<title>Titled</title><script>onload = () => setTimeout(() => (document.title = "Retitled"), 2000)</script>`
+        )
       if (pathname === "/later")
         return html(
           `<title>Later</title><button id="later" disabled onclick="document.title = 'Clicked'">Later</button><button onclick="document.querySelector('#later').disabled = false">Ready</button>`
@@ -725,6 +729,28 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const apart = said.slice(1).map((at, n) => at - said[n]!)
     expect(Math.min(...apart)).toBeGreaterThanOrEqual(95)
   })
+
+  test("a title a page sets after it loaded is a change of its tabs (#4238)", async () => {
+    fresh()
+    const calls = driver()
+    /** When it said its tabs changed, each time. */
+    const said: number[] = []
+    calls.follows(() => void said.push(Date.now()))
+    const where = profile()
+    const title = async () => {
+      const [first] = (await calls.call("tabs", {
+        profile: where.profile,
+      })) as { title: string }[]
+      return first?.title
+    }
+    await open(calls, "/titled", where)
+    await until(async () => (await title()) === "Titled")
+    // The page retitles itself 2 s after it loaded, long after what its
+    // load changed was said; it is said after it too.
+    await until(async () => (await title()) === "Retitled")
+    const retitled = Date.now() - 150
+    await until(() => said.some((at) => at >= retitled))
+  }, 30_000)
 
   /** What the watches of `calls` are told, and the frames each got. */
   const watches = (calls: Calls) => {

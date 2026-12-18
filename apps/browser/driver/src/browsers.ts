@@ -97,6 +97,46 @@ const LANDING = 3_000
  * what changes sooner is said with the next. */
 const CHANGING = 100
 
+/** What a page tells the driver its title changed by, as the driver binds
+ * it in each. */
+const TITLED = "bandaTitled"
+
+/** The script before each page's own: a title its top frame sets once
+ * its document is read, as a single-page app does, goes to the driver
+ * (#4238). The one it was read with, `load` says. */
+const TITLES = `(() => {
+  if (window !== window.top) return
+  let told
+  const check = () => {
+    if (document.title === told) return
+    told = document.title
+    const to = globalThis.${TITLED}
+    if (typeof to === "function") void to()
+  }
+  // The title's own text, and the head's children for a title added or
+  // put in its place: not each script or style the page adds.
+  const titles = new MutationObserver(check)
+  const watch = () => {
+    titles.disconnect()
+    const title = document.head.querySelector("title")
+    if (title)
+      titles.observe(title, { subtree: true, childList: true, characterData: true })
+  }
+  const read = () => {
+    told = document.title
+    if (!document.head) return
+    new MutationObserver(() => (watch(), check())).observe(document.head, { childList: true })
+    watch()
+  }
+  document.addEventListener("DOMContentLoaded", read, { once: true })
+})()`
+
+/** How long after a page set its title the driver says its tabs changed,
+ * and again where it set another meanwhile: the browser has the title by
+ * then, where the list reads it, and a title that changes all the time
+ * is said once a second. */
+const RETITLING = 1_000
+
 /** The size a page is laid out for and pictured at, until a watcher's
  * Pane sets its own (watch.ts). */
 const VIEWPORT = { width: 1280, height: 800 }
@@ -211,6 +251,9 @@ type Tab = {
   /** Whether its page's focus is where one types, as its watchers were
    * told last. */
   typing: boolean
+  /** The wait to say a title its page set, and whether it set another
+   * meanwhile (#4238). */
+  retitling: { again: boolean } | undefined
   /** Where the Person's pointer is in its page, and the reading of the
    * pointer's shape there under way, which reads again once it is done
    * when the pointer went on meanwhile (`again`). */
@@ -343,6 +386,7 @@ export function browsers(options: Options, log = console.error): Calls {
       viewed: Promise.resolve(),
       acting: Promise.resolve(),
       typing: false,
+      retitling: undefined,
       pointer: undefined,
       shaping: undefined,
       actor: undefined,
@@ -439,6 +483,11 @@ export function browsers(options: Options, log = console.error): Calls {
       copiedBy(page, frame, text)
     )
     await context.addInitScript(COPIES)
+    await context.exposeBinding(TITLED, ({ page, frame }) => {
+      const tab = pages.get(page)
+      if (tab && frame === page.mainFrame()) retitled(tab)
+    })
+    await context.addInitScript(TITLES)
     // The page it starts with is no tab.
     await Promise.all(context.pages().map((page) => page.close()))
     const profile: Profile = {
@@ -994,6 +1043,23 @@ export function browsers(options: Options, log = console.error): Calls {
     // A scroll goes on after its wheel, smoothly.
     if (scrolled) setTimeout(() => shaped(tab), SCROLLING)
     return null
+  }
+
+  /** Says `tab`'s page set its title, `RETITLING` after, and once more
+   * where it set another meanwhile: its watches read it then (#4238). */
+  const retitled = (tab: Tab) => {
+    if (tab.retitling) {
+      tab.retitling.again = true
+      return
+    }
+    const retitling = (tab.retitling = { again: false })
+    void sleep(RETITLING).then(() => {
+      tab.retitling = undefined
+      if (!tabs.has(tab.id)) return
+      changed()
+      tab.watch?.titled()
+      if (retitling.again) retitled(tab)
+    })
   }
 
   /** Tells `tab`'s watchers the pointer's shape where the Person's
