@@ -651,7 +651,7 @@ async fn work(
         .map_err(|failed| Ending::failed(failed.to_string(), Some(Failure::HarnessStopped)))?;
     // The process is not let go as idle while the turn opens its session
     // in it: a sub-agent the turn starts holds it only once announced.
-    let opening = connection.keep();
+    let opening = connection.keep(None);
     // The session the Thread had, and the account its turn before this
     // one ran on.
     let turn_id = turn.id;

@@ -134,14 +134,9 @@ impl Routes {
         self.turns.lock().unwrap().contains_key(session)
     }
 
-    /// Whether a turn's prompt runs in any session, or work of a Thread's
+    /// Whether a turn's prompt runs in a session, or work of a Thread's
     /// goes on in the background that is not Claude's own housekeeping
-    /// (ADR 0103, decision 11).
-    pub(super) fn busy(&self) -> bool {
-        self.busy_besides(None)
-    }
-
-    /// Whether [`busy`](Self::busy), counting nothing of `session`'s.
+    /// (ADR 0103, decision 11), counting nothing of `session`'s.
     pub(super) fn busy_besides(&self, session: Option<&acp::SessionId>) -> bool {
         let other = |on: &acp::SessionId| Some(on) != session;
         if self.turns.lock().unwrap().keys().any(other) {

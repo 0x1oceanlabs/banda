@@ -168,7 +168,7 @@ impl Host for Connection {
     /// Claude says work of a Thread's goes on in the background that is no
     /// housekeeping of its own (ADR 0103, decision 11).
     fn idle_since(&self) -> Option<Instant> {
-        if self.routes.busy() {
+        if self.busy_besides(None) {
             return None;
         }
         self.activity.idle_since()
@@ -202,9 +202,18 @@ impl Connection {
         &self.process
     }
 
-    /// Keeps the host while the Agent goes on by itself, as a turn does.
-    pub fn keep(&self) -> Held {
-        self.activity.hold()
+    /// Keeps the host while the returned guard lives, for `session`'s work,
+    /// or for a turn's that opens its session here.
+    pub fn keep(&self, session: Option<&acp::SessionId>) -> Held {
+        self.activity.hold_for(session.map(|session| &*session.0))
+    }
+
+    /// Whether work goes on here besides `session`'s: a prompt or work in
+    /// the background, or a hold, of another session or of none. With no
+    /// `session`, any work: the host is not idle then.
+    pub fn busy_besides(&self, session: Option<&acp::SessionId>) -> bool {
+        (self.routes.busy_besides(session))
+            || (self.activity).held_besides(session.map(|session| &*session.0))
     }
 
     /// Marks the host as just used, so it is not let go as idle.
@@ -527,7 +536,7 @@ fn announced(
         announced,
         parent,
         started: heard,
-        held: activity.hold(),
+        held: activity.hold_for(Some(&root.0)),
     });
 }
 
