@@ -6,6 +6,7 @@
 //! outlives the engine. Each watch of the tab says which are whole
 //! (#3678).
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -52,6 +53,16 @@ fn yes() -> bool {
     true
 }
 
+/// What `browser.take_files` takes: files given a machine's tab that go,
+/// as the files given with them failed, and no page is given them.
+#[derive(Clone, Debug, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export, export_to = "browser/")]
+pub struct TakeFiles {
+    pub tab: u32,
+    /// Their jobs, as `put_file` named them.
+    pub jobs: Vec<String>,
+}
+
 /// A file of the Person's device given a machine's tab, whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "browser/")]
@@ -68,6 +79,10 @@ pub(crate) struct Given {
     folder: Option<PathBuf>,
     /// In the order their first pieces came.
     jobs: Mutex<Vec<Job>>,
+    /// The jobs the window took back, by their tabs, until those go: a
+    /// piece of one that comes late, as a command once may, is refused.
+    /// Locked after `jobs`.
+    taken: Mutex<HashMap<u32, HashSet<String>>>,
     /// Counts each time a tab's whole files may be others than before.
     changed: watch::Sender<u64>,
 }
@@ -110,10 +125,7 @@ impl Given {
         use base64::Engine as _;
         let folder = (self.of_tab(put.tab))
             .ok_or_else(|| Refusal::app_unavailable("This Banda keeps no files for a page."))?;
-        if put.job.is_empty()
-            || put.job.len() > 64
-            || !(put.job.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
+        if !job_named(&put.job) {
             return Err(Refusal::invalid("A job is letters, digits and - only."));
         }
         let piece = (put.data.len() <= PIECE.div_ceil(3) * 4)
@@ -123,6 +135,10 @@ impl Given {
         let (tab, job) = (put.tab, put.job);
         let path = {
             let mut jobs = self.jobs.lock().unwrap();
+            let taken = self.taken.lock().unwrap();
+            if taken.get(&tab).is_some_and(|jobs| jobs.contains(&job)) {
+                return Err(taken_back());
+            }
             match jobs.iter().find(|of| of.is(tab, &job)) {
                 Some(known) => known.path.clone(),
                 None => {
@@ -141,22 +157,45 @@ impl Given {
         tokio::task::spawn_blocking(move || keep(&folder, &file, put.at, &piece))
             .await
             .map_err(|_| Refusal::internal())?
-            .inspect_err(|_| self.refuse(tab, &job))?;
+            // Refused, it goes: it is given again whole, under another job.
+            .inspect_err(|_| _ = self.take(tab, std::slice::from_ref(&job)))?;
+        // Taken back, or its tab gone, while the piece was written: the
+        // file goes again.
+        let kept = (self.jobs.lock().unwrap().iter_mut())
+            .find(|of| of.is(tab, &job))
+            .map(|of| of.whole |= put.last)
+            .is_some();
+        if !kept {
+            clear(self.of_tab(tab).map(|folder| folder.join(&job)));
+            return Err(taken_back());
+        }
         if put.last {
-            (self.jobs.lock().unwrap().iter_mut())
-                .filter(|of| of.is(tab, &job))
-                .for_each(|of| of.whole = true);
             self.tell();
         }
         Ok(path.to_string_lossy().into_owned())
     }
 
-    /// The file `job` of `tab` is refused, and goes: it is given again
-    /// whole, under another job.
-    fn refuse(&self, tab: u32, job: &str) {
-        (self.jobs.lock().unwrap()).retain(|of| !of.is(tab, job));
-        self.tell();
-        clear(self.of_tab(tab).map(|folder| folder.join(job)));
+    /// The files `jobs` of `tab` go, whole or not, from what is said and
+    /// from its folder; a piece of one that comes after is refused, as is
+    /// one of a job not begun yet. Answers how many there were.
+    pub fn take(&self, tab: u32, jobs: &[String]) -> u32 {
+        let jobs: Vec<&String> = jobs.iter().filter(|job| job_named(job)).collect();
+        let taken = {
+            let mut kept = self.jobs.lock().unwrap();
+            let before = kept.len();
+            kept.retain(|of| !(of.tab == tab && jobs.contains(&&of.job)));
+            let mut taken = self.taken.lock().unwrap();
+            (taken.entry(tab).or_default()).extend(jobs.iter().map(|job| (*job).clone()));
+            before - kept.len()
+        };
+        if taken > 0 {
+            self.tell();
+        }
+        clear(
+            jobs.iter()
+                .filter_map(|job| Some(self.of_tab(tab)?.join(job))),
+        );
+        u32::try_from(taken).unwrap_or(u32::MAX)
     }
 
     fn tell(&self) {
@@ -194,6 +233,9 @@ impl Given {
     pub fn forget(&self, tabs: impl IntoIterator<Item = u32>) {
         let tabs: Vec<u32> = tabs.into_iter().collect();
         (self.jobs.lock().unwrap()).retain(|of| !tabs.contains(&of.tab));
+        let mut taken = self.taken.lock().unwrap();
+        tabs.iter().for_each(|tab| _ = taken.remove(tab));
+        drop(taken);
         clear(tabs.into_iter().filter_map(|tab| self.of_tab(tab)));
     }
 }
@@ -210,16 +252,44 @@ impl crate::machine::Machine {
     /// the machine's tab `put.tab`: only the Person who may act there
     /// gives one, never an Agent. Answers the file's whole path there.
     pub(crate) async fn put_file(&self, call: &Call, put: PutFile) -> Result<String, Refusal> {
-        let (tab, job) = (put.tab, put.job.clone());
+        let tab = put.tab;
         self.actor(call, tab)?;
-        let path = self.tabs.files.put(put).await?;
-        // A tab closed meanwhile let its files go before this piece came.
-        if let Err(closed) = self.actor(call, tab) {
-            self.tabs.files.refuse(tab, &job);
-            return Err(closed);
-        }
-        Ok(path)
+        let path = self.tabs.files.put(put).await;
+        self.still(call, tab)?;
+        path
     }
+
+    /// The Person may still act on `tab`: where it is gone meanwhile,
+    /// what was kept of it after its files went goes too.
+    fn still(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
+        if let Err(refused) = self.actor(call, tab) {
+            if refused.code == banda_kernel::Code::NotFound {
+                self.tabs.files.forget([tab]);
+            }
+            return Err(refused);
+        }
+        Ok(())
+    }
+
+    /// Takes back the files `take.jobs` the Person gave the machine's tab
+    /// `take.tab`, as the files given with them failed: only the Person
+    /// who may act there, never an Agent. Answers how many there were.
+    pub(crate) fn take_files(&self, call: &Call, take: TakeFiles) -> Result<u32, Refusal> {
+        self.actor(call, take.tab)?;
+        let taken = self.tabs.files.take(take.tab, &take.jobs);
+        self.still(call, take.tab)?;
+        Ok(taken)
+    }
+}
+
+/// Whether `job` is a name of a job: letters, digits and `-`.
+fn job_named(job: &str) -> bool {
+    !job.is_empty() && job.len() <= 64 && job.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A piece of a file the window took back.
+fn taken_back() -> Refusal {
+    Refusal::conflict("That file was taken back: give it again.")
 }
 
 /// The last part of `name`, as a file of the tab's folder: one part,

@@ -1202,18 +1202,16 @@ impl Machine {
             .await
     }
 
-    /// `caller` sends a piece of a file of their device to a tab, as a
-    /// command, which leaves a receipt.
+    /// `caller` sends a piece of a file of their device to a tab.
     async fn put_file(&self, caller: Caller, params: Value) -> Result<Value, Refusal> {
-        let command = Some(CommandId::new());
+        self.command(caller, "browser.put_file", params).await
+    }
+
+    /// `caller` calls `method` as a command, which leaves a receipt.
+    async fn command(&self, caller: Caller, method: &str, params: Value) -> Result<Value, Refusal> {
+        let (project, command) = (Some(self.project), Some(CommandId::new()));
         (self.kernel)
-            .call(
-                caller,
-                "browser.put_file",
-                Some(self.project),
-                command,
-                params,
-            )
+            .call(caller, method, project, command, params)
             .await
     }
 
@@ -1444,6 +1442,50 @@ async fn a_watch_says_the_whole_files_given_its_tab_and_no_other_tab_s() {
     let refused = put("j1", 99, b"late", true).await.unwrap_err();
     assert_eq!(refused.code, Code::Conflict);
     assert_eq!(files_said(&mut watch).await, json!([]));
+}
+
+/// Files given with one that failed are taken back, whole or not, by
+/// the Person alone: the watch says them no more, and their folders go,
+/// so they hold none of the tab's 200 MB (#3678).
+#[tokio::test]
+async fn files_given_with_one_that_failed_are_taken_back_by_the_person() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let folder = machine.root.path().join("given").join(tab.to_string());
+    let person = || Caller::from(Participant::Person(machine.owner));
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let path = (machine.put_file(person(), piece(tab, "j1", "a.txt", 0, b"a")))
+        .await
+        .unwrap();
+    let said = json!([{ "name": "a.txt", "path": path }]);
+    assert_eq!(files_said(&mut watch).await, said);
+    let mut half = piece(tab, "j2", "b.txt", 0, b"half");
+    half["last"] = json!(false);
+    machine.put_file(person(), half).await.unwrap();
+
+    let take = json!({ "tab": tab, "jobs": ["j1", "j2", "j3"] });
+    let take_files = |caller| machine.command(caller, "browser.take_files", take.clone());
+    let agents = take_files(Caller::agent(by, machine.project)).await;
+    assert_eq!(agents.unwrap_err().code, Code::Forbidden);
+    assert_eq!(take_files(person()).await.unwrap(), json!(2));
+    assert_eq!(files_said(&mut watch).await, json!([]));
+    gone(&folder.join("j1")).await;
+    gone(&folder.join("j2")).await;
+    // Taken again, there are none; a piece that comes late, as a command
+    // once may, is refused, of a job begun or not.
+    assert_eq!(take_files(person()).await.unwrap(), json!(0));
+    for job in ["j2", "j3"] {
+        let late = machine.put_file(person(), piece(tab, job, "c.txt", 0, b"late"));
+        assert_eq!(
+            late.await.unwrap_err().message,
+            "That file was taken back: give it again."
+        );
+    }
+    assert!(!folder.join("j3").exists());
 }
 
 /// The files given the tab that the next state of `watch` says.

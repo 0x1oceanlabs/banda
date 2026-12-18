@@ -12,7 +12,8 @@ import { base64Of, dataUrl } from "@banda/ui/lib/files"
 
 /** Gives `files` to the machine's tab `tab`, each in its pieces in their
  * order: answers their jobs, by which an input gives the page them. The
- * first refusal, in the engine's words, ends it, and so does `signal`. */
+ * first refusal, in the engine's words, ends it, and so does `signal`:
+ * then what it gave goes back, as no input gives the page any (#3678). */
 export async function give(
   engine: Engine,
   project: ProjectId,
@@ -20,25 +21,30 @@ export async function give(
   files: readonly File[],
   signal?: AbortSignal
 ): Promise<string[]> {
-  const jobs = []
-  for (const file of files) {
-    const job = newId()
-    // An empty file is one empty piece.
-    for (let at = 0; at === 0 || at < file.size; at += PIECE) {
-      signal?.throwIfAborted()
-      const data = base64Of(await dataUrl(file.slice(at, at + PIECE)))
-      const last = at + PIECE >= file.size
-      await engine.commandAt(
-        "browser.put_file",
-        { tab, job, name: file.name, at, data, last },
-        project,
-        newId(),
-        // It goes now or not at all: a file given late has no
-        // input to go to.
-        { once: true }
-      )
+  const jobs: string[] = []
+  // It goes now or not at all: a file given late has no input to go to.
+  const once = { once: true }
+  try {
+    for (const file of files) {
+      const job = newId()
+      jobs.push(job)
+      // An empty file is one empty piece.
+      for (let at = 0; at === 0 || at < file.size; at += PIECE) {
+        signal?.throwIfAborted()
+        const data = base64Of(await dataUrl(file.slice(at, at + PIECE)))
+        const last = at + PIECE >= file.size
+        const put = { tab, job, name: file.name, at, data, last }
+        await engine.commandAt("browser.put_file", put, project, newId(), once)
+      }
     }
-    jobs.push(job)
+    return jobs
+  } catch (error) {
+    // Sent again once the engine is back, and waited for by no one: where
+    // it is not taken back, the tab's close frees them.
+    const take = { tab, jobs }
+    void engine
+      .commandAt("browser.take_files", take, project, newId())
+      .catch(() => undefined)
+    throw error
   }
-  return jobs
 }

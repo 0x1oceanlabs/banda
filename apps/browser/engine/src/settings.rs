@@ -16,6 +16,24 @@ use std::path::Path;
 use toml::Spanned;
 use ts_rs::TS;
 
+/// `browser.toml`: the device's, but what Agents may do, which is the
+/// machine's, where they run (ADR 0101, decision 3).
+pub(crate) const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<BrowserSettings>()
+    .class(
+        banda_look::Class::Device,
+        &[("agents", banda_look::Class::Machine)],
+    )
+    .only_the_person(only_the_person);
+
+/// Why only the Person changes the key of `parts` in `browser.toml` (ADR
+/// 0083): what Agents may do in the browser.
+fn only_the_person(parts: &[&str], _: Option<&str>) -> Option<&'static str> {
+    matches!(parts, ["agents", ..]).then_some(
+        "Only your Person says what Agents may do in Banda's browser. Give them the line, to \
+         set it themselves.",
+    )
+}
+
 /// Where a browser Pane shows its tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, TS, JsonSchema)]
 #[serde(rename_all = "lowercase")]

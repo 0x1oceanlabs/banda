@@ -114,6 +114,7 @@ browser.setup_watch	read	read	stream	-	-	-	-
 browser.snapshot	write	read	call	browser_snapshot	-	-	-
 browser.stop	decide	act	call	-	-	-	-
 browser.tabs	read	read	call	browser_tabs	-	-	-
+browser.take_files	write	act	command	-	-	-	-
 browser.wait_for	write	read	call	browser_wait_for	-	-	-
 browser.watch	read	read	stream	-	-	-	-
 browser.watched	read	read	call	-	-	-	-

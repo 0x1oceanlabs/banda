@@ -411,9 +411,8 @@ const NOT_AN_APP: [(&str, &str); 5] = [
     ("platform/theme/src/tokens.rs", "\"terminal\""),
     // A folder named files, in the agents module's own data.
     ("apps/agents/engine/src/kept.rs", "\"files\""),
-    // browser.toml's own table for Agents, and its sites; and the key of
-    // a tab that names the Project whose Agents opened it.
-    ("apps/browser/engine/src/lib.rs", "\"agents\""),
+    // browser.toml's own table for Agents, and its sites.
+    ("apps/browser/engine/src/settings.rs", "\"agents\""),
     ("apps/browser/engine/src/settings.rs", "\"agents."),
 ];
 

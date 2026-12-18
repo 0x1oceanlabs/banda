@@ -1667,6 +1667,7 @@ mod tests {
                     "browser.input",
                     "browser.left",
                     "browser.put_file",
+                    "browser.take_files",
                 ],
             ),
             (

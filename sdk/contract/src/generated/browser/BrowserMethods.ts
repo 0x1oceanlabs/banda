@@ -17,6 +17,7 @@ import type { Screenshot } from "./Screenshot";
 import type { Seen } from "./Seen";
 import type { SeenTab } from "./SeenTab";
 import type { Setup } from "./Setup";
+import type { TakeFiles } from "./TakeFiles";
 import type { WaitFor } from "./WaitFor";
 import type { Watch } from "./Watch";
 import type { Watched } from "./Watched";
@@ -184,6 +185,13 @@ input: CallMethod<Acts, null>,
  * Answers the file's whole path on the tab's machine.
  */
 put_file: CommandMethod<PutFile, string>, 
+/**
+ * Takes back files the Person gave a machine's tab with
+ * put_file, whole or not, where those given with them failed and
+ * no page is given them (#3678). Only the Person takes one back.
+ * Answers how many there were.
+ */
+take_files: CommandMethod<TakeFiles, number>, 
 /**
  * The Person stops the Agent that drives a machine's tab, the
  * one whose call came to it last: its calls there are refused
