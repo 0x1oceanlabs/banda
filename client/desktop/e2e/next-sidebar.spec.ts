@@ -375,9 +375,15 @@ test("the view button in the new sidebar's foot, before the bell, opens its thre
   await view.click()
   await pick("By section", /^card = "section"$/m)
   await linesAre(2, 1)
-  // At the width of a reply.
+  // At the width of a reply the card stands over the list, and the menu
+  // is opened from the list again.
   await page.setViewportSize({ width: 728, height: 900 })
-  await expect(menu).toBeVisible()
+  await page.getByRole("button", { name: /^Back to the list/ }).click()
+  await view.click()
+  await expect(menu.getByRole("radio", { checked: true })).toHaveText([
+    "Oldest",
+    "By section",
+  ])
   await shoot("view-menu-728")
 })
 
