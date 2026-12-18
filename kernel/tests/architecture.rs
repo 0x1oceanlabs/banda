@@ -318,7 +318,6 @@ const EMIT_UNDECLARED: &[(&str, usize)] = &[
     ("platform/harnesses/engine/src/usage/store.rs", 2),
     ("platform/network/engine/src/meeting.rs", 1),
     ("platform/network/engine/src/went.rs", 2),
-    ("platform/problems/engine/src/lib.rs", 2),
     ("platform/settings/engine/src/module.rs", 1),
     ("platform/workspaces/engine/src/lib.rs", 2),
     ("platform/workspaces/engine/src/stood.rs", 3),

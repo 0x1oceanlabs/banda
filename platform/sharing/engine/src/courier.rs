@@ -30,8 +30,7 @@ use crate::settings::{self, Shares};
 use crate::usage::{self, DAY_MS};
 use crate::{Clock, Ids, KEPT_MS, Never};
 use banda_kernel::{Effect, Error, Event, Listener, ModuleProject, Outcome, Retry, Tx};
-use banda_problems::Issue;
-use banda_problems::model::Problem;
+use banda_problems::Fact;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -190,21 +189,30 @@ impl Courier {
         event: &Event,
     ) -> Result<(), Error> {
         let shares = self.shares();
-        let made = if self.never.is_some() {
+        let fact = if self.never.is_some() {
             None
-        } else if event.kind == "issue.handed" {
-            let handed = Issue::deserialize(&event.payload)?;
-            // Its own random ID: the Person sent it, sharing or not.
-            let id = uuid::Uuid::new_v4().to_string();
-            let json = issue::issue(&handed, &id, &self.banda()).to_string();
-            Some(("issue", issue::about(&handed), json))
-        } else if shares.problems {
-            let problem = Problem::deserialize(&event.payload)?;
-            let id = self.ids.id(shares, false)?.unwrap_or_default();
-            let json = exception::exception(&problem, &id, &self.banda()).to_string();
-            Some(("$exception", exception::about(&problem), json))
         } else {
-            None
+            let fact = Fact::read(event);
+            if fact.is_none() {
+                // Its filter lets only these kinds in: one this build cannot
+                // read is gone by, not heard again at every start.
+                tracing::warn!(kind = %event.kind, version = event.version, "a problems fact this build cannot read");
+            }
+            fact
+        };
+        let made = match fact {
+            Some(Fact::IssueHanded(handed)) => {
+                // Its own random ID: the Person sent it, sharing or not.
+                let id = uuid::Uuid::new_v4().to_string();
+                let json = issue::issue(&handed, &id, &self.banda()).to_string();
+                Some(("issue", issue::about(&handed), json))
+            }
+            Some(Fact::Recorded(problem) | Fact::Again(problem)) if shares.problems => {
+                let id = self.ids.id(shares, false)?.unwrap_or_default();
+                let json = exception::exception(&problem, &id, &self.banda()).to_string();
+                Some(("$exception", exception::about(&problem), json))
+            }
+            _ => None,
         };
         let ack = heard.ack(event);
         project

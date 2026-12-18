@@ -494,9 +494,10 @@ pub fn own() -> Vec<OwnTable> {
 /// ```
 ///
 /// Each variant is one fact, its fields the payload: an Event's `kind` and
-/// `payload`. It makes, on the enum, `VERSION` and `emit(tx, subject,
+/// `payload`. It makes, on the enum, `VERSION`; `emit(tx, subject,
 /// author)`, which writes the fact with its kind and version, so no part
-/// says them twice; and its TypeScript type, written in the folder after
+/// says them twice; `read(event)`, which reads one back by the same
+/// declaration; and its TypeScript type, written in the folder after
 /// `in`, which the part's `methods!` names after `facts` so the contract
 /// lists it. Every fact is its part's own: none is published yet (ADR
 /// 0082, decision 5).
@@ -535,6 +536,19 @@ macro_rules! facts {
                 let kind = both["kind"].as_str().unwrap_or_default().to_owned();
                 let payload = both["payload"].take();
                 tx.emit(&kind, Self::VERSION, subject, author, &payload)
+            }
+
+            /// `event` as one of them, by its kind and payload: none for
+            /// another kind, a payload that is not its kind's, or a version
+            /// newer than this build knows. A kind is its part's alone, so
+            /// the caller hears only this part's facts (its listener's
+            /// `from`).
+            $vis fn read(event: &$crate::Event) -> Option<Self> {
+                if event.version > Self::VERSION {
+                    return None;
+                }
+                let both = serde_json::json!({ "kind": event.kind, "payload": event.payload });
+                serde_json::from_value(both).ok()
             }
         }
     };
