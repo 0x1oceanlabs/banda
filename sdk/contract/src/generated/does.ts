@@ -397,6 +397,8 @@ export const DOES = {
   "keys.settings_get": "read",
   "settings.read": "read",
   "keys.settings_read": "read",
+  "settings.may": "read",
+  "keys.settings_may": "read",
   "settings.changed": "read",
   "keys.settings_changed": "read",
   "sharing.state": "read",

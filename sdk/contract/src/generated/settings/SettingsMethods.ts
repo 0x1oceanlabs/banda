@@ -9,6 +9,7 @@ import type { RenameSetting } from "./RenameSetting";
 import type { ResetSetting } from "./ResetSetting";
 import type { SetSetting } from "./SetSetting";
 import type { SettingChanged } from "./SettingChanged";
+import type { SettingsMay } from "./SettingsMay";
 import type { SettingsRead } from "./SettingsRead";
 
 export type SettingsMethods = { 
@@ -53,6 +54,14 @@ get: CallMethod<GetSetting, string>,
  * window reads its own copy of it.
  */
 read: CallMethod<ReadSetting, SettingsRead>, 
+/**
+ * What you may change of one of this machine's settings files, by
+ * whose copy a key is: the machine's own (`machine`), its owner's
+ * (`shared`) and its own window's (`device`), each with the words
+ * a change of it is refused with, none where you may. A key only
+ * your Person changes is refused you with its own words still.
+ */
+may: CallMethod<ReadSetting, SettingsMay>, 
 /**
  * Each settings file with a part that is this machine's own, with
  * its `rev`: first as each is now, then each again as its part

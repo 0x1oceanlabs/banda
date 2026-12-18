@@ -24,6 +24,13 @@ pub struct ReadSetting {
     pub file: String,
 }
 
+/// Banda's settings file `name`, or that Banda has none so called.
+pub(crate) fn known(settings: Settings, name: &str) -> Result<&'static SettingsFile, Refusal> {
+    settings
+        .file(name)
+        .ok_or_else(|| Refusal::not_found(format!("{name} is not one of Banda's settings files")))
+}
+
 /// The machine's part of a settings file, as this machine has it now.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export, export_to = "settings/")]
@@ -72,11 +79,7 @@ pub struct SettingChanged {
 /// The machine's part of the settings file `name` in `config`, or why
 /// there is none to read.
 pub fn read(settings: Settings, config: &Path, name: &str) -> Result<SettingsRead, Refusal> {
-    let Some(file) = settings.file(name) else {
-        return Err(Refusal::not_found(format!(
-            "{name} is not one of Banda's settings files"
-        )));
-    };
+    let file = known(settings, name)?;
     if !file.has(Class::Machine) {
         return Err(Refusal::invalid(format!(
             "{name} holds nothing of this machine's own: each window reads its own copy of it"

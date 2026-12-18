@@ -341,7 +341,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 Banda's settings files through the engine (ADR 0016): a key set, taken out or renamed as `banda settings set` does it, and what a file says now, for the settings Pane, `banda settings` and an Agent's tools, whose files are read-only behind the fence. It refuses an Agent what only the Person changes (ADR 0083). It reads a machine's own part of each settings file, and says as it changes, for a window of another device (ADR 0106).
 
-Its methods, `banda call settings.<method>`: `set`, `reset`, `rename`, `get`, `read`, `changed`.
+Its methods, `banda call settings.<method>`: `set`, `reset`, `rename`, `get`, `read`, `may`, `changed`.
 
 What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
 

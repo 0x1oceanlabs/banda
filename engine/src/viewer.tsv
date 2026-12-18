@@ -117,6 +117,7 @@ pulls.repository	the repository's page	-
 pulls.watch	the Project's pull requests, as they change	-
 settings.changed	which settings file changed	-
 settings.get	a settings file's keys; nothing of the Harness list's file, but to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+settings.may	what the caller may change of the settings, by whose copy a key is, each refusal in its own words	engine/tests/door.rs::settings_may_says_a_change_refused_where_it_is_refused
 settings.read	a settings file's keys, and no value of the Harness list	-
 sharing.example	made-up examples of what Banda shares	-
 terminal.ports	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done

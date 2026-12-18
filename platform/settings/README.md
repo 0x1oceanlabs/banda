@@ -49,8 +49,17 @@ A Person changes a machine's settings files by `Administer`, as an
 owner or an admin (`may_change_file`); a member changes none of them,
 and a viewer nothing. An Agent changes them as its method's right lets
 it, but machine.toml, harnesses.toml and sharing.toml, which ask
-`Administer`. The keys module's `bind`, `free`, `reset` and `set_mod`
-ask the same of keys.toml.
+`Administer`. The machine's own window's keys (the `device` class, ADR
+0101, decision 3) are changed from that window or a program on the
+machine, never from another device at its door, as a tab shows the
+machine's look (ADR 0146, decision 4). The keys module's `bind`,
+`free`, `reset` and `set_mod` ask the same of keys.toml.
+`settings.may` says it of a file before a change: for each class, the
+words its change is refused with for the caller, from the same rule
+(`may_change_key`), so a window offers no change it would refuse; an
+engine from before it answers it not, and a window then offers the
+change and shows the refusal. A key only the Person changes (ADR 0083)
+is refused an Agent by `set` in its own words, which `may` does not say.
 The three are commands (#3093): sent again with their ID after a broken
 connection, they are answered as they were and write nothing again, and
 each keeps a fact in the machine's own log (`set`, `reset`, `renamed`)

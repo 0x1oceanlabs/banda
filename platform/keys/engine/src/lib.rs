@@ -20,7 +20,7 @@ use banda_kernel::{Call, Can, Kind, Module, Participant, Refusal, Right, Scope, 
 use banda_look::Problem;
 use banda_look::keys::{self as look, Args, Keys, Mod, NONE};
 use banda_settings::Settings;
-use banda_settings::module::{may_change_file, refused};
+use banda_settings::module::{OwnWindow, may_change_file, may_change_key, refused};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -441,11 +441,23 @@ pub struct KeysModule {
     /// Banda's settings, over the parts the engine hands them.
     settings: Settings,
     config: PathBuf,
+    /// Which devices at the door are this machine's own window, which
+    /// set its mod.
+    own: OwnWindow,
 }
 
 impl KeysModule {
     pub fn new(settings: Settings, config: PathBuf) -> Self {
-        KeysModule { settings, config }
+        KeysModule {
+            settings,
+            config,
+            own: std::sync::Arc::new(|_| false),
+        }
+    }
+
+    /// Says which devices at the door are this machine's own window.
+    pub fn own_window(self, own: OwnWindow) -> Self {
+        KeysModule { own, ..self }
     }
 
     async fn list(&self, _: Call, find: Find) -> Result<Vec<Listed>, Refusal> {
@@ -477,7 +489,8 @@ impl KeysModule {
     }
 
     async fn set_mod(&self, call: Call, set: SetMod) -> Result<String, Refusal> {
-        may_change_file(&call, FILE).await?;
+        // The mod is this machine's own window's.
+        may_change_key(self.settings, &call, &self.own, FILE, "mod").await?;
         set_mod(self.settings, &self.config, &set).map_err(refused)
     }
 }
