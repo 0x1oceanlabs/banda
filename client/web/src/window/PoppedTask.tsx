@@ -10,10 +10,11 @@
  */
 import type { ProjectSummary } from "@banda/contract"
 import { cn } from "@banda/ui/lib/utils"
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { CardTabs } from "../card/Tabs"
 import type { Entry } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import type { Around } from "./popped-pane"
 
 export function PoppedTask({
   lead,
@@ -21,15 +22,24 @@ export function PoppedTask({
   modules,
   project,
   frame,
+  tab,
 }: {
   lead: Entry
   /** The Group's other Panes, its tabs. */
   panes: readonly Entry[]
   modules: readonly string[]
   project: (entry: Entry) => ProjectSummary | undefined
+  /** The lead's frame. */
   frame: Frame
+  /** Draws the tab `id` with `draw`, as the engine has it, its frame
+   * made of `around` (`PoppedPane`). */
+  tab: (
+    id: string,
+    around: Around,
+    draw: (entry: Entry, frame: Frame) => ReactNode
+  ) => ReactNode
 }) {
-  const [focus, setFocus] = useState(lead.id)
+  const [focused, setFocus] = useState(lead.id)
   const [front, setFront] = useState<string>()
   // One that comes, as what the Agent opens, comes in front.
   const ids = panes.map((pane) => pane.id).join(" ")
@@ -41,17 +51,26 @@ export function PoppedTask({
     if (come) setFront(come.id)
   }
   const shown = panes.find((pane) => pane.id === front) ?? panes[0]
-  const own = useMemo<Frame>(
-    () => ({
-      ...frame,
-      focus: (entry) => {
-        setFocus(entry)
-        if (entry !== lead.id) setFront(entry)
-      },
-    }),
-    [frame, lead.id]
+  // The focus on a tab that closed goes to the one in front, or the Agent.
+  const focus = panes.some(({ id }) => id === focused)
+    ? focused
+    : (shown?.id ?? lead.id)
+  const focusOn = useMemo(
+    () => (entry: string) => {
+      setFocus(entry)
+      if (entry !== lead.id) setFront(entry)
+    },
+    [lead.id]
   )
-  const tile = (entry: Entry, card: "lead" | "tab") => (
+  const own = useMemo<Frame>(
+    () => ({ ...frame, focus: focusOn }),
+    [frame, focusOn]
+  )
+  const around = useMemo<Around>(
+    () => ({ ...frame, focus: focusOn }),
+    [frame, focusOn]
+  )
+  const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
     <PaneFrame
       entry={entry}
       modules={modules}
@@ -59,7 +78,7 @@ export function PoppedTask({
       marked={false}
       project={project(entry)}
       mixed={false}
-      frame={own}
+      frame={frame}
       hidden={card === "tab" && entry !== shown}
       card={card}
     />
@@ -71,7 +90,9 @@ export function PoppedTask({
         shown !== undefined && "grid-cols-2"
       )}
     >
-      <div className="flex min-h-0 min-w-0 flex-col">{tile(lead, "lead")}</div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {tile(lead, "lead", own)}
+      </div>
       {shown !== undefined && (
         <div className="flex min-h-0 min-w-0 flex-col border-l border-border">
           <CardTabs
@@ -93,7 +114,9 @@ export function PoppedTask({
                 pane === shown ? "flex" : "hidden"
               )}
             >
-              {tile(pane, "tab")}
+              {tab(pane.id, around, (entry, frame) =>
+                tile(entry, "tab", frame)
+              )}
             </div>
           ))}
         </div>

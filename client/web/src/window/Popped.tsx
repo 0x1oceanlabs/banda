@@ -3,7 +3,7 @@ import type { Engine } from "@banda/contract"
 import type { Run } from "@banda/core"
 import { useMachine, useModules } from "@banda/ui/hooks/use-status"
 import { useProjects } from "@banda/ui/hooks/use-projects"
-import { paneHost, type PaneState } from "@banda/ui/pane"
+import { paneHost } from "@banda/ui/pane"
 import {
   HostsContext,
   RunContext,
@@ -12,21 +12,20 @@ import {
   useOurs,
 } from "@banda/core/react"
 import { leads, nameOf, previewers, slotsOf, useLabel } from "../registry"
-import { closing } from "../tiling/opening"
 import { ROUTING } from "./actions"
 import { device } from "../boot"
 import { useKeys, usePoppedKeys } from "./keys"
 import { Listed, Machines, useSaidProjects } from "./machines"
-import { useRemovedClose } from "./removed"
-import { NO_VIEW, resolve, send } from "../tiling/arrange"
+import { NO_VIEW, resolve } from "../tiling/arrange"
 import { groupLed } from "../tiling/card"
 import { loadNext } from "../tiling/store"
+import { type Around, PoppedPane, usePoppedPane } from "./popped-pane"
 import { PoppedTask } from "./PoppedTask"
 import { keptPane, Naming } from "../tiling/naming"
 import { useArranged } from "../tiling/useArranged"
-import { type Entry, samePane } from "../tiling/model"
+import type { Entry } from "../tiling/model"
 import { RoutingContext } from "../tiling/mount"
-import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import { PaneFrame } from "../tiling/PaneFrame"
 import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { Previewers } from "@banda/ui/lib/previewers"
 import { Slots } from "@banda/ui/slots"
@@ -51,19 +50,6 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   useSaidProjects(hosts, saidHere)
   const live = useArranged(engine)
   const kept = live.state === "ready" ? live.view : undefined
-  // Its args as it asked for them, drawn until the engine's event is.
-  const [asked, setAsked] = useState<{ args: unknown; until: number }>()
-  const found = kept && keptPane(kept.workspaces, pane)
-  const args = asked && kept && asked.until > kept.at ? asked.args : found?.args
-  // The same object while it shows the same: an event of another Pane
-  // does not draw it again.
-  const [entry, setEntry] = useState<Entry>()
-  const now: Entry | undefined = found && {
-    id: pane,
-    project: found.project,
-    pane: { kind: found.kind, args: args as PaneState["args"] },
-  }
-  if (now ? !entry || !samePane(entry, now) : entry) setEntry(now)
   // In the new window, a Task's Agent takes its Group along (#4263).
   const [next] = useState(loadNext)
   const group = useMemo(
@@ -73,9 +59,46 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
         : undefined,
     [next, kept, pane]
   )
-  // Closed, by Alt+W here or by an Agent, it takes its window with it.
-  const gone = kept !== undefined && !found
   const back = useCallback(() => device.popped.close(pane), [pane])
+  // What its Panes say they show is kept by the engine, as in the window:
+  // by the Pane as the engine has it once that name has stood.
+  const [keptNow] = useState(() => new Store(kept))
+  useEffect(() => keptNow.set(kept), [keptNow, kept])
+  const naming = useMemo(
+    () =>
+      new Naming(engine, (id) => {
+        const now = keptNow.get()
+        return now && keptPane(now.workspaces, id)
+      }),
+    [engine, keptNow]
+  )
+  useEffect(() => () => naming.stop(), [naming])
+  const around: Around = useMemo(
+    () => ({
+      focus: () => undefined,
+      open: (project, opened, from, place) =>
+        device.popped.ask({
+          open: { project, pane: opened, from, ...(place && { place }) },
+        }),
+      name: (id) => naming.said(id),
+      run: (action, args, from) =>
+        device.popped.ask({
+          run: { action, ...(args && { args }), ...(from && { from }) },
+        }),
+      arrange: () => Promise.resolve(),
+      popOut: back,
+    }),
+    [back, naming]
+  )
+  const { entry, found, frame, close } = usePoppedPane(
+    engine,
+    kept,
+    pane,
+    around
+  )
+  // Closed, by Alt+W here or by an Agent, it takes its window with it;
+  // a Task's card Alt+W brings back instead.
+  const gone = kept !== undefined && !found
   useEffect(() => {
     if (gone) back()
   }, [gone, back])
@@ -89,65 +112,6 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     const named = title && machine ? `${title} · ${machine.name}` : title
     document.title = named ? `${named} — Banda` : "Banda"
   }, [title, machine])
-
-  const closeOf = useCallback(
-    (id: string) => {
-      send(engine, closing(id).command).catch((error: unknown) =>
-        console.warn("The Pane did not close:", error)
-      )
-    },
-    [engine]
-  )
-  const close = useCallback(() => closeOf(pane), [closeOf, pane])
-  // The window leaves it to this one, which knows what is typed in it.
-  useRemovedClose(entry, close)
-  // What it says it shows is kept by the engine, as in the window: by
-  // the Pane as the engine has it once that name has stood.
-  const [keptNow] = useState(() => new Store(found))
-  useEffect(() => keptNow.set(found), [keptNow, found])
-  const naming = useMemo(
-    () => new Naming(engine, keptNow.get),
-    [engine, keptNow]
-  )
-  useEffect(() => () => naming.stop(), [naming])
-  const frame: Frame = useMemo(
-    () => ({
-      focus: () => undefined,
-      open: (project, opened, from, place) =>
-        device.popped.ask({
-          open: { project, pane: opened, from, ...(place && { place }) },
-        }),
-      update: (id, { args }: PaneState) => {
-        // A tab of the Task's card is drawn as the engine has it.
-        if (id !== pane)
-          return void engine
-            .commandAt("workspaces.update", { pane: id, args })
-            .catch((error: unknown) =>
-              console.warn("The workspaces did not change:", error)
-            )
-        setAsked({ args, until: Infinity })
-        engine.commandAt("workspaces.update", { pane, args }).then(
-          ({ at }) =>
-            setAsked((was) =>
-              was?.args === args ? { args, until: at ?? 0 } : was
-            ),
-          (error: unknown) => {
-            console.warn("The workspaces did not change:", error)
-            setAsked(undefined)
-          }
-        )
-      },
-      name: () => naming.said(pane),
-      close: closeOf,
-      run: (action, args, from) =>
-        device.popped.ask({
-          run: { action, ...(args && { args }), ...(from && { from }) },
-        }),
-      arrange: () => Promise.resolve(),
-      popOut: back,
-    }),
-    [engine, pane, closeOf, back, naming]
-  )
 
   // What a part of its Pane runs, as a click in it: what that opens goes
   // beside it in the window, as from its tile (#4122).
@@ -185,6 +149,16 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
                         modules={modules}
                         project={projectOf}
                         frame={frame}
+                        tab={(id, own, draw) => (
+                          <PoppedPane
+                            key={id}
+                            engine={engine}
+                            kept={kept}
+                            id={id}
+                            around={own}
+                            draw={draw}
+                          />
+                        )}
                       />
                     ) : (
                       <PaneFrame

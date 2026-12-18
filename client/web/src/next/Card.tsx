@@ -41,7 +41,6 @@ import { useItems } from "../calls/stores"
 import { draftOf, identityOf, leads, showsOf, unsentIn } from "../registry"
 import {
   AGENT_LEAST,
-  awayWith,
   besideIn,
   cardOf,
   closedIn,
@@ -163,12 +162,6 @@ export const Card = memo(function Card({
     [workspaces]
   )
   const every = useMemo(() => entries(workspaces), [workspaces])
-  // A Task's Agent in a window of its own takes its Group's Panes there,
-  // the Task's card: here they draw where they stand (#4263).
-  const gone = useMemo(
-    () => awayWith(workspaces, away, leads),
-    [workspaces, away]
-  )
   // What the overview draws, read only while it is open.
   const overviewOpen = overview?.overviewState === "open"
   const groups = useMemo(
@@ -241,12 +234,12 @@ export const Card = memo(function Card({
           .split(" ")
           .map((id) => [
             id,
-            gone.has(id) ? undefined : (
+            away.has(id) ? undefined : (
               <Doors entry={id} zoomed={id === zoomed} frame={own} />
             ),
           ])
       ),
-    [ids, zoomed, gone, own]
+    [ids, zoomed, away, own]
   )
   const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
@@ -305,10 +298,11 @@ export const Card = memo(function Card({
       ),
     [to, seen.linked, frame]
   )
-  const sides = zoom === undefined && thread !== undefined && panes.length > 0
-  // The Task in a window of its own: its Agent's head says so here, and
-  // its panel is there, with no way to it here.
+  // The Task in a window of its own: its Agent's head says so here,
+  // across the card, and its panel is there, with no way to it here.
   const left = lead !== undefined && away.has(lead.id)
+  const sides =
+    zoom === undefined && thread !== undefined && panes.length > 0 && !left
   const hides = whole === "agent" || left
   const beside = sides && whole === undefined
   const tabs = zoom === undefined && !hides && (sides || panes.length > 1)
@@ -603,7 +597,7 @@ export const Card = memo(function Card({
                   // back to, as a Strip's.
                   selected={focus === entry.id}
                   marked={marked(entry)}
-                  away={gone.has(entry.id)}
+                  away={away.has(entry.id)}
                   item={item(entry)}
                   project={projectOf(entry.project)}
                   // A Pane alone names its Project: nothing stands beside
