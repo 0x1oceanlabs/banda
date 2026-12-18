@@ -8,7 +8,7 @@ import type { Foreign, Peeked, ProjectId } from "@banda/contract"
 import type { MachineIcon, Named } from "@banda/contract/machines"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { tilde } from "../settings/whose"
-import { type Answer, ANSWERS } from "../trust/trust"
+import { type Answer, ANSWERS, RESTORED } from "../trust/trust"
 import type { Branch, Browsing, Choice } from "./menu"
 
 /** The rows of Add Project, among the menu's. */
@@ -389,6 +389,18 @@ function fileRows(query: string, browsed: Browsing | undefined): Choice[] {
   return named
     ? [...files, ...above, ...inside]
     : [...above, ...files, ...inside]
+}
+
+/** A restore's row's title, as its view says it and its step's words
+ * find it. */
+export function restoreTitle(
+  row: Extract<Choice, { kind: "restore" }>
+): string {
+  if (!row.how) return "Cancel"
+  if (row.how.trusted !== undefined)
+    return (row.how.trusted ? RESTORED.trust : RESTORED.notYet).title
+  if (row.id === "restore.copy") return "Restore as a copy"
+  return row.create ? "Create & Restore here" : "Restore here"
 }
 
 /** The rows of a restore's step: Restore as a copy or Cancel, where its

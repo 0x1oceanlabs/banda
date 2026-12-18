@@ -18,7 +18,8 @@ export async function keyFor(
   from: string
 ): Promise<{ key?: string }> {
   const { keys } = await engine.call("projects.sealed_to", { from })
-  const key = await fileKey(keys)
+  // This device's part failing leaves the phrase, as no key does.
+  const key = await fileKey(keys).catch(() => undefined)
   return key === undefined ? {} : { key }
 }
 
@@ -28,7 +29,7 @@ export function restoreLine(
   on: string
 ): string | undefined {
   if (inside?.kind === "phrase")
-    return "This device has nothing to open this file with yet: the file was made before it said its seal key. Open it with the recovery phrase, or open Banda on this device once and back the Project up again."
+    return "This device's key does not open this file: it was sealed before this device said its key, or to other devices alone. Open it with the recovery phrase, or back the Project up again once Banda opened here."
   if (inside?.kind === "here")
     return `The Project ${inside.how.peeked.name} is on ${on} already. Restore it as a copy: a new Project beside it, with the Tasks the file holds.`
   if (inside?.kind !== "landing" && inside?.kind !== "vouch") return undefined

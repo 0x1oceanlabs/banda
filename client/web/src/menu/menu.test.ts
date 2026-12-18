@@ -903,6 +903,13 @@ describe("Add Project (ADR 0026)", () => {
       { id: "restore.not-yet", how: { trusted: false } },
       { id: "restore.trust", how: { trusted: true } },
     ])
+    // What is typed finds its answer, as the folder's question does.
+    expect(menuFor("trust", "root", vouch)[0].rows).toMatchObject([
+      { id: "restore.trust" },
+    ])
+    expect(menuFor("cancel", "root", here)[0].rows).toMatchObject([
+      { id: "restore.cancel" },
+    ])
   })
 
   test("no row of a file's steps is named by the phrase, and ⌫ takes the phrase with its step", () => {

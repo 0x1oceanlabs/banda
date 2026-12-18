@@ -23,6 +23,7 @@ import {
   addName,
   addRows,
   isRestoreStep,
+  restoreTitle,
   onBranch,
   type On,
   restoreRows,
@@ -508,10 +509,21 @@ export function menuOf({
     ])
   // The phrase's words find nothing: they go to the file alone.
   if (inside?.kind === "phrase") return []
-  if (isRestoreStep(inside))
+  if (isRestoreStep(inside)) {
+    const rows = restoreRows(inside, query, sources.browsed)
+    // A path is not a title: the folder's step is found by its path.
     return nonEmpty([
-      { label: "", rows: restoreRows(inside, query, sources.browsed) },
+      {
+        label: "",
+        rows:
+          inside.kind === "landing"
+            ? rows
+            : fitting(rows, (row) =>
+                row.kind === "restore" ? [restoreTitle(row)] : []
+              ),
+      },
     ])
+  }
 
   if (inside?.kind === "family")
     return nonEmpty([

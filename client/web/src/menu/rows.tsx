@@ -56,7 +56,7 @@ import {
   type Sources,
   LOCATE,
 } from "./menu"
-import { sourceWords, type Restoring } from "./add"
+import { restoreTitle, sourceWords } from "./add"
 import { type Shown as Scheme, themeDetail, THEMES_ROW } from "./theme"
 import { Soon } from "../trust/TrustCard"
 import { ISOLATED, RESTORED } from "../trust/trust"
@@ -305,7 +305,7 @@ export function RowView({
         </>
       )
     case "restore":
-      return <RestoreRow how={row.how} id={row.id} create={row.create} />
+      return <RestoreRow row={row} />
     case "folder": {
       const Icon = row.up ? CornerLeftUpIcon : FolderIcon
       return (
@@ -325,20 +325,14 @@ export function RowView({
 }
 
 /** A row of a restore's steps, by what it goes on to. */
-function RestoreRow({
-  how,
-  id,
-  create,
-}: {
-  how?: Restoring
-  id: string
-  create?: boolean
-}) {
+function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
+  const { how, create } = row
+  const title = restoreTitle(row)
   if (!how)
     return (
       <>
         <XIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">Cancel</span>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
       </>
     )
   if (how.trusted !== undefined)
@@ -348,14 +342,10 @@ function RestoreRow({
         {...(how.trusted ? RESTORED.trust : RESTORED.notYet)}
       />
     )
-  const [Icon, title, detail] =
-    id === "restore.copy"
-      ? [CopyIcon, "Restore as a copy", "A new Project with an id of its own"]
-      : [
-          create ? FolderPlusIcon : FolderIcon,
-          create ? "Create & Restore here" : "Restore here",
-          how.folder,
-        ]
+  const [Icon, detail] =
+    row.id === "restore.copy"
+      ? [CopyIcon, "A new Project with an id of its own"]
+      : [create ? FolderPlusIcon : FolderIcon, how.folder]
   return (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" />
