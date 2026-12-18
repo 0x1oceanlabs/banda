@@ -28,6 +28,7 @@ import type { ShowAs } from "./ShowAs";
 import type { Size } from "./Size";
 import type { Take } from "./Take";
 import type { Tidy } from "./Tidy";
+import type { TileHeight } from "./TileHeight";
 import type { Update } from "./Update";
 import type { Word } from "./Word";
 
@@ -95,6 +96,11 @@ size: CommandMethod<Size, Done>,
  * even one.
  */
 height: CommandMethod<Height, Done>, 
+/**
+ * Gives the upper tile of a Group's side panel, in the new
+ * window's card, its share of the panel's height; left out, half.
+ */
+tile_height: CommandMethod<TileHeight, Done>, 
 /**
  * Makes every Pane of a column as high as the others.
  */

@@ -419,6 +419,7 @@ export const DOES = {
   "workspaces.move_workspace": "act",
   "workspaces.size": "act",
   "workspaces.height": "act",
+  "workspaces.tile_height": "act",
   "workspaces.even": "act",
   "workspaces.maximize": "act",
   "workspaces.display": "act",
