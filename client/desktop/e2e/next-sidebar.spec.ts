@@ -387,6 +387,9 @@ test("Alt+L gives the list the focus on the open Task's card, from the chat or w
     "aria-selected",
     "true"
   )
+  // The pick's ring shows, as a key brought it.
+  await expect(list).toHaveAttribute("data-keyed", "")
+  await page.setViewportSize({ width: 1440, height: 900 })
   await shoot("list-key")
 
   // The arrows walk it, and Enter opens the card picked, its chat in focus.
