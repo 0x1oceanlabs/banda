@@ -684,8 +684,11 @@ pub struct Turn {
     /// It runs and was asked to stop.
     pub stopping: bool,
     /// The label of the wait whose news opened it, if one did (#3300): of
-    /// times that came together, each whole, joined by ", " (#4137).
+    /// times that came together, their labels joined by ", ".
     pub news: Option<String>,
+    /// The words of the times that opened it, which a Stop of it ends
+    /// (#4153); none for a turn kept before they were kept.
+    pub times: Vec<String>,
 }
 
 impl Turn {
@@ -706,8 +709,8 @@ pub fn insert_turn(
     sql.execute(
         "INSERT INTO agents_turns
          (id, thread, agent, author, message, state, settings, created_at, started_at, opener,
-          from_thread, news)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+          from_thread, news, times)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             turn.id,
             turn.thread,
@@ -720,7 +723,8 @@ pub fn insert_turn(
             (turn.state == TurnState::Running).then_some(at),
             word(turn.opener),
             turn.from_thread,
-            turn.news
+            turn.news,
+            json(&turn.times)?
         ],
     )?;
     Ok(())
@@ -740,7 +744,8 @@ pub fn turn_settings(sql: &Connection, turn: &Turn) -> Result<Settings, Error> {
     }
 }
 
-const TURN: &str = "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news
+const TURN: &str =
+    "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news, times
                     FROM agents_turns";
 
 fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
@@ -754,6 +759,7 @@ fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
         from_thread: row.get(6)?,
         stopping: row.get(7)?,
         news: row.get(8)?,
+        times: column(row, 9)?,
     })
 }
 
@@ -2962,6 +2968,51 @@ mod tests {
         assert_eq!((news(old), news(new).as_deref()), (None, Some("#7")));
     }
 
+    /// A turn times opened before a turn kept their words, which may still
+    /// be stopped, takes those its news names, as its Stop matched them
+    /// then; any other has none (#4153).
+    #[test]
+    fn a_turn_from_before_times_were_kept_takes_those_its_news_names() {
+        let sql = Connection::open_in_memory().unwrap();
+        let times = |m: &&str| m.contains("ADD COLUMN times");
+        let (before, from) = MIGRATIONS.split_at(MIGRATIONS.iter().position(times).unwrap());
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        sql.pragma_update(None, "foreign_keys", false).unwrap();
+        let thread = ThreadId::new();
+        let wait = "INSERT INTO agents_waits (thread, source, subject, set_at, label)
+                    VALUES (?1, 'agents.time', ?2, 0, ?3)";
+        for (subject, label) in [("every 60m", "every 1 h"), ("every 2h", "every 2 h")] {
+            sql.execute(wait, params![thread, subject, label]).unwrap();
+        }
+        let turn = |state: &str, opener: &str| {
+            let id = TurnId::new();
+            sql.execute(
+                "INSERT INTO agents_turns
+                   (id, thread, agent, author, message, state, created_at, opener, news)
+                 VALUES (?1, ?2, '', '', '', ?3, 0, ?4, 'every 1 h, #7')",
+                params![id, thread, state, opener],
+            )
+            .unwrap();
+            id
+        };
+        let (waits, ended, own) = (
+            turn("queued", "told"),
+            turn("done", "told"),
+            turn("queued", "person"),
+        );
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
+        let times = |id: TurnId| -> String {
+            let read = "SELECT times FROM agents_turns WHERE id = ?1";
+            sql.query_row(read, params![id], |row| row.get(0)).unwrap()
+        };
+        assert_eq!(times(waits), r#"["every 60m"]"#);
+        assert_eq!((times(ended), times(own)), ("[]".into(), "[]".into()));
+    }
+
     /// A Task something happened in after its archive, by an engine that
     /// left the mark on it, has none once this one opens its store; one
     /// nothing happened in stays in Archive (#3197).
@@ -3148,6 +3199,7 @@ mod tests {
                 from_thread: None,
                 stopping: false,
                 news: None,
+                times: Vec::new(),
             };
             insert_turn(&sql, &turn, by_person, at, &Settings::default()).unwrap();
             turn.id
@@ -3318,6 +3370,7 @@ mod tests {
             from_thread: None,
             stopping: false,
             news: None,
+            times: Vec::new(),
         };
         let settings = Settings::default();
         insert_turn(&sql, &turn, Participant::Agent(agent), 10, &settings).unwrap();
@@ -3381,6 +3434,7 @@ mod tests {
                 from_thread: None,
                 stopping: false,
                 news: None,
+                times: Vec::new(),
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -3516,6 +3570,7 @@ mod tests {
                 from_thread: None,
                 stopping: false,
                 news: None,
+                times: Vec::new(),
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
             turn.id
@@ -3886,6 +3941,7 @@ mod tests {
                 from_thread: None,
                 stopping: false,
                 news: None,
+                times: Vec::new(),
             };
             let author = message.author;
             insert_turn(&self.sql, &turn, author, 0, &Settings::default()).unwrap();
@@ -4091,6 +4147,7 @@ mod tests {
             from_thread: None,
             stopping: false,
             news: None,
+            times: Vec::new(),
         };
         let author = Participant::Agent(kept.agent);
         insert_turn(&kept.sql, &running, author, 10, &Settings::default()).unwrap();
@@ -4775,6 +4832,7 @@ mod tests {
             from_thread: None,
             stopping: false,
             news: None,
+            times: Vec::new(),
         };
         insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
         let notice = said(Body::Notice {
@@ -4891,6 +4949,7 @@ mod tests {
             from_thread: None,
             stopping: false,
             news: None,
+            times: Vec::new(),
         };
         insert_turn(sql, &turn, author, 1, &Settings::default()).unwrap();
         let lines = ChangedLines {

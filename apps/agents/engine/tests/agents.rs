@@ -2571,6 +2571,57 @@ fn the_persons_stop_ends_every_time_that_opened_the_turn() {
     });
 }
 
+/// Two times of one label, `every 60m` and `every 1h`: the first comes,
+/// and the Person's Stop of its turn ends it and not the other (#4153).
+#[test]
+fn the_persons_stop_ends_the_time_that_came_and_not_one_of_its_label() {
+    let root = tempfile::tempdir().unwrap();
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project, thread) = first.block_on(async {
+        let world = World::new(root.path()).await;
+        let (thread, view) = world.finish(None, "hello").await;
+        for every in ["60m", "1h"] {
+            let wait = json!({ "every": every });
+            world
+                .call(agent_of(&view), "agents.wait", wait)
+                .await
+                .unwrap();
+        }
+        (world.owner, world.project, thread)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root.path());
+    let due = banda_kernel::now_ms() - 60_000;
+    let store = root.path().join(".data/projects").join(project.to_string());
+    let sql = rusqlite::Connection::open(store.join("project.sqlite3")).unwrap();
+    let set = "UPDATE agents_waits SET until = ?1 WHERE subject = 'every 60m'";
+    assert_eq!(sql.execute(set, [due]).unwrap(), 1);
+    drop(sql);
+    let second = tokio::runtime::Runtime::new().unwrap();
+    second.block_on(async {
+        let kernel = World::open(root.path(), owner).await;
+        let world = World {
+            kernel,
+            owner,
+            project,
+            harness: "fake".into(),
+        };
+        let labels: Vec<_> = (world.listed(&thread).await.waits.into_iter())
+            .map(|on| on.label)
+            .collect();
+        assert_eq!(labels, ["every 1 h", "every 1 h"]);
+        let view = world.until(&thread, |v| v.turns.len() == 2).await;
+        let ask = json!({ "turn": view.turns[1].id });
+        world
+            .call(world.person(), "agents.stop", ask)
+            .await
+            .unwrap();
+        let left = world.listed(&thread).await.waits;
+        let left: Vec<_> = left.iter().map(|on| on.subject.as_str()).collect();
+        assert_eq!(left, ["every 1h"]);
+    });
+}
+
 /// A wait whose moment passed while the engine was off (#3300): as it
 /// starts, it opens one turn, its line says it came late, and it ends.
 #[test]

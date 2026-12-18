@@ -558,4 +558,17 @@ CREATE TABLE agents_landed (
     // job cut short by a restart asks their copies back (#3938).
     "ALTER TABLE agents_moves ADD COLUMN landings TEXT NOT NULL DEFAULT '[]';",
     "ALTER TABLE agents_threads ADD COLUMN reactions_read INTEGER;", // when its Agent last read its Person's reactions (#4146; `reactions.rs`)
+    // The words of the times that opened a turn, which its Stop ends
+    // (#4153; `waits.rs`): a turn Banda opened that may still be stopped
+    // takes those of its Task's times its news names, as its Stop matched
+    // before.
+    r#"
+ALTER TABLE agents_turns ADD COLUMN times TEXT NOT NULL DEFAULT '[]';
+UPDATE agents_turns SET times = (
+    SELECT json_group_array(w.subject) FROM agents_waits w
+    WHERE w.thread = agents_turns.thread AND w.source = 'agents.time'
+      AND instr(', ' || agents_turns.news || ', ', ', ' || w.label || ', ') > 0
+)
+WHERE opener = 'told' AND news IS NOT NULL AND state IN ('queued', 'running');
+"#,
 ];

@@ -410,6 +410,7 @@ pub fn post(
         from_thread,
         stopping: false,
         news: None,
+        times: Vec::new(),
     };
     sent::here(tx, author, &turn, (&text, &from))?;
     let posted = Fact::MessagePosted {

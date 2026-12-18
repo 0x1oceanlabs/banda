@@ -77,6 +77,7 @@ pub fn queue(
         from_thread,
         stopping: false,
         news: None,
+        times: Vec::new(),
     };
     make(tx, author, &turn, Event::Queue, None)?;
     Ok(turn.id)
