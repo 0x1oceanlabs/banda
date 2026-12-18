@@ -38,7 +38,7 @@ use crate::own_asks;
 use crate::starters;
 use crate::store;
 use banda_kernel::{AgentId, Call, Error, Participant, ProjectId, Refusal, Tx};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -356,7 +356,7 @@ pub async fn pointing(call: &Call, ask: PointingAsk) -> Result<Vec<PointerWaits>
             // The latest first: those the window holds name their
             // Questions before any older one is taken, each Question once.
             let (mut named, mut early) = (Vec::new(), Vec::new());
-            for (item, older) in store::pointers(sql, thread, before)? {
+            for (item, older) in pointers(sql, thread, before)? {
                 let Some((author, pointer)) = pointer_of(&item) else {
                     continue;
                 };
@@ -450,6 +450,29 @@ fn pointer(
         return Err(Refusal::forbidden(ONLY_THEIRS).into());
     }
     Ok((agent, points))
+}
+
+/// The entries of Thread `thread` that point at a Question (#4102), the
+/// latest first, each with whether it comes before its entry `before`,
+/// as each does where it says none.
+fn pointers(
+    sql: &Connection,
+    thread: ThreadId,
+    before: Option<ItemId>,
+) -> Result<Vec<(Item, bool)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT id, turn, author, at, body, thread,
+         ?2 IS NULL OR rowid < (SELECT rowid FROM agents_items WHERE id = ?2)
+         FROM agents_items WHERE thread = ?1 AND sub IS NULL
+         AND json_extract(body, '$.points') IS NOT NULL ORDER BY rowid DESC",
+    )?;
+    let rows = statement.query_map(params![thread, before], |row| {
+        Ok((
+            store::read_item(row)?,
+            row.get::<_, Option<bool>>(6)?.unwrap_or(false),
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The Agent that wrote entry `item` and the Question it points at, where

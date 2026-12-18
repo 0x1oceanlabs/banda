@@ -1775,29 +1775,6 @@ pub fn items(sql: &Connection, thread: ThreadId) -> Result<Vec<Item>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The entries of Thread `thread` that point at a Question (#4102), the
-/// latest first, each with whether it comes before its entry `before`,
-/// as each does where it says none.
-pub fn pointers(
-    sql: &Connection,
-    thread: ThreadId,
-    before: Option<ItemId>,
-) -> Result<Vec<(Item, bool)>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT id, turn, author, at, body, thread,
-         ?2 IS NULL OR rowid < (SELECT rowid FROM agents_items WHERE id = ?2)
-         FROM agents_items WHERE thread = ?1 AND sub IS NULL
-         AND json_extract(body, '$.points') IS NOT NULL ORDER BY rowid DESC",
-    )?;
-    let rows = statement.query_map(params![thread, before], |row| {
-        Ok((
-            read_item(row)?,
-            row.get::<_, Option<bool>>(6)?.unwrap_or(false),
-        ))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// A Question of the Thread's that a lane asked, `?1`.
 const ASKED_BY: &str = "sub IS NULL AND json_extract(body, '$.kind') = 'question' AND json_extract(body, '$.sub') = ?1";
 
