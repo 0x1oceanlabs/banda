@@ -2657,7 +2657,10 @@ test("a line's start makes it a heading, a list, a task, a quote or a rule", asy
   ].join("\n")
   await expect.poll(sent(thread, "ship it")).toBe(written)
 
-  // Backspace at an item's start makes it text again.
+  // Backspace at an item's start makes it text again. Back in the box by
+  // a click, as a Person comes back from a message's Copy: the focus given
+  // back alone leaves the page's caret where it was.
+  await composer.click()
   await composer.pressSequentially("- gone", typing)
   await composer.press("Home", typing)
   // Keys outrun the selection's news to the editor, by more than a turn
