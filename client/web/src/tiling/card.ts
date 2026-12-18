@@ -496,15 +496,18 @@ export function pulledBy(
   return widthFor(share + by / scale, held, least, most)
 }
 
-/** The set share one on from `now`, or back, of those the room has:
- * within a pixel of one, it is at it, however it got there. */
+/** The set share one on, or back, of those the room has, from the one
+ * `kept`, else the one drawn: what is kept goes before what is drawn, as
+ * a second press may come before the first one's drawing. Within a pixel
+ * of a set share, it is at it, however it got there. */
 function stepped(
   room: CardRoom,
   steps: readonly Width[],
-  now: number,
+  kept: number | undefined,
   by: 1 | -1,
   wrap: boolean
 ): Width | undefined {
+  const now = Math.min(room.most, Math.max(room.least, kept ?? room.share))
   const fit = setWidths(room, steps)
   const at = fit
     .map((step) => share(step) ?? 0)
@@ -529,11 +532,7 @@ export function agentStep(
   const { workspace, ...beside } = besideIn(state, leads)
   const shown = cardOf(workspace, leads, false, beside)
   if (!room || !shown?.columns || shown.whole) return undefined
-  const { least, most } = room
-  // What the column keeps goes before what is drawn: a second press may
-  // come before the first one's drawing.
-  const now = Math.min(most, Math.max(least, shown.width ?? room.share))
-  const next = stepped(room, look.presets, now, by, wrap)
+  const next = stepped(room, look.presets, shown.width, by, wrap)
   return next === undefined ? undefined : sized(shown.columns.thread, next)
 }
 
@@ -558,10 +557,8 @@ export function tileStep(
   const [top, bottom] = shown.tiles
   const inTile = (tile: CardTile | undefined) =>
     tile?.panes.some((pane) => pane.id === shown.focus) === true
-  const toward = inTile(top) ? by : inTile(bottom) ? -by : undefined
+  const toward = inTile(top) ? by : inTile(bottom) ? (-by as 1 | -1) : undefined
   if (toward === undefined) return undefined
-  const { least, most } = room
-  const now = Math.min(most, Math.max(least, shown.height ?? room.share))
-  const next = stepped(room, look.heights, now, toward as 1 | -1, wrap)
+  const next = stepped(room, look.heights, shown.height, toward, wrap)
   return next === undefined ? undefined : tiled(upper, next)
 }
