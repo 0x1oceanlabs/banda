@@ -48,6 +48,7 @@ agents.pin	manage	act	command	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
 agents.point	write	act	command	point	-	-	-
 agents.pointed	read	read	call	-	-	-	-
+agents.pointing	read	read	call	-	-	-	-
 agents.preview_visual	write	read	call	preview_visual	-	-	-
 agents.react	write	act	command	-	-	-	-
 agents.read	write	act	command	-	-	-	-

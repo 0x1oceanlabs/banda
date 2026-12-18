@@ -68,6 +68,8 @@ import type { PlanAsk } from "./PlanAsk";
 import type { Point } from "./Point";
 import type { Pointed } from "./Pointed";
 import type { PointedAsk } from "./PointedAsk";
+import type { PointerWaits } from "./PointerWaits";
+import type { PointingAsk } from "./PointingAsk";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { React } from "./React";
@@ -604,6 +606,11 @@ point: CommandMethod<Point, string>,
  * What a pointer shows: its Question, read where it is (#4091).
  */
 pointed: CallMethod<PointedAsk, Pointed>, 
+/**
+ * The pointers of a Task whose Question waits, of its latest
+ * (#4102): a window counts those it holds no page of yet.
+ */
+pointing: CallMethod<PointingAsk, Array<PointerWaits>>, 
 /**
  * What your Person decided in this Project: the latest 50
  * Questions its Agents asked with `ask`, open or answered, with

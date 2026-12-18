@@ -17,6 +17,9 @@
 //!   Task; of another machine, by `pointed` (below). The tool's answer
 //!   tells the Agent which, as a window or a machine from before draws
 //!   the line there.
+//! - A window counts those of a Task's latest pointers that wait by
+//!   `pointing` (#4102), for one pointed at before the first page it
+//!   holds.
 //! - The Person answers it by the one door, `agents.answer`, in the
 //!   asker's Project (ADR 0191, decisions 5 and 6).
 //! - A window that cannot read another machine's Project asks `pointed`
@@ -198,13 +201,7 @@ fn withhold(question: &mut Item) {
 /// refused for anything else.
 fn waiting(tx: &mut Tx<'_>, task: ThreadId, item: ItemId) -> Result<String, Error> {
     let (asker, question) = asked(tx.sql(), task, item)?;
-    if !matches!(
-        question.body,
-        Body::Question {
-            state: QuestionState::Open,
-            ..
-        }
-    ) {
+    if !open(&question) {
         let ended = "That Question is no longer asked: its Task shows how it ended.";
         return Err(Refusal::conflict(ended).into());
     }
@@ -279,10 +276,7 @@ pub async fn pointed(
         (None, None) => {
             let (entry, caller) = (ask.entry, call.participant());
             let (author, pointer) = here.read(move |sql| pointer(sql, entry, caller)).await?;
-            if pointer.project != here.id() {
-                return away(call, author, pointer).await;
-            }
-            read(pointer.task, pointer.item).await?
+            return shows(call, author, pointer).await.map_err(reached);
         }
         _ => {
             let only = "A window asks `pointed` with the entry that points; another Project, \
@@ -296,6 +290,116 @@ pub async fn pointed(
         question,
         machine: machine.filter(|_| call.delivered_from_machine().is_some()),
     })
+}
+
+/// What `pointer`, written by `author`, shows a window: its Question,
+/// read here where it is of this Project, else asked where it is.
+async fn shows(call: &Call, author: AgentId, pointer: Pointer) -> Result<Pointed, Refusal> {
+    let here = call.project();
+    if pointer.project != here.id() {
+        return away(call, author, pointer).await;
+    }
+    let Pointer { task, item, .. } = pointer;
+    let (asker, question) = here.read(move |sql| asked(sql, task, item)).await?;
+    Ok(Pointed {
+        title: titled(asker.title),
+        harness: asker.harness,
+        question,
+        machine: None,
+    })
+}
+
+/// How many of a Task's latest pointers `pointing` reads.
+const LATEST: usize = 20;
+
+/// A pointer of a Task whose Question waits, as `pointing` answers it.
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct PointerWaits {
+    /// The entry that points.
+    pub entry: ItemId,
+    /// The Project of the Task that asks.
+    pub project: ProjectId,
+    /// What its card shows.
+    pub pointed: Pointed,
+}
+
+/// What `pointing` is asked.
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct PointingAsk {
+    /// The Task, as `tasks` lists it.
+    #[serde(alias = "task")]
+    pub thread: ThreadId,
+    /// The first entry a window holds of it: only pointers before it, and
+    /// none at a Question one after it points at too. None: all.
+    #[ts(optional)]
+    #[serde(default)]
+    pub before: Option<ItemId>,
+}
+
+/// The pointers of a Task before its entry `before` whose Question waits,
+/// the latest first, of the latest [`LATEST`] (#4102): so a window counts
+/// one pointed at before the first page it holds. A Question an entry it
+/// holds points at too is left to that entry's card, and each counts
+/// once. Each is read as `pointed` reads it. Where the machine of another
+/// Project is not reached now, the others of that Project are left out
+/// too, so an away machine costs one wait.
+pub async fn pointing(call: &Call, ask: PointingAsk) -> Result<Vec<PointerWaits>, Refusal> {
+    let (caller, PointingAsk { thread, before }) = (call.participant(), ask);
+    let early = call
+        .project()
+        .read(move |sql| {
+            if !theirs(sql, thread, caller)? {
+                return Err(Refusal::forbidden(ONLY_THEIRS).into());
+            }
+            // The latest first: those the window holds name their
+            // Questions before any older one is taken, each Question once.
+            let (mut named, mut early) = (Vec::new(), Vec::new());
+            for (item, older) in store::pointers(sql, thread, before)? {
+                let Some((author, pointer)) = pointer_of(&item) else {
+                    continue;
+                };
+                let question = (pointer.project, pointer.item);
+                if named.contains(&question) {
+                    continue;
+                }
+                named.push(question);
+                if older && early.len() < LATEST {
+                    early.push((item.id, author, pointer));
+                }
+            }
+            Ok(early)
+        })
+        .await?;
+    let (mut waiting, mut away) = (Vec::new(), Vec::new());
+    for (entry, author, pointer) in early {
+        let project = pointer.project;
+        if away.contains(&project) {
+            continue;
+        }
+        match shows(call, author, pointer).await {
+            Ok(pointed) if open(&pointed.question) => waiting.push(PointerWaits {
+                entry,
+                project,
+                pointed,
+            }),
+            Err(refused) if refused == banda_kernel::no_project() => away.push(project),
+            Ok(_) | Err(_) => {}
+        }
+    }
+    Ok(waiting)
+}
+
+/// Whether `question` waits for its answer.
+fn open(question: &Item) -> bool {
+    matches!(
+        question.body,
+        Body::Question {
+            state: QuestionState::Open,
+            ..
+        }
+    )
 }
 
 /// The Question `pointer` names in another Project, asked there by
@@ -315,15 +419,17 @@ async fn away(call: &Call, author: AgentId, pointer: Pointer) -> Result<Pointed,
         task: Some(pointer.task),
     };
     let params = serde_json::to_value(asked).map_err(|_| Refusal::internal())?;
-    let read = here.ask(pointer.project, "pointed", by, params).await;
-    let read = read.map_err(|refused| {
-        if refused == banda_kernel::no_project() {
-            Refusal::conflict("The machine of that Question is not reached now.")
-        } else {
-            refused
-        }
-    })?;
-    banda_kernel::decode(read)
+    banda_kernel::decode(here.ask(pointer.project, "pointed", by, params).await?)
+}
+
+/// What a window is told of a Project not reached now: that its machine
+/// is not, not that its Question is gone.
+fn reached(refused: Refusal) -> Refusal {
+    if refused == banda_kernel::no_project() {
+        Refusal::conflict("The machine of that Question is not reached now.")
+    } else {
+        refused
+    }
 }
 
 /// The pointer entry `entry` of this Project holds, and the Agent that
@@ -335,8 +441,21 @@ fn pointer(
     caller: Participant,
 ) -> Result<(AgentId, Pointer), Error> {
     let found = store::item(sql, entry)?;
-    let Some((
-        thread,
+    let Some((thread, (agent, points))) =
+        found.and_then(|(thread, item)| Some((thread, pointer_of(&item)?)))
+    else {
+        return Err(Refusal::not_found("That entry points at no Question.").into());
+    };
+    if !theirs(sql, thread, caller)? {
+        return Err(Refusal::forbidden(ONLY_THEIRS).into());
+    }
+    Ok((agent, points))
+}
+
+/// The Agent that wrote entry `item` and the Question it points at, where
+/// it is a pointer.
+fn pointer_of(item: &Item) -> Option<(AgentId, Pointer)> {
+    match item {
         Item {
             author: Participant::Agent(agent),
             body:
@@ -345,19 +464,20 @@ fn pointer(
                     ..
                 },
             ..
-        },
-    )) = found
-    else {
-        return Err(Refusal::not_found("That entry points at no Question.").into());
-    };
-    let theirs = match caller {
+        } => Some((*agent, (**points).clone())),
+        _ => None,
+    }
+}
+
+/// Whether `caller` reads what Task `thread`'s Agent pointed at: an
+/// Agent, by its rights, or the Person that Task works for alone.
+fn theirs(sql: &Connection, thread: ThreadId, caller: Participant) -> Result<bool, Error> {
+    Ok(match caller {
         Participant::Agent(_) => true,
         Participant::Person(person) => starters::own(sql, thread, Some(person))?,
         Participant::Machine(_) => false,
-    };
-    if !theirs {
-        let only = "Only the Person this Task works for reads the Question its Agent pointed at.";
-        return Err(Refusal::forbidden(only).into());
-    }
-    Ok((agent, *points))
+    })
 }
+
+const ONLY_THEIRS: &str =
+    "Only the Person this Task works for reads the Question its Agent pointed at.";

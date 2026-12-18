@@ -14103,6 +14103,85 @@ async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
     assert_eq!(text, "Release asks you a Question: answer it there.");
 }
 
+/// A window counts the Questions an Arc pointed at before the first page
+/// it holds (#4102): `pointing` names the pointers of its latest whose
+/// Question waits, the latest first, each as `pointed` reads it, here or
+/// in another Project, for the Person the Task works for alone.
+#[tokio::test]
+async fn a_task_says_which_of_its_pointers_wait() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, view) = world.finish(None, "hi there").await;
+    world.rename(&task, Some("Pricing")).await.unwrap();
+    let asker = agent_of(&view);
+    let mut questions = Vec::new();
+    for title in ["Which layout?", "Which colour?"] {
+        let asked = json!({ "title": title, "about": "Both are built.", "choices": [{ "name": "One" }, { "name": "Other" }] });
+        (world.call(asker, "agents.ask", asked).await).unwrap();
+        let view = (world.until(&task, |v| {
+            own_asked(v).is_some_and(|(_, said, ..)| said == title)
+        }))
+        .await;
+        questions.push(own_asked(&view).unwrap().0);
+    }
+    let (home, _) = world.beside("Home").await;
+    let (far, view) = home.finish(None, "hi there").await;
+    home.rename(&far, Some("Release")).await.unwrap();
+    let asked = json!({ "title": "Ship it?", "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
+    (home.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = home.until(&far, |v| own_asked(v).is_some()).await;
+    let (shipping, ..) = own_asked(&view).unwrap();
+    let (arc, agent) = world.at_work().await;
+    for question in &questions {
+        let point = json!({ "task": task, "entry": question });
+        (world.call(agent, "agents.point", point).await).unwrap();
+    }
+    let there = json!({ "task": far, "entry": shipping, "project": home.project });
+    (world.call(agent, "agents.point", there).await).unwrap();
+    let answer = json!({ "item": questions[0], "choice": "accept", "values": { "answer": "1" } });
+    (world.call(world.person(), "agents.answer", answer).await).unwrap();
+
+    let pointing = |who| world.call(who, "agents.pointing", json!({ "task": arc }));
+    let waiting = pointing(world.person()).await.unwrap();
+    let waiting = waiting.as_array().unwrap();
+    let said: Vec<_> = (waiting.iter())
+        .map(|one| {
+            let pointed = &one["pointed"];
+            (
+                pointed["title"].as_str().unwrap(),
+                pointed["question"]["body"]["title"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [("Release", "Ship it?"), ("Pricing", "Which colour?")]
+    );
+    assert_eq!(waiting[0]["project"], json!(home.project));
+    let entries: Vec<_> = world
+        .thread(&arc)
+        .await
+        .items
+        .iter()
+        .map(|item| json!(item.id))
+        .collect();
+    assert!(waiting.iter().all(|one| entries.contains(&one["entry"])));
+    // Before the entry a window holds first, only the older pointers.
+    let before = json!({ "thread": arc, "before": waiting[0]["entry"] });
+    let older = world
+        .call(world.person(), "agents.pointing", before)
+        .await
+        .unwrap();
+    let older = older.as_array().unwrap();
+    assert_eq!(older.len(), 1);
+    assert_eq!(older[0]["entry"], waiting[1]["entry"]);
+
+    // Another Person reads none of it.
+    let stranger = Participant::Person(PersonId::new());
+    let refused = pointing(stranger).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+}
+
 /// A window reads a Question of another machine's Task where an Agent
 /// pointed at it (#4091), through its own engine, which asks it there as
 /// the Agent that pointed: by the entry that points alone, and only a
