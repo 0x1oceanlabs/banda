@@ -58,7 +58,7 @@ export const SIDEBAR_KEYS: readonly {
     does: "beside",
     id: "sidebar.open-picked-beside",
     title:
-      "Open the card picked beside, or in the new window in a window of its own",
+      "Open the picked Task in a window of its own; in the old window, beside it",
     keys: [{ code: "Enter", shift: true }],
   },
   {
