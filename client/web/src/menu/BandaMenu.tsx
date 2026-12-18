@@ -11,6 +11,7 @@ import {
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
+import { cn } from "@banda/ui/lib/utils"
 import type { Bind, Look } from "@banda/contract/look"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
@@ -829,7 +830,12 @@ function Menu({
   const From = asked?.from ? GitBranchIcon : FileIcon
   return (
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
-      <div className="flex items-center gap-2 border-b px-3">
+      <div
+        className={cn(
+          "flex items-center gap-2 border-b px-3",
+          inside?.kind === "phrase" && "flex-wrap pt-2.5"
+        )}
+      >
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
         {chipsOf(path).map((name, at) => (
           <span
@@ -839,36 +845,50 @@ function Menu({
             {name}
           </span>
         ))}
-        <input
-          ref={field}
-          autoFocus
-          // Every key comes here while one is taken, the window's too.
-          data-takes-keys={taking ? "" : undefined}
-          value={taking ? "" : words}
-          onChange={(event) => {
-            const typed = event.currentTarget.value
-            // Only what is typed or pasted starts it over: a part taken
-            // out of the middle leaves `//` for a moment.
-            const added = typed.length > words.length
-            setWords(isPathField(inside) && added ? restarted(typed) : typed)
-            setIndex(0)
-            setActing(undefined)
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={
-            restorePlaceholder(inside, onName) ??
-            placeholderOf(taking, inside, at, machines.length > 0)
-          }
-          // The phrase is typed for this step alone: nothing keeps it.
-          autoComplete={inside?.kind === "phrase" ? "off" : undefined}
-          spellCheck={inside?.kind === "phrase" ? false : undefined}
-          aria-label="Search"
-          role="combobox"
-          aria-expanded
-          aria-controls="banda-menu-list"
-          aria-activedescendant={current && optionId(current)}
-          className="h-11 min-w-0 flex-1 bg-transparent text-title outline-none placeholder:text-muted-foreground"
-        />
+        {inside?.kind === "phrase" ? (
+          // The phrase is typed for this step alone, whole on its own
+          // lines: nothing keeps it, nor checks its spelling.
+          <textarea
+            autoFocus
+            rows={1}
+            value={words}
+            onChange={(event) => setWords(event.currentTarget.value)}
+            onKeyDown={onKeyDown}
+            placeholder={restorePlaceholder(inside, onName)}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Recovery phrase"
+            className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-title outline-none placeholder:text-muted-foreground"
+          />
+        ) : (
+          <input
+            ref={field}
+            autoFocus
+            // Every key comes here while one is taken, the window's too.
+            data-takes-keys={taking ? "" : undefined}
+            value={taking ? "" : words}
+            onChange={(event) => {
+              const typed = event.currentTarget.value
+              // Only what is typed or pasted starts it over: a part taken
+              // out of the middle leaves `//` for a moment.
+              const added = typed.length > words.length
+              setWords(isPathField(inside) && added ? restarted(typed) : typed)
+              setIndex(0)
+              setActing(undefined)
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={
+              restorePlaceholder(inside, onName) ??
+              placeholderOf(taking, inside, at, machines.length > 0)
+            }
+            aria-label="Search"
+            role="combobox"
+            aria-expanded
+            aria-controls="banda-menu-list"
+            aria-activedescendant={current && optionId(current)}
+            className="h-11 min-w-0 flex-1 bg-transparent text-title outline-none placeholder:text-muted-foreground"
+          />
+        )}
       </div>
       {(said || asked?.line) && (
         <div

@@ -922,6 +922,8 @@ describe("Add Project (ADR 0026)", () => {
         menuFor("", "root", inside)[0]?.rows.map((row) => row.id) ?? []
     )
     expect(ids.join(" ")).not.toContain("orbit")
+    // The phrase's words find nothing, as a search would.
+    expect(menuFor("orbit canal", "root", phrase)).toEqual([])
     expect(
       [phrase, landing, vouch].map((one) => one.id).join(" ")
     ).not.toContain("orbit")
