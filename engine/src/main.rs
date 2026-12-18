@@ -458,8 +458,9 @@ enum Command {
     Skill {
         /// Prints this topic instead.
         topic: Option<String>,
-        /// Writes the skill into this folder as an Agent Skills folder,
-        /// SKILL.md and references/, for a Harness to load.
+        /// Writes the skill as an Agent Skills folder, SKILL.md and
+        /// references/, for a Harness to load: in this folder if it is
+        /// named banda, else in banda/ inside it. Prints where.
         #[arg(long, conflicts_with = "topic")]
         export: Option<PathBuf>,
     },
@@ -1263,8 +1264,11 @@ fn skill(topic: Option<String>, export: Option<PathBuf>) -> ExitCode {
 
     if let Some(folder) = export {
         return match banda_skill::export(&folder) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => Failure::Broken(format!("{}: {error}", folder.display())).exit(),
+            Ok(written) => {
+                crate::say!("{}", written.display());
+                ExitCode::SUCCESS
+            }
+            Err(words) => Failure::Broken(words).exit(),
         };
     }
     let text = match banda_skill::read(topic.as_deref(), Reach::Command) {

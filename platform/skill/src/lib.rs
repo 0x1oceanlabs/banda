@@ -20,7 +20,7 @@
 //! (ADR 0165).
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 /// One topic: a page of the skill an Agent reads when it needs it.
@@ -169,16 +169,29 @@ fn list(reach: Reach) -> String {
     text
 }
 
-/// Writes the skill into `folder` as an Agent Skills folder: `SKILL.md`
-/// and `references/<topic>.md`, so a Person can give it to any Harness.
-pub fn export(folder: &Path) -> std::io::Result<()> {
+/// The skill's name, which its folder is named too (agentskills.io).
+const NAME: &str = "banda";
+
+/// Writes the skill as an Agent Skills folder, `SKILL.md` and
+/// `references/<topic>.md`, so a Person can give it to any Harness: in
+/// `folder` where it is named as the skill, `.` too, else in a folder of
+/// that name inside it, as the format asks (#4175). Answers the folder it
+/// wrote, or what failed, by its path.
+pub fn export(folder: &Path) -> Result<PathBuf, String> {
+    let whole = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    let folder = match whole.file_name().is_some_and(|name| name == NAME) {
+        true => whole,
+        false => whole.join(NAME),
+    };
+    let failed = |error: std::io::Error| format!("{}: {error}", folder.display());
     let references = folder.join("references");
-    std::fs::create_dir_all(&references)?;
-    std::fs::write(folder.join("SKILL.md"), core(Reach::Files))?;
+    std::fs::create_dir_all(&references).map_err(failed)?;
+    std::fs::write(folder.join("SKILL.md"), core(Reach::Files)).map_err(failed)?;
     for topic in topics() {
-        std::fs::write(references.join(format!("{}.md", topic.name)), topic.body)?;
+        let page = references.join(format!("{}.md", topic.name));
+        std::fs::write(page, topic.body).map_err(failed)?;
     }
-    Ok(())
+    Ok(folder)
 }
 
 /// The front matter's `name` and `description`, and the page under it.
@@ -307,14 +320,30 @@ mod tests {
         assert!(look.contains("```toml\n#:schema ./schemas/look.schema.json\n# How Banda looks."));
     }
 
+    /// The export is an Agent Skills folder as the specification says
+    /// (agentskills.io/specification, #4175): named as the skill, whose
+    /// name and description are of the lengths it allows, and whose
+    /// `SKILL.md` is under 500 lines.
     #[test]
     fn export_writes_an_agent_skills_folder() {
         let dir = tempfile::tempdir().unwrap();
-        export(dir.path()).unwrap();
-        let skill = std::fs::read_to_string(dir.path().join("SKILL.md")).unwrap();
-        assert!(skill.starts_with("---\nname: banda\ndescription: "));
+        let folder = export(dir.path()).unwrap();
+        let whole = dunce::canonicalize(dir.path()).unwrap();
+        assert_eq!(folder, whole.join(NAME));
+        // A folder named as the skill already takes it as it is.
+        assert_eq!(export(&folder).unwrap(), folder);
+        let skill = std::fs::read_to_string(folder.join("SKILL.md")).unwrap();
+        let core = page("SKILL.md", skill.clone().leak());
+        let name = core.name;
+        let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        assert!((1..=64).contains(&name.len()) && name.chars().all(allowed));
+        assert!(!name.starts_with('-') && !name.ends_with('-') && !name.contains("--"));
+        assert_eq!(name, NAME);
+        assert!((1..=1024).contains(&core.description.chars().count()));
+        let lines = skill.lines().count();
+        assert!(lines < 500, "SKILL.md is {lines} lines");
         for topic in topics() {
-            let page = dir.path().join(format!("references/{}.md", topic.name));
+            let page = folder.join(format!("references/{}.md", topic.name));
             assert_eq!(std::fs::read_to_string(page).unwrap(), topic.body);
         }
     }
