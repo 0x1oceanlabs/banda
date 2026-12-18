@@ -6,6 +6,7 @@ import { FadeText } from "@banda/ui/components/fade-text"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 import { useContext } from "react"
+import { rowLook } from "../cards/row"
 import { type ArcCalls, type Block, sectionKey } from "../model/inbox"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
@@ -64,7 +65,7 @@ export function ArcRow({
     // Heard after its name, which stays the Arc's.
     "aria-description": calls && callsSaid(calls),
     className: cn(
-      "flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
+      "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
       away && "text-muted-foreground",
       listed.arc?.main && "font-semibold"
     ),
@@ -100,12 +101,11 @@ export function ArcRow({
       )}
     </>
   )
+  const look = rowLook({ current })
   const line = (
     <div
-      className={cn(
-        "group/arc flex items-center gap-1 rounded-control pr-1 hover:bg-foreground/5",
-        current && "bg-foreground/8"
-      )}
+      data-fill={look["data-fill"]}
+      className={cn(look.className, "group/arc flex items-center gap-1 pr-1")}
     >
       {field ? (
         <div {...stopProps}>{held}</div>
@@ -183,17 +183,20 @@ export function NewArcRow({
 }) {
   const open = useOpen()
   const current = useInFocus(draft)
+  const look = rowLook({ current })
   return (
     <button
       type="button"
       {...pickProps(stop, picked)}
       data-new-arc={first ? "first" : ""}
       data-current={current || undefined}
+      data-fill={look["data-fill"]}
       tabIndex={-1}
       className={cn(
-        "flex min-h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-ui outline-none hover:bg-foreground/5",
+        look.className,
+        "flex w-full items-center gap-2 px-2 text-left text-ui outline-none",
         first ? "font-semibold" : "text-muted-foreground hover:text-foreground",
-        current && "bg-foreground/8 text-foreground"
+        current && "text-foreground"
       )}
       // The focus stays where it was: on the list, or in a Pane.
       onMouseDown={(event) => event.preventDefault()}

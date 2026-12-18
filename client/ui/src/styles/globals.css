@@ -582,8 +582,10 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
   --sidebar-inset: var(--sidebar-width);
 }
 /*
- * A sidebar card under the pointer (ADR 0098, decision 10; spec S7a).
- * Its fill comes at once and goes over 100 ms (ADR 0088, decision 2).
+ * A sidebar row under the pointer, a card's, a Pane's, an Arc's or a New
+ * line's (`data-fill`, `sidebar/cards/row.tsx`; ADR 0098, decision 10;
+ * spec S7a; #4325). Its fill comes at once and goes over 100 ms (ADR
+ * 0088, decision 2).
  * Its acts stand over line 1's right, whose cell keeps their room while
  * they show, so the hover moves nothing but the title's fade, which ends
  * before them at once, and comes back at once. They come over --dur-fast
@@ -593,8 +595,8 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
  * act on the list's pick (S7b). Plain `:hover`, not Tailwind's, which
  * asks for (hover: hover).
  */
-[data-row]:hover > [data-card]::before,
-[data-card]:hover::before {
+:is([data-row], [data-pane-row]):hover > [data-fill]::before,
+[data-fill]:hover::before {
   opacity: 1;
   transition-duration: 0s;
 }
