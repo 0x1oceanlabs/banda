@@ -505,6 +505,8 @@ export function menuOf({
         rows: fitting(trustRows(inside.how), (row) => [row.answer.title]),
       },
     ])
+  // The phrase's words find nothing: they go to the file alone.
+  if (inside?.kind === "phrase") return []
   if (
     inside?.kind === "here" ||
     inside?.kind === "landing" ||
