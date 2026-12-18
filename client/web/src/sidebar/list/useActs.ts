@@ -1,4 +1,4 @@
-import { useEngineOf, useRun } from "@banda/core/react"
+import { useEngineOf, useHere, useRun } from "@banda/core/react"
 import { toast } from "@banda/ui/components/sonner"
 import type { ItemAction } from "@banda/ui/module"
 import { type Act, actsOf } from "../model/acts"
@@ -7,6 +7,7 @@ import { itemActionOf } from "../../window/items"
 import { leftSaid, REFUSED } from "../model/refusals"
 import { pickLater } from "./LaterPicker"
 import { archivedOf, toldArchived } from "../model/undo"
+import { useTaskInFocus } from "../sources"
 
 /** What an act on a card is told besides: the card's element, where the
  * Later picker opens; by a key, what to do as it takes the card out of
@@ -43,9 +44,11 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
   const run = useRun()
   const doing = useDoing()
   const away = useAway()
+  const front = useFront()
   return (row, act, { card, gone, done: untilDone }) => {
     const { listed } = row
     const project = row.project.id
+    const wasFront = act === "archive" && front(row)
     // The card goes, unless its App refuses.
     const done = () => {
       const reached = away(row) === undefined
@@ -70,8 +73,16 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
     else doing(row, "archive", { archived: act === "archive" })
     // Its Undo puts back the Thread as it stood before.
     if (act === "archive" && reached)
-      toldArchived(run, [archivedOf(project, listed, Date.now())])
+      toldArchived(run, [archivedOf(project, listed, Date.now(), wasFront)])
   }
+}
+
+/** Whether `row`'s card is the one in front in the new window, as its
+ * archive is about to close it: its Undo opens it again (#4281). */
+function useFront(): (row: Row) => boolean {
+  const next = useHere((here) => here.next === true)
+  const inFocus = useTaskInFocus()
+  return (row) => next && inFocus() === `${row.project.id}:${row.listed.id}`
 }
 
 /** Why the Window does not reach `row`'s machine now, in the words its
@@ -98,6 +109,7 @@ export function useArchiveAll(): (rows: readonly Row[]) => void {
   const run = useRun()
   const doing = useDoing()
   const away = useAway()
+  const front = useFront()
   return (rows) => {
     const acted: Row[] = []
     const left: string[] = []
@@ -114,7 +126,7 @@ export function useArchiveAll(): (rows: readonly Row[]) => void {
     }
     const now = Date.now()
     const undos = acted.map((row) =>
-      archivedOf(row.project.id, row.listed, now)
+      archivedOf(row.project.id, row.listed, now, front(row))
     )
     for (const row of acted) doing(row, "archive", { archived: true })
     toldArchived(run, undos, said)

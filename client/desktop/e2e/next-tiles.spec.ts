@@ -605,3 +605,45 @@ test("a Task a chat names opens as its own card, with the way back in its head u
     card.getByRole("tab", { name: /^Read the docs/ })
   ).toHaveAttribute("aria-selected", "true")
 })
+
+test("the Undo of an archive opens the card it closed again where it was in front, and no card of one that was not (#4281)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await send(window, "Write the docs")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const row = (name: RegExp) => sidebar.getByRole("option", { name })
+  const archive = async (name: RegExp) => {
+    await row(name).click({ button: "right" })
+    await page.getByRole("menuitem", { name: /^Archive/ }).click()
+    const toast = page.getByRole("listitem").filter({ hasText: "Archived" })
+    await toast.getByRole("button", { name: "Undo" }).click()
+  }
+
+  // The card in front: archived, its card goes; its Undo brings it back.
+  await row(/^hello,/).click()
+  const hello = card.getByText("You said: hello")
+  await expect(hello).toBeVisible()
+  await row(/^hello,/).click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
+  await expect(hello).toBeHidden()
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Archived" })
+    .getByRole("button", { name: "Undo" })
+    .click()
+  await expect(hello).toBeVisible()
+  await expect(row(/^hello,/)).toBeVisible()
+
+  // One not in front: its Undo brings it back to the list, and the card
+  // stays as it is.
+  await archive(/^Write the docs,/)
+  await expect(row(/^Write the docs,/)).toBeVisible()
+  await expect(hello).toBeVisible()
+  await expect(card.getByText("You said: Write the docs")).toHaveCount(0)
+})

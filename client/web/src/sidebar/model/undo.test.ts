@@ -137,3 +137,32 @@ test("Archive N done is one act: one Undo takes it all back, and its toast says 
     "t3",
   ])
 })
+
+test("in the new window the Undo of the Task whose card was in front opens its card again, after its marks, as its row's click does (#4281)", () => {
+  const run = vi.fn()
+  toldArchived(run, [
+    archivedOf(S1, thread({ id: "t1" }), NOW),
+    archivedOf(
+      S1,
+      thread({
+        id: "t2",
+        pane: { kind: "agents.task", args: { thread: "t2" } },
+      }),
+      NOW,
+      true
+    ),
+  ])
+  lastToast().action.onClick()
+  expect(run.mock.calls).toEqual([
+    ["agents.archive", { project: S1, item: "t1", archived: false }],
+    ["agents.archive", { project: S1, item: "t2", archived: false }],
+    [
+      "pane.pick",
+      { project: S1, pane: { kind: "agents.task", args: { thread: "t2" } } },
+    ],
+  ])
+})
+
+test("an archive that was not in front opens no Pane on its Undo", () => {
+  expect(archivedOf(S1, thread(), NOW)).not.toHaveProperty("front")
+})
