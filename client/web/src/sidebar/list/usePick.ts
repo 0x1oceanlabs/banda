@@ -323,6 +323,12 @@ export function usePick({
     /** Moves the pick by `step`, as the small inbox puts it on its first
      * card. */
     step: to,
+    /** Puts the pick back on the open Thread's card, where it is drawn,
+     * as the key to the list asks (#4225). */
+    toOpen: () => {
+      const { open } = now.current
+      if (stopOf(open)) pick(open)
+    },
     /** What Enter does on a stop that is no card: a group's header folds
      * or unfolds, and "+ N more" shows the rest (`expand`). */
     enter: (stop: Element) => (unfolded(stop) ? shut(stop) : expand(stop)),

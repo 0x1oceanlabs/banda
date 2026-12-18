@@ -469,6 +469,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Show or hide the sidebar (`sidebar.toggle`), Alt+A
 - Switch between the new window and the old one (`window.next`)
 - Turn Quiet on or off (`quiet.toggle`), Alt+Q
+- Go to the list of Tasks (`sidebar.focus`), Alt+L
 - Open the card picked, or go to where its unseen begins (`sidebar.open-picked`), Return, `[binds.sidebar]`
 - Open the card picked beside the Pane in focus (`sidebar.open-picked-beside`), Shift+Return, `[binds.sidebar]`
 - Archive the card picked, or bring it back (`sidebar.archive-picked`), S, `[binds.sidebar]`

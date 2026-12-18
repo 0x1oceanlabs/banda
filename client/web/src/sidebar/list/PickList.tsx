@@ -226,7 +226,7 @@ export function useSidebarKeys(
     view.show(asked)
     if (sections) listbox.current?.focus({ preventScroll: true })
   }
-  useAskedTab(tab, show, listbox, !passing)
+  useAskedTab(tab, show, listbox, picking.toOpen, !passing)
   const aside = useRef<HTMLElement>(null)
   useEffect(() => scope(aside.current), [scope])
   useLayoutEffect(() => {

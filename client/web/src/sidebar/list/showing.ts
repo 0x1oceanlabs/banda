@@ -6,7 +6,7 @@
  * tab and gives its list the focus once the tab is drawn. Plain
  * `sidebar.show`, a notice's, asks no tab and takes no focus.
  * `sidebar.focus` (#4225) asks for the list as it is (`askList`): the
- * same road, with no tab to show.
+ * same road, with no tab to show, and the pick on the open Task's card.
  */
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react"
 import { type Tab, TABS } from "../model/inbox"
@@ -22,14 +22,17 @@ const hearing = new Set<() => void>()
  * there only while a search runs. */
 export const isTab = (tab: unknown): tab is Tab => TABS.includes(tab as Tab)
 
-/** Asks the Sidebar to show `tab`, with the focus in its list. */
-export function askTab(tab: Tab | typeof HERE) {
-  asked = tab
+function ask(what: Tab | typeof HERE) {
+  asked = what
   for (const hear of hearing) hear()
 }
 
-/** Asks the Sidebar to give its list the focus, on the tab in view. */
-export const askList = () => askTab(HERE)
+/** Asks the Sidebar to show `tab`, with the focus in its list. */
+export const askTab = (tab: Tab) => ask(tab)
+
+/** Asks the Sidebar to give its list the focus, on the tab in view and
+ * the open Task's card. */
+export const askList = () => ask(HERE)
 
 /** The tab asked for, once: it is taken. */
 function taken(): Tab | typeof HERE | undefined {
@@ -41,21 +44,25 @@ function taken(): Tab | typeof HERE | undefined {
 /**
  * The Sidebar's half: a tab asked for as it is drawn, or later while it
  * shows, is shown by `show`, and once `tab`, the one in view, is it, the
- * list (`list`) takes the focus. A list that is not the sidebar's, as the
- * small inbox's, takes none (`on`).
+ * list (`list`) takes the focus. The list asked for as it is takes it at
+ * once, its pick put back on the open card first (`toOpen`). A list that
+ * is not the sidebar's, as the small inbox's, takes none (`on`).
  */
 export function useAskedTab(
   tab: Tab,
   show: (tab: Tab) => void,
   list: RefObject<HTMLElement | null>,
+  toOpen: () => void,
   on = true
 ) {
   const showing = useRef(show)
+  const opening = useRef(toOpen)
   // The tab in view, and the one whose list takes the focus once drawn.
   const shown = useRef(tab)
   const focusOn = useRef<Tab | undefined>(undefined)
   useLayoutEffect(() => {
     showing.current = show
+    opening.current = toOpen
   })
   useLayoutEffect(() => {
     shown.current = tab
@@ -68,6 +75,10 @@ export function useAskedTab(
     const take = () => {
       const tab = taken()
       if (tab === undefined) return
+      if (tab === HERE) {
+        focusOn.current = undefined
+        opening.current()
+      }
       if (tab === HERE || tab === shown.current)
         return list.current?.focus({ preventScroll: true })
       focusOn.current = tab

@@ -49,7 +49,11 @@ are put in order only while unfolded. The Archive's section shows its
 last three, then "All in the archive", which shows in place as many as
 its tab does, and is cut again once folded. A tab asked for
 (`sidebar.show {tab}`, inbox zero's "N someday ›") is its section
-unfolded, its head at the list's top (`SidebarView.show`).
+unfolded, its head at the list's top (`SidebarView.show`). A click on a
+card gives the focus to its chat; Alt+L (`sidebar.focus`, the new
+window's alone) gives it to the list, its pick on the open Task's card,
+the sidebar shown if it was hidden (`askList` in `list/showing.ts`,
+#4225); Esc gives it back.
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.

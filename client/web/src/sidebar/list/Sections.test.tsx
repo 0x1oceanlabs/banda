@@ -232,7 +232,19 @@ test("asked for the list, as by its key, the list takes the focus on the open Ta
     document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
   await draw("Seen")
   await act(async () => askList())
-  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  const listbox = document.activeElement as HTMLElement
+  expect(listbox.getAttribute("role")).toBe("listbox")
+  expect(picked()).toMatch(/^Seen/)
+  // The pick moved and left behind, the key puts it back on the open one.
+  await act(async () =>
+    listbox.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+    )
+  )
+  expect(picked()).not.toMatch(/^Seen/)
+  await act(async () => listbox.blur())
+  await act(async () => askList())
+  expect(document.activeElement).toBe(listbox)
   expect(picked()).toMatch(/^Seen/)
   act(() => unmount?.())
   document.body.replaceChildren()
