@@ -454,8 +454,9 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   window.banda("act", "terminal.new")
   await expect.poll(names).toHaveLength(2)
   // The terminal runs a program, which its label says.
-  await upper.getByRole("tab").last().click()
-  await card.locator(".xterm:visible").click()
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
   await page.keyboard.type("sleep 300")
   await page.keyboard.press("Enter")
   await expect(upper.getByRole("tab", { name: /sleep/ })).toBeVisible()
@@ -463,7 +464,7 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   // Archived from its card's menu in the list.
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await sidebar
-    .getByRole("option", { name: /^You said: hello/ })
+    .getByRole("option", { name: /^hello,/ })
     .click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Archive/ }).click()
   const ask = page.getByRole("dialog", { name: "Close this Pane?" })
