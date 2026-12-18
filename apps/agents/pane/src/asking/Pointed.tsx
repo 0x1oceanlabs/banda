@@ -124,18 +124,32 @@ function PointedAway({
   const [round, setRound] = useState(0)
   // The answers sent here, while the reads after the last are to come.
   const [sent, setSent] = useState<number | null>(null)
-  // An answer chosen, sent as the read right after it settles: the asking
-  // engine judges it, and that read draws the card as it stands.
+  // An answer chosen, sent as the read right after it settles, or after
+  // FRESH, or as the card goes, whichever is first: the asking engine
+  // judges it, and that read draws the card as it stands.
   const chosen = useRef<Chosen | null>(null)
   const [sending, setSending] = useState(false)
   const [seen, setSeen] = useState(false)
   const front = useInFront()
   const read = useRef(0)
   const again = useCallback(() => setRound((round) => round + 1), [])
-  const send = useEffectEvent((view: PointedView, answer: Chosen) => {
+  const send = useEffectEvent((fresh?: PointedView) => {
+    const answer = chosen.current
+    if (!answer) return
+    chosen.current = null
+    setSending(false)
+    const view = fresh ?? answer.view
     run(ANSWER, answerOf(asker, view, answer.choice, answer.values))
     setSent((sent) => (sent ?? 0) + 1)
   })
+  useEffect(() => {
+    if (!sending) return
+    const wait = setTimeout(send, FRESH)
+    return () => {
+      clearTimeout(wait)
+      send()
+    }
+  }, [sending])
   // The one reader: as drawn, and again as `round` counts.
   useEffect(() => {
     let stopped = false
@@ -143,10 +157,7 @@ function PointedAway({
     // A read begun before the answer was chosen does not send it.
     const settle = (fresh?: PointedView) => {
       const answer = chosen.current
-      if (!answer || answer.round > round) return
-      chosen.current = null
-      setSending(false)
-      send(fresh ?? answer.view, answer)
+      if (answer && answer.round <= round) send(fresh)
     }
     engine.call("agents.pointed", { entry }, { project }).then(
       (view) => {
@@ -156,11 +167,12 @@ function PointedAway({
       },
       (error: unknown) => {
         if (stopped) return
-        const code = error instanceof Refused ? error.refusal.code : "unreached"
         const blink =
           error instanceof Lost ||
           error instanceof Unreachable ||
           (error instanceof Refused && error.unsent)
+        const code =
+          error instanceof Refused && !blink ? error.refusal.code : "unreached"
         setReading((last) => refusedAfter(last, code, blink))
         settle()
       }
