@@ -125,6 +125,7 @@ export function Settings({
     acts,
     machine,
     writer,
+    may,
   } = useShownMachine(engine, section, args.on, run)
   // The Pane a section opened over the settings, which goes with the
   // section and the machine it was opened for.
@@ -196,6 +197,7 @@ export function Settings({
         problems={problems}
         Custom={section.custom?.[r.key]}
         writer={writer}
+        refused={may(r.file, r.key)}
         here={!there}
         where={
           on !== undefined && !there

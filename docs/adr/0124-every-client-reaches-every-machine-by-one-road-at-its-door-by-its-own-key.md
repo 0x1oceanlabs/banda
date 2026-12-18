@@ -274,7 +274,10 @@ revoked}`. After `welcome` the frames are today's. The door speaks with
   other machines, which a browser will reach by their host keys once the
   window that allows it allows it on them too; the look, which a browser
   takes from the system's light or dark alone; and the settings, which
-  only the desktop writes.
+  only the desktop writes. As built, 2026-12-18 (#4198): a browser
+  writes the settings through its engine as the desktop does, and the
+  engine says what the Person may change there (`settings.may`); the
+  machine's own window's keys are changed only in that window.
 - **A window asks the Person about a device that asks (SE5, PR 3a).**
   Every window that is the Person hears `devices.asking` on this machine
   and on each other it reaches, and asks over itself

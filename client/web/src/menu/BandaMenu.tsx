@@ -499,11 +499,12 @@ function Menu({
   // The theme in force, and the themes there are once Themes… is gone into.
   const look = useLook(whole, null)
   const listed = useThemes(inside?.kind === "themes")
-  // A device that writes no settings has no pick of a theme: it shows
-  // its machine's look, and the menu offers it no theme (ADR 0146).
+  // A device that is not its machine's own window has no pick of a
+  // theme: it shows its machine's look, and the menu offers it no theme
+  // (ADR 0146).
   const theme = useMemo(
     () =>
-      device.settings.writes() ? { now: themeNowOf(look), listed } : undefined,
+      device.settings.own() ? { now: themeNowOf(look), listed } : undefined,
     [look, listed]
   )
   const sources: Sources = useMemo(

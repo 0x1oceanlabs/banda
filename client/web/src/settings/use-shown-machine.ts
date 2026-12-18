@@ -13,7 +13,7 @@ import type { Section } from "@banda/ui/settings"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { usePaneHandles } from "../tiling/mount"
 import { switches } from "./sections"
-import { useMachineSettings, writerOf } from "./machine-settings"
+import { useMachineSettings, useMay, writerOf } from "./machine-settings"
 
 /** The machine `section` shows, from the one the Pane's args name, and
  * what the section reads, writes and runs there. */
@@ -44,10 +44,13 @@ export function useShownMachine(
     [shownMachine]
   )
   const acts = usePaneHandles(owner, run)
+  const files = (section.files ?? []).map((file) => file.name)
   const machine = useMachineSettings(
     on === undefined ? undefined : machineEngine,
-    (section.files ?? []).map((file) => file.name)
+    files
   )
+  // What of them the Person may not change, by the engines that write them.
+  const may = useMay(machineEngine, files)
   // One door for the section, its rows and its Body alike.
   const writer = useMemo(() => writerOf(machineEngine), [machineEngine])
   return {
@@ -61,5 +64,6 @@ export function useShownMachine(
     acts,
     machine,
     writer,
+    may,
   }
 }

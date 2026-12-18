@@ -354,8 +354,12 @@ export const device = {
     /** Shows `file` in the system's file manager, the settings' folder
      * for none; nothing without the desktop. */
     reveal: (file: string): void => void desktop()?.settings.reveal(file),
-    /** Whether this device writes the settings' files: the desktop. */
-    writes: (): boolean => desktop() !== undefined,
+    /** Whether this device is its machine's own window, which picks the
+     * machine's look and is asked first what Banda shares (ADR 0146,
+     * decision 4): the desktop. A browser tab or the phone shows its
+     * machine's look. What the Person may change, the engine says
+     * (`settings.may`). */
+    own: (): boolean => desktop() !== undefined,
   },
   /** What broke in Banda (ADR 0039). */
   problems: {

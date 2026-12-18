@@ -27,8 +27,8 @@ import {
 import { cn } from "@banda/ui/lib/utils"
 import { bindPath, KEYS_FILE, type Move, movesOf } from "../actions/actions"
 import { useLookKeys } from "../look"
-import { device } from "../boot"
 import { onThisDevice } from "./write"
+import { withRefused } from "./machine-settings"
 import { usuals } from "../registry"
 
 /** The mods Settings offers first, each with when it fits. */
@@ -77,12 +77,13 @@ const shownIn = (next: boolean): readonly (readonly [string, string])[] => [
 
 const nextOf = (here: Here) => here.next === true
 
-export function ModCard() {
+/** The mod, picked; still, with `refused` said, where the Person may not
+ * change it. */
+export function ModCard({ refused: still }: { refused?: string }) {
   const keys = useLookKeys()
   const next = useHere(nextOf)
   const now = keys.mod
   const keyFor = useKeyLabel()
-  const settings = device.settings.writes() ? onThisDevice : undefined
   const { refused, write } = useWrite({ against: now })
   // A mod picked whose moves wait to be seen.
   const [asked, setAsked] = useState<{
@@ -97,11 +98,11 @@ export function ModCard() {
   // The mod is written first, so one that cannot be one is refused at
   // once; then the lines that held the old one are shown, to move.
   const pick = (mod: Mod) => {
-    if (sameMod(mod, now) || !settings) return
+    if (sameMod(mod, now)) return
     const moves = movesOf(keys.binds, now, mod)
     const answer = sameMod(mod, DEFAULT_KEYS.mod)
-      ? settings.reset(KEYS_FILE, "mod")
-      : settings.set(KEYS_FILE, "mod", tomlOf(modText(mod)))
+      ? onThisDevice.reset(KEYS_FILE, "mod")
+      : onThisDevice.set(KEYS_FILE, "mod", tomlOf(modText(mod)))
     write(answer)
     void answer.then((wrong) => {
       if (wrong.length > 0) return
@@ -110,13 +111,12 @@ export function ModCard() {
   }
   // The moves stay shown until they are written, or what refused them.
   const move = (moves: readonly Move[]) => {
-    if (!settings) return
     const answer = (async () => {
       for (const { bind, to } of moves) {
         const path = bindPath(bind)
         const wrong = to
-          ? await settings.rename(KEYS_FILE, path, keyText(to))
-          : await settings.reset(KEYS_FILE, path)
+          ? await onThisDevice.rename(KEYS_FILE, path, keyText(to))
+          : await onThisDevice.reset(KEYS_FILE, path)
         if (wrong.length > 0) return wrong
       }
       return []
@@ -132,35 +132,42 @@ export function ModCard() {
       <div>
         <h3 className="text-ui font-medium">Main key</h3>
         <p className="text-meta text-muted-foreground">
-          Held for every Banda key and the mouse's moves. Pick one your desktop
-          leaves free.
+          {withRefused(
+            "Held for every Banda key and the mouse's moves. Pick one your desktop leaves free.",
+            still
+          )}
         </p>
       </div>
-      <div
-        role="radiogroup"
-        aria-label="Main key"
-        className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
-      >
-        {PICKS.map((one) => (
+      {/* Where the Person may not change it, how it stands, in words. */}
+      {still ? (
+        <p className="text-ui">{modLabel(now)}</p>
+      ) : (
+        <div
+          role="radiogroup"
+          aria-label="Main key"
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+        >
+          {PICKS.map((one) => (
+            <Pick
+              key={modLabel(one.mod)}
+              on={!own && sameMod(one.mod, now)}
+              title={modLabel(one.mod)}
+              detail={one.when}
+              onClick={() => {
+                setOwning(false)
+                pick(one.mod)
+              }}
+            />
+          ))}
           <Pick
-            key={modLabel(one.mod)}
-            on={!own && sameMod(one.mod, now)}
-            title={modLabel(one.mod)}
-            detail={one.when}
-            onClick={() => {
-              setOwning(false)
-              pick(one.mod)
-            }}
+            on={own}
+            title="Your own"
+            detail={own ? modLabel(now) : "any of them"}
+            onClick={() => setOwning(true)}
           />
-        ))}
-        <Pick
-          on={own}
-          title="Your own"
-          detail={own ? modLabel(now) : "any of them"}
-          onClick={() => setOwning(true)}
-        />
-      </div>
-      {own && (
+        </div>
+      )}
+      {own && !still && (
         <div className="flex flex-wrap gap-1.5">
           {HELD.map(({ one, name }) => (
             <Button

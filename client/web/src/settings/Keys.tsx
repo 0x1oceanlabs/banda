@@ -20,15 +20,19 @@ import { useLookKeys } from "../look"
 import { ModCard } from "./Mod"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
-import { onThisDevice } from "./write"
+import { onThisDevice, openedEngine, type SettingsRenamer } from "./write"
+import { useMay } from "./machine-settings"
 
 export function Keys() {
   const keys = useLookKeys()
+  // What of keys.toml the Person may not change here, as the engine says.
+  const may = useMay(openedEngine(), [KEYS_FILE])
+  const binds = may(KEYS_FILE, "binds")
   // The line that waits for a key, if one does: one at a time.
   const [asking, setAsking] = useState<string>()
   return (
     <div className="flex flex-col gap-3">
-      <ModCard />
+      <ModCard refused={may(KEYS_FILE, "mod")} />
       <div className="flex items-center gap-3 px-1">
         <p className="flex-1 text-meta text-muted-foreground">
           Choose an action in the key sheet, press Tab, then Add a key. Assign a
@@ -54,12 +58,14 @@ export function Keys() {
             <Line
               key={bind.text}
               bind={bind}
+              settings={binds ? undefined : onThisDevice}
               asking={asking === bind.text}
               ask={(on) => setAsking(on ? bind.text : undefined)}
             />
           ))
         )}
       </Card>
+      {binds && <p className="px-1 text-meta text-muted-foreground">{binds}</p>}
       <p className="px-1 text-meta text-muted-foreground">
         <Kbd>{keyLabel(RESET_KEY)}</Kbd> brings the window's own keys back until
         keys.toml changes, and opens this page. No file binds it.
@@ -71,16 +77,18 @@ export function Keys() {
 /** One line: its key, what it runs, and where it is. */
 function Line({
   bind,
+  settings,
   asking,
   ask,
 }: {
   bind: Bind
+  /** How it is written; none where the Person may not change it. */
+  settings?: SettingsRenamer
   /** It waits for the next key pressed. */
   asking: boolean
   ask: (on: boolean) => void
 }) {
   const { refused, write } = useWrite({ against: bind })
-  const settings = device.settings.writes() ? onThisDevice : undefined
 
   // While it asks, the next key pressed is the line's: the line takes it
   // where it is, its action and comment kept. Esc stops.
@@ -117,27 +125,31 @@ function Line({
       }
       file={KEYS_FILE}
       from={{ layer: "file", line: bind.line }}
-      onReset={() =>
-        settings && write(settings.reset(KEYS_FILE, bindPath(bind)))
+      onReset={
+        settings && (() => write(settings.reset(KEYS_FILE, bindPath(bind))))
       }
       wrong={refused}
     >
-      <Button
-        variant="outline"
-        size="sm"
-        className="min-w-28"
-        aria-label={`Change ${bind.text}`}
-        title="Press another key for this line"
-        // While it asks, it takes every key, the window's own too.
-        data-takes-keys={asking ? "" : undefined}
-        onClick={() => ask(!asking)}
-      >
-        {asking ? (
-          <span className="text-muted-foreground">Press a key…</span>
-        ) : (
-          <Kbd>{keyLabel(bind)}</Kbd>
-        )}
-      </Button>
+      {!settings ? (
+        <Kbd>{keyLabel(bind)}</Kbd>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-28"
+          aria-label={`Change ${bind.text}`}
+          title="Press another key for this line"
+          // While it asks, it takes every key, the window's own too.
+          data-takes-keys={asking ? "" : undefined}
+          onClick={() => ask(!asking)}
+        >
+          {asking ? (
+            <span className="text-muted-foreground">Press a key…</span>
+          ) : (
+            <Kbd>{keyLabel(bind)}</Kbd>
+          )}
+        </Button>
+      )}
     </RowFrame>
   )
 }

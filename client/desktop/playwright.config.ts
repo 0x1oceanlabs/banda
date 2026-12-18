@@ -4,12 +4,10 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `projects`, `roma-day`, `limits`, `next-arc-orb`, `next-details`: a
- *   browser writes no machine's settings (`device.settings.writes`);
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`,
  *   `next-arc-away`, `next-composer`: they need a second machine over ssh;
  * - `themes`, `overview`: the glass is the desktop's;
- * - `placing`, `next-tiles`: they try `banda` itself, whose calls reach
+ * - `placing`, `next-tiles`, `roma-day`: they try `banda` itself, whose calls reach
  *   the owner's arrangement, not the browser's (a spec's own go by
  *   `asWindow`).
  * Of those that hold the handle, `tiles`, `overview` (beside its glass),
@@ -24,9 +22,12 @@ const AT_THE_DOOR = [
   "files-agent.spec.ts",
   "files-edit.spec.ts",
   "files-views.spec.ts",
+  "limits.spec.ts",
   "next-arc-new.spec.ts",
+  "next-arc-orb.spec.ts",
   "next-arc-tasks.spec.ts",
   "next-arc.spec.ts",
+  "next-details.spec.ts",
   "next-mark.spec.ts",
   "next-modes.spec.ts",
   "next-questions.spec.ts",
@@ -34,6 +35,7 @@ const AT_THE_DOOR = [
   "next-trust.spec.ts",
   "next-waits-words.spec.ts",
   "next-widths.spec.ts",
+  "projects.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
   "thread-card.spec.ts",

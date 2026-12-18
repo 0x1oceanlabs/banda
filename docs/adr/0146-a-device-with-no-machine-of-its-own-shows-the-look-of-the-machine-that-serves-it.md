@@ -66,6 +66,10 @@ pick shows its machine's theme and follows it.
    - The Person's settings that ride in `Look` (the keys, the Sidebar,
      each module's file) reach the tab and the phone by the same road,
      until ADR 0101's sync gives them one of their own.
+   - As built, 2026-12-18 (#4198): the engine holds it. A change of a
+     key that is the machine's own window's (ADR 0101, decision 3, the
+     `device` class) from another device at its door is refused, in
+     words that say where to change it.
 
 5. **The theme is worked out on a machine, never in the page.** No
    resolver is built for the browser. This settles ADR 0100, decision 1,

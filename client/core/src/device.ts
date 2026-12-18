@@ -363,10 +363,12 @@ export interface Device extends Pick<PaneDevice, "has"> {
   /** `sidebar.toml` (ADR 0008). */
   sidebar: { edit: () => void }
   /** The settings' files (ADR 0016), which this machine's engine writes
-   * (P1-4): whether this device writes them, and where they show. */
+   * (P1-4) and says what of them the Person may change (`settings.may`):
+   * where they show, and whether this device is its machine's own window,
+   * which picks its look (ADR 0146, decision 4). */
   settings: {
     reveal: (file: string) => void
-    writes: () => boolean
+    own: () => boolean
   }
   /** What broke in Banda (ADR 0039): `reopen` opens the page again as it
    * opened, after it broke (decision 2); `started` tells the desktop's

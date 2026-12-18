@@ -36,7 +36,7 @@ test("without the desktop each part does nothing, and the settings say why they 
   expect(await device.look.current()).toBeNull()
   expect(device.look.listen(() => undefined)).toBeUndefined()
   expect(() => device.frame.follow(() => undefined)).not.toThrow()
-  expect(device.settings.writes()).toBe(false)
+  expect(device.settings.own()).toBe(false)
 })
 
 test("the device says it can save a copy where the desktop does, and in a page of its own it cannot", () => {

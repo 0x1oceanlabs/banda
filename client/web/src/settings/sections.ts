@@ -39,21 +39,21 @@ import { ProjectsSettings } from "./ProjectsSettings"
 import { RULES_ROW, Shares, TilingRules, Width } from "./Tiling"
 
 /**
- * Appearance, by whether this device `writes` the settings' files (ADR
- * 0146, decision 4; #2111). The desktop does: the theme's cards and this
+ * Appearance, by whether this device is its machine's `own` window (ADR
+ * 0146, decision 4; #2111). The desktop is: the theme's cards and this
  * device's four rows are the Body's (ADR 0100, decision 6), the rest of
  * the file the schema's rows. A browser tab or the phone has no pick: it
  * shows its machine's look, so its section names no file, and with it no
  * row, no search result and no file to open, only whose look it is.
  */
-export function appearanceFor(writes: boolean): Section {
+export function appearanceFor(own: boolean): Section {
   const section = {
     id: "appearance",
     title: "Appearance",
     icon: PaletteIcon,
     about: "How Banda looks on this device.",
   }
-  if (!writes) return { ...section, Body: ShownLook }
+  if (!own) return { ...section, Body: ShownLook }
   return {
     ...section,
     files: [{ name: LOOK, drawn: DRAWN, found: FOUND }],
@@ -124,7 +124,7 @@ export const SECTIONS: Section[] = [
     Body: DevicesSettings,
   },
   // Outside a window, as in tests, the section is the desktop's.
-  appearanceFor(typeof window === "undefined" || device.settings.writes()),
+  appearanceFor(typeof window === "undefined" || device.settings.own()),
   {
     // How the Tiling behaves (ADR 0127, decision 4): the Person's, one
     // for every device. What of the columns is this screen's stays in
