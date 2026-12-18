@@ -127,7 +127,7 @@ test("in the new window's card it offers only what the card draws: the zoom, its
     />
   )
   const rows = [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(
-    ([, inside]) => inside.replace(/<[^>]+>/g, "")
+    ([, inside]) => inside.split(/<[^>]*>/).join("")
   )
   expect(rows).toEqual(["Zoom", "In its own window", "Later…", "Close"])
   expect(markup).not.toContain("Width")
