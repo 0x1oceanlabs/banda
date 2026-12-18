@@ -131,9 +131,16 @@ packages() {
   quiet pnpm --filter @banda/desktop exec install-electron
 }
 
-# The Rust tests write sdk/contract/src/generated; a change there means the
-# TypeScript types on disk were stale.
-types() { find sdk/contract/src/generated -type f -print0 | sort -z | xargs -0 sha256sum; }
+# What the checkout holds beside its commit: what git says changed, and the
+# hash of each changed or new file. Rust tests write files of the checkout
+# and fail when one was stale (the generated types, the skill's pages,
+# migrations.in, rights.tsv, does.ts); on rust_tests' retry the file is
+# current and the test passes, so the part is held here, not by the test
+# (#4178). A checkout already changed is compared with itself.
+changed() {
+  git status --porcelain --untracked-files=all
+  git ls-files -z -m -o --exclude-standard | xargs -0 -r sha256sum 2>/dev/null || true
+}
 
 rust() {
   step "Rust: format, lints"
@@ -141,7 +148,6 @@ rust() {
   cargo clippy --workspace --all-targets --quiet -- -D warnings
 
   step "Rust: tests"
-  local before; before=$(types)
   # The agents module's tests write checkpoints that the Pane's projection
   # must reproduce (ADR 0014, decision 3); the ts part's tests read them.
   checkpoints
@@ -156,6 +162,7 @@ rust() {
   [[ -n "${CI:-}" ]] || export BANDA_FENCE_TESTS="${BANDA_FENCE_TESTS:-require}"
   local skip=() test
   while read -r test; do skip+=(--skip "$test"); done < <(quarantined rust)
+  local before; before=$(changed)
   rust_tests "${skip[@]}"
   # cargo test links target/debug/banda for the engine's own tests but
   # writes the list of sources beside it (banda.d) only when cargo build
@@ -169,9 +176,11 @@ rust() {
   # cargo build made it, and holds the count at its ceiling.
   target/debug/banda modules --unstable
 
-  step "The TypeScript types match the Rust"
-  if [[ "$before" != "$(types)" ]]; then
-    echo "cargo test rewrote sdk/contract/src/generated: review it and run again." >&2
+  step "The files the Rust writes match it (the TypeScript types, the skill's pages)"
+  local after; after=$(changed)
+  if [[ "$before" != "$after" ]]; then
+    echo "cargo test changed what the checkout holds: review it, commit it and run again." >&2
+    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed -n 's/^> //p' >&2 || true
     exit 1
   fi
 }
