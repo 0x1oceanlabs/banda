@@ -4,17 +4,17 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `thread-card`, `thread-navigation`: `banda act` reached no browser
- *   before P1-7 (#4185), and they are not tried there since;
- * - `projects`, `roma-day`, `limits`: a browser writes no machine's
- *   settings (`device.settings.writes`);
- * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
- *   they need a second machine over ssh;
- * - `themes`: the glass is the desktop's;
- * - `placing`: it tries `banda` itself, whose calls reach the owner's
- *   arrangement, not the browser's (a spec's own go by `asWindow`).
- * `tiles`, `remote-files`, `remote-panes` and `remote-terminal` hold the
- * handle in some tests.
+ * - `projects`, `roma-day`, `limits`, `next-arc-orb`, `next-details`: a
+ *   browser writes no machine's settings (`device.settings.writes`);
+ * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`,
+ *   `next-arc-away`, `next-composer`: they need a second machine over ssh;
+ * - `themes`, `overview`: the glass is the desktop's;
+ * - `placing`, `next-tiles`: they try `banda` itself, whose calls reach
+ *   the owner's arrangement, not the browser's (a spec's own go by
+ *   `asWindow`).
+ * Of those that hold the handle, `tiles`, `overview` (beside its glass),
+ * `thread-save`, `remote-files`, `remote-panes` and `remote-terminal` do
+ * so only in some tests.
  */
 const AT_THE_DOOR = [
   "act.spec.ts",
@@ -24,8 +24,22 @@ const AT_THE_DOOR = [
   "files-agent.spec.ts",
   "files-edit.spec.ts",
   "files-views.spec.ts",
+  "next-arc-new.spec.ts",
+  "next-arc-tasks.spec.ts",
+  "next-arc.spec.ts",
+  "next-mark.spec.ts",
+  "next-modes.spec.ts",
+  "next-questions.spec.ts",
+  "next-sidebar.spec.ts",
+  "next-trust.spec.ts",
+  "next-waits-words.spec.ts",
+  "next-widths.spec.ts",
   "safe.spec.ts",
   "sidebar-panes.spec.ts",
+  "thread-card.spec.ts",
+  "thread-diagram.spec.ts",
+  "thread-look.spec.ts",
+  "thread-navigation.spec.ts",
   "thread-open.spec.ts",
   "thread-size.spec.ts",
   "top-layer.spec.ts",
