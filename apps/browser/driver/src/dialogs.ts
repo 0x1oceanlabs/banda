@@ -204,6 +204,9 @@ export function held(
       tell()
       await was.reply(accept, text ?? was.dialog.default_prompt)
     },
+    // What it refuses before the field holds the files, it says as
+    // `conflict`, `invalid` or `not_found`, and the engine takes back
+    // those given the tab then (#4214); after, `may_have_run`.
     choose: async (id, files) => {
       const open = () => {
         if (choosing?.chooser.id === id) return choosing
@@ -221,17 +224,23 @@ export function held(
       // Answered once: the chooser goes as the answer does.
       const was = open()
       unchoose()
+      const gone = (code: "conflict" | "may_have_run") =>
+        new Refusal({
+          code,
+          message: "The page's file field is gone. Open its chooser again.",
+        })
+      if (!files.length)
+        return await cancel(was).catch(() => {
+          throw gone("conflict")
+        })
       try {
-        if (!files.length) return await cancel(was)
         await was.cdp.send("DOM.setFileInputFiles", {
           files: [...files],
           backendNodeId: was.node,
         })
       } catch {
-        throw new Refusal({
-          code: "conflict",
-          message: "The page's file field is gone. Open its chooser again.",
-        })
+        // The field may hold the files all the same: they stay (#4214).
+        throw gone("may_have_run")
       }
     },
     hold: async (on) => {

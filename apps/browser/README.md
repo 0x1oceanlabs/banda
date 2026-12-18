@@ -273,8 +273,13 @@ PR.
     after a reload, and an input may give it (#3678). Where one of
     the files given at once is refused or stopped, the window takes
     back those it gave before with `browser.take_files`, and a piece of
-    one that comes late is refused (#3678); a file whose input then
-    fails stays, in the list, until the tab closes. The
+    one that comes late is refused (#3678). Where the engine refuses a
+    page's chooser answered with given files, as the batch's one input,
+    or the driver does before the field held them (`Invalid`,
+    `NotFound`, `Conflict`), the engine takes them back so (#4214). A file another
+    input offered a page, or one it may read after a paste or a drop
+    it refused or a field gone (`MayHaveRun`), no one takes back: it
+    stays, in the list, until the tab closes. The
     engine makes its name safe on any system, holds 50 MB a file and
     200 MB a tab, and removes the folder as the tab goes, with its
     driver, and at its own start. `Input::Files`, `Drop` and `Paste`

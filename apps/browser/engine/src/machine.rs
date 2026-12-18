@@ -20,10 +20,11 @@ use crate::acting::{Acts, Handed, Input};
 use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
+use crate::given::TakeFiles;
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
 use crate::{LISTING, MOVING, READING, SeenTab, following, readers};
-use banda_kernel::{Call, Can, ModuleProject, Participant, Refusal, Stream};
+use banda_kernel::{Call, Can, Code, ModuleProject, Participant, Refusal, Stream};
 use banda_system::host::Node;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -585,19 +586,43 @@ impl Machine {
         if acts.inputs.is_empty() {
             return Ok(());
         }
-        acts.reach(call, &self.tabs.files)?;
-        let params = serde_json::to_value(&acts).map_err(|_| Refusal::internal())?;
-        let () = self
-            .asked(
-                Some(call.project()),
-                &driver,
-                acts.tab,
-                "input",
-                params,
-                LISTING,
-                true,
-            )
-            .await?;
+        let (tab, given) = (acts.tab, acts.given());
+        let chooser = matches!(acts.inputs.as_slice(), [Input::Files { .. }]);
+        self.tabs.files.offer(tab, &given);
+        // An input refused before a page held its files offers them no
+        // more: the engine's refusal, or the driver's of a chooser answered
+        // alone, which comes before it sets them. Such a chooser gives them
+        // back (#4214). A field gone after, or a paste or a drop the page
+        // may read after it refused, keeps them offered, until the tab
+        // closes.
+        let back = |refused: &Refusal, sent: bool| {
+            let before = !sent
+                || (chooser
+                    && matches!(
+                        refused.code,
+                        Code::Invalid | Code::NotFound | Code::Conflict
+                    ));
+            if !before {
+                return;
+            }
+            self.tabs.files.unoffer(tab, &given);
+            if chooser {
+                _ = self.take_files(
+                    call,
+                    TakeFiles {
+                        tab,
+                        jobs: given.clone(),
+                    },
+                );
+            }
+        };
+        let params = (acts.reach(call, &self.tabs.files))
+            .and_then(|()| serde_json::to_value(&acts).map_err(|_| Refusal::internal()))
+            .inspect_err(|refused| back(refused, false))?;
+        let project = Some(call.project());
+        // Its answer is not read, so none is taken for a refusal.
+        let asked = self.asked::<Value>(project, &driver, tab, "input", params, LISTING, true);
+        asked.await.inspect_err(|refused| back(refused, true))?;
         if acts.inputs.iter().any(Input::touches) {
             self.touched(acts.tab);
         }

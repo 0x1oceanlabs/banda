@@ -151,6 +151,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
             message: `The watch ${params.watch} is none of tab ${params.tab}'s.`,
           },
         })
+      // A chooser "answered" was answered already, before it held a
+      // file; one "gone" lost its field, which may hold them.
+      const [first] = params.inputs
+      const refused =
+        first.kind === "files" &&
+        {
+          answered: { code: "conflict", message: "Answered already." },
+          gone: { code: "may_have_run", message: "The field is gone." },
+        }[first.chooser]
+      if (refused) return say({ id, refused })
       // Text goes in a field, and a copy takes what was typed there.
       for (const input of params.inputs) {
         // The pointer over this fake's link, at 5, 5, takes its shape,

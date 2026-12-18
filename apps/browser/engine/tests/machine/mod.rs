@@ -1488,6 +1488,61 @@ async fn files_given_with_one_that_failed_are_taken_back_by_the_person() {
     assert!(!folder.join("j3").exists());
 }
 
+/// The files given a page's chooser the driver refused before it held
+/// them, alone in its batch, are taken back; those another input offered
+/// a page, or that it may read after a paste it refused or a field gone,
+/// stay (#4214).
+#[tokio::test]
+async fn files_a_page_s_chooser_refused_are_taken_back() {
+    let machine = Machine::new().await;
+    let tab = machine.opened_by(AgentId::new()).await;
+    let folder = machine.root.path().join("given").join(tab.to_string());
+    let person = || Caller::from(Participant::Person(machine.owner));
+    let mut paths = Vec::new();
+    for job in ["j1", "j2", "j3", "j4", "j5"] {
+        let put = machine.put_file(person(), piece(tab, job, "a.txt", 0, b"a"));
+        paths.push(put.await.unwrap());
+    }
+    let mut watch = machine.watch(tab).await.unwrap();
+    for _ in 0..3 {
+        told(&mut watch).await.unwrap();
+    }
+    let id = machine.watch_id();
+    let input = async |watch: u32, inputs: Value| {
+        let acts = json!({ "tab": tab, "watch": watch, "inputs": inputs });
+        machine.person("browser.input", acts).await
+    };
+    let chooser = |id: &str, job: &str| json!([{ "kind": "files", "chooser": id, "given": [job] }]);
+    // A watch of no tab's, 999, the fake driver refuses.
+    let paste = json!([{ "kind": "paste", "given": ["j2"] }]);
+    assert_eq!(input(999, paste).await.unwrap_err().code, Code::Conflict);
+    input(id, chooser("c1", "j3")).await.unwrap();
+    let gone_field = input(id, chooser("gone", "j4")).await;
+    assert_eq!(gone_field.unwrap_err().code, Code::MayHaveRun);
+    for job in ["j3", "j1"] {
+        let answered = input(id, chooser("answered", job)).await;
+        assert_eq!(answered.unwrap_err().code, Code::Conflict);
+    }
+    // So does one the engine refuses, before the driver hears of it.
+    let unknown = json!([{ "kind": "files", "chooser": "c2", "given": ["j5", "none"] }]);
+    assert_eq!(input(id, unknown).await.unwrap_err().code, Code::NotFound);
+    gone(&folder.join("j1")).await;
+    gone(&folder.join("j5")).await;
+    let take = json!({ "tab": tab, "jobs": ["j2", "j3", "j4"] });
+    let taken = machine.command(person(), "browser.take_files", take).await;
+    assert_eq!(taken.unwrap(), json!(0));
+    let mut again = machine.watch(tab).await.unwrap();
+    let said: Vec<Value> = (paths[1..4].iter())
+        .map(|path| json!({ "name": "a.txt", "path": path }))
+        .collect();
+    assert_eq!(files_said(&mut again).await, json!(said));
+    let late = machine.put_file(person(), piece(tab, "j1", "a.txt", 0, b"a"));
+    assert_eq!(
+        late.await.unwrap_err().message,
+        "That file was taken back: give it again."
+    );
+}
+
 /// The files given the tab that the next state of `watch` says.
 async fn files_said(watch: &mut Stream) -> Value {
     loop {
