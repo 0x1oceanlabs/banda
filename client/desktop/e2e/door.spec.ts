@@ -766,7 +766,7 @@ test("a browser let in for the first time tells of no Task that was done already
   expect(old.flatMap(told)).toEqual([])
 })
 
-test("a member sees their own devices and invites one, a viewer sees theirs alone (#4060)", async () => {
+test("a member sees their own devices, invites one and removes it, a viewer sees theirs alone (#4060)", async () => {
   test.setTimeout(180_000)
   // A `tailscale` of the test's own, which says it serves this door.
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
@@ -849,13 +849,27 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   await expect(settings.locator("[data-device]")).toHaveCount(2)
   await shot(lena, "devices-member-two")
 
-  // Lowered to a viewer, she sees hers, and invites none.
+  // She removes her phone, here alone. The browser she reads it on says
+  // so, and is removed from another device of hers.
+  const yours = settings.locator("[data-device]")
+  await expect(yours.filter({ hasText: "this device" })).toHaveCount(1)
+  const remove = settings.getByRole("button", { name: /^Remove .+…$/ })
+  await expect(remove).toHaveCount(1)
+  await remove.click()
+  const sure = lena.getByRole("dialog")
+  await shot(lena, "devices-member-remove")
+  await sure.getByRole("button", { name: /^Remove .+[^…]$/ }).click()
+  await expect(yours).toHaveCount(1)
+
+  // Lowered to a viewer, she sees hers, and invites and removes none.
   const members = call("members.list") as { person: string; name?: string }[]
   const { person } = members.find((one) => one.name === "Lena")!
   call("members.role", { person, role: "viewer" })
   await lena.reload()
   const read = await devices(lena)
-  await expect(read.locator("[data-device]")).toHaveCount(2)
-  await expect(read.getByRole("button", { name: /Invite/ })).toHaveCount(0)
+  await expect(read.locator("[data-device]")).toHaveCount(1)
+  await expect(read.getByRole("button", { name: /Invite|Remove/ })).toHaveCount(
+    0
+  )
   await shot(lena, "devices-viewer")
 })
