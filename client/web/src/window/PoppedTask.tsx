@@ -79,14 +79,15 @@ export function PoppedTask({
       project={project(entry)}
       mixed={false}
       frame={frame}
-      hidden={card === "tab" && entry !== shown}
+      hidden={card === "tab" && entry.id !== shown?.id}
       card={card}
     />
   )
   return (
     <div
       className={cn(
-        "grid min-h-0 min-w-0 grow",
+        // The card on the desk, as the window draws it.
+        "m-2 grid min-h-0 min-w-0 grow overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
         shown !== undefined && "grid-cols-2"
       )}
     >
