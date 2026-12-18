@@ -134,11 +134,6 @@ A `banda` command's refusal goes to stderr as
 `forbidden`, 6 `conflict`, 7 `may_have_run` or a code new to it, 1 other.
 Only `start`, `status`, `stop` and `devices` say it on stdout and exit 1.
 
-## Projects
-
-A Project is the Person's to add, name, trust, back up and restore: read
-the topic `projects` before you point them at any of it.
-
 ## Behind the fence
 
 On Linux your Harness, and every program you run, runs behind Banda's

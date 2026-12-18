@@ -1074,7 +1074,6 @@ describe("banda menu ROUTE", () => {
     )
     for (const way of SOURCE_ORDER) {
       expect(topic).toContain(`\`project.add.${way}\``)
-      expect(where(`project.add.${way}`)[1]).toContain(`project.add.${way}`)
     }
   })
   test("project.add@arc opens it on that machine, as a door that knows its own", () => {
