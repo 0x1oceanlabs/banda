@@ -151,7 +151,7 @@ impl Forgot {
                 let afresh = format!(
                     "Your session started afresh: what was said before, read with Banda's \
                      `read` tool, task {thread}. It answers the latest page, and `before` \
-                     reads the page before."
+                     with an answer's `earlier` reads the page before."
                 );
                 Some(match owed {
                     Some(owed) => format!("{afresh} {owed}"),
