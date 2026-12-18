@@ -126,7 +126,13 @@ pub(crate) struct Standing {
 /// Project (ADR 0162), and administers the machine there if its Person is
 /// an admin (Roma, 2026-12-09); it never decides for a Person, nor says
 /// what is trusted, nor runs programs as them.
-fn decide(participant: &Participant, right: Right, standing: Standing) -> Result<(), Refusal> {
+/// `machine` says what this machine is called, as a refusal names it.
+fn decide(
+    participant: &Participant,
+    right: Right,
+    standing: Standing,
+    machine: &dyn Fn() -> String,
+) -> Result<(), Refusal> {
     let Some(role) = standing.role else {
         return Err(Refusal::forbidden(
             "Only a member of this machine may do this.",
@@ -138,13 +144,11 @@ fn decide(participant: &Participant, right: Right, standing: Standing) -> Result
         (Role::Viewer, _) => Err(Refusal::forbidden(
             "A viewer of this machine reads, and changes nothing.",
         )),
-        (Role::Member, Right::Administer) => Err(Refusal::forbidden(ONLY_AN_ADMIN)),
-        (Role::Admin, Right::Administer) if agent && !standing.trusted => {
-            Err(Refusal::forbidden(format!(
-                "{} in a Project its Person trusts.",
-                ONLY_AN_ADMIN.trim_end_matches('.')
-            )))
-        }
+        (Role::Member, Right::Administer) => Err(only_an_admin(&machine(), ".")),
+        (Role::Admin, Right::Administer) if agent && !standing.trusted => Err(only_an_admin(
+            &machine(),
+            " in a Project its Person trusts.",
+        )),
         (_, _) if !agent => Ok(()),
         (_, Right::Read | Right::Write | Right::Administer) => Ok(()),
         (_, Right::Manage) if standing.trusted => Ok(()),
@@ -197,9 +201,6 @@ pub(crate) fn arrives(
     }
 }
 
-/// What a member, and an Agent of theirs, is told of the machine's own.
-const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
-
 /// What one who is not the owner, an admin too, is told of the owner's
 /// own ([`Members::as_owner`]).
 const ONLY_THE_OWNER: &str = "Only this machine's owner changes this: it is their own.";
@@ -211,11 +212,33 @@ const ONLY_THE_OWNER: &str = "Only this machine's owner changes this: it is thei
 /// [`Call::allowed`]: crate::Call::allowed
 pub(crate) fn at_most_member(capped: bool, right: Right, method: &str) -> Result<(), Refusal> {
     match capped && right == Right::Administer {
-        true => Err(Refusal::forbidden(format!(
-            "A machine that brings a Task stands as a member at most: {method} is an admin's."
-        ))),
+        true => Err(capped_to_member(method, "an admin's")),
         false => Ok(()),
     }
+}
+
+/// What a member, and an Agent of theirs, is told of the machine's own,
+/// the machine called `machine`, and `then` what else it needs.
+fn only_an_admin(machine: &str, then: &str) -> Refusal {
+    Refusal::forbidden(format!(
+        "Only the owner or an admin of {machine} changes this{then}"
+    ))
+}
+
+/// [`at_most_member`] of what is the owner's alone ([`Members::as_owner`]).
+pub(crate) fn not_as_owner(capped: bool, method: &str) -> Result<(), Refusal> {
+    match capped {
+        true => Err(capped_to_member(method, "the owner's")),
+        false => Ok(()),
+    }
+}
+
+/// What a machine that brings a Task is told of `method`, which is
+/// `whose`.
+fn capped_to_member(method: &str, whose: &str) -> Refusal {
+    Refusal::forbidden(format!(
+        "A machine that brings a Task stands as a member at most: {method} is {whose}."
+    ))
 }
 
 /// The Persons of this machine and their roles (ADR 0179, decision 1),
@@ -253,6 +276,9 @@ pub struct Members {
     about: RwLock<BTreeMap<PersonId, crate::members::About>>,
     /// Held while the members change, one change at a time.
     pub(crate) changing: tokio::sync::Mutex<()>,
+    /// What this machine is called, as a refusal names it: none on a
+    /// kernel no module names, whose refusals say "this machine".
+    named: Option<tokio::sync::watch::Receiver<crate::Named>>,
 }
 
 impl Members {
@@ -267,7 +293,16 @@ impl Members {
             names: RwLock::default(),
             about: RwLock::default(),
             changing: Default::default(),
+            named: None,
         }
+    }
+
+    /// These members, of a machine `named` so, as its refusals say.
+    pub(crate) fn named_by(
+        self,
+        named: Option<tokio::sync::watch::Receiver<crate::Named>>,
+    ) -> Self {
+        Members { named, ..self }
     }
 
     /// The Person whose engine this is, who made its Projects (ADR 0179,
@@ -303,7 +338,11 @@ impl Members {
         trusted: bool,
     ) -> Result<(), Refusal> {
         let role = self.role_by(participant);
-        decide(participant, right, Standing { role, trusted })
+        let machine = || match &self.named {
+            Some(named) => named.borrow().name.clone(),
+            None => "this machine".to_owned(),
+        };
+        decide(participant, right, Standing { role, trusted }, &machine)
     }
 
     /// The role `participant` stands by now; none where no member is
@@ -982,8 +1021,9 @@ mod tests {
     fn a_role_says_what_a_person_and_their_agent_may_do() {
         use Right::*;
         let every = Right::EVERY;
-        let admin_only = "Only an admin of this machine changes this.";
-        let trust_it = "Only an admin of this machine changes this in a Project its Person trusts.";
+        let admin_only = "Only the owner or an admin of arc changes this.";
+        let trust_it =
+            "Only the owner or an admin of arc changes this in a Project its Person trusts.";
         let viewer = "A viewer of this machine reads, and changes nothing.";
         let person = Participant::Person(PersonId::new());
         let agent = Participant::Agent(AgentId::new());
@@ -997,6 +1037,7 @@ mod tests {
                             role: Some(role),
                             trusted,
                         },
+                        &|| "arc".to_owned(),
                     )
                     .map_err(|refusal| refusal.message)
                 };
@@ -1082,7 +1123,10 @@ mod tests {
         assert!((&mut lowered).now_or_never().is_none());
         members.acts_for(admins, Some(owner), &[ann], false);
         assert!(lowered.now_or_never().is_some());
-        assert_eq!(its.now_or_never().unwrap().message, ONLY_AN_ADMIN);
+        assert_eq!(
+            its.now_or_never().unwrap().message,
+            "Only the owner or an admin of this machine changes this."
+        );
         role(Role::Viewer);
         assert!(hers.now_or_never().is_some());
         assert!((&mut reads).now_or_never().is_none(), "a viewer reads");
@@ -1350,6 +1394,50 @@ mod tests {
         // What it only reads of its own needs no trust.
         let reads = members.own_to(&Participant::Agent(anns), Right::Read, false);
         assert_eq!(reads, Ok(ann));
+    }
+
+    /// A member is told who changes the machine's own by the machine's
+    /// name, as it is now: a machine renamed names its new one.
+    #[test]
+    fn a_refusal_names_the_machine_as_it_is_called_now() {
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let found = crate::Named {
+            name: "arc".to_owned(),
+            icon: crate::MachineIcon::Desktop,
+        };
+        let (name, named) = tokio::sync::watch::channel(found.clone());
+        let members = Members::of(owner).named_by(Some(named));
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        let refused = |words: &str| Err(Refusal::forbidden(words));
+        let ann = Participant::Person(ann);
+        let asked = || members.allows(&ann, Right::Administer, false);
+        assert_eq!(
+            asked(),
+            refused("Only the owner or an admin of arc changes this.")
+        );
+        name.send_replace(crate::Named {
+            name: "studio".to_owned(),
+            ..found
+        });
+        assert_eq!(
+            asked(),
+            refused("Only the owner or an admin of studio changes this.")
+        );
+    }
+
+    /// A capped caller is told the owner's own is the owner's, and the
+    /// machine's own an admin's.
+    #[test]
+    fn a_capped_caller_is_told_whose_it_is() {
+        let words = |refused: Result<(), Refusal>| refused.unwrap_err().message;
+        let owners = words(not_as_owner(true, "notes.admin"));
+        assert!(
+            owners.ends_with(": notes.admin is the owner's."),
+            "{owners}"
+        );
+        let admins = words(at_most_member(true, Right::Administer, "notes.admin"));
+        assert!(admins.ends_with(": notes.admin is an admin's."), "{admins}");
+        assert_eq!(not_as_owner(false, "notes.admin"), Ok(()));
     }
 
     /// The owner's own is theirs alone: an admin, a member and an Agent

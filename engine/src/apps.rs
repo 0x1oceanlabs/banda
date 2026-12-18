@@ -199,7 +199,10 @@ mod build {
     /// window's, as they let a program on the machine.
     fn own_window(host: &HostContext<'_>) -> banda_settings::module::OwnWindow {
         let devices = host.devices.clone();
-        std::sync::Arc::new(move |device| devices.here(device))
+        banda_settings::module::OwnWindow::new(
+            move |device| devices.here(device),
+            host.machine.named(),
+        )
     }
 
     pub fn agents(host: &HostContext<'_>) -> Agents {

@@ -1882,8 +1882,19 @@ async fn a_member_comes_in(engine: &Engine, phone: &Ed25519KeyPair) -> (Value, V
     (ann, device, session)
 }
 
+/// What `engine`'s machine is called, as its refusals name it.
 #[cfg(unix)]
-const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
+fn machine_name(engine: &Engine) -> String {
+    let status = engine.banda(&["status"]);
+    status["named"]["name"].as_str().unwrap().to_owned()
+}
+
+/// What a member, and an Agent of theirs, is told of the own of a
+/// machine called `machine`.
+#[cfg(unix)]
+fn only_an_admin(machine: &str) -> String {
+    format!("Only the owner or an admin of {machine} changes this.")
+}
 
 #[cfg(unix)]
 const ONLY_READS: &str = "A viewer of this machine reads, and changes nothing.";
@@ -1934,6 +1945,7 @@ async fn refuses(session: &mut Socket, calls: &[(&str, Value)], words: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
     let engine = Engine::start_served();
+    let admin_only = only_an_admin(&machine_name(&engine));
     let mut admin = comes_in_as(&engine, "admin", "Ada").await;
     let mut member = comes_in_as(&engine, "member", "Ann").await;
     let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
@@ -1984,8 +1996,8 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
 
     // A member: nothing of them; a viewer: nothing.
     let said = commanded(&mut member, "settings.read", None, read.clone()).await;
-    assert_eq!(said["ok"]["refused"], ONLY_AN_ADMIN, "{said}");
-    refuses(&mut member, &machines, ONLY_AN_ADMIN).await;
+    assert_eq!(said["ok"]["refused"], admin_only, "{said}");
+    refuses(&mut member, &machines, &admin_only).await;
     refuses(&mut member, &owners_own, ONLY_THE_OWNER).await;
     let said = commanded(&mut viewer, "settings.read", None, read.clone()).await;
     assert_eq!(said["ok"]["refused"], ONLY_READS, "{said}");
@@ -2055,6 +2067,8 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
 #[tokio::test(flavor = "multi_thread")]
 async fn settings_may_says_a_change_refused_where_it_is_refused() {
     let engine = Engine::start_served();
+    let machine = machine_name(&engine);
+    let admin_only = only_an_admin(&machine);
     // A device of the owner's own: an invitation of theirs with no role.
     let made = engine.banda(&["call", "network.invite"]);
     let secret = secret_of(&engine, &made);
@@ -2081,12 +2095,13 @@ async fn settings_may_says_a_change_refused_where_it_is_refused() {
             "the owner on the machine: {owners}"
         );
     }
-    let its_window = "This is this machine's own window's: change it in Banda's app there.";
+    let its_window =
+        format!("This belongs to the window on {machine}: change it in Banda's app there.");
     let refused = |who: &str, class: &str| match (who, class) {
         ("viewer", _) => json!(ONLY_READS),
-        ("member", "machine") => json!(ONLY_AN_ADMIN),
+        ("member", "machine") => json!(&admin_only),
         ("member" | "admin", "shared" | "device") => json!(ONLY_THE_OWNER),
-        ("tab", "device") => json!(its_window),
+        ("tab", "device") => json!(&its_window),
         _ => Value::Null,
     };
     for (who, session) in [
@@ -2124,6 +2139,7 @@ async fn settings_may_says_a_change_refused_where_it_is_refused() {
 async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out()
  {
     let engine = Engine::start_served();
+    let admin_only = only_an_admin(&machine_name(&engine));
     let phone = key();
     let (ann, device, mut session) = a_member_comes_in(&engine, &phone).await;
 
@@ -2133,21 +2149,21 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     let mine = (read["ok"].as_array().unwrap().iter()).find(|one| one["you"] == true);
     assert_eq!(mine.expect("her own entry")["person"], ann, "{read}");
     let refused = commanded(&mut session, "network.list", None, json!({})).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     // A ping goes to another machine as an admin's go does (#3043).
     let ping = json!({ "type": "stream", "id": 1, "method": "network.ping",
         "params": { "machine": "devbox" } });
     let refused = called(&mut session, ping).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     let offered = json!({ "role": "viewer" });
     let refused = commanded(&mut session, "network.invite", None, offered).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     // The machine's own settings she reads, told she may not change them,
     // in the words a change of them is refused with; the owner is told
     // nothing.
     let file = json!({ "file": "machine.toml" });
     let read = commanded(&mut session, "settings.read", None, file.clone()).await;
-    assert_eq!(read["ok"]["refused"], ONLY_AN_ADMIN, "{read}");
+    assert_eq!(read["ok"]["refused"], admin_only, "{read}");
     let set = json!({ "file": "machine.toml", "key": "name", "value": "\"hers\"" });
     let refused = commanded(&mut session, "settings.set", None, set).await;
     assert_eq!(
@@ -2167,7 +2183,7 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     ]);
     let id = json!({ "id": owners["ok"]["id"] });
     let refused = commanded(&mut session, "network.uninvite", None, id.clone()).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     let owners = engine.banda(&["call", "network.invite"]);
     let id = json!({ "id": owners["ok"]["id"] });
     let refused = commanded(&mut session, "network.uninvite", None, id).await;
@@ -2194,7 +2210,7 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     let (mut other, welcome) = come_in_from(engine.door(), &second, &laptop, Some(BROWSER)).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     let refused = commanded(&mut other, "network.list", None, json!({})).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     // Her own part she reads, and nothing of the owner's: her devices,
     // and the invitation that let her second one in (#4105).
     let ours = commanded(&mut other, "network.mine", None, json!({})).await["ok"].clone();
@@ -2443,6 +2459,7 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     );
     std::fs::write(config.join("harnesses.toml"), list).unwrap();
     let engine = Engine::start_served_in(dir);
+    let admin_only = only_an_admin(&machine_name(&engine));
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
@@ -2490,7 +2507,7 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     ]);
     assert_eq!(owners["ok"]["login"]["login"], login, "{owners}");
     let refused = commanded(&mut session, "harnesses.login_status", None, one.clone()).await;
-    assert_eq!(refused["error"]["message"], ONLY_AN_ADMIN, "{refused}");
+    assert_eq!(refused["error"]["message"], admin_only, "{refused}");
     let task = json!({ "thread": "01a28400-0000-7000-8000-000000000000" });
     let told = commanded(&mut session, "agents.told", Some(&work), task.clone()).await;
     assert_eq!(told["error"]["code"], "not_found", "{told}");
@@ -2898,6 +2915,7 @@ async fn a_member_is_given_a_byte_token_for_a_file_of_the_copy_it_names() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
     let engine = start_with_an_agent();
+    let admin_only = only_an_admin(&machine_name(&engine));
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let trust = json!({ "project": work, "trusted": true }).to_string();
@@ -2945,7 +2963,7 @@ async fn a_members_message_in_an_admins_task_gives_its_turn_no_admins_right() {
     );
     assert_eq!(
         refusal(&set.stderr)["error"]["message"],
-        ONLY_AN_ADMIN,
+        admin_only,
         "{set:?}"
     );
     // Nor does it change its Person's own, as their Quiet and their look:
@@ -3028,7 +3046,10 @@ async fn an_owners_agent_changes_their_own_settings_and_the_machines_only_where_
     );
     assert_eq!(
         refusal(&machines.stderr)["error"]["message"],
-        "Only an admin of this machine changes this in a Project its Person trusts.",
+        format!(
+            "Only the owner or an admin of {} changes this in a Project its Person trusts.",
+            machine_name(&engine)
+        ),
         "{machines:?}"
     );
 }
@@ -3037,6 +3058,7 @@ async fn an_owners_agent_changes_their_own_settings_and_the_machines_only_where_
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_nothing() {
     let engine = start_with_an_agent();
+    let admin_only = only_an_admin(&machine_name(&engine));
     let made = engine.banda(&["call", "projects.create", "--params", r#"{"name":"Work"}"#]);
     let work = made["ok"]["id"].as_str().unwrap().to_owned();
     let phone = key();
@@ -3078,7 +3100,7 @@ async fn a_task_a_members_device_started_is_theirs_and_its_agent_administers_not
     assert!(!set.status.success(), "{set:?}");
     assert_eq!(
         refusal(&set.stderr)["error"]["message"],
-        ONLY_AN_ADMIN,
+        admin_only,
         "{set:?}"
     );
 

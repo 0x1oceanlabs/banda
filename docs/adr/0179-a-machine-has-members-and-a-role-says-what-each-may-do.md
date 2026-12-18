@@ -257,6 +257,9 @@ that an Agent changed through its tools, under `Write`. Roma decided:
     The refusals say what is missing: "Only an admin of this machine
     changes this.", and "… in a Project its Person trusts." The tools
     stay in every Agent's list and are refused as they are called.
+    _As built 2026-12-18 (#4218):_ the refusal names the machine as it
+    is called now and its owner: "Only the owner or an admin of arc
+    changes this."
     Until the Person a pass is for is written in it (S3, P3-9), an
     Agent's Person is the machine's owner, its one member.
 

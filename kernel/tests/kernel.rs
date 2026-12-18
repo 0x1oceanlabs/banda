@@ -1908,7 +1908,7 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     // No Agent does, where its Project is trusted too.
     let agent = || Caller::agent(AgentId::new(), project.id);
     for (trusted, words) in [
-        (false, "Only an admin of this machine"),
+        (false, "Only the owner or an admin of this machine"),
         (true, "Only a Person who is an admin of this machine"),
     ] {
         let trust = json!({ "project": project.id, "trusted": trusted });
@@ -7579,7 +7579,7 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     let refused = ask(&mut owners, "notes.admin").await;
     assert_eq!(
         refused["error"]["message"],
-        "Only an admin of this machine changes this."
+        "Only the owner or an admin of this machine changes this."
     );
     assert!(ask(&mut owners, "notes.add").await["error"].is_null());
     // A Harness process's shell names no Task, so no one it acts for is
@@ -7589,7 +7589,7 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     let refused = ask(&mut shared, "notes.admin").await;
     assert_eq!(
         refused["error"]["message"],
-        "Only an admin of this machine changes this."
+        "Only the owner or an admin of this machine changes this."
     );
     // A member's Task works, and does not administer.
     let mut maxs = session(Some(maxs_task)).await;
@@ -7597,7 +7597,7 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     let refused = ask(&mut maxs, "notes.admin").await;
     assert_eq!(
         refused["error"]["message"],
-        "Only an admin of this machine changes this."
+        "Only the owner or an admin of this machine changes this."
     );
     // Removed, the member's Agent has nothing at once: on its very next
     // call, with the pass it holds.

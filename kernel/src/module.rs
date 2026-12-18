@@ -502,8 +502,7 @@ impl Call {
     /// their keys (`Members::as_owner`): whom [`Call::own`] says is the
     /// owner. A machine that brings a Task, a member at most, is refused.
     pub async fn as_owner(&self, right: Right) -> Result<(), Refusal> {
-        // What is the owner's alone is above an admin's.
-        access::at_most_member(self.project.capped(), Right::Administer, &self.method)?;
+        access::not_as_owner(self.project.capped(), &self.method)?;
         let person = self.own(right).await?;
         (self.project.project.members()).as_owner(person)
     }

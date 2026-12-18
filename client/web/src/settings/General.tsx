@@ -66,16 +66,18 @@ export function General({ engine, there, lit, run }: SectionProps) {
             {folder}
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => device.settings.reveal("")}
-          >
-            <FolderOpenIcon />
-            Open folder
-          </Button>
-        </ItemActions>
+        {device.has("open_outside") && (
+          <ItemActions>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => device.settings.reveal("")}
+            >
+              <FolderOpenIcon />
+              Open folder
+            </Button>
+          </ItemActions>
+        )}
       </Item>
       <Item className="rounded-none px-4">
         <ItemContent>

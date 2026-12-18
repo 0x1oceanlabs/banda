@@ -961,9 +961,10 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
     }).toPass({ timeout: 30_000 })
     return { tab, settings }
   }
-  const ONLY_AN_ADMIN = "Only an admin of this machine changes this."
+  // Each names the machine, by the name its engine found for it.
+  const ONLY_AN_ADMIN = /Only the owner or an admin of \S.* changes this\./
   const ITS_WINDOW =
-    "This is this machine's own window's: change it in Banda's app there."
+    /This belongs to the window on \S.*: change it in Banda's app there\./
 
   // The owner's own browser changes what Banda sends, the machine's.
   // An invitation with no role is a device of the owner's own.
@@ -972,6 +973,10 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   const sends = owner.settings.getByRole("switch")
   await expect(sends.first()).toBeVisible()
   await expect(owner.settings.getByText(ONLY_AN_ADMIN)).toHaveCount(0)
+  // A tab has no file manager: it offers no file to open, the owner's no
+  // more than a member's.
+  const openFile = { name: "Open file" }
+  await expect(owner.settings.getByRole("button", openFile)).toHaveCount(0)
   await shot(owner.tab, "settings-owner-tab")
   // Its sounds are the machine's own window's: said, and not offered.
   await toSection(owner.settings, "Notifications")
@@ -986,5 +991,6 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   await toSection(lena.settings, "Sharing")
   await expect(lena.settings.getByText(ONLY_AN_ADMIN).first()).toBeVisible()
   await expect(lena.settings.getByRole("switch")).toHaveCount(0)
+  await expect(lena.settings.getByRole("button", openFile)).toHaveCount(0)
   await shot(lena.tab, "settings-member-tab")
 })

@@ -2319,16 +2319,16 @@ fn a_project_the_person_does_not_trust_loads_only_their_own_settings() {
     // Where they do not, it is refused, and told what is missing.
     let answer = places.as_agent(&shells["session"], &usage);
     assert_eq!(refusal(&answer), "forbidden");
-    assert_eq!(
-        text(&refused(&answer)["error"]["message"]),
-        "Only an admin of this machine changes this in a Project its Person trusts."
+    let status = places.banda(&["status"]).output().unwrap();
+    let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    let trust_it = format!(
+        "Only the owner or an admin of {} changes this in a Project its Person trusts.",
+        text(&status["named"]["name"])
     );
+    assert_eq!(text(&refused(&answer)["error"]["message"]), trust_it);
     let pinged = places.as_agent(&shells["session"], &ping);
     assert_eq!(refusal(&pinged), "forbidden");
-    assert_eq!(
-        text(&refused(&pinged)["error"]["message"]),
-        "Only an admin of this machine changes this in a Project its Person trusts."
-    );
+    assert_eq!(text(&refused(&pinged)["error"]["message"]), trust_it);
     // So is its Person's Quiet: it reads it, and sets it no more (ADR
     // 0162, decision 5).
     let quiet = json!({ "until": null }).to_string();

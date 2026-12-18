@@ -1379,7 +1379,7 @@ async fn an_invitation_with_a_role_brings_a_member_whose_device_comes_in_while_t
     assert_eq!(govern["error"]["code"], "forbidden", "{govern}");
     assert_eq!(
         govern["error"]["message"],
-        "Only an admin of this machine changes this."
+        "Only the owner or an admin of this machine changes this."
     );
     // Her row says what she may do here: all but administer the machine,
     // which the window then does not offer her (#2869).
