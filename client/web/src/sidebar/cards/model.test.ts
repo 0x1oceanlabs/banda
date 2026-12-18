@@ -181,7 +181,7 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
   const placed = (on: typeof waitsOn) =>
     card(row("waits_on", { mark: "rest", waitsOn: on }), {
       place: "working",
-      view: { group: "none", lines: 3, sections: true },
+      view: { group: "none", lines: "section", sections: true },
     }).lines.length
   expect(placed(waitsOn)).toBe(2)
   // One whose turn still works says what it does there, in one line,
@@ -190,7 +190,7 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
     row("waits_on", { mark: "working", pulls: [pull(3698)], waitsOn }),
     {
       place: "working",
-      view: { group: "none", lines: 3, sections: true },
+      view: { group: "none", lines: "section", sections: true },
     }
   )
   expect(busy.lines).toHaveLength(1)
@@ -233,11 +233,16 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           expect(
             card(row(place), { view: { group, lines } }).lines
           ).toHaveLength(lines)
+    // By section, the new window's default, is three in the old list.
+    for (const place of places)
+      expect(
+        card(row(place), { view: { group: "none", lines: "section" } }).lines
+      ).toHaveLength(3)
   })
 
-  const SECTIONS: CardView = { group: "none", lines: 3, sections: true }
+  const SECTIONS: CardView = { group: "none", lines: "section", sections: true }
 
-  test("in sections its place says its lines, whatever `card` says: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, its Plan's count, the sign and the time, and no Pane's icon; its time is grey", () => {
+  test("in sections its place says its lines, where `card` says by section: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, its Plan's count, the sign and the time, and no Pane's icon; its time is grey", () => {
     const at = (place: Stand, more: Partial<Listed> = {}) =>
       card(row(place, more, "arc"), {
         machine: arc,
@@ -272,6 +277,16 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     expect(card(row("turn", { mark: "asking" })).time).toMatchObject({
       tone: "attention",
     })
+  })
+
+  test("in sections one or two lines everywhere, as `card` says, three being two, which it has no third line for (Roma, 2026-12-18; #4241)", () => {
+    const at = (place: Stand, lines: CardView["lines"]) =>
+      card(row(place), { view: { ...SECTIONS, lines } }).lines.length
+    for (const place of ["turn", "open", "working", "later"] as const) {
+      expect(at(place, 1), place).toBe(1)
+      expect(at(place, 2), place).toBe(2)
+      expect(at(place, 3), place).toBe(2)
+    }
   })
 
   test("in sections line 3 goes: who started a card and since when its machine is away are heard, not drawn; a held message is heard as Held on a card of one line; at work in Your turn line 2 says what it does; one that waits on a fact says it in its time's place", () => {

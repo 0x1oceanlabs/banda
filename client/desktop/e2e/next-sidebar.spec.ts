@@ -15,6 +15,7 @@ import {
   send,
   sidebarOf,
   startWindow,
+  textOf,
   threadNamed,
   wallpaper,
   type Window,
@@ -306,6 +307,78 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
     .getByRole("button", { name: "Turn off" })
     .click()
   await expect(bell).toHaveAccessibleName("Quiet")
+})
+
+test("the view button in the new sidebar's foot, before the bell, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await firstThread(page)
+  for (const text of ["read one", "wait one"]) await send(window, text)
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sidebar = sidebarOf(page)
+  const view = sidebar.getByRole("button", { name: "View" })
+  const bell = sidebar.getByRole("button", { name: /^Quiet/ })
+  expect((await view.boundingBox())!.x).toBeLessThan(
+    (await bell.boundingBox())!.x
+  )
+  // A card's lines, as many as it draws.
+  const lines = (title: string) =>
+    cardOf(sidebar, title).evaluate((card) => card.childElementCount)
+  const linesAre = async (turn: number, other: number) => {
+    await expect.poll(() => lines("read one")).toBe(turn)
+    await expect.poll(() => lines("wait one")).toBe(other)
+  }
+  // By section: two in Your turn, one elsewhere.
+  await expect(cardOf(placeOf(sidebar, "Your turn"), "read one")).toBeVisible()
+  await linesAre(2, 1)
+
+  const menu = page.getByRole("dialog", { name: "View" })
+  await view.click()
+  await expect(menu.getByRole("radio")).toHaveText([
+    "Oldest",
+    "Newest",
+    "By section",
+    "1",
+    "2",
+  ])
+  await expect(menu.getByRole("radio", { checked: true })).toHaveText([
+    "Oldest",
+    "By section",
+  ])
+  await expect(
+    menu.getByRole("switch", { name: "Show Arc's Tasks in the sidebar" })
+  ).toBeChecked()
+  // The old window's own rows are not here, nor the file.
+  await expect(menu.getByText("Group by")).toHaveCount(0)
+  await expect(menu.getByText("Edit sidebar.toml")).toHaveCount(0)
+  await shoot("view-menu")
+
+  const pick = async (choice: "1" | "2" | "By section", line: RegExp) => {
+    await menu.getByRole("radio", { name: choice, exact: true }).click()
+    await expect
+      .poll(() => textOf(join(dir, "config/sidebar.toml")))
+      .toMatch(line)
+  }
+  await pick("1", /^card = 1$/m)
+  await linesAre(1, 1)
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await leaveSidebar(page)
+  await shoot("lines-1")
+  await view.click()
+  await pick("2", /^card = 2$/m)
+  await linesAre(2, 2)
+  await page.keyboard.press("Escape")
+  await leaveSidebar(page)
+  await shoot("lines-2")
+  await view.click()
+  await pick("By section", /^card = "section"$/m)
+  await linesAre(2, 1)
+  // At the width of a reply.
+  await page.setViewportSize({ width: 728, height: 900 })
+  await expect(menu).toBeVisible()
+  await shoot("view-menu-728")
 })
 
 test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {

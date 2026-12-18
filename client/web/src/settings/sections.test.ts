@@ -184,7 +184,25 @@ test("the new window lists no Tiling, and a search lands on what of it the new w
   expect(inNext(sectionOf("tiling"), "columns.presets")).toBe(tiling)
   expect(inNext(sectionOf("tiling"), "columns.heights")).toBe(tiling)
   // Every other section is the same in both.
-  expect(inNext(sectionOf("sidebar"))).toBe(sectionOf("sidebar"))
+  expect(inNext(sectionOf("appearance"))).toBe(sectionOf("appearance"))
+})
+
+test("the new window's Sidebar draws the three rows of its view menu, and a link to another shows the whole section (#4241)", () => {
+  const sidebar = inNext(sectionOf("sidebar"))
+  expect(sidebar).not.toBe(sectionOf("sidebar"))
+  expect(
+    groupsOf(sidebar).flatMap((group) => group.rows.map((row) => row.key))
+  ).toEqual(["inbox.order", "arcs.tasks", "card"])
+  expect(sidebar.custom?.card).toBeDefined()
+  const there = (words: string) =>
+    search(words, true, true)
+      .filter((one) => one.section.id === "sidebar")
+      .map((one) => one.row.key)
+  expect(there("card")).toEqual(["card"])
+  for (const key of ["group", "sort", "projects.order"])
+    expect(there(key), key).toEqual([])
+  expect(inNext(sectionOf("sidebar"), "card")).toBe(sidebar)
+  expect(inNext(sectionOf("sidebar"), "group")).toBe(sectionOf("sidebar"))
 })
 
 test("a key another table draws is found too, and leads to the section that draws it (ADR 0149, decision 2)", () => {

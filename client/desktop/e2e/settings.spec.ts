@@ -433,11 +433,16 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
     .toContain('group = "project"')
   // Each key says what it does.
   await expect(group).toContainText("How the list is grouped")
-  // A card's lines: 3, 2 or 1, 3 by default (decision 9, as amended
-  // again).
+  // A card's lines: by its section, 3, 2 or 1, by section by default,
+  // which this window draws as 3 (decision 9, as amended again; #4241).
   const card = settings.locator('[data-key="card"]')
-  await expect(card.getByRole("radio")).toHaveText(["3", "2", "1"])
-  await expect(card.getByRole("radio", { name: "3" })).toHaveAttribute(
+  await expect(card.getByRole("radio")).toHaveText([
+    "By section",
+    "3",
+    "2",
+    "1",
+  ])
+  await expect(card.getByRole("radio", { name: "By section" })).toHaveAttribute(
     "aria-checked",
     "true"
   )
