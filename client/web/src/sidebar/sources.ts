@@ -21,14 +21,16 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { type Here, sameData, sameEach } from "@banda/core"
 import { useHere } from "@banda/core/react"
 import type { MarkState } from "@banda/ui/lib/mark-state"
-import type { PaneState } from "@banda/ui/pane"
+import type { Lists, PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useArcs, useLaterClock, useLists } from "../calls/stores"
 import {
   type Named,
+  type Naming,
   NamingContext,
   type PaneMenus,
   PaneMenusContext,
+  TilingContext,
   useTiled,
 } from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
@@ -93,37 +95,69 @@ export function useOpenPanes(): Opened {
   const focus = useDeferredValue(useTiled(focusOf))
   const { shows, draft, tasks } = useContext(NamingContext)
   const all = useMemo(
-    () =>
-      columns.flatMap((workspace) => {
-        const owned = tasks(workspace)
-        return workspace.flatMap(({ entries, group }) =>
-          entries.map(({ id, project, pane }) => {
-            const thing = shows(pane)
-            const makes = draft(pane)
-            const of = group === undefined ? undefined : owned.get(group)
-            // Its own Task, where it shows one an App lists.
-            const own =
-              thing !== null && lists[project]?.some((one) => one.id === thing)
-                ? `${project}:${thing}`
-                : undefined
-            const open: Open = {
-              id,
-              project,
-              pane,
-              shows: thing,
-              ...(of ? { task: of } : {}),
-              ...(makes ? { draft: makes } : {}),
-            }
-            return { open, own }
-          })
-        )
-      }),
+    () => openOf(columns, lists, { shows, draft, tasks }),
     [columns, lists, shows, draft, tasks]
   )
   const open = useMemo(() => all.map((one) => one.open), [all])
-  const at = all.find((one) => one.open.id === focus)
-  const task = at && (at.own ?? at.open.task)
+  const task = taskIn(all, focus)
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
+}
+
+/** What reads, as it is asked, the Task in focus by its `project:thing`
+ * key, as `useOpenPanes` says it: for an act that asks once, as an
+ * archive whose Undo opens the Task again where it was in front (#4281). */
+export function useTaskInFocus(): () => string | undefined {
+  const lists = useLists()
+  const tiling = useContext(TilingContext)
+  const naming = useContext(NamingContext)
+  return () => {
+    const workspaces = tiling.get()
+    return taskIn(
+      openOf(columnsOf(workspaces), lists, naming),
+      focusOf(workspaces)
+    )
+  }
+}
+
+/** Each open Pane, with the Task it shows where an App lists it (`own`). */
+function openOf(
+  columns: readonly (readonly Column[])[],
+  lists: Lists,
+  { shows, draft, tasks }: Pick<Naming, "shows" | "draft" | "tasks">
+): { open: Open; own: string | undefined }[] {
+  return columns.flatMap((workspace) => {
+    const owned = tasks(workspace)
+    return workspace.flatMap(({ entries, group }) =>
+      entries.map(({ id, project, pane }) => {
+        const thing = shows(pane)
+        const makes = draft(pane)
+        const of = group === undefined ? undefined : owned.get(group)
+        // Its own Task, where it shows one an App lists.
+        const own =
+          thing !== null && lists[project]?.some((one) => one.id === thing)
+            ? `${project}:${thing}`
+            : undefined
+        const open: Open = {
+          id,
+          project,
+          pane,
+          shows: thing,
+          ...(of ? { task: of } : {}),
+          ...(makes ? { draft: makes } : {}),
+        }
+        return { open, own }
+      })
+    )
+  })
+}
+
+/** The Task of the Pane `focus`: its own, or its Group's. */
+function taskIn(
+  all: readonly { open: Open; own: string | undefined }[],
+  focus: string | undefined
+): string | undefined {
+  const at = all.find((one) => one.open.id === focus)
+  return at && (at.own ?? at.open.task)
 }
 
 /** The thing the Pane in focus shows, by its `project:thing` key. */

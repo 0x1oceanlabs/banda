@@ -5,8 +5,10 @@
  * again; its Undo takes all of them back. That button is the one Undo: no
  * key takes an act back. "Archive N done" is one act (decision 15), and
  * its toast says what it left.
- * What is put back is the Thread's mark, its Later and its pin, never its
- * Panes: one brought back from the Archive opens none (#1069).
+ * What is put back is the Thread's mark, its Later and its pin; and in
+ * the new window its card, where it was the one in front, as the archive
+ * closed it with its Group (#4281): its Agent's Pane, not the Group's
+ * others. One brought back from the Archive later opens none.
  */
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
@@ -20,11 +22,13 @@ import { itemActionOf } from "../../window/items"
  * the Thread's item actions, and with what. */
 type Step = { does: "archive" | "later" | "pin"; args: Args }
 
-/** What takes back one archive: the Thread it was on, and its steps. */
+/** What takes back one archive: the Thread it was on, its steps, and
+ * whether its card was the one in front, which opens again. */
 export type Archived = {
   project: ProjectId
   listed: Listed
   steps: readonly Step[]
+  front?: true
 }
 
 /** How `listed` sleeps at `now`, as the Later that puts it back to sleep
@@ -43,12 +47,14 @@ function sleepOf(listed: Listed, now: number): Args | undefined {
 export function archivedOf(
   project: ProjectId,
   listed: Listed,
-  now: number
+  now: number,
+  front = false
 ): Archived {
   const slept = sleepOf(listed, now)
   return {
     project,
     listed,
+    ...(front && { front: true as const }),
     steps: [
       { does: "archive", args: { archived: false } },
       ...(slept ? [{ does: "later" as const, args: slept }] : []),
@@ -97,6 +103,10 @@ export function toldArchived(
             const action = itemActionOf(listed, does)
             if (action) run(action.id, { project, item: listed.id, ...args })
           }
+        // The card in front opens again, as its row's click opens it.
+        const front = all.find((one) => one.front)
+        if (front)
+          run("pane.pick", { project: front.project, pane: front.listed.pane })
       },
     },
     onDismiss: forget,
