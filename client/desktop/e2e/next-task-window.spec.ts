@@ -180,3 +180,72 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
     await one.setViewportSize({ width: 900, height: 700 })
   await shoot("asks", written, said)
 })
+
+test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W and as a Task's tab by its × (#4277)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  /** A terminal beside the Agent, which runs `sleep 300`. */
+  const sleeping = async () => {
+    await card.getByRole("button", { name: "Open beside the Agent" }).click()
+    await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
+    const screen = card.getByRole("region", { name: "Terminal screen" })
+    await expect(screen).toHaveAttribute("data-state", "running")
+    await screen.click()
+    await page.keyboard.type("sleep 300")
+    await page.keyboard.press("Enter")
+    await expect(card.getByRole("tab", { name: /sleep/ })).toBeVisible()
+  }
+  const asked = (one: Page) =>
+    one.getByRole("dialog", { name: "Close this Pane?" })
+
+  // Alone in its own window, Alt+W asks there: Esc keeps it, Close ends it.
+  await sleeping()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const alone = await going
+  await alone.waitForLoadState()
+  await alone.setViewportSize({ width: 900, height: 700 })
+  await alone.locator("header").first().click()
+  await alone.keyboard.press("Alt+KeyW")
+  await expect(asked(alone)).toContainText("still runs. Closing ends it.")
+  await alone.keyboard.press("Escape")
+  await expect(asked(alone)).toBeHidden()
+  expect(app.windows()).toHaveLength(2)
+  await alone.locator("header").first().click()
+  await alone.keyboard.press("Alt+KeyW")
+  const closed = alone.waitForEvent("close")
+  await asked(alone)
+    .getByRole("button", { name: /^Close/ })
+    .click()
+  await closed
+  await expect(card.getByRole("tab", { name: /sleep/ })).toHaveCount(0)
+
+  // A Task's tab there asks under itself, and Close closes it.
+  await sleeping()
+  await card.getByText("You said: hello").click()
+  const again = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const task = await again
+  await task.waitForLoadState()
+  await task.setViewportSize({ width: 1100, height: 760 })
+  const tab = task.getByRole("tab", { name: /sleep/ })
+  await expect(tab).toBeVisible()
+  await task.getByRole("button", { name: /^Close sleep/ }).click()
+  const ask = asked(task)
+  await expect(ask).toContainText("sleep")
+  // Under the tab it asks about.
+  const [under, of] = [(await ask.boundingBox())!, (await tab.boundingBox())!]
+  expect(under.y).toBeGreaterThan(of.y)
+  expect(Math.abs(under.x - of.x)).toBeLessThan(40)
+  await shoot("asks-close", task)
+  await ask.getByRole("button", { name: /^Close/ }).click()
+  await expect(ask).toBeHidden()
+  await expect(tab).toHaveCount(0)
+  await expect(task.getByText("You said: hello")).toBeVisible()
+})

@@ -63,8 +63,14 @@ export function PoppedTask({
     },
     [lead.id]
   )
+  // A head's × is the action a tab's × runs, which asks first where the
+  // Pane says what closing it ends (`Popped`, #4277), as the card's.
   const own = useMemo<Frame>(
-    () => ({ ...frame, focus: focusOn }),
+    () => ({
+      ...frame,
+      focus: focusOn,
+      closeByHand: (entry) => frame.run("pane.close", { entry }),
+    }),
     [frame, focusOn]
   )
   const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
@@ -82,6 +88,8 @@ export function PoppedTask({
   )
   return (
     <div
+      // Where a tab's question before it closes stands (`next/Asks.tsx`).
+      data-popped-task=""
       className={cn(
         // The card on the desk, as the window draws it.
         "m-2 grid min-h-0 min-w-0 grow overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
