@@ -6,7 +6,7 @@ import {
   useState,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Choice, ToolKind } from "@banda/contract/agents"
+import type { Choice, ItemId, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
@@ -61,11 +61,14 @@ import {
   Words,
 } from "./QuestionForm"
 import { kept } from "../thread/kept"
+import { PostBlock, PostedLine } from "./Posting"
+import { ASKS, ownWords, postAnswer } from "./posting"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
 /** How a Question is answered: with one of its choices, and what its form
  * holds. */
-export type Answer = (choice: string, values?: Values) => void
+/** An answer, and whether it is posted on the Question's page (#4297). */
+export type Answer = (choice: string, values?: Values, post?: boolean) => void
 
 /** What a key free in the Pane does to the Question in the drawer: Esc
  * says no, Enter gives the main answer; whether it did. */
@@ -81,12 +84,15 @@ export type AnswerKeys = (answer: "decline" | "main") => boolean
  */
 export function Question({
   question,
+  item,
   card,
   askedAt,
   agent,
   task,
 }: {
   question: QuestionBody
+  /** Its entry, where its answer's post says how it went (#4297). */
+  item?: ItemId
   card?: React.ReactNode
   /** When it was asked, which its line says opened. */
   askedAt?: number
@@ -96,9 +102,8 @@ export function Question({
   task?: string
 }) {
   const answers = question.state === "open" ? card : undefined
-  const line = answers ? undefined : question.state === "open" ? (
-    <WaitingLine title={waitsFor(question)} />
-  ) : (
+  const { posted, on } = question
+  const answered = (
     <AnsweredLine
       answered={answeredOf(question)}
       about={question.about ? leadOf(question.about) : question.note}
@@ -108,6 +113,16 @@ export function Question({
       agent={agent}
       task={task}
     />
+  )
+  const line = answers ? undefined : question.state === "open" ? (
+    <WaitingLine title={waitsFor(question)} />
+  ) : item && posted && on ? (
+    <div className="flex flex-col gap-1">
+      {answered}
+      <PostedLine item={item} page={on} posted={posted} />
+    </div>
+  ) : (
+    answered
   )
   if (question.plan === undefined) return answers ?? line
   return (
@@ -192,8 +207,18 @@ export function QuestionCard({
     moves_to,
     about: told,
     on,
+    app,
+    private: isPrivate,
   } = item.body
   const [folded, setFolded] = useState(false)
+  // An Agent's own Question on a page posts its answer there, on as each
+  // comes (#4297; Roma's B of 2026-12-18).
+  const posts =
+    on !== undefined && app === ASKS && form !== undefined && !moves_to
+  const [posting, setPosting] = useState(true)
+  const post = posts && posting
+  const answerPosted: Answer = (choice, values) =>
+    onAnswer(choice, values, post)
   const now = useNow(MINUTE, inChat)
   // What the Person answered last on the page it decides (#3445): the
   // engine's pick, read once as it opens, and nothing while it reads.
@@ -336,8 +361,25 @@ export function QuestionCard({
                 choices={choices}
                 pickLabel={kept(item.body) ? `${shortName}'s pick` : undefined}
                 answering={answering}
-                onAnswer={onAnswer}
+                onAnswer={answerPosted}
                 enter={formEnter}
+                over={
+                  posts && on
+                    ? (values) => (
+                        <PostBlock
+                          page={on}
+                          isPrivate={isPrivate}
+                          on={posting}
+                          onSwitch={setPosting}
+                          title={title}
+                          answer={postAnswer(form, values)}
+                          own={ownWords(values)}
+                          disabled={answering}
+                        />
+                      )
+                    : undefined
+                }
+                mainName={post ? "Answer and post" : undefined}
               />
             ) : (
               <Answers

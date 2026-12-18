@@ -1,0 +1,146 @@
+/**
+ * A Person's answer to their Agent's Question, posted on the page it
+ * decides (#3445, #4297; Roma's B of 2026-12-18).
+ *
+ * `PostBlock`, over the answers of a Question with a page: a switch, on
+ * as each Question comes, "Also post on owner/repo#12" with whether the
+ * page is public or private once pulls read it, and with it on, the words
+ * whole as they go. The Person's own words on a public page are said to
+ * go as written. Off, nothing goes and the words hide.
+ *
+ * `PostedLine`, under the answered Question's line: posting, posted with
+ * its comment a click away, or not posted with why and Post again. The
+ * answer stands either way.
+ */
+import type { ItemId, Posted } from "@banda/contract/agents"
+import { Badge } from "@banda/ui/components/badge"
+import { Button } from "@banda/ui/components/button"
+import { Spinner } from "@banda/ui/components/spinner"
+import { Switch } from "@banda/ui/components/switch"
+import { useAct } from "@banda/ui/hooks/use-act"
+import {
+  CircleCheckIcon,
+  CircleXIcon,
+  ExternalLinkIcon,
+} from "lucide-react"
+import { useThreadAround } from "../thread/context"
+import { pageName, pageNumber } from "./posting"
+
+export function PostBlock({
+  page,
+  isPrivate,
+  on,
+  onSwitch,
+  title,
+  answer,
+  own,
+  disabled,
+}: {
+  /** The page it decides, whole. */
+  page: string
+  /** Whether its repository is private; unknown until pulls read it. */
+  isPrivate?: boolean
+  /** Whether the answer goes. */
+  on: boolean
+  onSwitch: (on: boolean) => void
+  /** What it asks. */
+  title: string
+  /** The answer as it goes now, if one is given. */
+  answer?: string
+  /** Whether the Person's own words are in it. */
+  own: boolean
+  disabled: boolean
+}) {
+  const name = pageName(page)
+  return (
+    <div className="mt-3 flex flex-col gap-2 rounded-control border px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2 text-meta">
+        {disabled ? (
+          <Switch label={`Also post on ${name}`} on={on} disabled />
+        ) : (
+          <Switch label={`Also post on ${name}`} on={on} onChange={onSwitch} />
+        )}
+        <span className="shrink-0 text-muted-foreground">Also post on</span>
+        <span title={page} className="min-w-0 truncate font-medium">
+          {name}
+        </span>
+        {isPrivate !== undefined && (
+          <Badge variant="outline">{isPrivate ? "private" : "public"}</Badge>
+        )}
+      </div>
+      {/* The words as `postWords` makes them, drawn as the page draws
+          them: the question in bold, the answer, and where. */}
+      {on && answer !== undefined && (
+        <div className="flex flex-col gap-0.5 text-ui wrap-break-word">
+          <p className="font-semibold">{title}</p>
+          <p className="whitespace-pre-wrap">{answer}</p>
+          <p className="text-meta text-muted-foreground">Answered in Banda.</p>
+        </div>
+      )}
+      {on && own && isPrivate === false && (
+        <p className="text-meta text-attention">
+          Your own words go out as written, on a public page.
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function PostedLine({
+  item,
+  page,
+  posted,
+}: {
+  item: ItemId
+  page: string
+  posted: Posted
+}) {
+  const { engine, project, acts } = useThreadAround()
+  const { busy, problem, act } = useAct()
+  const number = pageNumber(page)
+  const again = () =>
+    act(() => engine.command("agents.post", { item }, project))
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 pl-3.5 text-meta">
+      {posted.state === "posting" ? (
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <Spinner className="size-3.5" />
+          {`Posting on ${number}…`}
+        </span>
+      ) : posted.state === "posted" ? (
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <CircleCheckIcon aria-hidden className="size-3.5 text-added" />
+          {`Posted on ${number}`}
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={`Open the comment on ${number}`}
+            onClick={() => acts.openLink(posted.url)}
+          >
+            <ExternalLinkIcon />
+          </Button>
+        </span>
+      ) : (
+        <span className="flex flex-wrap items-center gap-2">
+          <CircleXIcon aria-hidden className="size-3.5 text-destructive" />
+          <span className="min-w-0 text-muted-foreground">
+            {`Not posted on ${number}: ${posted.why}`}
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void again()}
+          >
+            Post again
+          </Button>
+        </span>
+      )}
+      {problem && (
+        <p role="alert" className="text-destructive">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}

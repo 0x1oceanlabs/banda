@@ -219,12 +219,12 @@ function PointedOn({
   const { harness } = live.view.task
   const title = live.view.task.title || "New Task"
   const question = asked as Asked
-  const onAnswer: Answer = (choice, values) =>
+  const onAnswer: Answer = (choice, values, post) =>
     void acting.act(
       () =>
         engine.command(
           "agents.answer",
-          { item, choice, ...(values && { values }) },
+          { item, choice, ...(values && { values }), ...(post && { post }) },
           project
         ),
       "your answer"

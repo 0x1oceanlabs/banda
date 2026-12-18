@@ -68,6 +68,8 @@ export function QuestionForm({
   answering,
   onAnswer,
   enter,
+  over,
+  mainName,
 }: {
   form: FormField[]
   choices: Choice[]
@@ -77,6 +79,11 @@ export function QuestionForm({
   onAnswer: (choice: string, values?: Values) => void
   /** Gets what Enter does from outside the form: whether it did. */
   enter?: React.Ref<() => boolean>
+  /** What stands over its answers, of what is filled in now: where the
+   * answer is posted (#4297). */
+  over?: (values: Values) => React.ReactNode
+  /** The main answer's name, in place of its own: "Answer and post". */
+  mainName?: string
 }) {
   const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
@@ -216,6 +223,7 @@ export function QuestionForm({
             />
           </QuestionnaireItem>
         ))}
+        {over?.(values)}
         <div className="flex flex-wrap items-center gap-2">
           {decline && (
             <Button
@@ -277,7 +285,7 @@ export function QuestionForm({
               }
               onClick={onward}
             >
-              {last ? main?.name : "Next"}
+              {last ? (mainName ?? main?.name) : "Next"}
               <KeyHint>⏎</KeyHint>
             </Button>
           )}
