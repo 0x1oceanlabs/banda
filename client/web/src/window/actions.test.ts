@@ -769,6 +769,7 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "Go to what calls you",
     "Show or hide the sidebar",
     "Turn Quiet on or off",
+    "Go to the list of Tasks",
     "Sidebar view",
   ])
   expect(sheetOf("Panes")).toEqual([
