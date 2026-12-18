@@ -328,7 +328,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     () => thread !== null && opensBeside(runs, thread),
     [runs, thread]
   )
-  const opens = opensOf(alone, beside)
+  const opens = opensOf(alone, beside, next)
   const [over, setOver] = useState<{ thread: string | null; screens: Screens }>(
     { thread, screens: NO_SCREENS }
   )

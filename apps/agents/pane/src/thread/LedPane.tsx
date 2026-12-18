@@ -2,7 +2,7 @@
  * The Tasks tab of an Arc, `agents.led` (#3886; #2742, row 69): the Tasks
  * it leads, beside its chat, in four groups (`led.ts`). A row says how its
  * Task stands, its name, its Project's sign and since when; a click opens
- * the Task beside the Arc, where the Person answers its Questions
+ * the Task as a tab of the Arc's card, where the Person answers its Questions
  * (`pane.beside`). It reads what the window lists (`useStarted`) and asks
  * no engine, so it keeps nothing and shows Tasks of every Project and
  * machine. A machine
@@ -33,6 +33,7 @@ import { FADES } from "../entries/parts/RowTrigger"
 import { textOf } from "../list/answering"
 import { Centered } from "./Centered"
 import { grouped, ledOf, sinceOf } from "./led"
+import { openWords } from "./screens"
 
 /** What the Pane shows: the Tasks that Arc `thread` leads. */
 export type LedArgs = { thread: ThreadId }
@@ -211,7 +212,7 @@ function Row({
       type="button"
       data-led={listed.id}
       title={listed.calls ?? listed.title}
-      className="flex h-8 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-ui outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group/led flex h-8 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-ui outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
       onClick={onOpen}
     >
       <ThreadMark listed={listed} {...lookOf(listed, now)} />
@@ -227,8 +228,14 @@ function Row({
       {/* One the machines list no more, as archived, has no sign here:
           the empty one would say it is in no Project. */}
       {project && <ProjectSign project={project} size={14} />}
-      <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+      {/* The pointer or the focus shows what a click does in its time's
+          place, as a sub-agent's row does: the Task, as a tab of the
+          Arc's card. */}
+      <span className="shrink-0 text-meta text-muted-foreground tabular-nums group-hover/led:hidden group-focus-visible/led:hidden">
         {short(sinceOf(listed, now), now)}
+      </span>
+      <span className="hidden shrink-0 text-meta text-muted-foreground group-hover/led:inline group-focus-visible/led:inline">
+        {openWords("tab")}
       </span>
     </button>
   )

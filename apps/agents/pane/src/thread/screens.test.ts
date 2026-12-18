@@ -31,9 +31,16 @@ test("a Thread's Pane that is alone opens its sub-agents over it; one with room,
   expect(opensOf(false, false)).toBeUndefined()
 })
 
+test("in the new window a sub-agent opens as a tab of the card, and over the Thread still where it is alone (#2742)", () => {
+  expect(opensOf(false, true, true)).toBe("tab")
+  expect(opensOf(true, true, true)).toBe("over")
+  expect(opensOf(false, false, true)).toBeUndefined()
+})
+
 test("Open reads Open beside where it opens beside, and Open over the Thread", () => {
   expect(openWords("beside")).toBe("Open beside")
   expect(openWords("over")).toBe("Open")
+  expect(openWords("tab")).toBe("Open as a tab")
 })
 
 test("a Thread's Pane that is not alone still asks the window to open the sub-agent beside", () => {

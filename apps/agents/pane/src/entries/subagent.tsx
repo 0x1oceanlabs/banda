@@ -160,6 +160,7 @@ export function SubagentEntry({ item, subagentRow }: EntryProps<"subagent">) {
  * Thread, which ← takes back. */
 const ICONS: Record<Opens, typeof PanelRightIcon> = {
   beside: PanelRightIcon,
+  tab: PanelRightIcon,
   over: ArrowRightIcon,
 }
 
