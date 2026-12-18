@@ -10,6 +10,8 @@
  * 0097), as its card says them (`MachineCard`), Start where Banda is
  * stopped there, and Machines…, which opens their settings. Only with
  * another machine in `hosts.toml`: one alone has nothing to tell apart.
+ * The old window's foot has it on its right; the new one's on its left,
+ * apart from its buttons (`left`, #4299), its list opening from there.
  */
 import { type ReactNode, useCallback } from "react"
 import type { Named } from "@banda/contract/machines"
@@ -68,7 +70,7 @@ const together = (standings: readonly Standing[]): Standing =>
 const calls = (standing: Standing) =>
   standing === "asks" || standing === "refused"
 
-export function MachinesPopover() {
+export function MachinesPopover({ left = false }: { left?: boolean }) {
   const hosts = useHosts()
   const here = useHereNamed() ?? THIS_MACHINE
   const open = useOpen()
@@ -109,7 +111,8 @@ export function MachinesPopover() {
             // How they stand, away too, though the dot shows only a call.
             data-standing={standing}
             className={cn(
-              "ml-auto text-muted-foreground",
+              left ? "mr-auto" : "ml-auto",
+              "text-muted-foreground",
               call && "max-w-40 gap-1.5",
               standing === "asks" && "text-attention",
               standing === "refused" && "text-destructive"
@@ -125,7 +128,11 @@ export function MachinesPopover() {
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-72 gap-0 p-1">
+      <PopoverContent
+        side="top"
+        align={left ? "start" : "end"}
+        className="w-72 gap-0 p-1"
+      >
         <PopoverTitle className="sr-only">Machines</PopoverTitle>
         <Row named={here} standing="live" words={HERE} />
         {hosts.map((host, at) => (

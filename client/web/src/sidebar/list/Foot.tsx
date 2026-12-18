@@ -29,7 +29,8 @@ import { ViewMenu } from "./ViewMenu"
  * The sidebar's foot (ADR 0098, decision 21): Banda's settings, the view
  * menu and Quiet, as icons with no words, each tooltip with its key in
  * force where it has one; on the right, with another machine, a dot for
- * each machine (decision 18). The key sheet and the theme went to the
+ * each machine (decision 18), which the new window's foot has on its left
+ * (#4299). The key sheet and the theme went to the
  * Banda menu, and Add Project to ✎'s menu.
  */
 export function Foot() {

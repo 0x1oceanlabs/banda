@@ -216,9 +216,7 @@ const List = memo(function List({
       <div className="flex justify-end px-1.5 pt-0.5">
         {/* The machines' dot, with another machine, on the left, apart
             from the buttons, as the old window's foot has it (#4299). */}
-        <div className="mr-auto flex">
-          <MachinesPopover />
-        </div>
+        <MachinesPopover left />
         {/* The list's view (Roma, 2026-12-18; #4241), and Quiet's bell, as
             the old window's foot has them (#4192). */}
         <ViewMenu next />
