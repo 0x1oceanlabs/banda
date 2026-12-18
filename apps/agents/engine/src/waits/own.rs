@@ -172,7 +172,7 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
     let mut parts = Vec::new();
     if !waits.is_empty() {
         let on: Vec<&str> = waits.iter().map(|wait| wait.on.as_str()).collect();
-        parts.push(format!("you wait on {}.", on.join("; ")));
+        parts.push(format!("You wait on {}.", on.join("; ")));
         let meant = |wait: &OwnWait| super::meant(Some(&wait.on), wait.to.as_deref());
         parts.extend(waits.iter().map(meant).filter(|said| !said.is_empty()));
     }
@@ -193,7 +193,7 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
             steps.join("; ")
         ));
     }
-    let owes = "Your conversation was summarised. What your Task still owes, as Banda keeps it:";
+    let owes = "Your conversation was summarised. What your Task still owes, as Banda keeps it.";
     (!parts.is_empty()).then(|| format!("{owes} {}", parts.concat().trim_start()))
 }
 
@@ -319,18 +319,18 @@ mod tests {
         ];
         assert_eq!(
             owes(&waits, &plan).unwrap(),
-            "Your conversation was summarised. What your Task still owes, as Banda keeps it: \
-             you wait on #3831; 09:00 every day. On #3831, you meant to: show Roma the pictures. \
+            "Your conversation was summarised. What your Task still owes, as Banda keeps it. \
+             You wait on #3831; 09:00 every day. On #3831, you meant to: show Roma the pictures. \
              Your Plan's steps not done: answer the ground lead (doing now); Roma picks a look \
              (waits for your Person); send the report (to do)."
         );
         // Steps alone, or waits alone, say only theirs.
         let line = owes(&[], &plan[1..2]).unwrap();
         assert!(
-            line.ends_with("it: Your Plan's steps not done: answer the ground lead (doing now).")
+            line.ends_with("it. Your Plan's steps not done: answer the ground lead (doing now).")
         );
         let line = owes(&waits[1..], &[]).unwrap();
-        assert!(line.ends_with("it: you wait on 09:00 every day."));
+        assert!(line.ends_with("it. You wait on 09:00 every day."));
         // Nothing owed says nothing.
         assert_eq!(owes(&[], &plan[..1]), None);
     }
