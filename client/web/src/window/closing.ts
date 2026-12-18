@@ -105,11 +105,20 @@ export function asking<
       on.closing.ask(
         entry,
         () => action.run(on, { ...args, entry }),
-        () => on.change((workspaces) => focusEntry(workspaces, entry))
+        inFront(on, entry)
       )
     },
   }
 }
+
+/** What brings the Pane of `entry` in front, as its question shows. */
+const inFront =
+  (
+    on: { change: (how: (w: Workspaces) => Workspaces) => void },
+    entry: string
+  ) =>
+  () =>
+    on.change((workspaces) => focusEntry(workspaces, entry))
 
 /** Whether the Pane in focus is a Task's Agent: a Thread, which leads
  * its Group, and not one beside another's. */
@@ -157,10 +166,7 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
       for (const entry of rest) {
         const close = () => on.change(() => closing(entry))
         if (endsOf(entry) === undefined) close()
-        else
-          on.closing.ask(entry, close, () =>
-            on.change((workspaces) => focusEntry(workspaces, entry))
-          )
+        else on.closing.ask(entry, close, inFront(on, entry))
       }
     },
   }
