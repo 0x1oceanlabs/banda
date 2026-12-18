@@ -7,7 +7,8 @@
 import type { Engine } from "@banda/contract"
 import { monthDay } from "@banda/ui/lib/words"
 import { fileKey } from "../devices/seal"
-import type { Branch, Restoring } from "./menu"
+import type { Restoring } from "./add"
+import type { Branch } from "./menu"
 
 /** This device's key for the file `from` on `engine`'s machine; none
  * where the file was not sealed to this device, as one made before it

@@ -13,20 +13,22 @@ import {
   type Found,
   isBranch,
   isOwn,
-  lookedAt,
   menuOf,
-  machinesOn,
-  onIn,
   openingOf,
   ranked,
   settingsLinkOf,
   type Sources,
-  trustBranch,
-  restarted,
+} from "./menu"
+import {
   endingIn,
   isPathField,
+  lookedAt,
+  machinesOn,
+  onIn,
+  restarted,
+  trustBranch,
   wordsIn,
-} from "./menu"
+} from "./add"
 
 const thread = (id: string, title: string, more: Partial<Listed> = {}) =>
   ({
