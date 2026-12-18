@@ -72,8 +72,9 @@ rust_report() {
 # (#2563). A target that failed but not by a test's name, as a crash or a
 # doctest, is no flake: it fails.
 rust_tests() {
-  local log=target/rust-tests.log
+  local log=target/rust-tests.log before
   mkdir -p target
+  before=$(changed)
   cargo test --workspace --quiet --no-fail-fast -- "$@" 2>&1 | tee "$log" && return 0
   # CI's CARGO_TERM_COLOR colours cargo's own `error:`, which the counts
   # below read.
@@ -85,6 +86,12 @@ rust_tests() {
   named=$(sed -n 's/^test result: FAILED\. [0-9]* passed; \([0-9]*\) failed;.*/\1/p' "$log" | awk '{ n += $1 } END { print n + 0 }')
   if ! ((${#failed[@]} && targets == results && named == ${#failed[@]})); then
     rust_report failed "$log" "${failed[@]}"
+    return 1
+  fi
+  # A test that rewrote a stale file would pass on its retry: no flake.
+  if [[ "$before" != "$(changed)" ]]; then
+    rust_report failed "$log" "${failed[@]}"
+    echo "The Rust tests that failed changed the checkout, so they are not run again." >&2
     return 1
   fi
   step "Rust: once more, the tests that failed: ${failed[*]}"
@@ -132,11 +139,10 @@ packages() {
 }
 
 # What the checkout holds beside its commit: what git says changed, and the
-# hash of each changed or new file, by content. Rust tests write files of
-# the checkout and fail when one was stale (the generated types, the
-# skill's pages, migrations.in, rights.tsv, does.ts); on rust_tests' retry
-# the file is current and the test passes, so the part is held here, not
-# by the test (#4178). A checkout already changed is compared with itself.
+# hash of each changed or new file, by content. Rust tests rewrite a file
+# of the checkout that was stale, as the generated types, and fail; a retry
+# would pass, so the change is caught here, not by the test (#4178). A
+# checkout already changed is compared with itself.
 changed() {
   git status --porcelain --untracked-files=all
   { git diff -z --name-only; git ls-files -z -o --exclude-standard; } | xargs -0 -r sha256sum 2>/dev/null || true
@@ -176,11 +182,11 @@ rust() {
   # cargo build made it, and holds the count at its ceiling.
   target/debug/banda modules --unstable
 
-  step "The files the Rust writes match it (the TypeScript types, the skill's pages)"
+  step "The Rust tests left the checkout as they found it"
   local after; after=$(changed)
   if [[ "$before" != "$after" ]]; then
-    echo "The checkout changed as the Rust tests ran: a test wrote a file that was stale (one it made fail, then pass on its retry above, is no flake), or a hand changed it. Review it, commit it and run again." >&2
-    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep '^[<>]' >&2 || true
+    echo "The checkout changed as the Rust tests ran: a test rewrote a stale file, or a hand changed it. Review it, commit it and run again." >&2
+    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") >&2 || true
     exit 1
   fi
 }
