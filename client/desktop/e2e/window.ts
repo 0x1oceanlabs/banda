@@ -1688,14 +1688,18 @@ const UNDER: { [section: string]: string } = {
 }
 
 /** Goes to a section of the settings by its name: its line of the list,
- * and its tab where it shares the line's page. */
+ * and its tab where it shares the line's page. The new window's Layout
+ * is the Sidebar's alone, with no tabs (#4206). */
 export async function toSection(settings: Locator, name: string) {
   await settings
     .getByRole("navigation", { name: "Settings sections" })
     .getByRole("button", { name: UNDER[name] ?? name, exact: true })
     .click()
-  if (UNDER[name])
-    await settings.getByRole("tab", { name, exact: true }).click()
+  if (!UNDER[name]) return
+  const tab = settings.getByRole("tab", { name, exact: true })
+  const heading = settings.getByRole("heading", { name, exact: true })
+  await expect(tab.or(heading).first()).toBeVisible()
+  if ((await tab.count()) > 0) await tab.click()
 }
 
 /** Pictures of the window, `test-results/<name>-<width>-<mode>.png`, wide
