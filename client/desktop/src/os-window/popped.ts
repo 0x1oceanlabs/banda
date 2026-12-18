@@ -81,6 +81,9 @@ export class Popped extends Context.Service<
     Effect.gen(function* () {
       const windows = yield* Windows
       const popped = new Map<string, BrowserWindow>()
+      /** The Panes whose windows are being made: asked again meanwhile,
+       * none opens twice. */
+      const opening = new Set<string>()
 
       /** Tells the window which Panes are in windows of their own. */
       const tell = () =>
@@ -104,7 +107,9 @@ export class Popped extends Context.Service<
               windows.inFront(shown)
               return Effect.void
             }
-            return Effect.map(
+            if (opening.has(pane)) return Effect.void
+            opening.add(pane)
+            const made = Effect.map(
               windows.page({
                 width: size(width, 480),
                 height: size(height, 360),
@@ -122,6 +127,10 @@ export class Popped extends Context.Service<
                 popped.set(pane, opened)
                 tell()
               }
+            )
+            return Effect.ensuring(
+              made,
+              Effect.sync(() => opening.delete(pane))
             )
           }),
         close: (pane) => popped.get(pane)?.close(),

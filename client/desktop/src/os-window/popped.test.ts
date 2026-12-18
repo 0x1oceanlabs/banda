@@ -42,7 +42,8 @@ vi.mock("electron", async () => {
 })
 import type { EventEmitter } from "node:events"
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Fiber, Layer, Option, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { BrowserWindow, type IpcMainEvent, type WebContents } from "electron"
 import { BRIDGE } from "../bridge"
 import { PAGE } from "./page"
@@ -62,7 +63,10 @@ const fake = (made: PageOptions = {}) =>
 
 /** The windows, as the Panes' own ask them: a main window, each window
  * made for a Pane, and which came to the front. */
-function windowsWith(main: Fake | null = fake()) {
+function windowsWith(
+  main: Fake | null = fake(),
+  makes: Effect.Effect<void> = Effect.void
+) {
   const made: Fake[] = []
   const front: (BrowserWindow | null)[] = []
   const open = Effect.die("the main window is not opened here")
@@ -79,11 +83,14 @@ function windowsWith(main: Fake | null = fake()) {
         open: () => open,
         openBanda: open,
         page: (options) =>
-          Effect.sync(() => {
-            const opened = fake(options)
-            made.push(opened)
-            return opened
-          }),
+          Effect.andThen(
+            makes,
+            Effect.sync(() => {
+              const opened = fake(options)
+              made.push(opened)
+              return opened
+            })
+          ),
       })
     )
   )
@@ -139,6 +146,27 @@ it.effect(
       expect(made[0]!.did.at(-1)).toBe("close")
       expect(main!.webContents.heard).toEqual(told(["p-1", "p-3"], ["p-3"]))
       expect(yield* current([], from(main!))).toEqual(["p-3"])
+    }).pipe(Effect.provide(layer))
+  }
+)
+
+it.effect(
+  "a Pane asked out again while its window is made gets that one window (#4263)",
+  () => {
+    const { main, made, layer } = windowsWith(fake(), Effect.sleep("1 second"))
+    return Effect.gen(function* () {
+      const first = yield* Effect.forkChild(
+        open(["p-1", 800, 600], from(main!))
+      )
+      yield* Effect.yieldNow
+      yield* open(["p-1", 800, 600], from(main!))
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.join(first)
+      expect(made).toHaveLength(1)
+      // Made, it is no longer being made: asked again, it comes to the
+      // front.
+      yield* open(["p-1", 800, 600], from(main!))
+      expect(made).toHaveLength(1)
     }).pipe(Effect.provide(layer))
   }
 )

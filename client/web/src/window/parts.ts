@@ -195,9 +195,8 @@ export function useParts({
     zoom: toggleZoom,
     // A Task named opens where a pick would, to go to its window.
     popOut: (task) =>
-      togglePopOut(
-        task,
-        task && runAction(parts, byHand("pane.pick", here.get().next), task)
+      togglePopOut(task, (picked) =>
+        runAction(parts, byHand("pane.pick", here.get().next), picked)
       ),
     // Each Alt+C brings the focused column to the middle, once.
     center: () => {
