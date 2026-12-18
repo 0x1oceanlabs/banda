@@ -103,9 +103,9 @@ it.
 - Making and removing run as the Person's own git, hooks and filters and
   all; reading what would be lost is Banda's own bookkeeping.
 - A Project whose folder is no repository's top, or whose repository has
-  no commit, gets none, and is told why: `Worktrees::takes` says so
-  before anyone asks for one, as `invalid`, which a new Task's start
-  shows (`projects.may_copy`).
+  no commit, or a machine with no Git, gets none, and is told why:
+  `Worktrees::takes` says so before anyone asks for one, as `invalid`,
+  which a new Task's start shows (`projects.may_copy`).
 
 A backup, a checkpoint and a diff with the untracked files each write
 with an index of the engine's own, a copy of the Person's
@@ -113,9 +113,13 @@ with an index of the engine's own, a copy of the Person's
 its path and the system's error; its `git rev-parse` or `git
 update-index` that fails for no reason the App words, with git's stderr
 whole (a reason it words keeps its words); and one that did not start,
-with the system's error (#2607).
+with the system's error (#2607), but where there is no Git.
 Elsewhere a git that did not start (`Reason::DidNotStart`) says the
 App's words for any failure, and the system's error to the log alone.
+One of Banda's own that did not start as the engine's machine has no
+Git, or only macOS's stub (`Reason::NotInstalled`), says "No history:
+Git is not installed.": `git.status` as a lasting problem, a Copy's
+start as `invalid`, and a Copy's removal keeps its folder (#3361).
 
 A Project's file carries its folder as a git bundle (ADR 0184, decision
 2; `backup.rs`, `Copier::bundle` and `unbundle`; its header says the
