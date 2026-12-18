@@ -126,7 +126,7 @@ export function PaneRow({
             data-pane-close=""
             onClick={() => run("pane.close", { entry: pane.id })}
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
           </Button>
         </RowActs>
       </ContextMenuTrigger>

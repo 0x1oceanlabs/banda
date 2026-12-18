@@ -130,19 +130,19 @@ export function ArcRow({
       ) : (
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-row"
           tabIndex={-1}
           aria-expanded={!folds}
           aria-label="The Arcs under it"
           title="The Arcs under it"
           data-arc-fold=""
-          className="size-5 shrink-0 text-muted-foreground"
+          className="shrink-0 text-muted-foreground"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => view?.toggle(FOLD)}
         >
           <ChevronDownIcon
             className={cn(
-              "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
+              "transition-[rotate] duration-150 ease-(--ease)",
               !folds && "rotate-180"
             )}
           />

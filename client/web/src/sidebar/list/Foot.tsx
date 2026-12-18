@@ -84,13 +84,9 @@ export function QuietBell() {
             size="icon-sm"
             aria-label={named}
             title={key ? `${words} · ${key}` : words}
+            aria-pressed={quieted}
             data-quiet={quieted ? "" : undefined}
-            className={cn(
-              "relative",
-              quieted
-                ? "bg-foreground/[0.08] text-foreground"
-                : "text-muted-foreground"
-            )}
+            className="relative text-muted-foreground"
           />
         }
       >

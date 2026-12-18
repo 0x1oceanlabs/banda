@@ -140,9 +140,9 @@ export function GroupHeader({
         >
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-row"
             tabIndex={-1}
-            className="size-5 text-muted-foreground [&_svg]:size-3.5"
+            className="text-muted-foreground"
             aria-label={`${project.name} menu`}
             title="Project menu"
             // The menu its right click opens, at the button.
