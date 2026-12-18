@@ -1508,6 +1508,7 @@ banda_kernel::methods! {
         command add(Add) -> PairedDevice, Administer;
         /// Removes a device: its sessions end at once, and it opens none
         /// until it is paired again. Said in the machine's log, `removed`.
+        /// The device whose session asks is refused (#4169).
         command remove(Remove) -> (), Administer;
         /// The network's log as this machine has it (ADR 0164): the
         /// signed entries that say which machines and devices are the
@@ -1899,6 +1900,14 @@ pub struct Listed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub calling: Option<DeviceId>,
+    /// Those of `devices` the caller may remove (`network.remove`): the
+    /// members' to any admin, the network's own to its owner alone, and
+    /// none the device whose session asks nor this machine's own window
+    /// (#4169). Absent from an engine before it, which a reader that
+    /// defaults it takes for none.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<DeviceId>>")]
+    pub removable: Vec<DeviceId>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, TS)]
@@ -2030,11 +2039,21 @@ impl NetworkModule {
     }
 
     async fn list(&self, call: Call, _: Nothing) -> Result<Listed, Refusal> {
+        let network = self.paired.named();
+        // The network's own are its owner's to remove; the rest any admin's.
+        let from = if self.owners(&call).is_ok() {
+            0
+        } else {
+            network.len()
+        };
+        let devices: Vec<PairedDevice> = network
+            .into_iter()
+            .chain(self.paired.listed_apart())
+            .collect();
         Ok(Listed {
             host_key: self.paired.host_key_text(),
-            devices: (self.paired.named().into_iter())
-                .chain(self.paired.listed_apart())
-                .collect(),
+            removable: mine::removable(&call, &devices[from..]),
+            devices,
             machines: self.paired.machines(),
             guests: self.paired.expected(),
             invited: self.paired.used(),
@@ -2054,6 +2073,12 @@ impl NetworkModule {
     async fn remove(&self, call: Call, Remove { device }: Remove) -> Result<(), Refusal> {
         let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
         let owner = self.owners(&call);
+        // The device in use is kept, as `remove_own` keeps it (#4169).
+        if gesture == Some(device) {
+            return Err(Refusal::conflict(
+                "This is the device you are using: remove it from another of yours.",
+            ));
+        }
         // Said in the change that removes it: a removal refused says
         // nothing.
         call.command(move |tx| {

@@ -2159,6 +2159,7 @@ async fn a_person_removes_their_own_device_and_no_other() {
     // her out (#4158). Her session goes on, as what follows asks on it.
     let mine = commanded(&mut session, "network.mine", None, json!({})).await;
     assert_eq!(mine["ok"]["calling"], phone, "{mine}");
+    assert_eq!(mine["ok"]["removable"], json!([second]), "{mine}");
     let said = commanded(&mut session, "network.remove_own", None, remove(&phone)).await;
     assert_eq!(said["ok"], json!({ "removed": "this_device" }), "{said}");
 
@@ -2193,12 +2194,25 @@ async fn a_person_removes_their_own_device_and_no_other() {
     ]);
     assert_eq!(said["ok"], json!({ "removed": "removed" }), "{said}");
     assert_eq!(names(), ["Ann's phone", "Cy's phone"]);
+    // The owner, from no device, may remove every one (#4169).
+    let listed = engine.banda(&["call", "network.list"])["ok"].clone();
+    assert_eq!(listed["removable"], json!([phone, cys]), "{listed}");
+
+    // An admin who is not the owner may remove the members' devices, but
+    // not the one in use, by `network.remove` neither (#4169).
+    let admin = json!({ "person": ann, "role": "admin" }).to_string();
+    engine.banda(&["call", "members.role", "--params", &admin]);
+    let listed = commanded(&mut session, "network.list", None, json!({})).await;
+    assert_eq!(listed["ok"]["removable"], json!([cys]), "{listed}");
+    let refused = commanded(&mut session, "network.remove", None, remove(&phone)).await;
+    assert_eq!(refused["error"]["code"], "conflict", "{refused}");
+    assert_eq!(names(), ["Ann's phone", "Cy's phone"]);
 
     // A viewer removes nothing, their own neither.
     let viewer = json!({ "person": ann, "role": "viewer" }).to_string();
     engine.banda(&["call", "members.role", "--params", &viewer]);
     let mine = commanded(&mut session, "network.mine", None, json!({})).await;
-    let phone = mine["ok"]["devices"][0]["id"].clone();
+    assert_eq!(mine["ok"]["removable"], json!([]), "{mine}");
     let refused = commanded(&mut session, "network.remove_own", None, remove(&phone)).await;
     assert_eq!(refused["error"]["message"], ONLY_READS, "{refused}");
 }

@@ -53,4 +53,12 @@ recovery?: number,
  * The device whose session asks (#4158); none for a program on the
  * machine.
  */
-calling?: DeviceId, };
+calling?: DeviceId, 
+/**
+ * Those of `devices` the caller may remove (`network.remove`): the
+ * members' to any admin, the network's own to its owner alone, and
+ * none the device whose session asks nor this machine's own window
+ * (#4169). Absent from an engine before it, which a reader that
+ * defaults it takes for none.
+ */
+removable?: Array<DeviceId>, };

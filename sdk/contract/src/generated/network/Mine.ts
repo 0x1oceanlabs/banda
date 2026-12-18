@@ -32,4 +32,11 @@ relay?: string,
  * The device whose session asks, which `remove_own` keeps (#4158);
  * none for a program on the machine.
  */
-calling?: DeviceId, };
+calling?: DeviceId, 
+/**
+ * Those of `devices` the caller may remove (`network.remove_own`):
+ * all but `calling` and this machine's own window, and none to a
+ * viewer (#4169). Absent from an engine before it, which a reader
+ * that defaults it takes for none.
+ */
+removable?: Array<DeviceId>, };
