@@ -311,7 +311,9 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
 test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {
   window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
   window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const card = page.locator("[data-next-card]")
@@ -328,6 +330,8 @@ test("a Pane's row in the new sidebar opens a menu of what the card draws alone:
   ])
   await expect(menu.getByText("Width")).toHaveCount(0)
   await shoot("pane-menu")
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
   // Its Zoom gives the Pane the whole window, as Alt+Shift+F does.
   await row.click({ button: "right" })
   await menu.getByRole("menuitem", { name: /^Zoom/ }).click()
