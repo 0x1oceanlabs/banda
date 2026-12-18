@@ -67,7 +67,7 @@ import type { OverviewShown } from "../window/overview"
 import { Asks } from "./Asks"
 import { useCarry } from "./carry"
 import { Overview } from "./Overview"
-import { AGENT_WIDTH, Border, rowsOf, TILE_ROWS, widthOf } from "./Border"
+import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
@@ -418,7 +418,7 @@ export const Card = memo(function Card({
           covered === "across" && "invisible",
           "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
           lower
-            ? "grid-rows-[auto_var(--tile-drag,var(--tile-rows))]"
+            ? "grid-rows-[auto_var(--split-drag,var(--split-rows))]"
             : "grid-rows-[auto_minmax(0,1fr)]",
           // The place holds a row the Thread drew: the details' tab reads
           // it (`Tabs.tsx`).
@@ -429,7 +429,7 @@ export const Card = memo(function Card({
         style={
           {
             ...(width !== undefined && { [AGENT_WIDTH]: drawAt(width) }),
-            ...(lower && { [TILE_ROWS]: rowsOf(height ?? 0.5) }),
+            ...(lower && { [SPLIT_ROWS]: rowsOf(height ?? 0.5) }),
           } as CSSProperties
         }
       >
