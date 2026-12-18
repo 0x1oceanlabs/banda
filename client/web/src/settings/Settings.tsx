@@ -34,6 +34,7 @@ import {
   groupsOf,
   inNext,
   NAV,
+  NAV_NEXT,
   ownFile,
   restOf,
   parseLink,
@@ -172,7 +173,7 @@ export function Settings({
     () => (words.trim() ? search(words, others, next) : []),
     [words, others, next]
   )
-  const current = entryOf(section)
+  const current = entryOf(section, next)
   const go = (next: Section, key?: string) => {
     setWords("")
     const link = key ? `${next.id}/${key}` : next.id
@@ -279,7 +280,7 @@ export function Settings({
             </InputGroupAddon>
           </InputGroup>
           <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:overflow-x-visible">
-            {NAV.map((group, at) => (
+            {(next ? NAV_NEXT : NAV).map((group, at) => (
               <div
                 key={group.label ?? at}
                 role="group"

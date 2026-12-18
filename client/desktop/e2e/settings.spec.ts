@@ -8,6 +8,7 @@ import {
   FREE,
   newTile,
   openNew,
+  pictures,
   sharesOf,
   startWindow,
   textOf,
@@ -1206,6 +1207,43 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   // no longer alone, and both take the new width, two fifths.
   await page.keyboard.press("Alt+Enter")
   await expect.poll(() => sharesOf(thread)).toEqual([40, 40])
+})
+
+test("in the new window Layout is the sidebar's alone, and a search for the Agent's steps lands on a Tiling page of that row alone; the old window's Tiling is as it was (#2742, walk 7)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await expect(page.locator("[data-next-card]")).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const settings = await openSettings(page)
+  const list = settings.getByRole("navigation", { name: "Settings sections" })
+  await list.getByRole("button", { name: "Layout", exact: true }).click()
+  await expect(settings.getByRole("tablist", { name: "Layout" })).toHaveCount(0)
+  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
+  await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
+  await pictures(window, "next-layout", [1440])
+
+  // The search finds the steps, and no row the new window does not read.
+  const field = settings.getByRole("textbox", { name: "Search settings" })
+  await field.fill("flow")
+  await expect(settings.getByRole("button", { name: /· flow$/ })).toHaveCount(0)
+  await find(settings, "columns.presets")
+  await expect(settings.locator("[data-key]")).toHaveCount(1)
+  await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
+  await pictures(window, "next-layout-search", [1440])
+
+  // The old window's list and tabs are as they were.
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  window.banda("act", "window.next")
+  await expect(page.locator("[data-next-card]")).toHaveCount(0)
+  const again = await openSettings(page)
+  await toSection(again, "Tiling")
+  await expect(again.getByRole("tab", { name: "Sidebar" })).toBeVisible()
+  await expect(again.locator('[data-key="flow"]')).toBeVisible()
 })
 
 test("a dialog whose button is off as it opens leaves Settings open as it closes, with the keys in it (#3240)", async () => {

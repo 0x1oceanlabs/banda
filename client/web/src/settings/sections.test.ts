@@ -5,7 +5,10 @@ import { modules } from "../modules"
 import { shownLookWords } from "./Appearance"
 import {
   appearanceFor,
+  entryOf,
   groupsOf,
+  inNext,
+  NAV_NEXT,
   ownFile,
   parseLink,
   restOf,
@@ -143,6 +146,36 @@ test("a search finds the Flow, the widths, the steps and the rules in the Tiling
       key,
     })
   }
+})
+
+test("the new window lists no Tiling, whose one key it reads, the Agent's steps, a search lands on alone; the old window's list is as it was (#2742, walk 7)", () => {
+  const titles = (list: typeof NAV_NEXT) =>
+    list.flatMap((group) =>
+      group.entries.map((entry) => [
+        entry.title,
+        entry.sections.map((one) => one.id),
+      ])
+    )
+  expect(titles(NAV_NEXT)).toContainEqual(["Layout", ["sidebar"]])
+  expect(titles(NAV_NEXT).flatMap(([, ids]) => ids)).not.toContain("tiling")
+  expect(entryOf(sectionOf("tiling")).sections.map((one) => one.id)).toEqual([
+    "tiling",
+    "sidebar",
+  ])
+  const tiling = inNext(sectionOf("tiling"))
+  expect(entryOf(tiling, true).title).toBe("Layout")
+  expect(groupsOf(tiling)).toEqual([])
+  expect(restOf(tiling).map((row) => row.key)).toEqual(["columns.presets"])
+  expect(tiling.Foot).toBeUndefined()
+  const there = (words: string) =>
+    search(words, true, true)
+      .filter((one) => one.section.id === "tiling")
+      .map((one) => one.row.key)
+  expect(there("steps")).toEqual(["columns.presets"])
+  for (const words of ["flow", "new column", "rules", "heights"])
+    expect(there(words), words).toEqual([])
+  // Every other section is the same in both.
+  expect(inNext(sectionOf("sidebar"))).toBe(sectionOf("sidebar"))
 })
 
 test("a key another table draws is found too, and leads to the section that draws it (ADR 0149, decision 2)", () => {
