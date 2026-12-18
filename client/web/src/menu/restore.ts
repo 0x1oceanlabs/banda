@@ -22,22 +22,13 @@ export async function keyFor(
   return key === undefined ? {} : { key }
 }
 
-/** Why the phrase step asks. */
-export const PHRASE_NEEDED =
-  "This device has nothing to open this file with yet: the file was made before it said its seal key. Open it with the recovery phrase, or open Banda on this device once and back the Project up again."
-
-/** The field's words on the file's step. */
-const FILE_PLACEHOLDER = "Path to a Project's .banda file"
-
-/** The field's words on the phrase step. */
-export const PHRASE_PLACEHOLDER = "The words of your recovery phrase"
-
 /** What a step of a restore says over its rows, on the machine `on`. */
 export function restoreLine(
   inside: Branch | undefined,
   on: string
 ): string | undefined {
-  if (inside?.kind === "phrase") return PHRASE_NEEDED
+  if (inside?.kind === "phrase")
+    return "This device has nothing to open this file with yet: the file was made before it said its seal key. Open it with the recovery phrase, or open Banda on this device once and back the Project up again."
   if (inside?.kind === "here")
     return `The Project ${inside.how.peeked.name} is on ${on} already. Restore it as a copy: a new Project beside it, with the Tasks the file holds.`
   if (inside?.kind !== "landing" && inside?.kind !== "vouch") return undefined
@@ -61,8 +52,7 @@ export function restorePlaceholder(
   inside: Branch | undefined,
   on: string
 ): string | undefined {
-  if (inside?.kind === "phrase") return PHRASE_PLACEHOLDER
-  if (endingIn(inside)) return FILE_PLACEHOLDER
+  if (endingIn(inside)) return "Path to a Project's .banda file"
   if (inside?.kind === "here")
     return `${inside.how.peeked.name} is on ${on} already`
   if (inside?.kind === "vouch")

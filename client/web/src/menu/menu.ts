@@ -22,6 +22,7 @@ import {
   type AddChoice,
   addName,
   addRows,
+  isRestoreStep,
   onBranch,
   type On,
   restoreRows,
@@ -507,11 +508,7 @@ export function menuOf({
     ])
   // The phrase's words find nothing: they go to the file alone.
   if (inside?.kind === "phrase") return []
-  if (
-    inside?.kind === "here" ||
-    inside?.kind === "landing" ||
-    inside?.kind === "vouch"
-  )
+  if (isRestoreStep(inside))
     return nonEmpty([
       { label: "", rows: restoreRows(inside, query, sources.browsed) },
     ])

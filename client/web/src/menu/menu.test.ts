@@ -818,7 +818,6 @@ describe("Add Project (ADR 0026)", () => {
       folder: "/home/r/Banda/atlas",
       here: false,
     },
-    copy: false,
   }
 
   test("a Project's file is found by its path, beside the folders, and chosen opens", () => {
@@ -873,7 +872,7 @@ describe("Add Project (ADR 0026)", () => {
       ["", ["restore restore.copy", "cancel"]],
     ])
     const [copy] = menuFor("", "root", here)[0].rows
-    expect(copy).toMatchObject({ how: { copy: true } })
+    expect(copy).toMatchObject({ how: here.how })
     const landing: Branch = {
       kind: "landing",
       id: "project.add.landing",
@@ -892,7 +891,8 @@ describe("Add Project (ADR 0026)", () => {
     ).toMatchObject({
       kind: "restore",
       id: "restore.here",
-      how: { folder: "/home/r/Banda/atlas", create: true },
+      how: { folder: "/home/r/Banda/atlas" },
+      create: true,
     })
     const vouch: Branch = {
       kind: "vouch",
@@ -945,9 +945,8 @@ describe("Add Project (ADR 0026)", () => {
       "atlas.banda",
       "atlas",
     ])
-    expect(branchName({ ...landing, how: { ...how, copy: true } })).toBe(
-      "As a copy"
-    )
+    const copied = { ...how, peeked: { ...how.peeked, here: true } }
+    expect(branchName({ ...landing, how: copied })).toBe("As a copy")
     expect(back([add, file, phrase])).toEqual({
       path: [add, file],
       words: "/home/r/Downloads/",
