@@ -12505,8 +12505,14 @@ async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
     };
     done(&sent).await;
     let said = async |text: &str| done(&world.send(Some(&thread), text).await).await;
+    let dividers = |view: &ThreadView| {
+        let moved = |item: &&Item| matches!(item.body, Body::Moved { .. });
+        view.items.iter().filter(moved).count()
+    };
     let compacts = async || {
+        let before = dividers(&world.thread(&thread).await);
         let sent = world.send(Some(&thread), "doing compact").await;
+        world.until(&thread, |v| dividers(v) > before).await;
         world.steer(&thread, "that is all").await;
         done(&sent).await;
     };
