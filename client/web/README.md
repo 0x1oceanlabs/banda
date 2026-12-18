@@ -206,8 +206,10 @@ PR.
   the tile in focus (`tileStep`). Every Pane of every workspace stays
   drawn, hidden but the ones the card shows, as the Strips keep theirs,
   so a Task left and come back to is built once. With no room for two
-  sides every Pane is a tab, the Thread first. "Open beside" a Task
-  (`pane.beside`) puts its Thread as the last tab of the card in front
+  sides every Pane is a tab, the Thread first. On the desktop a Task's
+  Shift+Enter and its menu's "Open in a new window" open it in a window
+  of its own (`pane.pop-out` with the Task, #4263); in a browser, which
+  opens no window, "Open beside" a Task (`pane.beside`) puts its Thread as the last tab of the card in front
   (row 96): a pair of this device's view (`View.beside`), whose rule is
   `look`'s, one place a Thread and gone with either Pane. The focus on
   it keeps the host's card, it in front (`besideIn` of `tiling/card.ts`);

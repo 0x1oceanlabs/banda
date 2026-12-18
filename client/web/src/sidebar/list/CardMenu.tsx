@@ -83,6 +83,7 @@ import {
   useArcOffer,
   useMenuProjects,
 } from "../../titles/ThreadMenu"
+import { device } from "../../boot"
 import { actsOf } from "../model/acts"
 import type { Row } from "../model/rows"
 import { ACT_LOOK } from "../cards/ThreadCard"
@@ -146,16 +147,16 @@ export function entriesOf(
     pins,
     arc,
     far,
-    next,
+    windows,
   }: {
     moves: boolean
     scratch?: boolean
     pins?: boolean
     arc?: boolean
     far?: boolean
-    /** The new window, where a Task opens in a window of its own in
-     * place of beside (#4263). */
-    next?: boolean
+    /** Whether a Task opens in a window of its own in place of beside:
+     * the new window, on the desktop (#4263). */
+    windows?: boolean
   }
 ): Entry[][] {
   const unread: Entry[] =
@@ -184,7 +185,7 @@ export function entriesOf(
     ...(arc ? ["arc" as const] : []),
   ]
   const groups: Entry[][] = [
-    ["open", next ? "window" : "beside"],
+    ["open", windows ? "window" : "beside"],
     acts,
     pin,
     naming,
@@ -370,7 +371,7 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const offer = useArcOffer(listed)
-  const next = useHere((here) => here.next === true)
+  const windows = useHere((here) => here.next === true) && device.has("webview")
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
   const line = isLine(row.stand, listed, sections)
@@ -381,7 +382,7 @@ function Entries({
     // Pinned is a section of the list in sections alone.
     pins: sections,
     arc: offer !== undefined,
-    next,
+    windows,
   })
   return groups.map((group, at) => (
     <Fragment key={group.join()}>

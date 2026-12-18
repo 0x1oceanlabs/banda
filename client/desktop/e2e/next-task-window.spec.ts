@@ -148,8 +148,10 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await written.waitForLoadState()
   await expect(written.getByText("You said: Write the docs")).toBeVisible()
 
-  // Shift+Enter on the row picked does the same.
+  // Shift+Enter on the row picked does the same, the list in focus.
   await row(/^hello,/).click()
+  await expect(page.getByRole("region", { name: "hello" })).toBeVisible()
+  await sidebar.getByRole("listbox", { name: "Tasks" }).focus()
   const hello = app.waitForEvent("window")
   await page.keyboard.press("Shift+Enter")
   const said = await hello
