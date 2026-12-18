@@ -626,9 +626,12 @@ function Menu({
   // holds decides the next: a copy asked first where its Project is
   // here, then its folder.
   const { busy: unsealing, problem: unopened, act: unseal } = useAct()
+  // A phrase typed again after a refusal takes the refusal away.
+  const [retyped, setRetyped] = useState(false)
   const open = async (from: string, phrase?: string) => {
     if (unsealing || adding || lookingIn) return
     setNote(undefined)
+    setRetyped(false)
     let opening: Restoring["opening"]
     if (phrase === undefined) {
       const sealed = await unseal(() => keyFor(there, from))
@@ -813,7 +816,9 @@ function Menu({
     note ??
     problem ??
     unseen ??
-    (inside?.kind === "phrase" || endingIn(inside) ? unopened : undefined) ??
+    ((inside?.kind === "phrase" && !retyped) || endingIn(inside)
+      ? unopened
+      : undefined) ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"
@@ -848,6 +853,7 @@ function Menu({
           <PhraseField
             onOpen={(phrase) => void open(inside.from, phrase)}
             onBack={goBack}
+            onType={() => setRetyped(true)}
           />
         ) : (
           <input

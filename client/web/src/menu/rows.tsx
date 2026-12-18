@@ -482,15 +482,18 @@ const ARROWS: Record<string, string> = {
 }
 
 /** The recovery phrase's field (ADR 0184): typed whole on its own lines,
- * for its step alone, so nothing keeps it, nor checks its spelling. Enter
- * opens the file by it, ⌫ with no words goes back; every other key is the
- * field's own. */
+ * its words in this field's state alone, so nothing keeps them past its
+ * step, nor checks their spelling. Enter opens the file by them, ⌫ with no
+ * words goes back; every other key is the field's own, and says it typed
+ * (`onType`). */
 export function PhraseField({
   onOpen,
   onBack,
+  onType,
 }: {
   onOpen: (phrase: string) => void
   onBack: () => void
+  onType: () => void
 }) {
   const [words, setWords] = useState("")
   return (
@@ -498,7 +501,10 @@ export function PhraseField({
       autoFocus
       rows={1}
       value={words}
-      onChange={(event) => setWords(event.currentTarget.value)}
+      onChange={(event) => {
+        setWords(event.currentTarget.value)
+        onType()
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault()
