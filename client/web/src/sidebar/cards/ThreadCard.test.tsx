@@ -393,9 +393,9 @@ test("a card's acts: Later's clock first, then Archive's check, Wake's arrow bac
   expect(/<button[^>]*data-act="later"[^>]*>/.exec(html)?.[0]).toContain(
     "size-5"
   )
-  expect(/<button[^>]*data-act="later"[^>]*>/.exec(html)?.[0]).toContain(
-    "[&_svg:not([class*='size-'])]:size-3.5"
-  )
+  // Its icon takes the button's 14 px (`icon-row`), with no size of its own.
+  expect(html).toContain(":size-3.5")
+  expect(html).not.toMatch(/<svg[^>]*lucide-clock[^>]*size-/)
 
   const sleeping = drawn(
     rowOf("later", {
