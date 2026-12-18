@@ -31,9 +31,9 @@ use std::path::{Component, Path, PathBuf};
 /// refuses the copy as `AlreadyExists`; a link, or what is neither a file
 /// nor a folder, on the way to a place refuses it as `PermissionDenied`.
 /// Each is looked at first, so nothing is written then. A failure says
-/// with it where beneath `from` the copy could not open or list a name,
-/// if there (#3812): none where it failed otherwise, as on the side it
-/// copies to, or reading a file that opened.
+/// with it where beneath `from` the copy was refused to open or list a
+/// name, if there (#3812): none where it failed otherwise, as on the side
+/// it copies to, out of handles, or reading a file that opened.
 pub fn copy_beneath(
     from: &Path,
     to: &Path,
@@ -243,9 +243,14 @@ impl From<io::Error> for Failed {
     }
 }
 
-/// A failure of opening or listing `path` beneath the folder copied from.
+/// A failure of opening or listing `path` beneath the folder copied from:
+/// its, where the system refused it; else no file's, as of a system out
+/// of handles.
 fn unread(path: &Path) -> impl FnOnce(io::Error) -> Failed + '_ {
-    move |error| Failed(error, Some(path.to_owned()))
+    move |error| {
+        let refused = error.kind() == io::ErrorKind::PermissionDenied;
+        Failed(error, refused.then(|| path.to_owned()))
+    }
 }
 
 /// What a name in a folder is, opened.
