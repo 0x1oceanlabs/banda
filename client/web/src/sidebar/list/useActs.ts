@@ -7,7 +7,7 @@ import { itemActionOf } from "../../window/items"
 import { leftSaid, REFUSED } from "../model/refusals"
 import { pickLater } from "./LaterPicker"
 import { archivedOf, toldArchived } from "../model/undo"
-import { useTaskInFocus } from "../sources"
+import { useInFront } from "../sources"
 
 /** What an act on a card is told besides: the card's element, where the
  * Later picker opens; by a key, what to do as it takes the card out of
@@ -81,8 +81,8 @@ export function useActs(): (row: Row, act: Act | "unread", on: ActOn) => void {
  * archive is about to close it: its Undo opens it again (#4281). */
 function useFront(): (row: Row) => boolean {
   const next = useHere((here) => here.next === true)
-  const inFocus = useTaskInFocus()
-  return (row) => next && inFocus === `${row.project.id}:${row.listed.id}`
+  const inFront = useInFront()
+  return (row) => next && inFront(row.project.id, row.listed.id)
 }
 
 /** Why the Window does not reach `row`'s machine now, in the words its

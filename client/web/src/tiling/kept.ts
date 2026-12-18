@@ -120,6 +120,14 @@ export function useTiled<S>(
   return useStore(useContext(TilingContext), select, equal)
 }
 
+/** What reads `select` of the workspaces as the Tiling drew them last,
+ * as it is asked: for an act that reads them once, which draws nothing
+ * again as they change. */
+export function useTiledNow<S>(select: (workspaces: Workspaces) => S): () => S {
+  const tiling = useContext(TilingContext)
+  return () => select(tiling.get())
+}
+
 /** What the Pane `id` said it shows, as the engine keeps it for every
  * client (ADR 0143, decision 5), drawn again only as it keeps another:
  * what names a Pane that says nothing here, as one not drawn yet. None,

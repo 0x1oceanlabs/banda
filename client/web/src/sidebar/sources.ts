@@ -21,7 +21,7 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { type Here, sameData, sameEach } from "@banda/core"
 import { useHere } from "@banda/core/react"
 import type { MarkState } from "@banda/ui/lib/mark-state"
-import type { Lists, PaneState } from "@banda/ui/pane"
+import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { useArcs, useLaterClock, useLists } from "../calls/stores"
 import {
@@ -31,6 +31,7 @@ import {
   type PaneMenus,
   PaneMenusContext,
   useTiled,
+  useTiledNow,
 } from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
 import { projectCallsOf, projectsMark } from "./model/inbox"
@@ -94,7 +95,13 @@ export function useOpenPanes(): Opened {
   const focus = useDeferredValue(useTiled(focusOf))
   const { shows, draft, tasks } = useContext(NamingContext)
   const all = useMemo(
-    () => openOf(columns, lists, { shows, draft, tasks }),
+    () =>
+      openOf(
+        columns,
+        (project, thing) =>
+          lists[project]?.some((one) => one.id === thing) ?? false,
+        { shows, draft, tasks }
+      ),
     [columns, lists, shows, draft, tasks]
   )
   const open = useMemo(() => all.map((one) => one.open), [all])
@@ -102,29 +109,27 @@ export function useOpenPanes(): Opened {
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
 }
 
-/** The Task in focus by its `project:thing` key, as `useOpenPanes` says
- * it, drawn again only as another is: for an act that reads it once, as
- * an archive whose Undo opens the Task again where it was in front
- * (#4281). */
-export function useTaskInFocus(): string | undefined {
-  const lists = useLists()
+/** What reads, as it is asked, whether the Task `thing` of `project` is
+ * the one in focus, as `useOpenPanes` says it: for an act that reads it
+ * once, as an archive whose Undo opens the Task again where it was in
+ * front (#4281). It draws nothing again as the focus or a list changes. */
+export function useInFront(): (project: ProjectId, thing: string) => boolean {
   const { shows, draft, tasks } = useContext(NamingContext)
-  return useTiled(
-    useCallback(
-      (workspaces: Workspaces) =>
-        taskIn(
-          openOf(columnsOf(workspaces), lists, { shows, draft, tasks }),
-          focusOf(workspaces)
-        ),
-      [lists, shows, draft, tasks]
-    )
-  )
+  const read = useTiledNow((workspaces) => workspaces)
+  return (project, thing) => {
+    const workspaces = read()
+    const listed = (of: ProjectId, one: string) =>
+      of === project && one === thing
+    const all = openOf(columnsOf(workspaces), listed, { shows, draft, tasks })
+    return taskIn(all, focusOf(workspaces)) === `${project}:${thing}`
+  }
 }
 
-/** Each open Pane, with the Task it shows where an App lists it (`own`). */
+/** Each open Pane, with the Task it shows where an App lists it, as
+ * `listed` says (`own`). */
 function openOf(
   columns: readonly (readonly Column[])[],
-  lists: Lists,
+  listed: (project: ProjectId, thing: string) => boolean,
   { shows, draft, tasks }: Pick<Naming, "shows" | "draft" | "tasks">
 ): { open: Open; own: string | undefined }[] {
   return columns.flatMap((workspace) => {
@@ -136,7 +141,7 @@ function openOf(
         const of = group === undefined ? undefined : owned.get(group)
         // Its own Task, where it shows one an App lists.
         const own =
-          thing !== null && lists[project]?.some((one) => one.id === thing)
+          thing !== null && listed(project, thing)
             ? `${project}:${thing}`
             : undefined
         const open: Open = {
