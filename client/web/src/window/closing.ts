@@ -15,12 +15,24 @@
  * which only the Window's root takes: the keys' list reads it too.
  */
 import { Store } from "@banda/core"
+import type { ProjectId } from "@banda/contract"
 import type { Action } from "@banda/ui/module"
-import { leads, saidNow } from "../registry"
-import { focused, focusEntry, type Workspaces } from "../tiling/model"
+import { leads, saidNow, showsOf } from "../registry"
+import {
+  entries,
+  find,
+  focused,
+  focusEntry,
+  isShowing,
+  runOf,
+  type Workspaces,
+} from "../tiling/model"
+import type { Change } from "../tiling/arrange"
+import { closing } from "../tiling/opening"
 
-/** The Pane the Person is asked about, and what closes it. */
-export type Asked = { entry: string; close: () => void }
+/** The Pane the Person is asked about, what closes it, and what follows
+ * either answer. */
+export type Asked = { entry: string; close: () => void; then?: () => void }
 
 /** What closing the Pane of `entry` ends, as it says now; none where it
  * closes at once. */
@@ -33,16 +45,18 @@ export class Closing {
   readonly get = this.#asked.get
   readonly subscribe = this.#asked.subscribe
 
-  /** Asks about the Pane of `entry`, which `close` closes. */
-  readonly ask = (entry: string, close: () => void): void =>
-    this.#asked.set({ entry, close })
+  /** Asks about the Pane of `entry`, which `close` closes; `then`
+   * runs after either answer. */
+  readonly ask = (entry: string, close: () => void, then?: () => void) =>
+    this.#asked.set({ entry, close, then })
 
   /** The Person's answer: Close closes the Pane asked about, Keep
-   * leaves it. Either way the question goes. */
+   * leaves it. Either way the question goes, and what follows it runs. */
   readonly answer = (closes: boolean): void => {
     const was = this.#asked.get()
     this.#asked.set(undefined)
     if (closes) was?.close()
+    was?.then?.()
   }
 }
 
@@ -87,4 +101,80 @@ function agentIn(workspaces: Workspaces): boolean {
   const entry = focused(workspaces)
   if (!entry || !leads(entry)) return false
   return !workspaces.beside?.some((one) => one.thread === entry.id)
+}
+
+/**
+ * `pane.put-away` as the new window runs it, the old one's as it was
+ * (#4249; Roma's (a)): what
+ * puts a Task away, an archive, Later, a delete or a move to another
+ * Project, closes the Panes that show it, as ever, and the other Panes
+ * of the Group it leads with them. One whose label says what its close
+ * ends comes in front and is asked about first, as a hand's close is
+ * (row 56): Close closes it, Keep leaves it a loose Pane; several are
+ * asked one after another.
+ */
+export function puttingAway<
+  T extends {
+    here: { get: () => { next?: boolean } }
+    drawn: () => Workspaces
+    change: (how: Change) => void
+    closing: Closing
+  },
+>(action: Action<T>): Action<T> {
+  return {
+    ...action,
+    run: (on, args) => {
+      if (!on.here.get().next) return action.run(on, args)
+      const { project, item } = args ?? {}
+      const group =
+        typeof project === "string" && typeof item === "string"
+          ? groupOf(on.drawn(), { project: project as ProjectId, about: item })
+          : []
+      action.run(on, args)
+      for (const entry of group)
+        if (endsOf(entry) === undefined) on.change(() => closing(entry))
+      askEach(
+        on,
+        group.filter((entry) => endsOf(entry) !== undefined)
+      )
+    },
+  }
+}
+
+/** The other Panes of the Groups the Panes showing `thing` lead. */
+function groupOf(
+  workspaces: Workspaces,
+  thing: { project: ProjectId; about: string }
+): string[] {
+  const shown = entries(workspaces).filter(
+    (entry) => isShowing(entry, thing, showsOf) && leads(entry)
+  )
+  return shown.flatMap((lead) => {
+    const spot = find(workspaces, lead.id)!
+    const { columns } = workspaces.list[spot.workspace]
+    if (columns[spot.column].group === undefined) return []
+    const { start, end } = runOf(columns, spot.column)
+    return columns
+      .slice(start, end)
+      .flatMap((column) => column.entries)
+      .filter((entry) => !shown.includes(entry))
+      .map((entry) => entry.id)
+  })
+}
+
+/** Asks about each Pane of `asked` in turn, in front, as `asking` does. */
+function askEach<
+  T extends {
+    change: (how: Change) => void
+    closing: Closing
+  },
+>(on: T, asked: readonly string[]): void {
+  const [entry, ...rest] = asked
+  if (entry === undefined) return
+  on.change((workspaces) => focusEntry(workspaces, entry))
+  on.closing.ask(
+    entry,
+    () => on.change(() => closing(entry)),
+    () => askEach(on, rest)
+  )
 }

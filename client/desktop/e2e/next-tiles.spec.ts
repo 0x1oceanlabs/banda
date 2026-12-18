@@ -434,3 +434,46 @@ test("Alt+W leaves a Task's Agent, which has no ×, and closes a Pane beside it,
   await page.keyboard.press("Control+Shift+KeyT")
   await expect.poll(names).toEqual(["Work"])
 })
+
+test("archived, a Task closes its Panes with it: Files at once, and a terminal that runs a program asks first, under its tab (#4249)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const upper = card.locator("[data-tabs='0']")
+  const names = () => upper.locator("[data-carries]").allInnerTexts()
+  const said = card.getByText("You said: hello")
+  await said.click()
+  await page.keyboard.press("Alt+KeyE")
+  await expect.poll(names).toEqual(["Work"])
+  await upper.getByRole("tab", { name: "Work", exact: true }).click()
+  window.banda("act", "terminal.new")
+  await expect.poll(names).toHaveLength(2)
+  // The terminal runs a program, which its label says.
+  await card.locator(".xterm").first().click()
+  await page.keyboard.type("sleep 300")
+  await page.keyboard.press("Enter")
+  await expect(upper.getByRole("tab", { name: /sleep/ })).toBeVisible()
+
+  // Archived from its card's menu in the list.
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  await sidebar
+    .getByRole("option", { name: /^You said: hello/ })
+    .click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
+  const ask = page.getByRole("dialog", { name: "Close this Pane?" })
+  await expect(ask).toContainText("sleep")
+  await expect(ask).toContainText("still runs. Closing ends it.")
+  await expect(said).toBeHidden()
+  await expect(
+    card.getByRole("tab", { name: "Work", exact: true })
+  ).toHaveCount(0)
+  await shoot("archive-asks")
+  await ask.getByRole("button", { name: /^Close/ }).click()
+  await expect(ask).toBeHidden()
+  await expect(page.getByRole("tab", { name: /sleep/ })).toHaveCount(0)
+})

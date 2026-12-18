@@ -4,7 +4,7 @@ import type { PaneState } from "@banda/ui/pane"
 import { afterEach, expect, test, vi } from "vitest"
 import { hearLabels, sayLabel } from "../registry"
 import type { Workspaces } from "../tiling/model"
-import { asking, Closing, endsOf } from "./closing"
+import { asking, Closing, endsOf, puttingAway } from "./closing"
 
 /** A Pane drawn here that says what it shows: a terminal with a program
  * in front says what closing it ends. */
@@ -163,4 +163,71 @@ test("the key leaves a Task's Agent, which has no ×, but for what lies over it,
   const named = wrapped(false, task)
   named.close({ entry: "agent" })
   expect(named.run).toHaveBeenCalledWith(named.on, { entry: "agent" })
+})
+
+test("what puts a Task away closes its Group with it in the new window, a Pane that ends something asked about first, one after another; the old window's as it was (#4249)", () => {
+  stops.push(drawn("files"), drawn("dev", "pnpm dev"), drawn("log", "tail -f"))
+  const group = (id: string) => ({ id, active: 0, group: "g" })
+  const tiled: Workspaces = {
+    list: [
+      {
+        id: "w",
+        focus: 0,
+        columns: [
+          {
+            ...group("c1"),
+            entries: [
+              {
+                ...pane("agent"),
+                pane: { kind: "agents.task", args: { thread: "t1" } },
+              },
+            ],
+          },
+          { ...group("c2"), entries: [pane("files")] },
+          { ...group("c3"), entries: [pane("dev"), pane("log")] },
+          { id: "c4", active: 0, entries: [pane("alone")] },
+        ],
+      },
+    ],
+    current: 0,
+  }
+  const put = (next: boolean) => {
+    const run = vi.fn()
+    const changes: unknown[] = []
+    const closing = new Closing()
+    const on = {
+      here: { get: () => ({ next }) },
+      drawn: () => tiled,
+      change: (how: (w: Workspaces) => unknown) => changes.push(how(tiled)),
+      closing,
+    }
+    const action = puttingAway({
+      id: "pane.put-away",
+      run,
+    } as unknown as Action<typeof on>)
+    action.run(on, { project: "p", item: "t1" })
+    const closed = () =>
+      changes.flatMap((one) => {
+        const pane = (one as { command?: { params?: { pane?: string } } })
+          .command?.params?.pane
+        return pane ? [pane] : []
+      })
+    return { run, closing, closed }
+  }
+  // The old window: the put-away alone, which closes the Agent's Pane.
+  const old = put(false)
+  expect(old.run).toHaveBeenCalledOnce()
+  expect(old.closed()).toEqual([])
+  // The new one: the put-away, then the Group's Files at once; the two
+  // that run a program are asked about in turn, and Keep leaves one.
+  const next = put(true)
+  expect(next.run).toHaveBeenCalledOnce()
+  expect(next.closed()).toEqual(["files"])
+  expect(next.closing.get()?.entry).toBe("dev")
+  next.closing.answer(false)
+  expect(next.closing.get()?.entry).toBe("log")
+  next.closing.answer(true)
+  expect(next.closing.get()).toBeUndefined()
+  // The Pane in no Group stays.
+  expect(next.closed()).toEqual(["files", "log"])
 })
