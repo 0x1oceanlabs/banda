@@ -16,9 +16,9 @@ import { Group, RowFrame } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { bytes, duration, problem as words } from "@banda/ui/lib/words"
+import { bytes, duration } from "@banda/ui/lib/words"
 import { ArchiveIcon, CircleCheckIcon } from "lucide-react"
-import { PhraseDialog } from "../devices/PhraseDialog"
+import { PhraseDialog, usePhrase } from "../devices/PhraseDialog"
 import { CutPath } from "./FileLine"
 
 /** A path that stayed out of a Project's file, and why. */
@@ -44,12 +44,9 @@ export function BackUpGroup({
 }) {
   const [to, setTo] = useState(() => fileFor(project.name, Date.now()))
   const [answer, setAnswer] = useState<Made>()
-  // The phrase shown, while its dialog is open: a Cancel drops it.
-  const [shown, setShown] = useState<Answer<"network.phrase">>()
+  const phrase = usePhrase(engine)
   // Whether a phrase was kept here since the network was read.
   const [kept, setKept] = useState(false)
-  // The dialog's own keeping: busy, or why the engine did not keep it.
-  const [keeping, setKeeping] = useState<{ busy?: true; problem?: string }>({})
   const { busy, problem, act } = useAct()
   // Whether the network has a recovery phrase: only its owner reads it,
   // and for anyone else the engine says what a backup needs.
@@ -74,33 +71,12 @@ export function BackUpGroup({
   }
   const start = async () => {
     if (!first) return backUp()
-    // Asked again, in one act with the phrase: one made elsewhere since
-    // is the one, never replaced by a second.
-    const phrase = await act(async () => {
-      const listed = await engine.call("network.list", {})
-      if (listed.recovery === undefined)
-        return engine.call("network.phrase", {})
+    // One kept elsewhere since is the one, never replaced by a second.
+    const made = await act(() => phrase.make())
+    if (made === "kept") {
       setKept(true)
-      return null
-    })
-    if (phrase === null) return backUp()
-    if (phrase) setShown(phrase)
-  }
-  const close = () => {
-    setShown(undefined)
-    setKeeping({})
-  }
-  // The dialog stays until the engine kept the phrase, and says why not.
-  const keep = async (recipient: string) => {
-    setKeeping({ busy: true })
-    try {
-      await engine.command("network.keep_phrase", { recipient })
-    } catch (error) {
-      return setKeeping({ problem: words(error) })
+      return backUp()
     }
-    close()
-    setKept(true)
-    await backUp()
   }
 
   return (
@@ -153,12 +129,12 @@ export function BackUpGroup({
         </div>
       </RowFrame>
       <PhraseDialog
-        words={shown?.words}
+        phrase={phrase}
         then="Back up"
-        onClose={close}
-        onKept={() => shown && void keep(shown.recipient)}
-        busy={keeping.busy === true}
-        problem={keeping.problem}
+        onKept={() => {
+          setKept(true)
+          void backUp()
+        }}
       />
     </Group>
   )

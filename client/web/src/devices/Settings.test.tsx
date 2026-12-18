@@ -236,3 +236,90 @@ test("another refusal is said as the engine words it", async () => {
   )
   expect(root.querySelector('[data-key="push"]')).not.toBeNull()
 })
+
+/** The button whose words are `named`, in the page or a dialog over it. */
+const button = (named: string) =>
+  [...document.querySelectorAll("button")].find(
+    (one) => one.textContent === named
+  )!
+
+test("the owner makes the recovery phrase, and keeps it once they ticked they kept its words (#4210)", async () => {
+  const phrased = vi.fn(() => ({ words: WORDS, recipient: "age1new" }))
+  const kept = vi.fn(() => null)
+  const root = await shown({
+    "network.list": { ...MINE, guests: [], makes_recovery: true },
+    get "network.phrase"() {
+      return phrased()
+    },
+    get "network.keep_phrase"() {
+      return kept()
+    },
+  })
+  expect(root.textContent).toContain("Recovery phrase · for all your machines")
+  expect(root.textContent).toContain("None yet")
+  // None to replace: it is made at once, and shown.
+  await act(async () => button("Make one…").click())
+  expect(phrased).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain("Your recovery phrase")
+  expect(button("Keep it").disabled).toBe(true)
+  const tick = [...document.querySelectorAll("label")].find((one) =>
+    one.textContent?.includes("I kept these words")
+  )!
+  await act(async () => tick.click())
+  expect(button("Keep it").disabled).toBe(false)
+  await act(async () => button("Keep it").click())
+  expect(kept).toHaveBeenCalledOnce()
+})
+
+test("the owner asks before a new phrase replaces the one made", async () => {
+  const phrased = vi.fn(() => ({ words: WORDS, recipient: "age1new" }))
+  const root = await shown({
+    "network.list": {
+      ...MINE,
+      guests: [],
+      makes_recovery: true,
+      recovery: Date.UTC(2026, 11, 12),
+    },
+    get "network.phrase"() {
+      return phrased()
+    },
+  })
+  expect(root.textContent).toContain("Made Dec 12")
+  await act(async () => button("Make a new one…").click())
+  expect(document.body.textContent).toContain("Make a new recovery phrase?")
+  expect(phrased).not.toHaveBeenCalled()
+  await act(async () => button("Make a new phrase").click())
+  expect(phrased).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain("Your recovery phrase")
+})
+
+test("one kept meanwhile, as by a first backup, is read again, not replaced", async () => {
+  const listed = vi.fn(() => ({ ...MINE, guests: [], makes_recovery: true }))
+  const root = await shown({
+    get "network.list"() {
+      return listed()
+    },
+    "network.phrase": new Refused({
+      code: "conflict",
+      message: "A recovery phrase is kept already.",
+    }),
+  })
+  expect(listed).toHaveBeenCalledOnce()
+  await act(async () => button("Make one…").click())
+  expect(listed).toHaveBeenCalledTimes(2)
+  expect(document.body.textContent).not.toContain("Your recovery phrase")
+  expect(root.textContent).not.toContain("kept already")
+})
+
+test.each([
+  ["an admin who is not the owner", { makes_recovery: false }],
+  ["an engine from before it", {}],
+])("%s is shown no recovery phrase", async (_, says) => {
+  const root = await shown({
+    "network.list": { ...MINE, guests: [], recovery: 1, ...says },
+  })
+  expect(root.textContent).toContain("Ann's iPhone")
+  expect(root.textContent).not.toContain("Recovery phrase")
+})
+
+const WORDS = Array.from({ length: 24 }, (_, at) => `word${at + 1}`)

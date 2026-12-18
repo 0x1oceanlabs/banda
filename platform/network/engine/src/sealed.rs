@@ -215,7 +215,7 @@ impl Paired {
         let held = log.read().recovery.as_ref().map(|held| held.at);
         if !matches!(&*phrased, Some((shown, at)) if *shown == recipient && *at == held) {
             return Err(Refusal::conflict(
-                "Those words were not kept and open nothing: back up again for a new phrase.",
+                "Those words were not kept and open nothing: ask for a new phrase.",
             ));
         }
         let now = now_ms();

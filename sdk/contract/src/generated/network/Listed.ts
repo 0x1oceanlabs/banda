@@ -61,4 +61,10 @@ calling?: DeviceId,
  * (#4169). Absent from an engine before it, which a reader that
  * defaults it takes for none.
  */
-removable?: Array<DeviceId>, };
+removable?: Array<DeviceId>, 
+/**
+ * Whether the caller makes the recovery phrase (`network.phrase`):
+ * the network's owner alone (#4210). Absent from an engine before
+ * it, which a reader takes for no.
+ */
+makes_recovery?: boolean, };

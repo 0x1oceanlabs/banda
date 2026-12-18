@@ -41,6 +41,7 @@ import { MonitorUpIcon, PlusIcon } from "lucide-react"
 import { youMay } from "../settings/roles"
 import { hearAsking, named, type Reached } from "./asking"
 import { InviteDialog } from "./InviteDialog"
+import { Recovery } from "./Recovery"
 import { devicesOf, pairedWords, remove, removeOwn } from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
@@ -99,8 +100,18 @@ export function DevicesSettings({ engine }: SectionProps) {
         )}
       </div>
     )
-  const { devices, pushed, guests, doors, relay, calling, own, works } =
-    listed.value
+  const {
+    devices,
+    pushed,
+    guests,
+    doors,
+    relay,
+    calling,
+    recovery,
+    makes_recovery,
+    own,
+    works,
+  } = listed.value
   // One who is no admin removes only where the engine says which device
   // asks, which came with what keeps that device (#4158).
   const removes = works && (!own || calling !== undefined)
@@ -198,6 +209,14 @@ export function DevicesSettings({ engine }: SectionProps) {
           : `An admin of ${at.name} sees every device, and removes one.`}
         {own && removes && ` An admin of ${at.name} sees every device.`}
       </p>
+      {/* The phrase is its maker's alone: the engine says who (#4210). */}
+      {makes_recovery && (
+        <Recovery
+          engine={engine}
+          made={recovery}
+          onChanged={() => setRound((round) => round + 1)}
+        />
+      )}
       {guests.length > 0 && (
         <Expected
           engine={engine}
