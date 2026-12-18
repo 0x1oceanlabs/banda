@@ -102,13 +102,13 @@ export function PostedLine({
   const posting = posted.state === "posting"
   // Each try waits its half minute anew before it is offered again.
   const [tries, setTries] = useState(0)
-  const [late, setLate] = useState(false)
+  const [lateTry, setLateTry] = useState<number>()
   useEffect(() => {
-    setLate(false)
     if (!posting) return
-    const timer = setTimeout(() => setLate(true), STUCK_MS)
+    const timer = setTimeout(() => setLateTry(tries), STUCK_MS)
     return () => clearTimeout(timer)
   }, [posting, tries])
+  const late = posting && lateTry === tries
   const again = (
     <Button
       size="xs"
