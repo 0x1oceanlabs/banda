@@ -14,13 +14,14 @@ import { useLabel } from "../registry"
 import type { Asked, Closing } from "../window/closing"
 
 /** Where the question stands: under the Pane's tab, or with none, as
- * for a Pane alone, under its head's buttons, where its × is. */
+ * for a Pane alone, under its head, from its name: the head's right end
+ * is where the toasts stand, as "Archived" does when an archive asks. */
 const anchorOf = (entry: string) => () =>
   document.querySelector(
     `[data-next-card] [role="tab"][data-pane="${CSS.escape(entry)}"]`
   ) ??
   document.querySelector(
-    `[data-tile="${CSS.escape(entry)}"] [data-slot="pane-buttons"]`
+    `[data-tile="${CSS.escape(entry)}"] header[data-handle]`
   )
 
 export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {

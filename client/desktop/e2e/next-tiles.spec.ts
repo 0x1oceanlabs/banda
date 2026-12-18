@@ -474,6 +474,13 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   await expect(
     card.getByRole("tab", { name: "Work", exact: true })
   ).toHaveCount(0)
+  // Under the Pane's name, clear of the toast "Archived" at the right.
+  const toast = page.getByRole("listitem").filter({ hasText: "Archived" })
+  const [asks, says] = [
+    (await ask.boundingBox())!,
+    (await toast.boundingBox())!,
+  ]
+  expect(asks.x + asks.width).toBeLessThan(says.x)
   await shoot("archive-asks")
   await ask.getByRole("button", { name: /^Close/ }).click()
   await expect(ask).toBeHidden()
