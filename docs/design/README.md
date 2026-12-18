@@ -210,8 +210,11 @@ Five levels ([0080] d6), each inside the one above it:
   a panel, Tailwind's steps, 4 px, with halves (2 px) inside small things
   ([0113] d7), 20 between a Thread's rows, 8 to 12 inside them ([0058] d1).
 - **Heights**: the bar 36 (macOS 38), a Pane header 40 in the kit, a
-  control 28, an icon button 28 or 24 in a header, a menu's item 30, a
-  sidebar row about 28, a card three lines.
+  control 28, an icon button 28 in the bar and the sidebar's foot, 24
+  in a header, 20 inside a row or a tab (`icon-sm`, `icon-xs`,
+  `icon-row`), a menu's item 30, a sidebar row about 28, a card three
+  lines. An icon button pressed or on (`aria-pressed`) stands on the
+  text at 8%, its icon bright, as the open row (Roma, 2026-12-18, #4341).
 - **The window draws these levels** ([0100] step 3): tokens
   `--window-radius` … `--small-radius`, classes `rounded-window` …
   `rounded-small`, and a test refuses any other corner. A theme says

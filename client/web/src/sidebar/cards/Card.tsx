@@ -178,7 +178,7 @@ export function Card({ card }: { card: Drawn }) {
               )
             }
           >
-            <Icon className="size-3.5" />
+            <Icon />
           </Button>
         ))}
       </RowActs>

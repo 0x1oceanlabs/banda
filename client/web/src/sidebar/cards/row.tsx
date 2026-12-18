@@ -71,11 +71,11 @@ export function RowActs({
 }
 
 /** What makes a Button one act of a row, spread on it: an icon that a
- * click runs, at 20 px, which takes no focus; its icon is `size-3.5`. */
+ * click runs, at the row's 20 px, which takes no focus. */
 export const ROW_ACT = {
   variant: "ghost",
-  size: "icon-xs",
+  size: "icon-row",
   tabIndex: -1,
-  className: "size-5 text-muted-foreground",
+  className: "text-muted-foreground",
   onMouseDown: (event: MouseEvent) => event.preventDefault(),
 } as const

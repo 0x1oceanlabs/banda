@@ -222,7 +222,7 @@ export function CardTabs({
             {closes && (
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size="icon-row"
                 tabIndex={-1}
                 aria-label={
                   entry.id === beside
@@ -230,7 +230,7 @@ export function CardTabs({
                     : `Close ${title}`
                 }
                 title={entry.id === beside ? "Take out of the card" : "Close"}
-                className="mr-1 size-5 shrink-0 text-muted-foreground/70"
+                className="mr-1 shrink-0 text-muted-foreground"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => close()}
               >

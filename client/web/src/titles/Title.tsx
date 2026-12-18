@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
 } from "@banda/ui/components/dropdown-menu"
+import { Button } from "@banda/ui/components/button"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useRun } from "@banda/core/react"
 import {
@@ -298,20 +299,22 @@ export function TitleField({
         </span>
       )}
       {suggest && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-row"
           aria-label="Suggest a title"
           title={keyFor(suggest.id, "Suggest a title")}
+          // A corner inside the field's: the small one.
           className={cn(
-            "mr-0.5 flex size-5 shrink-0 items-center justify-center rounded-small text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+            "mr-0.5 rounded-small text-muted-foreground",
             thinking && "animate-pulse text-foreground"
           )}
           // The field keeps the focus, so it stays open.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => run(suggest.id, { project, item: listed.id })}
         >
-          <SparklesIcon className="size-3.5" />
-        </button>
+          <SparklesIcon />
+        </Button>
       )}
     </span>
   )
