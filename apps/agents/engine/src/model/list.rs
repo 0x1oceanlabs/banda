@@ -261,8 +261,9 @@ impl<'de> Deserialize<'de> for Listing {
     }
 }
 
-/// The unread messages of a Project's Arcs not archived, added (ADR 0187,
-/// decision 8, which says how the Arcs' folder adds every list's).
+/// The unread messages of a Project's Arcs not archived, added, and what
+/// waits in its outbox for another machine's Tasks (ADR 0187, decision 8,
+/// which says how the Arcs' folder adds every list's).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ArcsUnread {
@@ -270,6 +271,23 @@ pub struct ArcsUnread {
     pub unread: u32,
     /// The Arcs that have any, the latest first.
     pub of: Vec<ThreadId>,
+    /// The messages this Project's Tasks sent that wait in its outbox for
+    /// another machine, by the Task they wait for (#3188,
+    /// `queued::waiting_by`): for it to answer, for its Banda to be
+    /// updated, or behind an earlier one. Where it is an Arc whose machine
+    /// is away, every list's added is how many wait for it, which the
+    /// window is to show (#4224). Left out where none waits.
+    #[ts(as = "Option<Vec<WaitsFor>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<WaitsFor>,
+}
+
+/// How many messages wait for one Task of another machine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct WaitsFor {
+    pub thread: ThreadId,
+    pub count: u32,
 }
 
 /// How a Task reaches the Person who reads a list, as its turn ends or it

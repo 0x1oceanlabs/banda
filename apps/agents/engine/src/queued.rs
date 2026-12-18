@@ -12,7 +12,7 @@
 //! the road together, as ever.
 
 use crate::elsewhere::{self, Asked, MINUTES};
-use crate::model::ThreadId;
+use crate::model::{ThreadId, WaitsFor};
 use crate::sent::{SentState, SentWent};
 use crate::{Sent, sent, store, waits};
 use banda_kernel::{
@@ -42,6 +42,11 @@ fn key(from: ThreadId, (project, to): (ProjectId, ThreadId)) -> String {
     format!("ask:{from}:{project}:{to}")
 }
 
+/// The Task a message queued under `key` waits for, which ends it.
+fn waits_for(key: &str) -> Option<ThreadId> {
+    key.rsplit(':').next()?.parse().ok()
+}
+
 /// Whether a message the Task `from` sent `to`, a Task as its Project
 /// names it, waits in the outbox still: the next one to it goes behind
 /// it, never before (#3048). One on the road waits nowhere, and one to
@@ -56,6 +61,24 @@ pub(crate) fn behind(
         params![key(from, to)],
         |row| row.get(0),
     )?)
+}
+
+/// How many messages wait in this Project's outbox, by the Task they wait
+/// for, the most first: its list's `arcs.waiting` (#3188).
+pub(crate) fn waiting_by(sql: &Connection) -> Result<Vec<WaitsFor>, Error> {
+    let mut keys = sql.prepare("SELECT key FROM agents_queued")?;
+    let mut by = std::collections::BTreeMap::<ThreadId, u32>::new();
+    // One of a key that names no Task counts for none, and fails no list.
+    for key in keys.query_map([], |row| row.get::<_, String>(0))? {
+        if let Some(thread) = waits_for(&key?) {
+            *by.entry(thread).or_default() += 1;
+        }
+    }
+    let mut waiting: Vec<_> = (by.into_iter())
+        .map(|(thread, count)| WaitsFor { thread, count })
+        .collect();
+    waiting.sort_by_key(|one| std::cmp::Reverse(one.count));
+    Ok(waiting)
 }
 
 /// The message queued under the command `id` waits no more: it was
@@ -83,7 +106,7 @@ pub(crate) async fn keep(
     asked: Asked,
     waits: String,
 ) -> Result<Sent, Refusal> {
-    let thread = asked.thread;
+    let (thread, entry) = (asked.thread, asked.asker.sent);
     let key = key(asked.asker.place.thread, (to, thread));
     let ask = Ask {
         id,
@@ -96,6 +119,10 @@ pub(crate) async fn keep(
             "INSERT OR REPLACE INTO agents_queued (id, key) VALUES (?1, ?2)",
             params![id.to_string(), key],
         )?;
+        // Said again, now that its list counts it as waiting (`waiting_by`).
+        if let Some(entry) = entry {
+            sent::again(tx, entry)?;
+        }
         tx.enqueue(ASK, &key, &ask)
     })
     .await?;
@@ -241,4 +268,18 @@ pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Res
     let says = format!("Your message to the Task {} {was}: {why}.", asked.thread);
     let went = SentWent::because(SentState::Undelivered, why);
     tell(tx, (&asked, agent), Some(went), &says)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Task a key waits for is read back from the key, and a key that
+    /// names none counts for none.
+    #[test]
+    fn a_key_says_the_task_it_waits_for() {
+        let (from, to) = (ThreadId::new(), ThreadId::new());
+        assert_eq!(waits_for(&key(from, (ProjectId::new(), to))), Some(to));
+        assert_eq!(waits_for("ask:not-a-task"), None);
+    }
 }

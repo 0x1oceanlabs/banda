@@ -45,6 +45,12 @@ PR.
   `tasks` says the sum of the Project's Arcs not archived, whatever its
   limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
   adds every list's, of each Project and machine, and counts nothing.
+  Beside it, `arcs.waiting` counts the messages the Project's Tasks sent
+  that wait in its outbox for another machine, by the Task they wait for
+  (`queued::waiting_by`, from `agents_queued`): for it to answer, for its
+  Banda to be updated, or behind an earlier one. Added over every list,
+  for an Arc whose machine is away, it is how many wait for it, which
+  the window is to show (#4224).
   `tasks {task}`, a window's alone, reads one Task's row as the whole
   list has it, with that sum, and no row for a Task this Project has
   not: the list (`pane/src/list/list.ts`, `readRow`) reads one row again

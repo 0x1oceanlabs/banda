@@ -275,6 +275,15 @@ fn name(to: &mut SentTo, named: SentTo) -> bool {
     *to != before
 }
 
+/// Says the entry `id` again as it stands, for what reads it with what
+/// changed beside it since: what waits in the outbox (`queued::keep`).
+pub(crate) fn again(tx: &mut Tx<'_>, id: ItemId) -> Result<(), Error> {
+    match store::item(tx.sql(), id)? {
+        Some((thread, item)) => shows(tx, thread, item),
+        None => Ok(()),
+    }
+}
+
 /// Says `item`, an entry of what was sent, as it stands now.
 fn shows(tx: &mut Tx<'_>, thread: ThreadId, item: Item) -> Result<(), Error> {
     let (Some(turn), Body::Sent { sent }) = (item.turn, item.body) else {
