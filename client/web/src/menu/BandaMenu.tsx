@@ -574,9 +574,17 @@ function Menu({
   // trust: the engine trusts the Person's own, and a Project keeps its own.
   const { busy: adding, problem, act } = useAct()
   const { busy: lookingIn, problem: unseen, act: lookIn } = useAct()
+  // A Project's file opening, and its restore (ADR 0184).
+  const {
+    busy: unsealing,
+    problem: unopened,
+    act: unseal,
+    clear: moveOn,
+  } = useAct()
+  const busy = adding || unsealing || lookingIn
   const field = useRef<HTMLInputElement>(null)
   const add = async (how: Adding) => {
-    if (adding || lookingIn) return
+    if (busy) return
     setNote(undefined)
     const folder = lookedAt(how)
     if (folder) {
@@ -630,9 +638,6 @@ function Menu({
   // here, then its folder. Its opening and its restore are one act, whose
   // refusal shows on its steps until the Person moves on; an answer for a
   // step the Person left is let go.
-  const { busy: unsealing, problem: unopened, act: unseal } = useAct()
-  const [moved, setMoved] = useState(false)
-  const busy = adding || unsealing || lookingIn
   const pathNow = useRef(path)
   const gone = useRef(false)
   useEffect(() => {
@@ -644,28 +649,28 @@ function Menu({
   }, [])
   const open = async (from: string, phrase?: string) => {
     if (busy) return
-    const at = path
     const phraseStep: Branch = {
       kind: "phrase",
       id: "project.add.phrase",
       from,
     }
     setNote(undefined)
-    setMoved(false)
     let opening: Restoring["opening"]
     if (phrase === undefined) {
       const sealed = await unseal(() => keyFor(there, from))
-      if (!sealed || pathNow.current !== at) return
+      if (!sealed || pathNow.current !== path) return
       if (sealed.key === undefined) return restart([...path, phraseStep])
       opening = { key: sealed.key }
     } else opening = { phrase }
     const peeked = await unseal(() =>
       there.call("projects.peek", { from, ...opening })
     )
-    if (pathNow.current !== at) return
+    if (pathNow.current !== path) return
     // A key that does not open it leaves the phrase, saying why.
-    if (!peeked)
-      return "key" in opening ? restart([...path, phraseStep]) : undefined
+    if (!peeked) {
+      if ("key" in opening) restart([...path, phraseStep])
+      return
+    }
     const how: Restoring = { from, opening, peeked }
     if (peeked.here)
       restart([...path, { kind: "here", id: "project.add.here", how }])
@@ -685,8 +690,6 @@ function Menu({
     if (how.trusted === undefined)
       return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
     const { from, opening, peeked, folder, trusted } = how
-    const at = path
-    setMoved(false)
     // A refusal after the menu closed is said all the same.
     const project = await unseal(() =>
       there
@@ -699,12 +702,14 @@ function Menu({
         })
         .catch((error: unknown) => {
           if (gone.current)
-            toast.error(`${peeked.name} was not restored: ${problemOf(error)}`)
+            toast.error(
+              `${peeked.name} was not restored: ${problemOf(error, "Restore")}`
+            )
           throw error
         })
     )
     if (project) landed(project, !trusted, true)
-    else if (pathNow.current === at) restart(path.slice(0, -1), folder)
+    else if (pathNow.current === path) restart(path.slice(0, -1), folder)
   }
   // The system's folder picker: the folder picked is added at once, as
   // T3 Code does; the field takes the keys back when it is cancelled.
@@ -792,7 +797,7 @@ function Menu({
   }, [escapeRef, acting, taking])
 
   const goBack = () => {
-    setMoved(true)
+    moveOn()
     const went = back(path)
     restart(went.path, went.words)
   }
@@ -848,19 +853,19 @@ function Menu({
     endingIn(inside) !== undefined
   const said =
     note ??
-    (restoring ? (moved ? undefined : unopened) : (problem ?? unseen)) ??
+    (restoring ? unopened : (problem ?? unseen)) ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"
-      : unsealing
-        ? inside?.kind === "vouch"
-          ? "Restoring the Project…"
-          : "Opening the file…"
-        : adding
-          ? "Adding the Project…"
-          : refused.length > 0
-            ? refused.join("; ")
-            : restoreLine(inside, onName))
+      : unsealing && inside?.kind === "vouch"
+        ? "Restoring the Project…"
+        : unsealing
+          ? "Opening the file…"
+          : adding
+            ? "Adding the Project…"
+            : refused.length > 0
+              ? refused.join("; ")
+              : restoreLine(inside, onName))
   const From = asked?.from ? GitBranchIcon : FileIcon
   return (
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
@@ -883,7 +888,7 @@ function Menu({
           <PhraseField
             onOpen={(phrase) => void open(inside.from, phrase)}
             onBack={goBack}
-            onType={() => setMoved(true)}
+            onType={moveOn}
           />
         ) : (
           <input

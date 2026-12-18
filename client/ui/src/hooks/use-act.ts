@@ -3,8 +3,9 @@ import { problem as words } from "@banda/ui/lib/words"
 
 /**
  * Runs a Person's action: one at a time, with what went wrong in plain
- * words until the next try. `what` names it, as `problem` takes it: "arc
- * is away: Revert was not sent."
+ * words until the next try, or until `clear`ed as the Person moves on.
+ * `what` names it, as `problem` takes it: "arc is away: Revert was not
+ * sent."
  */
 export function useAct() {
   const [busy, setBusy] = useState(false)
@@ -24,5 +25,6 @@ export function useAct() {
     },
     []
   )
-  return { busy, problem, act }
+  const clear = useCallback(() => setProblem(undefined), [])
+  return { busy, problem, act, clear }
 }

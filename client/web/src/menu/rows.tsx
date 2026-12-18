@@ -327,12 +327,11 @@ export function RowView({
 /** A row of a restore's steps, by what it goes on to. */
 function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
   const { how, create } = row
-  const title = restoreTitle(row)
   if (!how)
     return (
       <>
         <XIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="min-w-0 flex-1 truncate">{restoreTitle(row)}</span>
       </>
     )
   if (how.trusted !== undefined)
@@ -342,6 +341,7 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
         {...(how.trusted ? RESTORED.trust : RESTORED.notYet)}
       />
     )
+  const title = restoreTitle(row)
   const [Icon, detail] =
     row.id === "restore.copy"
       ? [CopyIcon, "A new Project with an id of its own"]
