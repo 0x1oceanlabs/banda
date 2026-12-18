@@ -68,7 +68,8 @@ export function useAskedTab(
   })
   useLayoutEffect(() => {
     shown.current = tab
-    if (focusOn.current !== tab) return
+    // None asked (as a list with no tabs never is): the focus stays.
+    if (focusOn.current === undefined || focusOn.current !== tab) return
     focusOn.current = undefined
     list.current?.focus({ preventScroll: true })
   }, [tab, list])
