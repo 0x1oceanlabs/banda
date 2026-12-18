@@ -47,30 +47,40 @@ const NOT_HERE =
 /** How long a file asked for anew may take, in ms. */
 const ASKS_IN = 10_000
 
-/** The page's files that did not arrive, as their elements said. */
+/** The page's files that did not arrive, as their elements said and
+ * as the browser's timing said before it was cleared. */
 const missed = new Set<string>()
 
 /** Hears which of the page's files do not arrive by an element: a module
- * Vite asks for ahead by a link, and a stylesheet. Gives back what stops. */
-export function hearMissing(on: EventTarget = window): () => void {
+ * Vite asks for ahead by a link, and a stylesheet; and keeps those the
+ * browser's timing says as it is full, 250 entries, which it then clears
+ * to read the next. Gives back what stops. */
+export function hearMissing(
+  on: EventTarget = window,
+  timing: Performance = performance
+): () => void {
   // An element's error does not bubble: it is heard on its way down.
   const heard = ({ target }: Event) => {
     if (target instanceof HTMLLinkElement) missed.add(target.href)
     else if (target instanceof HTMLScriptElement) missed.add(target.src)
   }
+  const full = () => {
+    for (const name of timedMissing(timing)) if (ours(name)) missed.add(name)
+    timing.clearResourceTimings()
+  }
   on.addEventListener("error", heard, true)
-  return () => on.removeEventListener("error", heard, true)
+  timing.addEventListener("resourcetimingbufferfull", full)
+  return () => {
+    on.removeEventListener("error", heard, true)
+    timing.removeEventListener("resourcetimingbufferfull", full)
+  }
 }
 
-/** The page's own scripts and stylesheets that did not arrive: as their
- * elements said, as the error `said` names one, and as the browser's
- * timing says of each, a module imported with no element and what loaded
- * before the page heard. */
-export function missing(said = ""): string[] {
-  const named = said.match(/https?:\/\/[^\s"')]+/g) ?? []
-  // A browser that says no status, as WebKit, says an empty body.
-  const timed = (
-    performance.getEntriesByType("resource") as (PerformanceResourceTiming & {
+/** The files the browser's timing says got nothing or an error status. A
+ * browser that says no status, as WebKit, says an empty body. */
+function timedMissing(timing = performance): string[] {
+  return (
+    timing.getEntriesByType("resource") as (PerformanceResourceTiming & {
       responseStatus?: number
     })[]
   )
@@ -79,7 +89,15 @@ export function missing(said = ""): string[] {
         responseStatus >= 400 || decodedBodySize === 0
     )
     .map(({ name }) => name)
-  return [...new Set([...missed, ...named, ...timed])].filter(ours)
+}
+
+/** The page's own scripts and stylesheets that did not arrive: as their
+ * elements said, as the error `said` names one, and as the browser's
+ * timing says of each, a module imported with no element and what loaded
+ * before the page heard. */
+export function missing(said = ""): string[] {
+  const named = said.match(/https?:\/\/[^\s"')]+/g) ?? []
+  return [...new Set([...missed, ...named, ...timedMissing()])].filter(ours)
 }
 
 /** Whether `href` is a script or a stylesheet of the page's own. */
