@@ -8,7 +8,7 @@
  * satisfies it, and stays with its desktop adapter in
  * `client/web/src/boot/` (decision 4).
  */
-import type { Address, Params, ProjectId } from "@banda/contract"
+import type { Address, Engine, Params, ProjectId } from "@banda/contract"
 import type { BuildThere, Machine, Tried } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import type { HostsDevice } from "./hosts"
@@ -187,6 +187,37 @@ export type PoppedAsk =
  */
 export type ActAsk = { id: number; action: string; args?: Args }
 
+/** A device says its Person touched its window at most once in this
+ * many ms, the last never lost (`window.touched`; P1-7): the engine keeps
+ * only the last. Main's and a browser's say it by the same. */
+export const TOUCH = 5000
+
+/** Says each touch by `say`: the first at once, and one in the `TOUCH`
+ * after it once that has passed, so the last touch is never lost. A
+ * browser's, on its own timers; main's is the same in Effect. */
+export function touching(say: () => void): {
+  touch: () => void
+  stop: () => void
+} {
+  let timing: ReturnType<typeof setTimeout> | undefined
+  let again = false
+  const touch = (): void => {
+    if (timing !== undefined) {
+      again = true
+      return
+    }
+    say()
+    timing = setTimeout(() => {
+      timing = undefined
+      if (again) {
+        again = false
+        touch()
+      }
+    }, TOUCH)
+  }
+  return { touch, stop: () => clearTimeout(timing) }
+}
+
 /** The Window's answer to an `ActAsk`: it ran the action, or `refused`
  * says why not, in words: it has no such action, the focus is not in the
  * action's scope, or the action did not run there. */
@@ -309,7 +340,7 @@ export interface Device extends Pick<PaneDevice, "has"> {
   /** Actions asked of the Window from outside the page (ADR 0127,
    * decision 2). */
   act: {
-    asked: (listener: (asked: ActAsk) => void) => Stop
+    asked: (listener: (asked: ActAsk) => void, engine: Engine) => Stop
     answer: (answer: ActAnswer) => void
   }
   /** The Banda menu, as `banda menu ROUTE` opens it (ADR 0017). */

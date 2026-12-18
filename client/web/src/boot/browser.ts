@@ -24,17 +24,22 @@ import {
   type Invited,
   invitedIn,
   MINE,
+  type Refusal,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import { isReleased } from "@banda/contract/version"
 import {
+  type ActAnswer,
+  type ActAsk,
+  type Args,
   type BytesUse,
   type Device,
   doorParts,
   doorSocket,
   type HostState,
   sameData,
+  touching,
 } from "@banda/core"
 
 /** The route of a door's engine each byte URL is at. */
@@ -497,6 +502,111 @@ export function browserDevice(
     },
   }
 }
+
+/**
+ * The device's end of the kernel's road (ADR 0029, decision 2; P1-7,
+ * #4185), where a browser has no main to hold it: the page holds
+ * `window.requests` on its engine, saying it can act for the Person,
+ * hands each `keys.act` on to the Window as an action asked, and answers
+ * by `window.answer` on the engine it came by. As the Person touches the
+ * page (`on`), it says `window.touched`, at most once in `TOUCH`: the
+ * engine then asks this tab before their other devices. A tab never says
+ * it drives Banda's browser, which only a desktop window holds.
+ */
+export function browserAct(on: Window = window) {
+  /** What each action asked answers, by its own number, as main's are
+   * (a request's restarts with its engine): the request, and the engine
+   * it came by. It goes as its asker stops waiting, or the connection it
+   * came on does. */
+  const waiting = new Map<
+    number,
+    { request: number; engine: Engine; ends: ReturnType<typeof setTimeout> }
+  >()
+  let next = 0
+  const forget = (id: number) => {
+    clearTimeout(waiting.get(id)?.ends)
+    waiting.delete(id)
+  }
+  // The engine may have gone since, or hears no road of this tab's: the
+  // asking call hears that, and a touch is no one's to read.
+  const quietly = (call: Promise<unknown>) => void call.catch(() => undefined)
+  const say = (engine: Engine, request: number, answered: Answered) =>
+    quietly(engine.call("window.answer", { request, ...answered }))
+  return {
+    asked: (listener: (asked: ActAsk) => void, engine: Engine) => {
+      const { touch, stop: untouch } = touching(() =>
+        quietly(engine.call("window.touched", {}))
+      )
+      const shown = () => on.document.visibilityState === "visible" && touch()
+      on.addEventListener("pointerdown", touch, true)
+      on.addEventListener("keydown", touch, true)
+      on.addEventListener("focus", touch)
+      on.document.addEventListener("visibilitychange", shown)
+      // Heard again as the engine is reached again; a viewer, whom the
+      // road refuses, holds none, and the refusal is no one's to read.
+      const stop = engine.stream(
+        undefined,
+        "window.requests",
+        { can: ["act"] },
+        ({ id: request, method, params, within }) => {
+          if (method !== "keys.act") {
+            const message = `Banda's window answers no "${method}".`
+            return say(engine, request, {
+              error: { code: "not_found", message },
+            })
+          }
+          const { action, args } = (params ?? {}) as Record<string, unknown>
+          if (
+            typeof action !== "string" ||
+            !(args === undefined || isArgs(args))
+          )
+            return say(engine, request, {
+              error: { code: "invalid", message: "keys.act names no action." },
+            })
+          const id = next++
+          const ends = setTimeout(() => forget(id), within)
+          waiting.set(id, { request, engine, ends })
+          listener({ id, action, ...(args && { args }) })
+        },
+        () => undefined
+      )
+      const ended = () => {
+        for (const [id, asked] of waiting)
+          if (asked.engine === engine) forget(id)
+      }
+      const lost = engine.watch(({ state }) => state === "open" || ended())
+      return () => {
+        stop()
+        lost()
+        ended()
+        untouch()
+        on.removeEventListener("pointerdown", touch, true)
+        on.removeEventListener("keydown", touch, true)
+        on.removeEventListener("focus", touch)
+        on.document.removeEventListener("visibilitychange", shown)
+      }
+    },
+    answer: ({ id, refused }: ActAnswer): void => {
+      const asked = waiting.get(id)
+      if (!asked) return
+      forget(id)
+      say(
+        asked.engine,
+        asked.request,
+        refused === undefined
+          ? { ok: null }
+          : { error: { code: "conflict", message: refused } }
+      )
+    },
+  }
+}
+
+/** A window's answer to one request, as `window.answer` takes it. */
+type Answered = { ok: null } | { error: Refusal }
+
+/** Whether `args` are an action's: named values. */
+const isArgs = (args: unknown): args is Args =>
+  typeof args === "object" && args !== null && !Array.isArray(args)
 
 /**
  * The invitation the link that opened this page carries, taken out of

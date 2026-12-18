@@ -9,7 +9,7 @@
  * machine's door, each part does nothing, and what answers says so, but
  * the engine: a browser's is the door that served it (`browser.ts`).
  */
-import type { Address } from "@banda/contract"
+import type { Address, Engine } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
 import type { Look } from "@banda/contract/look"
 import {
@@ -32,7 +32,7 @@ import {
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
 import { servedAgain } from "../safe/starts"
-import { browser } from "./browser"
+import { browser, browserAct } from "./browser"
 
 /** The host of `app://` main relays each byte URL by (`relay`). */
 const HOST: Readonly<Record<BytesUse, string>> = {
@@ -44,6 +44,11 @@ const HOST: Readonly<Record<BytesUse, string>> = {
 
 /** The desktop's bridge as each part is used; none without the desktop. */
 const desktop = (): Host | undefined => window.banda
+
+/** The browser's end of the engine's road, made as a page with no
+ * desktop first holds it. */
+let holding: ReturnType<typeof browserAct> | undefined
+const tab = () => (holding ??= browserAct())
 
 /** Why a host's part does nothing without the desktop, in the Person's
  * words, which Settings shows as they are. */
@@ -287,14 +292,21 @@ export const device = {
   },
   /** Actions asked of the Window from outside the page (ADR 0127,
    * decision 2): by the engine, for `banda act` and an Agent's `act`
-   * tool, and by the desktop itself, as its menu bar. */
+   * tool, and by the desktop itself, as its menu bar. On the desktop main
+   * holds the engine's road; in a browser the page holds it on `engine`,
+   * the one it reached (`browserAct`, P1-7). */
   act: {
     /** Calls `listener` with each action the Window is asked to run,
      * until it is stopped. */
-    asked: (listener: (asked: ActAsk) => void) =>
-      desktop()?.act.asked(listener),
+    asked: (listener: (asked: ActAsk) => void, engine: Engine) => {
+      const host = desktop()
+      return host ? host.act.asked(listener) : tab().asked(listener, engine)
+    },
     /** Answers one: the Window ran it, or why not. */
-    answer: (answer: ActAnswer): void => desktop()?.act.answer(answer),
+    answer: (answer: ActAnswer): void => {
+      const host = desktop()
+      return host ? host.act.answer(answer) : tab().answer(answer)
+    },
   },
   /** The Banda menu, as `banda menu ROUTE` opens it (ADR 0017, decision
    * 7). */

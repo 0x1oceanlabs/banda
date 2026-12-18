@@ -23,6 +23,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import {
   _electron as electron,
+  type BrowserContext,
   chromium,
   expect,
   type ElectronApplication,
@@ -458,21 +459,7 @@ async function atTheDoor(
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor,
   })
-  // The page's sessions, for `asWindow`: each socket from its welcome on,
-  // as a call before it is no first word at a door, until it closes.
-  await context.addInitScript(() => {
-    const sessions = new Set<WebSocket>()
-    Object.assign(globalThis, { sessions })
-    globalThis.WebSocket = class extends WebSocket {
-      constructor(...args: ConstructorParameters<typeof WebSocket>) {
-        super(...args)
-        this.addEventListener("message", ({ data }) => {
-          if (JSON.parse(data).type === "welcome") sessions.add(this)
-        })
-        this.addEventListener("close", () => sessions.delete(this))
-      }
-    }
-  })
+  await hearSessions(context)
   const page = await context.newPage()
   type Sessions = { sessions: Set<WebSocket> }
   // Far past the page's own numbers, so neither takes the other's answer.
@@ -514,15 +501,11 @@ async function atTheDoor(
   // A start that went wrong leaves no engine or browser behind: the test
   // has no Window to close.
   try {
-    await page.goto(
-      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? OLD_WINDOW : ""}`
+    await letInAtDoor(
+      page,
+      `http://127.0.0.1:${door}/${variables.BANDA_WINDOW === "old" ? OLD_WINDOW : ""}`,
+      banda
     )
-    const card = page.locator('[data-pairing="asked"]')
-    const code = (await card.getByLabel("Code").textContent())!
-    banda("call", "network.allow", "--params", JSON.stringify({ code }))
-    await expect(
-      page.getByRole("complementary", { name: "Sidebar" })
-    ).toBeAttached({ timeout: 30_000 })
   } catch (error) {
     await close()
     throw error
@@ -540,6 +523,68 @@ async function atTheDoor(
     engine: () => engine.pid,
     close,
   }
+}
+
+/** Keeps the sessions of each page of `context` on `globalThis.sessions`,
+ * for `asWindow`: each socket from its welcome on, as a call before it is
+ * no first word at a door, until it closes. */
+export async function hearSessions(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const sessions = new Set<WebSocket>()
+    // How many `window.touched` the engine has answered, for `touch`.
+    const heard = Object.assign(globalThis, { sessions, touched: 0 })
+    const touching = new Set<number>()
+    globalThis.WebSocket = class extends WebSocket {
+      constructor(...args: ConstructorParameters<typeof WebSocket>) {
+        super(...args)
+        this.addEventListener("message", ({ data }) => {
+          const said = JSON.parse(data)
+          if (said.type === "welcome") sessions.add(this)
+          if (said.type === "result" && touching.delete(said.id))
+            heard.touched += 1
+        })
+        this.addEventListener("close", () => sessions.delete(this))
+      }
+      send(data: Parameters<WebSocket["send"]>[0]) {
+        if (typeof data === "string") {
+          const said = JSON.parse(data)
+          if (said.method === "window.touched") touching.add(said.id)
+        }
+        super.send(data)
+      }
+    }
+  })
+}
+
+/** Lets `page`, at the door `url`, in as a browser the owner allowed by
+ * its code (`network.allow`), and waits for its Window. */
+export async function letInAtDoor(
+  page: Page,
+  url: string,
+  banda: Window["banda"]
+): Promise<void> {
+  await page.goto(url)
+  const card = page.locator('[data-pairing="asked"]')
+  const code = (await card.getByLabel("Code").textContent())!
+  banda("call", "network.allow", "--params", JSON.stringify({ code }))
+  await expect(
+    page.getByRole("complementary", { name: "Sidebar" })
+  ).toBeAttached({ timeout: 30_000 })
+}
+
+/** Says in `page`, a browser's whose sessions are heard, that the Person
+ * touched it, by a key that does nothing, and waits until its engine has
+ * heard so (`window.touched`). */
+export async function touch(page: Page): Promise<void> {
+  type Heard = { touched: number }
+  const before = await page.evaluate(
+    () => (globalThis as unknown as Heard).touched
+  )
+  await page.keyboard.press("Shift")
+  await page.waitForFunction(
+    (before) => (globalThis as unknown as Heard).touched > before,
+    before
+  )
 }
 
 /**

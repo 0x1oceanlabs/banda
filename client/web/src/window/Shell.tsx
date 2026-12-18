@@ -241,7 +241,7 @@ export function Shell({
   const covered = overview || drawer.shown
   const sideWidth = sides.shown && !sides.across ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
-  useAsked(parts, frame.open)
+  useAsked(parts, frame.open, engine)
   return (
     <KeysInForce.Provider value={keys}>
       <Kept

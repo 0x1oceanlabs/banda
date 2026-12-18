@@ -317,7 +317,10 @@ PR.
   window for the rest. `runAction` runs each by its id, from a key, a
   menu, a widget, a Pane, and from outside the window: `banda act` and an
   Agent's `act` tool, through the engine (`window/asked.ts`; ADR 0127,
-  decision 2).
+  decision 2), to the device its Person touched last: on the desktop main
+  holds the engine's road and hands it on; a browser at a door holds it
+  itself, saying it can act and when it is touched (`browserAct` in
+  `boot/browser.ts`; P1-7, #4185).
 - **A new tile** (`pane.new`, Alt+N, the sidebar's +) opens as the first
   Pane the Window offers that has a start, a new Task while Tasks run
   (ADR 0143, decision 2). While that Pane shows nothing yet, the Window
