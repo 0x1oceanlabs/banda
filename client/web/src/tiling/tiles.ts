@@ -241,6 +241,8 @@ export function tileRoom(): CardRoom | undefined {
   const scale = upper + lower
   if (rows.length !== 4 || !(scale > 0)) return undefined
   const least = (TILE_LEAST * remInPx()) / scale
+  // No room for the two at their least: no line to move.
+  if (2 * least >= 1) return undefined
   return {
     share: upper / scale,
     least,

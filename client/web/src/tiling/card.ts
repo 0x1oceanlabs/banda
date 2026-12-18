@@ -539,16 +539,17 @@ export function agentStep(
 
 /**
  * The split panel's tile in focus one set height taller, or shorter
- * (#4201): of the look's `heights`, those the panel has room for, never
- * round. The lower tile taller is the upper one shorter. None where the
- * panel is not in two tiles, or the focus is in neither.
+ * (#4201): of the look's `heights`, those the panel has room for, round
+ * where `wrap` says. The lower tile taller is the upper one shorter.
+ * None where the panel is not in two tiles, or the focus is in neither.
  */
 export function tileStep(
   state: Workspaces,
   leads: (entry: Entry) => boolean,
   room: CardRoom | undefined,
   look: Pick<Columns, "heights">,
-  by: 1 | -1
+  by: 1 | -1,
+  wrap = false
 ): Plan | undefined {
   const { workspace, ...beside } = besideIn(state, leads)
   const shown = cardOf(workspace, leads, false, beside)
@@ -561,6 +562,6 @@ export function tileStep(
   if (toward === undefined) return undefined
   const { least, most } = room
   const now = Math.min(most, Math.max(least, shown.height ?? room.share))
-  const next = stepped(room, look.heights, now, toward as 1 | -1, false)
+  const next = stepped(room, look.heights, now, toward as 1 | -1, wrap)
   return next === undefined ? undefined : tiled(upper, next)
 }

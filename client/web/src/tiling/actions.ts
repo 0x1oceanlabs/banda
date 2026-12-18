@@ -186,7 +186,7 @@ function resize(tiling: Tiling, by: 1 | -1, wrap = false) {
 function heightening(tiling: Tiling, by: 1 | -1, wrap = false) {
   if (tiling.here.get().next) {
     const room = tileRoom()
-    tiling.change((w) => tileStep(w, leads, room, columnsOf(), by))
+    tiling.change((w) => tileStep(w, leads, room, columnsOf(), by, wrap))
     return
   }
   tiling.change((w) => resized(w, heighten(w, by, columnsOf(), { wrap })))
