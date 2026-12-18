@@ -572,4 +572,5 @@ UPDATE agents_turns SET times = (
 WHERE opener = 'told' AND news IS NOT NULL AND state IN ('queued', 'running');
 "#,
     "ALTER TABLE agents_threads ADD COLUMN summarised INTEGER;", // its session was compacted since its Agent was told what it owes (#4233; `divider.rs`)
+    "ALTER TABLE agents_threads RENAME COLUMN summarised TO forgot;", // what its Agent lost since it was told: 1 summarised, 2 a session afresh (#4236; `divider::Forgot`)
 ];

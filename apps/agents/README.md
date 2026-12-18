@@ -761,8 +761,12 @@ PR.
   `compact`, the divider's Compacted), the next message its Agent reads
   starts with one line of what the Task still owes: its waits with their
   words, and its Plan's steps not done (`waits::owed`, #4233). It comes
-  once, in the Plan's reminder's place, and only when something is owed;
-  the message stays as written (`queue::read_by_agent`, what an Agent
+  once, in the Plan's reminder's place, and only when something is owed.
+  A session its Harness could not pick up (the divider's Afresh) loses
+  more: the next message its Agent reads starts, always and once, with
+  where it reads what was said, Banda's `read` tool, then what is owed
+  (`divider::Forgot`, #4236); a session lost outweighs a summary kept
+  for the same message. The message stays as written (`queue::read_by_agent`, what an Agent
   reads before a message). A wait the Task has already, as a linked pull request's,
   takes its words by its name: `on: "#42"` with `to` (`waits::worded`),
   or its address where two are called so; `on` alone is refused, so it

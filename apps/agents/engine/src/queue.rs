@@ -589,8 +589,9 @@ fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
 
 /// The message `item`'s `text`, of `thread`, as its Agent reads it, each
 /// said once: what it answers first, if it is a reply (#2742, row 68);
-/// after a summary of its conversation, what its Task still owes
-/// ([`crate::waits::owed`], #4233), or else its Plan where its last turn
+/// after a summary of its conversation or a session lost, what it lost
+/// and what its Task still owes ([`crate::divider::Forgot`], #4233,
+/// #4236), or else its Plan where its last turn
 /// ended without it ([`crate::plans::reminder`]); and the reactions its
 /// Person set since ([`crate::reactions::read`]). Only the Agent reads
 /// them: the message stays as written.
@@ -604,12 +605,12 @@ pub fn read_by_agent(
     let text = crate::rules::message::replying(quoted.as_deref(), text);
     // What it owes says its Plan's steps: its Plan's line is not said too.
     let reminded = crate::plans::reminder(tx, thread, &text)?;
-    let owed = match crate::divider::summarised(tx.sql(), thread)? {
-        true => crate::waits::owed(tx.sql(), thread)?,
-        false => None,
+    let forgot = match crate::divider::forgot(tx.sql(), thread)? {
+        Some(forgot) => forgot.said(thread, crate::waits::owed(tx.sql(), thread)?),
+        None => None,
     };
-    let text = match owed {
-        Some(owed) => format!("{owed}\n\n{text}"),
+    let text = match forgot {
+        Some(forgot) => format!("{forgot}\n\n{text}"),
         None => reminded,
     };
     crate::reactions::read(tx, thread, &text)

@@ -507,12 +507,14 @@ fn words_of(prompt: &[ContentBlock]) -> String {
 
 /// The Person's message in `said`, a prompt's words, past the notices
 /// Banda puts before it (the agents engine's `notices::before`), and what
-/// a Task still owes after a summary (its `waits::owed`).
+/// a Task still owes after a summary or a session lost (its
+/// `divider::Forgot`).
 fn asked(said: &str) -> &str {
     // In the order the engine puts them: notices first.
-    const BEFORE: [&str; 2] = [
+    const BEFORE: [&str; 3] = [
         "Since your last turn, Banda told your Person this",
         "Your conversation was summarised.",
+        "Your session started afresh:",
     ];
     BEFORE
         .iter()
