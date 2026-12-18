@@ -4,12 +4,13 @@
  * New" across its row and Search at its right, each an action there is
  * (row 31); the list in its sections, which is the sidebar's own
  * (`Sections`) and only placed here, with that row in it; and Quiet's
- * bell and the gear, Banda's settings. The Window's root draws it while the sidebar is kept
- * shown, beside the card; in a window too narrow for both, across
- * over it, one at a time (row 95): what opens a Pane or the menu gives
- * the card back. It is the sidebar to what reads the page by
- * `data-sidebar`: with no motion it jumps, its fields keep their keys,
- * and a cut title's tip stands beside it. Hidden by the logo, it slides
+ * bell and the gear, Banda's settings. The Window's root draws it
+ * while the sidebar is kept shown, beside the card; in a window too
+ * narrow for both, across over it, one at a time (row 95): what opens a
+ * Pane or the menu gives the card back. It is the sidebar to what reads
+ * the page by `data-sidebar`: with no motion it jumps, its fields keep
+ * their keys, and a cut title's tip stands beside it. Hidden by the
+ * logo, it slides
  * out over the card while the pointer is on the logo, the window's left
  * edge or itself (row 24; `slide.ts`). It is drawn again as its
  * Projects change, not at each change of the Tiling. Its edge is dragged

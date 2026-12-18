@@ -297,6 +297,7 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
   await expect(bell).toHaveAccessibleName("Quiet on")
   await expect(bell).toHaveAttribute("data-quiet", "")
   await expect(logo).toHaveAccessibleName(/Quiet on/)
+  await expect(logo.locator("[data-quiet]")).toHaveCount(1)
   await leaveSidebar(page)
   await shoot("quiet-on")
   await bell.click()
