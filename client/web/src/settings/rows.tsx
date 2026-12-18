@@ -7,6 +7,8 @@ import { type Chime, player } from "@banda/ui/sound"
 import { PlayIcon } from "lucide-react"
 import { useLookSound } from "../look"
 import type { CustomRow } from "@banda/ui/settings"
+import { tomlOf } from "@banda/contract/settings"
+import { Choice } from "@banda/ui/components/setting-row"
 
 /** A call's sound, `sound.done`, as the schema draws it, and a button to
  * hear it; on `sound.family`, the family's `done`. */
@@ -30,3 +32,19 @@ export const PlaySound: CustomRow = ({ row, control }) => {
     </div>
   )
 }
+
+/** A card's lines as the new window offers them (Roma, 2026-12-18;
+ * #4241): by its section, or one or two everywhere, as its view menu
+ * does; three, which the old window may have written, stands as two. */
+export const LinesPerCard: CustomRow = ({ row, setting, set }) => (
+  <Choice
+    label={row.title}
+    options={[
+      { value: "section", title: "By section" },
+      { value: 1, title: "1" },
+      { value: 2, title: "2" },
+    ]}
+    value={setting?.value === 3 ? 2 : setting?.value}
+    onPick={(picked) => set(tomlOf(picked))}
+  />
+)

@@ -30,35 +30,31 @@ pub enum GroupBy {
     Project,
 }
 
-/// How many lines a card has, the same wherever it stands (ADR 0098,
-/// decision 9, as amended again): 3, 2 or 1.
+/// How many lines a card has (ADR 0098, decision 9, as amended again):
+/// 3, 2 or 1 wherever it stands; or, the default, by the section it
+/// stands in, which the new window draws (two in Your turn, one
+/// elsewhere) and the old one draws as three (Roma, 2026-12-18; #4241).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, TS)]
-#[ts(export, export_to = "sidebar/", type = "3 | 2 | 1")]
-pub struct Card(u8);
-
-impl Card {
-    /// Three lines: the default.
-    pub const THREE: Card = Card(3);
-
-    /// How many lines it is.
-    pub fn lines(self) -> u8 {
-        self.0
-    }
+#[ts(export, export_to = "sidebar/", type = "\"section\" | 3 | 2 | 1")]
+pub enum Card {
+    Section,
+    Lines(u8),
 }
 
 impl TryFrom<toml::Value> for Card {
     type Error = String;
 
-    /// `"auto"`, the lines by where a card stood, is no more: it reads as
-    /// three, and says so at its line.
+    /// `"auto"`, as the lines by where a card stood were once written, is
+    /// no more: it reads as the default, and says so at its line.
     fn try_from(value: toml::Value) -> Result<Card, String> {
         match value {
-            toml::Value::Integer(lines @ 1..=3) => Ok(Card(lines as u8)),
+            toml::Value::Integer(lines @ 1..=3) => Ok(Card::Lines(lines as u8)),
+            toml::Value::String(word) if word == "section" => Ok(Card::Section),
             toml::Value::String(word) if word == "auto" => Err(
-                "card = \"auto\" is no longer used: a card has 3, 2 or 1 lines everywhere, 3 by default"
+                "card = \"auto\" is no longer used: \"section\" gives a card the lines of where it stands"
                     .to_owned(),
             ),
-            value => Err(format!("card is 3, 2 or 1, not {value}")),
+            value => Err(format!("card is \"section\", 3, 2 or 1, not {value}")),
         }
     }
 }
@@ -71,7 +67,10 @@ impl<'de> Deserialize<'de> for Card {
 
 impl Serialize for Card {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_u8(self.0)
+        match self {
+            Card::Section => serializer.serialize_str("section"),
+            Card::Lines(lines) => serializer.serialize_u8(*lines),
+        }
     }
 }
 
@@ -82,8 +81,17 @@ impl JsonSchema for Card {
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
-            "description": "How many lines a card has, the same everywhere: 3, 2 or 1.",
-            "enum": [3, 2, 1],
+            "description": "How many lines a card has: by its section, or 3, 2 or 1 everywhere.",
+            "oneOf": [
+                {
+                    "const": "section",
+                    "title": "By section",
+                    "description": "Two lines in Your turn, one elsewhere; the old window draws three."
+                },
+                { "const": 3, "title": "3" },
+                { "const": 2, "title": "2" },
+                { "const": 1, "title": "1" },
+            ],
         })
     }
 }
@@ -192,7 +200,7 @@ pub struct SidebarSettings {
     /// header.
     #[schemars(title = "Group by", extend("x-person" = true))]
     pub group: Option<GroupBy>,
-    /// How many lines a card has, the same everywhere: 3, 2 or 1.
+    /// How many lines a card has: by its section, or 3, 2 or 1 everywhere.
     #[schemars(title = "Card lines", extend("x-person" = true))]
     pub card: Option<Card>,
     /// What the Inbox shows, and in what order.
@@ -235,7 +243,7 @@ pub struct ArcsSettings {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct InboxSettings {
     /// Your turn's order: the oldest call first, or the newest.
-    #[schemars(title = "Inbox order", extend("x-person" = true))]
+    #[schemars(title = "Your turn first", extend("x-person" = true))]
     pub order: Option<InboxOrder>,
     /// Open in the Inbox: Tasks seen, with no turn running.
     pub open: Option<bool>,
@@ -481,7 +489,7 @@ impl OneFile for SidebarSettings {
     fn defaults() -> SidebarSettings {
         SidebarSettings {
             group: Some(GroupBy::None),
-            card: Some(Card::THREE),
+            card: Some(Card::Section),
             inbox: InboxSettings {
                 order: Some(InboxOrder::Oldest),
                 open: Some(true),
@@ -523,7 +531,7 @@ impl OneFile for SidebarSettings {
             // Where the file is, [`resolve`] says: a value knows no folder.
             file: String::new(),
             group: all.group.unwrap_or(GroupBy::None),
-            card: all.card.unwrap_or(Card::THREE),
+            card: all.card.unwrap_or(Card::Section),
             inbox: Inbox {
                 order: all.inbox.order.unwrap_or(InboxOrder::Oldest),
                 open: all.inbox.open.unwrap_or(true),
@@ -640,7 +648,7 @@ mod tests {
         let (sidebar, problems) = resolved(dir.path());
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(sidebar.group, GroupBy::None);
-        assert_eq!(sidebar.card, Card::THREE);
+        assert_eq!(sidebar.card, Card::Section);
         assert_eq!(
             sidebar.inbox,
             Inbox {
@@ -667,7 +675,7 @@ mod tests {
         );
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(sidebar.group, GroupBy::Project);
-        assert_eq!(sidebar.card.lines(), 1);
+        assert_eq!(sidebar.card, Card::Lines(1));
         assert_eq!(
             sidebar.inbox,
             Inbox {
@@ -680,7 +688,7 @@ mod tests {
 
     /// ADR 0098, decisions 7 and 9 as amended: a file that still names a
     /// preset, a card's lines by where it stands or the machine grouping
-    /// still reads, as one list of three-line cards, and is told of each.
+    /// still reads, as one list of cards by section, and is told of each.
     #[test]
     fn presets_auto_cards_and_machine_grouping_are_named_and_the_rest_holds() {
         let (sidebar, problems) = with(
@@ -691,26 +699,31 @@ mod tests {
         assert!(problems[0].message.starts_with("preset is no longer used"));
         assert_eq!(
             problems[1].message,
-            "card = \"auto\" is no longer used: a card has 3, 2 or 1 lines everywhere, \
-             3 by default"
+            "card = \"auto\" is no longer used: \"section\" gives a card the lines of where \
+             it stands"
         );
         assert_eq!(problems[1].column, Some(8), "at its value");
         assert!(problems[2].message.contains("machine"), "{problems:?}");
         assert!(problems.iter().all(|p| !p.left_out), "{problems:?}");
         assert_eq!(sidebar.group, GroupBy::None);
-        assert_eq!(sidebar.card, Card::THREE);
+        assert_eq!(sidebar.card, Card::Section);
         assert_eq!(sidebar.sort.by, SortBy::Title, "the rest holds");
     }
 
-    /// ADR 0098, decision 9 as amended again: 3, 2 or 1 lines, as the
-    /// Person picks.
+    /// ADR 0098, decision 9 as amended again: 3, 2 or 1 lines, or by
+    /// section (#4241), as the Person picks, and written back so.
     #[test]
     fn a_card_has_as_many_lines_as_the_person_picks() {
         for lines in [3, 2, 1] {
             let (sidebar, problems) = with(&format!("card = {lines}\n"));
             assert!(problems.is_empty(), "{problems:?}");
-            assert_eq!(sidebar.card.lines(), lines);
+            assert_eq!(sidebar.card, Card::Lines(lines));
+            assert_eq!(serde_json::to_value(sidebar.card).unwrap(), lines);
         }
+        let (sidebar, problems) = with("card = \"section\"\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(sidebar.card, Card::Section);
+        assert_eq!(serde_json::to_value(sidebar.card).unwrap(), "section");
     }
 
     #[test]
@@ -820,8 +833,8 @@ mod tests {
         assert_eq!((problems[0].line, problems[0].column), (Some(3), Some(6)));
 
         let (sidebar, problems) = with("card = 5\n");
-        assert_eq!(sidebar.card, Card::THREE, "left out");
-        assert_eq!(problems[0].message, "card is 3, 2 or 1, not 5");
+        assert_eq!(sidebar.card, Card::Section, "left out");
+        assert_eq!(problems[0].message, "card is \"section\", 3, 2 or 1, not 5");
 
         let (_, problems) = with("group = \"colour\"\n");
         assert!(problems[0].message.contains("colour"), "{problems:?}");
@@ -860,7 +873,9 @@ mod tests {
         );
         assert_eq!(schema["properties"]["group"]["$ref"], "#/$defs/GroupBy");
         assert_eq!(consts("GroupBy"), ["none", "project"]);
-        assert_eq!(def("Card")["enum"], serde_json::json!([3, 2, 1]));
+        let ways = def("Card")["oneOf"].as_array().unwrap();
+        let ways: Vec<_> = ways.iter().map(|way| way["const"].clone()).collect();
+        assert_eq!(ways, serde_json::json!(["section", 3, 2, 1]).as_array().unwrap().clone());
         assert_eq!(keys(def("InboxSettings")), ["open", "order", "working"]);
         assert_eq!(consts("InboxOrder"), ["oldest", "newest"]);
         assert_eq!(keys(def("ProjectsSettings")), ["order", "rollup"]);

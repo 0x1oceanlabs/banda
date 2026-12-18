@@ -37,10 +37,10 @@ afterEach(() => {
 })
 
 /** The menu's rows for `sidebar`, as the look has it, in force too. */
-function draw(sidebar: Sidebar = DEFAULT_SIDEBAR) {
+function draw(sidebar: Sidebar = DEFAULT_SIDEBAR, next = false) {
   takeLook({ sidebar } as Look)
   root = createRoot(page)
-  act(() => root?.render(<ViewRows sidebar={sidebar} />))
+  act(() => root?.render(<ViewRows sidebar={sidebar} next={next} />))
 }
 
 /** The option `name` of the choice `label`. */
@@ -89,6 +89,45 @@ test("the view menu picks how the list is grouped, a card's lines and Your turn'
     ["sidebar.toml", "card", "1"],
     ["sidebar.toml", "inbox.order", '"newest"'],
   ])
+})
+
+test("the old window's menu shows a card by section as three, its own default (#4241)", () => {
+  draw(DEFAULT_SIDEBAR)
+  expect(picked("Card lines")).toEqual(["3"])
+})
+
+test("the new window's menu has what its list reads: Your turn's order, the Tasks an Arc leads and a card's lines by section, 1 or 2, three standing as two, and no file (Roma, 2026-12-18; #4241)", () => {
+  draw({ ...DEFAULT_SIDEBAR, card: 3 }, true)
+  expect(
+    [...page.querySelectorAll("[role=radiogroup], [role=switch]")].map((one) =>
+      one.getAttribute("aria-label")
+    )
+  ).toEqual([
+    "Your turn first",
+    "Show Arc's Tasks in the sidebar",
+    "Card lines",
+  ])
+  expect(
+    [
+      ...page.querySelectorAll(
+        '[role=radiogroup][aria-label="Card lines"] [role=radio]'
+      ),
+    ].map((one) => one.textContent)
+  ).toEqual(["By section", "1", "2"])
+  expect(picked("Card lines")).toEqual(["2"])
+  act(() => option("Card lines", "By section").click())
+  act(() => switchOf("Show Arc's Tasks in the sidebar").click())
+  act(() => option("Your turn first", "Newest").click())
+  expect(writes()).toEqual([
+    ["sidebar.toml", "card", '"section"'],
+    ["sidebar.toml", "arcs.tasks", "false"],
+    ["sidebar.toml", "inbox.order", '"newest"'],
+  ])
+  expect(
+    [...page.querySelectorAll("button")].some(
+      (one) => one.textContent === "Edit sidebar.toml"
+    )
+  ).toBe(false)
 })
 
 test("its switches show the Inbox's parts as they are, and a click writes the other way", () => {

@@ -28,7 +28,7 @@ export type { Arcs } from "./generated/sidebar/Arcs"
 export const DEFAULT_SIDEBAR: Sidebar = {
   file: "",
   group: "none",
-  card: 3,
+  card: "section",
   inbox: { order: "oldest", open: true, working: true },
   sort: { by: "attention" },
   projects: { order: "changed", rollup: true },

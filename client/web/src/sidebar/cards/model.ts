@@ -35,10 +35,12 @@ import type { OnRow } from "../model/machine-on-row"
 /** How the list is viewed, as its cards take it: grouped by Project
  * (decision 7), a group's header names the Project its cards then leave
  * out; and how many lines each card has, the same everywhere (`card` in
- * `sidebar.toml`, decision 9 as amended again). In `sections` (ADR 0188;
- * #2742, rows 7, 8 and 15) its place says a card's lines instead: two in
- * Your turn, one anywhere else, each ending with its Project's sign, and
- * the call's colour is on its mark alone. */
+ * `sidebar.toml`, decision 9 as amended again), three where it says
+ * `"section"`. In `sections` (ADR 0188; #2742, rows 7, 8 and 15) each
+ * ends with its Project's sign, the call's colour is on its mark alone,
+ * and `"section"`, the default, gives its place's lines: two in Your
+ * turn, one anywhere else; else one or two everywhere, as it says, three
+ * being two there, which has no third line (Roma, 2026-12-18; #4241). */
 export type CardView = { group: GroupBy; lines: Card; sections?: boolean }
 
 /** A call's colour (decision 8): on its mark and its time, and nowhere
@@ -286,11 +288,15 @@ export function cardOf(input: CardOf): CardModel {
     },
   ]
   const quiet = stand === "turn" || stand === "open" ? undefined : stand
-  // In sections its place says how many lines it has, and its time is
-  // grey: the call's colour is its mark's alone. One that waits with its
-  // Agent's words has line 2 for them, wherever it stands (#3446).
+  // In sections its place says how many lines it has, where the Person
+  // left it to (`"section"`), and its time is grey: the call's colour is
+  // its mark's alone. One that waits with its Agent's words has line 2 for
+  // them, wherever it stands (#3446).
   const words = !does && stand === "waits_on" && meant(listed) !== ""
-  const two = view.sections ? place === "turn" || words : view.lines > 1
+  const two =
+    view.lines === "section"
+      ? !view.sections || place === "turn" || words
+      : view.lines > 1
   return {
     stand,
     place,
@@ -302,7 +308,7 @@ export function cardOf(input: CardOf): CardModel {
           row.project,
           child?.arc && { kind: "arc", name: child.parent, ...child.arc }
         )
-      : linesAt(lines, view.lines),
+      : linesAt(lines, view.lines === "section" ? 3 : view.lines),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
@@ -338,7 +344,7 @@ export function cardOf(input: CardOf): CardModel {
  * its Group's Panes before that. */
 export function linesAt(
   lines: readonly [Line, Line, Line],
-  size: Card
+  size: Exclude<Card, "section">
 ): Line[] {
   const [first, second, third] = lines
   if (size === 3) return [first, second, third]

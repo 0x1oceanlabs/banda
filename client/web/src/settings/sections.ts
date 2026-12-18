@@ -32,7 +32,7 @@ import { MachinesSettings } from "./MachinesSettings"
 import { ProblemsSettings } from "./ProblemsSettings"
 import { hasMachinePart } from "./machine-settings"
 import { showRows } from "./machines"
-import { PlaySound } from "./rows"
+import { LinesPerCard, PlaySound } from "./rows"
 import { SharingSettings } from "./SharingSettings"
 import { SettingsFiles } from "./SettingsFiles"
 import { ProjectsSettings } from "./ProjectsSettings"
@@ -242,13 +242,12 @@ const several = (
  * Tiling (`NAV_NEXT`): the steps and the heights are no rows for a Person
  * (ADR 0149, decision 1), so a search or a link lands here.
  */
-const READ_NEXT = ["columns.presets", "columns.heights", "rule"]
 const TILING_NEXT: Section = {
   ...sectionBy("tiling"),
   files: [
     {
       name: "tiling.toml",
-      keys: READ_NEXT,
+      keys: ["columns.presets", "columns.heights", "rule"],
       drawn: ["rule"],
       found: [RULES_ROW],
     },
@@ -258,12 +257,37 @@ const TILING_NEXT: Section = {
   custom: { "columns.presets": Shares, "columns.heights": Shares },
 }
 
+/**
+ * The Sidebar as the new window draws it (Roma, 2026-12-18; #4241): the
+ * three rows of its view menu, what its list in sections reads. Group by
+ * is the old window's, and Sort by and Projects order no window reads
+ * (#4228).
+ */
+const SIDEBAR_NEXT: Section = {
+  ...sectionBy("sidebar"),
+  files: [
+    {
+      name: "sidebar.toml",
+      title: "",
+      keys: ["inbox.order", "arcs.tasks", "card"],
+    },
+  ],
+  custom: { card: LinesPerCard },
+}
+
+/** The sections the new window draws less of, by id. */
+const NEXT: ReadonlyMap<string, Section> = new Map(
+  [TILING_NEXT, SIDEBAR_NEXT].map((section) => [section.id, section])
+)
+
 /** A section as the new window draws it, where it draws less: all of
  * it where a link names a `key` of it the less does not draw, so a link
  * from the old window still shows what it names. */
 export function inNext(section: Section, key?: string): Section {
-  if (section.id !== TILING_NEXT.id) return section
-  return key === undefined || READ_NEXT.includes(key) ? TILING_NEXT : section
+  const less = NEXT.get(section.id)
+  if (!less) return section
+  const reads = (less.files ?? []).flatMap((file) => file.keys ?? [])
+  return key === undefined || reads.includes(key) ? less : section
 }
 
 /** The list of sections, in its groups (ADR 0149, decision 4): the
@@ -337,7 +361,7 @@ export function entryOf(section: Section, next = false): Entry {
  * what a file says is `drawn`, marked or not. The schemas never
  * change, so once. */
 const GROUPS = new Map(
-  [...SECTIONS, TILING_NEXT].map((section) => {
+  [...SECTIONS, ...NEXT.values()].map((section) => {
     const parts = (section.files ?? []).map((file) => {
       const own = (row: Row) =>
         file.drawn === true || !!file.drawn?.includes(row.key)
