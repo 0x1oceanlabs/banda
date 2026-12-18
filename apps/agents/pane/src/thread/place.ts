@@ -23,19 +23,10 @@ export const MARK = "data-marked"
  * take their room: a row never drawn counts as 10rem until it is, so the
  * row gone to moves after it was measured (#4101). */
 const SETTLING = 3000
-/** What the Person does in the chat, its scrollbar, its ↓ or its minimap
- * to move it themselves, which ends that. */
-const OWN_MOVES = ["wheel", "touchstart", "pointerdown"]
-/** The keys that scroll the chat, which end it too. */
-const SCROLL_KEYS = new Set([
-  "PageUp",
-  "PageDown",
-  "ArrowUp",
-  "ArrowDown",
-  "Home",
-  "End",
-  " ",
-])
+/** Any gesture of the Person's, anywhere in the window, ends that: they
+ * move the chat themselves, by its scrollbar, its ↓, its minimap, a key
+ * to their own messages, Find, or a message sent. */
+const GESTURES = ["wheel", "touchstart", "pointerdown", "keydown"]
 
 /** Takes the mark off the row that has it: one row is marked at a time,
  * the last one gone to. */
@@ -60,10 +51,17 @@ export function goTo(
     // it shows and the fade at the top does not cover it.
     const view = row.closest<HTMLElement>(VIEW)
     if (!view) return false
+    // The row, found again by its id once it is drawn anew: a draft gives
+    // its place to its message.
+    let held = row
+    const find = () => {
+      if (!held.isConnected) held = rowOf(area, id) ?? held
+      return held.isConnected ? held : undefined
+    }
     // A Question's card, which a plan may stand above in its row: with its
     // answers, where it is too tall for the room under the peek. Answered,
     // the card goes and its row is what stays in place.
-    const aim = () => {
+    const aim = (row: HTMLElement) => {
       const ask = row.querySelector("[data-ask]")
       const edge = view.getBoundingClientRect()
       const box = (ask ?? row).getBoundingClientRect()
@@ -75,7 +73,7 @@ export function goTo(
     }
     // Else a reply that grows takes it back to what it followed.
     stopFollowing(view, true)
-    settle(view, row, aim, still ? "auto" : "smooth")
+    settle(view, find, aim, still ? "auto" : "smooth")
     unmark?.()
     row.toggleAttribute(MARK, true)
     const timer = setTimeout(() => unmark?.(), MARKED)
@@ -89,18 +87,18 @@ export function goTo(
   return false
 }
 
-/** Scrolls `view` to where `aim` says, and again in each frame that moves
- * it while `row` is there, for `SETTLING` or until the Person moves the
- * chat: by frames, as a Pane makes no size observer of its own (the
- * window's architecture test). */
+/** Scrolls `view` to where `aim` says of the row `find` gives, and again
+ * in each frame that moves it while there is one, for `SETTLING` or until
+ * the Person's next gesture: by frames, as a Pane makes no size observer
+ * of its own (the window's architecture test). */
 function settle(
   view: HTMLElement,
-  row: HTMLElement,
-  aim: () => number,
+  find: () => HTMLElement | undefined,
+  aim: (row: HTMLElement) => number,
   behavior: ScrollBehavior
 ) {
   settling.get(view)?.()
-  let top = aim()
+  let top = aim(find()!)
   view.scrollTo({ top, behavior })
   const stop = new AbortController()
   const end = () => {
@@ -110,8 +108,9 @@ function settle(
     if (settling.get(view) === end) settling.delete(view)
   }
   const again = () => {
-    if (!row.isConnected) return end()
-    const now = aim()
+    const row = find()
+    if (!row) return end()
+    const now = aim(row)
     if (Math.abs(now - top) > 1) {
       top = now
       view.scrollTo({ top, behavior })
@@ -119,14 +118,8 @@ function settle(
     frame = requestAnimationFrame(again)
   }
   let frame = requestAnimationFrame(again)
-  const on = { passive: true, signal: stop.signal }
-  for (const kind of OWN_MOVES)
-    (view.parentElement ?? view).addEventListener(kind, end, on)
-  view.addEventListener(
-    "keydown",
-    (event) => SCROLL_KEYS.has(event.key) && end(),
-    on
-  )
+  const on = { capture: true, passive: true, signal: stop.signal }
+  for (const kind of GESTURES) document.addEventListener(kind, end, on)
   const timer = setTimeout(end, SETTLING)
   settling.set(view, end)
 }

@@ -153,6 +153,23 @@ test("a question far up a chat drawn anew is reached at once: the rows on the wa
     "Which layout stays?"
   )
   await expect.poll(inView(chat, asked), { timeout: 4000 }).toBe(true)
+  // Once the hold ends, it stays.
+  await window.page.waitForTimeout(3200)
+  expect(await inView(chat, asked)()).toBe(true)
+
+  // The Person's own wheel right after a go is theirs: it is not taken
+  // back to the question.
+  const { mouse } = window.page
+  await chat.hover()
+  await mouse.wheel(0, 20000)
+  await expect.poll(inView(chat, asked)).toBe(false)
+  await box.click()
+  await box.press("Enter")
+  await chat.hover()
+  await mouse.wheel(0, 20000)
+  await expect.poll(inView(chat, asked)).toBe(false)
+  await window.page.waitForTimeout(300)
+  expect(await inView(chat, asked)()).toBe(false)
 })
 
 test("going to a question as a reply lands stays there: the chat is not taken back to its end", async () => {
