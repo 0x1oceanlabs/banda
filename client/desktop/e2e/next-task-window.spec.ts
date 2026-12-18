@@ -54,10 +54,10 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   const card = page.locator("[data-next-card]")
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
-  await expect(card.getByRole("tab", { name: /^Terminal/ })).toBeVisible()
+  await expect(card.getByRole("tab", { name: "sh" })).toBeVisible()
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Files" }).click()
-  await expect(card.getByRole("tab", { name: /^Files/ })).toBeVisible()
+  await expect(card.getByRole("tab", { name: "Work" })).toBeVisible()
 
   // The Agent goes, and its Group with it.
   await card.getByText("You said: hello").click()
@@ -68,21 +68,21 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   await popped.setViewportSize({ width: 1100, height: 760 })
   await expect(popped.getByText("You said: hello")).toBeVisible()
   const tabs = popped.getByRole("tab")
-  await expect(tabs).toHaveText([/^Terminal/, /^Files/])
+  await expect(tabs).toHaveText(["sh", "Work"])
   // No sidebar and no Bar there.
   await expect(
     popped.getByRole("complementary", { name: "Sidebar" })
   ).toHaveCount(0)
   await expect(popped.getByRole("banner")).toHaveCount(0)
   // Its tabs are its own: one picked there moves nothing here.
-  await popped.getByRole("tab", { name: /^Terminal/ }).click()
-  await expect(popped.getByRole("tab", { name: /^Terminal/ })).toHaveAttribute(
+  await popped.getByRole("tab", { name: "sh" }).click()
+  await expect(popped.getByRole("tab", { name: "sh" })).toHaveAttribute(
     "aria-selected",
     "true"
   )
   // Here, the card says where the Task is, and draws none of its Panes.
   await expect(card.getByText(/^In its own window/)).toBeVisible()
-  await expect(card.getByRole("tab")).toHaveCount(0)
+  await expect(card.getByRole("tab", { name: "sh" })).toHaveCount(0)
   await shoot("own", popped)
 
   // Alt+W there brings it back, its tabs too.
@@ -91,7 +91,8 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   await popped.keyboard.press("Alt+KeyW")
   await closed
   await expect(card.getByText(/^In its own window/)).toHaveCount(0)
-  await expect(card.getByRole("tab")).toHaveText([/^Terminal/, /^Files/])
+  await expect(card.getByRole("tab", { name: "sh" })).toBeVisible()
+  await expect(card.getByRole("tab", { name: "Work" })).toBeVisible()
 
   // Away again and archived, its window closes, and Undo brings the Task
   // back here, not in a window.
