@@ -114,13 +114,17 @@ function reach(entry: string, at: number): DOMRect | undefined {
  * The Pane menu (ADR 0066, decision 3): the look's widths and heights as
  * pictures, then what the keys do to a Pane and its column, each with its
  * key. Its button at the header's end and a right click on the header
- * open it; a row runs the action its key runs.
+ * open it; a row runs the action its key runs. In the new window's card
+ * (`card`, ADR 0188) only what the card draws: the zoom, its own window,
+ * its Item's rows and Close. A width, a height, a column or a workspace
+ * would move the Pane where nothing draws it (#2742, walk 3).
  */
 export function PaneMenu({
   entry,
   stand,
   frame,
   zoomed,
+  card = false,
 }: {
   /** The Pane's place in the workspaces. */
   entry: string
@@ -128,6 +132,8 @@ export function PaneMenu({
   frame: MenuFrame
   /** It is over the whole window now (`Alt+Shift+F`). */
   zoomed: boolean
+  /** The new window draws it in its card. */
+  card?: boolean
 }) {
   // A right click's menu gives the focus back first, then the row acts.
   const later = useAfterMenu()
@@ -139,6 +145,50 @@ export function PaneMenu({
   const alone = stand.panes === 1
   const stacked = stand.panes > 1 && !stand.deck
   const own = stand.targets.length - 1
+  const zoom = (
+    <Row
+      icon={zoomed ? Minimize2Icon : Maximize2Icon}
+      words={zoomed ? "Out of the zoom" : "Zoom"}
+      keys={keyOf("pane.zoom")}
+      act={() => run("pane.zoom")}
+    />
+  )
+  const last = (
+    <>
+      {frame.popOut && (
+        <Row
+          icon={stand.away ? SquareArrowDownLeftIcon : AppWindowIcon}
+          words={stand.away ? "Back in its place" : "In its own window"}
+          keys={keyOf("pane.pop-out")}
+          act={() => run("pane.pop-out")}
+        />
+      )}
+      {stand.items.length > 0 && <DropdownMenuSeparator />}
+      {stand.items.map((item) => (
+        <Row
+          key={item.id}
+          icon={item.icon}
+          words={item.title}
+          keys={keyOf(item.id)}
+          act={() => run(item.id, item.args)}
+        />
+      ))}
+      <DropdownMenuSeparator />
+      <Row
+        icon={XIcon}
+        words="Close"
+        keys={keyOf("pane.close")}
+        act={() => run("pane.close")}
+      />
+    </>
+  )
+  if (card)
+    return (
+      <>
+        {zoom}
+        {last}
+      </>
+    )
   return (
     <>
       <DropdownMenuGroup>
@@ -178,12 +228,7 @@ export function PaneMenu({
         keys={keyOf("column.maximize")}
         act={() => run("column.maximize")}
       />
-      <Row
-        icon={zoomed ? Minimize2Icon : Maximize2Icon}
-        words={zoomed ? "Out of the zoom" : "Zoom"}
-        keys={keyOf("pane.zoom")}
-        act={() => run("pane.zoom")}
-      />
+      {zoom}
       <Row
         icon={ScanIcon}
         words="Center the column"
@@ -248,31 +293,7 @@ export function PaneMenu({
           })}
         </div>
       )}
-      {frame.popOut && (
-        <Row
-          icon={stand.away ? SquareArrowDownLeftIcon : AppWindowIcon}
-          words={stand.away ? "Back in its place" : "In its own window"}
-          keys={keyOf("pane.pop-out")}
-          act={() => run("pane.pop-out")}
-        />
-      )}
-      {stand.items.length > 0 && <DropdownMenuSeparator />}
-      {stand.items.map((item) => (
-        <Row
-          key={item.id}
-          icon={item.icon}
-          words={item.title}
-          keys={keyOf(item.id)}
-          act={() => run(item.id, item.args)}
-        />
-      ))}
-      <DropdownMenuSeparator />
-      <Row
-        icon={XIcon}
-        words="Close"
-        keys={keyOf("pane.close")}
-        act={() => run("pane.close")}
-      />
+      {last}
       {reaches &&
         createPortal(
           <div

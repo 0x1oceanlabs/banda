@@ -109,3 +109,27 @@ test("To workspace shows a Project's workspace by its Sign, and greys out the on
   expect(markup).toContain(">BR<")
   expect(markup).toMatch(/aria-label="To workspace 3"[^>]*>3<\/button>/)
 })
+
+test("in the new window's card it offers only what the card draws: the zoom, its own window, its Item's rows and Close (#2742, walk 3)", () => {
+  const later = {
+    id: "agents.later",
+    title: "Later…",
+    icon: () => null,
+    args: {},
+  }
+  const markup = renderToStaticMarkup(
+    <PaneMenu
+      entry="e"
+      stand={{ ...stand, presets: ["1/3", "1/2"], left: true, items: [later] }}
+      frame={{ run: () => {}, popOut: true }}
+      zoomed={false}
+      card
+    />
+  )
+  const rows = [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(
+    ([, inside]) => inside.replace(/<[^>]+>/g, "")
+  )
+  expect(rows).toEqual(["Zoom", "In its own window", "Later…", "Close"])
+  expect(markup).not.toContain("Width")
+  expect(markup).not.toContain("workspace")
+})

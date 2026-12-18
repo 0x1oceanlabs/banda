@@ -143,7 +143,9 @@ takes the place of its detail and Sign, as a card's acts take its time's,
 and closes it (`pane.close` with `entry`); a right click, or Shift+F10 on
 a row picked, opens the Pane's own menu, its header's rows, which the
 Window gives (`PaneMenus` in `tiling/kept.ts`) and runs once the Pane has
-the focus on its workspace. What a Pane is called is
+the focus on its workspace. In the new window it has only the rows its
+card draws: Zoom, In its own window, its Item's and Close (#2742, walk 3).
+What a Pane is called is
 the Window's to say (`Naming` in `tiling/kept.ts`): what the Pane says it
 shows here, else what the engine keeps of what it said (ADR 0143,
 decision 5), else its kind's name. Its row alone is drawn again as it

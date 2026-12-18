@@ -678,20 +678,30 @@ export const menuOf = (
  * sidebar's rows (ADR 0143, decision 3): each the header's own rows, run
  * once its Pane has the focus, on whichever workspace it stands (`change`
  * takes the Strip there). Nothing is zoomed while a list shows, as a zoom
- * covers the window.
+ * covers the window. In the new window (`card`) only the rows its card
+ * draws (`PaneMenu`).
  */
 export function useListedMenus(
   frame: Frame,
-  change: (how: Change) => Promise<void>
+  change: (how: Change) => Promise<void>,
+  card = false
 ): PaneMenus {
   return useCallback(
     (entry: string) => {
       const menu = menuOf(frame, entry, (id) =>
         change((w) => focusEntry(w, id))
       )
-      return <Rows entry={entry} frame={frame} menu={menu} zoomed={false} />
+      return (
+        <Rows
+          entry={entry}
+          frame={frame}
+          menu={menu}
+          zoomed={false}
+          card={card}
+        />
+      )
     },
-    [frame, change]
+    [frame, change, card]
   )
 }
 
@@ -701,14 +711,22 @@ function Rows({
   frame,
   menu,
   zoomed,
+  card = false,
 }: {
   entry: string
   frame: Frame
   menu: MenuFrame
   zoomed: boolean
+  card?: boolean
 }) {
   const stand = frame.stand?.(entry)
   return stand ? (
-    <PaneMenu entry={entry} stand={stand} frame={menu} zoomed={zoomed} />
+    <PaneMenu
+      entry={entry}
+      stand={stand}
+      frame={menu}
+      zoomed={zoomed}
+      card={card}
+    />
   ) : null
 }
