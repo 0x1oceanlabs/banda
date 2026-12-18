@@ -96,12 +96,14 @@ const IN_CARD: ReadonlySet<string> = new Set([
  * Person knows, frozen, does not take (ADR 0188, decision 7): there
  * their keys are not in force and its menu lists none, nor in the
  * window of a Pane popped out, which shows one Pane and no card. Pinned
- * is a section of the new window's list alone.
+ * is a section of the new window's list alone, and so is the key to the
+ * list, where a click on a card gives the focus to its chat (#4225).
  * `banda act` still runs one, as it does the old window's in the new.
  */
 const NEXT_ALONE: ReadonlySet<string> = new Set([
   "pane.reopen",
   "sidebar.pin-picked",
+  "sidebar.focus",
 ])
 export const IN_OLD = ACTIONS.filter(({ id }) => !NEXT_ALONE.has(id))
 /**

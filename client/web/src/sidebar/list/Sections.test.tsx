@@ -13,7 +13,7 @@ import { NamingContext } from "../../tiling/kept"
 import { ThreadMenus } from "../../titles/ThreadMenu"
 import { Dismiss } from "./open"
 import { Sections } from "./Sections"
-import { askTab } from "./showing"
+import { askList, askTab } from "./showing"
 import { sectionsView } from "./view"
 
 // The title reads the window's naming store, which a test has none of.
@@ -225,6 +225,21 @@ test("asked for a tab, as by the small inbox's “at work ›”, the list in se
   expect(document.activeElement?.getAttribute("role")).toBe("listbox")
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Tasks")
   expect(document.querySelector("[role=tabpanel]")).toBeNull()
+})
+
+test("asked for the list, as by its key, the list takes the focus on the open Task's card, drawn already or once drawn, as a hidden sidebar is shown (#4225)", async () => {
+  const picked = () =>
+    document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
+  await draw("Seen")
+  await act(async () => askList())
+  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  expect(picked()).toMatch(/^Seen/)
+  act(() => unmount?.())
+  document.body.replaceChildren()
+  await act(async () => askList())
+  await draw("Seen")
+  expect(document.activeElement?.getAttribute("role")).toBe("listbox")
+  expect(picked()).toMatch(/^Seen/)
 })
 
 test("over the card of a narrow window, a pick lets the list go first, as its place says", async () => {

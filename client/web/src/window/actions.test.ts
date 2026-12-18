@@ -204,12 +204,12 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
       /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
     ).map(({ id }) => id)
   ).toEqual([])
-  // What brings back the Pane closed last, and the pin of the card picked,
-  // are the new window's alone: the one the Person knows, frozen, has no
-  // key for them (decision 7).
+  // What brings back the Pane closed last, the key to the list and the pin
+  // of the card picked are the new window's alone: the one the Person
+  // knows, frozen, has no key for them (decision 7).
   expect(
     ACTIONS.filter((action) => !IN_OLD.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.reopen", "sidebar.pin-picked"])
+  ).toEqual(["pane.reopen", "sidebar.focus", "sidebar.pin-picked"])
   const runOf = new Map(ACTIONS.map(({ id, run }) => [id, run]))
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.

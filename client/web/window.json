@@ -611,6 +611,17 @@
       }
     },
     {
+      "id": "sidebar.focus",
+      "title": "Go to the list of Tasks",
+      "section": "Tasks",
+      "keys": [
+        {
+          "code": "KeyL",
+          "mod": true
+        }
+      ]
+    },
+    {
       "id": "sidebar.open-picked",
       "title": "Open the card picked, or go to where its unseen begins",
       "section": "Sidebar",
