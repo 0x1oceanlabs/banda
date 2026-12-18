@@ -1,9 +1,11 @@
 /**
  * The Tasks an Arc leads, a tab beside its chat in the new window (#3886;
  * #2742, row 69): it opens by itself once the Arc leads a Task, has them
- * in groups by how they stand, and a click opens one beside the Arc. An
- * ordinary Task that leads others has no such tab. Its pictures are
- * `next-arc-tasks-*.png`, wide and narrow, in the dark and the light.
+ * in groups by how they stand, and a click opens one as a tab of the
+ * Arc's card. An ordinary Task that leads others has no such tab. A
+ * sub-agent's row opens it as a tab too, and says so (#4261). Its
+ * pictures are `next-arc-tasks-*.png` and
+ * `next-subagent-open-as-a-tab-*.png`, wide and narrow, dark and light.
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -26,7 +28,7 @@ test.afterEach(async () => {
   window = undefined
 })
 
-test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one beside it; an ordinary Task has no such tab (#3886)", async () => {
+test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one as a tab of its card; an ordinary Task has no such tab (#3886)", async () => {
   window = await startWindow()
   const { page } = window
   await firstThread(page)
@@ -131,13 +133,16 @@ test("in the new window a sub-agent's row opens it as a tab of its Task's card, 
   await composer.fill("sub-agents outlive")
   await composer.press("Enter")
   const name = "Read a.txt one line"
-  // The old window is as it was.
-  await thread.getByRole("button", { name, exact: true }).click()
+  // The old window is as it was. Shut again, the row is as it came.
+  const old = thread.getByRole("button", { name, exact: true })
+  await old.click()
   await expect(
     thread
       .locator("[data-slot=subagent]")
       .getByRole("button", { name: "Open beside", exact: true })
   ).toBeVisible()
+  await old.click()
+  await expect(old).toHaveAttribute("aria-expanded", "false")
 
   window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -146,7 +151,8 @@ test("in the new window a sub-agent's row opens it as a tab of its Task's card, 
     .locator("[data-slot=subagent]")
     .getByRole("button", { name: "Open as a tab", exact: true })
   const row = card.getByRole("button", { name, exact: true })
-  if ((await open.count()) === 0) await row.click()
+  await expect(row).toHaveAttribute("aria-expanded", "false")
+  await row.click()
   await expect(open).toBeVisible()
   await expect(
     card.getByRole("button", { name: "Open beside", exact: true })

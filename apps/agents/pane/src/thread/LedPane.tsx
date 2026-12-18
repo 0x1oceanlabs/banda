@@ -14,7 +14,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
-import { useMachines, useRun } from "@banda/core/react"
+import { useHere, useMachines, useRun } from "@banda/core/react"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { ProjectSign } from "@banda/ui/components/project-sign"
@@ -129,6 +129,10 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
   const started = useStarted(args.thread)
   const machines = useMachines()
   const now = useMinute()
+  // What a click does, as the window draws the Arc's Group: a tab of its
+  // card in the new window, a Pane beside it in the old.
+  const next = useHere((here) => here.next === true)
+  const words = run && openWords(next ? "tab" : "beside")
   const projects = useMemo(
     () =>
       new Map(
@@ -173,6 +177,7 @@ function LedPane({ args, run }: PaneProps<LedArgs>) {
                 project={projects.get(task.project)}
                 quiet={group === "Working"}
                 now={now}
+                words={words}
                 onOpen={() =>
                   run?.("pane.beside", {
                     project: task.project,
@@ -198,6 +203,7 @@ function Row({
   project,
   quiet,
   now,
+  words,
   onOpen,
 }: {
   task: Started
@@ -205,6 +211,9 @@ function Row({
   /** At work, it asks nothing of the Person, so it stands back. */
   quiet: boolean
   now: number
+  /** What a click does, shown in its time's place; none where it does
+   * nothing. */
+  words: string | undefined
   onOpen: () => void
 }) {
   return (
@@ -229,14 +238,20 @@ function Row({
           the empty one would say it is in no Project. */}
       {project && <ProjectSign project={project} size={14} />}
       {/* The pointer or the focus shows what a click does in its time's
-          place, as a sub-agent's row does: the Task, as a tab of the
-          Arc's card. */}
-      <span className="shrink-0 text-meta text-muted-foreground tabular-nums group-hover/led:hidden group-focus-visible/led:hidden">
+          place, as a sub-agent's row does. */}
+      <span
+        className={cn(
+          "shrink-0 text-meta text-muted-foreground tabular-nums",
+          words && "group-hover/led:hidden group-focus-visible/led:hidden"
+        )}
+      >
         {short(sinceOf(listed, now), now)}
       </span>
-      <span className="hidden shrink-0 text-meta text-muted-foreground group-hover/led:inline group-focus-visible/led:inline">
-        {openWords("tab")}
-      </span>
+      {words && (
+        <span className="hidden shrink-0 text-meta text-muted-foreground group-hover/led:inline group-focus-visible/led:inline">
+          {words}
+        </span>
+      )}
     </button>
   )
 }
