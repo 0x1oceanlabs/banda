@@ -13,7 +13,7 @@
  * answer stands either way. A post nothing came back of in half a minute,
  * as when the engine stopped while it went, may go again too.
  */
-import type { ItemId, Posted } from "@banda/contract/agents"
+import type { Field, ItemId, Posted } from "@banda/contract/agents"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
@@ -22,7 +22,14 @@ import { useAct } from "@banda/ui/hooks/use-act"
 import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useThreadAround } from "../thread/context"
-import { pageName, pageNumber } from "./posting"
+import type { Values } from "./form"
+import {
+  ANSWERED_IN,
+  ownWords,
+  pageName,
+  pageNumber,
+  postAnswer,
+} from "./posting"
 
 export function PostBlock({
   page,
@@ -30,8 +37,8 @@ export function PostBlock({
   on,
   onSwitch,
   title,
-  answer,
-  own,
+  form,
+  values,
   disabled,
 }: {
   /** The page it decides, whole. */
@@ -43,13 +50,14 @@ export function PostBlock({
   onSwitch: (on: boolean) => void
   /** What it asks. */
   title: string
-  /** The answer as it goes now, if one is given. */
-  answer?: string
-  /** Whether the Person's own words are in it. */
-  own: boolean
+  /** Its form, and what is filled in now. */
+  form: Field[]
+  values: Values
   disabled: boolean
 }) {
   const name = pageName(page)
+  const answer = on ? postAnswer(form, values) : undefined
+  const own = on && ownWords(values) !== undefined
   return (
     <div className="mt-3 flex flex-col gap-2 rounded-control border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2 text-meta">
@@ -68,14 +76,14 @@ export function PostBlock({
       </div>
       {/* The words as `postWords` makes them, drawn as the page draws
           them: the question in bold, the answer, and where. */}
-      {on && answer !== undefined && (
+      {answer !== undefined && (
         <div className="flex flex-col gap-0.5 text-ui wrap-break-word">
           <p className="font-semibold">{title}</p>
           <p className="whitespace-pre-wrap">{answer}</p>
-          <p className="text-meta text-muted-foreground">Answered in Banda.</p>
+          <p className="text-meta text-muted-foreground">{ANSWERED_IN}</p>
         </div>
       )}
-      {on && own && isPrivate === false && (
+      {own && isPrivate === false && (
         <p className="text-meta text-attention">
           Your own words go out as written, on a public page.
         </p>

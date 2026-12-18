@@ -69,8 +69,7 @@ export function QuestionForm({
   onAnswer,
   enter,
   over,
-  mainName,
-  shows,
+  sends,
 }: {
   form: FormField[]
   choices: Choice[]
@@ -83,11 +82,10 @@ export function QuestionForm({
   /** What stands over its answers, of what is filled in now: where the
    * answer is posted (#4297). */
   over?: (values: Values) => React.ReactNode
-  /** The main answer's name, in place of its own: "Answer and post". */
-  mainName?: string
-  /** The answer is seen before it goes, as a post's words are: a pick
-   * is a look, and the main answer sends it. */
-  shows?: boolean
+  /** The main answer's name where the answer is seen before it goes, as
+   * a post's words are: "Answer and post". A pick is then a look, and the
+   * main answer sends it. */
+  sends?: string
 }) {
   const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
@@ -111,7 +109,7 @@ export function QuestionForm({
     (field.input.default !== undefined ||
       field.input.choices.some((choice) => choice.preview))
   const picked =
-    !shows &&
+    sends === undefined &&
     pages === 1 &&
     field?.input.kind === "choice" &&
     !looks &&
@@ -290,7 +288,7 @@ export function QuestionForm({
               }
               onClick={onward}
             >
-              {last ? (mainName ?? main?.name) : "Next"}
+              {last ? (sends ?? main?.name) : "Next"}
               <KeyHint>⏎</KeyHint>
             </Button>
           )}

@@ -62,7 +62,6 @@ import {
 } from "./QuestionForm"
 import { kept } from "../thread/kept"
 import { PostBlock, PostedLine } from "./Posting"
-import { ASKS, ownWords, postAnswer } from "./posting"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
 /** How a Question is answered: with one of its choices, what its form
@@ -102,8 +101,11 @@ export function Question({
 }) {
   const answers = question.state === "open" ? card : undefined
   const { posted, on } = question
-  const answered = (
-    <AnsweredLine
+  const line = answers ? undefined : question.state === "open" ? (
+    <WaitingLine title={waitsFor(question)} />
+  ) : (
+    <div className="flex flex-col gap-1">
+      <AnsweredLine
       answered={answeredOf(question)}
       about={question.about ? leadOf(question.about) : question.note}
       askedAt={askedAt}
@@ -112,16 +114,10 @@ export function Question({
       agent={agent}
       task={task}
     />
-  )
-  const line = answers ? undefined : question.state === "open" ? (
-    <WaitingLine title={waitsFor(question)} />
-  ) : item && posted && on ? (
-    <div className="flex flex-col gap-1">
-      {answered}
-      <PostedLine item={item} page={on} posted={posted} />
+      {item && posted && on && (
+        <PostedLine item={item} page={on} posted={posted} />
+      )}
     </div>
-  ) : (
-    answered
   )
   if (question.plan === undefined) return answers ?? line
   return (
@@ -206,14 +202,12 @@ export function QuestionCard({
     moves_to,
     about: told,
     on,
-    app,
     private: isPrivate,
   } = item.body
   const [folded, setFolded] = useState(false)
   // An Agent's own Question on a page posts its answer there, on as each
   // comes (#4297; Roma's B of 2026-12-18).
-  const posts =
-    on !== undefined && app === ASKS && form !== undefined && !moves_to
+  const posts = on !== undefined && kept(item.body) && form !== undefined
   const [posting, setPosting] = useState(true)
   const post = posts && posting
   const answerPosted: Answer = (choice, values) =>
@@ -371,15 +365,14 @@ export function QuestionCard({
                           on={posting}
                           onSwitch={setPosting}
                           title={title}
-                          answer={postAnswer(form, values)}
-                          own={ownWords(values)}
+                          form={form}
+                          values={values}
                           disabled={answering}
                         />
                       )
                     : undefined
                 }
-                mainName={post ? "Answer and post" : undefined}
-                shows={post}
+                sends={post ? "Answer and post" : undefined}
               />
             ) : (
               <Answers

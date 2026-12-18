@@ -224,7 +224,7 @@ fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{answer_in, words};
+    use super::{Field, Values, answer_in, words};
     use serde_json::{Value, json};
 
     /// The words each answer goes out in, which the card shows before it
@@ -236,11 +236,12 @@ mod tests {
             { "value": "1", "name": "One list" },
             { "value": "2", "name": "Two lists?" },
         ]);
-        let form = json!([{
+        let form: Vec<Field> = serde_json::from_value(json!([{
             "id": "answer", "title": "Answer", "required": false, "secret": false,
             "input": { "kind": "choice", "choices": choices, "default": "1" },
             "other": "answer_custom",
-        }]);
+        }]))
+        .unwrap();
         let title = "Merge the *sidebar*'s lists?";
         let cases: Vec<Value> = [
             json!({ "answer": "1" }),
@@ -251,8 +252,7 @@ mod tests {
         ]
         .into_iter()
         .map(|values| {
-            let form = serde_json::from_value::<Vec<super::Field>>(form.clone()).unwrap();
-            let read = serde_json::from_value::<super::Values>(values.clone()).unwrap();
+            let read: Values = serde_json::from_value(values.clone()).unwrap();
             let answer = answer_in(&form, "accept", Some(&read));
             let words = answer.map(|answer| words(title, &answer));
             json!({ "title": title, "form": form, "values": values, "words": words })
