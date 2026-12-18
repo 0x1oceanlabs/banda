@@ -52,8 +52,9 @@ export type AddChoice =
    * 5), Not yet first. */
   | { kind: "vouch"; id: string; how: Restoring }
   /** The next step of a restore, or the restore itself once its trust is
-   * said; with none, it is not done, and the menu closes. */
-  | { kind: "restore"; id: string; how?: Restoring }
+   * said; with none, it is not done, and the menu closes. A folder that
+   * is not there yet is made (`create`). */
+  | { kind: "restore"; id: string; how?: Restoring; create?: boolean }
 
 /** The branches of Add Project, and the rows the menu runs itself. */
 export const ADD_BRANCHES = [
@@ -140,13 +141,24 @@ export type Restoring = {
   from: string
   /** This device's key for it, or the phrase typed; held only here. */
   opening: { key: string } | { phrase: string }
+  /** What it holds; one whose Project is `here` lands as a copy, under
+   * an id of its own. */
   peeked: Peeked
-  /** Lands under an id of its own, beside the Project here. */
-  copy: boolean
   folder?: string
-  /** Whether its folder is to be made. */
-  create?: boolean
   trusted?: boolean
+}
+
+/** The steps of a restore once its file opened. */
+const RESTORE_STEPS = ["here", "landing", "vouch"] as const
+export type RestoreStep = Extract<
+  Branch,
+  { kind: (typeof RESTORE_STEPS)[number] }
+>
+
+export function isRestoreStep(
+  branch: Branch | undefined
+): branch is RestoreStep {
+  return (RESTORE_STEPS as readonly string[]).includes(branch?.kind ?? "")
 }
 
 /** The ways to add a Project, as T3 Code's "Add project" lists them, in
@@ -173,7 +185,7 @@ export function addName(
     case "here":
       return folderName(branch.how.from)
     case "landing":
-      return branch.how.copy ? AS_A_COPY : folderName(branch.how.from)
+      return branch.how.peeked.here ? AS_A_COPY : folderName(branch.how.from)
     case "vouch":
       return folderName(branch.how.folder ?? "")
   }
@@ -251,8 +263,7 @@ export function endingIn(inside: Branch | undefined): string | undefined {
  * starts at the home folder, or where the missing folder was. */
 export function wordsIn(path: readonly Branch[]): string {
   const inside = path.at(-1)
-  if (inside?.kind === "locate")
-    return inside.project.folder.replace(/[^/]*$/, "")
+  if (inside?.kind === "locate") return folderOf(inside.project.folder)
   if (inside?.kind === "landing")
     return inside.how.folder ?? tilde(inside.how.peeked.folder)
   return isPathField(inside) ? "~/" : ""
@@ -322,13 +333,7 @@ export function wordsBack(from: Branch | undefined, left: readonly Branch[]) {
 /** The file a restore's step is of. */
 function fileOf(branch: Branch): string | undefined {
   if (branch.kind === "phrase") return branch.from
-  if (
-    branch.kind === "here" ||
-    branch.kind === "landing" ||
-    branch.kind === "vouch"
-  )
-    return branch.how.from
-  return undefined
+  return isRestoreStep(branch) ? branch.how.from : undefined
 }
 
 /** The folder a file is in, as a path field goes on from it. */
@@ -390,14 +395,14 @@ function fileRows(query: string, browsed: Browsing | undefined): Choice[] {
  * Project is here; the folder it lands in, then the folders to go into;
  * or the question of its trust, Not yet first, which Enter takes. */
 export function restoreRows(
-  inside: Extract<Branch, { kind: "here" | "landing" | "vouch" }>,
+  inside: RestoreStep,
   query: string,
   browsed: Browsing | undefined
 ): Choice[] {
   const { how } = inside
   if (inside.kind === "here")
     return [
-      { kind: "restore", id: "restore.copy", how: { ...how, copy: true } },
+      { kind: "restore", id: "restore.copy", how },
       { kind: "restore", id: "restore.cancel" },
     ]
   if (inside.kind === "vouch")
@@ -412,7 +417,8 @@ export function restoreRows(
         {
           kind: "restore",
           id: "restore.here",
-          how: { ...how, folder: query, create },
+          how: { ...how, folder: query },
+          create,
         },
       ]
     : []

@@ -2,6 +2,7 @@
  * How a row of the Banda menu looks (ADR 0017): its icon, its words, and
  * where it is or its key; the question's rows over their quiet lines.
  */
+import { useState } from "react"
 import { MENU_KEY } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { Bind } from "@banda/contract/look"
@@ -304,7 +305,7 @@ export function RowView({
         </>
       )
     case "restore":
-      return <RestoreRow how={row.how} id={row.id} />
+      return <RestoreRow how={row.how} id={row.id} create={row.create} />
     case "folder": {
       const Icon = row.up ? CornerLeftUpIcon : FolderIcon
       return (
@@ -324,7 +325,15 @@ export function RowView({
 }
 
 /** A row of a restore's steps, by what it goes on to. */
-function RestoreRow({ how, id }: { how?: Restoring; id: string }) {
+function RestoreRow({
+  how,
+  id,
+  create,
+}: {
+  how?: Restoring
+  id: string
+  create?: boolean
+}) {
   if (!how)
     return (
       <>
@@ -343,8 +352,8 @@ function RestoreRow({ how, id }: { how?: Restoring; id: string }) {
     id === "restore.copy"
       ? [CopyIcon, "Restore as a copy", "A new Project with an id of its own"]
       : [
-          how.create ? FolderPlusIcon : FolderIcon,
-          how.create ? "Create & Restore here" : "Restore here",
+          create ? FolderPlusIcon : FolderIcon,
+          create ? "Create & Restore here" : "Restore here",
           how.folder,
         ]
   return (
@@ -470,4 +479,40 @@ const ARROWS: Record<string, string> = {
   Right: "→",
   Up: "↑",
   Down: "↓",
+}
+
+/** The recovery phrase's field (ADR 0184): typed whole on its own lines,
+ * for its step alone, so nothing keeps it, nor checks its spelling. Enter
+ * opens the file by it, ⌫ with no words goes back; every other key is the
+ * field's own. */
+export function PhraseField({
+  onOpen,
+  onBack,
+}: {
+  onOpen: (phrase: string) => void
+  onBack: () => void
+}) {
+  const [words, setWords] = useState("")
+  return (
+    <textarea
+      autoFocus
+      rows={1}
+      value={words}
+      onChange={(event) => setWords(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault()
+          if (words.trim()) onOpen(words.trim())
+        } else if (event.key === "Backspace" && words === "") {
+          event.preventDefault()
+          onBack()
+        }
+      }}
+      placeholder="The words of your recovery phrase"
+      autoComplete="off"
+      spellCheck={false}
+      aria-label="Recovery phrase"
+      className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-title outline-none placeholder:text-muted-foreground"
+    />
+  )
 }

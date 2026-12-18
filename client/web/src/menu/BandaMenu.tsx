@@ -82,7 +82,7 @@ import {
   type Restoring,
 } from "./add"
 import { keyFor, restoreLine, restorePlaceholder } from "./restore"
-import { Isolated, Keys, RowKey, RowView } from "./rows"
+import { Isolated, Keys, PhraseField, RowKey, RowView } from "./rows"
 import {
   PATH_PLACEHOLDER,
   PICK_FOLDER,
@@ -599,12 +599,19 @@ function Menu({
     )
     if (!project) return
     // Not yet puts its trust off, as Not now on its card in the sidebar.
-    if ("create" in how && how.trusted === false) notNow(project.id)
-    // Another machine's is its own: the Window takes it among that
-    // machine's Projects before its list says so, so the Thread that
-    // opens in it at once goes there (ADR 0120, decision 1), as
-    // `KeptHosts.added` does for this machine; a host's belongs beside
-    // it (#1753).
+    landed(project, "create" in how && how.trusted === false)
+  }
+  // A Project added or restored, its trust put off where `notYet`.
+  // Another machine's is its own: the Window takes it among that
+  // machine's Projects before its list says so, so the Thread that opens
+  // in it at once goes there (ADR 0120, decision 1), as `KeptHosts.added`
+  // does for this machine; a host's belongs beside it (#1753).
+  const landed = (
+    project: ProjectSummary,
+    notYet: boolean,
+    restored?: boolean
+  ) => {
+    if (notYet) notNow(project.id)
     if (host !== undefined)
       kept.projects(host, [
         ...(kept.shown(host)?.projects ?? []).filter(
@@ -612,7 +619,7 @@ function Menu({
         ),
         project,
       ])
-    onAdded(project, host)
+    onAdded(project, host, restored)
   }
   // A Project's file chosen opens (ADR 0184): by this device's key, or
   // else by the phrase its step takes, which goes with the step. What it
@@ -627,23 +634,20 @@ function Menu({
       const sealed = await unseal(() => keyFor(there, from))
       if (!sealed) return
       if (sealed.key === undefined)
-        return restart(
-          [...path, { kind: "phrase", id: "project.add.phrase", from }],
-          ""
-        )
+        return restart([
+          ...path,
+          { kind: "phrase", id: "project.add.phrase", from },
+        ])
       opening = { key: sealed.key }
     } else opening = { phrase }
     const peeked = await unseal(() =>
       there.call("projects.peek", { from, ...opening })
     )
     if (!peeked) return
-    const how: Restoring = { from, opening, peeked, copy: false }
-    restart([
-      ...path,
-      peeked.here
-        ? { kind: "here", id: "project.add.here", how }
-        : { kind: "landing", id: "project.add.landing", how },
-    ])
+    const how: Restoring = { from, opening, peeked }
+    if (peeked.here)
+      restart([...path, { kind: "here", id: "project.add.here", how }])
+    else void restore(how)
   }
   // Each answer of a restore's steps goes on to the next; the trust said,
   // it restores. What the engine refuses then, as a folder with files in
@@ -657,30 +661,19 @@ function Menu({
         { kind: "landing", id: "project.add.landing", how },
       ])
     if (how.trusted === undefined)
-      return restart(
-        [...path, { kind: "vouch", id: "project.add.vouch", how }],
-        ""
-      )
-    const { from, opening, folder, copy, trusted } = how
+      return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
+    const { from, opening, peeked, folder, trusted } = how
     const project = await act(() =>
       there.command("projects.restore", {
         from,
         ...opening,
         folder,
-        ...(copy && { copy }),
+        ...(peeked.here && { copy: true }),
         trusted,
       })
     )
     if (!project) return restart(path.slice(0, -1), folder)
-    if (!trusted) notNow(project.id)
-    if (host !== undefined)
-      kept.projects(host, [
-        ...(kept.shown(host)?.projects ?? []).filter(
-          (one) => one.id !== project.id
-        ),
-        project,
-      ])
-    onAdded(project, host, true)
+    landed(project, !trusted, true)
   }
   // The system's folder picker: the folder picked is added at once, as
   // T3 Code does; the field takes the keys back when it is cancelled.
@@ -691,7 +684,7 @@ function Menu({
     !folder
       ? field.current?.focus()
       : inside?.kind === "landing"
-        ? void restore({ ...inside.how, folder, create: false })
+        ? void restore({ ...inside.how, folder })
         : void add(pathAdding(inside, folder)!)
   )
   const picker =
@@ -767,11 +760,13 @@ function Menu({
     }
   }, [escapeRef, acting, taking])
 
+  const goBack = () => {
+    const went = back(path)
+    restart(went.path, went.words)
+  }
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (taking) return take(event, taking)
-    // The phrase's lines keep their arrows and Tab: the step has no rows.
-    const phrase = inside?.kind === "phrase"
-    const step = phrase ? undefined : { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     // The arrows and Enter work in the act list while it is open.
     if (step !== undefined) {
       event.preventDefault()
@@ -781,23 +776,19 @@ function Menu({
         setIndex((active + step + rows.length) % rows.length)
       return
     }
-    if (event.key === "Tab" && !phrase) {
+    if (event.key === "Tab") {
       event.preventDefault()
       setActing(acting === undefined && acts.length > 0 ? 0 : undefined)
       return
     }
     if (event.key === "Backspace" && words === "" && path.length > 0) {
       event.preventDefault()
-      const went = back(path)
-      restart(went.path, went.words)
-      return
+      return goBack()
     }
     const asking = ask !== undefined && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
     if (acting !== undefined) return choose(acts[acting].row)
-    // The phrase step opens the file by the words typed.
-    if (phrase) return void (query && open(inside.from, query))
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -854,19 +845,9 @@ function Menu({
           </span>
         ))}
         {inside?.kind === "phrase" ? (
-          // The phrase is typed for this step alone, whole on its own
-          // lines: nothing keeps it, nor checks its spelling.
-          <textarea
-            autoFocus
-            rows={1}
-            value={words}
-            onChange={(event) => setWords(event.currentTarget.value)}
-            onKeyDown={onKeyDown}
-            placeholder={restorePlaceholder(inside, onName)}
-            autoComplete="off"
-            spellCheck={false}
-            aria-label="Recovery phrase"
-            className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-title outline-none placeholder:text-muted-foreground"
+          <PhraseField
+            onOpen={(phrase) => void open(inside.from, phrase)}
+            onBack={goBack}
           />
         ) : (
           <input
