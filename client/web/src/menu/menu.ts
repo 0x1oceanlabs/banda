@@ -49,13 +49,15 @@ export type At = "root" | "actions"
 
 /** One row, and what choosing it does. */
 export type Choice =
-  /** Opens the Thread; `beside` brings it to this workspace. */
+  /** Opens the Thread; `beside` brings it to this workspace, and in the
+   * new window `window` to a window of its own (#4263). */
   | {
       kind: "thread"
       id: string
       project: ProjectId
       listed: Listed
       beside?: true
+      window?: true
     }
   /** A branch: the Project's Threads, and a new one there. */
   | { kind: "project"; id: string; project: ProjectSummary }
@@ -301,7 +303,8 @@ export type Sources = {
   /** How the sidebar's list is grouped now. */
   group: GroupBy
   /** Whether the sidebar's list is in sections, the new window's, which
-   * has no groups: then no row leads to the sidebar's view (#3957).
+   * has no groups: then no row leads to the sidebar's view (#3957), and a
+   * Task's Shift+Enter opens it in a window of its own (#4263).
    * "views" as a route still does, which writes the old window's. */
   sections?: boolean
   /** The theme in force, and the themes there are; none in a device
@@ -644,7 +647,17 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
       })
       return [
         { title: "Open", key: OPEN, row },
-        { title: "Open beside", key: BESIDE, row: { ...row, beside: true } },
+        sources.sections
+          ? {
+              title: "Open in a new window",
+              key: BESIDE,
+              row: { ...row, window: true },
+            }
+          : {
+              title: "Open beside",
+              key: BESIDE,
+              row: { ...row, beside: true },
+            },
         ...items,
       ]
     }

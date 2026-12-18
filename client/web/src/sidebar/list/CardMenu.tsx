@@ -48,6 +48,7 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import {
   type Machine,
   useEngineOf,
+  useHere,
   useMachines,
   useRun,
 } from "@banda/core/react"
@@ -56,6 +57,7 @@ import { projectLabel } from "@banda/ui/lib/projects"
 import type { Listed } from "@banda/ui/pane"
 import { mayArchive, type Stand } from "@banda/ui/status"
 import {
+  AppWindowIcon,
   CircleDotIcon,
   CircleIcon,
   Columns2Icon,
@@ -94,6 +96,7 @@ import { useActs, useDoing } from "./useActs"
 export type Entry =
   | "open"
   | "beside"
+  | "window"
   | "archive"
   | "unarchive"
   | "later"
@@ -143,12 +146,16 @@ export function entriesOf(
     pins,
     arc,
     far,
+    next,
   }: {
     moves: boolean
     scratch?: boolean
     pins?: boolean
     arc?: boolean
     far?: boolean
+    /** The new window, where a Task opens in a window of its own in
+     * place of beside (#4263). */
+    next?: boolean
   }
 ): Entry[][] {
   const unread: Entry[] =
@@ -177,7 +184,7 @@ export function entriesOf(
     ...(arc ? ["arc" as const] : []),
   ]
   const groups: Entry[][] = [
-    ["open", "beside"],
+    ["open", next ? "window" : "beside"],
     acts,
     pin,
     naming,
@@ -226,6 +233,7 @@ const LOOK: Readonly<
 > = {
   open: { title: "Open", icon: SquareArrowOutUpRightIcon, key: "open" },
   beside: { title: "Open beside", icon: Columns2Icon, key: "beside" },
+  window: { title: "Open in a new window", icon: AppWindowIcon, key: "beside" },
   archive: { title: "Archive", icon: ACT_LOOK.archive.icon, key: "archive" },
   unarchive: {
     title: "Unarchive",
@@ -335,6 +343,7 @@ function Entries({
   const runs: Record<Exclude<Entry, "move" | "arc">, () => void> = {
     open: () => open("pane.pick", { project, pane: listed.pane }),
     beside: () => open("pane.beside", { project, pane: listed.pane }),
+    window: () => open("pane.pop-out", { project, pane: listed.pane }),
     archive: () =>
       actsOf(row.stand, listed).includes("archive")
         ? actOn(row, "archive", on())
@@ -361,6 +370,7 @@ function Entries({
     delete: () => later(() => view?.ask(row)),
   }
   const offer = useArcOffer(listed)
+  const next = useHere((here) => here.next === true)
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
   const line = isLine(row.stand, listed, sections)
@@ -371,6 +381,7 @@ function Entries({
     // Pinned is a section of the list in sections alone.
     pins: sections,
     arc: offer !== undefined,
+    next,
   })
   return groups.map((group, at) => (
     <Fragment key={group.join()}>

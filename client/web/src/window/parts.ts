@@ -14,6 +14,7 @@ import {
   type ProjectSummary,
 } from "@banda/contract"
 import type { openProjects } from "@banda/ui/lib/projects"
+import type { Args } from "@banda/ui/module"
 import { HostsContext, useEngineOf, usePaneOn } from "@banda/core/react"
 import { device } from "../boot"
 import { onThisDevice } from "../settings/write"
@@ -108,7 +109,7 @@ export function useParts({
   zoomed: ReturnType<typeof useZoom>["zoomed"]
   toggleZoom: () => void
   awayNow: ReturnType<typeof usePoppedOut>["awayNow"]
-  togglePopOut: () => void
+  togglePopOut: (task?: Args) => void
   opening: Pick<ReturnType<typeof useMenuOpening>, "toggleMenu" | "route">
   /** The window's own keys again (`useKeys`). */
   own: () => void
@@ -193,7 +194,11 @@ export function useParts({
         })
       ),
     zoom: toggleZoom,
-    popOut: togglePopOut,
+    // A Task named opens where a pick would, to go to its window.
+    popOut: (task) => {
+      if (task) parts.run("pane.pick", task)
+      togglePopOut(task)
+    },
     // Each Alt+C brings the focused column to the middle, once.
     center: () => {
       const entry = focused(drawnNow())?.id

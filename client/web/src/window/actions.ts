@@ -101,9 +101,9 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   showSidebar: () => void
   /** Drops the drawer, or lifts it (ADR 0025, decision 8). */
   drawer: () => void
-  /** Opens the focused Pane in a window of its own, or brings it back to
-   * its place (ADR 0025, decision 9). */
-  popOut: () => void
+  /** Opens the focused Pane in a window of its own, or brings it back
+   * (ADR 0025, decision 9); a Task `task` names, its card (#4263). */
+  popOut: (task?: Args) => void
   /** Goes to what calls the Person first (ADR 0011, decision 5). */
   answer: () => void
   /** Opens the Banda menu, or closes it when it is open (ADR 0017). */
@@ -370,7 +370,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     id: "pane.pop-out",
     section: "Panes",
     title: "The Pane in a window of its own, and back",
-    run: (shell) => shell.popOut(),
+    run: (shell, args) => shell.popOut(args),
   },
   // First of the Window's own Thread rows on the key sheet: it stands
   // under the Thread's own, which act on the same Thread (#1731).
