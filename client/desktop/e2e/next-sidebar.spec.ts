@@ -274,6 +274,7 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
   const { page } = window
   await firstThread(page)
   window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
   const logo = page
     .getByRole("banner")
