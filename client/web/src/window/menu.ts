@@ -125,7 +125,7 @@ export function useChosen(
           // A pick goes as the sidebar's does, and so does one brought
           // beside or to a window of its own, as its Shift+Enter.
           return parts.run(
-            row.window
+            row.beside === "window"
               ? "pane.pop-out"
               : row.beside
                 ? "pane.beside"
