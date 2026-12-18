@@ -303,12 +303,16 @@ PR.
     in it, and in `browser.tabs`, says `driving`, the Agent whose call
     came to it last and its step, `here`, whether that Agent is in it
     now as its own call came there last of the machine's tabs (#4257),
-    `asks` and `question`, `stopped` and `handed`; an Agent's list says
-    none of them. It says too each tab
-    the Person lent from their window whose site an Agent's Task asks
-    for, as `place: window` with that Question, which the tab's pill
-    shows and answers as a machine tab's does (#3027). It starts no driver,
-    takes no picture and lays no page out. The engine reads the list
+    `icon`, its page's icon as a `data:` image of 16 KB at most
+    (`driver/src/icons.ts`, #4343: read as the page loads, fetched with
+    no cookie, only over http(s), its size capped as it is read; none,
+    and the globe, where it fails or is larger), `asks` and `question`,
+    `stopped` and `handed`; an Agent's list says none of them. It says
+    too each tab the Person lent from their window whose site an Agent's
+    Task asks for, as `place: window` with that Question, which the
+    tab's pill shows and answers as a machine tab's does (#3027). It
+    starts no driver, takes no picture and lays no page out. The engine
+    reads the list
     again when what it keeps of the tabs changed, when a site's
     Question began or ended, and when the driver says
     `{"changed": "tabs"}`, a line of its own that it writes at most

@@ -115,6 +115,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           title: "Page",
           driver: tab.driver ?? null,
           here: !!tab.driver && here.get(tab.driver.agent) === id,
+          // A page at an address of "iconed" has its icon, which a list
+          // that asks for icons says.
+          ...(params.icons &&
+            tab.url.includes("iconed") && {
+              icon: "data:image/png;base64,aWNvbg==",
+            }),
         }))
     )
   // A watch that ended has nothing to ack or to stop.

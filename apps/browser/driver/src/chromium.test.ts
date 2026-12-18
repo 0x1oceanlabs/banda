@@ -261,6 +261,21 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         return response
           .setHeader("set-cookie", "seen=1; Max-Age=3600; Path=/")
           .end("kept")
+      // A page with its icon, and one whose icon is too large to list.
+      if (pathname === "/iconed")
+        return html(`<title>Iconed</title><link rel="icon" href="/icon.png">`)
+      if (pathname === "/icon.png")
+        return response.setHeader("content-type", "image/png").end("icon")
+      if (pathname === "/heavy")
+        return html(`<title>Heavy</title><link rel="icon" href="/heavy.png">`)
+      if (pathname === "/both")
+        return html(
+          `<title>Both</title><link rel="icon" href="/heavy.png"><link rel="icon" href="/icon.png">`
+        )
+      if (pathname === "/heavy.png")
+        return response
+          .setHeader("content-type", "image/png")
+          .end(Buffer.alloc(17 * 1024))
       if (pathname === "/whoami")
         return html(`cookie: ${request.headers.cookie ?? "none"}`)
       response.writeHead(404).end()
@@ -758,6 +773,41 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await until(async () => (await title()) === "Retitled")
     const retitled = Date.now() - 150
     await until(() => said.some((at) => at >= retitled))
+  }, 30_000)
+
+  test("a page's icon is listed as a data: image, once its page loaded: the first it names that is not too large; none where it has none (#4343)", async () => {
+    fresh()
+    const calls = driver()
+    const where = profile()
+    const icons = async (icons = true) =>
+      Object.fromEntries(
+        (
+          (await calls.call("tabs", { profile: where.profile, icons })) as {
+            title: string
+            icon?: string
+          }[]
+        ).map(({ title, icon }) => [title, icon])
+      )
+    await open(calls, "/heavy", where)
+    await open(calls, "/next", where)
+    await open(calls, "/both", where)
+    await open(calls, "/iconed", where)
+    await until(async () => (await icons())["Iconed"] !== undefined)
+    await sleep(500)
+    const icon = `data:image/png;base64,${Buffer.from("icon").toString("base64")}`
+    expect(await icons()).toEqual({
+      Heavy: undefined,
+      Next: undefined,
+      Both: icon,
+      Iconed: icon,
+    })
+    // A list that asks for none, an Agent's, says none.
+    expect(Object.values(await icons(false))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
   }, 30_000)
 
   /** What the watches of `calls` are told, and the frames each got. */

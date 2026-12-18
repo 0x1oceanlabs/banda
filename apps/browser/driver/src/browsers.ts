@@ -40,6 +40,7 @@ import {
   waitOf,
 } from "./decode"
 import { held, waitsFor } from "./dialogs"
+import { iconAt } from "./icons"
 import { act, type Pointing, raced, timedOut, waitFor } from "./hands"
 import {
   activates,
@@ -136,6 +137,10 @@ const TITLES = `(() => {
  * then, where the list reads it, and a title that changes all the time
  * is said once a second. */
 const RETITLING = 1_000
+
+/** How many of the icons a page names the driver tries, `/favicon.ico`
+ * last (#4343). */
+const ICONS_TRIED = 4
 
 /** The size a page is laid out for and pictured at, until a watcher's
  * Pane sets its own (watch.ts). */
@@ -254,6 +259,10 @@ type Tab = {
   /** The wait to say a title its page set, and whether it set another
    * meanwhile (#4238). */
   retitling: { again: boolean } | undefined
+  /** Its page's icon, as a `data:` address, and the reads of it begun,
+   * the last of which says it (#4343). */
+  icon: string | undefined
+  iconing: number
   /** Where the Person's pointer is in its page, and the reading of the
    * pointer's shape there under way, which reads again once it is done
    * when the pointer went on meanwhile (`again`). */
@@ -390,6 +399,8 @@ export function browsers(options: Options, log = console.error): Calls {
       acting: Promise.resolve(),
       typing: false,
       retitling: undefined,
+      icon: undefined,
+      iconing: 0,
       pointer: undefined,
       shaping: undefined,
       actor: undefined,
@@ -406,7 +417,10 @@ export function browsers(options: Options, log = console.error): Calls {
       changed()
       tab.watch?.landed()
     })
-    page.on("load", () => changed())
+    page.on("load", () => {
+      changed()
+      void iconed(tab)
+    })
     page.on("download", (download) => save(tab, download))
     // A new page has its focus elsewhere.
     page.on("domcontentloaded", () => {
@@ -634,11 +648,13 @@ export function browsers(options: Options, log = console.error): Calls {
 
   /** The tab as the list of its profile's has it: with the Agent whose
    * call came to it last, and its step, and whether that Agent is in it
-   * now. */
-  const listed = async (tab: Tab) => ({
+   * now; with its page's icon where the list asks for `icons`, the
+   * Person's (#4343). */
+  const listed = async (tab: Tab, icons: boolean) => ({
     ...(await seen(tab)),
     driver: tab.driver && { agent: tab.driver.agent, step: tab.driver.step },
     ...(tab.driver && here.get(tab.driver.agent) === tab && { here: true }),
+    ...(icons && tab.icon && { icon: tab.icon }),
   })
 
   /** The tab as it is left. Whether the Person touched it is the
@@ -1085,6 +1101,36 @@ export function browsers(options: Options, log = console.error): Calls {
     })
   }
 
+  /** Reads `tab`'s page's icon as its page loaded: the first of the
+   * icons it names, and then `/favicon.ico`, that is one (`iconAt`); and
+   * says the tabs changed where it is another (#4343). A later load's
+   * read wins over this one. */
+  const iconed = async (tab: Tab) => {
+    const asked = ++tab.iconing
+    const named = await tab.page
+      .evaluate((most) => {
+        const links = document.querySelectorAll<HTMLLinkElement>(
+          'link[rel~="icon" i]'
+        )
+        const named = [...links].map((link) => link.href).filter(Boolean)
+        const web =
+          location.protocol === "http:" || location.protocol === "https:"
+        return [
+          ...named.slice(0, most - 1),
+          ...(web ? [new URL("/favicon.ico", location.href).href] : []),
+        ]
+      }, ICONS_TRIED)
+      .catch(() => [])
+    let icon: string | undefined
+    for (const one of named) {
+      icon = await iconAt(one)
+      if (icon) break
+    }
+    if (asked !== tab.iconing || !tabs.has(tab.id) || icon === tab.icon) return
+    tab.icon = icon
+    changed()
+  }
+
   /** Tells `tab`'s watchers the pointer's shape where the Person's
    * pointer is, once every `SHAPING` at most, and once more after its
    * last move (#2023). */
@@ -1179,7 +1225,12 @@ export function browsers(options: Options, log = console.error): Calls {
         const profile = profiles.get(folder)
         if (!profile) return Promise.resolve([])
         return profile.then(
-          ({ tabs }) => Promise.all([...tabs.values()].map(listed)),
+          ({ tabs }) =>
+            Promise.all(
+              [...tabs.values()].map((tab) =>
+                listed(tab, params.icons === true)
+              )
+            ),
           () => []
         )
       }

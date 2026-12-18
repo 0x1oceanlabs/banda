@@ -282,7 +282,8 @@ impl Tabs {
         let Some(driver) = self.state().driver.clone() else {
             return Ok(Vec::new());
         };
-        let params = json!({ "profile": profile.to_string_lossy() });
+        // The pages' icons go to the Person's list alone (#4343).
+        let params = json!({ "profile": profile.to_string_lossy(), "icons": asks.is_some() });
         let listed: Vec<Listed> = decoded(driver.ask("tabs", params, LISTING, false).await?)?;
         let seen = |tab: Listed| {
             let mut seen = SeenTab {
@@ -294,6 +295,7 @@ impl Tabs {
                 place: TabPlace::Machine,
                 driving: None,
                 here: false,
+                icon: None,
                 asks: None,
                 question: None,
                 stopped: None,
@@ -304,6 +306,7 @@ impl Tabs {
                 // said it would change with each move.
                 seen.driving = tab.driver.map(|driver| Driving { at: None, ..driver });
                 seen.here = tab.here;
+                seen.icon = tab.icon;
                 (seen.asks, seen.question) =
                     watching::asked_for(asks, (seen.id, seen.driving.as_ref()), &seen.url).unzip();
                 Waits {

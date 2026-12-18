@@ -47,6 +47,7 @@ fn lent_asking(asks: &Asks, project: ProjectId) -> Vec<SeenTab> {
                 at: None,
             }),
             here: false,
+            icon: None,
             asks: Some(site),
             question: Some(question),
             stopped: None,
