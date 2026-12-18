@@ -24,8 +24,8 @@ import {
   OwnEngine,
   Stop,
 } from "./engine"
-import { Refused as EngineRefused } from "@banda/contract"
-import { helloTo, windowKey } from "./key"
+import { Refused as EngineRefused, helloTo } from "@banda/contract"
+import { windowKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
 
@@ -251,16 +251,19 @@ it.live(
 it("this device's key signs only a hello of Banda's page to the door that proves its machine's host key", () => {
   const hello = (hostKey: string, origin: string) =>
     `banda-door/hello/1\ndoor-nonce\n${hostKey}\n${origin}\nmine`
-  expect(helloTo(hello("H0ST", "app://banda"), "H0ST")).toBe(true)
+  const own = "app://banda"
+  expect(helloTo(hello("H0ST", own), "H0ST", own)).toBe(true)
   // Another machine's door, another page, another message, or one with
   // more to it: none.
-  expect(helloTo(hello("0THER", "app://banda"), "H0ST")).toBe(false)
-  expect(helloTo(hello("H0ST", "https://elsewhere.example"), "H0ST")).toBe(
+  expect(helloTo(hello("0THER", "app://banda"), "H0ST", own)).toBe(false)
+  expect(helloTo(hello("H0ST", "https://elsewhere.example"), "H0ST", own)).toBe(
     false
   )
-  expect(helloTo("banda-door/welcome/1\nmine\ndevice", "H0ST")).toBe(false)
-  expect(helloTo(`${hello("H0ST", "app://banda")}\nmore`, "H0ST")).toBe(false)
-  expect(helloTo("pay Bob", "H0ST")).toBe(false)
+  expect(helloTo("banda-door/welcome/1\nmine\ndevice", "H0ST", own)).toBe(false)
+  expect(helloTo(`${hello("H0ST", "app://banda")}\nmore`, "H0ST", own)).toBe(
+    false
+  )
+  expect(helloTo("pay Bob", "H0ST", own)).toBe(false)
   // The page served for development signs from its own origin, and
   // only it: neither Banda's nor another on this machine (#3577).
   const dev = "http://localhost:5173"
