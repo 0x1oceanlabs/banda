@@ -831,7 +831,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `kernel.rs` | The kernel: this machine's Projects and the modules that serve them |
 | `listens.rs` | What a module hears of another, and one who only reads of the machine's log, as the manifests declare (ADR 0082, decision 2) |
 | `members.rs` | The kernel's `members.*`: who is a member of this machine and as what (ADR 0179) |
-| `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014) |
+| `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014), and its facts by `facts!`: each kind with its version and payload, written by the declaration and listed in the contract's `Facts.ts` (ADR 0082, decision 2) |
 | `module.rs` | The `Module` trait, through which alone the kernel knows a module; its scope and streams |
 | `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces (kept by `banda_system::host::pieces`) and landing there, which only a guest expected for the Project's move reaches (`access::GuestFor::Project`; ADR 0184, decision 7) |
 | `named.rs` | What a host is called and drawn by, the same in every window (ADR 0095) |
@@ -1076,6 +1076,11 @@ command (with its ID)
   A pull request's or an issue's page is named only by `platform/forge`,
   which writes their one form: what names one elsewhere is a list that
   only falls (`forge-path-elsewhere`; #3484).
+  A part writes a fact by its declaration (`facts!`), which says its kind,
+  version and payload once and puts it in the contract's `Facts.ts`: where
+  a part still writes one by its kind's string with `tx.emit(`, by file
+  and how often, is a list that only falls, to none (`emit-undeclared`,
+  P4-4 of #2571).
   Two more lists only fall (R4-02, R4-03): the crates the kernel and
   `kernel/base` build with (`kernel-dependencies`, here; the system
   layer's are `system-dependencies`, none of them Banda's), and the methods

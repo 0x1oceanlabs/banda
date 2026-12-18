@@ -170,11 +170,19 @@ const fn takes_of<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> fn() -> 
     M::takes_list
 }
 
-/// The TypeScript type the `methods!` table of the part `build` makes
-/// writes, and its folder.
+/// The TypeScript type a part's `methods!` table writes, its folder, and
+/// the type of the facts it names with that type's folder.
 #[cfg(test)]
-const fn typed<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> (&'static str, &'static str) {
-    (M::TS, M::DIR)
+type Typed = (
+    &'static str,
+    &'static str,
+    Option<(&'static str, &'static str)>,
+);
+
+/// What the `methods!` table of the part `build` makes writes ([`Typed`]).
+#[cfg(test)]
+const fn typed<M: MethodTable>(_build: fn(&HostContext<'_>) -> M) -> Typed {
+    (M::TS, M::DIR, M::FACTS)
 }
 
 /// How this engine builds each engine part, by its App's id. The list
@@ -927,7 +935,7 @@ mod tests {
         parts.extend(
             scanned::TYPES
                 .iter()
-                .map(|(id, (ts, dir))| (*id, *ts, *dir)),
+                .map(|(id, (ts, dir, _))| (*id, *ts, *dir)),
         );
         let mut text = String::from(
             "// Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.\n",
@@ -982,6 +990,38 @@ mod tests {
     #[test]
     fn the_contract_has_each_engine_parts_methods() {
         written("Methods.ts", &contract());
+    }
+
+    /// The contract's facts (`sdk/contract/src/generated/Facts.ts`): each
+    /// engine part's that declares them (`facts!`), by the module the log
+    /// names, each the type its declaration writes.
+    fn facts() -> String {
+        let parts: Vec<(&str, &str, &str)> = (scanned::TYPES.iter())
+            .filter_map(|(id, (.., facts))| facts.map(|(ts, dir)| (*id, ts, dir)))
+            .collect();
+        let mut text = String::from(
+            "// Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.\n",
+        );
+        for (id, ts, dir) in &parts {
+            text.push_str(&format!(
+                "import type {{ {ts} as {id}_facts }} from \"./{dir}{ts}\"\n"
+            ));
+        }
+        text.push_str(
+            "\n/** Every fact a part declares, by the module the log names: each\n \
+             * kind with its payload (ADR 0082, decision 2). */\n\
+             export type Facts = {\n",
+        );
+        for (id, ..) in &parts {
+            text.push_str(&format!("  {id}: {id}_facts\n"));
+        }
+        text.push_str("}\n");
+        text
+    }
+
+    #[test]
+    fn the_contract_has_each_engine_parts_facts() {
+        written("Facts.ts", &facts());
     }
 
     /// Every method, `<prefix>.<name>`, with its line: the kernel's own,

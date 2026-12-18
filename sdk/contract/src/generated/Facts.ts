@@ -1,0 +1,8 @@
+// Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.
+import type { Fact as agents_facts } from "./agents/Fact"
+
+/** Every fact a part declares, by the module the log names: each
+ * kind with its payload (ADR 0082, decision 2). */
+export type Facts = {
+  agents: agents_facts
+}
