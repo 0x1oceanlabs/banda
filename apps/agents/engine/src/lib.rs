@@ -123,9 +123,9 @@ use laters::{LaterAsk, SeeWokeAsk, WakeAsk};
 use live::{Hold, Live};
 use marks::{ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
-    AccountUse, Body, CrewId, CrewView, Fact, Fit, Image, ImageId, Item, ItemId, Listing, Offer,
-    Opener, Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView,
-    TurnId, VERSION, VisualId,
+    AccountUse, CrewId, CrewView, Fact, Fit, Image, ImageId, ItemId, Listing, Offer, Opener,
+    Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView, TurnId,
+    VERSION, VisualId,
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;

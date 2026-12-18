@@ -70,6 +70,7 @@ import type { Pointed } from "./Pointed";
 import type { PointedAsk } from "./PointedAsk";
 import type { PointerWaits } from "./PointerWaits";
 import type { PointingAsk } from "./PointingAsk";
+import type { PostAgain } from "./PostAgain";
 import type { PreviewVisual } from "./PreviewVisual";
 import type { Previewed } from "./Previewed";
 import type { React } from "./React";
@@ -342,9 +343,15 @@ rewind: CommandMethod<OneTurn, null>,
  */
 may_rewind: CallMethod<OneTurn, null>, 
 /**
- * Answers a Question; `values` fill its form.
+ * Answers a Question; `values` fill its form. With `post`, the
+ * answer goes as the Person's comment on the page it decides too
+ * (#4297), which needs the right to act as them.
  */
 answer: CommandMethod<Answer, null>, 
+/**
+ * Posts again the answer to a Question that did not go (#4297).
+ */
+post: CommandMethod<PostAgain, null>, 
 /**
  * A token to send bytes up by, `PUT /u/<token>`, for `attach` or
  * `keep` to take, of at most `size` bytes: for a window, so a

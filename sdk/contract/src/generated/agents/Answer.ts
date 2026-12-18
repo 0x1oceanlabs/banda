@@ -6,4 +6,9 @@ import type { ItemId } from "./ItemId";
  * What `agents.answer` is asked: a Question, the answer chosen, and what
  * its form was filled with.
  */
-export type Answer = { item: ItemId, choice: string, values?: { [key in string]: FieldValue } | null, };
+export type Answer = { item: ItemId, choice: string, values?: { [key in string]: FieldValue } | null, 
+/**
+ * Whether the answer goes as the Person's comment on the page the
+ * Question decides too (#4297).
+ */
+post?: boolean, };
