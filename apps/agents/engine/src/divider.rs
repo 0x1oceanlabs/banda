@@ -294,7 +294,8 @@ mod tests {
     // greater, whichever came first, and it is taken once (#4236).
     #[test]
     fn a_session_lost_outweighs_a_summary_and_is_told_once() {
-        use crate::model::{AgentId, Settings, TaskKind, ThreadSummary};
+        use crate::model::{Settings, TaskKind, ThreadSummary};
+        use banda_kernel::AgentId;
         let sql = Connection::open_in_memory().unwrap();
         for migration in store::MIGRATIONS {
             sql.execute_batch(migration).unwrap();
