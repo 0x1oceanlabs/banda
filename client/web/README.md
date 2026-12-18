@@ -107,7 +107,7 @@ PR.
   `next/bar/zones.ts`, and what carries it, as it does a tab of the side
   panel, `next/lifted.ts`. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
-  Search and over the gear, each an action there is. Hidden by the logo,
+  Search and over Quiet's bell and the gear, each an action there is. Hidden by the logo,
   it slides out over the card while the pointer rests on the logo, or is
   at the window's left edge or on it (row 24; `next/slide.ts`), and stays
   out while the keys are in it or a menu or a question of its own is
@@ -117,10 +117,10 @@ PR.
   across over the card while `docked.ts` says it shows over the rest, or
   while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
   in front then has the phone's way back at its header's start
-  (`phone/back.tsx`, shown where `useSingle` holds). On a phone, which
-  has no Bar, the list has Quiet's bell in its foot and the card that
-  asks for pushes over it, and a row's acts a place of their own at its
-  end. Its card
+  (`phone/back.tsx`, shown where `useSingle` holds). Its foot has
+  Quiet's bell before the gear, as the old window's has (#4192). On a
+  phone the card that asks for pushes stands over the list, and a row's
+  acts have a place of their own at its end. Its card
   (`next/Card.tsx`) draws the Group the focus is in, as the engine
   arranged it and `tiling/card.ts` reads it: the Group's Thread, its
   Agent's column, at the left, and every other Pane of the Group as a tab

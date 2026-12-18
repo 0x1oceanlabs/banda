@@ -3,8 +3,8 @@
  * Window's left (#2742). Top down: the Arcs' card, the list's own; "+
  * New" across its row and Search at its right, each an action there is
  * (row 31); the list in its sections, which is the sidebar's own
- * (`Sections`) and only placed here, with that row in it; and the gear,
- * Banda's settings. The Window's root draws it while the sidebar is kept
+ * (`Sections`) and only placed here, with that row in it; and Quiet's
+ * bell and the gear, Banda's settings. The Window's root draws it while the sidebar is kept
  * shown, beside the card; in a window too narrow for both, across
  * over it, one at a time (row 95): what opens a Pane or the menu gives
  * the card back. It is the sidebar to what reads the page by
@@ -210,8 +210,8 @@ const List = memo(function List({
         </div>
       </Sections>
       <div className="flex justify-end px-1.5 pt-0.5">
-        {/* A phone has no Bar, where the bell is. */}
-        {phone && <QuietBell />}
+        {/* Quiet's bell, as the old window's foot has it (#4192). */}
+        <QuietBell />
         <Button
           variant="ghost"
           size="icon-sm"
