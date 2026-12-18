@@ -29,7 +29,9 @@ use crate::touching::Place;
 use crate::{Reach, Told};
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::schema::v1 as acp;
-use agent_client_protocol::{Agent, Builder, Client, ConnectionTo, HandleDispatchFrom};
+use agent_client_protocol::{
+    Agent, Builder, Client, ConnectionTo, HandleDispatchFrom, RequestCancellationHandle,
+};
 use banda_harnesses::acp::Process;
 use banda_harnesses::hosts::{Activity, Held, Host};
 use banda_harnesses::{Failed, Harness};
@@ -312,6 +314,7 @@ fn handlers(
                         acp::RequestPermissionOutcome::Cancelled,
                     ));
                 };
+                let route = route.downgrade();
                 let withdrawn = responder.cancellation();
                 cx.spawn(async move {
                     let decided = tokio::select! {
@@ -382,6 +385,7 @@ fn handlers(
                 if !route.send(question) {
                     return responder.respond(cancel());
                 }
+                let route = route.downgrade();
                 let withdrawn = responder.cancellation();
                 cx.spawn(async move {
                     let decided = tokio::select! {

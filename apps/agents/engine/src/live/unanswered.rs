@@ -43,6 +43,8 @@ impl Live {
 
     async fn give_up(&self, project: ProjectId, thread: ThreadId, session: &Session) {
         let harness = session.harness();
+        // Its turn hears no more, and waits for no answer.
+        session.abandon();
         self.cut_off(&Cut::Unanswered, |held| {
             (held.project, held.thread) == (project, thread) && held.harness == harness
         });

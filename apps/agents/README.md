@@ -556,7 +556,10 @@ PR.
   waited for (`drive`, and `Live::unanswered` in `live/unanswered.rs`; the
   grace starts once the stop reached the Harness). The turn ends stopped
   with what it said kept, and
-  its end says why. Its Thread's session and sub-agents are let go, and so
+  its end says why. Its prompt is given up where it runs (`Session::abandon`):
+  nothing more it says is heard, and the Harness is asked to drop the
+  request (`$/cancel_request`), which it may not. Its Thread's session and
+  sub-agents are let go, and so
   is its process, unless other work goes on there (another Thread's turn,
   one still opening its session too, sub-agent or background command, or a
   server an Agent started; each hold of the process says whose work it

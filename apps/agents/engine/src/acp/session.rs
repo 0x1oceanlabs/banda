@@ -364,28 +364,36 @@ impl Session {
     }
 
     /// Sends a prompt: its text, then its images. What the Harness says
-    /// comes on the receiver; the returned task ends with the turn.
+    /// comes on the receiver; the returned task ends with the turn, or at
+    /// once with [`Ending::unanswered`] as the prompt is
+    /// [abandoned](Self::abandon).
     ///
     /// The turn's route ends as the prompt's answer is dispatched, before
     /// anything the Harness says after it is routed: that is between turns.
     pub fn prompt(&self, prompt: &Prompt) -> (mpsc::UnboundedReceiver<Said>, JoinHandle<Ending>) {
         let (connection, session) = (&*self.connection, &self.id);
         connection.touch();
-        let (hear, route) = connection.routes.prompt(session);
         let request = acp::PromptRequest::new(session.clone(), blocks(prompt));
+        // Sent here, not in the task: a stop that follows must reach the
+        // Harness after the prompt it stops.
+        let prepared = connection.process.cx().prepare_request(request);
+        let cancel = Some(prepared.cancellation_handle());
+        let (hear, route, abandoned) = connection.routes.prompt(session, cancel);
         let (told, answered) = oneshot::channel();
         let (routes, activity) = (connection.routes.clone(), connection.activity.clone());
-        let (id, ends) = (session.clone(), route.clone());
-        // Sent here, not in the task: a stop that follows must reach the
-        // Harness after the prompt it stops. The answer is handled in the
-        // connection's order, so what comes after it is routed once the
-        // turn's route has ended. The callback never fails, as that would
-        // end the connection.
-        let prepared = connection.process.cx().prepare_request(request);
+        // Held weakly: a prompt given up keeps no route open while its
+        // answer never comes.
+        let (id, ends) = (session.clone(), route.downgrade());
+        // The answer is handled in the connection's order, so what comes
+        // after it is routed once the turn's route has ended. It is told
+        // before, so the task reads it before an abandonment that follows.
+        // The callback never fails, as that would end the connection.
         let sent = prepared.on_receiving_result(move |answer| async move {
             activity.touch();
-            routes.ended(&id, &ends);
             let _ = told.send(answer);
+            if let Some(ends) = ends.upgrade() {
+                routes.ended(&id, &ends);
+            }
             Ok(())
         });
         let (routes, session) = (connection.routes.clone(), session.clone());
@@ -394,7 +402,11 @@ impl Session {
             // No answer means the connection's tasks have gone, as its
             // Harness has: the prompt was never sent, or never answered.
             let answer = match sent {
-                Ok(()) => answered.await.ok(),
+                Ok(()) => tokio::select! {
+                    biased;
+                    answer = answered => answer.ok(),
+                    Ok(()) = abandoned => return Ending::unanswered(),
+                },
                 Err(_) => None,
             };
             // Unless its answer ended the route already.
@@ -409,6 +421,13 @@ impl Session {
             }
         });
         (hear, done)
+    }
+
+    /// Gives up the prompt that runs in the session, as its Harness did not
+    /// end its turn after a stop: its task ends, what the session says
+    /// goes to its turn no more, and the Harness is asked to drop it.
+    pub fn abandon(&self) {
+        self.connection.routes.abandon(&self.id);
     }
 
     /// Closes the session on the Harness when it can, and forgets what
