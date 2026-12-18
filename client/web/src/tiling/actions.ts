@@ -777,6 +777,9 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
       {
         project: "the Project of the Item",
         item: "the Item's id in its Project",
+        group: {
+          flag: "true closes the Group its Pane leads too, in the new window",
+        },
       },
       ["project", "item"]
     ),

@@ -454,7 +454,8 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   window.banda("act", "terminal.new")
   await expect.poll(names).toHaveLength(2)
   // The terminal runs a program, which its label says.
-  await card.locator(".xterm").first().click()
+  await upper.getByRole("tab").last().click()
+  await card.locator(".xterm:visible").click()
   await page.keyboard.type("sleep 300")
   await page.keyboard.press("Enter")
   await expect(upper.getByRole("tab", { name: /sleep/ })).toBeVisible()
