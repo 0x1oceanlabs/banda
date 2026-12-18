@@ -47,10 +47,14 @@ export function usePoppedOut(
       for (const { id } of switched ? [lead!] : panes)
         if (own.has(id)) device.popped.close(id)
   }, [next, workspaces, own])
-  // Its window opens as big as its tile.
+  // Its window opens as big as its tile, or as the room of the Panes
+  // where that is hidden, as a Task's the card shows not yet (#4263).
   const popOut = useCallback((entry: string) => {
     const tile = document.querySelector(`[data-tile="${CSS.escape(entry)}"]`)
-    const size = tile?.getBoundingClientRect()
+    const drawn = tile?.getBoundingClientRect()
+    const size = drawn?.width
+      ? drawn
+      : document.querySelector("main")?.getBoundingClientRect()
     device.popped.open(entry, size?.width ?? 0, size?.height ?? 0)
   }, [])
   // A Task named goes to a window of its own once its Agent's Pane
