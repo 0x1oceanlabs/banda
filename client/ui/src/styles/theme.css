@@ -236,6 +236,10 @@
      (#2742, row 35): 42% of the card, never under 340 px nor over 600.
      Its least is `AGENT_LEAST` of the card's (`tiling/card.ts`). */
   --agent-width: clamp(21.25rem, 42%, 37.5rem);
+  /* The new window's side panel split in two (#4201): the upper tile's
+     body, the lower tile's tabs, its body; halves till the Person drags
+     the line between them (`rowsOf` of `next/Border.tsx`). */
+  --tile-rows: minmax(0, 1fr) auto minmax(0, 1fr);
   /* Scrollbars as T3 Code draws them: a thin thumb in the border's
      colour on no track, as the ScrollArea's. The terminal's too. */
   --app-scrollbar-width: 6px;

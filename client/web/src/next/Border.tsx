@@ -24,7 +24,7 @@ import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
 import { THRESHOLD } from "@banda/ui/lib/borders"
 import { cn } from "@banda/ui/lib/utils"
 import { columnsOf } from "../look"
-import { type CardRoom, pulledBy, setWidths } from "../tiling/card"
+import { type CardRoom, pulledBy, setWidths, TILE_LEAST } from "../tiling/card"
 import { free, share as shareOf, type Width } from "../tiling/model"
 import { cardRoom, tileRoom } from "../tiling/tiles"
 
@@ -39,9 +39,12 @@ export const widthOf = (share: number, least: number, beside: number) =>
   `clamp(${least}rem, ${Math.round(share * 1000) / 10}%, calc(100% - ${beside}rem))`
 
 /** The split panel's rows, its upper tile `share` of the two tiles'
- * bodies, the lower tile's tabs between them. */
-export const rowsOf = (share: number) =>
-  `minmax(0,${share}fr) auto minmax(0,${1 - share}fr)`
+ * bodies, the lower tile's tabs between them: neither body under its
+ * least, while the card has room for the two. */
+export const rowsOf = (share: number) => {
+  const least = `min(${TILE_LEAST}rem,30%)`
+  return `minmax(${least},${share}fr) auto minmax(${least},${1 - share}fr)`
+}
 
 /** What a border sizes, and how it stands. */
 type Axis = {
@@ -57,6 +60,9 @@ type Axis = {
   steps: (look: Columns) => readonly Width[]
   /** Where its handle stands in the card. */
   place: string
+  /** Where it stands as the card draws it, for its tag; else where its
+   * share is in its room. */
+  stands?: string
 }
 
 const AXES = {
@@ -67,6 +73,7 @@ const AXES = {
     drag: "--agent-drag",
     room: cardRoom,
     steps: (look) => look.presets,
+    stands: "var(--agent-drag, var(--agent-width))",
     // On the panel's side of the line: the Thread's scrollbar is at the
     // other, and stays the pointer's.
     place:
@@ -112,7 +119,7 @@ function marksOf(
   })
   return {
     dots,
-    at: at(room, now),
+    at: axis.stands ?? at(room, now),
     says: dots.find((dot) => dot.held)?.step ?? `${Math.round(now * 100)}%`,
   }
 }
