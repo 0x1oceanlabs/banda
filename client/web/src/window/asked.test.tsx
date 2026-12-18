@@ -6,7 +6,7 @@
  */
 import type { ActAnswer, ActAsk } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
-import type { ProjectSummary } from "@banda/contract"
+import type { Engine, ProjectSummary } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { act as settled } from "react"
 import { createRoot } from "react-dom/client"
@@ -133,7 +133,7 @@ test("the window answers each action the device asks it to run, and one that bro
   })
   const shell = shellOf({ reach, ...PICKS })
   const Asked = () => {
-    useAsked(shell, () => undefined)
+    useAsked(shell, () => undefined, {} as Engine)
     return null
   }
   const root = createRoot(document.createElement("div"))

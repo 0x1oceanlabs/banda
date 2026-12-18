@@ -9,6 +9,7 @@
  * checked its id, its args and who asks; here it runs where the Person
  * is now, and the Window answers: it ran, or why not.
  */
+import type { Engine } from "@banda/contract"
 import type { ActAsk } from "@banda/core"
 import { actInScope, scopesOf } from "@banda/ui/hooks/use-scope"
 import { useEffect } from "react"
@@ -45,9 +46,14 @@ export async function act(
 }
 
 /** Does what the device hands on while the Window shows: the actions
- * asked from outside it, each answered, and what a Pane in its own window
- * asks, opened by `open` or run. */
-export function useAsked(shell: Shell, open: Frame["open"]): void {
+ * asked from outside it, each answered (in a browser, by `engine`, the
+ * machine that served the page), and what a Pane in its own window asks,
+ * opened by `open` or run. */
+export function useAsked(
+  shell: Shell,
+  open: Frame["open"],
+  engine: Engine
+): void {
   useEffect(
     () =>
       device.act.asked((asked) => {
@@ -60,8 +66,8 @@ export function useAsked(shell: Shell, open: Frame["open"]): void {
               ...(refused !== undefined && { refused }),
             })
           )
-      }),
-    [shell]
+      }, engine),
+    [shell, engine]
   )
   useEffect(
     () =>

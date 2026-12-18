@@ -10,13 +10,10 @@
  * then asks this window before another device's.
  */
 import type { JsonValue, Refusal, WindowRequest } from "@banda/contract"
+import { TOUCH } from "@banda/core"
 import { type Asked, Engine, type Refused } from "@banda/desktop-kit"
 import { app, type WebContents, webContents } from "electron"
 import { Cause, Effect, FiberSet, Layer, Option, Queue, Stream } from "effect"
-
-/** At most one touch is said in this many ms: the engine keeps only the
- * last, and a Person who types says none of it. */
-export const TOUCH = 5000
 
 /** The input that is the Person's touch; a pointer passing over is not. */
 const TOUCHES = new Set([

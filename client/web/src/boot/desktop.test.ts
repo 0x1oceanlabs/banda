@@ -1,6 +1,13 @@
+import type { Engine } from "@banda/contract"
 import { afterEach, expect, test, vi } from "vitest"
 import { browser } from "./browser"
 import { device, ELSEWHERE } from "./desktop"
+
+/** The browser's end of the road, as the test sees it reached. */
+const tabAct = vi.hoisted(() => ({
+  asked: vi.fn(() => () => undefined),
+  answer: vi.fn(),
+}))
 
 // A browser's own keeping is IndexedDB, which a test has none of.
 vi.mock("./browser", () => ({
@@ -12,6 +19,7 @@ vi.mock("./browser", () => ({
     },
     bytes: (token: string) => `https://arc.example.ts.net/b/${token}`,
   },
+  browserAct: () => tabAct,
 }))
 
 afterEach(() => vi.unstubAllGlobals())
@@ -20,7 +28,6 @@ test("without the desktop each part does nothing, and the settings say why they 
   vi.stubGlobal("window", {})
   expect(device.popped.follow(() => undefined)).toBeUndefined()
   expect(device.popped.asked(() => undefined)).toBeUndefined()
-  expect(device.act.asked(() => undefined)).toBeUndefined()
   expect(() => device.act.answer({ id: 0 })).not.toThrow()
   expect(device.menu.listen(() => undefined)).toBeUndefined()
   expect(device.files.exists("/a")).toBeUndefined()
@@ -159,4 +166,21 @@ test("the desktop names a file's bytes on its own hosts, a page's on the sandbox
   expect(device.bytes("f00d", "file", null)).toBe(
     "https://arc.example.ts.net/b/f00d"
   )
+})
+
+test("in a browser the page holds the road on the engine it reached; on the desktop main does, and the engine is not used (P1-7, #4185)", () => {
+  const engine = {} as Engine
+  const listener = () => undefined
+  vi.stubGlobal("window", {})
+  device.act.asked(listener, engine)
+  device.act.answer({ id: 3 })
+  expect(tabAct.asked).toHaveBeenCalledWith(listener, engine)
+  expect(tabAct.answer).toHaveBeenCalledWith({ id: 3 })
+  const host = { asked: vi.fn(() => () => undefined), answer: vi.fn() }
+  vi.stubGlobal("window", { banda: { act: host } })
+  device.act.asked(listener, engine)
+  device.act.answer({ id: 4 })
+  expect(host.asked).toHaveBeenCalledWith(listener)
+  expect(host.answer).toHaveBeenCalledWith({ id: 4 })
+  expect(tabAct.asked).toHaveBeenCalledOnce()
 })

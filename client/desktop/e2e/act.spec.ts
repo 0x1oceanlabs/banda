@@ -3,12 +3,15 @@
  * an Agent's `act` tool run the window's actions by their ids, as a key
  * does, and say why one does not run.
  */
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import {
   agentCalls,
   agentSays,
   firstThread,
+  hearSessions,
+  letInAtDoor,
   startWindow,
+  touch,
   type Window,
 } from "./window"
 
@@ -109,3 +112,43 @@ test("an Agent runs an action with its act tool, and what acts as its Person sta
   expect(paste.isError).toBe(true)
   expect(paste.content[0].text).toContain("Only your Person runs edit.paste")
 })
+
+// The Window holds the road the same under the new window and the old
+// (`useAsked` in `window/Shell.tsx`).
+for (const next of [true, false])
+  test(`at a door with no desktop anywhere, banda act runs in the browser the Person touched last, and in the other once it is touched, in the ${next ? "new" : "old"} window (P1-7, #4185)`, async () => {
+    test.skip(
+      test.info().project.metadata.door !== true,
+      "two browsers at a door, with no desktop: the page at a door's alone"
+    )
+    // Its page is let in at the door already: it needs no Task.
+    window = await startWindow({ next })
+    const one = window.page
+    // A second device: another browser at the same door, let in by its code.
+    const context = await one
+      .context()
+      .browser()!
+      .newContext({
+        viewport: { width: 1280, height: 800 },
+      })
+    try {
+      await hearSessions(context)
+      const two = await context.newPage()
+      await letInAtDoor(two, one.url(), window.banda)
+      const overview = (page: Page) =>
+        page.getByRole("dialog", { name: "Overview" })
+
+      await touch(two)
+      window.banda("act", "overview.toggle")
+      await expect(overview(two)).toBeVisible()
+      await expect(overview(one)).toBeHidden()
+
+      await touch(one)
+      window.banda("act", "overview.toggle")
+      await expect(overview(one)).toBeVisible()
+      // The other was not asked: its Overview stays as it was.
+      await expect(overview(two)).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  })

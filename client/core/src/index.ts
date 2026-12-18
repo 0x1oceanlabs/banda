@@ -19,6 +19,8 @@ export {
   follow,
   poppedOf,
   poppedRoute,
+  TOUCH,
+  touching,
 } from "./device"
 export { isPlaced, type Placed } from "./directory"
 export { doorParts, doorSocket, doorWords } from "./door"

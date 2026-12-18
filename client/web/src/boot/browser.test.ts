@@ -1,5 +1,5 @@
-import { type Asking, base64url, PROTOCOL } from "@banda/contract"
-import type { HostState } from "@banda/core"
+import { type Asking, base64url, type Engine, PROTOCOL } from "@banda/contract"
+import { type ActAsk, type HostState, TOUCH } from "@banda/core"
 import {
   askMessage,
   challengeMessage,
@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest"
 import {
   ANSWERS_IN,
+  browserAct,
   browserDevice,
   keyed as keyedMachines,
   doorOf,
@@ -555,4 +556,179 @@ test("a page that forgets its pairing keeps the one another tab has made since (
   // The page starts over, and comes in by it.
   const again = browserDevice(mine, () => "ws://door/ws")
   expect(await again.paired()).toEqual(made)
+})
+
+/** An engine whose road the test drives: `ask` is a request on
+ * `window.requests`, and `calls` what the page called. */
+function roadEngine() {
+  const calls: [string, unknown][] = []
+  const held: { method: string; params: unknown }[] = []
+  let ask: (request: object) => void = () => undefined
+  let status: (status: { state: string }) => void = () => undefined
+  const stop = vi.fn()
+  const engine = {
+    watch: (watcher: typeof status) => {
+      status = watcher
+      watcher({ state: "open" })
+      return () => (status = () => undefined)
+    },
+    call: (method: string, params: unknown) => {
+      calls.push([method, params])
+      return Promise.resolve(null)
+    },
+    stream: (
+      _project: undefined,
+      method: string,
+      params: unknown,
+      onPiece: (request: object) => void
+    ) => {
+      held.push({ method, params })
+      ask = onPiece
+      return stop
+    },
+  } as unknown as Engine
+  const request = (id: number, method: string, params: unknown) =>
+    ask({
+      id,
+      method,
+      params,
+      project: "p",
+      by: { person: "ann" },
+      within: 10_000,
+    })
+  const now = (state: string) => status({ state })
+  return { engine, calls, held, stop, request, now }
+}
+
+/** What hears a tab's events, by their names alone: Node's own
+ * `EventTarget` forgets no listener added to be heard on its way down. */
+function heard() {
+  const by = new Map<string, Set<() => void>>()
+  return {
+    addEventListener: (name: string, listener: () => void) =>
+      by.set(name, (by.get(name) ?? new Set()).add(listener)),
+    removeEventListener: (name: string, listener: () => void) =>
+      by.get(name)?.delete(listener),
+    fire: (name: string) => by.get(name)?.forEach((listener) => listener()),
+  }
+}
+
+/** A tab's window, as far as its touches go. */
+function tabOf() {
+  const document = Object.assign(heard(), {
+    visibilityState: "hidden" as DocumentVisibilityState,
+  })
+  return Object.assign(heard(), { document })
+}
+
+test("a tab at a door holds its machine's road, saying it can act, and runs what keys.act asks as the Window's action, answered by the request it came as (P1-7, #4185)", async () => {
+  const { engine, calls, held, stop, request } = roadEngine()
+  const act = browserAct(tabOf() as unknown as Window)
+  const asked: ActAsk[] = []
+  const stopped = act.asked((one) => asked.push(one), engine)
+  expect(held).toEqual([
+    { method: "window.requests", params: { can: ["act"] } },
+  ])
+
+  request(7, "keys.act", { action: "pane.pick", args: { project: "a" } })
+  request(8, "keys.act", { action: "no.such" })
+  // Each by the tab's own number: a request's starts again with its engine.
+  expect(asked).toEqual([
+    { id: 0, action: "pane.pick", args: { project: "a" } },
+    { id: 1, action: "no.such" },
+  ])
+  act.answer({ id: 1, refused: "Banda's window has no action no.such." })
+  act.answer({ id: 0 })
+  // Answered once: a second answer of the same goes nowhere.
+  act.answer({ id: 0 })
+  // What a tab cannot do, as drive Banda's browser, is refused by name;
+  // args that are no action's are refused as main refuses them.
+  request(9, "browser.tabs", null)
+  request(10, "keys.act", { action: "pane.pick", args: ["a"] })
+  await answered()
+  expect(calls).toEqual([
+    [
+      "window.answer",
+      {
+        request: 8,
+        error: {
+          code: "conflict",
+          message: "Banda's window has no action no.such.",
+        },
+      },
+    ],
+    ["window.answer", { request: 7, ok: null }],
+    [
+      "window.answer",
+      {
+        request: 9,
+        error: {
+          code: "not_found",
+          message: 'Banda\'s window answers no "browser.tabs".',
+        },
+      },
+    ],
+    [
+      "window.answer",
+      {
+        request: 10,
+        error: { code: "invalid", message: "keys.act names no action." },
+      },
+    ],
+  ])
+  expect(asked).toHaveLength(2)
+  stopped?.()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+test("what a tab was asked is forgotten as its asker stops waiting, or the connection it came on goes: an answer after it is said to no one (P1-7, #4185)", () => {
+  vi.useFakeTimers()
+  try {
+    const { engine, calls, request, now } = roadEngine()
+    const act = browserAct(tabOf() as unknown as Window)
+    act.asked(() => undefined, engine)
+    request(1, "keys.act", { action: "overview.toggle" })
+    vi.advanceTimersByTime(10_000)
+    request(2, "keys.act", { action: "overview.toggle" })
+    now("lost")
+    act.answer({ id: 0 })
+    act.answer({ id: 1 })
+    expect(calls).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a tab says the Person touched it at most once in five seconds, the last never lost, and nothing once it stops holding (P1-7, #4185)", () => {
+  vi.useFakeTimers()
+  try {
+    const { engine, calls } = roadEngine()
+    const tab = tabOf()
+    const stopped = browserAct(tab as unknown as Window).asked(
+      () => undefined,
+      engine
+    )
+    const touches = () =>
+      calls.filter(([method]) => method === "window.touched").length
+    tab.fire("pointerdown")
+    tab.fire("keydown")
+    tab.fire("focus")
+    expect(touches()).toBe(1)
+    vi.advanceTimersByTime(TOUCH)
+    expect(touches()).toBe(2)
+    vi.advanceTimersByTime(TOUCH)
+    // A tab that is hidden is not touched by being so; shown, it is.
+    tab.document.fire("visibilitychange")
+    expect(touches()).toBe(2)
+    tab.document.visibilityState = "visible"
+    tab.document.fire("visibilitychange")
+    expect(touches()).toBe(3)
+    vi.advanceTimersByTime(TOUCH)
+    stopped?.()
+    tab.fire("pointerdown")
+    tab.document.fire("visibilitychange")
+    expect(touches()).toBe(3)
+  } finally {
+    vi.useRealTimers()
+  }
 })

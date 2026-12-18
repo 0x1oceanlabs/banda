@@ -4,8 +4,8 @@ import { defineConfig } from "@playwright/test"
  * The specs that run at a door too, by their files' names. One that holds
  * no Electron handle comes in once it passes there, whole; of those,
  * these do not yet (#3666):
- * - `act`, `thread-card`, `thread-navigation`: `banda act` reaches no
- *   browser (P1-7);
+ * - `thread-card`, `thread-navigation`: `banda act` reached no browser
+ *   before P1-7 (#4185), and they are not tried there since;
  * - `projects`, `roma-day`, `limits`: a browser writes no machine's
  *   settings (`device.settings.writes`);
  * - `remote-bytes`, `-git`, `-move`, `-run`, `-settings`, `same-path`:
@@ -17,6 +17,7 @@ import { defineConfig } from "@playwright/test"
  * handle in some tests.
  */
 const AT_THE_DOOR = [
+  "act.spec.ts",
   "app-view.spec.ts",
   "door-origin.spec.ts",
   "effort.spec.ts",
