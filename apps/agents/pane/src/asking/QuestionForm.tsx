@@ -70,6 +70,7 @@ export function QuestionForm({
   enter,
   over,
   mainName,
+  shows,
 }: {
   form: FormField[]
   choices: Choice[]
@@ -84,6 +85,9 @@ export function QuestionForm({
   over?: (values: Values) => React.ReactNode
   /** The main answer's name, in place of its own: "Answer and post". */
   mainName?: string
+  /** The answer is seen before it goes, as a post's words are: a pick
+   * is a look, and the main answer sends it. */
+  shows?: boolean
 }) {
   const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
@@ -107,6 +111,7 @@ export function QuestionForm({
     (field.input.default !== undefined ||
       field.input.choices.some((choice) => choice.preview))
   const picked =
+    !shows &&
     pages === 1 &&
     field?.input.kind === "choice" &&
     !looks &&
