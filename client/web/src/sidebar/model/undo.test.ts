@@ -164,5 +164,11 @@ test("in the new window the Undo of the Task whose card was in front opens its c
 })
 
 test("an archive that was not in front opens no Pane on its Undo", () => {
-  expect(archivedOf(S1, thread(), NOW)).not.toHaveProperty("front")
+  const run = vi.fn()
+  toldArchived(run, [archived("t1"), archived("t2")])
+  lastToast().action.onClick()
+  expect(run.mock.calls.map(([action]) => action)).toEqual([
+    "agents.archive",
+    "agents.archive",
+  ])
 })

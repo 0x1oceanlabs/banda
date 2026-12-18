@@ -103,10 +103,13 @@ export function toldArchived(
             const action = itemActionOf(listed, does)
             if (action) run(action.id, { project, item: listed.id, ...args })
           }
-        // The card in front opens again, as its row's click opens it.
-        const front = all.find((one) => one.front)
-        if (front)
-          run("pane.pick", { project: front.project, pane: front.listed.pane })
+        // The cards in front open again, as their rows' clicks open them,
+        // the first archived last, in front, as it was before them all. A
+        // Task the Person opened since gives way to it.
+        for (const { project, listed } of all
+          .filter((one) => one.front)
+          .reverse())
+          run("pane.pick", { project, pane: listed.pane })
       },
     },
     onDismiss: forget,
