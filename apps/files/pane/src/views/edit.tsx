@@ -377,7 +377,6 @@ function Moved({
       <Button
         variant="ghost"
         size="xs"
-        className="aria-pressed:bg-muted aria-pressed:text-foreground"
         aria-pressed={edit.compare}
         disabled={!read}
         onClick={() => {

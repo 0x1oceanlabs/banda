@@ -4,7 +4,6 @@
  */
 import type { ReactNode } from "react"
 import { Button } from "@banda/ui/components/button"
-import { cn } from "@banda/ui/lib/utils"
 
 export function HeaderButton({
   label,
@@ -33,10 +32,7 @@ export function HeaderButton({
       title={title}
       disabled={disabled}
       focusableWhenDisabled
-      className={cn(
-        "shrink-0 data-disabled:opacity-40 data-disabled:hover:bg-transparent",
-        on && "text-foreground"
-      )}
+      className="shrink-0 data-disabled:opacity-40 data-disabled:hover:bg-transparent"
       onClick={onClick}
     >
       {children}
