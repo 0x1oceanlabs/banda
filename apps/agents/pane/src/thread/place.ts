@@ -89,9 +89,10 @@ export function goTo(
   return false
 }
 
-/** Scrolls `view` to where `aim` says, and again each time that moves as
- * what the chat holds changes size while `row` is there, for `SETTLING`
- * or until the Person moves the chat. */
+/** Scrolls `view` to where `aim` says, and again in each frame that moves
+ * it while `row` is there, for `SETTLING` or until the Person moves the
+ * chat: by frames, as a Pane makes no size observer of its own (the
+ * window's architecture test). */
 function settle(
   view: HTMLElement,
   row: HTMLElement,
@@ -104,18 +105,20 @@ function settle(
   const stop = new AbortController()
   const end = () => {
     stop.abort()
-    grows.disconnect()
+    cancelAnimationFrame(frame)
     clearTimeout(timer)
     if (settling.get(view) === end) settling.delete(view)
   }
-  const grows = new ResizeObserver(() => {
+  const again = () => {
     if (!row.isConnected) return end()
     const now = aim()
-    if (Math.abs(now - top) <= 1) return
-    top = now
-    view.scrollTo({ top, behavior })
-  })
-  for (const part of view.children) grows.observe(part)
+    if (Math.abs(now - top) > 1) {
+      top = now
+      view.scrollTo({ top, behavior })
+    }
+    frame = requestAnimationFrame(again)
+  }
+  let frame = requestAnimationFrame(again)
   const on = { passive: true, signal: stop.signal }
   for (const kind of OWN_MOVES)
     (view.parentElement ?? view).addEventListener(kind, end, on)
