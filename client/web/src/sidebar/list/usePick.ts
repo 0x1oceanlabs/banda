@@ -107,6 +107,8 @@ export function usePick({
   const tab = useStore(view, tabInView)
   const picked = useStore(view, pickedOf)
   const [keyed, setKeyed] = useState(false)
+  // The key to the list came by a key, whatever the focus it took (#4225).
+  const byKey = useRef(false)
   const now = useRef({ tab, picked, open })
   useLayoutEffect(() => {
     now.current = { tab, picked, open }
@@ -263,7 +265,8 @@ export function usePick({
         event.currentTarget.focus({ preventScroll: true })
       return
     }
-    setKeyed(event.currentTarget.matches(":focus-visible"))
+    setKeyed(byKey.current || event.currentTarget.matches(":focus-visible"))
+    byKey.current = false
     if (stopOf(picked)) return
     const keys = stops().map(keyOf)
     pick(pickIn(keys, open, undefined))
@@ -281,6 +284,7 @@ export function usePick({
   // A click picks what it lands on, and the ring goes.
   const onPointerDown = (event: { target: EventTarget }) => {
     setKeyed(false)
+    byKey.current = false
     const stop =
       event.target instanceof Element && event.target.closest(`[${PICK}]`)
     if (stop) pick(keyOf(stop))
@@ -324,10 +328,13 @@ export function usePick({
      * card. */
     step: to,
     /** Puts the pick back on the open Thread's card, where it is drawn,
-     * as the key to the list asks (#4225). */
+     * with its ring, as the key to the list asks before it gives the list
+     * the focus (#4225). */
     toOpen: () => {
       const { open } = now.current
       if (stopOf(open)) pick(open)
+      byKey.current = true
+      setKeyed(true)
     },
     /** What Enter does on a stop that is no card: a group's header folds
      * or unfolds, and "+ N more" shows the rest (`expand`). */

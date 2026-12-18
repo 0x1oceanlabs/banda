@@ -235,6 +235,8 @@ test("asked for the list, as by its key, the list takes the focus on the open Ta
   const listbox = document.activeElement as HTMLElement
   expect(listbox.getAttribute("role")).toBe("listbox")
   expect(picked()).toMatch(/^Seen/)
+  // Its ring shows, as a key brought it.
+  expect(listbox.hasAttribute("data-keyed")).toBe(true)
   // The pick moved and left behind, the key puts it back on the open one.
   const open = document.querySelector('[aria-selected="true"]')
   await act(async () =>
