@@ -4,7 +4,7 @@
 //! and no second table: an answer is read where it was given, and only
 //! `questions.rs` and `asks.rs` write it.
 
-use crate::model::{Body, ItemId, QuestionState, ThreadId};
+use crate::model::{Body, ItemId, Posted, QuestionState, ThreadId};
 use crate::own_asks::{self, Offered};
 use crate::store;
 use banda_kernel::{Error, Participant, Refusal};
@@ -83,6 +83,11 @@ pub struct Decision {
     /// When it was asked, in milliseconds.
     #[ts(type = "number")]
     pub asked: i64,
+    /// Where the answer went as the Person's comment on `on`, if they
+    /// posted it (#4297).
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted: Option<Posted>,
 }
 
 /// Every Question asked with `ask` in this Project; with `on`, made whole
@@ -113,6 +118,7 @@ fn read_most(
                 about,
                 on,
                 app,
+                posted,
                 ..
             } = item.body
             else {
@@ -138,6 +144,7 @@ fn read_most(
                 words: words.map(str::to_owned),
                 by: answered_by,
                 answered: answered_at,
+                posted,
                 asked: item.at,
             })
         })
