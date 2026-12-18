@@ -1,3 +1,4 @@
+import { Lost, Refused, Unreachable } from "@banda/contract"
 import type { Pointed } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
 import {
@@ -6,7 +7,7 @@ import {
   answering,
   due,
   looks,
-  refusedAfter,
+  readingAfter,
   rereads,
   shownOf,
 } from "./away"
@@ -78,25 +79,24 @@ test("the clock reads every AGAIN while due, and stops as it is answered, gone o
   vi.useFakeTimers()
   try {
     const read = vi.fn()
-    const clock = rereads(read)
     const open = { state: "ready", view: asked("open") } as const
-    clock(due(open, true, false))
-    clock(due(open, true, false))
-    vi.advanceTimersByTime(AGAIN * 2)
-    expect(read).toHaveBeenCalledTimes(2)
     const stops = [
       due({ state: "ready", view: asked("answered") }, true, false),
       due({ state: "refused", code: "not_found" }, true, false),
       due(open, false, false),
+      due(open, true, true),
     ]
+    expect(stops).toEqual([false, false, false, false])
     for (const stop of stops) {
       read.mockClear()
-      clock(due(open, true, false))
-      vi.advanceTimersByTime(AGAIN)
-      expect(read).toHaveBeenCalledTimes(1)
-      clock(stop)
+      const end = rereads(read, due(open, true, false))
+      vi.advanceTimersByTime(AGAIN * 2)
+      expect(read).toHaveBeenCalledTimes(2)
+      end()
+      const none = rereads(read, stop)
       vi.advanceTimersByTime(AGAIN * 3)
-      expect(read).toHaveBeenCalledTimes(1)
+      expect(read).toHaveBeenCalledTimes(2)
+      none()
     }
     expect(vi.getTimerCount()).toBe(0)
   } finally {
@@ -104,23 +104,23 @@ test("the clock reads every AGAIN while due, and stops as it is answered, gone o
   }
 })
 
-test("a read that does not reach that machine keeps the card as last read; one refused there does not", () => {
+test("a read that does not reach that machine keeps what the card showed; one refused, sent or not, says why", () => {
   const open = { state: "ready", view: asked("open") } as const
-  expect(refusedAfter(open, "unreached", true)).toBe(open)
-  expect(refusedAfter(open, "unreached", false)).toEqual({
-    state: "refused",
-    code: "unreached",
-  })
-  expect(refusedAfter(open, "not_found", false)).toEqual({
-    state: "refused",
-    code: "not_found",
-  })
   const gone = { state: "refused", code: "not_found" } as const
-  expect(refusedAfter(gone, "unreached", true)).toBe(gone)
-  expect(refusedAfter({ state: "loading" }, "unreached", true)).toEqual({
+  const refusal = (code: "not_found" | "forbidden") => ({ code, message: "" })
+  expect(readingAfter(open, new Lost())).toBe(open)
+  expect(readingAfter(open, new Unreachable("devbox", "devbox is away"))).toBe(
+    open
+  )
+  expect(readingAfter(gone, new Lost())).toBe(gone)
+  expect(readingAfter({ state: "loading" }, new Lost())).toEqual({
     state: "refused",
     code: "unreached",
   })
+  expect(readingAfter(open, new Refused(refusal("not_found")))).toEqual(gone)
+  expect(
+    readingAfter(open, new Refused(refusal("forbidden"), { unsent: true }))
+  ).toEqual({ state: "refused", code: "forbidden" })
 })
 
 test("it reads again in sight or to the front while it waits, or while out of reach; never answered or gone", () => {
