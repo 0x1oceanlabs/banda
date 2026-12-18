@@ -113,7 +113,12 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   await ends
   const toast = page.getByRole("listitem").filter({ hasText: "Archived" })
   await toast.getByRole("button", { name: "Undo" }).click()
-  await expect(card.getByText("You said: hello")).toBeVisible()
-  await expect(card.getByText(/^In its own window/)).toHaveCount(0)
+  // Back in the list here, as an Undo brings a Task back (#4249), and
+  // in no window of its own.
+  await expect(
+    page
+      .getByRole("complementary", { name: "Sidebar" })
+      .getByRole("option", { name: /^hello, Open/ })
+  ).toBeVisible()
   expect(app.windows()).toHaveLength(1)
 })
