@@ -99,9 +99,10 @@ function addressBar(page: Page): Locator {
 }
 
 /**
- * From now on a webview does not know its web contents as it attaches,
- * as where Electron says so before it answers with their ID (#3725): the
- * first ask of each throws. `missed` says how many did.
+ * From now on a webview made after this does not know its web contents
+ * as it attaches, as where Electron says so before it answers with their
+ * ID (#3725): the first ask of each throws. `missed` says how many did; a
+ * webview there already, asked again late on a slow machine, is not one.
  */
 const attachLate = (page: Page) =>
   page.evaluate(() => {
@@ -109,10 +110,11 @@ const attachLate = (page: Page) =>
       getWebContentsId(): number
     }
     const real = its.getWebContentsId
+    const there = new Set<unknown>(document.querySelectorAll("webview"))
     const asked = new Set()
     Object.assign(globalThis, { attachedLate: asked })
     its.getWebContentsId = function () {
-      if (asked.has(this)) return real.call(this)
+      if (there.has(this) || asked.has(this)) return real.call(this)
       asked.add(this)
       throw new Error("not yet")
     }
