@@ -375,6 +375,7 @@ export function SubagentBody({
       open(turnDiffPane(threadId, turn, path, lane.copy), "group"),
     openVisual: visualOpener(open, run, project),
     openThread: () => {},
+    openAsked: () => {},
     openFrom: () => {},
     fork: () => {},
     rewind: () => {},

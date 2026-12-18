@@ -22,7 +22,6 @@ import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
 import { fromFolder } from "@banda/ui/lib/paths"
 import type { Chip } from "@banda/ui/module"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
-import { threadPaneOf } from "../list/rows"
 import { useOffered } from "../composer/slash"
 import { type Comment, isComment } from "../composer/comments"
 import { Composer, type ComposerHandle } from "../composer/Composer"
@@ -92,6 +91,7 @@ import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
+import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
 import { Centered } from "./Centered"
 import { OWN, UNSEEN } from "./ScrollPlace"
@@ -448,14 +448,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     openFile: (path) => files?.openPath(path),
     openDiff,
     openVisual: visualOpener(open, run, project),
-    openThread: (other) => open(threadPaneOf(other), "right"),
-    // Where the Window puts a Pane picked of its Project, as a toast's
-    // click does. Its Harness the Task says itself, once it is read there.
-    openFrom: ({ project: to, thread: id, title }) =>
-      run?.("pane.pick", {
-        project: to,
-        pane: paneOf(threadPane, { thread: id, harness: "", title }),
-      }),
+    ...taskDoors(project, next, run, open),
     fork,
     rewind: (turn, message, files) =>
       void rewind(turn, message, files).then((back) => {

@@ -60,11 +60,13 @@ import {
 } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
-import { drawnCard } from "../tiling/tiles"
+import { cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import type { OverviewShown } from "../window/overview"
 import { Asks } from "./Asks"
+import { Back } from "./Back"
+import { type Before, nextBefore } from "./before"
 import { useCarry } from "./carry"
 import { Overview } from "./Overview"
 import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
@@ -268,6 +270,34 @@ export const Card = memo(function Card({
   // A Pane over the whole window has the card's room alone, under its
   // own header: no tabs, no Agent beside it (row 97).
   const zoom = every.some((entry) => entry.id === zoomed) ? zoomed : undefined
+  // The Task it showed before, which the key goes back to, and the way
+  // back in its head (#4264): kept as it draws, once a Task closed passed
+  // over for the one before it.
+  const [was, setWas] = useState<Before>(() => ({
+    follows: cardFollowed().follows,
+  }))
+  const followed = cardFollowed()
+  const seen = nextBefore(
+    was,
+    lead?.id,
+    (id) => every.some((entry) => entry.id === id),
+    {
+      follows: followed.follows,
+      to: lead && followed.to?.(lead) ? lead.id : undefined,
+    }
+  )
+  if (seen !== was) setWas(seen)
+  const to = every.find((entry) => entry.id === seen.before)
+  // The way back stands in the head of a Task a link in a chat opened,
+  // until the Person leaves it: the head is quiet else.
+  const back = useMemo(
+    () =>
+      to &&
+      seen.linked !== undefined && (
+        <Back to={to} run={() => frame.run("group.before")} />
+      ),
+    [to, seen.linked, frame]
+  )
   const sides = zoom === undefined && thread !== undefined && panes.length > 0
   const hides = whole === "agent"
   const beside = sides && whole === undefined
@@ -413,6 +443,8 @@ export const Card = memo(function Card({
         data-next-card=""
         // Two sides, so one may have the card whole (`cardSides`).
         data-card-sides={columns !== undefined || undefined}
+        // The Task it showed before, for its key (`cardBefore`).
+        data-before={to?.id}
         inert={covered !== false}
         className={cn(
           covered === "across" && "invisible",
@@ -580,6 +612,7 @@ export const Card = memo(function Card({
                   }
                   hidden={!place}
                   noRoom={one}
+                  back={entry === lead ? back : undefined}
                   card={
                     !place
                       ? "tab"

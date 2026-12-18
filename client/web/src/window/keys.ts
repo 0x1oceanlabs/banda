@@ -86,6 +86,7 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.shorter",
   "pane.zoom",
   "overview.toggle",
+  "group.before",
   "pane.focus-left",
   "pane.focus-right",
   "pane.focus-up",
@@ -102,6 +103,7 @@ const IN_CARD: ReadonlySet<string> = new Set([
  */
 const NEXT_ALONE: ReadonlySet<string> = new Set([
   "pane.reopen",
+  "group.before",
   "sidebar.pin-picked",
   "sidebar.focus",
 ])

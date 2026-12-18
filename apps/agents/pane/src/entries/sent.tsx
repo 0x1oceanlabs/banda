@@ -3,7 +3,8 @@
  * decision 11): where it sent it, to whom and what, and how it
  * stands, which Banda moves on as it goes. Its own call's
  * line leaves the work, as this says it (`timeline.ts`). A Task of this
- * Project opens beside, one of another Project there, and one of
+ * Project opens beside, in the new window as a tab of the card, as it is
+ * of this Task's work (#4264); one of another Project there, and one of
  * another machine nowhere, as a message's writer does.
  */
 import {
@@ -48,7 +49,7 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
       : undefined
   const opens = to.project
     ? openElsewhere(acts.openFrom, elsewhere)
-    : listed && (() => acts.openThread(listed))
+    : listed && (() => acts.openAsked(listed))
   const verb = tells ? "Told" : "Asked"
   const title = `${verb} ${name}`
   const look = STANDS[state](item.body)

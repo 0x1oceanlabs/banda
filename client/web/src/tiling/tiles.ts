@@ -44,7 +44,7 @@ import {
   scrolled,
   scrollOf,
 } from "./layout"
-import type { Ends, Width } from "./model"
+import type { Ends, Entry, Width } from "./model"
 
 /** How far past where a move takes its Strip's clip a Tile shows while
  * the move lasts, as a share of the Strip's width on each side. */
@@ -202,6 +202,31 @@ export function cardSides(): boolean {
   return document.querySelector(CARD_SIDES) !== null
 }
 const CARD_SIDES = "[data-next-card][data-card-sides]"
+
+/** The last link in a chat followed (`pane.follow`): whether a Pane is
+ * the one it went to, which may not stand yet, and how many were so far.
+ * The new window's card reads it as its lead changes: that Pane, drawn as
+ * its lead, has the way back in its head (#4264). */
+export type Followed = { to?: (entry: Entry) => boolean; follows: number }
+let followed: Followed = { follows: 0 }
+
+/** A link in a chat went to the Pane `to` says. */
+export function cardFollows(to: (entry: Entry) => boolean): void {
+  followed = { to, follows: followed.follows + 1 }
+}
+
+/** The last link followed. */
+export function cardFollowed(): Followed {
+  return followed
+}
+
+/** The lead of the Group the new window's card showed before the one it
+ * shows, which `group.before` goes back to (`next/before.ts`); none
+ * where there is none, or no card. */
+export function cardBefore(): string | undefined {
+  const card = document.querySelector<HTMLElement>("[data-next-card]")
+  return card?.dataset.before || undefined
+}
 
 /** Whether the overview or the drawer lies over the new window's card,
  * which then takes no key. */

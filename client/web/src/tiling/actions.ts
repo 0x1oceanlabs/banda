@@ -21,13 +21,20 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { type Flow, TILING_FILE } from "@banda/contract/workspaces"
 import { toast } from "@banda/ui/components/sonner"
 import { fileNow } from "@banda/ui/lib/look"
-import { type Action, takes, type WindowApi } from "@banda/ui/module"
+import { type Action, type Args, takes, type WindowApi } from "@banda/ui/module"
 import { type PaneState, paneOf } from "@banda/ui/pane"
 import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
-import { KINDS, leads, showsOf } from "../registry"
+import { identityOf, KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
-import { cardCovered, cardRoom, cardSides, tileRoom } from "./tiles"
+import {
+  cardBefore,
+  cardCovered,
+  cardFollows,
+  cardRoom,
+  cardSides,
+  tileRoom,
+} from "./tiles"
 import {
   type Change,
   closableAt,
@@ -86,6 +93,7 @@ import {
   isShowing,
   maximize,
   move,
+  samePane,
   send,
   share,
   shift,
@@ -105,7 +113,7 @@ export type Tiling = {
   change: (how: Change) => void
   /** Changes the workspaces to go to a Pane, which comes to the left of
    * the screen once it is drawn (ADR 0065, decision 8). Only `pane.pick`
-   * asks it (ADR 0087, decision 7). */
+   * and `pane.follow` ask it (ADR 0087, decision 7). */
   reach: (how: Change) => void
   /** The workspaces as they are drawn now. */
   drawn: () => Workspaces
@@ -190,6 +198,30 @@ function heightening(tiling: Tiling, by: 1 | -1, wrap = false) {
     return
   }
   tiling.change((w) => resized(w, heighten(w, by, columnsOf(), { wrap })))
+}
+
+/** Goes to a Pane where a workspace shows it, or opens it (`pane.pick`):
+ * by its own id (`entry`), as the sidebar's list of open ones names it,
+ * or by its Project and Pane. One that shows no one thing, as a terminal,
+ * would open again by its kind and args (ADR 0143, decision 3). A link
+ * followed (`pane.follow`) says where it went (`cardFollows`). */
+function pick(tiling: Tiling, args?: Args, follow = false): void {
+  const entry = args?.entry
+  const picked = typeof entry === "string" ? undefined : pickOf(args)
+  if (typeof entry !== "string" && !picked) return
+  // To a Pane, even the one in focus, which no focus goes to: what lies
+  // over the Panes goes (ADR 0102, decision 5).
+  tiling.uncover()
+  const pane = picked && tiling.paneOn(picked.project, picked.pane)
+  if (follow && picked && pane)
+    cardFollows((one) =>
+      samePane(one, { project: picked.project, pane }, identityOf)
+    )
+  tiling.reach((w) =>
+    picked && pane
+      ? picking(w, picked.project, pane, tiling.placing())
+      : focusEntry(w, entry as string)
+  )
 }
 
 /** Moves the focused Pane as `how` would: sideways its whole column, or
@@ -650,6 +682,25 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     keys: [{ code: "KeyO", mod: true }],
     run: (tiling) => tiling.toggleOverview(),
   },
+  {
+    // The new window's alone (`window/keys.ts`): the card shows one Task's
+    // Group, and this goes to the one it showed before, and again forth
+    // (#4264).
+    // Alt+Minus reaches from every Pane, the browser's and the terminal's
+    // too, where Ctrl+Tab is the browser's own (ADR 0013).
+    id: "group.before",
+    section: "Tasks",
+    title: "The Task shown before, and again the one after",
+    keys: [{ code: "Minus", mod: true }],
+    when: () => !cardCovered(),
+    run: (tiling) => {
+      const to = cardBefore()
+      if (to === undefined) return
+      tiling.change((w) =>
+        entries(w).some((entry) => entry.id === to) ? focusEntry(w, to) : w
+      )
+    },
+  },
   ...UPRIGHT.flatMap((direction): Action<Tiling>[] => {
     const code = PAGES[direction]
     const by = direction === "up" ? -1 : 1
@@ -804,23 +855,17 @@ export const TILING_ACTIONS: readonly Action<Tiling>[] = [
     section: "Panes",
     title: "Go to a Pane where a workspace shows it, or open it",
     unlisted: true,
-    run: (tiling, args) => {
-      // An open Pane by its own id (`entry`), as the sidebar's list of
-      // them names it: one that shows no one thing, as a terminal, would
-      // open again by its kind and args (ADR 0143, decision 3).
-      const entry = args?.entry
-      const picked = typeof entry === "string" ? undefined : pickOf(args)
-      if (typeof entry !== "string" && !picked) return
-      // To a Pane, even the one in focus, which no focus goes to: what
-      // lies over the Panes goes (ADR 0102, decision 5).
-      tiling.uncover()
-      const pane = picked && tiling.paneOn(picked.project, picked.pane)
-      tiling.reach((w) =>
-        picked && pane
-          ? picking(w, picked.project, pane, tiling.placing())
-          : focusEntry(w, entry as string)
-      )
-    },
+    run: pick,
+  },
+  {
+    // A Task a chat names, followed (#4264): it opens as `pane.pick`
+    // does, and in the new window the card it draws has the way back to
+    // the Task the link was in, in its head, until the Person leaves it.
+    id: "pane.follow",
+    section: "Panes",
+    title: "Go to a Task a chat names, with the way back",
+    unlisted: true,
+    run: (tiling, args) => pick(tiling, args, true),
   },
   {
     // Open beside (ADR 0098, decision 14): the sidebar's Shift+Enter and

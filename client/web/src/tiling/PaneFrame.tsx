@@ -216,6 +216,7 @@ export const PaneFrame = memo(function PaneFrame({
   alone = false,
   noRoom = false,
   card,
+  back,
 }: {
   entry: Entry
   modules: readonly string[]
@@ -255,6 +256,9 @@ export const PaneFrame = memo(function PaneFrame({
    * its header is drawn there: its Agent's head (`lead`), the quiet line
    * of a tab's Pane (`tab`), or as a tile's, for a Pane alone (`whole`). */
   card?: "lead" | "tab" | "whole"
+  /** The way back to the Task the card showed before, first in the head
+   * of its lead (`next/Back.tsx`). */
+  back?: ReactNode
 }) {
   const keyFor = useKeyLabel()
   const kind = kindOf(entry.pane.kind)
@@ -456,6 +460,7 @@ export const PaneFrame = memo(function PaneFrame({
               onClose={close}
               className={kind?.header === "bare" ? "border-b-0" : undefined}
             >
+              {card === "lead" && back}
               {item && (
                 <>
                   {summary &&

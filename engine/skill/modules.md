@@ -413,6 +413,7 @@ Its actions, which `keys.toml` binds by id, with their keys under Banda's own mo
 - Take the Pane into the column on the right, or out of its own (`pane.consume-right`), Alt+]
 - The column the whole screen wide, or back (`column.maximize`), Alt+F
 - Overview of every window (`overview.toggle`), Alt+O
+- The Task shown before, and again the one after (`group.before`), Alt+-
 - The workspace above (`workspace.up`), Alt+PageUp
 - Move the workspace up (`workspace.move-up`), Alt+Shift+PageUp
 - The workspace below (`workspace.down`), Alt+PageDown

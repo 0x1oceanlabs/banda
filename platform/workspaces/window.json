@@ -515,6 +515,17 @@
       ]
     },
     {
+      "id": "group.before",
+      "title": "The Task shown before, and again the one after",
+      "section": "Tasks",
+      "keys": [
+        {
+          "code": "Minus",
+          "mod": true
+        }
+      ]
+    },
+    {
       "id": "workspace.up",
       "title": "The workspace above",
       "section": "Workspaces",
@@ -776,6 +787,13 @@
     {
       "id": "pane.pick",
       "title": "Go to a Pane where a workspace shows it, or open it",
+      "section": "Panes",
+      "keys": [],
+      "unlisted": true
+    },
+    {
+      "id": "pane.follow",
+      "title": "Go to a Task a chat names, with the way back",
       "section": "Panes",
       "keys": [],
       "unlisted": true
