@@ -870,22 +870,30 @@ macro_rules! methods {
         // The kernel refuses a module's command with no ID before it runs;
         // this guards its own `projects.*`, which keep no receipt yet.
         $crate::methods!(@check $kind $ask);
-        let params: $p = $crate::methods::read(&$ask, $params)?;
-        let answer: $a = $crate::methods!(@boxed $self.$name($ask, params)).await?;
-        $crate::methods::answer(answer)
+        $crate::methods!(@boxed async move {
+            let params: $p = $crate::methods::read(&$ask, $params)?;
+            let answer: $a = $self.$name($ask, params).await?;
+            $crate::methods::answer(answer)
+        })
+        .await
     }};
     (@check command $ask:ident) => {
         $crate::methods::Asks::command_id(&$ask)?;
     };
     (@check call $ask:ident) => {};
     (@stream stream $self:ident $ask:ident $params:ident $name:ident $p:ty) => {{
-        let params: $p = $crate::methods::read(&$ask, $params)?;
-        $crate::methods!(@boxed $self.$name($ask, params)).await
+        $crate::methods!(@boxed async move {
+            let params: $p = $crate::methods::read(&$ask, $params)?;
+            $self.$name($ask, params).await
+        })
+        .await
     }};
-    // The handler's future, built in a frame of its own and boxed: in a
-    // debug build a dispatch's frame keeps a slot for each line's future,
-    // and a module of a hundred lines overflowed a test thread's stack on
-    // Windows (#4302).
+    // A line's work, built in a frame of its own and boxed: in a debug
+    // build a dispatch's frame keeps a slot for each line's future, its
+    // params and its answer, and a module of a hundred lines overflowed a
+    // test thread's stack on Windows (#4302). The box stays in a release
+    // build too: one allocation a call, beside the JSON it reads and
+    // writes.
     (@boxed $future:expr) => {{
         fn boxed<F: ::std::future::Future>(
             make: impl FnOnce() -> F,
