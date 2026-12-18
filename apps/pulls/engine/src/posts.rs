@@ -31,6 +31,9 @@ pub const POSTS: &str = "posts";
 /// How long a repository's read holds.
 const HOLDS: Duration = Duration::from_secs(600);
 
+/// How many pages wait to be read at most.
+const READS: usize = 64;
+
 /// `question.asked`, of what pulls reads: its page, if it has one.
 #[derive(Deserialize)]
 struct Asked {
@@ -61,7 +64,9 @@ struct ToRead {
 /// engine that stops while it posts does not post it again as it starts;
 /// the Person posts it again from its card.
 pub async fn follow(mut heard: Listener, gh: PathBuf) {
-    let (to_read, wanted) = mpsc::unbounded_channel();
+    // Questions on a page come at a Person's pace: one more than this
+    // waiting is said nothing of, and its card shows no mark.
+    let (to_read, wanted) = mpsc::channel(READS);
     tokio::spawn(reads(wanted, gh.clone()));
     loop {
         let event = match heard.next().await {
@@ -90,7 +95,7 @@ pub async fn follow(mut heard: Listener, gh: PathBuf) {
                     item,
                     page,
                 };
-                let _ = to_read.send(read);
+                let _ = to_read.try_send(read);
             }
             continue;
         }
@@ -108,7 +113,7 @@ fn asked(event: &Event) -> Option<(String, PullRef)> {
 
 /// Says `page.read` of each Question `wanted`, one after another; one
 /// GitHub does not say is said nothing of, and read again for the next.
-async fn reads(mut wanted: mpsc::UnboundedReceiver<ToRead>, gh: PathBuf) {
+async fn reads(mut wanted: mpsc::Receiver<ToRead>, gh: PathBuf) {
     let mut known = HashMap::<(String, String), (bool, Instant)>::new();
     while let Some(read) = wanted.recv().await {
         let Some(project) = read.project.upgrade() else {
