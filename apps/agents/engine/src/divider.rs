@@ -124,6 +124,18 @@ pub fn compacted(
     moved(tx, agent, thread, turn, divider, changed)
 }
 
+/// Whether `thread`'s Harness compacted its session in `turn`: a divider
+/// of it is there.
+pub fn compacted_in(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_items WHERE thread = ?1 AND turn = ?2
+            AND json_extract(body, '$.kind') = 'moved'
+            AND json_extract(body, '$.changed.session') = 'compacted')",
+        rusqlite::params![thread, turn],
+        |row| row.get(0),
+    )?)
+}
+
 /// A divider's account where it stays on its own.
 fn staying(sql: &Connection, thread: ThreadId) -> Result<(String, String, Moved), Error> {
     let on = (store::thread(sql, thread)?).map_or_else(String::new, |t| t.harness);

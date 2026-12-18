@@ -385,6 +385,7 @@ async fn prompt_of(
                 // without it; the reactions since that began (#2742).
                 let text = crate::queue::replying(tx.sql(), item, &text)?;
                 let text = crate::plans::reminder(tx, thread, &text)?;
+                let text = crate::waits::owed(tx.sql(), thread, &text)?;
                 let text = crate::reactions::read(tx, thread, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;

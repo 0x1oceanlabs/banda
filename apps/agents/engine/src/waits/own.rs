@@ -4,7 +4,7 @@
 //! here ([`WaitAsk::asked`]); the waits are its parent's to keep.
 
 use super::on_time;
-use crate::model::{ThreadId, WaitsOn};
+use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
 use crate::{store, times};
@@ -155,6 +155,65 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
     Ok(waits.await?)
 }
 
+/// `text` as `thread`'s Agent reads it, after a line of what its Task
+/// still owes where its Harness summarised its conversation in the turn
+/// that ended last (#4233): its waits, with its words, and its Plan's
+/// steps not done. Once, as the next turn ends another; `text` alone where
+/// it owes nothing. Only the Agent reads it: the message stays as written.
+pub fn owed(sql: &Connection, thread: ThreadId, text: &str) -> Result<String, Error> {
+    let Some(turn) = store::latest_ended(sql, thread)? else {
+        return Ok(text.to_owned());
+    };
+    if !crate::divider::compacted_in(sql, thread, turn)? {
+        return Ok(text.to_owned());
+    }
+    let waits = store::waits_up(sql, thread, i64::MAX)?;
+    let waits: Vec<_> = (waits.into_iter())
+        .map(|(on, ..)| (on.label, on.words))
+        .collect();
+    let plan = store::thread(sql, thread)?.map_or_else(Vec::new, |summary| summary.plan);
+    Ok(match owes(&waits, &plan) {
+        Some(line) => format!("{line}\n\n{text}"),
+        None => text.to_owned(),
+    })
+}
+
+/// The line of what a Task owes, by its `waits`, each by its label and
+/// with its Agent's words, and its `plan`: none where it owes nothing.
+fn owes(waits: &[(String, Option<String>)], plan: &[TaskStep]) -> Option<String> {
+    let steps: Vec<String> = (plan.iter())
+        .filter_map(|step| {
+            let state = match step.state {
+                TaskStepState::Done => return None,
+                TaskStepState::InProgress => "doing now",
+                TaskStepState::Waits => "waits for your Person",
+                TaskStepState::Pending => "to do",
+            };
+            Some(format!("{} ({state})", step.text))
+        })
+        .collect();
+    if waits.is_empty() && steps.is_empty() {
+        return None;
+    }
+    let mut line =
+        "Your conversation was summarised. What your Task still owes, as Banda keeps it:"
+            .to_owned();
+    if !waits.is_empty() {
+        let each = waits.iter().map(|(on, to)| match to {
+            Some(to) => format!(
+                "{on}, where you meant to: {}",
+                to.trim_end_matches(['.', ';'])
+            ),
+            None => on.clone(),
+        });
+        line += &format!(" you wait on {}.", each.collect::<Vec<_>>().join("; "));
+    }
+    if !steps.is_empty() {
+        line += &format!(" Your Plan's steps not done: {}.", steps.join("; "));
+    }
+    Some(line)
+}
+
 /// `thread`'s waits, as its own Agent reads them.
 fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
@@ -238,4 +297,52 @@ pub async fn timed(
         at: at.await?,
         waits: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(text: &str, state: TaskStepState) -> TaskStep {
+        let text = text.to_owned();
+        TaskStep {
+            text,
+            state,
+            needs: None,
+            at: None,
+        }
+    }
+
+    #[test]
+    fn what_a_task_owes_is_said_by_its_waits_words_and_its_steps_not_done() {
+        let waits = [
+            (
+                "#3831".to_owned(),
+                Some("show Roma the pictures.".to_owned()),
+            ),
+            ("09:00 every day".to_owned(), None),
+        ];
+        let plan = [
+            step("the card is merged", TaskStepState::Done),
+            step("answer the ground lead", TaskStepState::InProgress),
+            step("Roma picks a look", TaskStepState::Waits),
+            step("send the report", TaskStepState::Pending),
+        ];
+        assert_eq!(
+            owes(&waits, &plan).unwrap(),
+            "Your conversation was summarised. What your Task still owes, as Banda keeps it: \
+             you wait on #3831, where you meant to: show Roma the pictures; 09:00 every day. \
+             Your Plan's steps not done: answer the ground lead (doing now); Roma picks a look \
+             (waits for your Person); send the report (to do)."
+        );
+        // Steps alone, or waits alone, say only theirs.
+        let line = owes(&[], &plan[1..2]).unwrap();
+        assert!(
+            line.ends_with("it: Your Plan's steps not done: answer the ground lead (doing now).")
+        );
+        let line = owes(&waits[1..], &[]).unwrap();
+        assert!(line.ends_with("it: you wait on 09:00 every day."));
+        // Nothing owed says nothing.
+        assert_eq!(owes(&[], &plan[..1]), None);
+    }
 }

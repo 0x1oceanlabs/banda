@@ -69,7 +69,7 @@
 
 mod own;
 
-pub use own::{Asked, WaitAsk, Waiting, read, timed, worded};
+pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
 
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::{post, put};
