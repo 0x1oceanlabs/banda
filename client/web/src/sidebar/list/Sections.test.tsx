@@ -246,6 +246,14 @@ test("asked for a tab, the pick is on its place's first card, with its ring: Wor
   expect(document.activeElement).toBe(listbox)
 })
 
+test("drawn, the list in sections takes no focus it was not asked for: what has it keeps it (#4254)", async () => {
+  const field = document.body.appendChild(document.createElement("input"))
+  field.focus()
+  await draw("Seen")
+  expect(document.activeElement).toBe(field)
+  field.remove()
+})
+
 test("asked for the list, as by its key, the list takes the focus on the open Task's card, drawn already or once drawn, as a hidden sidebar is shown (#4225)", async () => {
   const picked = () =>
     document.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")
