@@ -30,7 +30,6 @@ import {
   NamingContext,
   type PaneMenus,
   PaneMenusContext,
-  TilingContext,
   useTiled,
 } from "../tiling/kept"
 import { type Column, focused, type Workspaces } from "../tiling/model"
@@ -103,20 +102,23 @@ export function useOpenPanes(): Opened {
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
 }
 
-/** What reads, as it is asked, the Task in focus by its `project:thing`
- * key, as `useOpenPanes` says it: for an act that asks once, as an
- * archive whose Undo opens the Task again where it was in front (#4281). */
-export function useTaskInFocus(): () => string | undefined {
+/** The Task in focus by its `project:thing` key, as `useOpenPanes` says
+ * it, drawn again only as another is: for an act that reads it once, as
+ * an archive whose Undo opens the Task again where it was in front
+ * (#4281). */
+export function useTaskInFocus(): string | undefined {
   const lists = useLists()
-  const tiling = useContext(TilingContext)
-  const naming = useContext(NamingContext)
-  return () => {
-    const workspaces = tiling.get()
-    return taskIn(
-      openOf(columnsOf(workspaces), lists, naming),
-      focusOf(workspaces)
+  const { shows, draft, tasks } = useContext(NamingContext)
+  return useTiled(
+    useCallback(
+      (workspaces: Workspaces) =>
+        taskIn(
+          openOf(columnsOf(workspaces), lists, { shows, draft, tasks }),
+          focusOf(workspaces)
+        ),
+      [lists, shows, draft, tasks]
     )
-  }
+  )
 }
 
 /** Each open Pane, with the Task it shows where an App lists it (`own`). */
