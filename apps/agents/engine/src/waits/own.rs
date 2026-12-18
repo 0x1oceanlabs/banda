@@ -157,12 +157,9 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
 
 /// What `thread`'s Task still owes, as its Agent reads it before the next
 /// message once its Harness summarised its conversation (#4233): its
-/// waits, with its words, and its Plan's steps not done. Once a summary,
-/// and none where it owes nothing.
+/// waits, with its words, and its Plan's steps not done; none where it
+/// owes nothing.
 pub fn owed(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    if !crate::divider::summarised(sql, thread)? {
-        return Ok(None);
-    }
     let waits = own(sql, thread)?.waits.unwrap_or_default();
     let plan = store::thread(sql, thread)?.map_or_else(Vec::new, |summary| summary.plan);
     Ok(owes(&waits, &plan))

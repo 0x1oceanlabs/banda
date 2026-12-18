@@ -381,7 +381,7 @@ async fn prompt_of(
         let text = std::mem::take(&mut prompt.text);
         let (notices, now, told, text) = project
             .write(move |tx| {
-                let text = crate::before::message(tx, thread, item, &text)?;
+                let text = crate::queue::read_by_agent(tx, thread, item, &text)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;
                 let told = store::told_from(tx.sql(), thread)?;
