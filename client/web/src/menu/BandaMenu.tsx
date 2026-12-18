@@ -54,7 +54,7 @@ import {
   actsOf,
   back,
   type Branch,
-  branchName,
+  chipsOf,
   type Choice,
   isBranch,
   isOwn,
@@ -831,12 +831,12 @@ function Menu({
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
       <div className="flex items-center gap-2 border-b px-3">
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
-        {path.map((branch) => (
+        {chipsOf(path).map((name, at) => (
           <span
-            key={branch.id}
+            key={at}
             className="shrink-0 rounded-small bg-secondary px-1.5 py-0.5 text-meta text-secondary-foreground"
           >
-            {branchName(branch)}
+            {name}
           </span>
         ))}
         <input
