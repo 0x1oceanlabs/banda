@@ -747,18 +747,27 @@ mod tests {
 
     #[test]
     fn a_port_is_taken_by_a_program_on_either_loopback_or_on_every_address() {
-        let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let port = held.local_addr().unwrap().port();
-        assert!(taken(port));
-        drop(held);
-        assert!(!taken(port));
-        // A machine with no IPv6 has no other loopback.
-        if let Ok(other) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
-            assert!(taken(port));
-            drop(other);
+        let addresses = [
+            std::net::IpAddr::from(Ipv4Addr::LOCALHOST),
+            Ipv6Addr::LOCALHOST.into(),
+            Ipv4Addr::UNSPECIFIED.into(),
+        ];
+        for at in addresses {
+            // A machine with no IPv6 has no other loopback.
+            let Ok(held) = TcpListener::bind((at, 0)) else {
+                assert!(at.is_ipv6(), "{at}");
+                continue;
+            };
+            assert!(taken(held.local_addr().unwrap().port()), "{at}");
         }
-        let every = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
-        assert!(taken(port));
-        drop(every);
+        // Let go of, a number is free, but where another test's connection
+        // was given it that moment (#3945): a few go.
+        let freed = |_| {
+            let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = held.local_addr().unwrap().port();
+            drop(held);
+            !taken(port)
+        };
+        assert!((0..5).any(freed), "a number let go of is free");
     }
 }
