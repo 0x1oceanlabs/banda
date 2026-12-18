@@ -22,7 +22,7 @@ import { usePhone } from "@banda/ui/hooks/use-phone"
 import { kept } from "@banda/ui/lib/kept"
 import { cn } from "@banda/ui/lib/utils"
 import type { DockedProps, Filler } from "@banda/ui/slots"
-import { ChevronRightIcon, EyeIcon, GlobeIcon } from "lucide-react"
+import { ChevronRightIcon, EyeIcon } from "lucide-react"
 import {
   useEffect,
   useLayoutEffect,
@@ -33,6 +33,7 @@ import {
 import { said } from "./MachineView"
 import { useMachineTabs } from "./machine-tabs"
 import { watchHolders } from "./pages"
+import { PageIcon } from "./TabsInView"
 import { watchBeside, watcherOf } from "./placing"
 import {
   type Act,
@@ -236,7 +237,10 @@ function TabCard({
       {asks ? (
         <>
           <div className="flex min-w-0 items-start gap-2.5">
-            <GlobeIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <PageIcon
+              icon={tab.icon}
+              className="mt-0.5 text-muted-foreground"
+            />
             <p className="min-w-0 font-medium">
               <span className="font-semibold text-attention">{words}</span>
               {" · "}
@@ -253,7 +257,7 @@ function TabCard({
           onClick={onWatch}
           className="flex min-w-56 flex-1 items-center gap-2.5 text-left"
         >
-          <GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
+          <PageIcon icon={tab.icon} className="text-muted-foreground" />
           <span className="grid min-w-0 flex-1 gap-px">
             <span className="truncate font-medium">{title}</span>
             <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">

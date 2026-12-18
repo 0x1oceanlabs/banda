@@ -37,6 +37,7 @@ import {
 import type { Named, TabsProps } from "./BrowserPane"
 import { actionOf } from "./keys"
 import { titleOf } from "./tabs"
+import { PageIcon } from "./TabsInView"
 import { useProjectName } from "./threads"
 
 /**
@@ -115,7 +116,7 @@ export function NewTab({
                           className="min-w-0 flex-1"
                           onClick={() => onWatch(each.id, each.url)}
                         >
-                          <GlobeIcon />
+                          <PageIcon icon={each.icon} />
                           <span className="truncate">{words}</span>
                         </DropdownMenuItem>
                         {!each.driven && (
@@ -225,7 +226,7 @@ export function MachineSheet({
                   onClick={then(() => onWatch(each.id, each.url))}
                   className="flex h-10 min-w-0 flex-1 items-center gap-2 px-2 text-left text-ui"
                 >
-                  <GlobeIcon className="size-4 shrink-0" />
+                  <PageIcon icon={each.icon} />
                   <span className="min-w-0 flex-1 truncate">{words}</span>
                 </button>
                 {!each.driven && (

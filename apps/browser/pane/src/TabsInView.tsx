@@ -14,6 +14,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { Spinner } from "@banda/ui/components/spinner"
 import { pixels } from "@banda/ui/lib/swipe"
+import { cn } from "@banda/ui/lib/utils"
 import type { Tabs } from "@banda/contract/browser"
 import { GlobeIcon, PanelLeftIcon, PanelTopIcon, Rows3Icon } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
@@ -52,10 +53,24 @@ export function TabIcon({
   getting?: boolean | undefined
 }) {
   if (state?.loading || getting) return <Spinner className="size-4 shrink-0" />
-  if (state?.icon) {
-    return <img src={state.icon} alt="" className="size-4 shrink-0" />
-  }
-  return <GlobeIcon className="size-4 shrink-0" />
+  return <PageIcon icon={state?.icon} />
+}
+
+/** A page's icon, a tab's of the window or a machine's (#4343), or a
+ * globe where it has none. */
+export function PageIcon({
+  icon,
+  className,
+}: {
+  icon: string | undefined
+  className?: string
+}) {
+  const at = cn("size-4 shrink-0", className)
+  return icon ? (
+    <img src={icon} alt="" className={at} />
+  ) : (
+    <GlobeIcon className={at} />
+  )
 }
 
 /**

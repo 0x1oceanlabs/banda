@@ -69,6 +69,9 @@ const TITLE = "doing fetch pulls"
 const page = (title: string) =>
   `<!doctype html><title>${title}</title><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px sans-serif"><button style="position:absolute;left:40px;top:40px;width:200px;height:60px" onclick="document.title='Merged'">Merge</button><input aria-label="Name" style="position:absolute;left:40px;top:140px;width:200px;height:40px" oninput="document.title='Typed '+this.value"><button style="position:absolute;left:280px;top:40px;width:120px;height:60px" onclick="this.textContent='Named '+prompt('Your name?','Ada')">Name</button><button style="position:absolute;left:280px;top:140px;width:120px;height:40px" onclick="navigator.clipboard.writeText('git clone arc')">Copy</button><h1 style="padding:200px 24px 0">${title}</h1>`
 
+/** The test site's icon (#4343). */
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#2f81f7"/></svg>`
+
 /** A page with a file chooser, whose title says what it was given, or
  * that it was cancelled (#3559). */
 const UPLOAD = `<!doctype html><title>Upload</title><body style="margin:0"><input type="file" aria-label="Upload" style="position:absolute;left:40px;top:40px;width:240px;height:60px" onchange="document.title='Got '+[...this.files].map((f)=>f.name+' '+f.size).join(', ')" oncancel="document.title='No file'"><div style="position:fixed;left:0;right:0;top:120px;bottom:0" ondragover="event.preventDefault()" ondrop="event.preventDefault();document.title='Dropped '+[...event.dataTransfer.files].map((f)=>f.name+' '+f.size).join(', ')">Drop here</div>`
@@ -91,6 +94,9 @@ async function watching() {
     // An address that leads to itself never opens.
     if (request.url === "/report")
       return void answer.writeHead(302, { location: "/report" }).end()
+    // Its icon, which arc's list says as each page loads (#4343).
+    if (request.url === "/favicon.ico")
+      return void answer.setHeader("content-type", "image/svg+xml").end(ICON)
     answer.setHeader("content-type", "text/html")
     answer.end(
       request.url === "/upload"
@@ -496,6 +502,11 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   )
   await expect(card.getByRole("button", { name: "Stop" })).toBeVisible()
   await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
+  // With the page's icon, as arc's list says it (#4343).
+  await expect(card.locator("img")).toHaveAttribute(
+    "src",
+    `data:image/svg+xml;base64,${Buffer.from(ICON).toString("base64")}`
+  )
   await shot(shown, "card-built-drives")
 
   // Each frame was acked once drawn.

@@ -163,6 +163,9 @@ struct Listed {
     /// here last of the machine's tabs (#4257).
     #[serde(default)]
     here: bool,
+    /// Its page's icon, as a `data:` image (#4343).
+    #[serde(default)]
+    icon: Option<String>,
 }
 
 /// Where a tab is, as the driver or the window says it.

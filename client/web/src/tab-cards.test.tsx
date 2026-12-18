@@ -210,6 +210,16 @@ test("which tabs opened by themselves the device keeps for a day: one its record
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([61, 63])
 })
 
+test("a card draws its page's icon, and a globe where it has none (#4343)", () => {
+  const icon = "data:image/png;base64,aWNvbg=="
+  const task = docked("iconed", { running: false })
+  task.says(tab(71, { ...drives(), icon }), tab(72, drives()))
+  const drawn = task
+    .cards()
+    .map((card) => card.querySelector("img")?.getAttribute("src") ?? "globe")
+  expect(drawn).toEqual(["globe", icon])
+})
+
 test("with no turn running the card has Watch alone, nothing opens by itself, and Watch opens the tab beside the Task", async () => {
   const task = docked("idle", { running: false })
   task.says(tab(31, drives()))

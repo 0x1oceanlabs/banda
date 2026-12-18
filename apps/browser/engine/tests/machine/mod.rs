@@ -3276,6 +3276,22 @@ async fn the_person_s_list_says_the_tab_an_agent_is_in_now() {
     here(&mut following, vec![elsewhere]).await;
 }
 
+/// The Person's list says a machine's tab's page icon, as the driver
+/// lists it; an Agent's list says none (#4343).
+#[tokio::test]
+async fn the_person_s_list_says_a_tab_s_icon() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let to = json!({ "tab": tab, "to": "http://localhost/iconed" });
+    machine.by(by, "browser.navigate", to).await.unwrap();
+    let icon = json!("data:image/png;base64,aWNvbg==");
+    let listed = machine.person("browser.tabs", Value::Null).await.unwrap();
+    assert_eq!(listed[0]["icon"], icon);
+    let tabs = machine.by(by, "browser.tabs", Value::Null).await.unwrap();
+    assert!(tabs[0].get("icon").is_none());
+}
+
 /// A driver that ends took its tabs with it: the list is empty, and it
 /// says the next driver's tabs.
 #[tokio::test]
