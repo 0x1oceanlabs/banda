@@ -506,13 +506,19 @@ fn words_of(prompt: &[ContentBlock]) -> String {
 }
 
 /// The Person's message in `said`, a prompt's words, past the notices
-/// Banda puts before it (the agents engine's `notices::before`).
+/// Banda puts before it (the agents engine's `notices::before`), and what
+/// a Task still owes after a summary (its `waits::owed`).
 fn asked(said: &str) -> &str {
-    const NOTICES: &str = "Since your last turn, Banda told your Person this";
-    match said.strip_prefix(NOTICES) {
-        Some(notices) => notices.split_once("\n\n").map_or(said, |(_, asked)| asked),
-        None => said,
-    }
+    const BEFORE: [&str; 2] = [
+        "Since your last turn, Banda told your Person this",
+        "Your conversation was summarised.",
+    ];
+    BEFORE
+        .iter()
+        .fold(said, |said, before| match said.strip_prefix(before) {
+            Some(line) => line.split_once("\n\n").map_or(said, |(_, asked)| asked),
+            None => said,
+        })
 }
 
 /// The prompt past Banda's line of the machine its Person writes from
