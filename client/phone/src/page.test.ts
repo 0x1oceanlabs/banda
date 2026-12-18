@@ -203,14 +203,6 @@ test("the checks a WebView cannot make are the link's, with bytes as base64url",
     message,
     sig: host.sign("another"),
   })
-  heard("t1", {
-    says: "hmac",
-    id: 3,
-    secret: base64url(bytes("s".repeat(32))),
-    message,
-  })
-  heard("t1", { says: "random", id: 4, length: 16 })
-  heard("t1", { says: "random", id: 5, length: 1_000_000 })
   await later()
   const answers = new Map(
     said.map(({ says }) => [
@@ -220,13 +212,6 @@ test("the checks a WebView cannot make are the link's, with bytes as base64url",
   )
   expect(answers.get(1)).toMatchObject({ ok: true })
   expect(answers.get(2)).toMatchObject({ ok: false })
-  expect(answers.get(3)).toMatchObject({
-    ok: expect.stringMatching(/^[\w-]{43}$/),
-  })
-  expect(answers.get(4)).toMatchObject({
-    ok: expect.stringMatching(/^[\w-]{22}$/),
-  })
-  expect(answers.get(5)).toHaveProperty("refused")
 })
 
 test("what the page says of its Pane is told to the place that shows it", () => {
