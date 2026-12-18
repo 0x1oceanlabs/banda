@@ -24,7 +24,7 @@
 use crate::{Failed, Harness};
 use banda_kernel::{Environment, ProjectId};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -47,25 +47,50 @@ pub struct Activity(Arc<Used>);
 
 #[derive(Debug)]
 struct Used {
-    busy: AtomicUsize,
+    /// How many hold the host busy, by whose work it is: `None` for work
+    /// of no one in particular.
+    holds: Mutex<HashMap<Option<Arc<str>>, usize>>,
     last: Mutex<Instant>,
 }
 
 /// While it lives, its host is busy, so not let go as idle.
-pub struct Held(Activity);
+pub struct Held(Activity, Option<Arc<str>>);
 
 impl Drop for Held {
     fn drop(&mut self) {
         self.0.touch();
-        self.0.0.busy.fetch_sub(1, Ordering::SeqCst);
+        let mut holds = self.0.0.holds.lock().unwrap();
+        if let Some(count) = holds.get_mut(&self.1) {
+            *count -= 1;
+            if *count == 0 {
+                holds.remove(&self.1);
+            }
+        }
     }
 }
 
 impl Activity {
     /// Keeps the host busy while the guard lives.
     pub fn hold(&self) -> Held {
-        self.0.busy.fetch_add(1, Ordering::SeqCst);
-        Held(self.clone())
+        self.hold_for(None)
+    }
+
+    /// Keeps the host busy for `whose` work while the guard lives: `None`
+    /// for work of no one in particular.
+    pub fn hold_for(&self, whose: Option<&str>) -> Held {
+        let whose: Option<Arc<str>> = whose.map(Into::into);
+        let mut holds = self.0.holds.lock().unwrap();
+        *holds.entry(whose.clone()).or_default() += 1;
+        Held(self.clone(), whose)
+    }
+
+    /// Whether someone holds the host busy for work that is not `whose`'s;
+    /// with no `whose`, for any work.
+    pub fn held_besides(&self, whose: Option<&str>) -> bool {
+        let holds = self.0.holds.lock().unwrap();
+        holds
+            .keys()
+            .any(|held| whose.is_none() || held.as_deref() != whose)
     }
 
     /// Marks the host as just used.
@@ -75,8 +100,7 @@ impl Activity {
 
     /// Since when it has been used, or `None` while it is held.
     pub fn idle_since(&self) -> Option<Instant> {
-        let busy = self.0.busy.load(Ordering::SeqCst) > 0;
-        (!busy).then(|| *self.0.last.lock().unwrap())
+        (!self.held_besides(None)).then(|| *self.0.last.lock().unwrap())
     }
 }
 
@@ -84,7 +108,7 @@ impl Activity {
 impl Default for Activity {
     fn default() -> Self {
         Activity(Arc::new(Used {
-            busy: AtomicUsize::new(0),
+            holds: Mutex::default(),
             last: Mutex::new(Instant::now()),
         }))
     }
@@ -156,6 +180,12 @@ impl<H> Default for Slot<H> {
 }
 
 impl<H> Slot<H> {
+    /// Lets go of its host on purpose: no crash to count.
+    fn let_go(&mut self) {
+        self.host = None;
+        self.deaths = 0;
+    }
+
     fn died(&mut self) {
         let healthy = self.started.is_some_and(|at| at.elapsed() >= HEALTHY);
         self.deaths = if healthy { 0 } else { self.deaths + 1 };
@@ -218,9 +248,7 @@ impl<H: Host> Hosts<H> {
                 return Ok(host.clone());
             }
             if host.alive() {
-                // A deliberate replacement is not a crash.
-                slot.host = None;
-                slot.deaths = 0;
+                slot.let_go();
             } else {
                 slot.died();
             }
@@ -265,8 +293,26 @@ impl<H: Host> Hosts<H> {
     fn stale(entry: &Arc<Entry<H>>) {
         entry.stale.store(true, Ordering::SeqCst);
         if let Ok(mut slot) = entry.slot.try_lock() {
-            slot.host = None;
-            slot.deaths = 0;
+            slot.let_go();
+        }
+    }
+
+    /// Lets go of the host of the Harness entry `harness` in `project` if
+    /// it is alive and `test` holds for it, waiting only for that slot. A
+    /// host that died is left for its next start to count.
+    pub async fn let_go_if(
+        &self,
+        project: ProjectId,
+        harness: &str,
+        test: impl FnOnce(&H) -> bool,
+    ) {
+        let key = (project, harness.to_owned());
+        let Some(entry) = self.slots.lock().unwrap().get(&key).cloned() else {
+            return;
+        };
+        let mut slot = entry.slot.lock().await;
+        if (slot.host.as_deref()).is_some_and(|host| host.alive() && test(host)) {
+            slot.let_go();
         }
     }
 
@@ -314,8 +360,7 @@ impl<H: Host> Hosts<H> {
                     && !host.serving()
             });
             if idle {
-                slot.host = None;
-                slot.deaths = 0;
+                slot.let_go();
             }
         }
     }
@@ -335,6 +380,7 @@ async fn sweep<H: Host>(hosts: Weak<Hosts<H>>, idle: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicUsize;
 
     #[test]
     fn a_host_that_keeps_dying_waits_longer_each_time() {
@@ -414,6 +460,41 @@ mod tests {
         fn idle_since(&self) -> Option<Instant> {
             None
         }
+    }
+
+    #[tokio::test]
+    async fn a_host_is_let_go_only_as_its_test_says() {
+        let hosts = Hosts::<Kept>::new(Duration::from_secs(60));
+        let known = crate::Harnesses::known();
+        let (project, harness) = (ProjectId::new(), known.find(&known.views()[0].id).unwrap());
+        hosts.let_go_if(project, &harness.id, |_| true).await;
+        let first = hosts.get(project, here(), &harness).await.unwrap().0;
+
+        hosts
+            .let_go_if(project, &harness.id, |host| host.0 != first)
+            .await;
+        let same = hosts.get(project, here(), &harness).await.unwrap().0;
+        assert_eq!(same, first, "kept, as its test refused");
+
+        hosts
+            .let_go_if(project, &harness.id, |host| host.0 == first)
+            .await;
+        let again = hosts.get(project, here(), &harness).await.unwrap().0;
+        assert!(again > first, "let go as its test said");
+    }
+
+    #[test]
+    fn a_hold_says_whose_work_it_is() {
+        let activity = Activity::default();
+        let mine = activity.hold_for(Some("mine"));
+        assert!(!activity.held_besides(Some("mine")));
+        assert!(activity.held_besides(Some("theirs")));
+        let none = activity.hold();
+        let besides = activity.held_besides(Some("mine"));
+        assert!(besides, "work of no one in particular");
+        drop((mine, none));
+        assert!(!activity.held_besides(Some("theirs")));
+        assert!(activity.idle_since().is_some());
     }
 
     #[tokio::test]

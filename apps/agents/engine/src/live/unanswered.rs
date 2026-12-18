@@ -37,38 +37,24 @@ impl Live {
         };
         // Whole once begun, even if the Harness ends the turn meanwhile.
         let live = self.clone();
-        let given =
-            tokio::spawn(async move { live.give_up(project, thread, turn, &session).await });
+        let given = tokio::spawn(async move { live.give_up(project, thread, &session).await });
         let _ = given.await;
     }
 
-    async fn give_up(&self, project: ProjectId, thread: ThreadId, turn: TurnId, session: &Session) {
+    async fn give_up(&self, project: ProjectId, thread: ThreadId, session: &Session) {
         let harness = session.harness();
         self.cut_off(&Cut::Unanswered, |held| {
             (held.project, held.thread) == (project, thread) && held.harness == harness
         });
-        let process = session.connection();
-        let others = {
-            let turns = self.turns.lock().unwrap();
-            // A turn another Thread's Agent went on with sends no prompt.
-            let turned = (turns.running.iter())
-                .any(|(other, running)| *other != turn && running.runs_in(process));
-            let lane = (turns.lanes.values().chain(turns.crews.values())).any(|held| {
-                let there = held.session.upgrade().is_some_and(|it| it.runs_in(process));
-                held.thread != thread && there
-            });
-            turned || lane
-        };
-        // Read with no lock held: whether it serves looks at the system.
-        let shared = others || session.shared();
-        // Only the process its slot holds now: one let go already may
-        // have a new one there.
-        let running = self.hosts.running(project).await;
-        let held = (running.iter()).any(|(id, host)| id == harness && session.runs_in(host));
-        if held && !shared {
-            self.hosts.let_go(project, Some(harness));
+        // Read before its slot is taken: whether it serves looks at the
+        // system. Only the process its slot holds now: one let go already
+        // may have a new one there.
+        if !session.shared() {
+            (self.hosts)
+                .let_go_if(project, harness, |host| session.runs_in(host))
+                .await;
         }
         // Closed within its time: the Thread's next turn opens one again.
-        process.forget_thread(thread).await;
+        session.connection().forget_thread(thread).await;
     }
 }

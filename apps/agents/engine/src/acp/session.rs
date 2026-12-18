@@ -150,8 +150,8 @@ impl Session {
     }
 
     /// Whether the session runs in `connection`, the Harness's process.
-    pub fn runs_in(&self, connection: &Arc<Connection>) -> bool {
-        Arc::ptr_eq(&self.connection, connection)
+    pub fn runs_in(&self, connection: &Connection) -> bool {
+        std::ptr::eq(&*self.connection, connection)
     }
 
     /// The Harness's name, for plain words.
@@ -169,10 +169,10 @@ impl Session {
         self.connection.steers()
     }
 
-    /// Keeps the Harness's process from being let go as idle, while the
-    /// returned guard lives.
+    /// Keeps the Harness's process from being let go as idle, for this
+    /// session's work, while the returned guard lives.
     pub fn keep(&self) -> Held {
-        self.connection.keep()
+        self.connection.keep(Some(&self.id))
     }
 
     /// Marks the Harness's process as just used.
@@ -205,11 +205,10 @@ impl Session {
     }
 
     /// Whether other work goes on in its process: another session's prompt
-    /// or work in the background, or a server or a trial an Agent started
-    /// there.
+    /// or work in the background, a hold of another session's or of a turn
+    /// opening its own, or a server or a trial an Agent started there.
     pub fn shared(&self) -> bool {
-        let connection = &self.connection;
-        connection.routes.busy_besides(Some(&self.id)) || connection.process.serving()
+        self.connection.busy_besides(Some(&self.id)) || self.connection.process.serving()
     }
 
     /// Hears what the session says between the engine's turns, from now on;

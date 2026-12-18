@@ -558,8 +558,9 @@ PR.
   with what it said kept, and
   its end says why. Its Thread's session and sub-agents are let go, and so
   is its process, unless other work goes on there (another Thread's turn,
-  sub-agent or background command, or a server an Agent started): its next
-  message then starts a new one. A turn the Agent went on with by itself
+  one still opening its session too, sub-agent or background command, or a
+  server an Agent started; each hold of the process says whose work it
+  is): its next message then starts a new one. A turn the Agent went on with by itself
   is not timed so: once stopped, quiet ends it, a call it never ended too.
 - **A failed turn says why, and what can be done.** Its class is one of:
   sign-in needed, usage limit (with when it resets, if the Harness says),
