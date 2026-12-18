@@ -8,6 +8,7 @@ import {
 } from "@banda/contract/door"
 import { afterEach, expect, test, vi } from "vitest"
 import {
+  ANSWERS_IN,
   browserDevice,
   keyed as keyedMachines,
   doorOf,
@@ -15,6 +16,7 @@ import {
   machineAtDoor,
   machineLook,
   selfOf,
+  within,
 } from "./browser"
 import type { Look } from "@banda/contract/look"
 
@@ -134,6 +136,36 @@ test("the door is the page's own address, by wss where the page came by https", 
   const at = (href: string) => doorOf(new URL(href) as unknown as Location)
   expect(at("https://arc.example.ts.net/")).toBe("wss://arc.example.ts.net/ws")
   expect(at("http://127.0.0.1:4711/#pane/1")).toBe("ws://127.0.0.1:4711/ws")
+})
+
+test("in a browser with no AbortSignal.timeout, as Safari before 16, the door that answers is named, and one that says nothing is let go of in time (#4118)", async () => {
+  vi.useFakeTimers()
+  const timeout = AbortSignal.timeout
+  Object.assign(AbortSignal, { timeout: undefined })
+  try {
+    const answers = async () => ({
+      ok: true,
+      text: async () => "Banda on arc · k\n",
+    })
+    expect(await machineAtDoor(answers as never)).toBe("arc")
+    const silent = machineAtDoor(
+      (_, init) =>
+        new Promise((_, failed) =>
+          init!.signal!.addEventListener("abort", () =>
+            failed(new Error("ended"))
+          )
+        )
+    )
+    await vi.advanceTimersByTimeAsync(ANSWERS_IN)
+    expect(await silent).toBeUndefined()
+    // It ends as the browser's own would.
+    const ends = within(10)
+    await vi.advanceTimersByTimeAsync(10)
+    expect((ends.reason as DOMException).name).toBe("TimeoutError")
+  } finally {
+    Object.assign(AbortSignal, { timeout })
+    vi.useRealTimers()
+  }
 })
 
 test("the machine at the door is named by its one line, and by nothing else that answers there", async () => {

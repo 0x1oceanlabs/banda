@@ -11,6 +11,7 @@ import { hearMissing, missing, NoAnswer, NotCome, notComeIn } from "./NotCome"
 vi.mock("../boot/browser", () => ({
   ANSWERS_IN: 5000,
   machineAtDoor: vi.fn(),
+  within: () => new AbortController().signal,
 }))
 vi.mock("../safe/starts", () => ({
   servedAgain: vi.fn(),

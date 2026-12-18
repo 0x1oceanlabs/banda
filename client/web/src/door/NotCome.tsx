@@ -9,7 +9,7 @@ import { type Engine, PING, Refused } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { ANSWERS_IN, machineAtDoor } from "../boot/browser"
+import { ANSWERS_IN, machineAtDoor, within } from "../boot/browser"
 import { servedAgain, waits } from "../safe/starts"
 import { DoorCard } from "./DoorCard"
 
@@ -21,14 +21,14 @@ const COMES_IN = 15_000
  * its name for 5 s before. */
 const REFUSED_IN = 6_000
 
-/** Runs `say` once the window has not come `within` ms in sight of the
+/** Runs `say` once the window has not come in `ms` in sight of the
  * Person: a phone stops a page out of sight, which then waits anew. Gives
  * back what ends the wait, as an effect does. */
-export function notComeIn(say: () => void, within = COMES_IN): () => void {
+export function notComeIn(say: () => void, ms = COMES_IN): () => void {
   let over: ReturnType<typeof setTimeout> | undefined
   const seen = () => {
     clearTimeout(over)
-    if (!document.hidden) over = setTimeout(say, within)
+    if (!document.hidden) over = setTimeout(say, ms)
   }
   seen()
   document.addEventListener("visibilitychange", seen)
@@ -98,7 +98,7 @@ function ours(href: string): boolean {
 const askAnew = (said: string) =>
   Promise.allSettled(
     missing(said).map((href) =>
-      fetch(href, { cache: "reload", signal: AbortSignal.timeout(ASKS_IN) })
+      fetch(href, { cache: "reload", signal: within(ASKS_IN) })
     )
   )
 
