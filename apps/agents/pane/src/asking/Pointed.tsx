@@ -50,6 +50,7 @@ import {
 } from "./away"
 import { waitsFor } from "./asking"
 import { StandsInChat, usePointsInChat } from "./InChat"
+import { questionOf } from "./in-view"
 import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
@@ -279,7 +280,7 @@ function PointedCard({
   const { id, at } = question
   useEffect(() => {
     if (!says || !waits) return
-    says(entry, { question: `${project}/${id}`, who: title, words, at })
+    says(entry, { question: questionOf(project, id), who: title, words, at })
     return () => says(entry, undefined)
   }, [says, waits, entry, project, id, title, words, at])
   const keyed = points?.keyed === entry

@@ -30,12 +30,15 @@ export type Shown =
   | { kind: "quiet"; why: string }
   | { kind: "line" }
 
+/** The name of the Task that asks, with its machine where it is read
+ * from another. */
+export const taskOf = ({ title, machine }: Pointed) =>
+  machine ? `${title} on ${machine}` : title
+
 export function shownOf(reading: Reading): Shown {
   if (reading.state === "loading") return { kind: "none" }
   if (reading.state === "ready") {
-    const { title, machine } = reading.view
-    const task = machine ? `${title} on ${machine}` : title
-    return { kind: "card", view: reading.view, task }
+    return { kind: "card", view: reading.view, task: taskOf(reading.view) }
   }
   // Gone, it says so; else, as refused to this Person or Project, it
   // still says where to answer.

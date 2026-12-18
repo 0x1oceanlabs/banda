@@ -47,6 +47,11 @@ export type Pointing = {
   at: number
 }
 
+/** The key of Question `item` of Project `project`, as `Pointing` names
+ * it. */
+export const questionOf = (project: string, item: string) =>
+  `${project}/${item}`
+
 /** One of those, by the id of the entry that points at it. */
 export type Pointed = Pointing & { id: string }
 

@@ -21,6 +21,7 @@ agents.may_move_here	whether a Task may move here	-
 agents.may_rewind	whether a turn may be rewound	-
 agents.moving	the Tasks on their way, without their moves' IDs	-
 agents.pointed	the Question a Task's Agent pointed at, read where it is asked, to the Person that Task works for alone	-
+agents.pointing	which of the Questions a Task's Agent pointed at wait, read where each is asked, to the Person that Task works for alone	apps/agents/engine/tests/agents.rs::a_task_says_which_of_its_pointers_wait
 agents.search	lines of the Project's Tasks	-
 agents.subagent	a sub-agent's entries, part of its Task	-
 agents.task	a Task whole	-

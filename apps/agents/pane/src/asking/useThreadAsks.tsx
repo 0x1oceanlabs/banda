@@ -8,7 +8,7 @@
 import { useMemo, useRef } from "react"
 import { useHere } from "@banda/core/react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Asking, Item } from "@banda/contract/agents"
+import type { Asking, Item, ThreadId } from "@banda/contract/agents"
 import { type Asked, asked, byHarness, byOther } from "../thread/asks"
 import { drawerOf } from "../thread/claims"
 import { crewAsker } from "../thread/crew"
@@ -17,13 +17,16 @@ import type { Followed } from "../thread/live-thread"
 import { askerOf } from "../thread/subagents"
 import { AskBar } from "./AskBar"
 import { aboutOf, keyAnswer, type Press, waitsFor } from "./asking"
+import { usePointedEarly } from "./early"
 import type { Values } from "./form"
 import { StandsInChat, useAsksInChat } from "./InChat"
+import { onceEach } from "./in-view"
 import { type AnswerKeys, QuestionCard } from "./Questions"
 
 export function useThreadAsks({
   engine,
   project,
+  thread,
   state,
   claimed,
   listed,
@@ -37,6 +40,7 @@ export function useThreadAsks({
 }: {
   engine: Engine
   project: ProjectId
+  thread: ThreadId | null
   state: Followed | undefined
   /** Those an App draws itself, docked in the Slot: they have no card
    * here, and so no keys of one (ADR 0132, #2030). */
@@ -55,12 +59,13 @@ export function useThreadAsks({
   onGo: (ask: string) => void
 }) {
   const inChat = useHere((here) => here.next === true)
-  const { open, pointed, keyed, stands, says } = useAsksInChat(
-    inChat,
-    state,
-    claimed,
-    listed,
-    readEarlier
+  const early = usePointedEarly(engine, project, thread, inChat, state?.earlier)
+  const asks = useAsksInChat(inChat, state, claimed, listed, readEarlier)
+  const { open, keyed, stands, says } = asks
+  // Those pointed at before the first page held come first (#4102).
+  const pointed = useMemo(
+    () => (early.length ? onceEach([...early, ...asks.pointed]) : asks.pointed),
+    [early, asks.pointed]
   )
   const docked = inChat ? undefined : drawerOf(state && asked(state), claimed)
   // The one the keys answer: the Thread's own, or the entry that points

@@ -114,6 +114,7 @@ export const DOES = {
   "agents.ask": "act",
   "agents.point": "act",
   "agents.pointed": "read",
+  "agents.pointing": "read",
   "agents.decisions": "read",
   "agents.unask": "act",
   "agents.go_on": "act",

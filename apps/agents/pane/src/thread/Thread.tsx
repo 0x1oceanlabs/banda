@@ -240,6 +240,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const asks = useThreadAsks({
     engine,
     project,
+    thread,
     state,
     claimed,
     listed: writers.own?.asking,

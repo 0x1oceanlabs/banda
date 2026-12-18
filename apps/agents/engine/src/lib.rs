@@ -979,6 +979,9 @@ banda_kernel::methods! {
         command point(points::Point) -> String, Write, tool "point", seldom;
         /// What a pointer shows: its Question, read where it is (#4091).
         call pointed(points::PointedAsk) -> points::Pointed, Read;
+        /// The pointers of a Task whose Question waits, of its latest
+        /// (#4102): a window counts those it holds no page of yet.
+        call pointing(points::PointingAsk) -> Vec<points::PointerWaits>, Read;
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
@@ -2380,6 +2383,14 @@ impl Agents {
         ask: points::PointedAsk,
     ) -> Result<points::Pointed, Refusal> {
         points::pointed(&call, ask, self.machine_named()).await
+    }
+
+    async fn pointing(
+        &self,
+        call: Call,
+        ask: points::PointingAsk,
+    ) -> Result<Vec<points::PointerWaits>, Refusal> {
+        points::pointing(&call, ask).await
     }
 
     async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {

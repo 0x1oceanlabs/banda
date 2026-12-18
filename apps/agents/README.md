@@ -916,10 +916,15 @@ PR.
   Task's Question an entry points at counts there too, after the
   Thread's own, each once: its card says to its Thread that it waits
   (`InChat.tsx`'s `Points`), and the keys answer it by the card's own
-  door (#4099). It counts those whose entries the chat holds, not one
-  pointed at before its first page, and one of another machine as its
-  card last read it (#4096). The old window docks the first on the
-  composer, as ADR 0058 says.
+  door (#4099). One pointed at before the first page the chat holds no
+  card says: `agents.pointing` names the latest 20 pointers before it
+  whose Question waits, each read where it is asked, but a Question an
+  entry the chat holds points at too, and the line counts them first
+  (`asking/early.ts`, #4102), read as the chat opens, as the window comes
+  to the front and every 30 s while one counts. One of
+  another machine counts as it was last read (#4096); one of a machine
+  away is left out, with the others of its Project. The old window docks
+  the first on the composer, as ADR 0058 says.
 - **In the new window a Person makes an Arc in two ways** (#3842). New Arc
   (`agents.arc.new`, which answers `new.arc@1`) opens a New Task's page
   asked as an Arc: `ThreadArgs.arc` marks the draft, and `useNewArc`
