@@ -129,6 +129,32 @@ test("no key answers a question out of sight: Enter brings it, and a row of the 
   await expect(first).toHaveCount(1)
 })
 
+test("a question far up a chat drawn anew is reached at once: the rows on the way take their room as it goes (#4101)", async () => {
+  const { task, card, chat, box, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  const asked = question("Which layout stays?")
+  await expect(asked).toBeVisible()
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    await box.fill(`more ${n}\n\n${"A line of it.\n\n".repeat(20)}`)
+    await box.press("ControlOrMeta+Enter")
+    await expect(card.getByText(`You said: more ${n}`)).toBeVisible()
+  }
+  // The card drawn anew, at the chat's end: no row before it was drawn
+  // there, so each counts as 10rem until it is.
+  window.banda("act", "window.next")
+  await expect(card).toHaveCount(0)
+  window.banda("act", "window.next")
+  await expect(card.getByText("You said: more 6")).toBeVisible()
+  await expect.poll(inView(chat, asked)).toBe(false)
+
+  await box.click()
+  await box.press("Enter")
+  await expect(chat.locator("[data-marked]")).toContainText(
+    "Which layout stays?"
+  )
+  await expect.poll(inView(chat, asked), { timeout: 4000 }).toBe(true)
+})
+
 test("going to a question as a reply lands stays there: the chat is not taken back to its end", async () => {
   const { task, chat, box, line, question } = await nextWindow("hello")
   ask(task, "Which layout stays?")
