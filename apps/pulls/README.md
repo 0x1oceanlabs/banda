@@ -50,8 +50,11 @@ address, or `answer.unposted` with why. A page of another repository
 than the Project's is posted on too: the Person sees it on the card
 before they answer. The same listener hears `question.asked` with a page,
 reads whether its repository is private once a repository while the
-engine runs, and says `page.read`, for the card's mark; one it cannot
-read it says nothing of.
+engine runs, its name in any case, and says `page.read`, for the card's
+mark. It reads beside the listener's loop, so a GitHub slow to answer
+holds no turn and no post; a read holds ten minutes, so a repository
+made public since is read again. One it cannot read it says nothing of,
+and one heard before the engine stopped is not read again.
 
 In the new window a Task that links pull requests has them in its details
 too, the section Pull requests (`pane/src/PullsDetails.tsx`, in Threads'

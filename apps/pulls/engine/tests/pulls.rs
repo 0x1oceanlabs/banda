@@ -823,7 +823,8 @@ async fn the_persons_answer_is_posted_as_its_words_and_an_agents_is_not() {
 }
 
 /// Each Question on a page is told whether its repository is private,
-/// read once a repository; one with no page is not read (#4297).
+/// read once a repository, its name in any case; one with no page is not
+/// read (#4297).
 #[cfg(unix)]
 #[tokio::test]
 async fn a_questions_page_is_read_private_once_a_repository() {
@@ -837,7 +838,7 @@ async fn a_questions_page_is_read_private_once_a_repository() {
     for (item, on) in [
         ("q1", Some("https://github.com/o/r/pull/1")),
         ("q2", None),
-        ("q3", Some("https://github.com/o/r/issues/2")),
+        ("q3", Some("https://github.com/O/R/issues/2")),
         ("q4", Some("https://github.com/o/s/pull/3")),
     ] {
         let said = world.call(agent, "agents.say", asked(item, on)).await;

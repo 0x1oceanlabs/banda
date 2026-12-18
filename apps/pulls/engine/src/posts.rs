@@ -15,14 +15,20 @@ use crate::github::{self, Missed};
 use crate::model::PullRef;
 use crate::steps::{self, quoted};
 use crate::store::VERSION;
-use banda_kernel::{Event, Listener, Participant};
+use banda_kernel::{Event, Listener, ModuleProject, Participant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
 /// The name of its listener of the Tasks' Questions on a page.
 pub const POSTS: &str = "posts";
+
+/// How long a repository's read holds: one made public or private since
+/// is read again before its next Question shows it.
+const HOLDS: Duration = Duration::from_secs(600);
 
 /// `question.asked`, of what pulls reads: its page, if it has one.
 #[derive(Deserialize)]
@@ -39,13 +45,24 @@ struct Posting {
     words: String,
 }
 
+/// A Question's page to read, and where to say it.
+struct ToRead {
+    project: ModuleProject,
+    subject: Option<String>,
+    author: Participant,
+    item: String,
+    page: PullRef,
+}
+
 /// Says whether each Question's page is private, and posts each answer
 /// the Tasks ask to, once at most: it is acked before it goes, so an
 /// engine that stops while it posts does not post it again as it starts;
-/// the Person posts it again from its card.
+/// the Person posts it again from its card. A page is read beside the
+/// loop, so a GitHub slow to answer holds neither a turn nor a post; one
+/// heard before the engine stopped is not read again.
 pub async fn follow(mut heard: Listener, gh: PathBuf) {
-    // Whether each repository is private, by its host and name.
-    let mut private = HashMap::<(String, String), bool>::new();
+    let (to_read, wanted) = mpsc::unbounded_channel();
+    tokio::spawn(reads(wanted, gh.clone()));
     loop {
         let event = match heard.next().await {
             Ok(Some(event)) => event,
@@ -63,50 +80,80 @@ pub async fn follow(mut heard: Listener, gh: PathBuf) {
             tracing::warn!(%error, "pulls could not keep what it heard to post");
             return;
         }
-        let said = if event.kind == "question.asked" {
-            read(&gh, &mut private, &event).await
-        } else {
-            posted(&gh, &event).await
-        };
-        let Some((kind, said)) = said else {
+        let (subject, author) = (event.subject.clone(), event.author);
+        if event.kind == "question.asked" {
+            if let Some((item, page)) = asked(&event) {
+                let read = ToRead {
+                    project,
+                    subject,
+                    author,
+                    item,
+                    page,
+                };
+                let _ = to_read.send(read);
+            }
             continue;
-        };
-        let (subject, author) = (event.subject, event.author);
-        let told = project.write(move |tx| {
-            tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
-            Ok(())
-        });
-        if let Err(error) = told.await {
-            tracing::warn!(%error, "pulls could not say what it read or posted");
+        }
+        if let Some((kind, said)) = posted(&gh, &event).await {
+            say(&project, subject, author, kind, said).await;
         }
     }
 }
 
-/// `page.read` of the Question `event` asks, whether its page's
-/// repository is private: nothing for one with no page, or one GitHub
-/// does not say.
-async fn read(
-    gh: &Path,
-    private: &mut HashMap<(String, String), bool>,
-    event: &Event,
-) -> Option<(&'static str, Value)> {
+/// The Question `event` asks and its page, if it names one.
+fn asked(event: &Event) -> Option<(String, PullRef)> {
     let asked = serde_json::from_value::<Asked>(event.payload.clone()).ok()?;
-    let page = banda_forge::parse_page(&asked.on?)?;
-    let repository = (page.host.clone(), page.repo.clone());
-    let is = match private.get(&repository) {
-        Some(is) => *is,
-        None => {
-            let (owner, name) = github::owner_and_name(&page.repo)?;
-            let query = format!(
-                "query {{ repository(owner: \"{owner}\", name: \"{name}\") {{ isPrivate }} }}"
-            );
-            let answer = github::ask(gh, &page.host, &query).await.ok()?;
-            let is = answer["data"]["repository"]["isPrivate"].as_bool()?;
-            private.insert(repository, is);
-            is
-        }
-    };
-    Some(("page.read", json!({ "item": asked.item, "private": is })))
+    Some((asked.item, banda_forge::parse_page(&asked.on?)?))
+}
+
+/// Says `page.read` of each Question `wanted`, one after another: whether
+/// its page's repository is private, read once a repository while the
+/// read holds, its name in any case. One GitHub does not say is said
+/// nothing of, and read again for the next.
+async fn reads(mut wanted: mpsc::UnboundedReceiver<ToRead>, gh: PathBuf) {
+    let mut known = HashMap::<(String, String), (bool, Instant)>::new();
+    while let Some(read) = wanted.recv().await {
+        let page = &read.page;
+        let repository = (page.host.to_lowercase(), page.repo.to_lowercase());
+        let is = match known.get(&repository) {
+            Some((is, at)) if at.elapsed() < HOLDS => *is,
+            _ => {
+                let Some(is) = private(&gh, page).await else {
+                    continue;
+                };
+                known.insert(repository, (is, Instant::now()));
+                is
+            }
+        };
+        let said = json!({ "item": read.item, "private": is });
+        say(&read.project, read.subject, read.author, "page.read", said).await;
+    }
+}
+
+/// Whether `page`'s repository is private, as GitHub says.
+async fn private(gh: &Path, page: &PullRef) -> Option<bool> {
+    let (owner, name) = github::owner_and_name(&page.repo)?;
+    let query =
+        format!("query {{ repository(owner: \"{owner}\", name: \"{name}\") {{ isPrivate }} }}");
+    let answer = github::ask(gh, &page.host, &query).await.ok()?;
+    answer["data"]["repository"]["isPrivate"].as_bool()
+}
+
+/// Says `kind` with `said` of the Task `subject`, as `author` asked it.
+async fn say(
+    project: &ModuleProject,
+    subject: Option<String>,
+    author: Participant,
+    kind: &'static str,
+    said: Value,
+) {
+    let told = project.write(move |tx| {
+        tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
+        Ok(())
+    });
+    if let Err(error) = told.await {
+        tracing::warn!(%error, "pulls could not say what it read or posted");
+    }
 }
 
 /// How the post `event` asks for went: nothing for one not the Person's.
