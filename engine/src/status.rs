@@ -440,7 +440,7 @@ impl Lists {
     /// cannot read stays, its counts not known.
     fn take(&mut self, project: ProjectId, name: Option<String>, listing: Listing) {
         let list = match listing {
-            Listing::Read(list) => Some(list),
+            Listing::Read(list) => Some(*list),
             Listing::Unread(error) => {
                 let known = self.projects.get(&project);
                 if known.is_none_or(|known| known.list.is_some()) {
@@ -570,7 +570,7 @@ async fn comes(at: Option<i64>) {
 
 /// A Project's Threads as the engine lists them.
 enum Listing {
-    Read(ThreadList),
+    Read(Box<ThreadList>),
     /// In words this program does not read, as an engine of another build
     /// may say them.
     Unread(serde_json::Error),
@@ -612,7 +612,8 @@ impl Reads for Client {
 /// `project`'s Threads as the engine lists them.
 async fn threads(reader: &mut impl Reads, project: ProjectId) -> Result<Listing, Failure> {
     match reader.read(Listed::Threads(project)).await {
-        Ok(list) => Ok(serde_json::from_value(list).map_or_else(Listing::Unread, Listing::Read)),
+        Ok(list) => Ok(serde_json::from_value(list)
+            .map_or_else(Listing::Unread, |list| Listing::Read(Box::new(list)))),
         Err(Failure::Refused(_)) => Ok(Listing::Refused),
         Err(broken) => Err(broken),
     }
@@ -1135,7 +1136,7 @@ mod tests {
         lists.take(
             project,
             Some("banda".into()),
-            Listing::Read(list(json!([]))),
+            Listing::Read(Box::new(list(json!([])))),
         );
         assert_eq!(lists.counts(0, true), Some(AgentCounts::default()));
         // Another build lists it in words this one does not read: say
@@ -1149,7 +1150,7 @@ mod tests {
         assert_eq!(lists.counts(0, true), None);
         assert_eq!(lists.at().collect::<Vec<_>>(), [(project, 7)], "followed");
         // Read once more, it counts again.
-        lists.take(other, None, Listing::Read(list(json!([]))));
+        lists.take(other, None, Listing::Read(Box::new(list(json!([])))));
         assert_eq!(lists.counts(0, true), Some(AgentCounts::default()));
         // A Project the engine no longer lists goes.
         lists.take(other, None, Listing::Refused);
