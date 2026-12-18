@@ -236,12 +236,13 @@ test("asked for the list, as by its key, the list takes the focus on the open Ta
   expect(listbox.getAttribute("role")).toBe("listbox")
   expect(picked()).toMatch(/^Seen/)
   // The pick moved and left behind, the key puts it back on the open one.
+  const open = document.querySelector('[aria-selected="true"]')
   await act(async () =>
     listbox.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
     )
   )
-  expect(picked()).not.toMatch(/^Seen/)
+  expect(document.querySelector('[aria-selected="true"]')).not.toBe(open)
   await act(async () => listbox.blur())
   await act(async () => askList())
   expect(document.activeElement).toBe(listbox)
