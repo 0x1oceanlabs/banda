@@ -8,9 +8,7 @@
  * own inset. `rows.test.ts` holds that no row of the list draws its hover
  * or its height another way.
  */
-import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
-import type { LucideIcon } from "lucide-react"
 import type { MouseEvent, ReactNode } from "react"
 
 /** The hover's fill, a layer under a row that fades: it shows where the
@@ -72,35 +70,12 @@ export function RowActs({
   )
 }
 
-/** One act of a row: its icon, which a click runs and which takes no
- * focus; `data` marks it for what finds it. */
-export function RowAct({
-  icon: Icon,
-  name,
-  title,
-  onClick,
-  data,
-}: {
-  icon: LucideIcon
-  /** What a screen reader would call it. */
-  name: string
-  title: string
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void
-  data?: Record<`data-${string}`, string>
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label={name}
-      title={title}
-      tabIndex={-1}
-      className="size-5 text-muted-foreground"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      {...data}
-    >
-      <Icon className="size-3.5" />
-    </Button>
-  )
-}
+/** What makes a Button one act of a row, spread on it: an icon that a
+ * click runs, at 20 px, which takes no focus; its icon is `size-3.5`. */
+export const ROW_ACT = {
+  variant: "ghost",
+  size: "icon-xs",
+  tabIndex: -1,
+  className: "size-5 text-muted-foreground",
+  onMouseDown: (event: MouseEvent) => event.preventDefault(),
+} as const
