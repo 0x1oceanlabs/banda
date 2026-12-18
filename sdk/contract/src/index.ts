@@ -77,6 +77,7 @@ export {
   type Asking,
   type Door,
   doorIn,
+  helloTo,
   type Invited,
   invitedIn,
   base64url,
