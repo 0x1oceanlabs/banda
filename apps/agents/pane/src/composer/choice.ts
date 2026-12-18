@@ -10,7 +10,9 @@ import { useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Offer, Settings } from "@banda/contract/agents"
 import type { HarnessView } from "@banda/contract/harnesses"
+import { toast } from "@banda/ui/components/sonner"
 import { harnessTitle } from "@banda/ui/hooks/use-harnesses"
+import { problem } from "@banda/ui/lib/words"
 import { useAccounts, useHarnesses } from "../harnesses"
 import type { Followed } from "../thread/live-thread"
 import { type Move, type Moves, movesOf } from "../thread/moves"
@@ -211,7 +213,11 @@ export function useHow({
           harness: kind,
           models: starred(how, value),
         })
-        .catch(() => undefined),
+        // The machine's settings may be another's to change: say its
+        // refusal, once however many stars are clicked.
+        .catch((error: unknown) =>
+          toast.warning(problem(error, "the star"), { id: "star" })
+        ),
     onAll: () => setAllModels(true),
   }
   return {
