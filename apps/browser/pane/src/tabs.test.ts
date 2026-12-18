@@ -80,6 +80,20 @@ test("a tab whose address showed in Files goes back to what it showed, and keeps
   expect(withTabBack(before, "x", "", "fresh")).toBe(before)
 })
 
+test("a tab a page opened that only downloads goes, and its opener shows where it showed (#3366)", () => {
+  const linked = { id: "l", url: "https://a.test/x.zip", title: "" }
+  const opened = withTab(of("abc", 0), linked, 1)
+  expect(opened.shown).toBe(1)
+  expect(withTabBack(opened, "l", "", "fresh", "a")).toEqual(of("abc", 0))
+  // In the background, what showed shows on.
+  const behind = withTab(of("abc", 2), linked, 1, true)
+  expect(withTabBack(behind, "l", "", "fresh", "a")).toEqual(of("abc", 2))
+  // Its opener gone, it goes all the same.
+  expect(withTabBack(opened, "l", "", "fresh", "x").tabs).toEqual(
+    of("abc", 0).tabs
+  )
+})
+
 test("a closed tab opens again, the last first; a blank one is not kept", () => {
   keepClosed(tab("a"))
   keepClosed({ id: "x", url: "", title: "" })

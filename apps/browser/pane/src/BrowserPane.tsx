@@ -199,11 +199,21 @@ function BrowserPane({
       now.current = { ...now.current, args: next }
       now.current.update(next)
     }
+    // A tab given an address that showed nothing in it, a file shown in
+    // Files (#2763) or a download (#3366), shows again what it showed.
+    const back = (id: string) => {
+      const page = pageAt(id)
+      const was = page?.stay() ?? ""
+      change(withTabBack(now.current.args, id, was, newId(), page?.opener))
+    }
     return {
       project,
       open: (url, { from, background = false } = {}) => {
         const tab = { ...blankTab(newId()), url }
-        if (background) pageOf(tab.id, url)
+        // Its page is made now, to know its opener; out of sight while
+        // it is in the background.
+        const page = pageOf(tab.id, url)
+        if (page) page.opener = from
         const after = from === undefined ? undefined : at(from) + 1 || undefined
         change(withTab(now.current.args, tab, after, background))
         return tab.id
@@ -233,10 +243,10 @@ function BrowserPane({
         if (!run || !isOpen(project)) return false
         if (runs?.("show.file@1", args).runs === false) return false
         run("show.file@1", args)
-        const was = pageAt(id)?.stay() ?? ""
-        change(withTabBack(now.current.args, id, was, newId()))
+        back(id)
         return true
       },
+      back,
       args: () => now.current.args,
       // A Pane already shown only gets the focus: this one, by the args
       // the window keeps for it.

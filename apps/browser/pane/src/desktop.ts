@@ -78,6 +78,10 @@ export type BrowserNews =
    * the tab's Pane shows it in Banda where it can, or else downloads it
    * again from the tab, which saves it. */
   | { kind: "file"; from: number; file: string; url: string }
+  /** The Person's own tab begins to download what `url` answered, its
+   * first address: where the tab was given it, it goes back to what it
+   * showed (#3366). */
+  | { kind: "downloading"; from: number; url: string }
   /** An extension opens a tab. A Pane takes it, and answers `created`
    * with its page's ID. */
   | { kind: "create"; request: string; url: string }

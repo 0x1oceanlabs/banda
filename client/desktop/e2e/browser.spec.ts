@@ -37,8 +37,9 @@ test.afterEach(async () => {
   site?.close()
 })
 
-/** Serves `pages` on 127.0.0.1, a `.bin` one as a file to save and a
- * `.js` one as a script; returns its address. */
+/** Serves `pages` on 127.0.0.1, a `.bin` one as a file to save, its end
+ * a second late where it is `.slow.bin`, and a `.js` one as a script;
+ * returns its address. */
 async function serve(pages: Record<string, string>): Promise<string> {
   site = createServer((request, response) => {
     const body = pages[request.url ?? "/"]
@@ -52,7 +53,10 @@ async function serve(pages: Record<string, string>): Promise<string> {
           : "text/html",
       ...(file && { "content-disposition": "attachment" }),
     })
-    response.end(body ?? "<title>Missing</title>")
+    if (body === undefined || !request.url?.endsWith(".slow.bin"))
+      return response.end(body ?? "<title>Missing</title>")
+    response.write(body)
+    setTimeout(() => response.end(), 1000)
   })
   await new Promise<void>((done) => site!.listen(0, "127.0.0.1", done))
   return `http://127.0.0.1:${(site.address() as AddressInfo).port}`
@@ -505,10 +509,13 @@ test("a browser page is kept apart from Banda", async () => {
 
 test("tabs open, show and close as Chrome's, in a row, on the left or on top", async () => {
   const address = await serve({
-    "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a><a id="file" href="/notes.bin">Notes</a>',
+    "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a><a id="file" href="/notes.bin">Notes</a><a id="linked" href="/linked.bin" target="_blank">Linked</a>',
     "/beta": "<title>Beta</title>",
     "/gamma": "<title>Gamma</title>",
     "/notes.bin": "notes",
+    "/typed.bin": "typed",
+    "/linked.bin": "linked",
+    "/new.slow.bin": "slow",
   })
   window = await startWindow()
   const { app, page, dir } = window
@@ -591,10 +598,46 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
   await expect(page.getByRole("menuitem", { name: /notes\.bin/ })).toBeVisible()
   await page.keyboard.press("Escape")
 
-  // The Pane keeps its tabs: Banda's page drawn again shows them all.
-  await page.reload()
+  // An address typed that answers a file is saved, and the tab shows
+  // again the page it showed: it keeps the address no more (#3366).
+  await bar.fill(`${address}/typed.bin`)
+  await bar.press("Enter")
+  await expect.poll(() => existsSync(join(downloads, "typed.bin"))).toBe(true)
+  await expect(bar).toHaveValue(address.replace("http://", ""))
+  // A link's new tab that only downloads goes, and its opener shows, as
+  // in Chrome.
+  await inPages(app, 'document.getElementById("linked")?.click()')
+  await expect.poll(() => existsSync(join(downloads, "linked.bin"))).toBe(true)
   await expect(tabs.getByRole("tab")).toHaveText(["Alpha", "Beta", "Gamma"])
   await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
+  // In a new tab the Person typed it in, the tab is new again, and the
+  // file comes whole though its page went.
+  await pressInPage(app, "T", ["control"])
+  await bar.fill(`${address}/new.slow.bin`)
+  await bar.press("Enter")
+  await expect(bar).toHaveValue("")
+  await expect.poll(() => textOf(join(downloads, "new.slow.bin"))).toBe("slow")
+  await tab("Alpha").click()
+
+  // The Pane keeps its tabs: Banda's page drawn again shows them all, and
+  // downloads nothing again.
+  await page.reload()
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "Alpha",
+    "Beta",
+    "Gamma",
+    "New Tab",
+  ])
+  await expect(tab("Alpha")).toHaveAttribute("aria-selected", "true")
+  // While the pages before it go, reading them fails.
+  const shownTitles = () => inPages(app, "document.title").catch(() => [])
+  await expect.poll(shownTitles).toContain("Alpha")
+  expect(readdirSync(downloads).sort()).toEqual([
+    "linked.bin",
+    "new.slow.bin",
+    "notes.bin",
+    "typed.bin",
+  ])
 })
 
 /** Where `window` saves its downloads: a folder of its own. */

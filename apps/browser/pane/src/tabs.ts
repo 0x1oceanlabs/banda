@@ -112,21 +112,27 @@ export function withChanged(args: BrowserArgs, next: Tab): BrowserArgs {
 
 /**
  * `args` with the tab `id` back at `was`, the page it showed before an
- * address it was given showed elsewhere, as a file in Files (#2763). A
- * tab that showed none is a new tab again, as `fresh`, so its page goes
- * and nothing loads the address again as Banda starts.
+ * address it was given showed elsewhere, as a file in Files (#2763) or a
+ * download (#3366). A tab that showed none is a new tab again, as
+ * `fresh`, so its page goes and nothing loads the address again as Banda
+ * starts; one the tab `opener`'s page opened goes, and where it showed,
+ * its opener shows, as in Chrome.
  */
 export function withTabBack(
   args: BrowserArgs,
   id: string,
   was: string,
-  fresh: string
+  fresh: string,
+  opener?: string
 ): BrowserArgs {
   const at = args.tabs.findIndex((tab) => tab.id === id)
   const now = args.tabs[at]
   if (!now) return args
   if (was) return withChanged(args, { ...now, url: was })
-  return { ...args, tabs: args.tabs.with(at, blankTab(fresh)) }
+  const gone = opener !== undefined && withoutTab(args, at)
+  if (!gone) return { ...args, tabs: args.tabs.with(at, blankTab(fresh)) }
+  const shows = gone.tabs.findIndex((tab) => tab.id === opener)
+  return args.shown === at && shows >= 0 ? showing(gone, shows) : gone
 }
 
 /** The tabs closed lately, for Ctrl+Shift+T: the browser's, not a Pane's. */
