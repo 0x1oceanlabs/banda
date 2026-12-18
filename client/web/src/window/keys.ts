@@ -70,8 +70,8 @@ export function useKeys(next = false) {
  * the Agent's there (row 53), and the two that make it wider and narrower
  * by a step make the Agent so (#4222). The two that make a Pane taller
  * and shorter step the split panel's tile in focus (#4201). The
- * overview's draws every open Task as a small card (row 99). The arrows go between the Agent and its tabs
- * (`cardStep`, #3927).
+ * overview's draws every open Task as a small card (row 99). The arrows
+ * go between the Agent and its tabs (`cardStep`, #3927).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
   "pane.new",

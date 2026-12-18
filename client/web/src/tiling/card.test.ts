@@ -278,7 +278,7 @@ test("the border asks for the Agent's column a share of the card wide, in the en
   })
 })
 
-test("the key steps the Agent's column round the set widths the card has room for, whatever has the focus (#2742, row 53)", () => {
+test("the key steps the Agent's column round the set widths the card has room for, whatever has the focus, and the one that widens stops at the ends (#2742, row 53; #4222)", () => {
   const STEPS = ["1/3", "1/2", "2/3", "1"]
   // A card of 1400 px: the Agent 340 at least, the panel 320.
   const wide = { share: 0.45, least: 340 / 1400, most: 1080 / 1400 }
@@ -287,10 +287,12 @@ test("the key steps the Agent's column round the set widths the card has room fo
     {
       by = 1,
       room = wide,
+      wrap = true,
       ...more
     }: Partial<Parameters<typeof state>[0]> & {
       by?: 1 | -1
       room?: typeof wide
+      wrap?: boolean
     } = {}
   ) =>
     agentStep(
@@ -299,7 +301,7 @@ test("the key steps the Agent's column round the set widths the card has room fo
       room && { ...room, scale: 1400 },
       { presets: STEPS },
       by,
-      true
+      wrap
     )?.command
   function state({
     width,
@@ -330,6 +332,10 @@ test("the key steps the Agent's column round the set widths the card has room fo
   // Past the last, the first; never "1", which leaves the panel no room.
   expect(step("2/3")).toEqual(to("1/3"))
   expect(step("1/3", { by: -1 })).toEqual(to("2/3"))
+  // Wider and narrower stop at the ends.
+  expect(step("1/2", { wrap: false })).toEqual(to("2/3"))
+  expect(step("2/3", { wrap: false })).toBeUndefined()
+  expect(step("1/3", { by: -1, wrap: false })).toBeUndefined()
   // The look's own width, or one dragged between two: the next past it.
   expect(step()).toEqual(to("1/2"))
   expect(step(undefined, { by: -1 })).toEqual(to("1/3"))
