@@ -236,8 +236,9 @@ const several = (
  * file, what it reads: the Agent's set widths, which its Alt+R steps
  * through (`agentStep`), the set heights of the side panel split in two
  * tiles, which its line holds at (`tileStep`, #4201), and the rules, by
- * which the engine places what an Agent opens. The Flow, a new column's width and Stack or Deck
- * are the old window's, which the new one does not draw. Its list has no
+ * which the engine places what an Agent opens. The Flow, a new column's
+ * width and Stack or Deck are the old window's, which the new one does
+ * not draw. Its list has no
  * Tiling (`NAV_NEXT`): the steps and the heights are no rows for a Person
  * (ADR 0149, decision 1), so a search or a link lands here.
  */
