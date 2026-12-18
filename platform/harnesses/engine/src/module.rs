@@ -143,17 +143,19 @@ banda_kernel::methods! {
         // ADR 0104.
         command connect_account(ConnectAccount) -> HarnessView, Administer, tool "connect_account", seldom;
         /// Changes an entry's name, emblem, or whether it is offered; what
-        /// it runs stays the Person's (ADR 0108, decision 1). Any Agent's
-        /// pass answers here, as `banda account` is theirs too (ADR 0104,
-        /// decision 4).
-        command update_account(UpdateAccount) -> HarnessView, Write, pass;
+        /// it runs stays the Person's (ADR 0108, decision 1). The machine's
+        /// settings: an owner's or an admin's, and their Agent's by its pass,
+        /// as `banda account` is theirs too (ADR 0104, decision 4).
+        command update_account(UpdateAccount) -> HarnessView, Administer, pass;
         /// Chooses the account a new Thread starts on, or the one it starts
         /// on while that one is out of its limits (ADR 0108, decision 1).
-        /// Any Agent's pass answers here (ADR 0104, decision 4).
-        command set_start(SetStart) -> (), Write, pass;
+        /// The machine's settings: an owner's or an admin's, and their
+        /// Agent's by its pass (ADR 0104, decision 4).
+        command set_start(SetStart) -> (), Administer, pass;
         /// Sets the models in a Harness's menu, the stars of "All models"
-        /// (ADR 0114, decision 7). The Person's alone: no pass answers.
-        command set_models(SetModels) -> (), Write;
+        /// (ADR 0114, decision 7). The machine's settings: an owner's or an
+        /// admin's, and no pass answers.
+        command set_models(SetModels) -> (), Administer;
         /// A Harness as it says: its program, who is signed in, how to sign
         /// in, at the machine's log's position it is current at.
         // It needs Administer, and only asks the Harness who is signed in.

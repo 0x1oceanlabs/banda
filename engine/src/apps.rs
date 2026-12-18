@@ -1178,6 +1178,13 @@ mod tests {
         // A running sign-in is read by who may run it (#3418), by the pass
         // of an Agent of theirs too.
         let signing = "harnesses.login_watch";
+        // The machine's settings the harnesses module writes, as
+        // `settings.set` asks of them (#4202).
+        let settings = [
+            "harnesses.update_account",
+            "harnesses.set_start",
+            "harnesses.set_models",
+        ];
         // And no other method needs `Administer`.
         let administered: Vec<&String> = (methods.iter())
             .filter(|(_, method)| method.right == Administer)
@@ -1190,6 +1197,7 @@ mod tests {
             .chain(members)
             .chain(sealing)
             .chain(moving)
+            .chain(settings)
             .chain([pinged, signing])
             .collect();
         let mut listed = listed;
@@ -1460,11 +1468,11 @@ mod tests {
             ),
             (
                 "harnesses.update_account",
-                "an Agent may rename an Account and turn it on or off (ADR 0104, decision 4)",
+                "an Agent of an admin, in a Project they trust, may rename an Account and turn it on or off (ADR 0104, decision 4)",
             ),
             (
                 "harnesses.set_start",
-                "an Agent may choose the default and the fallback (ADR 0104, decision 4)",
+                "an Agent of an admin, in a Project they trust, may choose the default and the fallback (ADR 0104, decision 4)",
             ),
             (
                 "harnesses.login_watch",

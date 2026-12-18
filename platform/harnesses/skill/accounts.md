@@ -36,6 +36,10 @@ command. `list` narrows by
 `remove` take `-` for IDs on stdin, bare or as `list`'s lines: each is
 asked, and a refused one does not stop the rest.
 
+`rename`, `enable`, `disable`, `default` and `fallback` change the
+machine's settings: they answer you where your Person is its owner or an
+admin and trusts this Project. Otherwise, tell your Person what to change.
+
 The folder is on the engine's machine. Discovery includes Omarchy's
 profiles, and does not prove they are signed in. Connecting preserves the
 existing credentials; Add creates a private, empty profile. IDs stay;

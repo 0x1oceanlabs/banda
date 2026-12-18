@@ -1942,6 +1942,7 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
     let device = json!({ "file": "look.toml", "key": "sound.volume", "value": "0.25" });
     let bind = json!({ "key": "Ctrl+Alt+F9", "action": "column.maximize" });
     let read = json!({ "file": "agents.toml" });
+    let start = json!({ "role": "account", "harness": null });
     let every = [
         ("settings.set", machine.clone()),
         ("settings.set", shared.clone()),
@@ -1958,7 +1959,21 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
         ("keys.free", json!({ "key": "Ctrl+Alt+F9" })),
         ("keys.reset", json!({ "key": "Ctrl+Alt+F9" })),
         ("keys.set_mod", json!({ "keys": "Alt+Super" })),
+        ("harnesses.set_start", start.clone()),
     ];
+    // The harnesses module writes the machine's too: no such Harness is
+    // here, so an admin passes the door to be answered `invalid`.
+    let harnesses = [
+        (
+            "harnesses.update_account",
+            json!({ "harness": "claude", "name": "Ours" }),
+        ),
+        (
+            "harnesses.set_models",
+            json!({ "harness": "claude", "models": ["opus"] }),
+        ),
+    ];
+    let every: Vec<_> = every.into_iter().chain(harnesses.clone()).collect();
 
     // A member: nothing of them; a viewer: nothing.
     let said = commanded(&mut member, "settings.read", None, read.clone()).await;
@@ -1989,6 +2004,13 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
     let set = commanded(&mut admin, "settings.set", None, machine).await;
     assert!(set["error"].is_null(), "{set}");
     assert!(get("agents.toml", "start.account").contains("work"));
+    let set = commanded(&mut admin, "harnesses.set_start", None, start).await;
+    assert!(set["error"].is_null(), "{set}");
+    assert!(!get("agents.toml", "start.account").contains("work"));
+    for (method, params) in &harnesses {
+        let said = commanded(&mut admin, method, None, params.clone()).await;
+        assert_ne!(said["error"]["code"], "forbidden", "{method}: {said}");
+    }
     let owners = engine.banda(&["call", "settings.read", "--params", &read.to_string()]);
     assert!(owners["ok"]["refused"].is_null(), "{owners}");
     for (method, params) in [

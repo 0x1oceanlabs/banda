@@ -71,8 +71,11 @@ PR.
   `harnesses.connect_account`, `update_account` (a name, an emblem, whether
   it is offered) and `set_start` (the default and the fallback) are
   commands: the window and `banda account` call them on the engine of the
-  machine the Account belongs to. What a Harness runs stays the Person's,
-  written with `settings.set` on that engine.
+  machine the Account belongs to. They and `set_models` ask `Administer`,
+  as the machine's settings files do: an owner or an admin, and for the
+  first two their Agent where they trust its Project (`set_models` takes
+  no pass). What a Harness runs stays the Person's, written with
+  `settings.set` on that engine.
 - **A gateway's key goes with its Account** (#3817;
   `src/accounts/secrets.rs`). It is in the machine's keyring, else in a
   file only its owner reads, and a keyring may keep a call waiting at its
