@@ -41,7 +41,7 @@ import { MonitorUpIcon, PlusIcon } from "lucide-react"
 import { youMay } from "../settings/roles"
 import { hearAsking, named, type Reached } from "./asking"
 import { InviteDialog } from "./InviteDialog"
-import { devicesOf, pairedWords, remove } from "./paired"
+import { devicesOf, pairedWords, remove, removeOwn } from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
 import { type Reach, reachOf, useBesides, Where } from "./Where"
@@ -99,7 +99,11 @@ export function DevicesSettings({ engine }: SectionProps) {
         )}
       </div>
     )
-  const { devices, pushed, guests, doors, relay, own, works } = listed.value
+  const { devices, pushed, guests, doors, relay, calling, own, works } =
+    listed.value
+  // One who is no admin removes only where the engine says which device
+  // asks, which came with what keeps that device (#4158).
+  const removes = works && (!own || calling !== undefined)
   // A device reaches the machine only where its door is served beyond it
   // (ADR 0152, decision 3), or through its relay (ADR 0177, decision 5):
   // an invitation of one served nowhere is none. An engine from before
@@ -163,16 +167,16 @@ export function DevicesSettings({ engine }: SectionProps) {
                     {pairedWords(
                       device,
                       now,
-                      devices.find((one) => one.id === device.added_by)?.name
+                      devices.find((one) => one.id === device.added_by)?.name,
+                      calling
                     )}
                     {pushed?.includes(device.id) && " · takes pushes"}
                   </span>
                 </div>
                 {/* A machine's own window pairs itself again, so
                     removing it does nothing (ADR 0124, decision 6); the
-                    one of another Person's own is removed with Remove of
-                    its own, which comes next (#4060). */}
-                {!device.here && !own && (
+                    device in use is removed from another (#4158). */}
+                {removes && !device.here && device.id !== calling && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -189,9 +193,10 @@ export function DevicesSettings({ engine }: SectionProps) {
       </Group>
       <p className="px-1 text-meta text-muted-foreground">
         Each device reaches {at.name} as you, by a key of its own.{" "}
-        {own
-          ? `An admin of ${at.name} sees every device.`
-          : `Remove one and it is cut from ${at.name} at once.`}
+        {removes
+          ? `Remove one and it is cut from ${at.name} at once.`
+          : `An admin of ${at.name} sees every device, and removes one.`}
+        {own && removes && ` An admin of ${at.name} sees every device.`}
       </p>
       {guests.length > 0 && (
         <Expected
@@ -227,10 +232,12 @@ export function DevicesSettings({ engine }: SectionProps) {
           key={removing.id}
           device={removing}
           at={at}
-          others={others}
-          onClose={(removed) => {
+          // Another Person's device is theirs on this machine alone.
+          others={own ? [] : others}
+          own={own}
+          onClose={(changed) => {
             setRemoving(undefined)
-            if (removed) setRound((round) => round + 1)
+            if (changed) setRound((round) => round + 1)
           }}
         />
       )}
@@ -378,18 +385,27 @@ function RemoveDevice({
   device,
   at,
   others,
+  own,
   onClose,
 }: {
   device: PairedDevice
   at: Reached
   others: readonly Reached[]
-  onClose: (removed: boolean) => void
+  /** The caller is no admin of `at`: it removes one of their own. */
+  own: boolean
+  /** `changed`: it was removed, or refused, which may say the row changed
+   * meanwhile, as another's now. */
+  onClose: (changed: boolean) => void
 }) {
   const [where, setWhere] = useState<Reach>("every")
   const said = useBesides(at, others)
   const { busy, problem, act } = useAct()
   const go = () =>
     act(async () => {
+      if (own) {
+        await removeOwn(at.engine, device)
+        return onClose(true)
+      }
       const also = reachOf(where, others, said)
       const { missed } = await remove(at.engine, device, also)
       if (missed.length > 0)
@@ -399,12 +415,18 @@ function RemoveDevice({
       onClose(true)
     }, "Remove")
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose(false)}>
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !busy && onClose(problem !== undefined)}
+    >
       <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Remove {device.name}?</DialogTitle>
           <DialogDescription>
-            It is cut at once. To come back it asks again, with a new code.
+            {/* One who is no admin lets it in again by an invitation. */}
+            {own
+              ? `It is cut from ${at.name} at once. To come back, invite it again.`
+              : "It is cut at once. To come back it asks again, with a new code."}
           </DialogDescription>
         </DialogHeader>
         <Where
@@ -433,7 +455,7 @@ function RemoveDevice({
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => onClose(false)}
+            onClick={() => onClose(problem !== undefined)}
           >
             Cancel
           </Button>

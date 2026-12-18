@@ -12,7 +12,7 @@ import { share } from "./network"
 
 /** A machine's devices, as it says them to the caller. */
 export type Seen = Pick<Listed, "devices" | "pushed" | "invited" | "guests"> &
-  Partial<Pick<Listed, "doors" | "relay">> & {
+  Partial<Pick<Listed, "doors" | "relay" | "calling">> & {
     /** Only the caller's own: every Person's it says an admin alone. */
     own: boolean
   }
@@ -34,6 +34,40 @@ export async function devicesOf(engine: Engine): Promise<Seen> {
         : no
     })
     return { ...mine, guests: [], own: true }
+  }
+}
+
+/**
+ * Removes the caller's own `device` from the machine `at` is on (#4060),
+ * as one who is no admin there removes it. One that is gone already is
+ * removed; one of another Person's is refused, as theirs to remove.
+ */
+export async function removeOwn(
+  at: Engine,
+  device: Pick<PairedDevice, "id">
+): Promise<void> {
+  const { removed } = await at.command("network.remove_own", {
+    device: device.id,
+  })
+  // The engine's answer, in the words a refusal is said in.
+  switch (removed) {
+    case "removed":
+    case "gone":
+      return
+    case "not_yours":
+      throw new Refused({
+        code: "forbidden",
+        message:
+          "This device is not yours: an admin of this machine removes it.",
+      })
+    case "this_device":
+      throw new Refused({
+        code: "conflict",
+        message:
+          "This is the device you are on: remove it from another of yours.",
+      })
+    default:
+      return removed satisfies never
   }
 }
 
@@ -74,11 +108,13 @@ export async function remove(
  * it paired from: "Browser · added 2h ago · from arc.example.ts.net".
  */
 export function pairedWords(
-  { kind, here, added_at, origin, invited }: PairedDevice,
+  { id, kind, here, added_at, origin, invited }: PairedDevice,
   now: number,
   /** The device whose invitation let it in, by its name, where the list
    * has it. */
-  by?: string
+  by?: string,
+  /** The device the Person reads this on, where the machine says it. */
+  calling?: string
 ): string {
   if (here) return `${KINDS[kind]} · this machine's window`
   const ago = short(added_at, now)
@@ -86,6 +122,7 @@ export function pairedWords(
   const how = invited ? "invited" : "added"
   return [
     KINDS[kind],
+    ...(id === calling ? ["this device"] : []),
     `${how} ${ago}${/^\d/.test(ago) ? " ago" : ""}${invited && by ? ` by ${by}` : ""}`,
     ...(origin === undefined ? [] : [`from ${addressOf(origin)}`]),
   ].join(" · ")

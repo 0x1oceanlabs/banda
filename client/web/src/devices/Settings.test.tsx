@@ -42,6 +42,8 @@ const MINE = {
   invited: [],
   pushed: [],
   doors: ["https://team.example.ts.net"],
+  // The browser the Person reads it on, paired by another key.
+  calling: "browser",
 }
 
 /** The section of a machine that answers each method as `says` has it: a
@@ -55,7 +57,7 @@ async function shown(says: Record<string, unknown>) {
     return said
   }
   const props = {
-    engine: { call, stream: () => () => {} },
+    engine: { call, command: call, stream: () => () => {} },
   } as unknown as SectionProps
   const root = document.createElement("div")
   document.body.append(root)
@@ -68,17 +70,55 @@ async function shown(says: Record<string, unknown>) {
 /** The members of a machine whose caller may do `may`. */
 const you = (...may: string[]) => [{ person: "ann", role: "x", you: true, may }]
 
-test("a member sees their own devices and invites one; removing is an admin's", async () => {
+/** Presses Remove on Ann's iPhone, and `then` before it is sure. */
+async function removeAnns(root: HTMLElement, then = () => {}) {
+  await act(async () =>
+    root
+      .querySelector<HTMLButtonElement>(`[aria-label="Remove Ann's iPhone…"]`)!
+      .click()
+  )
+  then()
+  const sure = [...document.querySelectorAll("button")].find(
+    (one) => one.textContent === "Remove Ann's iPhone"
+  )!
+  await act(async () => sure.click())
+}
+
+test("a member sees their own devices, invites one, and removes one of them here alone", async () => {
+  const removed = vi.fn(() => ({ removed: "removed" }))
   const root = await shown({
     "network.list": forbidden,
     "network.mine": MINE,
     "members.list": you("read", "write"),
+    get "network.remove_own"() {
+      return removed()
+    },
   })
   expect(root.textContent).toContain("Yours on")
   expect(root.textContent).toContain("Ann's iPhone")
   expect(root.textContent).toContain("Invite a device")
+  expect(root.textContent).toMatch(/Remove one and it is cut from/)
   expect(root.textContent).toMatch(/An admin of .+ sees every device\./)
-  expect(root.querySelector('[aria-label^="Remove"]')).toBeNull()
+  // Theirs on this machine alone: no other is offered.
+  await removeAnns(root, () =>
+    expect(document.body.textContent).not.toContain("From every machine")
+  )
+  expect(removed).toHaveBeenCalledOnce()
+})
+
+test.each([
+  ["not theirs", "not_yours", "not yours"],
+  // Hidden on its row; another window of the same device may ask still.
+  ["the device in use", "this_device", "remove it from another"],
+])("one that is %s is said so, and stays", async (_, removed, says) => {
+  const root = await shown({
+    "network.list": forbidden,
+    "network.mine": MINE,
+    "members.list": you("read", "write"),
+    "network.remove_own": { removed },
+  })
+  await removeAnns(root)
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(says)
 })
 
 test("a member of a machine served nowhere is not told to serve it", async () => {
@@ -102,7 +142,7 @@ test("whose right does not read sees their own devices still, and invites none",
   expect(root.querySelector(".text-destructive")).toBeNull()
 })
 
-test("a viewer sees their own devices, and invites none", async () => {
+test("a viewer sees their own devices, and invites and removes none", async () => {
   const root = await shown({
     "network.list": forbidden,
     "network.mine": MINE,
@@ -110,6 +150,8 @@ test("a viewer sees their own devices, and invites none", async () => {
   })
   expect(root.textContent).toContain("Ann's iPhone")
   expect(root.textContent).not.toMatch(/invite a device/i)
+  expect(root.querySelector('[aria-label^="Remove"]')).toBeNull()
+  expect(root.textContent).toMatch(/An admin of .+ sees every device/)
 })
 
 test("an admin sees every device, to remove, and who are members is not asked", async () => {
@@ -118,6 +160,37 @@ test("an admin sees every device, to remove, and who are members is not asked", 
   expect(root.textContent).not.toContain("Yours on")
   expect(root.querySelector('[aria-label^="Remove Ann"]')).not.toBeNull()
 })
+
+test("a member of an engine that does not say which device asks removes none there", async () => {
+  const root = await shown({
+    "network.list": forbidden,
+    "network.mine": { ...MINE, calling: undefined },
+    "members.list": you("read", "write"),
+  })
+  expect(root.textContent).toContain("Invite a device")
+  expect(root.querySelector('[aria-label^="Remove"]')).toBeNull()
+})
+
+test.each([
+  [
+    "a member",
+    {
+      "network.list": forbidden,
+      "network.mine": { ...MINE, calling: "phone" },
+      "members.list": you("read", "write"),
+    },
+  ],
+  ["an admin", { "network.list": { ...MINE, guests: [], calling: "phone" } }],
+])(
+  "the device %s reads this on says so, and is removed from another",
+  async (_, says) => {
+    const root = await shown(says)
+    expect(root.querySelector('[data-device="phone"]')?.textContent).toContain(
+      "this device"
+    )
+    expect(root.querySelector('[aria-label^="Remove Ann"]')).toBeNull()
+  }
+)
 
 test("one who is no admin of an engine from before network.mine reads that an admin sees the devices, and no refusal", async () => {
   const root = await shown({ "network.list": forbidden })
