@@ -2895,40 +2895,6 @@ fn decoded(data: &str, what: &str) -> Result<Vec<u8>, Refusal> {
         .map_err(|_| Refusal::invalid(format!("The {what}'s bytes are not base64.")))
 }
 
-/// Writes `body` by the Agent into its own Thread, in its turn that runs,
-/// or refuses with `refused` while none runs: an item an Agent's tool
-/// shows its Person, which the caller then says. While no turn runs but
-/// a sub-agent works, its tool shows it: the item is the Thread's, in the
-/// launch turn of the newest at work, and moves the Thread nowhere (ADR
-/// 0103, decision 8).
-fn agent_item(
-    tx: &mut Tx<'_>,
-    agent: AgentId,
-    refused: &str,
-    body: Body,
-) -> Result<(ThreadId, Item, TurnId), Error> {
-    let thread = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
-    let (turn, by_lane) = match store::running(tx.sql(), thread)? {
-        Some(running) => (running.id, false),
-        None => {
-            let lane = store::newest_lane_at_work(tx.sql(), thread)?;
-            (lane.ok_or_else(|| Refusal::conflict(refused))?.turn, true)
-        }
-    };
-    let item = Item {
-        id: ItemId::new(),
-        turn: Some(turn),
-        author: Participant::Agent(agent),
-        at: tx.now(),
-        body,
-    };
-    store::insert_item(tx.sql(), thread, &item, None)?;
-    if !by_lane {
-        writer::touched(tx, item.author, thread)?;
-    }
-    Ok((thread, item, turn))
-}
-
 /// What a Person writes to an Agent: text, images, or both.
 struct Message {
     text: String,

@@ -148,7 +148,7 @@ fn write(
         points: points.clone(),
     };
     let refused = "A Question is pointed at in a turn that runs.";
-    let (thread, entry, turn) = crate::agent_item(tx, agent, refused, body)?;
+    let (thread, entry, turn) = crate::writer::agent_item(tx, agent, refused, body)?;
     let fact = Fact::ReplyGrew {
         item: entry.id,
         turn,

@@ -23201,7 +23201,11 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
 
     // Skipped: nothing goes.
     let item = asked(Some(page)).await;
-    answer(item, json!({}), true).await.unwrap();
+    let skip = json!({ "item": item, "choice": "decline", "post": true });
+    world
+        .call(world.person(), "agents.answer", skip)
+        .await
+        .unwrap();
     assert_eq!(postings().await.len(), 2);
     assert_eq!(posted(item).await, None);
 }

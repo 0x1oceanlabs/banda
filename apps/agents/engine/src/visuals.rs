@@ -252,7 +252,7 @@ pub(crate) fn show(
         heights,
     };
     let refused = "A Visual shows in a turn that runs.";
-    let (thread, item, turn) = crate::agent_item(tx, agent, refused, body)?;
+    let (thread, item, turn) = crate::writer::agent_item(tx, agent, refused, body)?;
     let Body::Visual { title, heights, .. } = item.body else {
         unreachable!("a Visual was written")
     };
