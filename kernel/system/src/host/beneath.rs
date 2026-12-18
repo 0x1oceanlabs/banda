@@ -103,14 +103,17 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> io::Result<
     let Some((last, before)) = names.split_last() else {
         return Ok(());
     };
-    let mut here: Option<Dir> = None;
+    let (mut here, mut at): (Option<Dir>, PathBuf) = (None, PathBuf::new());
     for name in before {
-        match here.as_ref().unwrap_or(from).found(name)? {
+        at.push(name);
+        match (here.as_ref().unwrap_or(from).found(name)).map_err(|error| unread(&at, error))? {
             Some(Found::Folder(folder)) => here = Some(folder),
             _ => return Ok(()),
         }
     }
-    let Some(found) = here.as_ref().unwrap_or(from).found(last)? else {
+    at.push(last);
+    let found = here.as_ref().unwrap_or(from).found(last);
+    let Some(found) = found.map_err(|error| unread(&at, error))? else {
         return Ok(());
     };
     let mut there: Option<Dir> = None;
@@ -121,7 +124,7 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> io::Result<
             None => return Ok(()),
         }
     }
-    copy_found(found, there.as_ref().unwrap_or(to), last, write)
+    copy_found((found, at), there.as_ref().unwrap_or(to), last, write)
 }
 
 /// How many folders deep a folder copied whole goes, it counted: Claude
@@ -130,10 +133,10 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> io::Result<
 /// another, never holds the copy long, nor a handle open for each.
 const DEEPEST: usize = 8;
 
-/// Copies `found` as `name` in the folder `to`: a folder by walking it,
-/// each folder on the way down held open while the names in it are
-/// copied, [`DEEPEST`] at most.
-fn copy_found(found: Found, to: &Dir, name: &OsStr, write: bool) -> io::Result<()> {
+/// Copies `found`, at `at` beneath the folder copied from, as `name` in
+/// the folder `to`: a folder by walking it, each folder on the way down
+/// held open while the names in it are copied, [`DEEPEST`] at most.
+fn copy_found((found, at): (Found, PathBuf), to: &Dir, name: &OsStr, write: bool) -> io::Result<()> {
     let folder = match found {
         Found::File(file) => return copy_file(file, to, name, write),
         Found::Folder(folder) => folder,
@@ -142,18 +145,20 @@ fn copy_found(found: Found, to: &Dir, name: &OsStr, write: bool) -> io::Result<(
         return Ok(());
     };
     // Each folder on the way down: the names in it still to copy, it,
-    // and where they go.
-    let mut open = vec![(folder.names()?, folder, into)];
+    // where it is, and where they go.
+    let names = folder.names().map_err(|error| unread(&at, error))?;
+    let mut open = vec![(names, folder, at, into)];
     loop {
         let deep = open.len();
-        let Some((names, folder, into)) = open.last_mut() else {
+        let Some((names, folder, at, into)) = open.last_mut() else {
             return Ok(());
         };
         let Some(name) = names.pop() else {
             open.pop();
             continue;
         };
-        let inner = match folder.found(&name)? {
+        let at = at.join(&name);
+        let inner = match folder.found(&name).map_err(|error| unread(&at, error))? {
             Some(Found::File(file)) => {
                 copy_file(file, into, &name, write)?;
                 continue;
@@ -162,7 +167,8 @@ fn copy_found(found: Found, to: &Dir, name: &OsStr, write: bool) -> io::Result<(
             _ => continue,
         };
         if let Some(inside) = into.folder(&name, write)? {
-            open.push((inner.names()?, inner, inside));
+            let names = inner.names().map_err(|error| unread(&at, error))?;
+            open.push((names, inner, at, inside));
         }
     }
 }
@@ -210,6 +216,42 @@ fn same_start(a: &mut File, b: &mut File, length: u64) -> io::Result<bool> {
         left -= n as u64;
     }
     Ok(true)
+}
+
+/// A copy that could not open or list `path`, beneath the folder it
+/// copies from, for `error`: what [`unread_at`] reads.
+#[derive(Debug)]
+struct Unread {
+    path: PathBuf,
+    error: io::Error,
+}
+
+impl std::fmt::Display for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.path.display(), self.error)
+    }
+}
+
+impl std::error::Error for Unread {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+/// `error`, of opening or listing `path` beneath the folder copied from.
+fn unread(path: &Path, error: io::Error) -> io::Error {
+    let kind = error.kind();
+    let path = path.to_owned();
+    io::Error::new(kind, Unread { path, error })
+}
+
+/// Where a [`copy_beneath`] that failed with `error` could not read,
+/// beneath the folder it copied from: a name there it could not open, or
+/// a folder it could not list. None where it failed otherwise, as on the
+/// side it copies to, or reading a file that opened.
+pub fn unread_at(error: &io::Error) -> Option<&Path> {
+    let unread = error.get_ref()?.downcast_ref::<Unread>()?;
+    Some(&unread.path)
 }
 
 /// What a name in a folder is, opened.
@@ -496,6 +538,37 @@ mod tests {
         assert!(!to.join("new").exists());
         assert_eq!(read(to.join("apart")), "one\ntwo\n");
         assert!(copy_beneath(&from, &to, &paths(&["../x"])).is_err());
+    }
+
+    /// A name it cannot open where it copies from is said, beneath that
+    /// folder; a failure where it copies to says none (#3812).
+    #[test]
+    fn a_copy_says_what_it_could_not_read_and_nothing_of_where_it_writes() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (_t, from, to, _) = places();
+        let mode = std::fs::Permissions::from_mode;
+        write(from.join("s/b/shut"), "no one reads it");
+        std::fs::set_permissions(from.join("s/b/shut"), mode(0o000)).unwrap();
+        if std::fs::read(from.join("s/b/shut")).is_ok() {
+            return; // Root reads all.
+        }
+        let refused = copy_beneath(&from, &to, &paths(&["s"])).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(unread_at(&refused), Some(Path::new("s/b/shut")));
+        let refused = copy_beneath(&from, &to, &paths(&["s/b/shut"])).unwrap_err();
+        assert_eq!(unread_at(&refused), Some(Path::new("s/b/shut")));
+        std::fs::set_permissions(from.join("s/b/shut"), mode(0o600)).unwrap();
+        std::fs::set_permissions(from.join("s/b"), mode(0o000)).unwrap();
+        let refused = copy_beneath(&from, &to, &paths(&["s"])).unwrap_err();
+        std::fs::set_permissions(from.join("s/b"), mode(0o700)).unwrap();
+        assert_eq!(unread_at(&refused), Some(Path::new("s/b")));
+
+        write(from.join("f"), "mine");
+        std::fs::create_dir(to.join("in")).unwrap();
+        std::fs::set_permissions(to.join("in"), mode(0o500)).unwrap();
+        let refused = copy_beneath(&from, &to.join("in"), &paths(&["f"])).unwrap_err();
+        std::fs::set_permissions(to.join("in"), mode(0o700)).unwrap();
+        assert_eq!(unread_at(&refused), None);
     }
 
     #[test]

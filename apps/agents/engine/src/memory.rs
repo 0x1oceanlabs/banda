@@ -24,7 +24,8 @@ use crate::rules::title;
 use crate::{notices, store};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Tx, hidden};
 use banda_system::host::{
-    copy_beneath, move_folder, read_beneath, refused_name, remove_all, write_beneath,
+    copy_beneath, move_folder, name_not_held, read_beneath, refused_path, remove_all, unread_at,
+    write_beneath,
 };
 use chrono::TimeZone as _;
 use rusqlite::Connection;
@@ -141,8 +142,8 @@ pub fn take(
     arc: ThreadId,
     aside: impl FnOnce() -> io::Result<PathBuf>,
 ) -> io::Result<()> {
-    // The copy does not say which file it failed at.
-    taken(from, to, arc, aside).map_err(|error| match shut(from, &own(arc), &error) {
+    // The copy says which file it could not read, where one.
+    taken(from, to, arc, aside).map_err(|error| match unread_at(&error).map(Path::to_owned) {
         Some(file) => unread(&file, error),
         None => error,
     })
@@ -240,37 +241,6 @@ fn unread(file: &Path, error: io::Error) -> io::Error {
     refused(said, error)
 }
 
-/// The file or folder of the Memory `own` in `data`, beneath `data`, that a
-/// copy of it failed at with `error`: the first that fails so as it is
-/// opened. None where what failed is no file's, as a full disk's error, or
-/// one that the Project's data meets too, as an engine out of handles. It
-/// looks again, as [`copy_beneath`] does not say where it failed.
-fn shut(data: &Path, own: &Path, error: &io::Error) -> Option<PathBuf> {
-    let system = error.raw_os_error()?;
-    let so = |error: &io::Error| error.raw_os_error() == Some(system);
-    std::fs::read_dir(data).ok()?;
-    let mut left = vec![own.to_owned()];
-    while let Some(at) = left.pop() {
-        let entries = match std::fs::read_dir(data.join(&at)) {
-            Ok(entries) => entries,
-            Err(error) if so(&error) => return Some(at),
-            Err(_) => continue,
-        };
-        for entry in entries.flatten() {
-            let path = at.join(entry.file_name());
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => left.push(path),
-                Ok(kind) if kind.is_symlink() => {}
-                _ if read_beneath(data, &path, 1).is_err_and(|error| so(&error)) => {
-                    return Some(path);
-                }
-                _ => {}
-            }
-        }
-    }
-    None
-}
-
 /// Puts the files that came from another machine into a folder of this
 /// one's. Those of an Arc's Memory have the names its Agent gave them on that
 /// one's system: one this machine cannot hold by its name is refused, in
@@ -295,11 +265,7 @@ impl Landing {
         if !holds(Path::new(&*file)) {
             return put();
         }
-        // Windows would take such a name for another, as one that ends in a
-        // dot, or for a folder and a file, as one with a `\` in it.
-        let misread = (cfg!(windows) && std::str::from_utf8(written).is_err())
-            || file.split('/').any(|name| refused_name(name).is_some());
-        let put = if misread {
+        let put = if refused_path(written) {
             Err(io::ErrorKind::InvalidFilename.into())
         } else if self.merged(root, Path::new(&*file)) {
             Err(io::ErrorKind::AlreadyExists.into())
@@ -325,14 +291,7 @@ impl Landing {
 /// an Arc's Memory by its name, the words its Person is told: as a Mac
 /// holds no two whose case alone differs, and Windows none with a `?`.
 fn unheld(file: &str, error: io::Error) -> io::Error {
-    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
-    // A Mac's `EILSEQ`, of a name that is not UTF-8: std has no kind for it.
-    let unspelt = cfg!(target_os = "macos") && error.raw_os_error() == Some(92);
-    let named = matches!(
-        error.kind(),
-        AlreadyExists | InvalidFilename | NotADirectory
-    );
-    if !unspelt && !named {
+    if !name_not_held(&error) {
         return error;
     }
     let said = format!(
@@ -1278,17 +1237,6 @@ mod tests {
         std::fs::set_permissions(&folder, mode(0o700)).unwrap();
         let named = own(arc).join("topics").display().to_string();
         assert!(says(&refused, &format!("cannot read `{named}`")));
-        // A failure that is none of its files' is told as it was: a full
-        // disk's, beside a file no one reads.
-        write(&shut, b"no one reads it");
-        std::fs::set_permissions(&shut, mode(0o000)).unwrap();
-        let blames = |error: i32| {
-            let error = io::Error::from_raw_os_error(error);
-            super::shut(&from, &own(arc), &error)
-        };
-        let (denied, full) = (13, 28);
-        assert_eq!(blames(denied), Some(own(arc).join("shut.md")));
-        assert_eq!(blames(full), None);
         // Where the folders on the way are shut, it is not left behind.
         let arcs = from.join(arcs());
         std::fs::set_permissions(&arcs, mode(0o000)).unwrap();
