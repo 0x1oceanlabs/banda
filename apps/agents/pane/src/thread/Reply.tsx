@@ -79,18 +79,21 @@ type Send = (
   replies?: string
 ) => Promise<boolean>
 
-/** The message the next one answers in an Arc's chat, named `arc`; none
- * where it is no Arc's: kept with its Thread so another's composer does
+/** The message the next one answers in an Arc's chat; none where the
+ * Thread is no Arc's: kept with its Thread so another's composer does
  * not take it, and dropped once the Thread has it no more, as one taken
- * back. Its act, `reply`; the line over the composer; and `send`, which
- * sends with it and then drops it, but one picked meanwhile. */
+ * back. Its act, `reply`, which puts the `composer` in focus; the line
+ * over the composer; and `send`, which sends with it and then drops it,
+ * but one picked meanwhile. */
 export function useReplying(
   thread: string | null,
-  items: Item[] | undefined,
+  state: { items: Item[]; kind?: string; title: string } | undefined,
   send: Send,
-  { focus, arc }: { focus: () => void; arc: string | undefined }
+  composer: { current: { focus: () => void } | null }
 ) {
   const [replying, setReplying] = useState<{ thread: string; item: ItemId }>()
+  const arc = state?.kind === "arc" ? state.title : undefined
+  const items = state?.items
   const to =
     arc !== undefined && replying?.thread === thread
       ? items?.find((one) => one.id === replying.item)
@@ -100,7 +103,7 @@ export function useReplying(
       arc !== undefined && thread !== null
         ? (item: Item) => {
             setReplying({ thread, item: item.id })
-            focus()
+            composer.current?.focus()
           }
         : undefined,
     line: to && arc !== undefined && (
