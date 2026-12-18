@@ -5,7 +5,8 @@
  * keeps which (`replies`), and its Harness reads that message's first line
  * before the reply.
  */
-import type { Item } from "@banda/contract/agents"
+import { useState } from "react"
+import type { Image, Item, ItemId } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { ReplyIcon, XIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
@@ -68,4 +69,47 @@ export function ReplyQuote({
       {item === "gone" ? "A message removed" : quoted(item, agent)}
     </span>
   )
+}
+
+/** Sends a message, answering the one `replies` names, if one. */
+type Send = (
+  text: string,
+  images: Image[],
+  steer: boolean,
+  replies?: string
+) => Promise<boolean>
+
+/** The message the next one answers in an Arc's chat, named `arc`; none
+ * where it is no Arc's: kept with its Thread so another's composer does
+ * not take it, and dropped once the Thread has it no more, as one taken
+ * back. Its act, `reply`; the line over the composer; and `send`, which
+ * sends with it and then drops it, but one picked meanwhile. */
+export function useReplying(
+  thread: string | null,
+  items: Item[] | undefined,
+  send: Send,
+  { focus, arc }: { focus: () => void; arc: string | undefined }
+) {
+  const [replying, setReplying] = useState<{ thread: string; item: ItemId }>()
+  const to =
+    arc !== undefined && replying?.thread === thread
+      ? items?.find((one) => one.id === replying.item)
+      : undefined
+  return {
+    reply:
+      arc !== undefined && thread !== null
+        ? (item: Item) => {
+            setReplying({ thread, item: item.id })
+            focus()
+          }
+        : undefined,
+    line: to && arc !== undefined && (
+      <ReplyLine item={to} agent={arc} onDrop={() => setReplying(undefined)} />
+    ),
+    send: (text: string, images: Image[], steer: boolean) =>
+      send(text, images, steer, to?.id).then((sent) => {
+        if (sent) setReplying((now) => (now?.item === to?.id ? undefined : now))
+        return sent
+      }),
+  }
 }

@@ -35,7 +35,7 @@ import { pressOf } from "../asking/Questions"
 import { AsksInChat } from "../asking/InChat"
 import { useThreadAsks } from "../asking/useThreadAsks"
 import { byLabel } from "./subagents"
-import { tookAsk, useAskedAbout } from "./ask-about"
+import { useTakeAskedAbout } from "./ask-about"
 import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { byApp, byOther } from "./asks"
 import { opensBeside } from "./SubagentPane"
@@ -69,8 +69,7 @@ import { ModeMenu, modeAsks, TrustLine } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./SignIn"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
-import { ReplyLine } from "./Reply"
-import type { ItemId } from "@banda/contract/agents"
+import { useReplying } from "./Reply"
 import { SupervisedLine, useHeardSupervised } from "./Supervised"
 import { FENCE_LINK } from "../settings/fence"
 import {
@@ -231,14 +230,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     () => new Set(byLabel(subagents ?? []).keys()),
     [subagents]
   )
-  const askedAbout = useAskedAbout(project, thread)
-  const ready = state !== undefined
-  useEffect(() => {
-    if (askedAbout === undefined || thread === null || !ready) return
-    if ("about" in askedAbout) composer.current?.about(askedAbout.about)
-    else composer.current?.putBack(askedAbout.draft, [])
-    tookAsk(project, thread, askedAbout)
-  }, [askedAbout, project, thread, ready])
+  useTakeAskedAbout(project, thread, state !== undefined, composer)
   const findField = useRef<HTMLInputElement>(null)
   const dock = useRef<HTMLDivElement>(null)
   const writers = useWriters(engine, project, thread)
@@ -270,21 +262,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
   const ofArc = own?.kind === "arc"
-  // The message the next one answers in an Arc's chat (#2742, row 68),
-  // kept with its Thread so another's composer does not take it, and
-  // dropped once the Thread has it no more, as one taken back.
-  const [replying, setReplying] = useState<{ thread: string; item: ItemId }>()
-  const replyTo =
-    ofArc && replying?.thread === thread
-      ? state?.items.find((one) => one.id === replying.item)
-      : undefined
-  const sendReplying: typeof send = (text, images, steer) =>
-    send(text, images, steer, replyTo?.id).then((sent) => {
-      // A reply picked meanwhile stays.
-      if (sent)
-        setReplying((now) => (now?.item === replyTo?.id ? undefined : now))
-      return sent
-    })
+  const replies = useReplying(thread, state?.items, send, {
+    focus: () => composer.current?.focus(),
+    arc: ofArc ? own.title : undefined,
+  })
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -535,13 +516,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // A ready message, for the Person to send or change (ADR 0103,
     // decision 26).
     draft: (text) => composer.current?.putBack(text, []),
-    reply:
-      ofArc && thread !== null
-        ? (item) => {
-            setReplying({ thread, item: item.id })
-            composer.current?.focus()
-          }
-        : undefined,
+    reply: replies.reply,
   }
   // The Thread's files for the Markdown inside: its replies', and its
   // Question's, which docks apart from them.
@@ -897,13 +872,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onHandOff={handoff.handOff}
           />
         )}
-        {replyTo && (
-          <ReplyLine
-            item={replyTo}
-            agent={own?.title ?? short}
-            onDrop={() => setReplying(undefined)}
-          />
-        )}
+        {replies.line}
         <Composer
           ref={composer}
           name={name}
@@ -948,7 +917,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           onEditLast={editLast}
           findFiles={findFiles}
           keep={keep}
-          onSend={sendReplying}
+          onSend={replies.send}
           onStop={stop}
           asked={asks.takesEsc}
           paste={
