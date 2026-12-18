@@ -32,7 +32,7 @@ promoted by itself each day, three channels), he took the second.
 
 ## Decisions
 
-1. **The scheduled run promotes.** Each morning (`41 6 * * *` UTC)
+1. **The scheduled run promotes.** Each night (`17 2 * * *` UTC; `41 6` until 2026-12-18)
    `scripts/due.mjs` promotes, by `scripts/promote.mjs`, the newest Dev
    that is out, above the Stable, published 12 hours ago or more, with
    `ci`, `tests (Windows)`, `macos` and `two-way` green at its commit

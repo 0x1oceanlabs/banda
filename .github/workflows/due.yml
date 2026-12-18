@@ -6,7 +6,7 @@ name: stable due
 
 on:
   schedule:
-    - cron: "41 6 * * *"
+    - cron: "17 2 * * *" # 03:17 CET, before the day starts
   workflow_dispatch:
 
 permissions: {}
