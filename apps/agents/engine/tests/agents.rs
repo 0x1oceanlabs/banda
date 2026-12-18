@@ -12582,7 +12582,7 @@ async fn after_a_summary_the_next_message_says_what_the_task_still_owes_once() {
     let read = compacts().await;
     assert!(read.contains(owes), "{read}");
     assert!(
-        read.contains("where you meant to: show Roma the pictures"),
+        read.contains("you meant to: show Roma the pictures."),
         "{read}"
     );
     assert!(

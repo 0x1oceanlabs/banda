@@ -587,11 +587,32 @@ fn quoted(sql: &Connection, item: ItemId) -> Result<Option<String>, Error> {
     })
 }
 
-/// The message `item`'s `text` as its Harness reads it: what it answers
-/// first, if it is a reply (#2742, row 68).
-pub fn replying(sql: &Connection, item: ItemId, text: &str) -> Result<String, Error> {
-    let quoted = quoted(sql, item)?;
-    Ok(crate::rules::message::replying(quoted.as_deref(), text))
+/// The message `item`'s `text`, of `thread`, as its Agent reads it, each
+/// said once: what it answers first, if it is a reply (#2742, row 68);
+/// after a summary of its conversation, what its Task still owes
+/// ([`crate::waits::owed`], #4233), or else its Plan where its last turn
+/// ended without it ([`crate::plans::reminder`]); and the reactions its
+/// Person set since ([`crate::reactions::read`]). Only the Agent reads
+/// them: the message stays as written.
+pub fn read_by_agent(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    item: ItemId,
+    text: &str,
+) -> Result<String, Error> {
+    let quoted = quoted(tx.sql(), item)?;
+    let text = crate::rules::message::replying(quoted.as_deref(), text);
+    // What it owes says its Plan's steps: its Plan's line is not said too.
+    let reminded = crate::plans::reminder(tx, thread, &text)?;
+    let owed = match crate::divider::summarised(tx.sql(), thread)? {
+        true => crate::waits::owed(tx.sql(), thread)?,
+        false => None,
+    };
+    let text = match owed {
+        Some(owed) => format!("{owed}\n\n{text}"),
+        None => reminded,
+    };
+    crate::reactions::read(tx, thread, &text)
 }
 
 /// What a reply that names no message of its Task is told.
