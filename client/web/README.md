@@ -26,6 +26,9 @@ PR.
   so, or reads one part again (`readPart`, as a list's one row) while the
   events that come wait for it. Events that arrive within one frame
   render once.
+- **Before the page draws**, `index.html` centres the logo in the window
+  (`#splash` in Banda UI). Its size stays put as the first look sets the
+  type size. The first content in `#root` hides it.
 - **The Window** (`client/web/src/window/`, its root `Shell.tsx`) puts the
   areas together: the Bar on top, the Sidebar docked on the left, the Top
   layer over them (the Banda menu, the Drawer, Quick Look, dialogs and

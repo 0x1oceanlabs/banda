@@ -189,6 +189,66 @@ it.live(
 )
 
 it.live(
+  "the Mac covers the desktop until the restored window draws, even across a second hide or a change of look",
+  () =>
+    Effect.gen(function* () {
+      const { layer, change } = yield* on("darwin", GLASS)
+      yield* Effect.gen(function* () {
+        const main = yield* open(true)
+        const pane = yield* open(false)
+        yield* settle
+        main.set.length = pane.set.length = 0
+        const draws: Array<() => void> = []
+        Object.assign(main.webContents, {
+          executeJavaScript: () =>
+            new Promise<void>((drawn) => draws.push(drawn)),
+        })
+        const solid = ["background", "#fafafa"]
+        const clear = ["background", "#00000000"]
+        pane.emit("minimize")
+        pane.emit("restore")
+        expect(pane.set).toEqual([])
+        main.emit("minimize")
+        expect(main.set).toEqual([solid])
+        main.emit("restore")
+        yield* settle
+        expect(main.set).toEqual([solid])
+        main.emit("hide")
+        main.emit("resized")
+        main.emit("leave-full-screen")
+        draws.shift()!()
+        yield* settle
+        expect(main.set.at(-1)).toEqual(solid)
+        main.emit("show")
+        yield* settle
+        draws.shift()!()
+        yield* settle
+        expect(main.set.at(-1)).toEqual(clear)
+        main.emit("will-resize")
+        main.emit("resize")
+        main.emit("resized")
+        expect(main.set.at(-1)).toEqual(clear)
+        main.set.length = 0
+        main.emit("resize")
+        main.emit("resize")
+        expect(main.set).toEqual([solid])
+        main.emit("resized")
+        main.emit("maximize")
+        yield* settle
+        expect(main.set).toEqual([solid])
+        yield* change(SOLID)
+        draws.shift()!()
+        yield* settle
+        expect(main.set.at(-1)).toEqual(solid)
+        main.set.length = 0
+        main.emit("minimize")
+        main.emit("restore")
+        expect(main.set).toEqual([])
+      }).pipe(Effect.provide(layer))
+    })
+)
+
+it.live(
   "the material, the buttons and the first colour follow the look, and each window hears it as it can show it",
   () =>
     Effect.gen(function* () {
