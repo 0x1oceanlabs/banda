@@ -359,8 +359,8 @@ export function addRows(
 }
 
 /** The rows of a Project's file's path field: the folder above, then the
- * files of its ending and the folders that fit, by name. A file chosen
- * opens; a folder is gone into. */
+ * files of its ending and the folders that fit, by name; the files first
+ * where a name is typed. A file chosen opens; a folder is gone into. */
 function fileRows(query: string, browsed: Browsing | undefined): Choice[] {
   const { folders } = folderRows(query, browsed)
   const above = folders.filter((folder) => folder.up)
@@ -379,7 +379,11 @@ function fileRows(query: string, browsed: Browsing | undefined): Choice[] {
           },
         ]
   )
-  return [...above, ...files, ...inside]
+  // A file's name typed is what Enter opens, before the folder above.
+  const named = !query.endsWith("/") && files.length > 0
+  return named
+    ? [...files, ...above, ...inside]
+    : [...above, ...files, ...inside]
 }
 
 /** The rows of a restore's step: Restore as a copy or Cancel, where its

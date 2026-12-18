@@ -614,21 +614,13 @@ function Menu({
       ])
     onAdded(project, host)
   }
-  // The system's folder picker: the folder picked is added at once, as
-  // T3 Code does; the field takes the keys back when it is cancelled.
-  // It shows this device's folders, so only this machine's Projects are
-  // picked in it: another machine's path field is the whole road.
-  const picked = usePickFolder(browsed, (folder) =>
-    folder ? void add(pathAdding(inside, folder)!) : field.current?.focus()
-  )
-  const picker = host === undefined ? picked : undefined
   // A Project's file chosen opens (ADR 0184): by this device's key, or
   // else by the phrase its step takes, which goes with the step. What it
   // holds decides the next: a copy asked first where its Project is
   // here, then its folder.
   const { busy: unsealing, problem: unopened, act: unseal } = useAct()
   const open = async (from: string, phrase?: string) => {
-    if (unsealing) return
+    if (unsealing || adding || lookingIn) return
     setNote(undefined)
     let opening: Restoring["opening"]
     if (phrase === undefined) {
@@ -658,6 +650,7 @@ function Menu({
   // it, shows at the folder, to name another.
   const restore = async (how: Restoring | undefined) => {
     if (!how) return onCancel()
+    if (adding || unsealing) return
     if (how.folder === undefined)
       return restart([
         ...path,
@@ -668,7 +661,6 @@ function Menu({
         [...path, { kind: "vouch", id: "project.add.vouch", how }],
         ""
       )
-    if (adding) return
     const { from, opening, folder, copy, trusted } = how
     const project = await act(() =>
       there.command("projects.restore", {
@@ -690,6 +682,20 @@ function Menu({
       ])
     onAdded(project, host, true)
   }
+  // The system's folder picker: the folder picked is added at once, as
+  // T3 Code does; the field takes the keys back when it is cancelled.
+  // It shows this device's folders, so only this machine's Projects are
+  // picked in it: another machine's path field is the whole road. A
+  // restore's folder picked goes on to its trust; it picks no file.
+  const picked = usePickFolder(browsed, (folder) =>
+    !folder
+      ? field.current?.focus()
+      : inside?.kind === "landing"
+        ? void restore({ ...inside.how, folder, create: false })
+        : void add(pathAdding(inside, folder)!)
+  )
+  const picker =
+    host === undefined && endingIn(inside) === undefined ? picked : undefined
   const own = (row: Own) => {
     setActing(undefined)
     switch (row.kind) {
@@ -763,7 +769,9 @@ function Menu({
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (taking) return take(event, taking)
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    // The phrase's lines keep their arrows and Tab: the step has no rows.
+    const phrase = inside?.kind === "phrase"
+    const step = phrase ? undefined : { ArrowDown: 1, ArrowUp: -1 }[event.key]
     // The arrows and Enter work in the act list while it is open.
     if (step !== undefined) {
       event.preventDefault()
@@ -773,7 +781,7 @@ function Menu({
         setIndex((active + step + rows.length) % rows.length)
       return
     }
-    if (event.key === "Tab") {
+    if (event.key === "Tab" && !phrase) {
       event.preventDefault()
       setActing(acting === undefined && acts.length > 0 ? 0 : undefined)
       return
@@ -789,7 +797,7 @@ function Menu({
     event.preventDefault()
     if (acting !== undefined) return choose(acts[acting].row)
     // The phrase step opens the file by the words typed.
-    if (inside?.kind === "phrase") return void open(inside.from, query)
+    if (phrase) return void (query && open(inside.from, query))
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -814,7 +822,7 @@ function Menu({
     note ??
     problem ??
     unseen ??
-    unopened ??
+    (inside?.kind === "phrase" || endingIn(inside) ? unopened : undefined) ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"

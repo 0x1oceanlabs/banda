@@ -101,11 +101,14 @@ export function useChosen(
     (project: ProjectSummary, host?: string, restored?: boolean) => {
       if (host === undefined) onCreated(project)
       if (!restored) return startThread(project.id)
+      // Another machine's Project is not this one's route to open.
       toast(`Restored ${project.name}`, {
-        action: {
-          label: "Open",
-          onClick: () => route(`project.${project.id}`),
-        },
+        ...(host === undefined && {
+          action: {
+            label: "Open",
+            onClick: () => route(`project.${project.id}`),
+          },
+        }),
       })
     },
     [onCreated, startThread, route]

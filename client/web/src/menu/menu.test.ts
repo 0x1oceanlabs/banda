@@ -855,6 +855,12 @@ describe("Add Project (ADR 0026)", () => {
         ],
       ],
     ])
+    // A file's name typed: Enter opens it, not the folder above.
+    const typed = { ...downloads, partial: "~/Downloads/atl" }
+    typed.entries = typed.entries.slice(0, 1)
+    expect(labels("~/Downloads/atl", "root", file, { browsed: typed })).toEqual(
+      [["", ["file /home/r/Downloads/atlas.banda", ".. ~/"]]]
+    )
   })
 
   test("a file's steps: the phrase, a copy where its Project is here, its folder, then its trust", () => {
