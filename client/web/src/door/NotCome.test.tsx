@@ -148,7 +148,7 @@ test("the page's own files that did not arrive are heard from their elements and
     { name: "https://cdn.example/font.css", decodedBodySize: 0 },
     { name: `${location.origin}/manifest.webmanifest`, decodedBodySize: 0 },
   ] as never)
-  const stop = hearMissing()
+  const stop = hearMissing(window, new EventTarget() as Performance)
   const link = document.head.appendChild(document.createElement("link"))
   link.rel = "modulepreload"
   link.href = own("index-4.css")
@@ -169,6 +169,24 @@ test("the page's own files that did not arrive are heard from their elements and
     ].sort()
   )
   for (const one of [link, empty, after]) one.remove()
+})
+
+test("what the browser's timing says as it is full, at 250 entries, is kept, and it is cleared to read the next (#4118)", () => {
+  vi.unstubAllGlobals()
+  const early = `${location.origin}/assets/Early-7.js`
+  const cleared = vi.fn()
+  const timing = Object.assign(new EventTarget(), {
+    getEntriesByType: () => [{ name: early, decodedBodySize: 0 }],
+    clearResourceTimings: cleared,
+  }) as unknown as Performance
+  const stop = hearMissing(window, timing)
+  timing.dispatchEvent(new Event("resourcetimingbufferfull"))
+  stop()
+  timing.dispatchEvent(new Event("resourcetimingbufferfull"))
+  expect(cleared).toHaveBeenCalledOnce()
+  // Gone from the browser's timing, it is the page's still.
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([])
+  expect(missing()).toContain(early)
 })
 
 test("Try again where a file did not arrive asks for it anew before the page loads again, as WebKit gives the page the failure it kept until then (#4134)", async () => {
