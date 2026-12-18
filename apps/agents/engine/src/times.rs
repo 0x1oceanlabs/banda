@@ -288,12 +288,6 @@ mod tests {
         assert_eq!(label(Some("09:00"), "90m"), "every 1 h 30 min from 09:00");
         assert_eq!(label(None, "0.5m"), "every 30 s");
         assert_eq!(label(None, "1.01m"), "every 1 min 600 ms");
-        // None says what joins them for `waits::stopped` (#4137).
-        for every in ["1d", "2d", "2h", "90m", "0.5m", "1.01m"] {
-            for at in [None, Some("09:00")] {
-                assert!(!label(at, every).contains(crate::waits::JOINED), "{every}");
-            }
-        }
         // Less than a millisecond is no period.
         assert!(asked_in(&Utc, NOW, None, None, Some("0.000001m")).is_err());
         let first = asked_in(&Utc, NOW, None, None, Some("2h")).unwrap();

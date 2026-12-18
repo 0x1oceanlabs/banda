@@ -1571,9 +1571,11 @@ PR.
   floor of Banda's (a period of 0 is refused), and the fuse of a
   hundred turns in a row (`IN_A_ROW`) holds. `off` ends the Task's times. The turn a
   time opens keeps its label as news, as an App's does
-  (`agents_turns.news`), so an Arc it wakes says which time, and its
-  Person's Stop of that turn ends that time (`waits::stopped`): not the
-  Stop of their own turn, nor of one other news opened. In Archive one that comes once ends with no
+  (`agents_turns.news`), so an Arc it wakes says which time, and the
+  time's words (`agents_turns.times`, #4153), so its Person's Stop of
+  that turn ends that time and no other of its label
+  (`waits::stopped`): not the Stop of their own turn, nor of one other
+  news opened. In Archive one that comes once ends with no
   turn, and a deleted Task's waits go with it. `later` puts a Task off
   its Person's list and starts no turn; `wait` with a time starts one.
 - **Stop waiting** (#3323): its Person ends every wait of a Task at once,

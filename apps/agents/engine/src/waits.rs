@@ -124,10 +124,6 @@ pub const ELSEWHERE: &str = "a Task of another Project";
 /// replied fits after it.
 const TITLE: usize = 80;
 
-/// What joins the labels of times that come together in a turn's news,
-/// which no time's label says (`times::label`).
-pub(crate) const JOINED: &str = ", ";
-
 /// `thread`'s Agent waits for a turn of `on`, another Task of its Project,
 /// to end (ADR 0166, decision 5), to do what `to` says then, if it says.
 /// Says whether a turn of `on` goes on now.
@@ -240,21 +236,17 @@ pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Resul
     post(tx, Participant::Agent(agent), thread, &short(&says))
 }
 
-/// `by` stopped `turn`: the Person's Stop of a turn a time opened ends
-/// that time, which would open the next; the turn keeps its label as
-/// news ([`came`]). The Stop of their own turn ends none: they stopped
-/// their message, not the clock; nor does the Stop of a turn other news
-/// opened, as an App's, or a Task's end. One that came once ended as it
-/// came, so the labels matched are of times that come again, none of
-/// which says [`JOINED`].
+/// `by` stopped `turn`: the Person's Stop of a turn times opened ends
+/// those times, which would open the next, by the words the turn keeps
+/// of them ([`came`], #4153), and no other of the same label. The Stop
+/// of their own turn ends none: they stopped their message, not the
+/// clock; nor does the Stop of a turn other news opened, as an App's, or
+/// a Task's end. One that came once ended as it came.
 pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(), Error> {
     if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
         return Ok(());
     }
-    let Some(news) = &turn.news else {
-        return Ok(());
-    };
-    let named = |on: &WaitsOn| on.source == TIME && news.split(JOINED).any(|l| l == on.label);
+    let named = |on: &WaitsOn| on.source == TIME && turn.times.contains(&on.subject);
     off(tx, by, turn.thread, named).map(drop)
 }
 
@@ -438,9 +430,10 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
             store::renew_waits(tx.sql(), source, subject, tx.now())?;
             for (thread, label, to) in store::waiting(tx.sql(), source, subject)? {
                 let meant = meant(None, to.as_deref());
-                // An App's word is bounded here: only a time's is matched whole.
+                // An App's word is bounded here.
                 let label = label.as_deref().map(label_of);
-                tell_news(tx, thread, news, &meant, label.as_deref())?;
+                let label = label.as_deref().map(|label| (label, Vec::new()));
+                tell_news(tx, thread, news, &meant, label)?;
             }
             Ok(())
         }
@@ -615,8 +608,9 @@ fn midnight(now: i64) -> i64 {
 /// once Banda opened [`IN_A_ROW`], until its Person writes. A Task in
 /// Archive is told nothing: what comes again waits, and what came once
 /// ends. The turn it opens keeps the labels of what came as its news,
-/// as an App's does (#3307): an Arc it wakes says which time, and the
-/// Person's Stop of it ends those ([`stopped`]).
+/// as an App's does (#3307), so an Arc it wakes says which time, and
+/// their words, so the Person's Stop of it ends those ([`stopped`],
+/// #4153).
 fn came(
     tx: &mut Tx<'_>,
     by: Participant,
@@ -658,19 +652,21 @@ fn came(
             false => String::new(),
         };
         lines.push(format!("{line}{late}"));
-        ended.push((on.label, on.words));
+        ended.push((on.label, on.words, on.subject));
     }
     if lines.is_empty() {
         return Ok(());
     }
     let says = format!("Your time came: {}", lines.join(" "));
-    let labels: Vec<&str> = ended.iter().map(|(label, _)| label.as_str()).collect();
+    let labels = ended.iter().map(|(label, ..)| label.as_str());
+    let labels = labels.collect::<Vec<_>>().join(", ");
     let meant = meant_each(
         ended
             .iter()
-            .map(|(label, to)| (label.as_str(), to.as_deref())),
+            .map(|(label, to, _)| (label.as_str(), to.as_deref())),
     );
-    tell_news(tx, thread, &says, &meant, Some(&labels.join(JOINED)))
+    let times = ended.into_iter().map(|(.., subject)| subject).collect();
+    tell_news(tx, thread, &says, &meant, Some((&labels, times)))
 }
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
@@ -682,11 +678,11 @@ pub(crate) fn tell(tx: &mut Tx<'_>, thread: ThreadId, says: &str) -> Result<(), 
     tell_news(tx, thread, says, "", None)
 }
 
-/// [`tell`], of news of a wait called `label`: the turn it opens keeps it
-/// as given (`heard` cuts an App's), so the Person's Stop of it ends each
-/// time it names ([`stopped`], #4137), and an Arc it wakes says which news
-/// that turn was on, in the App's word or the time's and none of the
-/// Task's (#3300).
+/// [`tell`], of news of a wait called `label`, and of the `times` that
+/// came, by their words: the turn it opens keeps both, so the Person's
+/// Stop of it ends those times ([`stopped`], #4153), and an Arc it wakes
+/// says which news that turn was on, in the App's word or the time's and
+/// none of the Task's (#3300). `heard` cuts an App's label.
 /// News joined into a turn that waits leaves that turn's as it was.
 /// What its Agent meant to do as the wait ended, `meant` ([`meant`]),
 /// goes after `says` whole: `says` is cut, never its words.
@@ -695,7 +691,7 @@ fn tell_news(
     thread: ThreadId,
     says: &str,
     meant: &str,
-    label: Option<&str>,
+    news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
     let says = &format!("{}{meant}", short(says));
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
@@ -726,7 +722,8 @@ fn tell_news(
         opener: Opener::Told,
         from_thread: None,
         stopping: false,
-        news: label.map(str::to_owned),
+        news: news.as_ref().map(|(label, _)| (*label).to_owned()),
+        times: news.map(|(_, times)| times).unwrap_or_default(),
     };
     let item = Item {
         id: turn.message,

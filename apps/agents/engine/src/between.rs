@@ -390,6 +390,7 @@ fn open(
         from_thread: None,
         stopping: false,
         news: None,
+        times: Vec::new(),
     };
     let item = Item {
         id: turn.message,
