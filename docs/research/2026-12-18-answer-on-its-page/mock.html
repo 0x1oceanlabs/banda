@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Person's answer, posted on the page it decides (#3445)</title>
+    <link rel="stylesheet" href="../../design/kit/kit.css" />
+    <style>
+      /* The page's own layout, and the one part the kit lacks yet: the
+         block that shows what goes to the page. Drawn from the kit's
+         tokens, to become a kit class once Roma picks. */
+      body {
+        margin: 0;
+        background: var(--desk-solid);
+      }
+      .page {
+        max-width: 1384px;
+        margin: 0 auto;
+        padding: 28px;
+        display: grid;
+        gap: 40px;
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .page h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .note {
+        margin: 0 0 12px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.55;
+        max-width: 92ch;
+      }
+      .note b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .note code {
+        font-family: var(--font-mono);
+        font-size: 12px;
+      }
+      .pick {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--r-round);
+        background: var(--foreground);
+        color: var(--background);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+        display: grid;
+        gap: 8px;
+        width: 420px;
+        max-width: 100%;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        line-height: 1.5;
+      }
+      figcaption b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .frame {
+        border-radius: var(--tile-radius);
+        background: var(--tile);
+        box-shadow: var(--tile-shadow);
+        padding: 14px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--meta-size);
+        font-weight: 600;
+        color: var(--attention);
+      }
+      .title {
+        font-size: var(--ui-size);
+        font-weight: 550;
+      }
+      .about {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        line-height: var(--meta-leading);
+      }
+      .b-choice.is-on {
+        box-shadow: inset 0 0 0 1.5px var(--foreground);
+      }
+      .theirs {
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        margin-left: auto;
+      }
+      .own {
+        min-height: 34px;
+        padding: 6px 10px;
+        border-radius: var(--control-radius);
+        box-shadow: inset 0 0 0 1.5px var(--foreground);
+        font-size: var(--ui-size);
+      }
+      .own.is-empty {
+        color: var(--muted-foreground);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      /* What goes to the page: where, as whom, and the words, whole. */
+      .post {
+        border-radius: var(--control-radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        background: var(--raised);
+        padding: 8px 10px;
+        display: grid;
+        gap: 6px;
+      }
+      .post-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        min-width: 0;
+      }
+      .post-head .b-link {
+        font-weight: 500;
+      }
+      .post-words {
+        font-family: var(--font-mono);
+        font-size: var(--code-size);
+        line-height: var(--code-leading);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: var(--foreground);
+      }
+      .post-warn {
+        font-size: var(--meta-size);
+        color: var(--warning);
+      }
+      .switch {
+        width: 26px;
+        height: 15px;
+        border-radius: var(--r-round);
+        background: var(--primary);
+        position: relative;
+        flex: none;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 13px;
+        width: 11px;
+        height: 11px;
+        border-radius: var(--r-round);
+        background: var(--primary-foreground);
+      }
+      .switch.is-off {
+        background: var(--input);
+      }
+      .switch.is-off::after {
+        left: 2px;
+      }
+      .foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--meta-size);
+        color: var(--muted-foreground);
+        min-width: 0;
+      }
+      .line .b-icon {
+        width: 13px;
+        height: 13px;
+        flex: none;
+      }
+      .ok {
+        color: var(--added);
+      }
+      .no {
+        color: var(--destructive);
+      }
+      .asked {
+        font-size: var(--ui-size);
+      }
+      .comment {
+        border-radius: var(--control-radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        background: var(--card);
+        padding: 12px 14px;
+        font-size: 14px;
+        line-height: 1.5;
+        max-width: 640px;
+      }
+      .comment small {
+        color: var(--muted-foreground);
+      }
+      ol.q {
+        margin: 0;
+        padding-left: 20px;
+        font-size: 13px;
+        line-height: 1.6;
+        max-width: 92ch;
+      }
+    </style>
+  </head>
+  <body class="b-kit">
+    <div class="page">
+      <header>
+        <h1>Ответ Персоны уходит на страницу, которую он решает (#3445, пункт 1)</h1>
+        <p class="note">
+          Сценарий один на всех картинках. Задача <b>◆ Central</b> спрашивает через <code>ask</code> с
+          <code>on</code> = <b>0x1oceanlabs/banda#4008</b>, публичный репозиторий. Сегодня ответ остаётся в
+          Задаче, а центр вручную перепечатывает его в issue. Здесь ответ уходит комментарием
+          <b>от имени Персоны</b>, через её вход в GitHub: это делает <code>pulls</code>, по её же жесту
+          (ADR 0083), без второй двери.
+        </p>
+        <p class="note">
+          <b>Во всех вариантах одинаково:</b>
+        </p>
+        <ul class="note">
+          <li>до ответа Персона видит страницу, публичная ли она, и <b>текст целиком, ровно тот, что уйдёт</b>;</li>
+          <li>свои слова уходят как написаны, и карточка предупреждает, что это публичная страница;</li>
+          <li>после ответа строка говорит: «Posted on #4008», или «Not posted» с причиной и «Post again»;</li>
+          <li>Вопрос <b>без <code>on</code></b> не меняется ничем: ни блока, ни строки, ничего не уходит.</li>
+        </ul>
+        <p class="note">
+          Метки «public» и «private» требуют новой работы движка: <code>pulls</code> один раз читает у GitHub,
+          приватный ли репозиторий. Сегодня Banda этого не знает.
+        </p>
+      </header>
+      <div id="variants"></div>
+      <section id="comment">
+        <h2>Что видно на GitHub, одинаково во всех вариантах</h2>
+        <p class="note">
+          Комментарий от аккаунта Персоны. В нём вопрос и ответ, и ничего больше: ни названия Задачи, ни
+          «about», ни ссылок на Banda. Название Задачи и текст «about» пишет Агент, и они могут нести личное.
+        </p>
+        <div class="row">
+          <figure>
+            <div class="comment">
+              <b>Merge the sidebar's two lists of rows into one?</b><br />One list.<br /><small>Answered in Banda.</small>
+            </div>
+            <figcaption>Ответ выбором.</figcaption>
+          </figure>
+          <figure>
+            <div class="comment">
+              <b>Merge the sidebar's two lists of rows into one?</b><br />Keep two until the phone layout lands, then one.<br /><small>Answered in Banda.</small>
+            </div>
+            <figcaption>Ответ своими словами: как написаны.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="q">
+        <h2>Вопросы</h2>
+        <ol class="q">
+          <li>Какой вариант: A, B или C? <b>Мой выбор: B.</b></li>
+          <li>
+            Слова комментария: вопрос жирным, ответ, «Answered in Banda.» и ничего больше?
+            <b>Мой выбор: да.</b>
+          </li>
+          <li>
+            Для приватного репозитория то же самое, только с меткой «private» вместо «public»?
+            <b>Мой выбор: да.</b> Предупреждение о публичной странице там не показывается.
+          </li>
+          <li>
+            Если ответ не ушёл (нет входа в GitHub, страница удалена), ответ всё равно в силе, Агент его
+            получает, а строка говорит «Not posted» с «Post again». <b>Мой выбор: так.</b>
+          </li>
+        </ol>
+      </section>
+    </div>
+    <script>
+      const Q = "Merge the sidebar's two lists of rows into one?"
+      const page = `<a class="b-link">0x1oceanlabs/banda#4008</a>`
+      const where = (extra = "") =>
+        `<div class="post-head"><i data-icon="circle-dot" data-size="13"></i><span>Posted as you on</span>${page}<span class="b-tag">public</span>${extra}</div>`
+      const words = (answer) => `<div class="post-words">**${Q}**\n${answer}\n\n<sub>Answered in Banda.</sub></div>`
+      const post = (answer, own, head = where()) =>
+        `<div class="post">${head}${words(answer)}${own ? `<div class="post-warn">Your own words go out as written, on a public page.</div>` : ""}</div>`
+      const card = ({ chosen = 1, own = "", block = "", button = "Answer" } = {}) => `
+        <div class="frame b-vstack">
+          <div class="head"><i data-icon="circle-alert" data-size="13"></i>Central asks · 2m</div>
+          <div class="title">${Q}</div>
+          <div class="about">The sidebar keeps Tasks and Panes in two lists. One list would sort them by when they were last used.</div>
+          <button class="b-choice${chosen === 1 ? " is-on" : ""}"><span class="b-kbd">1</span>One list<span class="theirs">Central's pick</span></button>
+          <button class="b-choice${chosen === 2 ? " is-on" : ""}"><span class="b-kbd">2</span>Two lists, as now</button>
+          <div class="own${own ? "" : " is-empty"}">${own || "Something else…"}</div>
+          ${block}
+          <div class="foot"><button class="b-btn is-primary">${button}</button></div>
+        </div>`
+      const noOn = `
+        <div class="frame b-vstack">
+          <div class="head"><i data-icon="circle-alert" data-size="13"></i>Central asks · 2m</div>
+          <div class="title">Which name for the new track: arc or lead?</div>
+          <button class="b-choice is-on"><span class="b-kbd">1</span>arc<span class="theirs">Central's pick</span></button>
+          <button class="b-choice"><span class="b-kbd">2</span>lead</button>
+          <div class="own is-empty">Something else…</div>
+          <div class="foot"><button class="b-btn is-primary">Answer</button></div>
+        </div>`
+      const answered = (posted) => `
+        <div class="frame b-vstack">
+          <div class="asked">${Q}</div>
+          <div class="line"><i data-icon="check" class="ok"></i>One list · you, 14:02</div>
+          ${
+            posted
+              ? `<div class="line"><i data-icon="circle-check" class="ok"></i>Posted on #4008<i data-icon="external-link"></i></div>`
+              : `<div class="line"><i data-icon="circle-x" class="no"></i><span>Not posted on #4008: no GitHub sign-in.</span><button class="b-btn is-sm is-outline">Post again</button></div>`
+          }
+        </div>`
+      const switched = (on) =>
+        `<div class="post-head"><span class="switch${on ? "" : " is-off"}"></span><span>Also post on</span>${page}<span class="b-tag">public</span></div>`
+      const figure = (caption, body) => `<figure>${body}<figcaption>${caption}</figcaption></figure>`
+      const section = (id, title, why, picked, figures) => `
+        <section id="${id}">
+          <h2>${title}${picked ? '<span class="pick">Мой выбор</span>' : ""}</h2>
+          <p class="note">${why}</p>
+          <div class="row">${figures.join("")}</div>
+        </section>`
+      const own = "Keep two until the phone layout lands, then one."
+      document.getElementById("variants").innerHTML = [
+        section(
+          "a",
+          "A. Ответ на Вопрос с <code>on</code> уходит всегда",
+          "У каждого Вопроса с <code>on</code> под ответами блок: куда уходит, от кого и текст целиком. Кнопка говорит, что ответ уйдёт. Не отправить нельзя: остаётся только не отвечать или пропустить. Слабое место: личное в своих словах уходит, если Персона не заметила блок.",
+          false,
+          [
+            figure("<b>Выбор.</b> Текст в блоке меняется вместе с выбором.", card({ block: post("One list."), button: "Answer and post" })),
+            figure("<b>Свои слова.</b> Уходят как написаны; предупреждение.", card({ chosen: 0, own, block: post(own, true), button: "Answer and post" })),
+            figure("<b>После ответа:</b> ушёл, или не ушёл с причиной и «Post again».", answered(true) + answered(false)),
+            figure("<b>Без <code>on</code>:</b> карточка как сегодня, ничего не уходит.", noOn),
+          ]
+        ),
+        section(
+          "b",
+          "B. Переключатель на карточке, включён по умолчанию",
+          "Тот же блок, а в его заголовке переключатель «Also post on #4008». Выбор ответа уходит без лишнего шага, а личное Персона оставляет в Banda одним щелчком, не теряя ответа. Выключенный переключатель прячет текст, и кнопка снова просто «Answer». Его положение не запоминается: каждый Вопрос начинает с «включено».",
+          true,
+          [
+            figure("<b>Выбор.</b> Включено: текст виден, кнопка «Answer and post».", card({ block: post("One list.", false, switched(true)), button: "Answer and post" })),
+            figure("<b>Свои слова, выключено.</b> Ответ остаётся в Banda.", card({ chosen: 0, own, block: `<div class="post">${switched(false)}</div>`, button: "Answer" })),
+            figure("<b>После ответа:</b> как в A; выключенный не даёт строки.", answered(true) + answered(false)),
+            figure("<b>Без <code>on</code>:</b> ни переключателя, ни строки.", noOn),
+          ]
+        ),
+        section(
+          "c",
+          "C. Уходит, только если Агент попросил: <code>ask { on, post: true }</code>",
+          "Блок как в A, но только у Вопросов, где Агент поставил <code>post</code>. Вопрос с <code>on</code> без <code>post</code> выглядит как сегодня. Слабое место: решает Агент, и центр должен помнить о <code>post</code>, иначе перепечатывание остаётся.",
+          false,
+          [
+            figure("<b>С <code>post</code>.</b> Как A.", card({ block: post("One list."), button: "Answer and post" })),
+            figure("<b>С <code>on</code>, без <code>post</code>.</b> Как сегодня: ничего не уходит.", card({ button: "Answer" })),
+            figure("<b>После ответа с <code>post</code>:</b> как в A.", answered(true) + answered(false)),
+            figure("<b>Без <code>on</code>:</b> ничего.", noOn),
+          ]
+        ),
+      ].join("")
+    </script>
+    <script src="../../design/kit/icons.js"></script>
+    <script>
+      BandaIcons.scan()
+    </script>
+  </body>
+</html>
