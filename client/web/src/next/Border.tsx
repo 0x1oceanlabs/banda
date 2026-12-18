@@ -31,7 +31,7 @@ import { cardRoom, tileRoom } from "../tiling/tiles"
 /** The custom property the card's first column is as wide as. */
 export const AGENT_WIDTH = "--agent-width"
 /** The one the split panel's rows are, under the card's head. */
-export const TILE_ROWS = "--tile-rows"
+export const SPLIT_ROWS = "--split-rows"
 
 /** The Agent's column `share` of the card wide, as the card draws it:
  * never under its own least, nor leaving the side panel under its. */
@@ -82,8 +82,8 @@ const AXES = {
   tiles: {
     across: false,
     label: "The upper tile's height",
-    own: TILE_ROWS,
-    drag: "--tile-drag",
+    own: SPLIT_ROWS,
+    drag: "--split-drag",
     room: tileRoom,
     steps: (look) => look.heights,
     // At the top of the lower tile's tabs, its grid area: it goes with
