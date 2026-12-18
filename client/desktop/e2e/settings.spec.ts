@@ -1229,7 +1229,11 @@ test("in the new window Layout is the sidebar's alone, and a search for the Agen
   // The search finds the steps, and no row the new window does not read.
   const field = settings.getByRole("textbox", { name: "Search settings" })
   await field.fill("flow")
-  await expect(settings.getByText("No setting says “flow”.")).toBeVisible()
+  // Once the results show, none is the Flow.
+  await expect(
+    settings.getByRole("button", { name: / · / }).first()
+  ).toBeVisible()
+  await expect(settings.getByRole("button", { name: /· flow$/ })).toHaveCount(0)
   await find(settings, "columns.presets")
   await expect(settings.locator('[data-key="flow"]')).toHaveCount(0)
   await expect(settings.getByRole("tab", { name: "Tiling" })).toHaveCount(0)
