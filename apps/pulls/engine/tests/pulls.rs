@@ -747,6 +747,36 @@ async fn one_who_only_reads_opens_the_pages_of_the_projects_pull_requests() {
     assert_ne!(said(world.person(), other).await.as_deref(), Some(words));
 }
 
+#[cfg(unix)]
+impl World {
+    /// pulls' facts of `kinds` on the Task `t1`, once there are `count`
+    /// of them, or what there is after five seconds.
+    async fn told(&self, kinds: &[&str], count: usize) -> Vec<banda_kernel::Event> {
+        let project = self.kernel.project(self.project).await.unwrap();
+        let filter = || EventFilter {
+            module: Some("pulls".into()),
+            subject: Some("t1".into()),
+            kinds: Some(kinds.iter().map(|kind| kind.to_string()).collect()),
+        };
+        let mut said = Vec::new();
+        for _ in 0..100 {
+            said = project.events_after(0, filter(), usize::MAX).await.unwrap();
+            if said.len() >= count {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        said
+    }
+
+    /// What its `gh` was asked, a query each.
+    fn asked(&self) -> Vec<String> {
+        let asked = std::fs::read_to_string(self._root.path().join("asked")).unwrap();
+        let asked = asked.split("\n---\n").filter(|a| !a.is_empty());
+        asked.map(str::to_owned).collect()
+    }
+}
+
 /// A `gh` that answers each query as GitHub answers both of a post
 /// (#4297), the page's id and then the comment's address, and says the
 /// repository is private.
@@ -781,20 +811,7 @@ async fn the_persons_answer_is_posted_as_its_words_and_an_agents_is_not() {
         .call(world.person(), "agents.say", posting("q1"))
         .await
         .unwrap();
-    let project = world.kernel.project(world.project).await.unwrap();
-    let filter = || EventFilter {
-        module: Some("pulls".into()),
-        subject: Some("t1".into()),
-        kinds: Some(vec!["answer.posted".into(), "answer.unposted".into()]),
-    };
-    let mut said = Vec::new();
-    for _ in 0..100 {
-        said = project.events_after(0, filter(), usize::MAX).await.unwrap();
-        if !said.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let said = world.told(&["answer.posted", "answer.unposted"], 1).await;
     let said: Vec<_> = said.into_iter().map(|e| (e.kind, e.payload)).collect();
     assert_eq!(
         said,
@@ -804,8 +821,7 @@ async fn the_persons_answer_is_posted_as_its_words_and_an_agents_is_not() {
         )],
         "the Person's alone"
     );
-    let asked = std::fs::read_to_string(world._root.path().join("asked")).unwrap();
-    let asked: Vec<&str> = asked.split("\n---\n").filter(|a| !a.is_empty()).collect();
+    let asked = world.asked();
     assert_eq!(asked.len(), 2, "its id, then the comment: {asked:?}");
     assert!(
         asked[0].contains("issueOrPullRequest(number: 8)"),
@@ -844,25 +860,11 @@ async fn a_questions_page_is_read_private_once_a_repository() {
         let said = world.call(agent, "agents.say", asked(item, on)).await;
         said.unwrap();
     }
-    let project = world.kernel.project(world.project).await.unwrap();
-    let filter = || EventFilter {
-        module: Some("pulls".into()),
-        subject: Some("t1".into()),
-        kinds: Some(vec!["page.read".into()]),
-    };
-    let mut said = Vec::new();
-    for _ in 0..100 {
-        said = project.events_after(0, filter(), usize::MAX).await.unwrap();
-        if said.len() == 3 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let said = world.told(&["page.read"], 3).await;
     let said: Vec<_> = said.into_iter().map(|e| e.payload).collect();
     let read = |item: &str| json!({ "item": item, "private": true });
     assert_eq!(said, [read("q1"), read("q3"), read("q4")]);
-    let asked = std::fs::read_to_string(world._root.path().join("asked")).unwrap();
-    let asked: Vec<&str> = asked.split("\n---\n").filter(|a| !a.is_empty()).collect();
+    let asked = world.asked();
     assert_eq!(asked.len(), 2, "o/r once, o/s once: {asked:?}");
     assert!(asked.iter().all(|a| a.contains("isPrivate")), "{asked:?}");
 }

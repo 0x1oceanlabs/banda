@@ -7,15 +7,17 @@
 //!
 //! Before the Person answers, their card says whether the page is public
 //! or private: pulls hears `question.asked` with a page, reads whether its
-//! repository is private once a repository while the engine runs, and
-//! says `page.read`. One it cannot read it says nothing of, and the card
-//! shows no mark.
+//! repository is private, and says `page.read`. It reads beside the
+//! listener's loop, so a GitHub slow to answer holds neither a turn nor a
+//! post; once a repository, its name in any case, while the Project is
+//! open, a read holding ten minutes. One it cannot read, or heard before
+//! the engine stopped, it says nothing of, and the card shows no mark.
 
 use crate::github::{self, Missed};
 use crate::model::PullRef;
 use crate::steps::{self, quoted};
 use crate::store::VERSION;
-use banda_kernel::{Event, Listener, ModuleProject, Participant};
+use banda_kernel::{Event, Listener, ModuleProject, Participant, WeakModuleProject};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -26,8 +28,7 @@ use tokio::sync::mpsc;
 /// The name of its listener of the Tasks' Questions on a page.
 pub const POSTS: &str = "posts";
 
-/// How long a repository's read holds: one made public or private since
-/// is read again before its next Question shows it.
+/// How long a repository's read holds.
 const HOLDS: Duration = Duration::from_secs(600);
 
 /// `question.asked`, of what pulls reads: its page, if it has one.
@@ -45,9 +46,10 @@ struct Posting {
     words: String,
 }
 
-/// A Question's page to read, and where to say it.
+/// A Question's page to read, and where to say it: the Project is held
+/// weakly, so one closed is not kept open while its reads wait.
 struct ToRead {
-    project: ModuleProject,
+    project: WeakModuleProject,
     subject: Option<String>,
     author: Participant,
     item: String,
@@ -57,9 +59,7 @@ struct ToRead {
 /// Says whether each Question's page is private, and posts each answer
 /// the Tasks ask to, once at most: it is acked before it goes, so an
 /// engine that stops while it posts does not post it again as it starts;
-/// the Person posts it again from its card. A page is read beside the
-/// loop, so a GitHub slow to answer holds neither a turn nor a post; one
-/// heard before the engine stopped is not read again.
+/// the Person posts it again from its card.
 pub async fn follow(mut heard: Listener, gh: PathBuf) {
     let (to_read, wanted) = mpsc::unbounded_channel();
     tokio::spawn(reads(wanted, gh.clone()));
@@ -84,7 +84,7 @@ pub async fn follow(mut heard: Listener, gh: PathBuf) {
         if event.kind == "question.asked" {
             if let Some((item, page)) = asked(&event) {
                 let read = ToRead {
-                    project,
+                    project: project.downgrade(),
                     subject,
                     author,
                     item,
@@ -102,17 +102,18 @@ pub async fn follow(mut heard: Listener, gh: PathBuf) {
 
 /// The Question `event` asks and its page, if it names one.
 fn asked(event: &Event) -> Option<(String, PullRef)> {
-    let asked = serde_json::from_value::<Asked>(event.payload.clone()).ok()?;
+    let asked = Asked::deserialize(&event.payload).ok()?;
     Some((asked.item, banda_forge::parse_page(&asked.on?)?))
 }
 
-/// Says `page.read` of each Question `wanted`, one after another: whether
-/// its page's repository is private, read once a repository while the
-/// read holds, its name in any case. One GitHub does not say is said
-/// nothing of, and read again for the next.
+/// Says `page.read` of each Question `wanted`, one after another; one
+/// GitHub does not say is said nothing of, and read again for the next.
 async fn reads(mut wanted: mpsc::UnboundedReceiver<ToRead>, gh: PathBuf) {
     let mut known = HashMap::<(String, String), (bool, Instant)>::new();
     while let Some(read) = wanted.recv().await {
+        let Some(project) = read.project.upgrade() else {
+            continue;
+        };
         let page = &read.page;
         let repository = (page.host.to_lowercase(), page.repo.to_lowercase());
         let is = match known.get(&repository) {
@@ -126,7 +127,7 @@ async fn reads(mut wanted: mpsc::UnboundedReceiver<ToRead>, gh: PathBuf) {
             }
         };
         let said = json!({ "item": read.item, "private": is });
-        say(&read.project, read.subject, read.author, "page.read", said).await;
+        say(&project, read.subject, read.author, "page.read", said).await;
     }
 }
 
@@ -162,7 +163,7 @@ async fn posted(gh: &Path, event: &Event) -> Option<(&'static str, Value)> {
     let Participant::Person(_) = event.author else {
         return None;
     };
-    let posting = serde_json::from_value::<Posting>(event.payload.clone()).ok()?;
+    let posting = Posting::deserialize(&event.payload).ok()?;
     let posted = match banda_forge::parse_page(&posting.page) {
         Some(page) => post(gh, &page, &posting.words).await,
         None => Err(Missed::Failed(
