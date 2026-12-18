@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "kernel/system", "platform/apps/engine", "platform/bytes/engine", "platform/environments", "platform/fence", "platform/forge", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/look/engine", "platform/machines/engine", "platform/network/engine", "platform/notifications/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
+members = ["apps/agents/engine", "apps/browser/engine", "apps/files/engine", "apps/git/engine", "apps/pulls/engine", "apps/terminal/engine", "client/desktop/setup", "engine", "kernel", "kernel/base", "kernel/system", "platform/apps/engine", "platform/bytes/engine", "platform/environments", "platform/fence", "platform/forge", "platform/git-cli", "platform/harnesses/engine", "platform/keys/engine", "platform/link", "platform/link/ffi", "platform/look/engine", "platform/machines/engine", "platform/network/engine", "platform/notifications/engine", "platform/problems/engine", "platform/screen/engine", "platform/settings/engine", "platform/sharing/engine", "platform/skill", "platform/theme", "platform/tiling", "platform/tiling/wasm", "platform/updates/engine", "platform/workspaces/engine", "tools/fake-agent"]
 
 [workspace.package]
 version = "0.1.0"
@@ -47,10 +47,13 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 ignore = "0.4.25"
 infer = "0.22"
 # A machine dialled by its host key, directly or through a relay (ADR 0177):
-# only the network module's engine crate takes it.
+# only the network module's engine crate and the link it is dialled with
+# (platform/link; ADR 0202, decision 4) take it.
 iroh = "1.6"
 # A relay of a test's own, its access decided by the test (dev only).
 iroh-relay = "1.6"
+# The one JNI function Android asks of the phone's link (platform/link/ffi).
+jni = "0.21"
 # A picture's EXIF, for Files' info (BSD-2-Clause).
 kamadak-exif = "0.6.2"
 # The machine's secrets: a gateway's key (ADR 0078, decision 1), in the
@@ -68,6 +71,8 @@ libc = "0.2.191"
 # The name freedesktop gives a thumbnail is the MD5 of its file's URI.
 md-5 = "0.10.6"
 mime_guess = "2.0.5"
+# The JavaVM and the Context iroh reads on Android, with `jni` above.
+ndk-context = "0.1"
 # Who owns a file, by name, for Files' info, and who the engine runs as.
 nix = { version = "0.31.3", default-features = false, features = ["user"] }
 # For notify 9: notify 8 starts the Mac's FSEvents stream anew from "now"
@@ -137,6 +142,9 @@ rustls-native-certs = "0.8.5"
 ts-rs = { version = "12.0.1", features = ["uuid-impl", "serde-json-impl"] }
 # The host of a page's address, as a browser reads it; reqwest brings it
 # already.
+# The phone's frame calls its link across it (ADR 0202, decision 4): only
+# platform/link/ffi takes it, the glue with no logic of its own.
+uniffi = "0.33.0"
 url = "2.5.8"
 # No `v4` nor `v7` here: they ask for a source of randomness, which a build
 # for a client has none of (banda-base, banda-tiling). A crate that makes

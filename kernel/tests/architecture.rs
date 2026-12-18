@@ -990,12 +990,20 @@ fn the_count_sees_the_kernels_door_in_a_path_and_a_group_and_no_comment() {
     ));
 }
 
-/// Only the network module's engine crate depends on iroh (ADR 0177,
-/// decision 2): it holds the host key, and the door's other pipes come
-/// from it through the kernel's port, which names no transport.
+/// Only the network module's engine crate and the link depend on iroh.
+/// The engine crate holds the host key, and the door's other pipes come
+/// from it through the kernel's port, which names no transport (ADR 0177,
+/// decision 2). The link (`platform/link`) is what a phone dials that
+/// door with, and where the dial's settings are written once for both
+/// (ADR 0202, decisions 4 and 9). The second crate is Roma's word of
+/// 2026-12-18, "one crate":
+/// https://github.com/0x1oceanlabs/banda/issues/4307#issuecomment-7850721623
 #[test]
 fn only_the_network_module_names_iroh() {
-    assert_eq!(naming_crate("iroh"), ["platform/network/engine"]);
+    assert_eq!(
+        naming_crate("iroh"),
+        ["platform/link", "platform/network/engine"]
+    );
 }
 
 /// Only the network module's engine crate depends on age (ADR 0184,
@@ -1301,8 +1309,9 @@ const CONNECTIONS_OUT: &[(&str, usize)] = &[
     ("platform/network/engine/src/nearby.rs", 1),
     // A Web Push to a device's push service.
     ("platform/network/engine/src/push.rs", 1),
-    // The iroh endpoint that dials a relay and binds UDP (#2708).
-    ("platform/network/engine/src/relayed.rs", 1),
+    // The iroh endpoint that dials a relay and binds UDP (#2708): the
+    // one builder the door's crate and a phone's link both take.
+    ("platform/link/src/lib.rs", 1),
     // GitHub's issues: searched for a problem, and one opened.
     ("platform/problems/engine/src/found.rs", 1),
     ("platform/problems/engine/src/issue.rs", 1),

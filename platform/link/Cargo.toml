@@ -1,0 +1,28 @@
+[package]
+name = "banda-link"
+description = "A device's link to a machine: its key, the dial by a host key, and a socket of text frames. It reads no frame it carries."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+futures.workspace = true
+# The dial by a host key (ADR 0177): this crate and the network module's
+# engine crate are the two that take iroh.
+iroh.workspace = true
+# An invitation's proof and random bytes, as the engine's crate has them.
+ring.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+
+[dev-dependencies]
+# A relay of the test's own.
+iroh = { workspace = true, features = ["test-utils"] }
+iroh-relay = { workspace = true, features = ["server"] }
+
+[lints]
+workspace = true
