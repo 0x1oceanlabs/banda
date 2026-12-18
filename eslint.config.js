@@ -25,11 +25,16 @@ const DOM_GLOBALS = [
 /** The contract's files that still read the page's globals, by name: a
  * list that only falls. */
 // list: contract-dom
-const CONTRACT_DOM = [
-  // The page's origin, signed into the door's answer (ADR 0124): none,
-  // the empty line, where no page is.
-  "sdk/contract/src/door.ts",
-]
+const CONTRACT_DOM = []
+
+/** The one file of the contract that reads them, by design (P4-13): what
+ * a client takes from where it runs, a page's own by default, and what a
+ * client with no page says instead. */
+const RUNS = "sdk/contract/src/runs.ts"
+
+/** What a page or a browser gives a client that the contract takes from
+ * `runs.ts` alone: a client with no page gives its own there. */
+const RUNS_GLOBALS = ["WebSocket", "crypto"]
 
 /** What the core never imports (ADR 0089, decision 11): no DOM renderer,
  * no Electron or Node, no kit, no page, no desktop, no App or platform
@@ -134,22 +139,38 @@ export default defineConfig([
   {
     // The contract's client needs no DOM: it reads none of the page's
     // globals, on `globalThis` either, and imports no DOM renderer. A
-    // WebSocket every client has.
+    // socket, crypto and the build's version it takes from `runs.ts`.
     files: [CONTRACT],
     ignores: [
       "sdk/contract/src/generated/**",
       "sdk/contract/src/**/*.test.{ts,tsx}",
       ...CONTRACT_DOM,
+      RUNS,
     ],
     rules: {
       "no-restricted-globals": [
         "error",
         {
-          globals: DOM_GLOBALS.map((name) => ({
-            name,
-            message: "The contract's client runs where no page is: no DOM.",
-          })),
+          globals: [
+            ...DOM_GLOBALS.map((name) => ({
+              name,
+              message: "The contract's client runs where no page is: no DOM.",
+            })),
+            ...RUNS_GLOBALS.map((name) => ({
+              name,
+              message:
+                "The contract's client takes it from where it runs: here(), in runs.ts (P4-13).",
+            })),
+          ],
           checkGlobalObject: true,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MetaProperty[meta.name='import']",
+          message:
+            "The contract's client takes its build's version from where it runs: here().version(), in runs.ts (P4-13).",
         },
       ],
       "no-restricted-imports": ["error", { patterns: [NO_DOM] }],

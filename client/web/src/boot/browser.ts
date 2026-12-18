@@ -23,7 +23,7 @@ import {
   type Engine,
   type Invited,
   invitedIn,
-  MINE,
+  mine,
   type Refusal,
 } from "@banda/contract"
 import type { Machine } from "@banda/contract/network"
@@ -278,7 +278,7 @@ export function browserDevice(
   kept: Kept,
   door: () => string,
   invitation: () => Invited | undefined = () => undefined,
-  version = MINE
+  version = mine()
 ) {
   /** The link's invitation, read on the first ask: none once it was
    * used, or turned away. */
@@ -291,9 +291,9 @@ export function browserDevice(
   /** This device's key, made on the first ask and kept for good: the
    * browser signs with it and never hands it out. Read once: it never
    * changes, and two who ask at once make one key. */
-  let mine: Promise<CryptoKeyPair> | undefined
+  let keyPair: Promise<CryptoKeyPair> | undefined
   const key = () =>
-    (mine ??= (async () => {
+    (keyPair ??= (async () => {
       const have = await kept.get<CryptoKeyPair>(KEY)
       if (have) return have
       const made = (await crypto.subtle.generateKey("Ed25519", false, [

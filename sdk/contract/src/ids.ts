@@ -1,9 +1,11 @@
+import { here } from "./runs"
+
 /**
  * A new UUIDv7, the kind of ID Banda makes: its time first, so IDs sort
  * by when they were made.
  */
 export function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const bytes = here().random(16)
   let now = Date.now()
   for (let i = 5; i >= 0; i--) {
     bytes[i] = now % 256

@@ -69,7 +69,8 @@ export {
   type NotDone,
   type Outcome,
 } from "./outcome"
-export { lacks, MINE, unspoken } from "./needs"
+export { lacks, mine, unspoken } from "./needs"
+export { runsOn, type Runs, type Socket } from "./runs"
 export {
   ask as askAtDoor,
   type Asker,
