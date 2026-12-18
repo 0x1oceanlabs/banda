@@ -104,12 +104,14 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
   await second.waitForLoadState()
   await expect(second.getByText("You said: hello")).toBeVisible()
   const ends = second.waitForEvent("close")
-  window.banda("act", "sidebar.archive")
+  // Archived from its card's menu in the list, its Group with it.
+  await page
+    .getByRole("complementary", { name: "Sidebar" })
+    .getByRole("option", { name: /^hello,/ })
+    .click({ button: "right" })
+  await page.getByRole("menuitem", { name: /^Archive/ }).click()
   await ends
-  const toast = page
-    .getByRole("region", { name: "Notifications" })
-    .getByRole("listitem")
-    .filter({ hasText: "Archived" })
+  const toast = page.getByRole("listitem").filter({ hasText: "Archived" })
   await toast.getByRole("button", { name: "Undo" }).click()
   await expect(card.getByText("You said: hello")).toBeVisible()
   await expect(card.getByText(/^In its own window/)).toHaveCount(0)
