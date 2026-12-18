@@ -105,7 +105,6 @@ export function Card({ card }: { card: Drawn }) {
   // A card with no acts around it is its row itself, as the list's glance
   // finds it (`glanceAt`).
   const bare = acts.length === 0
-  const look = rowLook({ current: card.current && !block, one })
   const drawn = (
     <div
       data-row={row && bare ? "" : undefined}
@@ -119,12 +118,11 @@ export function Card({ card }: { card: Drawn }) {
       data-tone={card.tone}
       {...card.data}
       data-card=""
-      data-row-fill={look["data-row-fill"]}
       data-away={card.away ? "" : undefined}
-      className={cn(
-        // The list's row; the open Thread's card a fill, with no shadow
-        // and no border. Its fill stays while the pointer is on an act.
-        look.className,
+      // The list's row; the open Thread's card a fill, with no shadow and
+      // no border. Its fill stays while the pointer is on an act.
+      {...rowLook(
+        { current: card.current && !block, one },
         "flex w-full min-w-0 flex-col gap-0.5 px-2 text-left",
         // Its machine out of reach, it dims where it stands, over
         // --dur-slow, and comes back alike (decision 18; spec §2.1).
