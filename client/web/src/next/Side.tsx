@@ -193,7 +193,7 @@ const List = memo(function List({
           <button
             type="button"
             onClick={() => run("pane.new")}
-            data-fill={row["data-fill"]}
+            data-row-fill={row["data-row-fill"]}
             className={cn(
               row.className,
               "group/new flex min-w-0 flex-1 items-center gap-2 px-2 text-ui text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 in-data-phone:min-h-(--touch-row)"
