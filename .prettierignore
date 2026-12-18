@@ -30,5 +30,7 @@ docs/design/kit/*
 client/phone/android/
 client/phone/ios/
 client/phone/.expo/
-client/phone/modules/banda-link/android/build/
+client/phone/modules/*/android/build/
 client/phone/modules/banda-link/*/prebuilt/
+client/phone/modules/banda-page/android/src/main/assets/page/
+client/phone/modules/banda-page/ios/page/
