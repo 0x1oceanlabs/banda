@@ -605,12 +605,12 @@ pub fn read_by_agent(
     let text = crate::rules::message::replying(quoted.as_deref(), text);
     // What it owes says its Plan's steps: its Plan's line is not said too.
     let reminded = crate::plans::reminder(tx, thread, &text)?;
-    let forgot = match crate::divider::forgot(tx.sql(), thread)? {
+    let said = match crate::divider::forgot(tx.sql(), thread)? {
         Some(forgot) => forgot.said(thread, crate::waits::owed(tx.sql(), thread)?),
         None => None,
     };
-    let text = match forgot {
-        Some(forgot) => format!("{forgot}\n\n{text}"),
+    let text = match said {
+        Some(said) => format!("{said}\n\n{text}"),
         None => reminded,
     };
     crate::reactions::read(tx, thread, &text)

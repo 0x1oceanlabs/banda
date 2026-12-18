@@ -21,6 +21,15 @@ const BYTES_PER_TOKEN: usize = 4;
 /// The longest any one item goes, in bytes: a long one is cut.
 const LONGEST: usize = 6_000;
 
+/// Where the Agent of `thread` reads what was said there, as a handoff and
+/// a session lost say it (#4236): Banda's `read` tool, a page at a time.
+pub fn read_with(thread: ThreadId) -> String {
+    format!(
+        "Banda's `read` tool, task {thread}. It answers the latest page, and `before` with \
+         an answer's `earlier` reads the page before."
+    )
+}
+
 /// What a turn on the new Harness reads before its message.
 pub struct History {
     /// The text that goes before the message.
@@ -46,9 +55,9 @@ pub fn handoff(thread: ThreadId, from: &str, items: &[Item]) -> Option<History> 
     );
     if left_out > 0 {
         text.push_str(&format!(
-            " {left_out} earlier entries are left out: read them with Banda's `read` tool, \
-             task {thread}, when you need them. It answers the latest page, and `before` \
-             reads the page before."
+            " {left_out} earlier entries are left out, for when you need them: read them \
+             with {}",
+            read_with(thread)
         ));
     }
     text.push_str("]\n\n<history>\n");
@@ -82,8 +91,8 @@ pub fn missed(thread: ThreadId, on: &str, items: &[Item]) -> Option<History> {
     );
     if left_out > 0 {
         text.push_str(&format!(
-            " {left_out} entries are left out: read them with Banda's `read` tool, task \
-             {thread}. It answers the latest page, and `before` reads the page before."
+            " {left_out} entries are left out: read them with {}",
+            read_with(thread)
         ));
     }
     text.push_str("]\n\n<missed>\n");
