@@ -1,0 +1,115 @@
+/**
+ * A Task in a window of its own (#4263; #2742, the second-agent mock), in
+ * the new window: its Agent popped out takes its Group along, the Task's
+ * card with its tabs and no sidebar or Bar, and the Window's card says
+ * where it is. Its pictures are `next-task-window-*.png`, in the dark and
+ * the light.
+ */
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { expect, type Page, test } from "@playwright/test"
+import {
+  firstThread,
+  GLASS,
+  startWindow,
+  wallpaper,
+  type Window,
+} from "./window"
+
+let window: Window
+test.afterEach(async () => window?.close())
+
+/** Both windows' pictures, in the light and the dark. */
+async function shoot(name: string, popped: Page) {
+  const { page, dir } = window
+  wallpaper(dir)
+  for (const mode of ["light", "dark"] as const) {
+    writeFileSync(
+      join(dir, "config/look.toml"),
+      `mode = "${mode}"\n${GLASS}[motion]\noff = true\n`
+    )
+    for (const one of [page, popped]) {
+      const html = expect(one.locator("html"))
+      await (mode === "dark" ? html : html.not).toHaveClass(/\bdark\b/)
+    }
+    // The desk's picture paints a frame after the look comes.
+    await page.waitForTimeout(250)
+    await page.screenshot({
+      path: `test-results/next-task-window-${name}-${mode}.png`,
+    })
+    await popped.screenshot({
+      path: `test-results/next-task-window-${name}-own-${mode}.png`,
+    })
+  }
+}
+
+test("a Task's Agent in a window of its own takes its tabs along, the card says where it is, Alt+W brings it back and archiving it closes its window (#4263)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
+  await expect(card.getByRole("tab", { name: /^Terminal/ })).toBeVisible()
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files" }).click()
+  await expect(card.getByRole("tab", { name: /^Files/ })).toBeVisible()
+
+  // The Agent goes, and its Group with it.
+  await card.getByText("You said: hello").click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await popped.setViewportSize({ width: 1100, height: 760 })
+  await expect(popped.getByText("You said: hello")).toBeVisible()
+  const tabs = popped.getByRole("tab")
+  await expect(tabs).toHaveText([/^Terminal/, /^Files/])
+  // No sidebar and no Bar there.
+  await expect(
+    popped.getByRole("complementary", { name: "Sidebar" })
+  ).toHaveCount(0)
+  await expect(popped.getByRole("banner")).toHaveCount(0)
+  // Its tabs are its own: one picked there moves nothing here.
+  await popped.getByRole("tab", { name: /^Terminal/ }).click()
+  await expect(popped.getByRole("tab", { name: /^Terminal/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  // Here, the card says where the Task is, and draws none of its Panes.
+  await expect(card.getByText(/^In its own window/)).toBeVisible()
+  await expect(card.getByRole("tab")).toHaveCount(0)
+  await shoot("own", popped)
+
+  // Alt+W there brings it back, its tabs too.
+  const closed = popped.waitForEvent("close")
+  await popped.getByText("You said: hello").click()
+  await popped.keyboard.press("Alt+KeyW")
+  await closed
+  await expect(card.getByText(/^In its own window/)).toHaveCount(0)
+  await expect(card.getByRole("tab")).toHaveText([/^Terminal/, /^Files/])
+
+  // Away again and archived, its window closes, and Undo brings the Task
+  // back here, not in a window.
+  await card.getByText("You said: hello").click()
+  const again = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const second = await again
+  await second.waitForLoadState()
+  await expect(second.getByText("You said: hello")).toBeVisible()
+  const ends = second.waitForEvent("close")
+  window.banda("act", "sidebar.archive")
+  await ends
+  const toast = page
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("listitem")
+    .filter({ hasText: "Archived" })
+  await toast.getByRole("button", { name: "Undo" }).click()
+  await expect(card.getByText("You said: hello")).toBeVisible()
+  await expect(card.getByText(/^In its own window/)).toHaveCount(0)
+  expect(app.windows()).toHaveLength(1)
+})

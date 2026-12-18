@@ -51,7 +51,7 @@ import { layoutOf, useStanding } from "../../bar/layout/useArranging"
 import type { Drawn } from "../../bar/layout/Widgets"
 import { Mark } from "../../bar/mark/Mark"
 import { useTop } from "../../window/top"
-import { carried } from "../lifted"
+import { carried } from "../../card/lifted"
 import { WidgetCard } from "./WidgetCard"
 import { arranged, type Spot, spotAt, type Zone, type ZoneBox } from "./zones"
 

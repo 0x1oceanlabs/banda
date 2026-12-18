@@ -11,14 +11,17 @@ import {
   useNamedOf,
   useOurs,
 } from "@banda/core/react"
-import { nameOf, previewers, slotsOf, useLabel } from "../registry"
+import { leads, nameOf, previewers, slotsOf, useLabel } from "../registry"
 import { closing } from "../tiling/opening"
 import { ROUTING } from "./actions"
 import { device } from "../boot"
 import { useKeys, usePoppedKeys } from "./keys"
 import { Listed, Machines, useSaidProjects } from "./machines"
 import { useRemovedClose } from "./removed"
-import { send } from "../tiling/arrange"
+import { NO_VIEW, resolve, send } from "../tiling/arrange"
+import { groupLed } from "../tiling/card"
+import { loadNext } from "../tiling/store"
+import { PoppedTask } from "./PoppedTask"
 import { keptPane, Naming } from "../tiling/naming"
 import { useArranged } from "../tiling/useArranged"
 import { type Entry, samePane } from "../tiling/model"
@@ -34,7 +37,8 @@ import { Toaster } from "@banda/ui/components/sonner"
  * its place in the workspace; this draws it alone, as the engine keeps it.
  * What it opens or runs goes to the window, which has the workspaces;
  * `Alt+W` closes it, and its pop-out key, as closing this window, brings
- * it back to its place.
+ * it back to its place. In the new window, a Task's Agent takes its Group
+ * along, the Task's card (`PoppedTask`), and `Alt+W` brings it back.
  */
 export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   const modules = useModules(engine)
@@ -60,6 +64,15 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     pane: { kind: found.kind, args: args as PaneState["args"] },
   }
   if (now ? !entry || !samePane(entry, now) : entry) setEntry(now)
+  // In the new window, a Task's Agent takes its Group along (#4263).
+  const [next] = useState(loadNext)
+  const group = useMemo(
+    () =>
+      next && kept
+        ? groupLed(resolve(kept.workspaces, NO_VIEW), pane, leads)
+        : undefined,
+    [next, kept, pane]
+  )
   // Closed, by Alt+W here or by an Agent, it takes its window with it.
   const gone = kept !== undefined && !found
   const back = useCallback(() => device.popped.close(pane), [pane])
@@ -77,11 +90,15 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
     document.title = named ? `${named} — Banda` : "Banda"
   }, [title, machine])
 
-  const close = useCallback(() => {
-    send(engine, closing(pane).command).catch((error: unknown) =>
-      console.warn("The Pane did not close:", error)
-    )
-  }, [engine, pane])
+  const closeOf = useCallback(
+    (id: string) => {
+      send(engine, closing(id).command).catch((error: unknown) =>
+        console.warn("The Pane did not close:", error)
+      )
+    },
+    [engine]
+  )
+  const close = useCallback(() => closeOf(pane), [closeOf, pane])
   // The window leaves it to this one, which knows what is typed in it.
   useRemovedClose(entry, close)
   // What it says it shows is kept by the engine, as in the window: by
@@ -100,7 +117,14 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
         device.popped.ask({
           open: { project, pane: opened, from, ...(place && { place }) },
         }),
-      update: (_entry, { args }: PaneState) => {
+      update: (id, { args }: PaneState) => {
+        // A tab of the Task's card is drawn as the engine has it.
+        if (id !== pane)
+          return void engine
+            .commandAt("workspaces.update", { pane: id, args })
+            .catch((error: unknown) =>
+              console.warn("The workspaces did not change:", error)
+            )
         setAsked({ args, until: Infinity })
         engine.commandAt("workspaces.update", { pane, args }).then(
           ({ at }) =>
@@ -114,7 +138,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
         )
       },
       name: () => naming.said(pane),
-      close,
+      close: closeOf,
       run: (action, args, from) =>
         device.popped.ask({
           run: { action, ...(args && { args }), ...(from && { from }) },
@@ -122,7 +146,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
-    [engine, pane, close, back, naming]
+    [engine, pane, closeOf, back, naming]
   )
 
   // What a part of its Pane runs, as a click in it: what that opens goes
@@ -135,11 +159,11 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   // Of the window's keys, this window takes the two that are its Pane's,
   // and its scopes' (keys.ts).
   const { mod, keyed, keys } = useKeys()
-  usePoppedKeys(keyed, mod, close, back)
+  usePoppedKeys(keyed, mod, group ? back : close, back)
 
-  const project =
+  const projectOf = (of: Entry | undefined) =>
     projects.state === "ready"
-      ? projects.value.find((project) => project.id === entry?.project)
+      ? projects.value.find((project) => project.id === of?.project)
       : undefined
   return (
     <KeysInForce.Provider value={keys}>
@@ -154,16 +178,26 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
               <Slots value={slots}>
                 <RoutingContext value={ROUTING}>
                   <Machines hosts={hosts}>
-                    <PaneFrame
-                      entry={entry}
-                      modules={modules}
-                      focused
-                      marked={false}
-                      project={project}
-                      mixed={false}
-                      frame={frame}
-                      alone
-                    />
+                    {group ? (
+                      <PoppedTask
+                        lead={entry}
+                        panes={group.panes}
+                        modules={modules}
+                        project={projectOf}
+                        frame={frame}
+                      />
+                    ) : (
+                      <PaneFrame
+                        entry={entry}
+                        modules={modules}
+                        focused
+                        marked={false}
+                        project={projectOf(entry)}
+                        mixed={false}
+                        frame={frame}
+                        alone
+                      />
+                    )}
                   </Machines>
                 </RoutingContext>
                 <Listed />

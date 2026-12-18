@@ -109,7 +109,7 @@ PR.
   goes; a widget with settings ends its own card with the way to them
   (`WidgetFoot` of `@banda/ui`). Where one would stand is
   `next/bar/zones.ts`, and what carries it, as it does a tab of the side
-  panel, `next/lifted.ts`. Its sidebar is the sidebar's own
+  panel, `card/lifted.ts`. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over Quiet's bell and the gear, each an action there is.
   Hidden by the logo, it slides out over the card while the pointer rests on the logo, or is
@@ -136,7 +136,7 @@ PR.
   told it is a part of it (`card`) draws no border, shadow nor ring, and
   its header in the card's form (`TileHeader`'s `form`, which
   `PaneHeader` draws by, a Pane's own header too): the Agent's head with
-  no close, or under the card's tabs (`next/Tabs.tsx`: icon, name, ×) the
+  no close, or under the card's tabs (`card/Tabs.tsx`: icon, name, ×) the
   quiet line of the Pane in front, its caption and its own buttons (#2742,
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
@@ -183,7 +183,7 @@ PR.
   first column beside the Thread's is the upper and every column after it
   the lower, each with its own tabs and + (row 40). What a tab opens stands
   in its own tile (`openingHere`), and so does what a key or the Banda
-  menu opens while a Task is in the card (#3956). A tab is carried (`next/carry.ts`, rows
+  menu opens while a Task is in the card (#3956). A tab is carried (`card/carry.ts`, rows
   41 and 51) along its row, to the other, or below to split the panel, and
   dropped it is a `workspaces.move_pane`, which `tabMoved` of
   `tiling/card.ts` words. Tabs get narrower together, down to a few

@@ -4,9 +4,11 @@ import { expect, test } from "vitest"
 import { dropBeside, inSight, putBeside } from "./beside"
 import {
   agentStep,
+  awayWith,
   besideIn,
   cardOf,
   cardStep,
+  groupLed,
   groupsOf,
   pulledBy,
   shownFrom,
@@ -774,4 +776,19 @@ test("a Pane in no Group, and an Agent with no Pane beside it, have nowhere to s
   ])
     for (const way of ["left", "right", "up", "down"] as const)
       expect(cardStep(state, isThread, way)).toBe(state)
+})
+
+test("a Task's Agent away in a window of its own takes its Group's Panes, and a Pane away alone takes none (#4263)", () => {
+  const state = twoTasks()
+  expect(groupLed(state, "ta", isThread)?.panes.map(({ id }) => id)).toEqual([
+    "files",
+  ])
+  expect(groupLed(state, "files", isThread)).toBeUndefined()
+  expect([...awayWith(state, new Set(["ta"]), isThread)]).toEqual([
+    "ta",
+    "files",
+  ])
+  const alone = new Set(["files"])
+  expect(awayWith(state, alone, isThread)).toBe(alone)
+  expect([...awayWith(state, new Set(["tb"]), isThread)]).toEqual(["tb"])
 })

@@ -41,6 +41,7 @@ import { useItems } from "../calls/stores"
 import { draftOf, identityOf, leads, showsOf, unsentIn } from "../registry"
 import {
   AGENT_LEAST,
+  awayWith,
   besideIn,
   cardOf,
   closedIn,
@@ -64,14 +65,14 @@ import { cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import type { OverviewShown } from "../window/overview"
+import { useCarry } from "../card/carry"
 import { Asks } from "./Asks"
 import { Back } from "./Back"
 import { type Before, nextBefore } from "./before"
-import { useCarry } from "./carry"
 import { Overview } from "./Overview"
 import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
-import { CardTabs } from "./Tabs"
+import { CardTabs } from "../card/Tabs"
 
 /** The least room two sides need: the two leasts, and the card's own
  * padding and borders, 1.5 rem at the most. */
@@ -162,6 +163,12 @@ export const Card = memo(function Card({
     [workspaces]
   )
   const every = useMemo(() => entries(workspaces), [workspaces])
+  // A Task's Agent in a window of its own takes its Group's Panes there,
+  // the Task's card: here they draw where they stand (#4263).
+  const gone = useMemo(
+    () => awayWith(workspaces, away, leads),
+    [workspaces, away]
+  )
   // What the overview draws, read only while it is open.
   const overviewOpen = overview?.overviewState === "open"
   const groups = useMemo(
@@ -234,12 +241,12 @@ export const Card = memo(function Card({
           .split(" ")
           .map((id) => [
             id,
-            away.has(id) ? undefined : (
+            gone.has(id) ? undefined : (
               <Doors entry={id} zoomed={id === zoomed} frame={own} />
             ),
           ])
       ),
-    [ids, zoomed, away, own]
+    [ids, zoomed, gone, own]
   )
   const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
@@ -299,7 +306,10 @@ export const Card = memo(function Card({
     [to, seen.linked, frame]
   )
   const sides = zoom === undefined && thread !== undefined && panes.length > 0
-  const hides = whole === "agent"
+  // The Task in a window of its own: its Agent's head says so here, and
+  // its panel is there, with no way to it here.
+  const left = lead !== undefined && away.has(lead.id)
+  const hides = whole === "agent" || left
   const beside = sides && whole === undefined
   const tabs = zoom === undefined && !hides && (sides || panes.length > 1)
   const side = beside ? "col-start-2 border-l" : undefined
@@ -428,12 +438,12 @@ export const Card = memo(function Card({
   const unseen = hides && panes.some(marked)
   const head = useMemo(
     () =>
-      hides && agent !== undefined ? (
+      left ? undefined : hides && agent !== undefined ? (
         <Side hidden marked={unseen} onClick={() => void fill(own, agentId)} />
       ) : (
         plus
       ),
-    [hides, unseen, agent, agentId, own, plus]
+    [left, hides, unseen, agent, agentId, own, plus]
   )
   return (
     <>
@@ -593,7 +603,7 @@ export const Card = memo(function Card({
                   // back to, as a Strip's.
                   selected={focus === entry.id}
                   marked={marked(entry)}
-                  away={away.has(entry.id)}
+                  away={gone.has(entry.id)}
                   item={item(entry)}
                   project={projectOf(entry.project)}
                   // A Pane alone names its Project: nothing stands beside
