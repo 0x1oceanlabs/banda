@@ -138,12 +138,10 @@ impl Peers {
 }
 
 /// What an engine asked a call of one Project says where it is a command
-/// there and needs a command's ID: `wants`, or Stable 0.3159's words.
+/// there and needs a command's ID.
 fn asks_an_id(refusal: &Refusal) -> bool {
     refusal.code == banda_kernel::Code::Invalid
-        && (refusal.wants == Some(banda_kernel::Wants::Command)
-            // fallback: Stable 0.3159.0
-            || refusal.message.starts_with("This device's Banda is older than this machine's"))
+        && refusal.wants == Some(banda_kernel::Wants::Command)
 }
 
 #[async_trait::async_trait]
