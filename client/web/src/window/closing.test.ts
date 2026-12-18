@@ -165,7 +165,7 @@ test("the key leaves a Task's Agent, which has no ×, but for what lies over it,
   expect(named.run).toHaveBeenCalledWith(named.on, { entry: "agent" })
 })
 
-test("what puts a Task away closes its Group with it in the new window, a Pane that ends something asked about first, one after another; the old window's as it was (#4249)", () => {
+test("an archive or a delete closes the Task's Group with it in the new window, a Pane that ends something asked about first, one after another; Later, a move and the old window put away its Agent's Pane alone (#4249)", () => {
   stops.push(drawn("files"), drawn("dev", "pnpm dev"), drawn("log", "tail -f"))
   const group = (id: string) => ({ id, active: 0, group: "g" })
   const tiled: Workspaces = {
@@ -191,7 +191,7 @@ test("what puts a Task away closes its Group with it in the new window, a Pane t
     ],
     current: 0,
   }
-  const put = (next: boolean) => {
+  const put = (next: boolean, group = true) => {
     const run = vi.fn()
     const changes: unknown[] = []
     const closing = new Closing()
@@ -205,7 +205,7 @@ test("what puts a Task away closes its Group with it in the new window, a Pane t
       id: "pane.put-away",
       run,
     } as unknown as Action<typeof on>)
-    action.run(on, { project: "p", item: "t1" })
+    action.run(on, { project: "p", item: "t1", ...(group && { group }) })
     const closed = () =>
       changes.flatMap((one) => {
         const pane = (one as { command?: { params?: { pane?: string } } })
@@ -214,10 +214,13 @@ test("what puts a Task away closes its Group with it in the new window, a Pane t
       })
     return { run, closing, closed }
   }
-  // The old window: the put-away alone, which closes the Agent's Pane.
-  const old = put(false)
-  expect(old.run).toHaveBeenCalledOnce()
-  expect(old.closed()).toEqual([])
+  // The old window, and Later or a move, which ask no Group: the
+  // put-away alone, which closes the Agent's Pane.
+  for (const alone of [put(false), put(true, false)]) {
+    expect(alone.run).toHaveBeenCalledOnce()
+    expect(alone.closed()).toEqual([])
+    expect(alone.closing.get()).toBeUndefined()
+  }
   // The new one: the put-away, then the Group's Files at once; the two
   // that run a program are asked about in turn, and Keep leaves one.
   const next = put(true)
@@ -230,4 +233,24 @@ test("what puts a Task away closes its Group with it in the new window, a Pane t
   expect(next.closing.get()).toBeUndefined()
   // The Pane in no Group stays.
   expect(next.closed()).toEqual(["files", "log"])
+})
+
+test("a question asked while another stands waits for its answer, and comes in front as it shows (#4249)", () => {
+  const closing = new Closing()
+  const fronts: string[] = []
+  const closed: string[] = []
+  for (const entry of ["dev", "log"])
+    closing.ask(
+      entry,
+      () => closed.push(entry),
+      () => fronts.push(entry)
+    )
+  expect(closing.get()?.entry).toBe("dev")
+  expect(fronts).toEqual(["dev"])
+  closing.answer(false)
+  expect(closing.get()?.entry).toBe("log")
+  expect(fronts).toEqual(["dev", "log"])
+  closing.answer(true)
+  expect(closed).toEqual(["log"])
+  expect(closing.get()).toBeUndefined()
 })

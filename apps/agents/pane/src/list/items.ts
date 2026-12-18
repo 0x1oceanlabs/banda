@@ -507,8 +507,13 @@ const archive: ItemAction = {
     if (!engine) return
     const goes = engine.status.state === "open"
     void mark(engine, at.project, thread, { archived })
+    // Its Group goes with it in the new window (#4249).
     if (archived && goes)
-      window.run("pane.put-away", { project: at.project, item: thread })
+      window.run("pane.put-away", {
+        project: at.project,
+        item: thread,
+        group: true,
+      })
   },
 }
 
@@ -585,7 +590,8 @@ const remove: ItemAction = {
     reached(window, at, "Delete")
       ?.commandAt("agents.delete", ask, project, newId(), { once: true })
       .then(
-        () => window.run("pane.put-away", { project, item: thread }),
+        () =>
+          window.run("pane.put-away", { project, item: thread, group: true }),
         (error: unknown) => toast.error(problem(error, "Delete"))
       )
   },

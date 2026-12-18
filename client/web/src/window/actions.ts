@@ -43,7 +43,7 @@ import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
 import { askedFrom } from "./asked-from"
 import { chipOf } from "./attach"
-import { type Closing, puttingAway } from "./closing"
+import { type Closing, putAwayIn } from "./closing"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
 import { actAs, refused, type Routing } from "../tiling/mount"
@@ -856,10 +856,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
 export const ACTIONS: readonly Action<Shell>[] = [
   ...modules.flatMap((module) => module.actions),
   ...modules.flatMap((module) => module.items),
-  // What puts a Task away closes its Group in the new window (#4249).
-  ...TILING_ACTIONS.map((one) =>
-    one.id === "pane.put-away" ? puttingAway<Shell>(one) : one
-  ),
+  ...TILING_ACTIONS.map(putAwayIn<Shell>),
   ...WINDOW_ACTIONS,
 ]
 
