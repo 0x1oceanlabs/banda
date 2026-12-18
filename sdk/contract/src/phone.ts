@@ -1,0 +1,228 @@
+/**
+ * What the page and the phone's app say to each other across a WebView
+ * (ADR 0202, decisions 3 to 6), written once for the two that will read
+ * it: the page's boot for the phone, in `client/web`, and the app's
+ * native side, `client/phone`. Each message is one line of JSON, told
+ * by its `says`.
+ *
+ * The page asks and the phone answers, by the ask's `id`. A socket's
+ * text and what the page says of its Pane are told and not answered.
+ * Bytes go as base64url, as at the door. The bridge carries a socket's
+ * text and reads none of it: it names no message and no method of the
+ * protocol, and a test holds that (`test/phone.test.ts`).
+ *
+ * The ids of asks and the numbers of sockets are one document's: the
+ * page counts them from the start at each load. So the phone writes a
+ * new token for each load of the main document, and before it answers
+ * that document it closes every socket of the one before and drops its
+ * asks: a late line of an old document reaches no new one.
+ *
+ * What comes from the other side is not trusted on either: `pageSaid`
+ * and `phoneSaid` answer a message that reads whole, with the fields it
+ * names and no other, or nothing.
+ */
+import type { ProjectId } from "./generated/ProjectId"
+import type { JsonValue } from "./generated/serde_json/JsonValue"
+
+/** Where the page's engine is, and who the page is there: the machine
+ * the phone paired with. The device's secret stays the phone's
+ * (`sign`). */
+export type PhonePlace = {
+  /** The address the page opens its socket to: the phone's to read, as
+   * its link dials. */
+  url: string
+  /** The origin the page says at the door, the one the phone's own
+   * session says: a machine refuses a device's key at another (ADR
+   * 0202, decision 5). Not the document's own. */
+  origin: string
+  /** The device the phone is at that machine. */
+  device: string
+  /** That machine's host key, as base64url. */
+  hostKey: string
+}
+
+/**
+ * What the page asks, and what the phone answers each with.
+ *
+ * - `place`: where its engine is (`PhonePlace`).
+ * - `sign`: the device key's signature of `message`, as base64url. The
+ *   phone signs only the door's hello (`helloMessage`) for the host key
+ *   it paired with and the origin of its `PhonePlace`, and refuses the rest:
+ *   the page never pairs.
+ * - `verify`, `hmac`, `random`: a client's checks (`Runs`), each as
+ *   `Runs` says it with bytes as base64url. The page asks them only
+ *   where the WebView's own `crypto.subtle` cannot answer: at an origin
+ *   that is no secure context, or in a WebView with no Ed25519.
+ */
+export type Asks = {
+  place: { given: object; answer: PhonePlace }
+  sign: { given: { message: string }; answer: string }
+  verify: {
+    given: { publicKey: string; message: string; sig: string }
+    answer: boolean
+  }
+  hmac: { given: { secret: string; message: string }; answer: string }
+  random: { given: { length: number }; answer: string }
+}
+
+/** An ask of the page: the phone answers it once, by its `id`. */
+export type PageAsks = {
+  [A in keyof Asks]: { says: A; id: number } & Asks[A]["given"]
+}[keyof Asks]
+
+/**
+ * A socket of the page's, by the number the page gave it: the phone
+ * opens one of its link's to `url`, which is its `PhonePlace`'s or refused,
+ * and carries text both ways. Told, not answered: the phone says what
+ * it heard (`PhoneHeard`).
+ */
+export type PageSocket =
+  | { says: "open"; socket: number; url: string }
+  | { says: "send"; socket: number; text: string }
+  | { says: "close"; socket: number }
+
+/**
+ * What the one Pane says to the place that shows it, as `Said` of
+ * `client/web/src/one` has it: its title, and a Pane it would open,
+ * which the phone does what it will with. Told, not answered. What the
+ * Pane would write (`Said.writes`) is not here yet: it comes with the
+ * phone's message box.
+ */
+export type PageTells =
+  | { says: "title"; title: string }
+  | {
+      says: "opens"
+      project: ProjectId
+      pane: { kind: string; args: { [key: string]: JsonValue } }
+    }
+
+/** A message of the page. */
+export type PageSays = PageAsks | PageSocket | PageTells
+
+/** A message of the page as it crosses: with the token the phone wrote
+ * into the main document, without which the phone answers nothing (ADR
+ * 0202, decision 6). */
+export type FromPage = PageSays & { token: string }
+
+/** The phone's answer to the ask `id`: what it asked for, or why not,
+ * in words for a Person. The page knows which ask the `id` was, and so
+ * which of the answers to expect. */
+export type PhoneAnswers =
+  | { says: "answer"; id: number; ok: Asks[keyof Asks]["answer"] }
+  | { says: "answer"; id: number; refused: string }
+
+/** What the phone heard on a socket of the page's: it opened, text, or
+ * it ended. Told, not answered. */
+export type PhoneHeard =
+  | { says: "opened"; socket: number }
+  | { says: "text"; socket: number; text: string }
+  | { says: "closed"; socket: number }
+
+/** A message of the phone. */
+export type PhoneSays = PhoneAnswers | PhoneHeard
+
+type Read = { [key: string]: unknown }
+
+const text = (value: unknown): value is string => typeof value === "string"
+const count = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+const table = (value: unknown): value is Read =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+/** `line` as JSON's object, or nothing. */
+function read(line: string): Read | undefined {
+  try {
+    const value: unknown = JSON.parse(line)
+    return table(value) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What reads as each of a message's fields. */
+type Fields = { [field: string]: (value: unknown) => boolean }
+
+/** `said`'s fields that `fields` names, if each reads as its own, and
+ * no other key; nothing if one does not. */
+function only(said: Read, fields: Fields): Read | undefined {
+  const whole: Read = {}
+  for (const [field, reads] of Object.entries(fields)) {
+    if (!reads(said[field])) return undefined
+    whole[field] = said[field]
+  }
+  return whole
+}
+
+/** A Project's id and a Pane's kind, as the one Pane's route takes them
+ * (`client/web/src/one/route.ts`). */
+const project = (value: unknown) => text(value) && /^[\w-]{1,64}$/.test(value)
+const kind = (value: unknown) => text(value) && /^[\w.-]{1,64}$/.test(value)
+
+/** What reads as a `PhonePlace`. */
+const PLACE: Fields = { url: text, origin: text, device: text, hostKey: text }
+
+/** What reads as each message of the page, by its `says`. */
+const PAGE: { [Says in PageSays["says"]]: Fields } = {
+  place: { id: count },
+  sign: { id: count, message: text },
+  verify: { id: count, publicKey: text, message: text, sig: text },
+  hmac: { id: count, secret: text, message: text },
+  random: { id: count, length: count },
+  open: { socket: count, url: text },
+  send: { socket: count, text },
+  close: { socket: count },
+  title: { title: text },
+  opens: {
+    project,
+    // What `JSON.parse` gave is JSON's, so a Pane's `args` are.
+    pane: (pane) => table(pane) && kind(pane.kind) && table(pane.args),
+  },
+}
+
+/** What reads as what the phone heard on a socket, by its `says`. */
+const HEARD: { [Says in PhoneHeard["says"]]: Fields } = {
+  opened: { socket: count },
+  text: { socket: count, text },
+  closed: { socket: count },
+}
+
+/** `said` as the message `messages` has by its `says`, or nothing. */
+function told(said: Read, messages: { [says: string]: Fields }) {
+  const says = said.says
+  if (!text(says) || !Object.hasOwn(messages, says)) return undefined
+  const whole = only(said, messages[says]!)
+  return whole && { says, ...whole }
+}
+
+/**
+ * What the page said in `line`, for the phone: a message that reads
+ * whole and carries `token`, the one the phone wrote into the main
+ * document, given back without it. Nothing for any other line, a nested
+ * document's above all.
+ */
+export function pageSaid(line: string, token: string): PageSays | undefined {
+  const said = read(line)
+  if (!said || !token || said.token !== token) return undefined
+  const whole = told(said, PAGE)
+  if (whole?.says !== "opens") return whole as PageSays | undefined
+  // A Pane's own keys only, as each message's.
+  const pane = (whole as Read).pane as Read
+  return {
+    ...(whole as Read),
+    pane: { kind: pane.kind, args: pane.args },
+  } as PageSays
+}
+
+/** What the phone said in `line`, for the page: a message that reads
+ * whole, with its own fields only, or nothing. An answer's `ok` is a
+ * signature or bytes, a check's yes or no, or a `PhonePlace` whole. */
+export function phoneSaid(line: string): PhoneSays | undefined {
+  const said = read(line)
+  if (!said) return undefined
+  if (said.says !== "answer") return told(said, HEARD) as PhoneSays | undefined
+  const { id, ok, refused } = said
+  if (!count(id) || ("ok" in said && "refused" in said)) return undefined
+  if (text(refused)) return { says: "answer", id, refused }
+  if (text(ok) || typeof ok === "boolean") return { says: "answer", id, ok }
+  const place = table(ok) ? only(ok, PLACE) : undefined
+  return place && { says: "answer", id, ok: place as PhonePlace }
+}
