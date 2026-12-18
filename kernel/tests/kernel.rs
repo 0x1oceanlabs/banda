@@ -543,7 +543,7 @@ async fn open(root: &Path, owner: PersonId, notes: &Notes) -> Arc<Kernel> {
         .unwrap()
 }
 
-/// Seals a Project's file to the phrase "right" alone, in the clear behind
+/// Seals a Project's file to the phrase [`RIGHT`] alone, in the clear behind
 /// a line that says so: the kernel's part of a file, with no cipher. Its
 /// machine's host key is its own.
 struct Phrased(String);
@@ -554,6 +554,10 @@ fn host_of(root: &Path) -> String {
 }
 
 const SEALED: &[u8] = b"sealed to right\n";
+
+/// The phrase that opens a file [`Phrased`] seals: words no file of an
+/// engine's would hold but by keeping it.
+const RIGHT: &str = "right orbit canal velvet humble";
 
 struct Sealed(Box<dyn std::io::Write + Send>);
 
@@ -596,7 +600,7 @@ impl Sealer for Phrased {
         from.read_exact(&mut said).unwrap();
         assert_eq!(said, SEALED);
         match by {
-            Opening::Phrase(words) if words == "right" => Ok(from),
+            Opening::Phrase(words) if words == RIGHT => Ok(from),
             Opening::Phrase(_) => Err(Refusal::forbidden("This phrase does not open this file.")),
             Opening::Key(key) if key.as_str() == "BwcHBwcHBwcHBwcHBwcHBw" => Ok(from),
             Opening::Key(_) => Err(Refusal::forbidden("This key does not open this file.")),
@@ -886,7 +890,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     );
     let opened = std::fs::File::open(&file).unwrap();
     let (read, back) = other
-        .unpack(opened, phrase("right"), landing(false))
+        .unpack(opened, phrase(RIGHT), landing(false))
         .await
         .unwrap();
     assert_eq!(read, contents);
@@ -916,7 +920,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert!(!mine.exists(), "what a module keeps for its machine stays");
 
     let opened = std::fs::File::open(&file).unwrap();
-    let twice = other.unpack(opened, phrase("right"), landing(false));
+    let twice = other.unpack(opened, phrase(RIGHT), landing(false));
     let twice = twice.await.unwrap_err();
     assert_eq!(twice.code, Code::Conflict, "{twice:?}");
     let elsewhere = here.path().join("Copy");
@@ -928,10 +932,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
         by: Participant::Person(owner),
     };
     let opened = std::fs::File::open(&file).unwrap();
-    let (_, copied) = kernel
-        .unpack(opened, phrase("right"), copy())
-        .await
-        .unwrap();
+    let (_, copied) = kernel.unpack(opened, phrase(RIGHT), copy()).await.unwrap();
     assert_ne!(copied.id, project.id, "a copy has an id of its own");
     assert!(!copied.trusted, "a file says nothing of trust here");
     let listed = (kernel.call(person, "notes.list", Some(copied.id), None, Value::Null))
@@ -940,7 +941,7 @@ async fn a_project_s_file_brings_it_back_on_another_machine_with_its_store_and_d
     assert_eq!(listed["items"], json!(["first"]));
     assert_eq!(kernel.projects().await.len(), 2);
     let opened = std::fs::File::open(&file).unwrap();
-    let taken = kernel.unpack(opened, phrase("right"), copy());
+    let taken = kernel.unpack(opened, phrase(RIGHT), copy());
     let taken = taken.await.unwrap_err();
     assert_eq!(taken.code, Code::Conflict, "one folder is one Project");
 }
@@ -1008,7 +1009,7 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let bytes = std::fs::read(&file).unwrap();
     let short = there.path().join("short.banda");
     std::fs::write(&short, &bytes[..bytes.len() - 10]).unwrap();
-    let ask = json!({ "from": file, "phrase": "right", "folder": folder });
+    let ask = json!({ "from": file, "phrase": RIGHT, "folder": folder });
     let command = Some(CommandId::new());
     let agent = Participant::Agent(banda_kernel::AgentId::new());
     let refused = other.call(agent, "projects.restore", None, command, ask);
@@ -1016,7 +1017,7 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     // Never into a folder with files in it; one it makes for a file that
     // does not land goes again, and one that was empty is empty again.
     std::fs::write(folder.join("mine.txt"), "mine").unwrap();
-    let full = restore(&file, "right").await.unwrap_err();
+    let full = restore(&file, RIGHT).await.unwrap_err();
     assert_eq!(full.code, Code::Conflict, "{full:?}");
     assert!(full.message.contains("has files in it"), "{full:?}");
     std::fs::remove_file(folder.join("mine.txt")).unwrap();
@@ -1031,7 +1032,7 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     );
     made.await.unwrap_err();
     assert!(!missing.exists(), "the folder it made went again");
-    let cut = restore(&short, "right").await.unwrap_err();
+    let cut = restore(&short, RIGHT).await.unwrap_err();
     assert_eq!(cut.code, Code::Invalid, "{cut:?}");
     let wrong = restore(&file, "wrong").await.unwrap_err();
     assert_eq!(wrong.code, Code::Forbidden, "{wrong:?}");
@@ -1068,7 +1069,7 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
         other.call(person, "projects.restore", None, command, ask)
     };
     let seven = "BwcHBwcHBwcHBwcHBwcHBw";
-    let both = by(json!({ "key": seven, "phrase": "right" }))
+    let both = by(json!({ "key": seven, "phrase": RIGHT }))
         .await
         .unwrap_err();
     assert_eq!(both.code, Code::Invalid, "{both:?}");
@@ -1091,7 +1092,7 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     let suggested = peeked["folder"].as_str().unwrap();
     assert!(suggested.ends_with("Research-2"), "{peeked}");
     assert!(peeked["made_at"].as_i64().unwrap() > 0, "{peeked}");
-    let by_phrase = peek(person, json!({ "phrase": "right" })).await.unwrap();
+    let by_phrase = peek(person, json!({ "phrase": RIGHT })).await.unwrap();
     assert_eq!(by_phrase["name"], json!("Research"));
     let wrong = peek(person, json!({ "phrase": "wrong" }))
         .await
@@ -1112,17 +1113,20 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
         .await
         .unwrap();
     assert_eq!(listed["items"], json!(["first"]));
-    // The key opens this file alone and is written nowhere: not to the
-    // store, a log or a problem of the machine it opened on.
+    let twice = restore(&file, RIGHT).await.unwrap_err();
+    assert_eq!(twice.code, Code::Conflict, "{twice:?}");
+    // The key and the phrase open this file alone, peeked, landed or
+    // refused, and are written nowhere: not to the store, a receipt, a log
+    // or a problem of the machine it opened on (#4239).
     for path in walkdir(there.path()).into_iter().chain(walkdir(&folder)) {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        let has = bytes.windows(seven.len()).any(|w| w == seven.as_bytes());
-        assert!(!has, "{} holds the key", path.display());
+        for (what, words) in [("key", seven), ("phrase", RIGHT)] {
+            let has = bytes.windows(words.len()).any(|w| w == words.as_bytes());
+            assert!(!has, "{} holds the {what}", path.display());
+        }
     }
-    let twice = restore(&file, "right").await.unwrap_err();
-    assert_eq!(twice.code, Code::Conflict, "{twice:?}");
     drop(other);
     drop(kernel);
     let _again = open(here.path(), owner, &notes).await;
@@ -1280,7 +1284,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
         by: person,
     };
     let opened = std::fs::File::open(&backup).unwrap();
-    let restored = kernel.unpack(opened, Opening::Phrase("right".to_owned()), landing);
+    let restored = kernel.unpack(opened, Opening::Phrase(RIGHT.to_owned()), landing);
     let (_, restored) = restored.await.unwrap();
     add(&kernel, person, &restored, "restored").await.unwrap();
     let again = std::fs::File::create(third.path().join("again.banda")).unwrap();
@@ -1456,7 +1460,7 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     // Peeked here, the file made after the move takes the place of the
     // copy it left, and the one made before lands only anew.
     for (file, here_still) in [(&file, false), (&before, true)] {
-        let ask = json!({ "from": file, "phrase": "right" });
+        let ask = json!({ "from": file, "phrase": RIGHT });
         let peeked = here.call(person, "projects.peek", None, None, ask);
         let peeked = peeked.await.unwrap();
         assert_eq!(peeked["here"], json!(here_still), "{}", file.display());
@@ -1468,7 +1472,7 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
         by: person,
     };
     let opened = std::fs::File::open(&file).unwrap();
-    let restored = here.unpack(opened, Opening::Phrase("right".to_owned()), landing);
+    let restored = here.unpack(opened, Opening::Phrase(RIGHT.to_owned()), landing);
     let (_, restored) = restored.await.unwrap();
     assert_eq!(restored.id, project.id, "under its own id");
     assert_eq!(here.projects().await.len(), 1);
@@ -1576,7 +1580,7 @@ async fn a_module_hears_once_what_a_projects_file_abandoned_as_it_lands() {
         by: Participant::Person(owner),
     };
     let from = std::fs::File::open(&file).unwrap();
-    let landed = there.unpack(from, Opening::Phrase("right".to_owned()), landing);
+    let landed = there.unpack(from, Opening::Phrase(RIGHT.to_owned()), landing);
     let (_, landed) = landed.await.unwrap();
     let both = vec![
         json!({ "kind": "post", "how": "abandoned" }),
