@@ -182,11 +182,12 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.zoom",
     "column.maximize",
     "overview.toggle",
+    "group.before",
     "pane.new",
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 16 - 4)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 17 - 4)
   // Nor have the old sidebar's tabs, which a list in sections has none of.
   expect(
     IN_OLD.filter(({ id, scope }) => scope === "sidebar" && !left.has(id)).map(
@@ -204,12 +205,17 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
       /column of|the column|columns$|workspace/i.test(`${title} ${section}`)
     ).map(({ id }) => id)
   ).toEqual([])
-  // What brings back the Pane closed last, the key to the list and the pin
-  // of the card picked are the new window's alone: the one the Person
-  // knows, frozen, has no key for them (decision 7).
+  // The Task before, what brings back the Pane closed last, the key to the
+  // list and the pin of the card picked are the new window's alone: the
+  // one the Person knows, frozen, has no key for them (decision 7).
   expect(
     ACTIONS.filter((action) => !IN_OLD.includes(action)).map(({ id }) => id)
-  ).toEqual(["pane.reopen", "sidebar.focus", "sidebar.pin-picked"])
+  ).toEqual([
+    "group.before",
+    "pane.reopen",
+    "sidebar.focus",
+    "sidebar.pin-picked",
+  ])
   const runOf = new Map(ACTIONS.map(({ id, run }) => [id, run]))
   // A close there asks first where the Pane says what it ends
   // (`closing.ts`); the window the Person knows closes as it did.
@@ -374,6 +380,20 @@ test("the sidebar's keys are its scope's, none held with a mod (ADR 0098, decisi
     { code: "Delete" },
     { code: "Backspace", primary: true },
   ])
+})
+
+test("Alt+Minus goes to the Task before in the new window alone, and Alt+Shift+Minus, the Mac's em dash, stays the composer's (#4264)", () => {
+  const minus = (shiftKey: boolean) => ({
+    code: "Minus",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey,
+  })
+  const next = withKeys(IN_NEXT, [])
+  expect(pressFor(next, minus(false))?.action.id).toBe("group.before")
+  expect(pressFor(next, minus(true))).toBeUndefined()
+  expect(pressFor(withKeys(IN_OLD, []), minus(false))).toBeUndefined()
 })
 
 test("Ctrl+Z is Undo Arrange by Project's among every owner's keys, but a Pane's own Undo comes first, and never a page's", () => {
@@ -764,6 +784,7 @@ test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', 
     "Move the Task you look at to Later, or wake it",
     "Wake the Task you look at from Later",
     "Stop the Task you look at waiting",
+    "The Task shown before, and again the one after",
     "Archive the Task you look at, or bring it back",
     "The drawer: a quick Task over the workspace",
     "Go to what calls you",

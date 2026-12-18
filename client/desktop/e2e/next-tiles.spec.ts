@@ -7,9 +7,13 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
+  agentCalls,
   firstThread,
   GLASS,
+  passOf,
+  send,
   startWindow,
+  threadNamed,
   wallpaper,
   type Window,
 } from "./window"
@@ -485,4 +489,119 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
   await ask.getByRole("button", { name: /^Close/ }).click()
   await expect(ask).toBeHidden()
   await expect(page.getByRole("tab", { name: /sleep/ })).toHaveCount(0)
+})
+
+test("Alt+Minus goes to the Task shown before and again forth, from the Agent and a terminal alike, and the head stays quiet but after a link (#4264)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await send(window, "Write the docs")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const head = card.locator("header[data-form='lead']")
+  const back = head.locator("button[title^='Back to']")
+  const title = head.locator("h2")
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const pick = async (name: RegExp) => {
+    await sidebar.getByRole("option", { name }).click()
+  }
+
+  await pick(/^hello,/)
+  await expect(title).toHaveText("hello")
+  await pick(/^Write the docs,/)
+  await expect(title).toHaveText("Write the docs")
+  await expect(back).toHaveCount(0)
+
+  // The key goes back, and again forth.
+  await card.getByText("You said: Write the docs").click()
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("hello")
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("Write the docs")
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("hello")
+  await expect(back).toHaveCount(0)
+
+  // From a terminal in focus too: the window takes the key first.
+  const upper = card.locator("[data-tabs='0']")
+  await card.getByText("You said: hello").click()
+  await page.keyboard.press("Alt+KeyE")
+  await upper.getByRole("tab", { name: "Work", exact: true }).click()
+  window.banda("act", "terminal.new")
+  const screen = card.getByRole("region", { name: "Terminal screen" })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("Write the docs")
+})
+
+test("a Task a chat names opens as its own card, with the way back in its head until it is left; one the Agent asked opens as a tab of its card; Alt+Minus goes back after any move (#4264)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  await send(window, "Lead by hand")
+  const starter = { dir: await passOf(window) }
+  const asked = await agentCalls(starter, "send", {
+    harness: "fake",
+    text: "Read the docs",
+  })
+  expect(asked.isError).toBeFalsy()
+  await expect
+    .poll(() => threadNamed(window, "Read the docs")?.latest?.state)
+    .toBe("done")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const head = card.locator("header[data-form='lead']")
+  const title = head.locator("h2")
+  const back = head.locator("button[title^='Back to']")
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  const pick = (name: RegExp) => sidebar.getByRole("option", { name }).click()
+
+  // Picked in the list, a Task's head is quiet; the key goes back still.
+  await pick(/^Read the docs,/)
+  await expect(title).toHaveText("Read the docs")
+  await pick(/^Lead by hand,/)
+  await expect(title).toHaveText("Lead by hand")
+  await expect(back).toHaveCount(0)
+  await card.getByText("You said: Lead by hand").click()
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("Read the docs")
+  await expect(back).toHaveCount(0)
+
+  // The Task that asked, named in this chat: its own card, the way back
+  // in its head.
+  await card
+    .getByRole("button", { name: /by Lead by hand$/ })
+    .first()
+    .click()
+  await expect(title).toHaveText("Lead by hand")
+  await expect(back).toHaveText("Read the docs")
+  await expect(back).toHaveAttribute("title", "Back to Read the docs (Alt+-)")
+  // The toast of the Tasks done would cover the head's corner.
+  await page.addStyleTag({
+    content: "[data-sonner-toast] { display: none !important }",
+  })
+  await shoot("follow")
+  await page.setViewportSize({ width: 728, height: 900 })
+  await expect(back).toBeVisible()
+  await shoot("follow-728")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Back by it, and the head is quiet again, there and here.
+  await back.click()
+  await expect(title).toHaveText("Read the docs")
+  await expect(back).toHaveCount(0)
+  await page.keyboard.press("Alt+Minus")
+  await expect(title).toHaveText("Lead by hand")
+  await expect(back).toHaveCount(0)
+
+  // What its Agent asked is of its work: a tab of its card.
+  await card.getByRole("button", { name: /Answered by Read the docs$/ }).click()
+  await expect(title).toHaveText("Lead by hand")
+  await expect(
+    card.getByRole("tab", { name: /^Read the docs/ })
+  ).toHaveAttribute("aria-selected", "true")
 })

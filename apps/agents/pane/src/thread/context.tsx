@@ -46,6 +46,9 @@ export type ThreadActs = {
   openVisual: (visual: VisualArgs, keep?: boolean) => void
   /** Opens another Thread, one whose Agent wrote here. */
   openThread: (thread: ListedThread) => void
+  /** Opens a Thread of this Project its Agent asked or told, which is of
+   * its work: in the new window a tab of its card (#4264). */
+  openAsked: (thread: ListedThread) => void
   /** Opens the Task of another Project whose Agent wrote here (ADR
    * 0166), in that Project. */
   openFrom: (from: FromTask) => void
@@ -229,6 +232,7 @@ export function ThreadAroundProvider({
       openDiff: (turn, path) => latest.current.openDiff(turn, path),
       openVisual: (visual, keep) => latest.current.openVisual(visual, keep),
       openThread: (other) => latest.current.openThread(other),
+      openAsked: (other) => latest.current.openAsked(other),
       openFrom: (from) => latest.current.openFrom(from),
       fork: (turn) => latest.current.fork(turn),
       rewind: (turn, message, files) =>

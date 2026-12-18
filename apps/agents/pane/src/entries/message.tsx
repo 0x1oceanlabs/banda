@@ -40,7 +40,8 @@ export function MessageEntry({
             answers={body.answers}
             tells={body.tells}
             from={body.from}
-            onOpen={acts.openThread}
+            // One that answers is a Task this Agent asked, of its work.
+            onOpen={body.answers ? acts.openAsked : acts.openThread}
           />
         )
       }
