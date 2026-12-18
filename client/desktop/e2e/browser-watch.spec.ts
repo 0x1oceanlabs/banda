@@ -530,6 +530,18 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   await shown.waitForTimeout(1000)
   expect(asked("browser.watched")).toBe(acked)
 
+  // A reload of the window while the turn runs opens it not again by
+  // itself: the device keeps which tabs did (#4316).
+  await shown.reload()
+  const reloaded = cardOf(thread, "Next page")
+  await expect(reloaded).toHaveAttribute("data-tab-card", "drives")
+  await expect(
+    reloaded.getByRole("button", { name: "Watch", exact: true })
+  ).toBeVisible()
+  await shown.waitForTimeout(1000)
+  await expect(watched).toHaveCount(0)
+  await shot(shown, "card-reloaded")
+
   // The card follows the tab with no Pane watching it, and its Watch
   // brings it back, where the page is now; the Task keeps the focus.
   const next = cardOf(thread, "Next page")

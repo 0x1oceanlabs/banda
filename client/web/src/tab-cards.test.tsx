@@ -186,6 +186,30 @@ test("a tab of the Task that appears while its turn runs opens beside it by itse
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([21, 22])
 })
 
+test("which tabs opened by themselves the device keeps for a day: one its record has opens not again, as after a reload of the window, and one it had a day ago does (#4316)", () => {
+  const key = "banda.browser.shown-once"
+  const task = docked("reloaded")
+  task.says(tab(61, drives()))
+  expect(task.opened.map(({ pane }) => watches(pane))).toEqual([61])
+  const kept = JSON.parse(localStorage.getItem(key)!) as Record<string, number>
+  expect(Date.now() - kept["reloaded:61"]!).toBeLessThan(60_000)
+  // A window that showed tab 62 already, before its reload, opens it not
+  // again; tab 63 it showed a day ago, as another tab of that id may be.
+  const day = 24 * 60 * 60 * 1000
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      ...kept,
+      "reloaded:62": Date.now(),
+      "reloaded:63": Date.now() - day,
+    })
+  )
+  task.says(tab(61, drives()), tab(62, drives()))
+  expect(task.opened).toHaveLength(1)
+  task.says(tab(62, drives()), tab(63, drives()))
+  expect(task.opened.map(({ pane }) => watches(pane))).toEqual([61, 63])
+})
+
 test("with no turn running the card has Watch alone, nothing opens by itself, and Watch opens the tab beside the Task", async () => {
   const task = docked("idle", { running: false })
   task.says(tab(31, drives()))
