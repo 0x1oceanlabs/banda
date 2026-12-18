@@ -146,6 +146,7 @@ function NotLetIn({ hosts, engine }: { hosts: KeptHosts; engine: Engine }) {
           status.state === "refused" ? status.refusal.message : undefined
         }
         answers={status.state === "open" && !why}
+        engine={engine}
       />
     )
   if (notLetIn) return <NotLetInCard key={notLetIn.cause} notLetIn={notLetIn} />

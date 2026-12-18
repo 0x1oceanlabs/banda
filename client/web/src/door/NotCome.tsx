@@ -5,10 +5,11 @@
  * a way on; what comes late takes the card's place.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type Engine, PING, Refused } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { machineAtDoor } from "../boot/browser"
+import { ANSWERS_IN, machineAtDoor } from "../boot/browser"
 import { servedAgain, waits } from "../safe/starts"
 import { DoorCard } from "./DoorCard"
 
@@ -101,12 +102,37 @@ const askAnew = (said: string) =>
     )
   )
 
+/** Whether the engine the page reached says anything in `ANSWERS_IN`,
+ * over the connection it holds: heard just now, or to a light read sent
+ * once. A refusal or a goodbye is an answer too. */
+async function answersNow(engine: Engine): Promise<boolean> {
+  const { state } = engine.status
+  if (state === "refused") return true
+  if (state !== "open") return false
+  if (Date.now() - (engine.heard ?? 0) < PING.quiet) return true
+  const asked = engine.call("sharing.state", {}, { once: true }).then(
+    () => true,
+    (error: unknown) => error instanceof Refused && !error.unsent
+  )
+  return Promise.race([
+    asked,
+    new Promise<false>((done) => setTimeout(done, ANSWERS_IN, false)),
+  ])
+}
+
 /** The window did not come: its code is on its way still, or it `failed`,
- * as a file that did not arrive or by an error of its own. */
-export function NotCome({ failed }: { failed?: unknown }) {
+ * as a file that did not arrive or by an error of its own. `engine`: the
+ * one the page reached, where it has, as Try again is pressed. */
+export function NotCome({
+  failed,
+  engine,
+}: {
+  failed?: unknown
+  engine?: () => Engine | undefined
+}) {
   if (failed === undefined)
     return (
-      <Says stands="loading" title="Still loading">
+      <Says stands="loading" title="Still loading" engine={engine}>
         This is taking longer than usual. The page opens by itself once
         everything has arrived.
       </Says>
@@ -116,6 +142,7 @@ export function NotCome({ failed }: { failed?: unknown }) {
     <Says
       stands={notHere ? "no-code" : "failed"}
       title="Banda didn't load"
+      engine={engine}
       first={notHere ? () => askAnew(String(failed)) : undefined}
     >
       {notHere ? (
@@ -133,9 +160,11 @@ export function NotCome({ failed }: { failed?: unknown }) {
 export function NoAnswer({
   refused,
   answers,
+  engine,
 }: {
   refused: string | undefined
   answers: boolean
+  engine: Engine
 }) {
   const answered = refused !== undefined
   // What the page waited long enough for: a word, or to be let in after it.
@@ -149,7 +178,7 @@ export function NoAnswer({
     [answered]
   )
   if (!long) return null
-  if (answers) return <NotCome />
+  if (answers) return <NotCome engine={() => engine} />
   return answered && long === "let-in" ? (
     <Says stands="refused" title="Not let in">
       {refused}
@@ -165,11 +194,13 @@ export function NoAnswer({
 function Says({
   stands,
   title,
+  engine,
   first,
   children,
 }: {
   stands: string
   title: string
+  engine?: () => Engine | undefined
   /** What is done before the page loads again, where a Banda answers. */
   first?: () => Promise<unknown>
   children: ReactNode
@@ -182,11 +213,14 @@ function Says({
     return () => void (shown.current = false)
   }, [])
   // Loaded again where no Banda answers, the page would be an error's of
-  // the browser or of a proxy, which asks no more: this one stays. What is
-  // on its way still would hold up the asking: then the network is enough.
+  // the browser or of a proxy, which asks no more: this one stays. The
+  // engine's own connection says so first: a question to the door would
+  // wait behind the window's code where every connection to the machine
+  // carries a file that hangs.
   const again = async () => {
+    const reached = engine?.()
     const answers =
-      stands === "loading" ? navigator.onLine : await machineAtDoor()
+      (reached && (await answersNow(reached))) || (await machineAtDoor())
     if (!answers) return
     // One that does not come, or that this browser cannot ask for, as an
     // older Safari, still loads the page: no try is held up by a file.

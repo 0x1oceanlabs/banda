@@ -73,7 +73,7 @@ const comes = (next: Promise<void>): Promise<void> => {
   const notCome = (failed?: unknown) =>
     root.render(
       <StrictMode>
-        <NotCome failed={failed} />
+        <NotCome failed={failed} engine={() => reached} />
       </StrictMode>
     )
   if (!desktop) {

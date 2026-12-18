@@ -7,6 +7,7 @@ import {
   expect,
   type Page,
   type Request,
+  type Route,
   test,
   type WebSocketRoute,
 } from "@playwright/test"
@@ -391,7 +392,10 @@ test("where the window does not come after Allow, the page says what it waits fo
   await tab.route(code, (route) => route.fulfill({ status: 404 }))
   let door: "answers" | "drops" | "refuses" = "answers"
   const reason = { code: "forbidden", message: "No more devices come in here." }
+  // The page's connections to its engine, to be cut as a machine gone.
+  const sockets: WebSocketRoute[] = []
   await tab.routeWebSocket(/.*/, (socket) => {
+    sockets.push(socket)
     const machine = socket.connectToServer()
     // Says its key, and why this device may not come in once the window
     // has asked all it asks at first: this stand-in of a socket throws at
@@ -472,8 +476,41 @@ test("where the window does not come after Allow, the page says what it waits fo
   tab.off("request", heard)
   expect(fetched[0]).toBe("fetch")
   await shot(tab, "door-loading")
+  // Pressed as the engine answers over the connection the page holds, it
+  // loads the page again and asks the door nothing, which the window's
+  // code may hold up on a network.
+  let doorAsked = 0
+  let askedBeforeLoad = -1
+  const atDoorAsked = (url: URL) => url.pathname === "/"
+  const askDoor = (route: Route) => {
+    const kind = route.request().resourceType()
+    if (kind === "document") askedBeforeLoad = doorAsked
+    if (kind !== "fetch") return route.continue()
+    doorAsked++
+    return route.fulfill({ status: 502 })
+  }
+  await tab.route(atDoorAsked, askDoor)
+  await Promise.all([tab.waitForEvent("load"), again.dispatchEvent("click")])
+  expect(askedBeforeLoad).toBe(0)
+  await tab.unroute(atDoorAsked)
+  await expect(card).toHaveAttribute("data-pairing", "loading", {
+    timeout: 30_000,
+  })
+  // Where the machine is gone from a network still there, it asks the door,
+  // and the page is not loaded onto the browser's error: the card stays.
+  door = "drops"
+  for (const socket of sockets.splice(0)) await socket.close().catch(() => {})
+  await tab.route(atDoorAsked, askDoor)
+  doorAsked = 0
+  await again.dispatchEvent("click")
+  // The engine is asked first, for up to 5 s where it reconnects.
+  await expect.poll(() => doorAsked, { timeout: 15_000 }).toBe(1)
+  await expect(again).toBeEnabled()
+  await expect(card).toHaveAttribute("data-pairing", "loading")
+  door = "answers"
+  await tab.unroute(atDoorAsked)
   arrive()
-  await expect(shown).toBeAttached({ timeout: 30_000 })
+  await expect(shown).toBeAttached({ timeout: 45_000 })
   await expect(card).toHaveCount(0)
 
   // Closed within seconds, a window that was drawn counts as one that broke.
