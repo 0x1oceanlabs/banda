@@ -8,6 +8,7 @@
 import { type RefObject, useEffect, useRef } from "react"
 import type { ItemId } from "@banda/contract/agents"
 import { stopFollowing } from "@banda/ui/components/message-scroller"
+import { afterMoves, cancelFrame } from "@banda/ui/lib/frames"
 import { PEEK, rowOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
@@ -88,9 +89,10 @@ export function goTo(
 }
 
 /** Scrolls `view` to where `aim` says of the row `find` gives, and again
- * in each frame that moves it while there is one, for `SETTLING` or until
- * the Person's next gesture: by frames, as a Pane makes no size observer
- * of its own (the window's architecture test). */
+ * in each tick of the window's clock that moves it while there is one,
+ * for `SETTLING` or until the Person's next gesture: by ticks, as a Pane
+ * makes no size observer nor frame of its own (the window's architecture
+ * test). */
 function settle(
   view: HTMLElement,
   find: () => HTMLElement | undefined,
@@ -103,7 +105,7 @@ function settle(
   const stop = new AbortController()
   const end = () => {
     stop.abort()
-    cancelAnimationFrame(frame)
+    cancelFrame(frame)
     clearTimeout(timer)
     if (settling.get(view) === end) settling.delete(view)
   }
@@ -115,9 +117,9 @@ function settle(
       top = now
       view.scrollTo({ top, behavior })
     }
-    frame = requestAnimationFrame(again)
+    frame = afterMoves(again)
   }
-  let frame = requestAnimationFrame(again)
+  let frame = afterMoves(again)
   const on = { capture: true, passive: true, signal: stop.signal }
   for (const kind of GESTURES) document.addEventListener(kind, end, on)
   const timer = setTimeout(end, SETTLING)
