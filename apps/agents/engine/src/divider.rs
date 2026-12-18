@@ -95,9 +95,11 @@ pub fn at_start(
 }
 
 /// Keeps that the Thread's session starts afresh, till a turn's divider
-/// says it, should the turn that found it fail.
+/// says it, should the turn that found it fail; and till its Agent is
+/// told, as its next message is made ([`forgot`]).
 pub fn afresh(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     let ran = ran(sql, thread)?;
+    set_forgot(sql, thread, Forgot::Afresh)?;
     set_ran(
         sql,
         thread,
@@ -121,25 +123,72 @@ pub fn compacted(
         ..Changed::default()
     };
     let divider = staying(tx.sql(), thread)?;
-    set_summarised(tx.sql(), thread)?;
+    set_forgot(tx.sql(), thread, Forgot::Summarised)?;
     moved(tx, agent, thread, turn, divider, changed)
 }
 
-/// Whether `thread`'s Harness compacted its session since this was last
-/// asked, as a message its Agent reads is made, so what it owes is said
-/// once a summary (#4233). A message that runs as a command asks nothing,
-/// so the next that does not is told.
-pub fn summarised(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let mut taken = sql.prepare_cached(
-        "UPDATE agents_threads SET summarised = NULL WHERE id = ?1 AND summarised IS NOT NULL",
-    )?;
-    Ok(taken.execute(rusqlite::params![thread])? > 0)
+/// What a Thread's Agent lost of its conversation since it was last told
+/// (#4233, #4236): kept as a number, the more it lost the higher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Forgot {
+    /// Its Harness compacted the session: the Agent has it in summary.
+    Summarised = 1,
+    /// Its Harness could not pick the session up: the Agent has none of it.
+    Afresh = 2,
 }
 
-/// Keeps that `thread`'s Harness compacted its session, for [`summarised`].
-fn set_summarised(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    let set = "UPDATE agents_threads SET summarised = 1 WHERE id = ?1";
-    sql.execute(set, rusqlite::params![thread])?;
+impl Forgot {
+    /// What the Agent of `thread` is told before its next message, with
+    /// `owed`, what its Task still owes ([`crate::waits::owed`]): after a
+    /// summary only that, and nothing where it owes nothing; after a
+    /// session lost, always, and where it reads what was said.
+    pub fn said(self, thread: ThreadId, owed: Option<String>) -> Option<String> {
+        match self {
+            Forgot::Summarised => {
+                owed.map(|owed| format!("Your conversation was summarised. {owed}"))
+            }
+            Forgot::Afresh => {
+                let afresh = format!(
+                    "Your session started afresh: what was said before, read with Banda's \
+                     `read` tool, task {thread}. It answers the latest page, and `before` \
+                     reads the page before."
+                );
+                Some(match owed {
+                    Some(owed) => format!("{afresh} {owed}"),
+                    None => afresh,
+                })
+            }
+        }
+    }
+}
+
+/// What `thread`'s Agent lost since this was last asked, as a message it
+/// reads is made, so it is told once (#4233). A message that runs as a
+/// command asks nothing, so the next that does not is told.
+pub fn forgot(sql: &Connection, thread: ThreadId) -> Result<Option<Forgot>, Error> {
+    let kept = "SELECT forgot FROM agents_threads WHERE id = ?1";
+    let mut kept = sql.prepare_cached(kept)?;
+    let mut rows = kept.query(rusqlite::params![thread])?;
+    let forgot = match rows.next()? {
+        Some(row) => row.get::<_, Option<i64>>(0)?,
+        None => None,
+    };
+    let Some(forgot) = forgot else {
+        return Ok(None);
+    };
+    let taken = "UPDATE agents_threads SET forgot = NULL WHERE id = ?1";
+    sql.execute(taken, rusqlite::params![thread])?;
+    Ok(Some(match forgot {
+        2 => Forgot::Afresh,
+        _ => Forgot::Summarised,
+    }))
+}
+
+/// Keeps that `thread`'s Agent lost `what`, for [`forgot`]: a loss kept
+/// already that is greater stays.
+fn set_forgot(sql: &Connection, thread: ThreadId, what: Forgot) -> Result<(), Error> {
+    let set = "UPDATE agents_threads SET forgot = max(coalesce(forgot, 0), ?2) WHERE id = ?1";
+    sql.execute(set, rusqlite::params![thread, what as i64])?;
     Ok(())
 }
 
@@ -239,5 +288,66 @@ mod tests {
         let unnamed = ran(None, None, None);
         assert!(changed(&unnamed, &now).is_empty());
         assert!(changed(&now, &unnamed).is_empty());
+    }
+
+    // A session lost loses more than a summary: what is kept is the
+    // greater, whichever came first, and it is taken once (#4236).
+    #[test]
+    fn a_session_lost_outweighs_a_summary_and_is_told_once() {
+        use crate::model::{AgentId, Settings, TaskKind, ThreadSummary};
+        let sql = Connection::open_in_memory().unwrap();
+        for migration in store::MIGRATIONS {
+            sql.execute_batch(migration).unwrap();
+        }
+        let summary = ThreadSummary {
+            kind: TaskKind::Task,
+            main: false,
+            id: ThreadId::new(),
+            harness: "fake".to_owned(),
+            title: "Work".to_owned(),
+            updated_at: 0,
+            was: None,
+            copy: None,
+            plan: Vec::new(),
+        };
+        let started = Participant::Person(banda_kernel::PersonId::new());
+        store::insert_thread(
+            &sql,
+            &summary,
+            AgentId::new(),
+            started,
+            &Settings::default(),
+        )
+        .unwrap();
+        let thread = summary.id;
+        assert_eq!(forgot(&sql, thread).unwrap(), None);
+        for order in [
+            [Forgot::Summarised, Forgot::Afresh],
+            [Forgot::Afresh, Forgot::Summarised],
+        ] {
+            for what in order {
+                set_forgot(&sql, thread, what).unwrap();
+            }
+            assert_eq!(forgot(&sql, thread).unwrap(), Some(Forgot::Afresh));
+            assert_eq!(forgot(&sql, thread).unwrap(), None, "once");
+        }
+        set_forgot(&sql, thread, Forgot::Summarised).unwrap();
+        assert_eq!(forgot(&sql, thread).unwrap(), Some(Forgot::Summarised));
+
+        // A summary says only what is owed; a session lost says itself.
+        let owed = || Some("What your Task still owes, as Banda keeps it. X.".to_owned());
+        assert_eq!(Forgot::Summarised.said(thread, None), None);
+        let said = Forgot::Summarised.said(thread, owed()).unwrap();
+        assert!(said.starts_with("Your conversation was summarised. What your Task"));
+        let said = Forgot::Afresh.said(thread, None).unwrap();
+        assert!(said.starts_with("Your session started afresh: "), "{said}");
+        assert!(
+            said.contains(&format!("`read` tool, task {thread}.")),
+            "{said}"
+        );
+        let said = Forgot::Afresh.said(thread, owed()).unwrap();
+        assert!(
+            said.ends_with("the page before. What your Task still owes, as Banda keeps it. X.")
+        );
     }
 }

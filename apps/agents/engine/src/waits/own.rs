@@ -156,9 +156,9 @@ pub async fn read(call: &Call, agent: AgentId) -> Result<Waiting, Refusal> {
 }
 
 /// What `thread`'s Task still owes, as its Agent reads it before the next
-/// message once its Harness summarised its conversation (#4233): its
-/// waits, with its words, and its Plan's steps not done; none where it
-/// owes nothing.
+/// message once it lost its conversation, to a summary or a session lost
+/// (#4233, #4236; `divider::Forgot`): its waits, with its words, and its
+/// Plan's steps not done; none where it owes nothing.
 pub fn owed(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
     let waits = own(sql, thread)?.waits.unwrap_or_default();
     let plan = store::thread(sql, thread)?.map_or_else(Vec::new, |summary| summary.plan);
@@ -193,7 +193,7 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
             steps.join("; ")
         ));
     }
-    let owes = "Your conversation was summarised. What your Task still owes, as Banda keeps it.";
+    let owes = "What your Task still owes, as Banda keeps it.";
     (!parts.is_empty()).then(|| format!("{owes} {}", parts.concat().trim_start()))
 }
 
@@ -319,7 +319,7 @@ mod tests {
         ];
         assert_eq!(
             owes(&waits, &plan).unwrap(),
-            "Your conversation was summarised. What your Task still owes, as Banda keeps it. \
+            "What your Task still owes, as Banda keeps it. \
              You wait on #3831; 09:00 every day. On #3831, you meant to: show Roma the pictures. \
              Your Plan's steps not done: answer the ground lead (doing now); Roma picks a look \
              (waits for your Person); send the report (to do)."

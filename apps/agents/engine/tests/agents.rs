@@ -1416,6 +1416,44 @@ fn a_harness_that_lost_the_session_starts_afresh_and_says_so() {
     );
 }
 
+// An Agent whose session was lost knows nothing of it: the first message
+// of its new session says so, where it reads what was said and what its
+// Task owes, once (#4236).
+#[cfg(unix)]
+#[test]
+fn a_session_lost_is_told_once_where_to_read_what_was_said_and_what_it_owes() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses_with(&[("FAKE_AGENT_FORGETS", "1")])),
+        async |world| {
+            let (thread, _) = ask_session(world, None).await;
+            let agent = Participant::Agent(world.threads().await.threads[0].agent);
+            let wait = json!({ "after": "1h", "to": "show Roma the pictures" });
+            world.call(agent, "agents.wait", wait).await.unwrap();
+            thread
+        },
+        async |world, thread| {
+            let (_, read) = ask_read(world, &thread).await;
+            let task = thread.as_str().unwrap();
+            let afresh = format!(
+                "Your session started afresh: what was said before, read with Banda's `read` \
+                 tool, task {task}. It answers the latest page, and `before` reads the page \
+                 before. What your Task still owes, as Banda keeps it."
+            );
+            assert!(read.starts_with(&afresh), "{read}");
+            assert!(
+                read.contains("you meant to: show Roma the pictures."),
+                "{read}"
+            );
+            assert!(read.ends_with(".\n\nwhat did you read"), "{read}");
+            // Once: its next message reads only itself.
+            let (_, read) = ask_read(world, &thread).await;
+            assert_eq!(read, "what did you read");
+        },
+    );
+}
+
 #[tokio::test]
 async fn an_idle_harness_is_let_go_and_its_threads_resume() {
     let root = tempfile::tempdir().unwrap();
@@ -13883,6 +13921,12 @@ fn claude_accounts(cli: &Path, accounts: &[&str]) -> Agents {
 /// second Claude Code account says `claude`.
 #[cfg(unix)]
 fn claude_accounts_of(cli: &Path, accounts: &[&str], of: Option<&str>) -> Agents {
+    Agents::new(Harnesses::new(claude_entries(cli, accounts, of)))
+}
+
+/// The entries [`claude_accounts_of`] lists, to change one before.
+#[cfg(unix)]
+fn claude_entries(cli: &Path, accounts: &[&str], of: Option<&str>) -> Vec<Harness> {
     let entry = |id: &str, cli: Option<Cli>| Harness {
         id: id.into(),
         name: id.into(),
@@ -13917,7 +13961,7 @@ fn claude_accounts_of(cli: &Path, accounts: &[&str], of: Option<&str>) -> Agents
     };
     let mut list: Vec<Harness> = (accounts.iter()).map(|id| entry(id, claude())).collect();
     list.push(entry("other", None));
-    Agents::new(Harnesses::new(list))
+    list
 }
 
 // Its CLI is a `sh` script that runs by its exec bit.
@@ -14953,6 +14997,45 @@ async fn a_thread_moves_to_another_harness_with_its_history_and_back_to_its_own_
         moved[1].starts_with("moved: other → claude-b Back"),
         "{moved:?}"
     );
+}
+
+// Back to a session its Harness lost: what it missed comes once, and that
+// it started afresh once, after it (#4236).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_thread_back_to_a_session_its_harness_lost_reads_what_it_missed_once() {
+    let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let cli = fake_cli(bin.path());
+    let mut entries = claude_entries(&cli, &["claude-a", "claude-b"], None);
+    (entries[1].env).insert("FAKE_AGENT_FORGETS".to_owned(), "1".to_owned());
+    let agents = Agents::new(Harnesses::new(entries));
+    let world = World::new_on(root.path(), agents, "claude-a").await;
+    let (thread, _) = ask_session(&world, None).await;
+    let switch = |harness: &str| {
+        let params = json!({ "thread": thread, "harness": harness });
+        world.call(world.person(), "agents.switch", params)
+    };
+    let afresh = "Your session started afresh: ";
+
+    // A session of its own, handed the history: none lost.
+    switch("other").await.unwrap();
+    let (_, read) = ask_read(&world, &thread).await;
+    assert!(read.contains("</history>"), "{read}");
+    assert!(!read.contains(afresh), "{read}");
+
+    // Back to Claude Code, whose account cannot pick the session up.
+    switch("claude-b").await.unwrap();
+    let (_, read) = ask_read(&world, &thread).await;
+    let once = |said: &str| read.matches(said).count() == 1;
+    assert!(once("ran on other since your last turn"), "{read}");
+    assert!(once("<missed>"), "{read}");
+    assert!(once(afresh), "{read}");
+    let afresh_at = read.find(afresh).unwrap();
+    assert!(read.find("</missed>").unwrap() < afresh_at, "{read}");
+    assert!(read.ends_with("\n\nwhat did you read"), "{read}");
+    // It goes on in the new session, and reads nothing more.
+    let (_, read) = ask_read(&world, &thread).await;
+    assert_eq!(read, "what did you read");
 }
 
 // A failed first request must not consume the history the new Harness
