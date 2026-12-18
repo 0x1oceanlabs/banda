@@ -36,15 +36,20 @@ export const PlaySound: CustomRow = ({ row, control }) => {
 /** A card's lines as the new window offers them (Roma, 2026-12-18;
  * #4241): by its section, or one or two everywhere, as its view menu
  * does; three, which the old window may have written, stands as two. */
-export const LinesPerCard: CustomRow = ({ row, setting, set }) => (
-  <Choice
-    label={row.title}
-    options={[
-      { value: "section", title: "By section" },
-      { value: 1, title: "1" },
-      { value: 2, title: "2" },
-    ]}
-    value={setting?.value === 3 ? 2 : setting?.value}
-    onPick={(picked) => set(tomlOf(picked))}
-  />
-)
+export const LinesPerCard: CustomRow = ({ row, setting, set }) => {
+  const shown = setting?.value === 3 ? 2 : setting?.value
+  return (
+    <Choice
+      label={row.title}
+      options={[
+        { value: "section", title: "By section" },
+        { value: 1, title: "1" },
+        { value: 2, title: "2" },
+      ]}
+      value={shown}
+      onPick={(picked) => {
+        if (picked !== shown) set(tomlOf(picked))
+      }}
+    />
+  )
+}

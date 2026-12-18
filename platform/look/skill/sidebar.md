@@ -1,6 +1,6 @@
 ---
 name: sidebar
-description: Arrange Banda's sidebar - group by Project or not, a card's 3, 2 or 1 lines, the Inbox's order and parts - in ~/.config/banda/sidebar.toml.
+description: Arrange Banda's sidebar - group by Project or not, a card's lines by section or 3, 2 or 1, the Inbox's order and parts - in ~/.config/banda/sidebar.toml.
 ---
 
 # The sidebar
@@ -20,10 +20,12 @@ not there yet, it starts as this template:
 
 - `group`: `"none"`, one list, the Inbox (the default); or
   `"project"`, each Project under its header.
-- `card`: how many lines a card has, the same everywhere, the small
-  inbox too: `3` (the default), its mark and title, what it says, its
-  Project, machine and Harness; `2`, the first two, the machine's icon on
-  line 1; or `1`, line 1 alone.
+- `card`: how many lines a card has. `"section"` (the default): in the
+  new window's sections, two in Your turn and one elsewhere; the old
+  window draws it as 3. Or the same everywhere, the small inbox too:
+  `3`, its mark and title, what it says, its Project, machine and
+  Harness, which the new window draws as 2; `2`, the first two, the
+  machine's icon on line 1; or `1`, line 1 alone.
 - `[inbox]`: `order` is Your turn's, `"oldest"` first (the default, so
   no one waits forever) or `"newest"`. Alt+U walks the oldest first
   whatever it says. `open = false` leaves Open out of the Inbox, and
@@ -35,7 +37,7 @@ ADR 0098 put these out of use: `preset`, `[group]` and its keys
 (`by`, `states`, `bottom`, `folded`, `limit`, `empty`), `[row]` and its
 keys (`lines`, `hide`, `line1`–`line3`), `[projects]` `list` and
 `new-thread`; `group = "machine"`, which reads as `"none"`; and
-`card = "auto"`, which reads as `3`. A file
+`card = "auto"`, which reads as `"section"`. A file
 that still says one is told so at its line; the key is left out and the
 rest of the file holds. Take the line out, and write `group` or
 `card` instead where one says the same.
@@ -62,6 +64,7 @@ Person is still counted by the bar, and keeps inbox zero away.
 
 - "Group my Tasks by Project": `group = "project"`.
 - "Smaller cards" or "one line each": `card = 2` or `card = 1`.
+- "Cards as they were": `card = "section"`, or take the line out.
 - "The newest call first": `[inbox]` `order = "newest"`.
 - "Only what is my turn in the Inbox": `[inbox]` `open = false` and
   `working = false`.

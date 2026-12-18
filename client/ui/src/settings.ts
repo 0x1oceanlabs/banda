@@ -36,7 +36,7 @@ export type SectionFile = {
    * its key's first part; none, the ones no other section takes. */
   tables?: string[]
   /** Its keys the section shows, whole, such as `columns.presets`:
-   * those alone of their tables. */
+   * those alone of their tables, in this order. */
   keys?: string[]
   /** One heading over all its rows, instead of one for each table. */
   title?: string
