@@ -22543,12 +22543,8 @@ fn caught_up_back(view: &ThreadView) -> Vec<String> {
 /// The network of `world`'s machine says it met another again, as its
 /// round does once one it did not meet answers.
 async fn met_again(world: &World) {
-    let person = Participant::Person(world.owner);
     let said = json!({ "subject": "a machine of the network" });
-    let command = Some(banda_kernel::CommandId::new());
-    let answer = world
-        .kernel
-        .answer(person, "network.say", None, command, said);
+    let answer = world.call_in(None, world.person(), "network.say", said);
     answer.await.unwrap();
 }
 

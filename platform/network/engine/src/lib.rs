@@ -2134,7 +2134,7 @@ impl NetworkModule {
         };
         let taken = (written(move || paired.take(Owner::machine(), entries))).await?;
         if again {
-            self.paired.met_again(&other);
+            self.paired.met(&other, true);
         }
         Ok(taken)
     }
