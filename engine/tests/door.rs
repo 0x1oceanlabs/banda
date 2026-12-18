@@ -2013,6 +2013,77 @@ async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
     assert!(get("keys.toml", "mod").contains("Alt+Super"));
 }
 
+/// `settings.may` says a change of a key refused in the words its change
+/// is refused with, and only there, for each who changes it: the owner on
+/// the machine and in a tab of theirs, which changes nothing of the
+/// machine's own window's, an admin, a member and a viewer (#4198).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_may_says_a_change_refused_where_it_is_refused() {
+    let engine = Engine::start_served();
+    // A device of the owner's own: an invitation of theirs with no role.
+    let made = engine.banda(&["call", "network.invite"]);
+    let secret = secret_of(&engine, &made);
+    let phone = key();
+    let device = invited_in(&engine, &secret, &phone, "The owner's phone").await;
+    let (mut tab, welcome) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    let mut admin = comes_in_as(&engine, "admin", "Ada").await;
+    let mut member = comes_in_as(&engine, "member", "Ann").await;
+    let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
+
+    // A key of each class, and what it is set to.
+    let keys = [
+        ("machine", "agents.toml", "start.account", "\"work\""),
+        ("shared", "agents.toml", "enter", "\"queue\""),
+        ("device", "look.toml", "sound.volume", "0.25"),
+    ];
+    for file in ["agents.toml", "look.toml"] {
+        let ask = json!({ "file": file }).to_string();
+        let owners = engine.banda(&["call", "settings.may", "--params", &ask]);
+        assert_eq!(
+            owners["ok"],
+            json!({}),
+            "the owner on the machine: {owners}"
+        );
+    }
+    let its_window = "This is this machine's own window's: change it in Banda's app there.";
+    let refused = |who: &str, class: &str| match (who, class) {
+        ("member", _) => json!(ONLY_AN_ADMIN),
+        ("viewer", _) => json!(ONLY_READS),
+        (_, "device") => json!(its_window),
+        _ => Value::Null,
+    };
+    for (who, session) in [
+        ("tab", &mut tab),
+        ("admin", &mut admin),
+        ("member", &mut member),
+        ("viewer", &mut viewer),
+    ] {
+        for (class, file, key, value) in keys {
+            let may = commanded(session, "settings.may", None, json!({ "file": file })).await;
+            let set = json!({ "file": file, "key": key, "value": value });
+            let done = commanded(session, "settings.set", None, set).await;
+            assert_eq!(
+                may["ok"][class],
+                refused(who, class),
+                "{who}, {class}: {may}"
+            );
+            assert_eq!(
+                done["error"]["message"],
+                refused(who, class),
+                "{who}, {class}: {done}"
+            );
+        }
+    }
+    // A key's class is its table's, however the key is written.
+    let quoted = json!({ "file": "keys.toml", "key": "\"mod\"", "value": "\"Alt\"" });
+    let done = commanded(&mut tab, "settings.set", None, quoted).await;
+    assert_eq!(done["error"]["message"], its_window, "{done}");
+    let unknown = commanded(&mut tab, "settings.may", None, json!({ "file": "no.toml" })).await;
+    assert_eq!(unknown["error"]["code"], "not_found", "{unknown}");
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out()

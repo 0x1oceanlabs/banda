@@ -15,16 +15,17 @@
 use crate::Settings;
 use crate::read::{self, ReadSetting, SettingsRead};
 use banda_kernel::{
-    Call, Error, Kind, Module, ModuleProject, Nothing, Participant, Refusal, Right, Scope, Stream,
-    Tool,
+    Call, DeviceId, Error, Kind, Module, ModuleProject, Nothing, Participant, Refusal, Right,
+    Scope, Stream, Tool,
 };
-use banda_look::Problem;
+use banda_look::{Class, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::watch;
+use toml_edit::Key;
 use ts_rs::TS;
 
 /// A key of a settings file to set, as `banda settings set` takes it.
@@ -124,6 +125,88 @@ pub async fn may_change_file(call: &Call, name: &str) -> Result<(), Refusal> {
     }
 }
 
+/// What another device at the door is told of what is this machine's own
+/// window's.
+const ONLY_ITS_WINDOW: &str =
+    "This is this machine's own window's: change it in Banda's app there.";
+
+/// Which devices at the door are this machine's own window, as it paired
+/// itself: what is its window's they change, as a program on it does.
+pub type OwnWindow = Arc<dyn Fn(DeviceId) -> bool + Send + Sync>;
+
+/// Whether the caller of `call` may change what is `class`'s (ADR 0101,
+/// decision 3) of the settings file `name`: as [`may_change_file`] says,
+/// and what is this machine's own window's only from that window or a
+/// program on the machine, never another device at its door, as a tab
+/// shows the machine's look (ADR 0146, decision 4). `own` says which
+/// devices are its window.
+async fn may_change_class(
+    call: &Call,
+    name: &str,
+    class: Class,
+    own: &OwnWindow,
+) -> Result<(), Refusal> {
+    may_change_file(call, name).await?;
+    if class == Class::Device && call.device().is_some_and(|device| !own(device)) {
+        return Err(Refusal::forbidden(ONLY_ITS_WINDOW));
+    }
+    Ok(())
+}
+
+/// Whether the caller of `call` may change a key of the top-level key
+/// `table` of the settings file `name`, by whose copy it is
+/// ([`may_change_class`]).
+async fn may_change_table(
+    settings: Settings,
+    call: &Call,
+    own: &OwnWindow,
+    name: &str,
+    table: &str,
+) -> Result<(), Refusal> {
+    let class = (settings.file(name)).map_or(Class::Machine, |file| file.class_at(table));
+    may_change_class(call, name, class, own).await
+}
+
+/// Whether the caller of `call` may change `key` of the settings file
+/// `name`, by its table as the writer reads it, so `"mod"` is `mod`'s.
+pub async fn may_change_key(
+    settings: Settings,
+    call: &Call,
+    own: &OwnWindow,
+    name: &str,
+    key: &str,
+) -> Result<(), Refusal> {
+    let parts = Key::parse(key).unwrap_or_default();
+    let table = parts.first().map_or(key, |table| table.get());
+    may_change_table(settings, call, own, name, table).await
+}
+
+/// No device at the door is this machine's own window.
+fn no_window() -> OwnWindow {
+    Arc::new(|_| false)
+}
+
+/// What the caller may change of one of this machine's settings files, by
+/// whose copy a key is (ADR 0101, decision 3): for each, the words a
+/// change of it is refused with, as `settings_set` refuses it; none where
+/// they may. A window offers no change it would refuse.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "settings/")]
+pub struct SettingsMay {
+    /// The machine's own keys.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    /// The Person's copy, the owner's here.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<String>,
+    /// This machine's own window's.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
 /// Whether `by` may change `key` of the file `name` as `why` says, which
 /// says why only the Person may (ADR 0083): the Person changes any key.
 fn may_change(by: Participant, name: &str, key: &str, why: Option<&str>) -> Result<(), Refusal> {
@@ -155,6 +238,8 @@ pub struct SettingsModule {
     /// Says something in the config folder changed: by a set at once, and
     /// by hand once the module watches it.
     heard: Arc<watch::Sender<()>>,
+    /// Which devices at the door are this machine's own window.
+    own: OwnWindow,
 }
 
 impl SettingsModule {
@@ -165,6 +250,7 @@ impl SettingsModule {
             config,
             chose: None,
             heard: Arc::new(watch::Sender::new(())),
+            own: no_window(),
         }
     }
 
@@ -172,6 +258,17 @@ impl SettingsModule {
     /// it only from the config folder.
     pub fn reading(self, places: banda_look::Places) -> Self {
         SettingsModule { places, ..self }
+    }
+
+    /// Says which devices at the door are this machine's own window, which
+    /// change what is its window's ([`may_change_class`]).
+    pub fn own_window(self, own: OwnWindow) -> Self {
+        SettingsModule { own, ..self }
+    }
+
+    /// Whether the caller of `call` may change `key` of the file `name`.
+    async fn may_change_key(&self, call: &Call, name: &str, key: &str) -> Result<(), Refusal> {
+        may_change_key(self.settings, call, &self.own, name, key).await
     }
 
     /// Tells `chose` each change the Person makes of a setting through
@@ -206,7 +303,7 @@ impl SettingsModule {
         let SetSetting { file, key, value } = set;
         let why = self.settings.only_the_person(&file, &key, Some(&value));
         may_change(call.participant(), &file, &key, why)?;
-        may_change_file(&call, &file).await?;
+        self.may_change_key(&call, &file, &key).await?;
         self.settings
             .set(&self.config, &file, &key, &value)
             .map_err(refused)?;
@@ -220,7 +317,7 @@ impl SettingsModule {
         let ResetSetting { file, key } = reset;
         let why = self.settings.only_the_person(&file, &key, None);
         may_change(call.participant(), &file, &key, why)?;
-        may_change_file(&call, &file).await?;
+        self.may_change_key(&call, &file, &key).await?;
         self.settings
             .reset(&self.config, &file, &key)
             .map_err(refused)?;
@@ -234,7 +331,12 @@ impl SettingsModule {
         let RenameSetting { file, key, to } = rename;
         let why = self.settings.only_the_person_renames(&file, &key, &to);
         may_change(call.participant(), &file, &key, why)?;
-        may_change_file(&call, &file).await?;
+        self.may_change_key(&call, &file, &key).await?;
+        // A key of no table takes `to` as its whole name, so may become
+        // another class's.
+        if Key::parse(&key).is_ok_and(|parts| parts.len() == 1) {
+            may_change_table(self.settings, &call, &self.own, &file, &to).await?;
+        }
         self.settings
             .rename(&self.config, &file, &key, &to)
             .map_err(refused)?;
@@ -267,6 +369,23 @@ impl SettingsModule {
             .err()
             .map(|no| no.message);
         Ok(read)
+    }
+
+    async fn may(&self, call: Call, ask: ReadSetting) -> Result<SettingsMay, Refusal> {
+        read::known(self.settings, &ask.file)?;
+        // As the methods that change a key ask `Write` first.
+        let write = call.allowed(Right::Write).await;
+        let said = async |class| match &write {
+            Err(no) => Some(no.message.clone()),
+            Ok(()) => (may_change_class(&call, &ask.file, class, &self.own).await)
+                .err()
+                .map(|no| no.message),
+        };
+        Ok(SettingsMay {
+            machine: said(Class::Machine).await,
+            shared: said(Class::Shared).await,
+            device: said(Class::Device).await,
+        })
     }
 
     async fn changed(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
@@ -318,6 +437,12 @@ banda_kernel::methods! {
         /// that holds nothing of the machine's own is refused, as each
         /// window reads its own copy of it.
         call read(ReadSetting) -> SettingsRead, Read;
+        /// What you may change of one of this machine's settings files, by
+        /// whose copy a key is: the machine's own (`machine`), its owner's
+        /// (`shared`) and its own window's (`device`), each with the words
+        /// a change of it is refused with, none where you may. A key only
+        /// your Person changes is refused you with its own words still.
+        call may(ReadSetting) -> SettingsMay, Read;
         /// Each settings file with a part that is this machine's own, with
         /// its `rev`: first as each is now, then each again as its part
         /// reads otherwise, changed by hand or by `settings_set`.

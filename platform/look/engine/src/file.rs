@@ -158,7 +158,12 @@ impl SettingsFile {
     /// Whose copy `key` is, dotted, by its top-level key: `start` of
     /// `start.account`.
     pub fn class_of(&self, key: &str) -> Class {
-        let section = key.split_once('.').map_or(key, |(section, _)| section);
+        self.class_at(key.split_once('.').map_or(key, |(section, _)| section))
+    }
+
+    /// Whose copy a key of the top-level key `section` is, as a key's
+    /// first part names it, unquoted.
+    pub fn class_at(&self, section: &str) -> Class {
         (self.sections.iter())
             .find(|(name, _)| *name == section)
             .map_or(self.class, |(_, class)| *class)

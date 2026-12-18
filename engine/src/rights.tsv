@@ -318,6 +318,7 @@ screen.shot	write	act	call	screen_shot	-	-	-
 screen.windows	write	read	call	screen_windows	-	-	-
 settings.changed	read	read	stream	-	-	-	-
 settings.get	read	read	call	settings_get	-	-	-
+settings.may	read	read	call	-	-	-	-
 settings.read	read	read	call	-	-	-	-
 settings.rename	write	act	command	settings_rename	-	-	-
 settings.reset	write	act	command	settings_reset	-	-	-

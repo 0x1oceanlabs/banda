@@ -5,7 +5,10 @@ action with its keys in force, and the lines of keys.toml that bind them,
 written as `banda settings set` writes after the look's checks. `banda keys`
 is its command; an Agent has `act` as a tool, and the rest as commands by
 their tools' names, which it does seldom (`seldom`; ADR 0173, decision 4).
-Only the Person binds a key that acts as them (ADR 0083). The rest of
+Only the Person binds a key that acts as them (ADR 0083). Who changes
+keys.toml is the settings module's rule (`may_change_key`): its mod is
+the machine's own window's, set from that window or a program on the
+machine, never another device at its door. The rest of
 Banda's settings are the settings module's
 ([`platform/settings`](../settings/README.md)).
 

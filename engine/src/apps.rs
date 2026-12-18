@@ -194,6 +194,14 @@ pub fn look_places(places: &Places) -> banda_look::Places {
 mod build {
     use super::*;
 
+    /// Which devices at the door are this machine's own window, as it
+    /// paired itself: the settings and the keys let it change what is the
+    /// window's, as they let a program on the machine.
+    fn own_window(host: &HostContext<'_>) -> banda_settings::module::OwnWindow {
+        let devices = host.devices.clone();
+        std::sync::Arc::new(move |device| devices.here(device))
+    }
+
     pub fn agents(host: &HostContext<'_>) -> Agents {
         let agents = Agents::new(host.harnesses.clone())
             .config_in(host.places.config.clone())
@@ -357,7 +365,7 @@ mod build {
 
     /// Banda's keys, which an Agent binds for its Person (ADR 0071).
     pub fn keys(host: &HostContext<'_>) -> KeysModule {
-        KeysModule::new(SETTINGS, host.places.config.clone())
+        KeysModule::new(SETTINGS, host.places.config.clone()).own_window(own_window(host))
     }
 
     /// The settings an Agent and a window change through the engine,
@@ -370,6 +378,7 @@ mod build {
             .tells(std::sync::Arc::new(move |file, key, value| {
                 banda_agents::chosen_modes::chose(&modes, file, key, value)
             }))
+            .own_window(own_window(host))
     }
 
     /// This machine's name and icon, which the settings' `set` writes in
