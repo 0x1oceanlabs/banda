@@ -192,7 +192,7 @@ pub struct Answer {
     /// Whether the answer goes as the Person's comment on the page the
     /// Question decides too (#4297).
     #[serde(default)]
-    #[ts(optional)]
+    #[ts(optional, as = "Option<bool>")]
     pub post: bool,
 }
 

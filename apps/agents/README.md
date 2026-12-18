@@ -862,7 +862,15 @@ PR.
   `answered_by` and `answered_at`; one answered before they were kept
   says neither). It is read where the Task keeps it, with no copy; a
   fork's copy is its source's while the source holds that Question and
-  the fork answered none of it. So another Task reads an answer, with
+  the fork answered none of it. The Person's answer to a Question with
+  `on` goes on that page as their comment when they answer with `post`
+  (`agents.answer`, which asks them for `Run` too; `posts.rs`, #4297):
+  its words, made there alone, are the question in bold, the answer, and
+  "Answered in Banda.", nothing else of the Task. In the answer's
+  transaction it says `question.posting` with the page and the words;
+  `pulls` posts them and says `answer.posted` or `answer.unposted`, which
+  the Question keeps as `posted`, and `decisions` says. One that did not
+  go goes again with `agents.post`. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
   `read` says such a Question so too, its answers and not the form's
