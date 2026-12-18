@@ -93,6 +93,17 @@ export const INTENTS = {
       ["source"]
     ),
   },
+  "setup.agent@1": {
+    asks: "Agent setup of a Harness's entry, which installs what it lacks, as Git",
+    args: takes(
+      {
+        project: "the Project whose machine it is set up on",
+        harness:
+          "the entry, as harnesses.toml names it; none, the one a new Task starts on",
+      },
+      ["project"]
+    ),
+  },
 } satisfies { [verb: string]: Intent }
 
 /** A verb of Banda's, by its name. */

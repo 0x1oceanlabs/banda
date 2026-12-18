@@ -170,7 +170,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     moveTo,
     fork,
     rewind,
-    rewindable,
+    rewinding,
     queue,
     editLast,
     looking,
@@ -462,7 +462,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         if (back && message.body.kind === "message")
           composer.current?.putBack(message.body.text, message.body.images)
       }),
-    ...(rewindable && { rewindable }),
+    ...rewinding,
     retry,
     retryOn,
     readEarlier: live.readEarlier,
@@ -679,9 +679,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     copy={works.copy}
                     disabled={sending}
                     onChange={works.choose}
-                    onSettings={
-                      run && (() => run("projects.settings", { project }))
-                    }
+                    run={run}
+                    harness={harness}
                   />
                 )
               }

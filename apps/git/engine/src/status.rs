@@ -8,7 +8,7 @@ use crate::index::added;
 use crate::model::{Change, Status};
 use crate::parse;
 use crate::repo::{Found, Repo};
-use crate::run::{Failure, Opts};
+use crate::run::{Failure, Opts, Reason};
 use banda_kernel::Refusal;
 use std::collections::HashMap;
 
@@ -22,17 +22,21 @@ pub async fn read(
     at: i64,
     repositories: &Repositories,
 ) -> Result<Status, Failure> {
-    let problem = match found {
+    let (problem, set_up) = match found {
         Ok(Some(repo)) => return of(repo, at, repositories).await,
-        Ok(None) => None,
+        Ok(None) => (None, false),
         // One that passes, as a lock held, is an error: the window keeps
         // what it showed.
         Err(failure) if !failure.0.lasting() => return Err(failure),
-        Err(failure) => Some(Refusal::from(failure).message),
+        Err(failure) => {
+            let set_up = failure.0 == Reason::NotInstalled;
+            (Some(Refusal::from(failure).message), set_up)
+        }
     };
     Ok(Status {
         at,
         problem,
+        set_up,
         ..Status::default()
     })
 }
@@ -102,6 +106,7 @@ async fn of(repo: Repo, at: i64, repositories: &Repositories) -> Result<Status, 
         at,
         repo: true,
         problem: None,
+        set_up: false,
         branch: said.branch,
         head: said.head,
         ahead: said.upstream.as_ref().and(said.ahead),
@@ -139,7 +144,6 @@ async fn ahead_of(repo: &Repo, tip: &Found) -> Result<Option<u32>, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::run::Reason;
 
     /// A machine with no Git has a status, no repository and why, as
     /// the Diff says it; a lock held is an error still (#3361).
@@ -154,6 +158,8 @@ mod tests {
             none.problem.as_deref(),
             Some("No history: Git is not installed.")
         );
+        assert!(none.set_up);
+        assert!(!status(Reason::Untrusted).await.unwrap().set_up);
         assert!(status(Reason::Locked).await.is_err());
     }
 }

@@ -40,6 +40,7 @@ import {
   FieldLabel,
 } from "@banda/ui/components/field"
 import { Markdown } from "@banda/ui/components/markdown"
+import { NoHistory, type NoHistoryOf } from "@banda/ui/components/no-history"
 import { MarkdownTables } from "@banda/ui/components/markdown-table"
 import { Message, MessageContent } from "@banda/ui/components/message"
 import { type DrawChip, PromptView } from "@banda/ui/components/prompt-view"
@@ -77,6 +78,7 @@ export function PersonMessage({
   reader,
   onEdit,
   files,
+  noHistory,
   quote,
   onReply,
   reactions,
@@ -99,6 +101,9 @@ export function PersonMessage({
   /** For a Thread in a Copy: how many of the Copy's files would go back
    * with it, none where Banda kept no checkpoint (ADR 0153). */
   files?: (() => Promise<number | null>) | undefined
+  /** For a Thread in its Project's folder: where its machine has no Git,
+   * what the question says of it (#3361). */
+  noHistory?: () => Promise<NoHistoryOf | undefined>
   /** What it answers, over its words (#2742, row 68). */
   quote?: React.ReactNode
   /** Makes the next message answer it; none where none may. */
@@ -161,6 +166,7 @@ export function PersonMessage({
                 <EditFromHere
                   onEdit={onEdit}
                   files={files}
+                  noHistory={noHistory}
                   asking={asking}
                   onAsking={setAsking}
                 />
@@ -200,11 +206,13 @@ type Back = { files: number | null } | { problem: string }
 function EditFromHere({
   onEdit,
   files,
+  noHistory,
   asking,
   onAsking: setAsking,
 }: {
   onEdit: ((files: boolean) => void) | null
   files?: (() => Promise<number | null>) | undefined
+  noHistory?: () => Promise<NoHistoryOf | undefined>
   asking: boolean
   onAsking: (asking: boolean) => void
 }) {
@@ -224,6 +232,8 @@ function EditFromHere({
         <DialogContent>
           <EditQuestion
             files={files}
+            noHistory={noHistory}
+            onLeave={() => setAsking(false)}
             onEdit={(too) => {
               setAsking(false)
               onEdit?.(too)
@@ -240,17 +250,31 @@ function EditFromHere({
  * two looks. */
 function EditQuestion({
   files,
+  noHistory,
+  onLeave,
   onEdit,
 }: {
   files: (() => Promise<number | null>) | undefined
+  noHistory?: () => Promise<NoHistoryOf | undefined>
+  /** Takes the question away, as its Set up does first. */
+  onLeave: () => void
   onEdit: (files: boolean) => void
 }) {
   const id = useId()
   const [too, setToo] = useState(false)
   const [back, setBack] = useState<Back>()
+  const [none, setNone] = useState<NoHistoryOf>()
   // Asked once, as it opens.
   const [ask] = useState(() => files)
+  const [askNone] = useState(() => noHistory)
   const asked = ask !== undefined
+  useEffect(() => {
+    let gone = false
+    askNone?.().then((said) => !gone && setNone(said))
+    return () => {
+      gone = true
+    }
+  }, [askNone])
   useEffect(() => {
     let gone = false
     ask?.().then(
@@ -273,6 +297,19 @@ function EditQuestion({
           {!asked && " Files the Agent changed stay as they are."}
         </DialogDescription>
       </DialogHeader>
+      {none && (
+        <NoHistory
+          says={none.says}
+          onSetUp={
+            none.onSetUp &&
+            (() => {
+              onLeave()
+              none.onSetUp?.()
+            })
+          }
+          className="rounded-control border py-1.5 pr-1.5 pl-3"
+        />
+      )}
       {asked && (
         <Field
           orientation="horizontal"

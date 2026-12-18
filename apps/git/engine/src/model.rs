@@ -21,6 +21,12 @@ pub struct Status {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// Git is not installed, and Agent setup installs it: `problem` says
+    /// so, and the window offers its Set up (#3361). An engine from before
+    /// says none.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub set_up: bool,
     /// The branch checked out; none when `HEAD` is detached.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
