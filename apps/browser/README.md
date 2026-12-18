@@ -310,8 +310,12 @@ PR.
     again when what it keeps of the tabs changed, when a site's
     Question began or ended, and when the driver says
     `{"changed": "tabs"}`, a line of its own that it writes at most
-    once in 100 ms (`apps/browser/driver/src/browsers.ts`). Which tabs
-    there are, the driver's lines alone write: `{"opened": id,
+    once in 100 ms (`apps/browser/driver/src/browsers.ts`). It writes
+    one too a second after a page set its title once its document was
+    read, at most once a second for a tab, and the tab's watches read
+    the title then: a script before the page's own tells the driver, as
+    a page's own copy does (#4238). Which tabs there are, the driver's
+    lines alone write: `{"opened": id,
     "project"}` as a tab opens, a popup as one `open` opened, and
     `{"closed": id}` as it closes, by a call, its own page or its
     Chromium, each at once and before any answer names the tab; a list
