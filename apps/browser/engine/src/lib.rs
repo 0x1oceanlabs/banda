@@ -61,7 +61,7 @@ pub use watching::{Driving, Point, PointerShape, Seen, Watch, WatchEnd, Watched}
 /// browser looks and searches, which the look resolves for the window.
 /// What Agents may do in the browser is the machine's, where they run;
 /// the Person's own browser is the device's (ADR 0101, decision 3).
-pub const SETTINGS: [banda_look::SettingsFile; 1] = [FILE];
+pub const SETTINGS: [banda_look::SettingsFile; 1] = [settings::FILE];
 
 /// The browser's Pane, as an Agent meets it: it opens none, as its tabs
 /// open with `browser_open` and show beside its Task, and of one that is
@@ -83,22 +83,6 @@ pub(crate) fn machine_tabs(args: &Value) -> impl Iterator<Item = (usize, u32)> +
         let machine = tab.get("machine")?.as_u64()?;
         Some((at, u32::try_from(machine).ok()?))
     })
-}
-
-const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<settings::BrowserSettings>()
-    .class(
-        banda_look::Class::Device,
-        &[("agents", banda_look::Class::Machine)],
-    )
-    .only_the_person(only_the_person);
-
-/// Why only the Person changes the key of `parts` in `browser.toml` (ADR
-/// 0083): what Agents may do in the browser.
-fn only_the_person(parts: &[&str], _: Option<&str>) -> Option<&'static str> {
-    matches!(parts, ["agents", ..]).then_some(
-        "Only your Person says what Agents may do in Banda's browser. Give them the line, to \
-         set it themselves.",
-    )
 }
 
 // Each time is the window's for a tab of its own, and the driver's for a
@@ -781,6 +765,10 @@ impl Browser {
         self.machine.put_file(&call, put).await
     }
 
+    async fn take_files(&self, call: Call, take: given::TakeFiles) -> Result<u32, Refusal> {
+        self.machine.take_files(&call, take)
+    }
+
     async fn stop(&self, call: Call, one: OneTab) -> Result<(), Refusal> {
         self.machine.stop(&call, one.tab, true)
     }
@@ -1173,6 +1161,11 @@ banda_kernel::methods! {
         /// Project, which goes with the tab. Only the Person gives one.
         /// Answers the file's whole path on the tab's machine.
         command put_file(given::PutFile) -> String, Write;
+        /// Takes back files the Person gave a machine's tab with
+        /// put_file, whole or not, where those given with them failed and
+        /// no page is given them (#3678). Only the Person takes one back.
+        /// Answers how many there were.
+        command take_files(given::TakeFiles) -> u32, Write;
         /// The Person stops the Agent that drives a machine's tab, the
         /// one whose call came to it last: its calls there are refused
         /// until let_drive. Other Agents are not stopped; with none to

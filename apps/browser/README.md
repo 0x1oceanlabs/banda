@@ -270,7 +270,11 @@ PR.
     owner), by the rule of every file that comes in pieces
     (`banda_system::host::pieces`). Once its last piece came, each watch
     of the tab says the file (`given` in its state), on any device and
-    after a reload, and an input may give it (#3678). The
+    after a reload, and an input may give it (#3678). Where one of
+    the files given at once is refused or stopped, the window takes
+    back those it gave before with `browser.take_files`, and a piece of
+    one that comes late is refused (#3678); a file whose input then
+    fails stays, in the list, until the tab closes. The
     engine makes its name safe on any system, holds 50 MB a file and
     200 MB a tab, and removes the folder as the tab goes, with its
     driver, and at its own start. `Input::Files`, `Drop` and `Paste`
