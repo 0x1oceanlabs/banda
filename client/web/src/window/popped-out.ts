@@ -32,13 +32,15 @@ export function usePoppedOut(
   // window it started with.
   const was = useRef(next)
   useEffect(() => {
+    const switched = next !== was.current
+    was.current = next
+    if (own.size === 0 || !(next || switched)) return
     const tasks = groupsOf(workspaces, leads).filter(
       ({ lead }) => lead !== undefined && own.has(lead.id)
     )
     for (const { lead, panes } of tasks)
-      for (const { id } of next === was.current ? panes : [lead!])
+      for (const { id } of switched ? [lead!] : panes)
         if (own.has(id)) device.popped.close(id)
-    was.current = next
   }, [next, workspaces, own])
   // Its window opens as big as its tile.
   const popOut = useCallback((entry: string) => {
