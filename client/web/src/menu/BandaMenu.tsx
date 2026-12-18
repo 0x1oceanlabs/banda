@@ -488,6 +488,7 @@ function Menu({
       device.settings.own() ? { now: themeNowOf(look), listed } : undefined,
     [look, listed]
   )
+  const windows = useHere((here) => here.windows === true)
   const sources: Sources = useMemo(
     () => ({
       lists,
@@ -495,7 +496,7 @@ function Menu({
       actions,
       group,
       sections,
-      windows: sections && device.has("webview"),
+      windows,
       theme,
       now: laterClock,
       items: itemActionsOf,
@@ -510,6 +511,7 @@ function Menu({
       actions,
       group,
       sections,
+      windows,
       theme,
       laterClock,
       found,
