@@ -12,7 +12,7 @@
 //! written by its own Project alone, so two machines that see each other
 //! come to the same one without talking ([`elect`]).
 
-use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, gathered};
+use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor, gathered};
 use crate::starters::{By, whose};
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
@@ -462,10 +462,10 @@ fn set_main(
 
 /// The Project's Arcs not archived, their unread messages added
 /// (`store::unread`) by the marks `by` reads ([`whose`]), and those that
-/// have any, the latest first, and what waits in its outbox: what
-/// its list says for the Arcs' folder, whatever the list keeps
-/// ([`ArcsUnread`]).
-pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
+/// have any, the latest first, with what waits in its outbox for a
+/// machine away, `waiting` (#3188): what its list says for the Arcs'
+/// folder, whatever the list keeps ([`ArcsUnread`]).
+pub fn unread(sql: &Connection, by: By, waiting: Vec<WaitsFor>) -> Result<ArcsUnread, Error> {
     let mut arcs = sql.prepare(
         "SELECT id FROM agents_threads
          WHERE kind = 'arc' AND archived IS NULL
@@ -481,7 +481,7 @@ pub fn unread(sql: &Connection, by: By) -> Result<ArcsUnread, Error> {
             sum.of.push(arc);
         }
     }
-    sum.waiting = crate::queued::waiting_by(sql)?;
+    sum.waiting = waiting;
     Ok(sum)
 }
 
