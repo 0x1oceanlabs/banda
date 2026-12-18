@@ -3,8 +3,8 @@
 //! The widths are the Tiling's, the Person's, one for every device:
 //! `tiling.toml`'s `[columns]`, [`WidthsSettings`]: the widths a column
 //! steps through, the width a new one opens at, the heights a Pane steps
-//! through in its column (ADR 0025, decision 4), and how a column shows
-//! its Panes.
+//! through in its column (ADR 0025, decision 4) or in the side panel split
+//! in two tiles (ADR 0188, #4201), and how a column shows its Panes.
 //!
 //! What is a screen's and a mouse's stays this device's, `look.toml`'s
 //! `[columns]`, [`ColumnsSettings`]: whether the focused column stays
@@ -46,8 +46,9 @@ pub struct WidthsSettings {
     /// The widths the keys that widen and narrow a column go through.
     #[schemars(with = "Option<Vec<String>>", title = "Steps")]
     pub presets: Option<Vec<Spanned<String>>>,
-    /// The heights the keys that make a Pane taller and shorter go through,
-    /// as shares of its column, or of the side panel where it is split.
+    /// The steps a Pane's height goes through with the keys that make it
+    /// taller and shorter, as shares of its column, or of the side panel
+    /// split in two tiles.
     #[schemars(with = "Option<Vec<String>>")]
     pub heights: Option<Vec<Spanned<String>>>,
     /// Its Panes one above another, or as a Deck: one at a time, the
