@@ -46,6 +46,7 @@ fn lent_asking(asks: &Asks, project: ProjectId) -> Vec<SeenTab> {
                 step: String::new(),
                 at: None,
             }),
+            here: false,
             asks: Some(site),
             question: Some(question),
             stopped: None,

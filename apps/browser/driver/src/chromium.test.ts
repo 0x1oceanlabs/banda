@@ -679,13 +679,14 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       return first?.title === "Next"
     })
     // The list says who drives it, and its step, and not where its
-    // hands went.
+    // hands went; and that the Agent is in it now (#4257).
     expect(await list()).toEqual([
       {
         id: tab,
         url: `${origin}/next`,
         title: "Next",
         driver: { agent: "agent-7", step },
+        here: true,
       },
     ])
     // Its next step is one change.
@@ -716,7 +717,13 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     ])
     const burst = (await settled()) - before
     expect(burst).toBeGreaterThan(0)
+    const here = async () =>
+      ((await list()) as { id: number; here?: true }[])
+        .filter((one) => one.here)
+        .map((one) => one.id)
     expect((await list()) as unknown[]).toHaveLength(4)
+    // The Agent is in its tab still: the Person's calls move it not.
+    expect(await here()).toEqual([tab])
     // A tab that closes is a change, and says it closed before its
     // close answers.
     expect(kept).toHaveLength(4)
@@ -725,6 +732,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(kept.at(-1)).toEqual({ closed: tab })
     await until(() => said.length > before)
     expect((await list()) as unknown[]).toHaveLength(3)
+    expect(await here()).toEqual([])
     // Never sooner than 100 ms after the last time.
     const apart = said.slice(1).map((at, n) => at - said[n]!)
     expect(Math.min(...apart)).toBeGreaterThanOrEqual(95)
@@ -907,6 +915,20 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await expect(
       calls.call("open", { ...profile(), url: dead, by })
     ).rejects.toThrow("The address did not open: ERR_CONNECTION_REFUSED.")
+    // An Agent's is none either, and the Agent is in the tab it was in
+    // still (#4257).
+    const agent = { by: "agent-7", agent: true }
+    await calls.call("snapshot", { tab, ...agent })
+    await expect(
+      calls.call("open", { ...profile(), url: dead, ...agent })
+    ).rejects.toThrow("The address did not open: ERR_CONNECTION_REFUSED.")
+    const listed = (await calls.call("tabs", {
+      profile: profile().profile,
+    })) as {
+      id: number
+      here?: true
+    }[]
+    expect(listed.find((one) => one.id === tab)).toMatchObject({ here: true })
     // What leaves the page as it was is refused: the page says nothing of
     // it.
     await expect(go(`${origin}/nothing`)).rejects.toThrow(

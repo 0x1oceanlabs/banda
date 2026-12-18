@@ -301,8 +301,10 @@ PR.
     list, first at once and then each time it differs
     (`apps/browser/engine/src/following.rs`). To the Person, each tab
     in it, and in `browser.tabs`, says `driving`, the Agent whose call
-    came to it last and its step, `asks` and `question`, `stopped` and
-    `handed`; an Agent's list says none of them. It says too each tab
+    came to it last and its step, `here`, whether that Agent is in it
+    now as its own call came there last of the machine's tabs (#4257),
+    `asks` and `question`, `stopped` and `handed`; an Agent's list says
+    none of them. It says too each tab
     the Person lent from their window whose site an Agent's Task asks
     for, as `place: window` with that Question, which the tab's pill
     shows and answers as a machine tab's does (#3027). It starts no driver,
@@ -336,7 +338,9 @@ PR.
     while its Agent's call came to it last, was stopped in it or handed
     it over. The card says the page, the machine, the site and how the
     tab stands, and is the one door to it from the Task: Stop and Watch
-    while the Agent drives, Watch alone otherwise, "Your turn" with Open
+    while the Agent drives there, in the tab it is in now (`here`, which
+    the driver says with who drives each tab, #4257),
+    which comes first, Watch alone otherwise, "Your turn" with Open
     tab and Done — hand back, "Stopped" with Let drive again, and the
     site's Question with Deny, Always and Once, which the Task then
     draws no drawer for. Two cards show, and more fold into one line. A

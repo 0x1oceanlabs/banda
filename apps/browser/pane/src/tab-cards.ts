@@ -97,7 +97,7 @@ export function cardOf(tab: SeenTab, task: Task, asking = true): Card {
       words: "Stopped",
       acts: ["let-drive", "watch"],
     }
-  if (task.running && tab.driving?.agent === task.agent)
+  if (task.running && tab.here && tab.driving?.agent === task.agent)
     return {
       ...card,
       standing: "drives",
@@ -119,8 +119,8 @@ export const SHOWN = 2
 /**
  * The cards of `task` among `tabs`, a Project's machine tabs: `shown`,
  * those that wait for the Person first and each of them, then others up
- * to `SHOWN` cards in all, the tab opened last first, as the one its
- * Agent is likeliest in; and `more`, the rest, which fold into one line.
+ * to `SHOWN` cards in all, the tab its Agent is in now first, then the
+ * tab opened last (#4257); and `more`, the rest, which fold into one line.
  * A Question asked on many tabs is one card, the first tab's: the others
  * are plain cards (#2779).
  */
@@ -137,6 +137,7 @@ export function cardsOf(
   })
   const first = cards.filter(waits)
   const rest = cards.filter((card) => !waits(card)).reverse()
+  rest.sort((one, other) => Number(!!other.tab.here) - Number(!!one.tab.here))
   const room = Math.max(SHOWN - first.length, 0)
   return { shown: [...first, ...rest.slice(0, room)], more: rest.slice(room) }
 }

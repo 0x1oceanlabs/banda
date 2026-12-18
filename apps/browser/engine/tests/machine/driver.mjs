@@ -55,17 +55,21 @@ const opens = (id, tab) => {
   say({ opened: id, project: tab.project })
   changed()
 }
+/** The tab each Agent's call came to last, by the Agent. */
+const here = new Map()
 /** The tab `id` closed: the engine and its watches hear so. */
 const closes = (id) => {
   if (!tabs.delete(id)) return
+  for (const [agent, of] of here) if (of === id) here.delete(agent)
   say({ closed: id })
   tell(id, { kind: "ended", why: "closed" })
   changed()
 }
 const placed = (id) => ({ kind: "page", url: tabs.get(id).url, title: "Page" })
-/** An Agent's call takes the tab `id` for `step`. */
+/** An Agent's call takes the tab `id` for `step`: it is in it now. */
 const drive = (id, params, step) => {
   if (!params.agent) return
+  here.set(params.by, id)
   tabs.get(id).driver = { agent: params.by, step }
   tell(id, { kind: "state", driver: tabs.get(id).driver })
   changed()
@@ -110,6 +114,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           url: tab.url,
           title: "Page",
           driver: tab.driver ?? null,
+          here: !!tab.driver && here.get(tab.driver.agent) === id,
         }))
     )
   // A watch that ended has nothing to ack or to stop.

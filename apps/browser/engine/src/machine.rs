@@ -159,6 +159,10 @@ struct Listed {
     /// The Agent whose call came to it last, and its step.
     #[serde(default)]
     driver: Option<Driving>,
+    /// Whether the Agent that drives it is in it now: its own call came
+    /// here last of the machine's tabs (#4257).
+    #[serde(default)]
+    here: bool,
 }
 
 /// Where a tab is, as the driver or the window says it.

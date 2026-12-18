@@ -34,6 +34,12 @@ place: TabPlace,
  */
 driving?: Driving, 
 /**
+ * Of a machine's tab, to the Person alone: whether `driving`'s Agent
+ * is in it now, as its own call came here last of the machine's
+ * tabs (#4257).
+ */
+here?: boolean, 
+/**
  * Of a machine's tab, or one lent from the Person's window, to the
  * Person alone: the site that Agent may not use yet, when its Task
  * asks the Person for the site of this page.

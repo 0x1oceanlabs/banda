@@ -23,8 +23,10 @@ const tab = (id: number, more: Partial<SeenTab> = {}): SeenTab => ({
 
 /** The Task whose cards are drawn: its turn runs. */
 const TASK: Task = { thread: "t1", agent: "a1", running: true }
+/** A tab `agent` is in now, at `step`. */
 const drives = (step = "Reading the page", agent = "a1") => ({
   driving: { agent, step },
+  here: true,
 })
 
 test("a Task's tabs are those its Agent's call came to last, was stopped in or handed over; never the Person's own, nor another Task's", () => {
@@ -67,6 +69,19 @@ test("the Agent drives: the step in words, Stop and Watch; with no turn running,
   expect(cardOf(tab(1, { ...drives(), title: "", url: "" }), TASK).title).toBe(
     "New Tab"
   )
+})
+
+test("of the tabs its Agent called on, the one it is in now drives, and comes first; the others are its plain cards (#4257)", () => {
+  const left = tab(1, { ...drives("Clicking"), here: false })
+  expect(cardOf(left, TASK)).toMatchObject({
+    standing: "idle",
+    acts: ["watch"],
+  })
+  const { shown } = cardsOf([tab(2, drives()), left], TASK)
+  expect(shown.map((card) => [card.tab.id, card.standing])).toEqual([
+    [2, "drives"],
+    [1, "idle"],
+  ])
 })
 
 test("a tab handed to the Person says whose turn it is, with the Agent's reason as its title, and hands back", () => {

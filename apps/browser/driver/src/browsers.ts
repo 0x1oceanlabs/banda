@@ -300,6 +300,9 @@ export function browsers(options: Options, log = console.error): Calls {
   const pages = new WeakMap<Page, Tab>()
   /** The tab each watch that is open watches, by the watch's id. */
   const watching = new Map<number, Tab>()
+  /** The tab each Agent's own call came to last, by the Agent: the one
+   * it is in now (#4257). */
+  const here = new Map<string, Tab>()
   let say: Said = () => {}
   let follower = () => {}
   let keeper: (line: Kept) => void = () => {}
@@ -426,26 +429,33 @@ export function browsers(options: Options, log = console.error): Calls {
     }
     tab.profile.tabs.delete(tab.id)
     for (const [watch, of] of watching) if (of === tab) watching.delete(watch)
+    for (const [agent, of] of here) if (of === tab) here.delete(agent)
     tab.watch?.end()
     tab.watch = undefined
   }
 
   /** Tells `tab`'s watchers who drives it now. Where its hands went is
-   * theirs alone: the list of the tabs says the Agent and its step. */
-  const drive = (tab: Tab, driver: Driving) => {
+   * theirs alone: the list of the tabs says the Agent and its step, and
+   * says it again where it `moved` to this tab. */
+  const drive = (tab: Tab, driver: Driving, moved = false) => {
     const was = tab.driver
     tab.driver = driver
     tab.watch?.drive(driver)
-    if (was?.agent !== driver.agent || was.step !== driver.step) changed()
+    if (moved || was?.agent !== driver.agent || was.step !== driver.step)
+      changed()
   }
 
   /** An Agent's call takes `tab`, for the step `step`: its cursor stays
-   * where its hands went last. A Person's call shows nothing. */
+   * where its hands went last, and the Agent is in it now: the tab it
+   * was in is the answer. A Person's call shows nothing. */
   const steps = (tab: Tab, params: Fields, step: string) => {
     if (params.agent !== true) return
     const agent = text(params, "by")
     const at = tab.driver?.agent === agent ? tab.driver.at : undefined
-    drive(tab, { agent, step, ...(at && { at }) })
+    const was = here.get(agent)
+    here.set(agent, tab)
+    drive(tab, { agent, step, ...(at && { at }) }, was !== tab)
+    return was
   }
 
   /** The cursor of the Agent that drives `tab`, going to `x`, `y` as
@@ -623,10 +633,12 @@ export function browsers(options: Options, log = console.error): Calls {
   })
 
   /** The tab as the list of its profile's has it: with the Agent whose
-   * call came to it last, and its step. */
+   * call came to it last, and its step, and whether that Agent is in it
+   * now. */
   const listed = async (tab: Tab) => ({
     ...(await seen(tab)),
     driver: tab.driver && { agent: tab.driver.agent, step: tab.driver.step },
+    ...(tab.driver && here.get(tab.driver.agent) === tab && { here: true }),
   })
 
   /** The tab as it is left. Whether the Person touched it is the
@@ -671,15 +683,26 @@ export function browsers(options: Options, log = console.error): Calls {
     try {
       profile.downloads = downloads
       const tab = keep(profile, await profile.context.newPage())
-      steps(tab, params, opening(url))
+      const was = steps(tab, params, opening(url))
       if (!url) return await left(tab)
       try {
         await tab.page.goto(url, { waitUntil: "commit", timeout: ANSWERING })
       } catch (error) {
         // Its address may answer yet: the tab stays, still loading.
         if (timedOut(error)) return { ...(await left(tab)), loading: true }
-        // A tab that went nowhere is no tab: the Agent hears why.
+        // A tab that went nowhere is no tab: the Agent hears why, and is
+        // in the tab it was in still.
         await tab.page.close().catch(() => {})
+        const agent = tab.driver?.agent
+        if (
+          agent &&
+          was &&
+          tabs.get(was.id) === was &&
+          (here.get(agent) ?? tab) === tab
+        ) {
+          here.set(agent, was)
+          changed()
+        }
         throw new Unopened(error)
       }
       // A tab opened at an address has been nowhere before it: not at
