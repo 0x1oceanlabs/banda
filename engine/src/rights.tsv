@@ -139,6 +139,7 @@ files.places	read	read	call	-	-	-	-
 files.read	read	read	call	-	-	-	-
 files.recent	read	read	call	-	-	-	-
 files.rename	write	act	command	-	-	-	-
+files.rename_all	write	act	command	-	-	-	-
 files.restore	write	act	command	-	-	-	-
 files.search	read	read	stream	-	-	-	-
 files.sheet	read	read	call	-	-	-	-

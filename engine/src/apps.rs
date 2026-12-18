@@ -1711,6 +1711,7 @@ mod tests {
                     "files.write",
                     "files.make",
                     "files.rename",
+                    "files.rename_all",
                     "files.move",
                     "files.copy",
                     "files.trash",

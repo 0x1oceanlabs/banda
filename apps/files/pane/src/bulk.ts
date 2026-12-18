@@ -2,12 +2,11 @@
  * Bulk rename as text (ADR 0073, decision 10; the research's §3): the
  * names of the rows picked, one a line, edited as text; what changed is
  * read back, checked, and shown as a diff before it runs. A name may take
- * another's that is renamed away, even in a ring (`a` → `b` → `a`): the
- * order goes where each name is free, through a name of its own when it
- * must, and what a folder holds before the folder. Pure, so plain tests
- * cover it.
+ * another's that is renamed away, even in a ring (`a` → `b` → `a`): its
+ * engine orders them (`files.rename_all`, P1-10), and `inOrder` does here
+ * for an engine from before it. Pure, so plain tests cover it.
  */
-import { nameOf, parentOf } from "./where"
+import { nameOf, parentOf, wholeOf } from "./where"
 
 /** A row to rename: its whole path. */
 export type Named = { path: string }
@@ -70,18 +69,18 @@ export function readNames(
 }
 
 /**
- * The renames in an order that never names a thing over another: each
+ * The renames in an order that never names a thing over another, for an
+ * engine from before `files.rename_all`, which orders them itself (P1-10):
+ * it goes once a Stable carries that. Each
  * whose new name is free goes first; a ring of names goes through a name
  * no one has, `.name.banda-rename`, and back.
  */
 export function inOrder(renames: readonly Renaming[]): Renaming[] {
   // By whole path: where each now is, and where it goes; what a folder
   // holds before the folder, whose path it changes.
-  const depth = (one: Renaming) => one.path.split("/").length
+  const depthOf = (path: string) => path.split("/").length
   const pending = new Map(
-    renames
-      .toSorted((a, b) => depth(b) - depth(a))
-      .map((one) => [one.path, `${folderOf(one.path)}/${one.name}`])
+    renames.map((one) => [one.path, wholeOf(folderOf(one.path), one.name)])
   )
   const steps: Renaming[] = []
   const go = (from: string, to: string) => {
@@ -89,14 +88,17 @@ export function inOrder(renames: readonly Renaming[]): Renaming[] {
     pending.delete(from)
   }
   while (pending.size > 0) {
-    const free = [...pending].find(([, to]) => !pending.has(to))
+    // The deepest first, rings and all: what a folder holds goes before it.
+    const deepest = Math.max(...[...pending.keys()].map(depthOf))
+    const here = [...pending].filter(([from]) => depthOf(from) === deepest)
+    const free = here.find(([, to]) => !pending.has(to))
     if (free) {
       go(free[0], free[1])
       continue
     }
-    // Every one left waits on another: a ring. One steps aside first.
-    const [from, to] = pending.entries().next().value as [string, string]
-    const aside = `${folderOf(from)}/.${nameOf(from)}.banda-rename`
+    // Every one here waits on another: a ring. One steps aside first.
+    const [from, to] = here[0]
+    const aside = wholeOf(folderOf(from), `.${nameOf(from)}.banda-rename`)
     steps.push({ path: from, name: nameOf(aside) })
     pending.delete(from)
     pending.set(aside, to)

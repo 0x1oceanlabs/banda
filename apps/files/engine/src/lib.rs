@@ -38,6 +38,7 @@ mod ops;
 mod places;
 mod read;
 mod recent;
+mod renames;
 mod search;
 mod sheet;
 pub mod thumb;
@@ -247,6 +248,12 @@ banda_kernel::methods! {
         /// but a name that only changes case on a disk that does not tell
         /// case apart.
         command rename(RenameAsk) -> Done, Write;
+        /// Renames many in one, each as `rename` does, in an order that
+        /// names none over another: a ring of names through one aside.
+        /// It stops at the first it cannot do, saying why, where each it
+        /// renamed is now (`paths`), and the renames that put back all
+        /// that moved.
+        command rename_all(model::RenameAllAsk) -> model::RenamedAll, Write;
         /// Moves paths into a folder: within a disk a rename, else a copy
         /// that then removes the first. Where a name is taken it asks
         /// first, or replaces (what was there goes to the Trash), keeps
@@ -870,17 +877,20 @@ impl Files {
     }
 
     async fn rename(&self, call: Call, ask: RenameAsk) -> Result<Done, Refusal> {
+        self.renamed(&call, ask).await
+    }
+
+    /// Renames what `ask` names: `files.rename`, and each of `rename_all`.
+    pub(crate) async fn renamed(&self, call: &Call, ask: RenameAsk) -> Result<Done, Refusal> {
         if let Some(why) = ops::misnamed(&ask.name) {
             return Err(Refusal::invalid(why));
         }
-        let from = entry(&call, &ask.path)?;
+        let from = entry(call, &ask.path)?;
         let to = from.with_file_name(&ask.name);
-        self.fence(&call, &from, &ask.path, true)?;
-        self.fence(&call, &to, &ask.name, false)?;
-        let was = (from.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let renamed = reaching(&call, {
+        self.fence(call, &from, &ask.path, true)?;
+        self.fence(call, &to, &ask.name, false)?;
+        let was = renames::name_of(&shown(&from));
+        let renamed = reaching(call, {
             let (from, to) = (from.clone(), to.clone());
             move || {
                 if !ops::there(&from) {

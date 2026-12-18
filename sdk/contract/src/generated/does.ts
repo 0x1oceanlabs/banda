@@ -170,6 +170,7 @@ export const DOES = {
   "files.sheet": "read",
   "files.make": "act",
   "files.rename": "act",
+  "files.rename_all": "act",
   "files.move": "act",
   "files.copy": "act",
   "files.take_piece": "act",

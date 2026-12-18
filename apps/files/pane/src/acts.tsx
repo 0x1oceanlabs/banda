@@ -7,31 +7,27 @@
  */
 import {
   type Engine,
+  lacks,
   type ProjectId,
   Refused,
   Unreachable,
 } from "@banda/contract"
-import type {
-  Clash,
-  Clashing,
-  Done,
-  Job,
-  Making,
-  Step,
-} from "@banda/contract/files"
+import type { Clash, Clashing, Done, Job, Making } from "@banda/contract/files"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import { carry, Changed, Folder, type Source, Stopped } from "./across"
+import { inOrder, type Renaming } from "./bulk"
 import {
   lastPiece,
   remember,
   runSteps,
   take,
   takeLatest,
+  type UndoStep,
   type Undoable,
 } from "./undo"
 import { nameOf } from "./where"
-import { sizeWords } from "./words"
+import { countWords, sizeWords } from "./words"
 
 /** Where an act runs: the engine, and the Project its paths are read in. */
 export type At = { engine: Engine; project: ProjectId }
@@ -70,7 +66,7 @@ const itemsWords = (paths: readonly string[]) =>
 export function said(
   at: At,
   title: string,
-  steps: readonly Step[],
+  steps: readonly UndoStep[],
   more: { id?: string; description?: string; quiet?: true } = {}
 ): Undoable {
   const { quiet, ...shown } = more
@@ -161,34 +157,73 @@ export async function rename(
   }
 }
 
-/** Renames each of `renames`, in their order, and says so as one, undone
- * as one: what was renamed before one failed stays, and is undone too.
- * Whether all were. */
+/** Renames each of `renames` by one command of their engine, which orders
+ * them (P1-10), and says so as one, undone as one. Where one cannot be
+ * done it stops: the toast says how many it renamed and why, and its
+ * Undo takes back those. Whether all were. */
 export async function renameAll(
   at: At,
-  renames: readonly { path: string; name: string }[]
+  renames: readonly Renaming[]
 ): Promise<boolean> {
-  const undo: Step[] = []
-  let failed: string | undefined
+  let done: Renamed
+  try {
+    const all = await at.engine.command(
+      "files.rename_all",
+      { renames: [...renames] },
+      at.project
+    )
+    const undo: UndoStep[] =
+      all.undo.length > 0 ? [{ kind: "renames", renames: all.undo }] : []
+    done = { ...all, undo }
+  } catch (error) {
+    if (!(
+      error instanceof Refused && lacks(error.refusal, "files.rename_all")
+    )) {
+      toast.error(problem(error))
+      return false
+    }
+    done = await renameEach(at, inOrder(renames))
+  }
+  const asked = renames.length
+  const named = done.paths.length
+  const title =
+    done.failed === undefined
+      ? `Renamed ${countWords(asked, "item")}`
+      : `Renamed ${named} of ${countWords(asked, "item")}`
+  said(at, title, done.undo, { description: done.failed })
+  if (done.failed) toast.error(done.failed)
+  return done.failed === undefined
+}
+
+/** What renames did: where each is now, what undoes them, and why they
+ * stopped if they did. */
+type Renamed = { paths: string[]; undo: UndoStep[]; failed?: string }
+
+/** What `renameAll` does on an engine from before `files.rename_all`:
+ * each of `renames` by its own call, in their order, until one fails;
+ * what was renamed before it stays, and is undone too. A name stepped
+ * aside to is no rename asked. It goes once a Stable carries
+ * `files.rename_all`. */
+async function renameEach(
+  at: At,
+  renames: readonly Renaming[]
+): Promise<Renamed> {
+  const done: Renamed = { paths: [], undo: [] }
   for (const { path, name } of renames) {
     try {
-      const done = await at.engine.command(
+      const one = await at.engine.command(
         "files.rename",
         { path, name },
         at.project
       )
-      undo.unshift(...done.undo)
+      done.undo.unshift(...one.undo)
+      if (!name.endsWith(".banda-rename")) done.paths.push(...one.paths)
     } catch (error) {
-      failed = problem(error)
+      done.failed = problem(error)
       break
     }
   }
-  const named = new Set(renames.map((one) => one.path)).size
-  said(at, `Renamed ${named} ${named === 1 ? "item" : "items"}`, undo, {
-    description: failed,
-  })
-  if (failed) toast.error(failed)
-  return failed === undefined
+  return done
 }
 
 /** Sends `paths` to the Trash, and says so. */

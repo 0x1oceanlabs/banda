@@ -437,6 +437,16 @@ pub struct RenameAsk {
     pub name: String,
 }
 
+/// What `files.rename_all` asks: renames, each as `files.rename` asks
+/// one, in any order.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
+#[ts(export, export_to = "files/")]
+pub struct RenameAllAsk {
+    pub renames: Vec<RenameAsk>,
+}
+
 /// What `files.move` and `files.copy` ask: these paths into a folder.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
@@ -508,6 +518,24 @@ pub struct Clashing {
     pub name: String,
     /// Whether what is there is a folder.
     pub folder: bool,
+}
+
+/// What `files.rename_all` did: where each it renamed is now, why it
+/// stopped if it did, and what puts back all that moved. Its own answer,
+/// not a `Done`, so the steps of the other commands' undo stay as an
+/// older Banda reads them (ADR 0183, decision 7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "files/")]
+pub struct RenamedAll {
+    /// Where each asked that came to its name is now.
+    pub paths: Vec<String>,
+    /// What undoes it, as one more `files.rename_all`: none where nothing
+    /// moved.
+    pub undo: Vec<RenameAsk>,
+    /// Why it stopped on the way, after what `paths` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub failed: Option<String>,
 }
 
 /// What an operation did, and what undoes it.
