@@ -92,7 +92,7 @@ pub fn draft(tx: &mut Tx<'_>, agent: AgentId, draft: DraftIssue) -> Result<(), E
         url: None,
     };
     let refused = "An issue is drafted in a turn that runs.";
-    let (thread, item, turn) = crate::agent_item(tx, agent, refused, body)?;
+    let (thread, item, turn) = crate::writer::agent_item(tx, agent, refused, body)?;
     let Body::Issue {
         fingerprint,
         title,

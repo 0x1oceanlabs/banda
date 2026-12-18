@@ -11,7 +11,7 @@
 //! nothing.
 
 use crate::effects::{START, STOP, TurnEffect};
-use crate::model::{Fact, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
+use crate::model::{Body, Fact, Item, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
 use crate::{changes, emit, marks, questions, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
@@ -326,4 +326,38 @@ fn held_to(
     store::set_held(tx.sql(), thread, held)?;
     emit(tx, author, thread, &Fact::ThreadHeld { thread, held })?;
     Ok(true)
+}
+
+/// Writes `body` by the Agent into its own Thread, in its turn that runs,
+/// or refuses with `refused` while none runs: an item an Agent's tool
+/// shows its Person, which the caller then says. While no turn runs but
+/// a sub-agent works, its tool shows it: the item is the Thread's, in the
+/// launch turn of the newest at work, and moves the Thread nowhere (ADR
+/// 0103, decision 8).
+pub fn agent_item(
+    tx: &mut Tx<'_>,
+    agent: AgentId,
+    refused: &str,
+    body: Body,
+) -> Result<(ThreadId, Item, TurnId), Error> {
+    let thread = rules::message::own_thread(store::thread_of(tx.sql(), agent)?)?;
+    let (turn, by_lane) = match store::running(tx.sql(), thread)? {
+        Some(running) => (running.id, false),
+        None => {
+            let lane = store::newest_lane_at_work(tx.sql(), thread)?;
+            (lane.ok_or_else(|| Refusal::conflict(refused))?.turn, true)
+        }
+    };
+    let item = Item {
+        id: ItemId::new(),
+        turn: Some(turn),
+        author: Participant::Agent(agent),
+        at: tx.now(),
+        body,
+    };
+    store::insert_item(tx.sql(), thread, &item, None)?;
+    if !by_lane {
+        touched(tx, item.author, thread)?;
+    }
+    Ok((thread, item, turn))
 }
