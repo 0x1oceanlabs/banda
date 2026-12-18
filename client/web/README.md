@@ -192,7 +192,8 @@ PR.
   the card (`workspaces.size`), drawn between the two sides' leasts; a
   double-click gives the look's back. Within 14 px of a set width, one
   of `tiling.toml`'s `presets` the card has room for, it holds there, and
-  Alt+R and Alt+Shift+R step it round them (row 53; `agentStep` of
+  Alt+R and Alt+Shift+R step it round them (row 53), Ctrl+Alt+Right and
+  Left wider and narrower to the ends (#4222; `agentStep` of
   `tiling/card.ts`, which the old window's width keys run there); dots and
   a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
   sidebar's own three on its edge. The line between the split panel's two

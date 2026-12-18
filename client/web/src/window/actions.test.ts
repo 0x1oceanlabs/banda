@@ -164,7 +164,7 @@ test("window.next draws the old window on this device and back to the new one, i
   expect(command).not.toHaveBeenCalled()
 })
 
-test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent's set widths, the split panel's tile taller and shorter, the zoom, the overview and the steps between the Agent and its tabs, which its card draws, and every other keeps its own (ADR 0188)", () => {
+test("in the new window the Tiling's actions have no key in force but a new Pane's, a close's, a side whole, the Agent wider and narrower and its set widths, the split panel's tile taller and shorter, the zoom, the overview and the steps between the Agent and its tabs, which its card draws, and every other keeps its own (ADR 0188)", () => {
   const left = new Set(IN_NEXT.map((action) => action.id))
   expect(
     TILING_ACTIONS.filter((action) => left.has(action.id)).map(({ id }) => id)
@@ -173,6 +173,8 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.focus-right",
     "pane.focus-up",
     "pane.focus-down",
+    "column.wider",
+    "column.narrower",
     "column.next-width",
     "column.previous-width",
     "pane.taller",
@@ -184,7 +186,7 @@ test("in the new window the Tiling's actions have no key in force but a new Pane
     "pane.close",
     "pane.reopen",
   ])
-  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 14 - 4)
+  expect(IN_NEXT.length).toBe(ACTIONS.length - TILING_ACTIONS.length + 16 - 4)
   // Nor have the old sidebar's tabs, which a list in sections has none of.
   expect(
     IN_OLD.filter(({ id, scope }) => scope === "sidebar" && !left.has(id)).map(

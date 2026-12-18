@@ -67,9 +67,10 @@ export function useKeys(next = false) {
  * (`column.maximize`): what the side panel's buttons do. The zoom's key
  * gives the Pane in focus the whole window, the sidebar's room too, and
  * takes it back (row 97). The two that step a column's width round step
- * the Agent's there (row 53), and the two that make a Pane taller and
- * shorter step the split panel's tile in focus (#4201). The overview's draws every open Task as a
- * small card (row 99). The arrows go between the Agent and its tabs
+ * the Agent's there (row 53), and the two that make it wider and narrower
+ * by a step make the Agent so (#4222). The two that make a Pane taller
+ * and shorter step the split panel's tile in focus (#4201). The
+ * overview's draws every open Task as a small card (row 99). The arrows go between the Agent and its tabs
  * (`cardStep`, #3927).
  */
 const IN_CARD: ReadonlySet<string> = new Set([
@@ -77,6 +78,8 @@ const IN_CARD: ReadonlySet<string> = new Set([
   "pane.close",
   "pane.reopen",
   "column.maximize",
+  "column.wider",
+  "column.narrower",
   "column.next-width",
   "column.previous-width",
   "pane.taller",
@@ -117,6 +120,8 @@ const OLD_ALONE: ReadonlySet<string> = new Set([
 const NEXT_WORDS: Readonly<
   Record<string, { title?: string; section?: string }>
 > = {
+  "column.wider": { title: "Make the Agent wider", section: "Panes" },
+  "column.narrower": { title: "Make the Agent narrower", section: "Panes" },
   "column.next-width": {
     title: "Next width of the Agent",
     section: "Panes",
