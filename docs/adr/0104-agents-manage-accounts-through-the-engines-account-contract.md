@@ -31,6 +31,11 @@ Agent's pass, only for the bounded Account operations below.
    default and fallback through the existing validated settings contract.
    They cannot change what a Harness executes, grant Project trust, sign
    out another Account or read credentials through these operations.
+   _As built, 2026-12-18 (#4198):_ `settings.set` of `agents.toml`'s
+   `[start]` `account` and `fallback` asks what `harnesses.set_start`
+   asks, by the amendment of ADR 0179, decision 14 that Roma accepted on
+   2026-12-18: an Agent's pass changes them only where its Person may
+   administer the machine and trusts its Project.
 5. Sign-in remains the Harness's own flow. An Agent may initiate it; the
    Person completes any browser or interactive step. The engine owns that
    process and the Account's folder. Codex also offers its CLI's fixed

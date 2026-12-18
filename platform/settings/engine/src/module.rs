@@ -106,25 +106,6 @@ async fn record(
     .await
 }
 
-/// The files of the machine itself, which only an admin changes, and
-/// their Agent where they trust its Project (ADR 0179; Roma, 2026-12-09).
-const THE_MACHINES: [&str; 3] = ["machine.toml", "harnesses.toml", "sharing.toml"];
-
-/// Whether the caller of `call` may change the settings file `name` on
-/// this machine. A Person changes none of them but by `Administer`, an
-/// owner or an admin: a member and a viewer change nothing of the
-/// machine's, nor of its owner's own (#4198), which are told apart once
-/// the kernel says who its owner is to a module. An Agent changes them
-/// as its method's right lets it, but the machine's own files, which ask
-/// `Administer`.
-pub async fn may_change_file(call: &Call, name: &str) -> Result<(), Refusal> {
-    match call.participant() {
-        Participant::Person(_) => call.allowed(Right::Administer).await,
-        _ if THE_MACHINES.contains(&name) => call.allowed(Right::Administer).await,
-        _ => Ok(()),
-    }
-}
-
 /// What another device at the door is told of what is this machine's own
 /// window's.
 const ONLY_ITS_WINDOW: &str =
@@ -135,36 +116,24 @@ const ONLY_ITS_WINDOW: &str =
 pub type OwnWindow = Arc<dyn Fn(DeviceId) -> bool + Send + Sync>;
 
 /// Whether the caller of `call` may change what is `class`'s (ADR 0101,
-/// decision 3) of the settings file `name`: as [`may_change_file`] says,
-/// and what is this machine's own window's only from that window or a
-/// program on the machine, never another device at its door, as a tab
-/// shows the machine's look (ADR 0146, decision 4). `own` says which
-/// devices are its window.
-async fn may_change_class(
-    call: &Call,
-    name: &str,
-    class: Class,
-    own: &OwnWindow,
-) -> Result<(), Refusal> {
-    may_change_file(call, name).await?;
+/// decision 3), a Person and an Agent alike (#4198). The machine's own
+/// keys ask `Administer`: an owner or an admin, their Agent where they
+/// trust its Project. The owner's own, their copy and the machine's
+/// window's, are the owner's alone (`Call::as_owner`): an admin is
+/// refused them as a member is, and so is an Agent in a Task another
+/// Person wrote to. What is this machine's own window's is changed only
+/// from that window or a program on the machine, never another device at
+/// its door, as a tab shows the machine's look (ADR 0146, decision 4).
+/// `own` says which devices are its window.
+async fn may_change_class(call: &Call, class: Class, own: &OwnWindow) -> Result<(), Refusal> {
+    match class {
+        Class::Machine => call.allowed(Right::Administer).await?,
+        Class::Shared | Class::Device => call.as_owner(Right::Write).await?,
+    }
     if class == Class::Device && call.device().is_some_and(|device| !own(device)) {
         return Err(Refusal::forbidden(ONLY_ITS_WINDOW));
     }
     Ok(())
-}
-
-/// Whether the caller of `call` may change a key of the top-level key
-/// `table` of the settings file `name`, by whose copy it is
-/// ([`may_change_class`]).
-async fn may_change_table(
-    settings: Settings,
-    call: &Call,
-    own: &OwnWindow,
-    name: &str,
-    table: &str,
-) -> Result<(), Refusal> {
-    let class = (settings.file(name)).map_or(Class::Machine, |file| file.class_at(table));
-    may_change_class(call, name, class, own).await
 }
 
 /// Whether the caller of `call` may change `key` of the settings file
@@ -178,7 +147,8 @@ pub async fn may_change_key(
 ) -> Result<(), Refusal> {
     let parts = Key::parse(key).unwrap_or_default();
     let table = parts.first().map_or(key, |table| table.get());
-    may_change_table(settings, call, own, name, table).await
+    let class = (settings.file(name)).map_or(Class::Machine, |file| file.class_at(table));
+    may_change_class(call, class, own).await
 }
 
 /// No device at the door is this machine's own window.
@@ -335,7 +305,7 @@ impl SettingsModule {
         // A key of no table takes `to` as its whole name, so may become
         // another class's.
         if Key::parse(&key).is_ok_and(|parts| parts.len() == 1) {
-            may_change_table(self.settings, &call, &self.own, &file, &to).await?;
+            self.may_change_key(&call, &file, &to).await?;
         }
         self.settings
             .rename(&self.config, &file, &key, &to)
@@ -364,8 +334,8 @@ impl SettingsModule {
 
     async fn read(&self, call: Call, ask: ReadSetting) -> Result<SettingsRead, Refusal> {
         let mut read = read::read(self.settings, &self.config, &ask.file)?;
-        read.refused = may_change_file(&call, &ask.file)
-            .await
+        // What it reads is the machine's part.
+        read.refused = (may_change_class(&call, Class::Machine, &self.own).await)
             .err()
             .map(|no| no.message);
         Ok(read)
@@ -377,7 +347,7 @@ impl SettingsModule {
         let write = call.allowed(Right::Write).await;
         let said = async |class| match &write {
             Err(no) => Some(no.message.clone()),
-            Ok(()) => (may_change_class(&call, &ask.file, class, &self.own).await)
+            Ok(()) => (may_change_class(&call, class, &self.own).await)
                 .err()
                 .map(|no| no.message),
         };
@@ -409,9 +379,11 @@ banda_kernel::methods! {
         /// Sets a key of one of Banda's settings files, as `banda settings
         /// set` does (and does through this under your pass: behind the
         /// fence the files are read-only). It refuses what only your
-        /// Person changes, as each file says, with the reason: give them
-        /// the line then. Keys are bound with `keys_bind`. Tell your Person
-        /// what changed.
+        /// Person changes, as each file says, the machine's own keys where
+        /// they may not administer it or do not trust this Project, and
+        /// the owner's own where they are not its owner or another Person
+        /// wrote to this Task, with the reason: give them the line then.
+        /// Keys are bound with `keys_bind`. Tell your Person what changed.
         command set(SetSetting) -> String, Write, tool "settings_set", seldom;
         /// Takes a key of a settings file out, as `banda settings reset`
         /// does, with `settings_set`'s refusals.

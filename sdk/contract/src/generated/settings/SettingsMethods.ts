@@ -17,9 +17,11 @@ export type SettingsMethods = {
  * Sets a key of one of Banda's settings files, as `banda settings
  * set` does (and does through this under your pass: behind the
  * fence the files are read-only). It refuses what only your
- * Person changes, as each file says, with the reason: give them
- * the line then. Keys are bound with `keys_bind`. Tell your Person
- * what changed.
+ * Person changes, as each file says, the machine's own keys where
+ * they may not administer it or do not trust this Project, and
+ * the owner's own where they are not its owner or another Person
+ * wrote to this Task, with the reason: give them the line then.
+ * Keys are bound with `keys_bind`. Tell your Person what changed.
  */
 set: CommandMethod<SetSetting, string>, 
 /**
