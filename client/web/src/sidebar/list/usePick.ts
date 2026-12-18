@@ -14,8 +14,6 @@ import type { Tab } from "../model/inbox"
 import { pickAfter, pickIn, type Step, stepped } from "../model/pick"
 import { PICK, pickedOf, type SidebarView, tabInView } from "./view"
 
-export { PICK }
-
 /** How "+ N more" shows the rest and picks its first card, as `→` does:
  * the pick's, which works on the list as it is drawn; none outside one.
  * The key picked, the items read in the list's view (`pickedOf`). */

@@ -35,8 +35,8 @@ import { firstAct } from "../cards/ProjectCard"
 import { useAskedTab } from "./showing"
 import { PANEL } from "./Tabs"
 import { useActs, useDoing } from "./useActs"
-import { Expand, isRow, PICK, usePick } from "./usePick"
-import { type SidebarView, tabId, tabInView } from "./view"
+import { Expand, isRow, usePick } from "./usePick"
+import { PICK, type SidebarView, tabId, tabInView } from "./view"
 
 /** A menu or a popover that shows, as a card's menu or the view menu. */
 const POPUP = '[data-open]:is([role=menu], [data-slot="popover-content"])'
