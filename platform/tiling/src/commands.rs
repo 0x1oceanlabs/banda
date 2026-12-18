@@ -50,6 +50,7 @@ pub const METHODS: &[&str] = &[
     "move_workspace",
     "size",
     "height",
+    "tile_height",
     "even",
     "maximize",
     "display",
@@ -216,6 +217,17 @@ pub struct Size {
 pub struct Height {
     pub pane: PaneId,
     /// A share of its column's height, such as `"1/3"`; left out, even.
+    #[serde(default)]
+    #[ts(optional)]
+    pub height: Option<String>,
+}
+
+#[derive(Deserialize, TS, JsonSchema)]
+#[ts(export_to = "workspaces/")]
+pub struct TileHeight {
+    pub column: ColumnId,
+    /// A share of its Group's side panel's height, such as `"1/3"`; left
+    /// out, half.
     #[serde(default)]
     #[ts(optional)]
     pub height: Option<String>,
@@ -628,6 +640,10 @@ pub fn apply(
         "height" => {
             let Height { pane, height } = read(list, seed, params)?;
             model::height(list, pane, height)?;
+        }
+        "tile_height" => {
+            let TileHeight { column, height } = read(list, seed, params)?;
+            model::tile_height(list, column, height)?;
         }
         "even" => {
             let OneColumn { column } = read(list, seed, params)?;

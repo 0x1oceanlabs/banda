@@ -79,6 +79,10 @@ export type Column = {
    * the only column on its workspace, `default` once another opens.
    */
   width?: Width
+  /** Where it is the upper tile of its Group's side panel in the new
+   * window's card, the share of the panel's height it has
+   * (`workspaces.tile_height`); left out, half. */
+  height?: Width
   /** It takes the whole screen over its width (`maximize`). */
   full?: true
   /** It has its Group's card whole, the Group's other side hidden behind

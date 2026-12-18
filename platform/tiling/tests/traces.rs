@@ -898,7 +898,8 @@ fn fill_size_maximize_display() -> Tracing {
         "fill-size-maximize-display",
         "A Group fills the screen until a width is given, and goes with its Group; a \
          column takes the whole screen, keeping its width for after, and shows its Panes \
-         one above another or as a Deck.",
+         one above another or as a Deck; the upper tile of a side panel keeps the share \
+         of its height it is given, whatever its width.",
     );
     for n in 1..=3 {
         t.ok("open", shows(WORK, "a.a", n));
@@ -952,6 +953,28 @@ fn fill_size_maximize_display() -> Tracing {
     t.refused(
         "size",
         json!({ "column": NOWHERE, "width": "1/2" }),
+        Code::NotFound,
+    );
+    // The upper tile's share of its side panel, in the new window's card:
+    // a width given leaves it, and none gives half back.
+    t.ok("tile_height", json!({ "column": c[1], "height": "1/3" }));
+    t.ok("size", json!({ "column": c[1], "width": "1/2" }));
+    let kept = |t: &Tracing| {
+        let mut columns = t.list().iter().flat_map(|w| &w.columns);
+        let column = columns.find(|column| column.id.to_string() == c[1]);
+        column.and_then(|column| column.height.clone())
+    };
+    assert_eq!(kept(&t).as_deref(), Some("1/3"));
+    t.ok("tile_height", json!({ "column": c[1] }));
+    assert_eq!(kept(&t), None);
+    t.refused(
+        "tile_height",
+        json!({ "column": c[1], "height": "3/2" }),
+        Code::Invalid,
+    );
+    t.refused(
+        "tile_height",
+        json!({ "column": NOWHERE, "height": "1/2" }),
         Code::NotFound,
     );
     t.ok("display", json!({ "column": c[2], "display": "deck" }));

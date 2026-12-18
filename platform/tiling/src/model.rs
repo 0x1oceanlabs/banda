@@ -174,6 +174,14 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub width: Option<String>,
+    /// Where it is the upper tile of its Group's side panel in the new
+    /// window's card (ADR 0188; #4201), the share of the panel's height
+    /// it has, such as `"1/3"`: the lower tile has the rest. Left out,
+    /// half. The old window draws a column the screen's height and reads
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub height: Option<String>,
     /// It takes the whole screen over its width.
     #[serde(default)]
     pub full: bool,
@@ -518,6 +526,7 @@ fn new_column(pane: Pane, width: Option<String>, id: ColumnId) -> Column {
         id,
         panes: vec![pane],
         width,
+        height: None,
         full: false,
         display: None,
         group: None,
@@ -823,6 +832,18 @@ pub fn size(
     let column = &mut list[w].columns[c];
     column.width = width;
     column.full = false;
+    Ok(())
+}
+
+/// Gives a column its share of its Group's side panel's height, where it
+/// is the panel's upper tile in the new window's card; left out, half.
+pub fn tile_height(
+    list: &mut Arrangement,
+    column: ColumnId,
+    height: Option<String>,
+) -> Result<(), Refusal> {
+    check_share(height.as_deref(), "height", "side panel")?;
+    column_mut(list, column)?.height = height;
     Ok(())
 }
 
@@ -2638,6 +2659,7 @@ pub(crate) mod tests {
             id: ColumnId::new(),
             panes,
             width: Some("1/2".into()),
+            height: None,
             full: false,
             display: None,
             group: None,

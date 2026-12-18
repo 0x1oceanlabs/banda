@@ -27,7 +27,7 @@ import { firstOf } from "../launcher"
 import { columnsOf } from "../look"
 import { KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
-import { cardCovered, cardRoom, cardSides } from "./tiles"
+import { cardCovered, cardRoom, cardSides, tileRoom } from "./tiles"
 import {
   type Change,
   closableAt,
@@ -57,7 +57,14 @@ import {
   sayRefused,
 } from "./opening"
 import { besiding, dropBeside } from "./beside"
-import { agentStep, cardStep, shownFrom, sideWhole, threadFirst } from "./card"
+import {
+  agentStep,
+  cardStep,
+  shownFrom,
+  sideWhole,
+  threadFirst,
+  tileStep,
+} from "./card"
 import {
   across,
   carry,
@@ -174,8 +181,14 @@ function resize(tiling: Tiling, by: 1 | -1, wrap = false) {
   })
 }
 
-/** Steps the focused Pane's height through the look's `heights`. */
+/** Steps the focused Pane's height through the look's `heights`; in the
+ * new window's card, the split panel's tile in focus (`tileStep`, #4201). */
 function heightening(tiling: Tiling, by: 1 | -1, wrap = false) {
+  if (tiling.here.get().next) {
+    const room = tileRoom()
+    tiling.change((w) => tileStep(w, leads, room, columnsOf(), by))
+    return
+  }
   tiling.change((w) => resized(w, heighten(w, by, columnsOf(), { wrap })))
 }
 

@@ -14,6 +14,8 @@ import {
   sized,
   tabMoved,
   threadFirst,
+  tiled,
+  tileStep,
 } from "./card"
 import {
   type Column,
@@ -344,8 +346,7 @@ test("the key steps the Agent's column round the set widths the card has room fo
   // Dragged, it holds at one from 14 px off, but never past a least, and
   // at none where the look holds nothing.
   const room = { ...wide, share: 0.5, scale: 1400 }
-  const pull = (by: number, snap = 8) =>
-    pulledBy(room, by, { presets: STEPS, snap })
+  const pull = (by: number, snap = 8) => pulledBy(room, by, STEPS, snap)
   expect([-220, 13, 15, 245, 900].map((by) => pull(by))).toEqual([
     "1/3",
     "1/2",
@@ -356,6 +357,63 @@ test("the key steps the Agent's column round the set widths the card has room fo
   expect(pull(13, 0)).toBe("0.509")
   // One side whole: no border shows, so nothing moves unseen.
   expect(step("1/3", { whole: true })).toBeUndefined()
+})
+
+test("the split panel's upper tile keeps its share of the panel, and a key steps the tile in focus through the set heights the panel has room for, never round (#4201)", () => {
+  const HEIGHTS = ["1/3", "1/2", "2/3"]
+  const state = (focus: number, height?: string, lower = true): Workspaces => {
+    const columns = [
+      column("c1", [entry("t", "agents.thread")], { group: "g" }),
+      column("c2", [entry("a")], {
+        group: "g",
+        ...(height !== undefined && { height }),
+      }),
+      ...(lower ? [column("c3", [entry("b")], { group: "g" })] : []),
+    ]
+    return { list: [workspace(columns, focus)], current: 0 }
+  }
+  // The card reads it from the upper tile's column, only while there are two.
+  const shown = cardOf(state(1, "1/3").list[0]!, isThread)
+  expect([shown?.columns, shown?.height]).toEqual([
+    { thread: "c1", upper: "c2" },
+    1 / 3,
+  ])
+  const alone = cardOf(state(1, "1/3", false).list[0]!, isThread)
+  expect([alone?.columns, alone?.height]).toEqual([{ thread: "c1" }, undefined])
+  // A panel of 700 px under its tabs, each tile 140 at least.
+  const room = { share: 0.5, least: 0.2, most: 0.8, scale: 700 }
+  const step = (focus: number, by: 1 | -1, height?: string, at = room) =>
+    tileStep(state(focus, height), isThread, at, { heights: HEIGHTS }, by)
+      ?.command
+  const to = (height: string) => tiled("c2", height).command
+  // The upper tile in focus: taller is down, shorter up.
+  expect(step(1, 1)).toEqual(to("2/3"))
+  expect(step(1, -1)).toEqual(to("1/3"))
+  // The lower tile taller is the upper one shorter.
+  expect(step(2, 1)).toEqual(to("1/3"))
+  expect(step(2, -1, "1/3")).toEqual(to("1/2"))
+  // At the end it stops.
+  expect(step(2, 1, "1/3")).toBeUndefined()
+  expect(step(1, 1, "2/3")).toBeUndefined()
+  // A panel with room for halves only goes nowhere from them.
+  expect(
+    step(1, 1, undefined, { ...room, least: 0.4, most: 0.6 })
+  ).toBeUndefined()
+  // The Agent in focus, or one tile alone: nothing.
+  expect(step(0, 1)).toBeUndefined()
+  expect(
+    tileStep(
+      state(1, undefined, false),
+      isThread,
+      room,
+      { heights: HEIGHTS },
+      1
+    )
+  ).toBeUndefined()
+  expect(tiled("c2").command).toEqual({
+    method: "workspaces.tile_height",
+    params: { column: "c2" },
+  })
 })
 
 /** A Task's Group: its Thread, and each column of Panes beside it, with

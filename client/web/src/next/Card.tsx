@@ -49,6 +49,7 @@ import {
   shownFrom,
   sized,
   tabMoved,
+  tiled,
 } from "../tiling/card"
 import { useTiled } from "../tiling/kept"
 import {
@@ -66,7 +67,7 @@ import type { OverviewShown } from "../window/overview"
 import { Asks } from "./Asks"
 import { useCarry } from "./carry"
 import { Overview } from "./Overview"
-import { AGENT_WIDTH, Border, widthOf } from "./Border"
+import { AGENT_WIDTH, Border, rowsOf, TILE_ROWS, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "./Tabs"
 
@@ -256,6 +257,7 @@ export const Card = memo(function Card({
     whole,
     columns,
     width,
+    height,
   } = shown ?? {}
   // Two columns with a Thread and a Pane beside it, else one. The Thread
   // takes the left whole, under its own head; the right is the side
@@ -340,6 +342,11 @@ export const Card = memo(function Card({
   const agent = columns?.thread
   const size = (width: Width | undefined) =>
     agent !== undefined && void own.arrange(sized(agent, width))
+  // The split panel's tiles as high as the Person dragged their line,
+  // which the upper tile's column keeps (#4201); none asks for halves.
+  const upperColumn = lower ? columns?.upper : undefined
+  const sizeTiles = (height: Width | undefined) =>
+    upperColumn !== undefined && void own.arrange(tiled(upperColumn, height))
   // What + opens joins the Group, from its Thread, else the Pane in front.
   const from = lead ?? panes[front]
   const kept = useMemo(
@@ -411,7 +418,7 @@ export const Card = memo(function Card({
           covered === "across" && "invisible",
           "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
           lower
-            ? "grid-rows-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+            ? "grid-rows-[auto_var(--tile-drag,var(--tile-rows))]"
             : "grid-rows-[auto_minmax(0,1fr)]",
           // The place holds a row the Thread drew: the details' tab reads
           // it (`Tabs.tsx`).
@@ -420,9 +427,10 @@ export const Card = memo(function Card({
             : "grid-cols-1"
         )}
         style={
-          width === undefined
-            ? undefined
-            : ({ [AGENT_WIDTH]: drawAt(width) } as CSSProperties)
+          {
+            ...(width !== undefined && { [AGENT_WIDTH]: drawAt(width) }),
+            ...(lower && { [TILE_ROWS]: rowsOf(height ?? 0.5) }),
+          } as CSSProperties
         }
       >
         {shown === undefined && <Nothing />}
@@ -431,6 +439,7 @@ export const Card = memo(function Card({
           // A border of its own for each Task: another's width is no step.
           <Border
             key={agent}
+            sizes="agent"
             card={card}
             share={width}
             draw={drawAt}
@@ -487,6 +496,19 @@ export const Card = memo(function Card({
             />
             {plusBelow}
           </div>
+        )}
+        {upperColumn !== undefined && (
+          // In the lower tabs' grid area, at their top: the line between
+          // the two tiles. A border of its own for each Task.
+          <Border
+            key={upperColumn}
+            sizes="tiles"
+            card={card}
+            share={height}
+            draw={rowsOf}
+            onWidth={sizeTiles}
+            className={cn("row-start-3", side ? "col-start-2" : "col-start-1")}
+          />
         )}
         {/* While a tab is carried over a whole panel, where it would split
           it: faint from the first move, as no Person guessed a tab goes

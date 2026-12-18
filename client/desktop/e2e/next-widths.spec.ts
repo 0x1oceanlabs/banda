@@ -1,8 +1,9 @@
 /**
  * The set widths of the new window's two borders (#2742, row 53; #3860):
  * the Agent's column's and the sidebar's hold at them while dragged, show
- * them as dots, and a key steps the Agent's round them. Its pictures are
- * `next-widths-*.png`, in the dark and the light.
+ * them as dots, and a key steps the Agent's round them; so does the line
+ * between the split panel's two tiles, by their heights (#4201). Its
+ * pictures are `next-widths-*.png`, in the dark and the light.
  */
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -178,4 +179,111 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
   await expect(says).toHaveText("Let go to hide")
   await page.mouse.up()
   await expect(sidebar).toHaveCount(0)
+})
+
+test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of the panel, shows them while it is dragged, and Ctrl+Alt+Up and Down step the tile in focus (#4201)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await firstThread(page)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  window.banda("act", "window.next")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const card = page.locator("[data-next-card]")
+  const plus = card.getByRole("button", { name: "Open beside the Agent" })
+  for (const name of ["Files", "Browser"]) {
+    await plus.click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
+  const upper = card.locator("[data-tabs='0']")
+  const lower = card.locator("[data-tabs='1']")
+  await expect(upper.locator("[data-carries]")).toHaveCount(2)
+  // The Browser's tab carried below splits the panel in two.
+  const web = upper.locator("[data-carries]").last()
+  const from = (await web.boundingBox())!
+  const floor = (await card.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(floor.x + floor.width - 200, floor.y + 700, {
+    steps: 8,
+  })
+  await page.mouse.up()
+  await expect(lower.locator("[data-carries]")).toHaveCount(1)
+
+  const line = card.getByRole("separator", { name: "The upper tile's height" })
+  await expect(line).toBeVisible()
+  const marks = card.locator("[data-width-marks]")
+  const held = marks.locator("[data-held]")
+  const says = marks.locator("span").last()
+  const rows = () =>
+    card.evaluate((element) =>
+      getComputedStyle(element).gridTemplateRows.split(" ").map(parseFloat)
+    )
+  const share = async () => {
+    const [, up, , low] = await rows()
+    return Math.round((up / (up + low)) * 100)
+  }
+  expect(await share()).toBe(50)
+  await expect(marks).toHaveCount(0)
+
+  /** Takes hold of the line, and says how to bring the pointer `by` down. */
+  const hold = async () => {
+    const box = (await line.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    return (by: number) => page.mouse.move(x, y + by, { steps: 6 })
+  }
+  const [, up, , low] = await rows()
+  const third = (up + low) / 6
+
+  // Ten pixels short of a third it is at the third, and the three show.
+  let to = await hold()
+  await to(-third + 10)
+  await expect(marks).toHaveAttribute("data-width-marks", "shown")
+  // Three dots and the tag.
+  await expect(marks.locator("span")).toHaveCount(4)
+  await expect(says).toHaveText("1/3")
+  await expect(held).toHaveCount(1)
+  expect(await share()).toBe(33)
+  await shoot("tiles-held")
+  // Esc puts it back as it was.
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect(marks).toHaveAttribute("data-width-marks", "gone")
+  expect(await share()).toBe(50)
+  // Let go near 2/3, it stays there; then at the third.
+  to = await hold()
+  await to(third - 8)
+  await expect(says).toHaveText("2/3")
+  await page.mouse.up()
+  await expect.poll(share).toBe(67)
+  to = await hold()
+  await to(-2 * third + 6)
+  await expect(says).toHaveText("1/3")
+  await page.mouse.up()
+  await expect(marks).toHaveAttribute("data-width-marks", "gone")
+  await expect.poll(share).toBe(33)
+  await shoot("tiles-third")
+  // The engine keeps it: the page built anew draws it.
+  await page.reload()
+  await expect.poll(share).toBe(33)
+
+  // The upper tile in focus: Ctrl+Alt+Down makes it taller. The lower in
+  // focus: taller is the upper one shorter.
+  await upper.locator("[data-carries]").first().click()
+  await page.keyboard.press("Control+Alt+ArrowDown")
+  await expect.poll(share).toBe(50)
+  await expect(says).toHaveText("1/2")
+  await lower.locator("[data-carries]").first().click()
+  await page.keyboard.press("Control+Alt+ArrowDown")
+  await expect.poll(share).toBe(33)
+  await page.keyboard.press("Control+Alt+ArrowUp")
+  await expect.poll(share).toBe(50)
+  await page.keyboard.press("Control+Alt+ArrowUp")
+  await expect.poll(share).toBe(67)
+  // A double-click gives halves back.
+  await line.dblclick()
+  await expect.poll(share).toBe(50)
 })
