@@ -1888,6 +1888,131 @@ const ONLY_AN_ADMIN: &str = "Only an admin of this machine changes this.";
 #[cfg(unix)]
 const ONLY_READS: &str = "A viewer of this machine reads, and changes nothing.";
 
+/// The session of a Person `engine`'s owner let in as `role`, by the name
+/// `name`, come in from a phone of theirs: invited so, or, as the viewer
+/// role is not given out yet (#3418), invited as a member and made one.
+#[cfg(unix)]
+async fn comes_in_as(engine: &Engine, role: &str, name: &str) -> Socket {
+    let invited = if role == "viewer" { "member" } else { role };
+    let offered = json!({ "role": invited, "name": name }).to_string();
+    let made = engine.banda(&["call", "network.invite", "--params", &offered]);
+    let secret = secret_of(engine, &made);
+    let phone = key();
+    let device = invited_in(engine, &secret, &phone, &format!("{name}'s phone")).await;
+    if role != invited {
+        let members = engine.banda(&["call", "members.list"])["ok"].clone();
+        let one = (members.as_array().unwrap().iter()).find(|one| one["name"] == name);
+        let person = one.expect("the one invited")["person"].clone();
+        let made = json!({ "person": person, "role": role }).to_string();
+        engine.banda(&["call", "members.role", "--params", &made]);
+    }
+    let (session, welcome) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
+    assert_eq!(welcome["type"], "welcome", "{welcome}");
+    session
+}
+
+/// Each of `calls` on `session`, refused in `words`.
+#[cfg(unix)]
+async fn refuses(session: &mut Socket, calls: &[(&str, Value)], words: &str) {
+    for (method, params) in calls {
+        let refused = commanded(session, method, None, params.clone()).await;
+        assert_eq!(
+            refused["error"]["message"], words,
+            "{method} {params}: {refused}"
+        );
+    }
+}
+
+/// A machine's settings, its own and those it keeps for its owner, are
+/// changed by an owner or an admin; a member changes none of them, and a
+/// viewer nothing (P1-1, #4198). `settings.read` says so in the words a
+/// change is refused with.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_s_settings_are_changed_by_its_owner_and_its_admins() {
+    let engine = Engine::start_served();
+    let mut admin = comes_in_as(&engine, "admin", "Ada").await;
+    let mut member = comes_in_as(&engine, "member", "Ann").await;
+    let mut viewer = comes_in_as(&engine, "viewer", "Vic").await;
+
+    // The machine's (agents.toml's `start`), the Person's copy (its
+    // `enter`), the screen's (look.toml's `sound`), and the keys.
+    let machine = json!({ "file": "agents.toml", "key": "start.account", "value": "\"work\"" });
+    let shared = json!({ "file": "agents.toml", "key": "enter", "value": "\"queue\"" });
+    let device = json!({ "file": "look.toml", "key": "sound.volume", "value": "0.25" });
+    let bind = json!({ "key": "Ctrl+Alt+F9", "action": "column.maximize" });
+    let read = json!({ "file": "agents.toml" });
+    let every = [
+        ("settings.set", machine.clone()),
+        ("settings.set", shared.clone()),
+        ("settings.set", device.clone()),
+        (
+            "settings.reset",
+            json!({ "file": "look.toml", "key": "sound.volume" }),
+        ),
+        (
+            "settings.rename",
+            json!({ "file": "agents.toml", "key": "enter", "to": "rings" }),
+        ),
+        ("keys.bind", bind.clone()),
+        ("keys.free", json!({ "key": "Ctrl+Alt+F9" })),
+        ("keys.reset", json!({ "key": "Ctrl+Alt+F9" })),
+        ("keys.set_mod", json!({ "keys": "Alt+Super" })),
+    ];
+
+    // A member: nothing of them; a viewer: nothing.
+    let said = commanded(&mut member, "settings.read", None, read.clone()).await;
+    assert_eq!(said["ok"]["refused"], ONLY_AN_ADMIN, "{said}");
+    refuses(&mut member, &every, ONLY_AN_ADMIN).await;
+    let said = commanded(&mut viewer, "settings.read", None, read.clone()).await;
+    assert_eq!(said["ok"]["refused"], ONLY_READS, "{said}");
+    refuses(&mut viewer, &every, ONLY_READS).await;
+
+    // Nothing refused was written.
+    let get = |file: &str, key: &str| {
+        let asked = json!({ "file": file, "key": key }).to_string();
+        let said = engine.banda(&["call", "settings.get", "--params", &asked]);
+        let said = said["ok"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{file} {key}: {said}"));
+        said.to_owned()
+    };
+    assert!(!get("agents.toml", "start.account").contains("work"));
+    assert!(!get("agents.toml", "enter").contains("queue"));
+    assert!(!get("look.toml", "sound.volume").contains("0.25"));
+    assert!(!get("keys.toml", "binds").contains("Ctrl+Alt+F9"));
+    assert!(!get("keys.toml", "mod").contains("Super"));
+
+    // An admin changes the machine's; the owner changes each.
+    let said = commanded(&mut admin, "settings.read", None, read.clone()).await;
+    assert!(said["ok"]["refused"].is_null(), "{said}");
+    let set = commanded(&mut admin, "settings.set", None, machine).await;
+    assert!(set["error"].is_null(), "{set}");
+    assert!(get("agents.toml", "start.account").contains("work"));
+    let owners = engine.banda(&["call", "settings.read", "--params", &read.to_string()]);
+    assert!(owners["ok"]["refused"].is_null(), "{owners}");
+    for (method, params) in [
+        ("settings.set", shared),
+        ("settings.set", device),
+        ("keys.bind", bind),
+    ] {
+        let done = engine.banda(&["call", method, "--params", &params.to_string()]);
+        assert!(done["error"].is_null(), "{method}: {done}");
+    }
+    assert!(get("agents.toml", "enter").contains("queue"));
+    assert!(get("look.toml", "sound.volume").contains("0.25"));
+    assert!(get("keys.toml", "binds").contains("Ctrl+Alt+F9"));
+    // The mod moves the binds with it, so it comes last; ⌘ alone is no mod on a Mac.
+    let moved = engine.banda(&[
+        "call",
+        "keys.set_mod",
+        "--params",
+        r#"{"keys":"Alt+Super"}"#,
+    ]);
+    assert!(moved["error"].is_null(), "{moved}");
+    assert!(get("keys.toml", "mod").contains("Alt+Super"));
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out()
