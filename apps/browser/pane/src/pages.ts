@@ -14,7 +14,7 @@
  * leaves every workspace.
  */
 import type { Dialog } from "@banda/contract/browser"
-import type { ProjectId } from "@banda/contract"
+import { newId, type ProjectId } from "@banda/contract"
 import { followMoves } from "@banda/ui/lib/frames"
 import { type Tile, tileOf } from "@banda/ui/lib/tile"
 import { HELD_BY, paneLayer } from "@banda/ui/pane"
@@ -29,7 +29,7 @@ import {
 } from "./desktop"
 import { browserHost, hearNews } from "./host"
 import type { Does } from "./keys"
-import type { BrowserArgs, TabKey } from "./tabs"
+import { type BrowserArgs, type TabKey, withTabBack } from "./tabs"
 
 /** What the row shows of a page. */
 export type PageState = {
@@ -615,19 +615,30 @@ function animating(): boolean {
 }
 
 /**
- * The page of `id`, made at `url` the first time; none outside Banda's
- * desktop window, which alone can show one.
+ * The page of `id`, made at `url` the first time, where the page of the
+ * tab `opener` opened it; none outside Banda's desktop window, which
+ * alone can show one.
  */
-export function pageOf(id: string, url: string): Page | null {
+export function pageOf(id: string, url: string, opener?: string): Page | null {
   const found = pages.get(id)
   if (found) return found
   const layer = paneLayer()
   if (!layer || !("banda" in window)) return null
   watch(layer)
   const page = new Page(id, url, layer)
+  page.opener = opener
   pages.set(id, page)
   changed()
   return page
+}
+
+/** `args` with the tab `id` back at what its page showed, as an address it
+ * was given showed nothing in it: a file in Files (#2763) or a download
+ * (#3366). */
+export function tabBack(args: BrowserArgs, id: string): BrowserArgs {
+  const page = pages.get(id)
+  const was = page?.stay() ?? ""
+  return withTabBack(args, id, was, newId(), page?.opener)
 }
 
 /** The page of `id` when it was made: a tab not shown yet has none. */
