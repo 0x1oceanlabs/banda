@@ -22,11 +22,6 @@ pub mod to_project;
 pub mod to_thread;
 pub use moves::{Event, Step, Then, TurnFacts, next, now};
 
-/// Whether a turn has yet to end.
-pub fn ongoing(state: TurnState) -> bool {
-    matches!(state, TurnState::Queued | TurnState::Running)
-}
-
 /// Whether a Person may still change a message, take it back or send it
 /// now: only while its turn waits.
 pub fn waits(state: TurnState) -> Result<(), Refusal> {
@@ -59,6 +54,11 @@ impl Ending {
             reason: reason.map(str::to_owned),
             failure: None,
         }
+    }
+
+    /// A turn the Agent finished.
+    pub fn done() -> Ending {
+        Ending::new(TurnState::Done, None)
     }
 
     /// A turn its Person stopped and its Harness did not end within the

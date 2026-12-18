@@ -7,7 +7,7 @@
 use crate::doing::AtWork;
 use crate::model::{
     Asking, CrewBrief, CrewId, LatestTurn, ListedThread, Ring, SubagentId, Subagents, TaskKind,
-    ThreadId, TurnState, WaitsOn,
+    ThreadId, WaitsOn,
 };
 use crate::rings::{self, Rings};
 use crate::starters::{self, By};
@@ -69,13 +69,13 @@ pub fn listed(
             }
             let now = latest.as_ref().and_then(|latest| {
                 let (turn, now) = doing.get(&thread.id)?;
-                let runs = latest.turn == *turn && latest.state == TurnState::Running;
+                let runs = latest.turn == *turn && latest.state.running();
                 runs.then(|| now.clone())
             });
             let asking = asking(sql, thread.id)?;
             // Asked only of one that may call: it asks, its latest turn
             // ended unseen, or a step of its Plan waits.
-            let ended = (latest.as_ref()).filter(|latest| latest.state != TurnState::Running);
+            let ended = (latest.as_ref()).filter(|latest| !latest.state.running());
             let may_call = !asking.is_empty()
                 || ended.is_some_and(|latest| seen != Some(latest.turn))
                 || crate::plans::waits(&thread.plan).is_some();
@@ -191,7 +191,7 @@ fn subagents(
         return Ok(None);
     };
     let (working, failed, one) = store::subagents_at_work(sql, thread, latest.began)?;
-    let works = latest.state == TurnState::Running || working > 0;
+    let works = latest.state.running() || working > 0;
     if !works || working + failed == 0 {
         return Ok(None);
     }

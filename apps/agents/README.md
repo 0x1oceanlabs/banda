@@ -1754,7 +1754,9 @@ The bytes behind those URLs are in
   answers, what comes in, watchers) in `store/elsewhere.rs`, and no file of `store/` calls a
   rule either. A turn's row is the store's: no file outside it puts
   `agents_turns` in its SQL, but the few `agents-turns-sql` counts, a
-  list that falls. And the module's
+  list that falls. A turn's state is named by its variants only in the
+  turn core, the files `agents-turn-state-files` lists (#3189): any other
+  asks it (`TurnState::done`, `queued`…) or the store. And the module's
   contexts (a Task's turns, the adapter, Questions, sub-agents and Crews,
   Visuals, moving, going back in a Task, between Projects, the Plan, Arcs,
   standing, waits, Later and marks, the live view, search, issues) reach each other only as the list

@@ -13,7 +13,7 @@
 //! [`auto`] writes it.
 
 use crate::images::blocking;
-use crate::model::{Fact, Settings, ThreadId, TurnState};
+use crate::model::{Fact, Settings, ThreadId};
 use crate::rules::{message, title};
 use crate::{emit, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
@@ -38,7 +38,7 @@ pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     }
     let done = store::turns(tx.sql(), thread)?
         .iter()
-        .filter(|turn| turn.state == TurnState::Done)
+        .filter(|turn| turn.state.done())
         .count();
     if done != 1 {
         return Ok(());

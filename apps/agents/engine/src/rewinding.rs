@@ -1,7 +1,7 @@
 //! Going back in a Task to before a message (ADR 0027): whether it may,
 //! and doing it.
 
-use crate::model::{Fact, ThreadId, TurnId, TurnState};
+use crate::model::{Fact, ThreadId, TurnId};
 use crate::{acp, emit, held, rules, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 
@@ -21,8 +21,8 @@ pub(crate) fn rewinds_to(
     // Its session goes back to the last reply before the message, or
     // starts anew before the first.
     let reply = store::named_reply_before(sql, thread, found.message)?;
-    let ran_before = (turns.iter().take_while(|one| one.id != turn))
-        .any(|one| one.state != TurnState::Withdrawn);
+    let ran_before =
+        (turns.iter().take_while(|one| one.id != turn)).any(|one| !one.state.withdrawn());
     if reply.is_none() && ran_before {
         let cannot = "Its Agent named no reply before this message to go back to.";
         return Err(Refusal::conflict(cannot).into());

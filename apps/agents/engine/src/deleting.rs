@@ -15,7 +15,7 @@
 
 use crate::images::Images;
 use crate::live::Live;
-use crate::model::{Fact, ThreadId, TurnState};
+use crate::model::{Fact, ThreadId};
 use crate::rules::Event;
 use crate::rules::archive::may_delete;
 use crate::visuals::Visuals;
@@ -44,7 +44,7 @@ pub fn delete(
     // wrote answers that Thread while this one is there still (ADR 0019).
     // The mark goes first, or the log would say that the Task came back.
     store::set_archived(tx.sql(), thread, None)?;
-    for waiting in store::turns_in(tx.sql(), thread, TurnState::Queued)? {
+    for waiting in store::queued(tx.sql(), thread)? {
         writer::apply(tx, author, &waiting, Event::Withdraw)??;
     }
     // What waits in it for its Person's yes is let go: a moved Task takes

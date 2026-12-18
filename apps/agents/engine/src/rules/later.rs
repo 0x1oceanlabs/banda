@@ -1,7 +1,7 @@
 //! A Later's rules (ADR 0074): when a Thread may be put off, and what
 //! wakes one before its time. Pure: the caller brings the time.
 
-use crate::model::{Fact, Later, TurnState, Until, Wake, WokeSeen};
+use crate::model::{Fact, Later, Until, Wake, WokeSeen};
 use banda_kernel::{Participant, PersonId, Refusal};
 use banda_look::later::LONGEST;
 
@@ -96,12 +96,9 @@ pub fn may_end(author: Participant, later: &Later) -> Result<(), Refusal> {
 pub fn wake_of(fact: &Fact, author: Participant) -> Option<Wake> {
     match fact {
         Fact::QuestionAsked { .. } => Some(Wake::Question),
-        Fact::TurnEnded {
-            state: TurnState::Failed,
-            ..
-        } => Some(Wake::Failure),
+        Fact::TurnEnded { state, .. } if state.failed() => Some(Wake::Failure),
         // A message taken back never began a turn.
-        Fact::TurnEnded { state, .. } if *state != TurnState::Withdrawn => Some(Wake::Done),
+        Fact::TurnEnded { state, .. } if !state.withdrawn() => Some(Wake::Done),
         // Its Person writes to it, or answers what it asked.
         Fact::MessagePosted { .. }
         | Fact::MessageSteered { .. }
@@ -133,7 +130,7 @@ pub fn wakes(later: &Later, (by, author): (Wake, Participant), person: PersonId,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{ItemId, TurnId, Woke};
+    use crate::model::{ItemId, TurnId, TurnState, Woke};
     use banda_kernel::{AgentId, PersonId};
 
     const NOW: i64 = 1_000;

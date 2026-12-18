@@ -4,8 +4,8 @@
 //! `moving`'s own (P5-2, #3118); which tables hold a Task is the store's
 //! [`THREAD_TABLES`], which deleting reads too.
 
-use crate::model::{Body, Image, ItemId, ThreadId, TurnState};
-use crate::store::{self, THREAD_TABLES, json, word};
+use crate::model::{Body, Image, ItemId, ThreadId};
+use crate::store::{self, THREAD_TABLES, json};
 use banda_kernel::{Error, Participant, ProjectId};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -317,7 +317,7 @@ impl ThreadRows {
     /// never came. One that moves on before it came is held so still.
     pub fn held_while_carried(mut self) -> (ThreadRows, bool) {
         use rusqlite::types::Value;
-        let queued = Value::Text(word(TurnState::Queued));
+        let queued = Value::Text(store::queued_word());
         let waits = self.0.iter().any(|table| {
             let state = table.columns.iter().position(|named| named == "state");
             table.table == "agents_turns"
