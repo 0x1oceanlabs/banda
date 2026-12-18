@@ -124,15 +124,17 @@ fn answer(number: u32) -> Value {
     json!({"data": {"viewer": {"login": "roma"}, "r0": {"p0": pull}}})
 }
 
-/// A `gh` that prints `answer` and counts its runs in `runs` beside it.
+/// A `gh` that prints `answer`, counts its runs in `runs` beside it and
+/// keeps what it is asked in `asked`.
 #[cfg(unix)]
 fn gh(root: &Path, answer: &Value) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = root.join("gh");
     std::fs::write(root.join("answer.json"), answer.to_string()).unwrap();
     let script = format!(
-        "#!/bin/sh\necho run >> '{runs}'\ncat '{answer}'\n",
+        "#!/bin/sh\necho run >> '{runs}'\nprintf '%s\\n---\\n' \"$*\" >> '{asked}'\ncat '{answer}'\n",
         runs = root.join("runs").display(),
+        asked = root.join("asked").display(),
         answer = root.join("answer.json").display()
     );
     std::fs::write(&path, script).unwrap();
@@ -745,30 +747,15 @@ async fn one_who_only_reads_opens_the_pages_of_the_projects_pull_requests() {
     assert_ne!(said(world.person(), other).await.as_deref(), Some(words));
 }
 
-/// A `gh` that keeps each query it is asked in `asked` beside it, and
-/// answers each as GitHub answers both of a post (#4297): the page's id,
-/// then the comment's address.
+/// A `gh` that answers each query as GitHub answers both of a post
+/// (#4297): the page's id, then the comment's address.
 #[cfg(unix)]
 fn gh_that_posts(root: &Path) -> PathBuf {
     let answer = json!({ "data": {
         "repository": { "issueOrPullRequest": { "id": "I_kw1" } },
         "addComment": { "commentEdge": { "node": { "url": "https://github.com/o/r/issues/8#issuecomment-1" } } },
     } });
-    let path = gh(root, &answer);
-    let script = format!(
-        "#!/bin/sh\nprintf '%s\\n---\\n' \"$*\" >> '{asked}'\ncat '{answer}'\n",
-        asked = root.join("asked").display(),
-        answer = root.join("answer.json").display()
-    );
-    install(&path, &script);
-    path
-}
-
-#[cfg(unix)]
-fn install(path: &Path, script: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::write(path, script).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gh(root, &answer)
 }
 
 /// The Person's answer the Tasks ask to post goes out as its words, as

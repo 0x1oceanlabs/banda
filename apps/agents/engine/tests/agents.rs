@@ -23110,27 +23110,15 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         let answer = json!({ "item": item, "choice": "accept", "values": values, "post": post });
         world.call(world.person(), "agents.answer", answer)
     };
-    let postings = async || {
-        let filter = EventFilter {
-            module: Some("agents".to_owned()),
-            subject: task.as_str().map(str::to_owned),
-            kinds: Some(vec!["question.posting".to_owned()]),
-        };
-        let project = world.kernel.project(world.project).await.unwrap();
-        let events = project.events_after(0, filter, usize::MAX).await.unwrap();
-        events
-            .into_iter()
-            .map(|event| event.payload)
-            .collect::<Vec<_>>()
-    };
-    let posted = async |item: ItemId| {
-        let view = world.thread(&task).await;
+    let postings = async || world.events_of(&task, "question.posting").await;
+    let posted_in = |view: &ThreadView, item: ItemId| {
         let found = view.items.iter().find(|i| i.id == item).unwrap();
         match &found.body {
             Body::Question { posted, .. } => posted.clone(),
             _ => unreachable!(),
         }
     };
+    let posted = async |item: ItemId| posted_in(&world.thread(&task).await, item);
 
     // No page: nothing to post on, and the answer is not taken either.
     let item = asked(None).await;
@@ -23169,13 +23157,7 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
     let not = Some(Posted::NotPosted {
         why: "No sign-in.".to_owned(),
     });
-    for _ in 0..100 {
-        if posted(item).await == not {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(posted(item).await, not);
+    world.until(&task, |v| posted_in(v, item) == not).await;
     let again = json!({ "item": item });
     (world
         .call(world.person(), "agents.post", again.clone())
@@ -23189,13 +23171,7 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
     let done = Some(Posted::Posted {
         url: url.to_owned(),
     });
-    for _ in 0..100 {
-        if posted(item).await == done {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(posted(item).await, done);
+    world.until(&task, |v| posted_in(v, item) == done).await;
     let twice = world.call(world.person(), "agents.post", again).await;
     assert!(twice.unwrap_err().message.contains("is posted"));
 
