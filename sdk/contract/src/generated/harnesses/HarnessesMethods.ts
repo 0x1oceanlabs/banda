@@ -86,20 +86,22 @@ account_profiles: CallMethod<Nothing, Array<AccountProfile>>,
 connect_account: CommandMethod<ConnectAccount, HarnessView>, 
 /**
  * Changes an entry's name, emblem, or whether it is offered; what
- * it runs stays the Person's (ADR 0108, decision 1). Any Agent's
- * pass answers here, as `banda account` is theirs too (ADR 0104,
- * decision 4).
+ * it runs stays the Person's (ADR 0108, decision 1). The machine's
+ * settings: an owner's or an admin's, and their Agent's by its pass,
+ * as `banda account` is theirs too (ADR 0104, decision 4).
  */
 update_account: CommandMethod<UpdateAccount, HarnessView>, 
 /**
  * Chooses the account a new Thread starts on, or the one it starts
  * on while that one is out of its limits (ADR 0108, decision 1).
- * Any Agent's pass answers here (ADR 0104, decision 4).
+ * The machine's settings: an owner's or an admin's, and their
+ * Agent's by its pass (ADR 0104, decision 4).
  */
 set_start: CommandMethod<SetStart, null>, 
 /**
  * Sets the models in a Harness's menu, the stars of "All models"
- * (ADR 0114, decision 7). The Person's alone: no pass answers.
+ * (ADR 0114, decision 7). The machine's settings: an owner's or an
+ * admin's, and no pass answers.
  */
 set_models: CommandMethod<SetModels, null>, 
 /**

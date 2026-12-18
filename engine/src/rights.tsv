@@ -191,8 +191,8 @@ harnesses.login_watch	administer	read	stream	-	yes	-	-
 harnesses.remove_account	administer	act	command	remove_account	-	-	-
 harnesses.secret	read	read	call	-	yes	-	-
 harnesses.set_key	administer	act	command	-	-	-	-
-harnesses.set_models	write	act	command	-	-	-	-
-harnesses.set_start	write	act	command	-	yes	-	-
+harnesses.set_models	administer	act	command	-	-	-	-
+harnesses.set_start	administer	act	command	-	yes	-	-
 harnesses.setup	write	read	call	-	-	-	-
 harnesses.setup_cancel	administer	act	call	-	-	-	-
 harnesses.setup_start	administer	act	call	-	-	-	-
@@ -201,7 +201,7 @@ harnesses.sign_in	administer	act	command	-	-	-	-
 harnesses.sign_ins	read	read	call	account_sign_ins	-	-	-
 harnesses.sign_out	administer	act	command	-	-	-	-
 harnesses.starts_on	read	read	call	-	yes	-	-
-harnesses.update_account	write	act	command	-	yes	-	-
+harnesses.update_account	administer	act	command	-	yes	-	-
 harnesses.usage	read	read	call	-	-	-	-
 harnesses.word_ahead	write	act	command	-	-	-	-
 keys.act	write	act	call	act	-	-	-

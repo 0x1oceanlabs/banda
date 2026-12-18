@@ -152,6 +152,12 @@ the last comment). What was not chosen is said in a line.
       `keys.settings_set` under `Write`, need `Administer`: the settings
       module asks it by the file, as the right is asked now by the
       method. The Person's and the device's files stay `Write`.
+      _Amended 2026-12-18 (accepted by Roma, 2026-12-18):_ the harnesses
+      module's `update_account`, `set_start` and `set_models`, which
+      write `harnesses.toml` and `agents.toml`'s `start` and `models`,
+      ask `Administer` too. That narrows ADR 0104, decision 4: an Agent's
+      pass answers the first two where its Person may administer the
+      machine and trusts its Project.
 
     _Not chosen:_ leaving `settings_set` at `Write` until a team asks, so
     that a member could turn the relay off or rename the machine.
