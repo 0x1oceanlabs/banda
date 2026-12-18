@@ -9,7 +9,7 @@
 
 use crate::index::Scratch;
 use crate::model::{
-    ActAsk, Acted, Action, Change, Changed, Commit, CommitFiles, Done, Progress, Step,
+    ActAsk, Acted, Action, Change, Changed, Commit, CommitFiles, Done, Fact, Progress, Step,
 };
 use crate::repo::{Repo, branch_refs, check_staged, chosen, in_way, scratch};
 use crate::run::{Failure, Opts, Ran, Reason, git};
@@ -52,8 +52,10 @@ impl Card {
             notice,
         };
         let by = self.by;
+        let thread = self.thread.clone();
+        let fact = Fact::Acted(acted);
         let told = self.project.write(move |tx| {
-            tx.emit("git.acted", 1, Some(&acted.thread), by, &acted)?;
+            fact.emit(tx, Some(&thread), by)?;
             Ok(())
         });
         if let Err(error) = told.await {
