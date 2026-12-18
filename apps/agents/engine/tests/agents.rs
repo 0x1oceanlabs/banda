@@ -23183,8 +23183,6 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         .unwrap();
     assert_eq!(postings().await.len(), 2);
     assert_eq!(posted(item).await, Some(Posted::Posting));
-    let twice = world.call(world.person(), "agents.post", again).await;
-    assert!(twice.is_err(), "it goes now");
     let url = "https://github.com/o/r/pull/8#issuecomment-1";
     let done = json!({ "kind": "answer.posted", "item": item, "url": url, "thread": task });
     world.call(world.person(), "pulls.say", done).await.unwrap();
@@ -23198,6 +23196,8 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(posted(item).await, done);
+    let twice = world.call(world.person(), "agents.post", again).await;
+    assert!(twice.unwrap_err().message.contains("is posted"));
 
     // Skipped: nothing goes.
     let item = asked(Some(page)).await;
