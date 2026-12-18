@@ -57,3 +57,8 @@ kinds = ["account_changed"]
 [needs.listens.arc-limits]
 from = "harnesses"
 kinds = ["limits.warned"]
+
+# A machine of the network is met again: its Arcs catch up (#3170).
+[needs.listens.arc-met]
+from = "network"
+kinds = ["met"]

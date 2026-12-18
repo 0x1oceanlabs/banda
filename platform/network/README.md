@@ -107,7 +107,7 @@ a stranger at once, and its connections end. A machine not met at its last
 try is in `network.unmet`, with since when and why in words: the relay
 refuses this machine's key, or the other does not answer by its key there
 (asleep, or at another relay, which the log says but the meeting does
-not read yet, #3045), or this machine names no relay; it goes once they meet (#2831). `network.remove_machine`, on another machine of the
+not read yet, #3045), or this machine names no relay; it goes once they meet (#2831), and the machine's log says `met` with that machine for its subject, so what waited for it goes on, as an Arc's catch-up (#3170). `network.remove_machine`, on another machine of the
 network, removes a machine: it signs nothing its removal did not see,
 its key is admitted no more, nor its own window (the device whose
 `window_of` it is, the CLI's too), nor what it was expected as, and the

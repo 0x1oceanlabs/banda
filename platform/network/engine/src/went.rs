@@ -133,7 +133,7 @@ pub(crate) async fn follow(paired: Paired, machine: WeakModuleProject) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::URL_SAFE_NO_PAD;
     use crate::invited::Owner;
@@ -188,7 +188,7 @@ mod tests {
     /// Each fact of `kind` the machine's log says, by its subject, its
     /// author and what it holds, once it says `many`, and a moment after,
     /// so one said twice is seen.
-    async fn said(
+    pub(crate) async fn said(
         kernel: &Kernel,
         paired: &Paired,
         kind: &str,

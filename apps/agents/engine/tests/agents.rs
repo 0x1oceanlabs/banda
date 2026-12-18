@@ -97,13 +97,21 @@ fn fake_with(env: &[(&str, &str)]) -> Harness {
 /// asked for is done, or the browser's `browser.lent` when the Person lends
 /// a Thread a tab. Any other method writes the fact of its name, as the
 /// browser's `browser.asked`. The fact is about its `subject`, or else
-/// its `thread`.
+/// its `thread`. The network is the machine's, as the engine's is: it says
+/// `met` on the machine's log.
 struct Telling(&'static str, &'static str);
 
 #[async_trait::async_trait]
 impl banda_kernel::Module for Telling {
     fn name(&self) -> &'static str {
         self.0
+    }
+
+    fn scope(&self) -> banda_kernel::Scope {
+        match self.0 {
+            "network" => banda_kernel::Scope::Machine,
+            _ => banda_kernel::Scope::Project,
+        }
     }
 
     fn migrations(&self) -> &'static [&'static str] {
@@ -194,6 +202,7 @@ impl World {
             .module(Telling("git", "git.acted"))
             .module(Telling("browser", "browser.lent"))
             .module(Telling("pulls", "checks.failed"))
+            .module(Telling("network", "met"))
             .open()
             .await
             .unwrap();
@@ -22522,6 +22531,60 @@ fn caught_up(view: &ThreadView) -> Vec<String> {
     let said = notices(view).into_iter();
     said.filter(|said| said.contains("While Banda was off here"))
         .collect()
+}
+
+/// What catch-ups told `view`'s Arc as a machine was met again (#3170).
+fn caught_up_back(view: &ThreadView) -> Vec<String> {
+    let said = notices(view).into_iter();
+    said.filter(|said| said.contains("did not reach each other"))
+        .collect()
+}
+
+/// The network of `world`'s machine says it met another again, as its
+/// round does once one it did not meet answers.
+async fn met_again(world: &World) {
+    let person = Participant::Person(world.owner);
+    let said = json!({ "subject": "a machine of the network" });
+    let command = Some(banda_kernel::CommandId::new());
+    let answer = world
+        .kernel
+        .answer(person, "network.say", None, command, said);
+    answer.await.unwrap();
+}
+
+#[tokio::test]
+async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engine() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_mac.beside("Home").await;
+    let (arc_task, _) = home.finish(None, "keep it all in view").await;
+    make_arc(&home, &arc_task, None).await;
+    // The road to the Mac is away as a Task of arc comes to its turn: no
+    // wake reaches the Arc, and none comes as the road is back.
+    to_mac.away.store(true, SeqCst);
+    let (there, _) = on_arc.finish(None, "there").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    to_mac.away.store(false, SeqCst);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let view = home.thread(&arc_task).await;
+    assert_eq!(woken_for(&view, &there), 0);
+    assert!(caught_up_back(&view).is_empty());
+
+    // The Mac's network meets arc again: the Arc is told once, with no
+    // restart, in words that say why.
+    met_again(&on_mac).await;
+    let view = home
+        .until(&arc_task, |v| !caught_up_back(v).is_empty())
+        .await;
+    let told = caught_up_back(&view);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("1 of your Person's Tasks"), "{told:?}");
+    assert!(caught_up(&view).is_empty(), "no start's words");
+
+    // Met again with nothing new, it is told nothing more.
+    met_again(&on_mac).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(caught_up_back(&home.thread(&arc_task).await).len(), 1);
 }
 
 /// arc and the Mac start again, the road between them away or not, with
