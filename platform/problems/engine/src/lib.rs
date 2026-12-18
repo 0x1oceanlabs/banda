@@ -40,8 +40,22 @@ use ts_rs::TS;
 
 pub use panics::{add as keep_crash, append_private, catch as catch_panics};
 
-/// The version of every event this module writes.
-pub const VERSION: u32 = 1;
+banda_kernel::facts! {
+    /// What the problems module writes: a Problem as it is first seen and
+    /// seen again, by its fingerprint, and an Issue handed to `sharing`.
+    #[derive(Clone, Debug)]
+    pub enum Fact in "problems/", version 1 {
+        /// A Problem seen for the first time.
+        #[serde(rename = "recorded")]
+        Recorded(Problem),
+        /// A Problem seen again, in another version or on another day.
+        #[serde(rename = "again")]
+        Again(Problem),
+        /// An Issue to send to Banda's team, as no GitHub files it.
+        #[serde(rename = "issue.handed")]
+        IssueHanded(Issue),
+    }
+}
 
 /// How many Problems it keeps: the newest.
 const KEPT: u32 = 200;
@@ -101,7 +115,7 @@ impl Problems {
 }
 
 banda_kernel::methods! {
-    Problems(Call) as "ProblemsMethods" in "problems/" {
+    Problems(Call) as "ProblemsMethods" in "problems/" facts Fact {
         /// What broke in Banda, the newest first, at the log's position: a
         /// window shows them, then follows the module's events. See the
         /// Banda skill's `problems` topic before looking into one.
@@ -279,8 +293,9 @@ impl Problems {
         // No GitHub to file it with: it goes to Banda's team, as `sharing`
         // hears this and sends it (ADR 0172, decision 1).
         let author = call.participant();
+        let fact = Fact::IssueHanded(issue);
         let handed = move |tx: &mut Tx<'_>| {
-            tx.emit("issue.handed", VERSION, None, author, &issue)?;
+            fact.emit(tx, None, author)?;
             Ok(())
         };
         call.command(handed).await?;
@@ -375,8 +390,12 @@ fn keep(tx: &mut Tx<'_>, record: Record, author: Participant) -> Result<Recorded
             times,
             ..Problem::first(record, fingerprint.clone(), version, now)
         };
-        let kind = if new { "recorded" } else { "again" };
-        tx.emit(kind, VERSION, Some(&fingerprint), author, &problem)?;
+        let fact = if new {
+            Fact::Recorded(problem)
+        } else {
+            Fact::Again(problem)
+        };
+        fact.emit(tx, Some(&fingerprint), author)?;
     }
     Ok(Recorded { fingerprint, new })
 }
