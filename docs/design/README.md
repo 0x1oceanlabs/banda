@@ -213,8 +213,9 @@ Five levels ([0080] d6), each inside the one above it:
   control 28, an icon button 28 in the bar and the sidebar's foot, 24
   in a header, 20 inside a row or a tab (`icon-sm`, `icon-xs`,
   `icon-row`), a menu's item 30, a sidebar row about 28, a card three
-  lines. An icon button pressed or on (`aria-pressed`) stands on the
-  text at 8%, its icon bright, as the open row (Roma, 2026-12-18, #4341).
+  lines. An icon button pressed or on (`pressed:`: `aria-pressed`, or
+  `data-pressed` on a popup's trigger) stands on the text at 8%, its
+  icon bright, as the open row (Roma, 2026-12-18, #4341).
 - **The window draws these levels** ([0100] step 3): tokens
   `--window-radius` … `--small-radius`, classes `rounded-window` …
   `rounded-small`, and a test refuses any other corner. A theme says
