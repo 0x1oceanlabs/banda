@@ -171,13 +171,13 @@ export function poppedOf(hash: string): string | undefined {
 /**
  * What a Pane in its own window asks of the window, which has the
  * workspaces: to open a Pane beside it, as a Thread its terminal, or to
- * run an action.
+ * run an action, as a click in it, `from`, runs it (#4122).
  */
 export type PoppedAsk =
   | {
       open: { project: ProjectId; pane: PaneState; from: string; place?: Place }
     }
-  | { run: { action: string; args?: Args } }
+  | { run: { action: string; args?: Args; from?: string } }
 
 /**
  * An action the device asks the Window to run, as its key does, for who

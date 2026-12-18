@@ -42,6 +42,7 @@ const PoppedAsk = Schema.Union([
     run: Schema.Struct({
       action: Schema.String,
       args: Schema.optional(Schema.Record(Schema.String, Schema.MutableJson)),
+      from: Schema.optional(Schema.String),
     }),
   }),
 ]) satisfies Schema.Decoder<PoppedAskValue>

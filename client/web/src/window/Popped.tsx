@@ -1,9 +1,16 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
+import type { Run } from "@banda/core"
 import { useMachine, useModules } from "@banda/ui/hooks/use-status"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { paneHost, type PaneState } from "@banda/ui/pane"
-import { HostsContext, Store, useNamedOf, useOurs } from "@banda/core/react"
+import {
+  HostsContext,
+  RunContext,
+  Store,
+  useNamedOf,
+  useOurs,
+} from "@banda/core/react"
 import { nameOf, previewers, slotsOf, useLabel } from "../registry"
 import { closing } from "../tiling/opening"
 import { ROUTING } from "./actions"
@@ -108,12 +115,21 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       },
       name: () => naming.said(pane),
       close,
-      run: (action, args) =>
-        device.popped.ask({ run: { action, ...(args && { args }) } }),
+      run: (action, args, from) =>
+        device.popped.ask({
+          run: { action, ...(args && { args }), ...(from && { from }) },
+        }),
       arrange: () => Promise.resolve(),
       popOut: back,
     }),
     [engine, pane, close, back, naming]
+  )
+
+  // What a part of its Pane runs, as a click in it: what that opens goes
+  // beside it in the window, as from its tile (#4122).
+  const clicked: Run = useCallback(
+    (action, args) => frame.run(action, args, pane),
+    [frame, pane]
   )
 
   // Of the window's keys, this window takes the two that are its Pane's,
@@ -127,42 +143,44 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
       : undefined
   return (
     <KeysInForce.Provider value={keys}>
-      <div className="flex h-svh bg-desk text-foreground">
-        {entry ? (
-          // Its Pane draws a file with the modules' previewers, what the
-          // modules fill the Slots with, a new Thread's picker the
-          // machines, and its acts go by the window's router, as in the
-          // window.
-          <Previewers value={previewers}>
-            <Slots value={slots}>
-              <RoutingContext value={ROUTING}>
-                <Machines hosts={hosts}>
-                  <PaneFrame
-                    entry={entry}
-                    modules={modules}
-                    focused
-                    marked={false}
-                    project={project}
-                    mixed={false}
-                    frame={frame}
-                    alone
-                  />
-                </Machines>
-              </RoutingContext>
-              <Listed />
-            </Slots>
-          </Previewers>
-        ) : (
-          <p className="m-auto text-ui text-muted-foreground">
-            {live.state === "ready"
-              ? "This Pane was closed."
-              : "Banda's engine is starting…"}
-          </p>
-        )}
-        {/* What its Pane says, as a message to its Thread that came back
+      <RunContext value={clicked}>
+        <div className="flex h-svh bg-desk text-foreground">
+          {entry ? (
+            // Its Pane draws a file with the modules' previewers, what the
+            // modules fill the Slots with, a new Thread's picker the
+            // machines, and its acts go by the window's router, as in the
+            // window.
+            <Previewers value={previewers}>
+              <Slots value={slots}>
+                <RoutingContext value={ROUTING}>
+                  <Machines hosts={hosts}>
+                    <PaneFrame
+                      entry={entry}
+                      modules={modules}
+                      focused
+                      marked={false}
+                      project={project}
+                      mixed={false}
+                      frame={frame}
+                      alone
+                    />
+                  </Machines>
+                </RoutingContext>
+                <Listed />
+              </Slots>
+            </Previewers>
+          ) : (
+            <p className="m-auto text-ui text-muted-foreground">
+              {live.state === "ready"
+                ? "This Pane was closed."
+                : "Banda's engine is starting…"}
+            </p>
+          )}
+          {/* What its Pane says, as a message to its Thread that came back
             (ADR 0105), it says here. */}
-        <Toaster />
-      </div>
+          <Toaster />
+        </div>
+      </RunContext>
     </KeysInForce.Provider>
   )
 }

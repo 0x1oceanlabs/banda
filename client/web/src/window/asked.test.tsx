@@ -4,7 +4,7 @@
  * does, and the window answers: it ran, or why not (ADR 0127, decision
  * 2).
  */
-import type { ActAnswer, ActAsk } from "@banda/core"
+import type { ActAnswer, ActAsk, PoppedAsk } from "@banda/core"
 import { FORGETTING, type HostsDevice, KeptHosts } from "@banda/core"
 import type { Engine, ProjectSummary } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
@@ -152,4 +152,32 @@ test("the window answers each action the device asks it to run, and one that bro
   ])
   settled(() => root.unmount())
   expect(stopped).toHaveBeenCalledOnce()
+})
+
+test("what a Pane in its own window runs, the window runs as a click in that Pane's tile (#4122)", async () => {
+  let ask: (asked: PoppedAsk) => void = () => undefined
+  Object.assign(window, {
+    banda: {
+      act: { asked: () => () => undefined },
+      popped: {
+        asked: (listener: typeof ask) => {
+          ask = listener
+          return () => undefined
+        },
+      },
+    },
+  })
+  const run = vi.fn()
+  const shell = shellOf({ run })
+  const Asked = () => {
+    useAsked(shell, () => undefined, {} as Engine)
+    return null
+  }
+  const root = createRoot(document.createElement("div"))
+  await settled(async () => root.render(<Asked />))
+
+  const args = { project: "b", item: "q1", choice: "accept" }
+  ask({ run: { action: "agents.answer", args, from: "pane-1" } })
+  expect(run.mock.calls).toEqual([["agents.answer", args, "pane-1"]])
+  settled(() => root.unmount())
 })
