@@ -118,6 +118,10 @@ export class Page {
   private ready = false
   /** The address it showed last; none before it showed any. */
   private shownAt = ""
+  /** The address it had as it was given its last, shown or not. */
+  private before = ""
+  /** The tab whose page opened it, where one did. */
+  opener: string | undefined
   /** Its web contents' ID, by which the desktop names it; none until it
    * attached. */
   contents: number | null = null
@@ -250,11 +254,20 @@ export class Page {
   }
 
   /** Goes back to the page it showed last, where a load went elsewhere,
-   * as a file shown in Files does (#2763): its address, or none where it
-   * showed none. */
+   * as a file shown in Files does (#2763): its address, or where it
+   * showed none, the one it had before (a tab restored, or one whose
+   * load failed), or none. */
   stay(): string {
-    this.set({ url: this.shownAt })
-    return this.shownAt
+    const back = this.shownAt || this.before
+    this.set({ url: back })
+    return back
+  }
+
+  /** Whether the address it was given last, of which it shows nothing
+   * yet, is `url`: a download that address started (#3366). */
+  given(url: string): boolean {
+    const now = this.state.url
+    return now !== this.shownAt && addressKey(now) === addressKey(url)
   }
 
   /** Downloads `url` from the page, as a link to it would: a local file
@@ -270,6 +283,7 @@ export class Page {
   }
 
   load(url: string): void {
+    this.before = this.state.url
     this.set({ url, failed: undefined, crashed: false })
     void this.view.loadURL(url).catch(() => undefined)
   }
@@ -641,11 +655,26 @@ export type Holder = {
    * something does, and the tab goes back to what it showed; whether it
    * did. */
   file: (path: string, id: string) => boolean
+  /** The tab `id` goes back to what it showed, as an address it was given
+   * showed nothing in it (#2763, #3366). */
+  back: (id: string) => void
   /** Its tabs now, and which one shows. */
   args: () => BrowserArgs
   /** Gives its Pane the focus, where a workspace shows it: on a phone,
    * which shows one Pane, that brings it to the front. */
   front: () => void
+}
+
+/** `url` as Chromium asks for it, to compare: without its fragment,
+ * which is never sent; as it is, where it is no address. */
+function addressKey(url: string): string {
+  try {
+    const address = new URL(url)
+    address.hash = ""
+    return address.href
+  } catch {
+    return url
+  }
 }
 
 /** The tabs a browser Pane holds now, by their pages' IDs. */
@@ -869,6 +898,10 @@ function hear(news: PageNews): void {
     const { url, background } = news
     if (holder) holder.open(url, { from: page.id, background })
     else opening.get(page.id)?.(url)
+  } else if (news.kind === "downloading") {
+    // The tab's own address was a download: it goes back to what it
+    // showed, and keeps the address no more.
+    if (page.given(news.url)) holder?.back(page.id)
   } else if (news.kind === "file") {
     // The tab's Pane shows the file its page would download, or the page
     // downloads it again, which saves it.

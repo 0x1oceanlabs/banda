@@ -122,11 +122,12 @@ it("the browser's profile says Chrome, asks the Person once a site, and saves to
 })
 
 /** A download of `url`, as Electron's item is, in short: where it was
- * saved. */
-function fakeItem(url: string) {
+ * saved. `first` is the address asked, before any redirect. */
+function fakeItem(url: string, first = url) {
   const item = Object.assign(new EventEmitter(), {
     saved: "",
     getURL: () => url,
+    getURLChain: () => [first, url],
     getFilename: () => url.split("/").at(-1)!,
     setSavePath: (path: string) => (item.saved = path),
     getState: () => "progressing",
@@ -146,8 +147,8 @@ function keptWith(mine: (page: { id: number }) => boolean) {
   const window = {
     webContents: { send: (_: string, news: BrowserNews) => heard.push(news) },
   } as unknown as BrowserWindow
-  const download = (url: string, page = 7) => {
-    const item = fakeItem(url)
+  const download = (url: string, page = 7, first = url) => {
+    const item = fakeItem(url, first)
     let refused = false
     const event = { preventDefault: () => (refused = true) }
     fake.events.emit("will-download", event, item, { id: page })
@@ -185,7 +186,11 @@ it("a local file the Person's own tab would download is not saved, and its Pane 
     saved: "/home/person/Downloads/main.ts",
   })
   expect(downloaded(downloads[1]!.saved)).toBe(true)
-  expect(heard.map((news) => news.kind)).toEqual(["file", "download"])
+  expect(heard.map((news) => news.kind)).toEqual([
+    "file",
+    "downloading",
+    "download",
+  ])
 
   // Once only, and only from that tab, and only soon after.
   download(url)
@@ -196,13 +201,13 @@ it("a local file the Person's own tab would download is not saved, and its Pane 
   expect(downloads[4]!.refused).toBe(true)
 })
 
-it("no Agent's reach and no site's download is held back to show a file: each is saved as it comes", () => {
+it("no Agent's reach and no site's download is held back to show a file: each is saved as it comes, and the Person's tab hears of its own (#3366)", () => {
   // A tab lent to a Thread, or one Banda's hands drive, is not the
   // Person's alone.
   const { heard, downloads, download } = keptWith((page) => page.id === 7)
   download("file:///home/person/code/lent.ts", 8)
-  // A site's download, from the Person's own tab.
-  download("https://a.test/site.ts")
+  // A site's download, from the Person's own tab, by its first address.
+  download("https://a.test/site.ts", 7, "https://a.test/get")
   expect(downloads).toEqual([
     {
       url: "file:///home/person/code/lent.ts",
@@ -215,7 +220,16 @@ it("no Agent's reach and no site's download is held back to show a file: each is
       saved: "/home/person/Downloads/site.ts",
     },
   ])
-  expect(heard.map((news) => news.kind)).toEqual(["download", "download"])
+  expect(heard.map((news) => news.kind)).toEqual([
+    "download",
+    "downloading",
+    "download",
+  ])
+  expect(heard[1]).toEqual({
+    kind: "downloading",
+    from: 7,
+    url: "https://a.test/get",
+  })
 })
 
 it("a page attaches only in the browser's profile, at what it loads, kept apart from Banda", () => {

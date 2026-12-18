@@ -31,7 +31,10 @@ PR.
     not show, typed in the Person's own tab, is not saved: the tab's
     Pane shows it with `show.file@1` where that runs, or else downloads
     it again from the tab, which saves it; a tab lent to a Thread or a
-    site's download is saved as before (#2763). The extensions live in
+    site's download is saved as before (#2763). A tab given an address
+    that answers a download shows again what it showed, or is a new tab
+    again, or goes where a page opened it, so it keeps the address no
+    more (#3366). The extensions live in
     that profile (`Extensions`, ADR 0020). What a Banda before slice 4
     kept of an Agent's tab in a Pane's args, a tab that names its
     Project as `agents` or an address alone, is left out as the args

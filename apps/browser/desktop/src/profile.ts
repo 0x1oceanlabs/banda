@@ -117,13 +117,25 @@ export function keepProfile(
     const url = item.getURL()
     const file = localFile(url)
     const page = window()?.webContents
-    if (!file || !page || !mine(from)) return keep(window, item)
+    if (!page || !mine(from)) return keep(window, item)
     // The tab's Pane could not show it, and downloads it again: saved.
     const again = `${from.id} ${url}`
     const now = Date.now()
     const until = told.get(again) ?? 0
     told.delete(again)
-    if (until > now) return keep(window, item)
+    if (!file || until > now) {
+      // A download of the Person's own tab, by the address it was asked
+      // at: where the tab was given that address, its Pane puts the tab
+      // back to what it showed, so Banda's next start loads it no more
+      // (#3366).
+      const asked = item.getURLChain()[0] ?? url
+      tellPage(page, BROWSER_BRIDGE.listen, {
+        kind: "downloading",
+        from: from.id,
+        url: asked,
+      })
+      return keep(window, item)
+    }
     // A local file Chromium will not show, from the Person's own tab: its
     // Pane shows it in Banda where it can, and nothing is written; where
     // it cannot, it downloads it again from the tab (#2763). Chromium may
