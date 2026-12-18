@@ -6,7 +6,6 @@ import {
 import { callColor, ThreadMark } from "@banda/ui/components/banda-mark"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { useMinute } from "@banda/ui/hooks/use-now"
-import { cn } from "@banda/ui/lib/utils"
 import type { CSSProperties } from "react"
 import { Meta, ProjectEnd } from "../cards/parts"
 import { RowAct, RowActs, rowLook } from "../cards/row"
@@ -57,8 +56,6 @@ export function PaneRow({
   const calls = mark && callColor(mark)
   // Closing changes in place: the Sidebar over the Strip stays.
   const run = useRun()
-  // In the open Task's block, the fill is the block's.
-  const look = rowLook({ current: current && under !== "block" })
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -75,11 +72,11 @@ export function PaneRow({
           {...pickProps(stop, picked)}
           data-pane={pane.id}
           data-current={current || undefined}
-          data-row-fill={look["data-row-fill"]}
           title={says}
           tabIndex={-1}
-          className={cn(
-            look.className,
+          // In the open Task's block, the fill is the block's.
+          {...rowLook(
+            { current: current && under !== "block" },
             "flex w-full min-w-0 items-center gap-2 px-2 py-1 text-left text-ui text-muted-foreground outline-none hover:text-foreground",
             under && "pl-7",
             (current || calls) && "text-foreground",

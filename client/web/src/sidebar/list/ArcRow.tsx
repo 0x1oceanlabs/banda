@@ -101,12 +101,8 @@ export function ArcRow({
       )}
     </>
   )
-  const look = rowLook({ current })
   const line = (
-    <div
-      data-row-fill={look["data-row-fill"]}
-      className={cn(look.className, "group/arc flex items-center gap-1 pr-1")}
-    >
+    <div {...rowLook({ current }, "group/arc flex items-center gap-1 pr-1")}>
       {field ? (
         <div {...stopProps}>{held}</div>
       ) : (
@@ -183,17 +179,15 @@ export function NewArcRow({
 }) {
   const open = useOpen()
   const current = useInFocus(draft)
-  const look = rowLook({ current })
   return (
     <button
       type="button"
       {...pickProps(stop, picked)}
       data-new-arc={first ? "first" : ""}
       data-current={current || undefined}
-      data-row-fill={look["data-row-fill"]}
       tabIndex={-1}
-      className={cn(
-        look.className,
+      {...rowLook(
+        { current },
         "flex w-full items-center gap-2 px-2 text-left text-ui outline-none",
         first ? "font-semibold" : "text-muted-foreground hover:text-foreground",
         current && "text-foreground"

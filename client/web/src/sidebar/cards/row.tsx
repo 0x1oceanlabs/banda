@@ -19,24 +19,29 @@ import type { MouseEvent, ReactNode } from "react"
 export const HOVER_FILL =
   "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
 
-/** A row's surface: its fill under the pointer, and the open one's; a
- * row of one line is 28 px. Spread on the element that is the row. */
-export function rowLook({
-  current = false,
-  one = true,
-}: {
-  /** It is the one open, in front. */
-  current?: boolean
-  /** It is one line. */
-  one?: boolean
-} = {}): { "data-row-fill": ""; className: string } {
+/** A row's surface, spread on the element that is the row: its fill
+ * under the pointer, and the open one's; a row of one line is 28 px.
+ * `classes` are the row's own, after it. */
+export function rowLook(
+  {
+    current = false,
+    one = true,
+  }: {
+    /** It is the one open, in front. */
+    current?: boolean
+    /** It is one line. */
+    one?: boolean
+  },
+  ...classes: Parameters<typeof cn>
+): { "data-row-fill": ""; className: string } {
   return {
     "data-row-fill": "",
     className: cn(
       "relative isolate rounded-control",
       HOVER_FILL,
       one && "min-h-7",
-      current && "bg-foreground/8 before:hidden"
+      current && "bg-foreground/8 before:hidden",
+      ...classes
     ),
   }
 }
