@@ -25,7 +25,7 @@
 export { SIDEBAR, SIDEBAR_KEYS } from "./model/keys"
 export { GROUP_WORDS, type Settings } from "./model/settings"
 export { kept, WIDTH } from "./model/width"
-export { askTab, isTab } from "./list/showing"
+export { askList, askTab, isTab } from "./list/showing"
 export { byOrder, placeIn, useOrderNow } from "./model/order"
 export { countsWidget, useYourTurn } from "./bar/Counts"
 export { useProjectsMark } from "./sources"

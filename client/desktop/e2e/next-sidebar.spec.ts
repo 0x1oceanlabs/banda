@@ -364,3 +364,55 @@ test("the list of every action and its key names what the new window has: no dig
   await row(/^The Agent or the side panel over the whole card/).hover()
   await shoot("keys")
 })
+
+test("Alt+L gives the list the focus on the open Task's card, from the chat or with the sidebar hidden; the arrows walk it, Enter opens a card with the focus in its chat, Esc goes back to the chat; a click still goes to the chat (#4225)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await firstThread(page)
+  for (const text of ["read one", "read two"]) await send(window, text)
+  window.banda("act", "window.next")
+  const sidebar = sidebarOf(page)
+  const list = sidebar.getByRole("listbox")
+  const chat = page
+    .getByRole("textbox", { name: "Message to Fake AI" })
+    .locator("visible=true")
+  // A click goes to the chat, as before.
+  await cardOf(sidebar, "read one").click()
+  await leaveSidebar(page)
+  await expect(chat).toBeFocused()
+
+  await page.keyboard.press("Alt+KeyL")
+  await expect(list).toBeFocused()
+  await expect(cardOf(sidebar, "read one")).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await shoot("list-key")
+
+  // The arrows walk it, and Enter opens the card picked, its chat in focus.
+  const two = cardOf(sidebar, "read two")
+  await expect(async () => {
+    if ((await two.getAttribute("aria-selected")) !== "true")
+      await page.keyboard.press("ArrowDown")
+    await expect(two).toHaveAttribute("aria-selected", "true", {
+      timeout: 200,
+    })
+  }).toPass()
+  await page.keyboard.press("Enter")
+  await expect(two).toHaveAttribute("aria-current", "true")
+  await expect(chat).toBeFocused()
+
+  // Esc gives the focus back to the chat.
+  await page.keyboard.press("Alt+KeyL")
+  await expect(list).toBeFocused()
+  await expect(two).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Escape")
+  await expect(chat).toBeFocused()
+
+  // Hidden, the sidebar shows with the focus in its list.
+  await page.locator("[data-logo]").click()
+  await expect(sidebar).toHaveCount(0)
+  await page.keyboard.press("Alt+KeyL")
+  await expect(list).toBeFocused()
+  await expect(two).toHaveAttribute("aria-selected", "true")
+})

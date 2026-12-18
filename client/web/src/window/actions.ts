@@ -51,7 +51,14 @@ import { type At, locateRoute } from "../menu/menu"
 import { modules } from "../modules"
 import { answerOf, moduleAct, windowModule } from "../registry"
 import { archiving } from "./items"
-import { askTab, isTab, pickLater, SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
+import {
+  askList,
+  askTab,
+  isTab,
+  pickLater,
+  SIDEBAR,
+  SIDEBAR_KEYS,
+} from "../sidebar"
 import { makeProject } from "../titles/MakeProject"
 import { askRemoval } from "../settings/RemoveProject"
 import { notNow } from "@banda/ui/lib/not-now"
@@ -817,6 +824,18 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     unlisted: true,
     run: (shell, args) => {
       if (isTab(args?.tab)) askTab(args.tab)
+      shell.showSidebar()
+    },
+  },
+  {
+    // A click on a card gives the focus to its chat; this key gives it to
+    // the list, on the open Task's card, for the list's own keys (#4225).
+    id: "sidebar.focus",
+    section: "Tasks",
+    title: "Go to the list of Tasks",
+    keys: [{ code: "KeyL", mod: true }],
+    run: (shell) => {
+      askList()
       shell.showSidebar()
     },
   },

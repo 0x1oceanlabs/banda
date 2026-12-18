@@ -5,12 +5,17 @@
  * the Sidebar, as it is drawn or while it shows, takes it once, shows the
  * tab and gives its list the focus once the tab is drawn. Plain
  * `sidebar.show`, a notice's, asks no tab and takes no focus.
+ * `sidebar.focus` (#4225) asks for the list as it is (`askList`): the
+ * same road, with no tab to show.
  */
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react"
 import { type Tab, TABS } from "../model/inbox"
 
-/** The tab asked for, until the Sidebar takes it. */
-let asked: Tab | undefined
+/** The list as it is, asked for with no tab. */
+const HERE = "here"
+
+/** The tab asked for, or the list as it is, until the Sidebar takes it. */
+let asked: Tab | typeof HERE | undefined
 const hearing = new Set<() => void>()
 
 /** Whether `tab` is one of the tabs `sidebar.show` may ask for: All is
@@ -18,13 +23,16 @@ const hearing = new Set<() => void>()
 export const isTab = (tab: unknown): tab is Tab => TABS.includes(tab as Tab)
 
 /** Asks the Sidebar to show `tab`, with the focus in its list. */
-export function askTab(tab: Tab) {
+export function askTab(tab: Tab | typeof HERE) {
   asked = tab
   for (const hear of hearing) hear()
 }
 
+/** Asks the Sidebar to give its list the focus, on the tab in view. */
+export const askList = () => askTab(HERE)
+
 /** The tab asked for, once: it is taken. */
-function taken(): Tab | undefined {
+function taken(): Tab | typeof HERE | undefined {
   const tab = asked
   asked = undefined
   return tab
@@ -60,7 +68,7 @@ export function useAskedTab(
     const take = () => {
       const tab = taken()
       if (tab === undefined) return
-      if (tab === shown.current)
+      if (tab === HERE || tab === shown.current)
         return list.current?.focus({ preventScroll: true })
       focusOn.current = tab
       showing.current(tab)
