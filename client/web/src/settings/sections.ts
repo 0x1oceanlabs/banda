@@ -232,14 +232,16 @@ const several = (
 ): Entry => ({ title, icon, sections: ids.map(sectionBy) })
 
 /**
- * Tiling as the new window draws it (ADR 0188; #2742, walk 7): the
- * Agent's set widths alone, which its Alt+R steps through (`agentStep`).
- * The Flow, a new column's width, Stack or Deck and the rules are the old
- * window's, which the new one does not draw.
+ * Tiling as the new window draws it (ADR 0188; #2742, walk 7): of its
+ * file, the Agent's set widths alone, which its Alt+R steps through
+ * (`agentStep`). The Flow, a new column's width, Stack or Deck and the
+ * rules are the old window's, which the new one does not draw. Its list
+ * has no Tiling (`NAV_NEXT`): the steps are no row for a Person (ADR
+ * 0149, decision 1), so a search or a link lands here on them alone.
  */
 const TILING_NEXT: Section = {
   ...sectionBy("tiling"),
-  files: [{ name: "tiling.toml", keys: ["columns.presets"], title: "Widths" }],
+  files: [{ name: "tiling.toml", keys: ["columns.presets"] }],
   openFile: undefined,
   Foot: undefined,
 }
@@ -293,11 +295,29 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   },
 ]
 
-/** The line of the list a section is under, as either window draws it. */
-export function entryOf(section: Section): Entry {
-  return NAV.flatMap((group) => group.entries).find((entry) =>
-    entry.sections.some((one) => one.id === section.id)
-  )!
+/** The list as the new window draws it: no section it draws only for a
+ * search or a link (`TILING_NEXT`). */
+export const NAV_NEXT = NAV.map((group) => ({
+  ...group,
+  entries: group.entries.map((entry) => ({
+    ...entry,
+    sections: entry.sections.filter((one) => one.id !== TILING_NEXT.id),
+  })),
+}))
+
+/** The line of the list a section is under, as the window, the new one
+ * where `next`, draws it. */
+export function entryOf(section: Section, next = false): Entry {
+  const find = (list: typeof NAV, title?: string) =>
+    list
+      .flatMap((group) => group.entries)
+      .find((entry) =>
+        title === undefined
+          ? entry.sections.some((one) => one.id === section.id)
+          : entry.title === title
+      )!
+  const entry = find(NAV)
+  return next ? find(NAV_NEXT, entry.title) : entry
 }
 
 /** Each section's rows, file by file (ADR 0149, decisions 1 and 2): those
