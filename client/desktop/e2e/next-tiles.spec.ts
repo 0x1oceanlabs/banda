@@ -612,6 +612,7 @@ test("the Undo of an archive opens the card it closed again where it was in fron
   await hello.click()
   await page.keyboard.press("Alt+KeyE")
   await expect.poll(names).toEqual(["Work"])
+  await shoot("undo-before-archive")
   await row(/^hello,/).click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Archive/ }).click()
   await expect(hello).toBeHidden()
@@ -624,6 +625,7 @@ test("the Undo of an archive opens the card it closed again where it was in fron
   await expect(hello).toBeVisible()
   await expect(row(/^hello,/)).toBeVisible()
   await expect.poll(names).toEqual(["Work"])
+  await shoot("undo-brings-group")
 
   // One not in front: its Undo brings it back to the list, and the card
   // stays as it is.
