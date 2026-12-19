@@ -68,9 +68,9 @@ export function pair(
   try {
     address = native.machine(read.invited.hostKey, read.relay)
   } catch {
-    // A key that is no key, or a relay's address that does not read: the
-    // link refuses what only looked like an invitation.
-    return undefined
+    // A key that is no key, or a relay's address that does not read: a
+    // link of an invitation's shape with a wrong character in it (#4345).
+    return "cut"
   }
   return askAtDoor(
     address,
