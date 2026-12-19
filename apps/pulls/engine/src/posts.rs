@@ -191,8 +191,8 @@ fn why(missed: &Missed) -> String {
         Missed::SignedOut => {
             "GitHub took no sign-in from Banda on this machine: none, or one expired.".into()
         }
-        Missed::Locked => "Your keyring is locked, and holds your GitHub sign-in: \
-                           unlock it, then post again."
+        Missed::Locked => "Your GitHub sign-in is in this machine's keyring, which is \
+                           locked: unlock it, then post again."
             .into(),
         Missed::Unread => "Banda could not read your GitHub sign-in on this machine.".into(),
         Missed::RateLimited => "GitHub asks Banda to wait before posting again.".into(),
@@ -245,7 +245,7 @@ mod tests {
         let [out, locked, _] = &said;
         assert!(out.0.contains("gh auth login"));
         for words in [&locked.0, &locked.1] {
-            assert!(words.contains("keyring is locked") && words.contains("unlock it"));
+            assert!(words.contains("keyring, which is locked") && words.contains("unlock it"));
             assert!(!words.contains("gh auth login"));
         }
     }
