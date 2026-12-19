@@ -353,7 +353,11 @@ PR.
     for a day, so a reload of the window opens none again (#4316). Tabs
     that appear together go into one Pane, the browser beside the Task
     or one new one, which shows the tab the Agent is in (`watchBeside`,
-    #4292). The list comes on
+    #4292). The card says Watching only while a browser Pane beside the Task, left
+    or right of its Pane, shows the tab, as the Person sees it there; a
+    Pane elsewhere that shows it leaves Watch, which opens it beside the
+    Task (`browserBeside`, which both ask, #4363). The list
+    comes on
     `browser.following`, one stream a Project while anything follows it
     (`machine-tabs.ts`); a machine with no such stream is read with
     `browser.tabs` as before.

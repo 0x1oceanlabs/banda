@@ -71,6 +71,7 @@ function docked(project: string, { running = true, phone = false } = {}) {
   const opened: { pane: PaneState; how: unknown }[] = []
   stop = browser.start?.({
     items,
+    here: new Store({}),
     beside: () => null,
     open: (pane: PaneState, _: unknown, how: unknown) =>
       void opened.push({ pane, how }),

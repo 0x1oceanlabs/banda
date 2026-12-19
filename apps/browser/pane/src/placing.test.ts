@@ -3,7 +3,7 @@ import type { WindowApi } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test } from "vitest"
 import { hold, type Holder } from "./pages"
-import { watchBeside } from "./placing"
+import { watchBeside, watchedBeside } from "./placing"
 import { type BrowserArgs, machineTab } from "./tabs"
 
 const project = "01a28a05-0000-7000-8000-000000000001" as ProjectId
@@ -29,17 +29,37 @@ test("two tabs a Task opened at once open one Pane beside it, which watches both
   expect(args.shown).toBe(1)
 })
 
-test("a browser Pane there takes them, and shows the last last, but none another Pane shows", () => {
-  const watched: number[] = []
+/** A window that shows the Thread `t1` of the Agent `a1`, with `right` in
+ * the column right of its Pane and `left` in the one left of it. */
+const showingOf = (
+  opened: PaneState[],
+  right: PaneState[] | null,
+  left: PaneState[] | null = right ? [] : null
+) =>
+  ({
+    beside: (agent: string) =>
+      agent === "a1" ? { project, left, right } : null,
+    items: { get: () => ({ [project]: [{ id: "t1", agent: "a1" }] }) },
+    open: (pane: PaneState) => void opened.push(pane),
+  }) as unknown as WindowApi
+
+/** A browser Pane of `project` that shows the machine's tab `machine`,
+ * as `hold` keeps it by its tab `id`, and the state the window keeps of it. */
+function browser(id: string, machine: number, watched: number[] = []) {
+  const args = { tabs: [machineTab(id, machine)], shown: 0 }
   const holder = {
     project,
-    watch: (machine: number) => void watched.push(machine),
-    args: () => ({ tabs: [machineTab("m1", 100001)], shown: 0 }),
+    watch: (tab: number) => void watched.push(tab),
+    args: () => args,
   } as unknown as Holder
-  const other = {
-    project,
-    args: () => ({ tabs: [machineTab("m9", 100009)], shown: 0 }),
-  } as unknown as Holder
+  const pane = { kind: "browser.browser", args } as PaneState
+  return { holder, pane }
+}
+
+test("the browser Pane there takes them all, and shows the last last, a tab another Pane shows too (#4363)", () => {
+  const watched: number[] = []
+  const { holder } = browser("m1", 100001, watched)
+  const other = browser("m9", 100009).holder
   const release = [hold(["m9"], other), hold(["m1"], holder)]
   const opened: PaneState[] = []
   const tabs = [100009, 100002, 100003, 100001].map((tab) => ({ tab }))
@@ -49,5 +69,106 @@ test("a browser Pane there takes them, and shows the last last, but none another
     for (const each of release) each()
   }
   expect(opened).toEqual([])
-  expect(watched).toEqual([100002, 100003, 100001])
+  expect(watched).toEqual([100009, 100002, 100003, 100001])
+})
+
+test("the Pane beside the Thread is the one: Watching there, Watch where another Pane shows the tab (#4363)", () => {
+  const watched: number[] = []
+  const beside = browser("m1", 100001, watched)
+  const elsewhere = browser("m9", 100009)
+  // The other Pane is the one the Person was in last.
+  const release = [hold(["m1"], beside.holder), hold(["m9"], elsewhere.holder)]
+  const opened: PaneState[] = []
+  const window = showingOf(opened, [beside.pane])
+  try {
+    expect(watchedBeside(window, "a1", project, 100001)).toBe(true)
+    expect(watchedBeside(window, "a1", project, 100009)).toBe(false)
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100001 }] },
+      false
+    )
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100009 }] },
+      false
+    )
+  } finally {
+    for (const each of release) each()
+  }
+  expect(opened).toEqual([])
+  // The one it shows it shows again; the other comes into it.
+  expect(watched).toEqual([100001, 100009])
+})
+
+test("a Thread no workspace shows takes the browser the Person was in last, and one the window lists not yet has none beside it (#4363)", () => {
+  const watched: number[] = []
+  const front = browser("m9", 100009, watched)
+  const release = hold(["m9"], front.holder)
+  const opened: PaneState[] = []
+  const window = showingOf(opened, null)
+  try {
+    expect(watchedBeside(window, "a1", project, 100009)).toBe(true)
+    expect(watchedBeside(window, undefined, project, 100009)).toBe(false)
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100002 }] },
+      false
+    )
+  } finally {
+    release()
+  }
+  expect(opened).toEqual([])
+  expect(watched).toEqual([100002])
+})
+
+test("with no browser right of the Thread's Pane, a new one opens there, not the one the Person was in last (#4363)", () => {
+  const elsewhere = browser("m9", 100009)
+  const release = hold(["m9"], elsewhere.holder)
+  const opened: PaneState[] = []
+  const window = showingOf(opened, [])
+  try {
+    expect(watchedBeside(window, "a1", project, 100009)).toBe(false)
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100009 }] },
+      false
+    )
+  } finally {
+    release()
+  }
+  expect(opened).toHaveLength(1)
+  expect((opened[0]!.args as BrowserArgs).tabs).toMatchObject([
+    { machine: 100009 },
+  ])
+})
+
+test("a browser left of the Thread's Pane that shows the tab is beside it too: Watching, and the tab stays there; one it shows not goes right (#4363)", () => {
+  const leftWatched: number[] = []
+  const rightWatched: number[] = []
+  const left = browser("m9", 100009, leftWatched)
+  const right = browser("m1", 100001, rightWatched)
+  const release = [hold(["m1"], right.holder), hold(["m9"], left.holder)]
+  const opened: PaneState[] = []
+  const window = showingOf(opened, [right.pane], [left.pane])
+  try {
+    expect(watchedBeside(window, "a1", project, 100009)).toBe(true)
+    expect(watchedBeside(window, "a1", project, 100001)).toBe(true)
+    expect(watchedBeside(window, "a1", project, 100002)).toBe(false)
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100009 }] },
+      false
+    )
+    watchBeside(
+      window,
+      { project, thread: "t1", tabs: [{ tab: 100002 }] },
+      false
+    )
+  } finally {
+    for (const each of release) each()
+  }
+  expect(opened).toEqual([])
+  expect(leftWatched).toEqual([100009])
+  expect(rightWatched).toEqual([100002])
 })

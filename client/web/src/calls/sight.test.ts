@@ -225,15 +225,20 @@ test("what an Agent opens goes beside the Pane of the Thread it works in", () =>
   expect(besideOf(w, lists, "a1", shows)).toEqual({
     project: "s",
     from: t1.id,
+    left: [],
     right: [browser],
   })
-  // The last column has none right of it.
-  expect(besideOf(w, lists, "a2", shows)?.right).toEqual([])
+  // The last column has none right of it, and the browser left.
+  expect(besideOf(w, lists, "a2", shows)).toMatchObject({
+    left: [browser],
+    right: [],
+  })
   // A Thread no Pane shows has its Project alone; no Thread, nothing.
   const gone = open(start(), "s", browser)
   expect(besideOf(gone, lists, "a1", shows)).toEqual({
     project: "s",
-    right: [],
+    left: null,
+    right: null,
   })
   expect(besideOf(w, lists, "a3", shows)).toBeNull()
 })

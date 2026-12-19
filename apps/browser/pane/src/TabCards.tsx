@@ -32,9 +32,8 @@ import {
 } from "react"
 import { said } from "./MachineView"
 import { useMachineTabs } from "./machine-tabs"
-import { watchHolders } from "./pages"
 import { PageIcon } from "./TabsInView"
-import { watchBeside, watcherOf } from "./placing"
+import { hearBeside, watchBeside, watchedBeside } from "./placing"
 import {
   type Act,
   askNote,
@@ -120,6 +119,7 @@ function TabCards({ engine, project, thread, claim }: DockedProps) {
       key={card.tab.id}
       card={card}
       project={project}
+      agent={agent}
       machine={machine}
       phone={phone}
       claim={claim}
@@ -179,12 +179,16 @@ const ACTS: Record<Exclude<Act, "watch">, string> = {
   once: "Once",
 }
 
+/** `hearBeside` of the window now, for the card's store. */
+const hearing = (listener: () => void) => hearBeside(windowNow(), listener)
+
 /** The acts that answer what waits: drawn in the attention's colour. */
 const GOES: readonly Act[] = ["hand-back", "once"]
 
 function TabCard({
   card,
   project,
+  agent,
   machine,
   phone,
   claim,
@@ -193,6 +197,8 @@ function TabCard({
 }: {
   card: Card
   project: ProjectId
+  /** The Agent of the card's Task, once the window lists it. */
+  agent: string | undefined
   /** The machine the tab is open on; none while the window does not
    * know it. */
   machine: Named | undefined
@@ -204,12 +210,13 @@ function TabCard({
 }) {
   const { tab, standing, title, site, words } = card
   const name = machine?.name ?? "its machine"
-  // Whether a Pane shows the tab now, beside the Task: Watch has nothing
-  // to open then. A phone shows one Pane, so never both.
-  const shows = useSyncExternalStore(
-    watchHolders,
-    () => watcherOf(project, tab.id) !== undefined
-  )
+  // Whether the Pane beside the Task shows the tab now: Watch has nothing
+  // to open then; a Pane elsewhere is none (#4363). A phone shows one
+  // Pane, so never both.
+  const shows = useSyncExternalStore(hearing, () => {
+    const window = windowNow()
+    return !!window && watchedBeside(window, agent, project, tab.id)
+  })
   const watched = shows && !phone
   // The site's Question is this card: its Task draws none for it, from
   // the frame this one is drawn in.
@@ -285,7 +292,7 @@ function TabCard({
               size="xs"
               title={
                 watched
-                  ? "This tab shows in a browser Pane"
+                  ? "This tab shows beside the Task"
                   : phone
                     ? "Open this tab"
                     : "Watch this tab beside the Task"

@@ -180,6 +180,40 @@ const pickerOf = async (asks: Locator) => {
   return picker
 }
 
+/** A Pane the window keeps, as `workspaces.list` says it. */
+type Kept = {
+  id: string
+  kind: string
+  args: { thread?: string | null } | null
+}
+
+/** The Panes the window keeps, on every workspace. */
+async function keptPanes(): Promise<Kept[]> {
+  const { workspaces } = (await window!.asWindow("workspaces.list")) as {
+    workspaces: { columns: { panes: Kept[] }[] }[]
+  }
+  return workspaces
+    .flatMap((one) => one.columns)
+    .flatMap((column) => column.panes)
+}
+
+/** The browser Pane's ID among `panes`. */
+const browserIn = (panes: Kept[]) =>
+  panes.find(({ kind }) => kind === "browser.browser")!.id
+
+/** Moves the browser Pane `side` of the first Pane `beside` takes, as the
+ * window's `workspaces.move_pane` does. */
+async function moveBrowser(
+  beside: (pane: Kept) => boolean,
+  side: string
+): Promise<void> {
+  const panes = await keptPanes()
+  await window!.asWindow("workspaces.move_pane", {
+    pane: browserIn(panes),
+    place: { to: "beside", pane: panes.find(beside)!.id, side },
+  })
+}
+
 /** The card of the tab titled `title`, docked on the Task's composer. */
 const cardOf = (thread: Locator, title: string) =>
   thread.getByRole("group", { name: `Tab on arc: ${title}`, exact: true })
@@ -584,6 +618,64 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   await expect(
     thread.getByRole("button", { name: "1 more tab on arc" })
   ).toBeVisible()
+})
+
+test("in the new window the card draws the page's icon and says Watching for the browser beside its Task, left or right of its Pane, and Watch while the tab shows on another workspace; after a reload the tab opens not again by itself (#4343, #4316, #4363)", async () => {
+  test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
+  test.setTimeout(180_000)
+  const { shown, at } = await watching()
+  window!.banda("act", "window.next")
+  await expect(shown.locator("[data-next-side]")).toBeVisible()
+  const card = cardOf(shown.locator("body"), "Pull requests")
+  await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
+  // With the page's icon, as arc's list says it (#4343).
+  await expect(card.locator("img")).toHaveAttribute(
+    "src",
+    `data:image/svg+xml;base64,${Buffer.from(ICON).toString("base64")}`
+  )
+  await shot(shown, "card-next-beside")
+
+  // Moved left of the Task's Pane, it is its neighbour still, which the
+  // card draws as its tab: Watching, at the Agent's next step here, as
+  // the window tells an App of no move (#4369).
+  await moveBrowser(({ args }) => !!args?.thread, "left")
+  await agentSays({ dir: arc!.dir }, "browser_snapshot", { tab: 100001 })
+  await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
+  await shot(shown, "card-next-left")
+
+  // Moved to the first workspace, beside its New Task, the tab shows
+  // where the Person does not see it: the card offers Watch.
+  await moveBrowser(
+    ({ kind, args }) => kind === "agents.task" && !args?.thread,
+    "right"
+  )
+  await agentSays({ dir: arc!.dir }, "browser_navigate", {
+    tab: 100001,
+    to: `${at}/next`,
+  })
+  await expect(
+    cardOf(shown.locator("body"), "Next page").getByRole("button", {
+      name: "Watch",
+      exact: true,
+    })
+  ).toBeVisible()
+  await shot(shown, "card-next-elsewhere")
+
+  // Its Pane closed and the window reloaded while the turn runs, the tab
+  // opens not again by itself: the device keeps which did (#4316).
+  await window!.asWindow("workspaces.close", {
+    pane: browserIn(await keptPanes()),
+  })
+  await shown.reload()
+  await expect(shown.locator("[data-next-side]")).toBeVisible()
+  const reloaded = cardOf(shown.locator("body"), "Next page")
+  await expect(reloaded).toHaveAttribute("data-tab-card", "drives")
+  await expect(
+    reloaded.getByRole("button", { name: "Watch", exact: true })
+  ).toBeVisible()
+  await shown.waitForTimeout(1000)
+  await expect(shown.locator("[data-watched]")).toHaveCount(0)
+  await shot(shown, "card-next-reloaded")
 })
 
 test("the Person acts in arc's tab from the Pane and from the Task's card: a click and keys reach the page, the row takes it back, Stop and Let drive again, the site's answer, a handoff and its hand back, a new tab on arc and its close button", async () => {
