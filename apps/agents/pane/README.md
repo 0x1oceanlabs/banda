@@ -45,6 +45,11 @@ posts there is no retry. If GitHub might already have the comment, the
 line warns of a duplicate and links to the page. Post again names the
 attempt the Person saw. An older failure shows its reason too.
 
+`thread/chat-layout.ts` keeps the column of the log, composer and end
+button together. `Meta` in `entries/parts/Messages.tsx` draws both writers'
+reactions and controls. A reply gets its controls when the Agent finishes
+writing it. A long request keeps its toggle available even at rest.
+
 Under a reply, the name in Edited files opens the current file on the
 Project's machine, in the Task's Copy when it has one. Changes opens
 that file in the turn's Diff, even when the file has since gone.

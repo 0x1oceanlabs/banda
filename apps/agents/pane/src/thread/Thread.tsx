@@ -93,6 +93,7 @@ import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
+import { CHAT } from "./chat-layout"
 import { Centered } from "./Centered"
 import { OWN, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
@@ -788,10 +789,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         data-chat
         data-dock={next ? "tile" : undefined}
         inert={covered}
-        className={cn(
-          "mr-auto ml-(--chat-left,auto) flex min-h-0 w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-[calc(--spacing(4)+var(--under-bottom))]",
-          covered && "invisible"
-        )}
+        className={cn(CHAT.composer, covered && "invisible")}
       >
         {offer.outdated && (
           <div className="px-1">

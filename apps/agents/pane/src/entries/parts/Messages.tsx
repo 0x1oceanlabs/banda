@@ -64,27 +64,43 @@ import type { Listing } from "../../thread/state"
  * lines and the composer keep theirs. */
 export const THREAD_ZOOM = "[zoom:var(--thread-zoom,1)]"
 
+/** A message's words, timestamp and the actions shared by both writers. */
+type MessageInfo = {
+  text: string
+  at: number
+  /** Makes the next message answer it (#2742, row 68). */
+  onReply?: () => void
+  reactions?: Reaction[]
+  onReact?: Reacts
+}
+
+type ReplyInfo = MessageInfo & {
+  /** Whether the Agent is still writing it. */
+  live: boolean
+  /** Forks at the end of the reply's turn (ADR 0027, decision 3).
+   * Null while it cannot. */
+  onFork?: (() => void) | null
+}
+
+/** Leave the same edge visible on narrow cards for both writers. */
+const NARROW_BUBBLE = "@max-lg/thread:max-w-[92%]"
+
 /**
  * The Person's message: a bubble on the right, its text as the composer
  * showed it, its long text clamped until they open it (ADR 0010, decision
  * 1).
  */
 export function PersonMessage({
-  text,
   images,
   about,
   known,
-  at,
   reader,
   onEdit,
   files,
   noHistory,
   quote,
-  onReply,
-  reactions,
-  onReact,
-}: {
-  text: string
+  ...message
+}: MessageInfo & {
   images: Image[]
   /** The Thread's sub-agents by their labels, each a chip where the
    * message is about it (ADR 0103, decision 25). */
@@ -92,7 +108,6 @@ export function PersonMessage({
   /** What its words are chips of: the Harness's commands and skills, and
    * the Thread's sub-agents. */
   known?: Known
-  at: number
   reader: ImageReader
   /** Takes the Thread back to before it, its text and images back in the
    * composer, as T3 Code's "Edit from here" (ADR 0027, decision 1); null
@@ -106,13 +121,8 @@ export function PersonMessage({
   noHistory?: () => Promise<NoHistoryOf | undefined>
   /** What it answers, over its words (#2742, row 68). */
   quote?: React.ReactNode
-  /** Makes the next message answer it; none where none may. */
-  onReply?: () => void
-  /** The reactions set on it, and how the Person sets theirs; none where
-   * they may not (#2742, rows 68 and 81). */
-  reactions?: Reaction[]
-  onReact?: Reacts
 }) {
+  const { text } = message
   const { card } = useThreadAround()
   const clamp = useClamp(MESSAGE)
   const chip = useMemo(() => about && chipOf(about), [about])
@@ -132,10 +142,7 @@ export function PersonMessage({
           <Bubble
             variant="muted"
             align="end"
-            className={cn(
-              THREAD_ZOOM,
-              card && "max-w-[82%] @max-lg/thread:max-w-[92%]"
-            )}
+            className={cn(THREAD_ZOOM, card && ["max-w-[82%]", NARROW_BUBBLE])}
           >
             <BubbleContent
               {...clamp.box(
@@ -153,31 +160,22 @@ export function PersonMessage({
             </BubbleContent>
           </Bubble>
         )}
-        {reactions && (
-          <Reactions reactions={reactions} align="end" onReact={onReact} />
-        )}
         <Meta
-          at={at}
-          text={text}
+          {...message}
           align="end"
-          actions={
-            <>
-              {onEdit !== undefined && (
-                <EditFromHere
-                  onEdit={onEdit}
-                  files={files}
-                  noHistory={noHistory}
-                  asking={asking}
-                  onAsking={setAsking}
-                />
-              )}
-              {onReply && <ReplyButton onReply={onReply} />}
-              {onReact && <ReactButton onReact={onReact} />}
-            </>
+          more={text && clamp.toggle}
+          edit={
+            onEdit !== undefined && (
+              <EditFromHere
+                onEdit={onEdit}
+                files={files}
+                noHistory={noHistory}
+                asking={asking}
+                onAsking={setAsking}
+              />
+            )
           }
-        >
-          {text && clamp.toggle}
-        </Meta>
+        />
       </MessageContent>
     </Message>
   )
@@ -218,16 +216,12 @@ function EditFromHere({
 }) {
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Edit from here"
-        title="Edit from here"
-        disabled={onEdit === null}
-        onClick={() => setAsking(true)}
+      <MessageButton
+        label="Edit from here"
+        act={onEdit && (() => setAsking(true))}
       >
         <PencilIcon />
-      </Button>
+      </MessageButton>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
           <EditQuestion
@@ -355,34 +349,17 @@ export function filesWords(back: Back | undefined): string {
  * bubble on the left. */
 export function AgentMessage({
   entry,
-  text,
-  at,
-  live,
   from,
   found,
-  onFork,
-  onReply,
-  reactions,
-  onReact,
-}: {
+  ...message
+}: ReplyInfo & {
   /** The message's id, by which its tables are looked at whole. */
   entry?: string
-  text: string
-  at: number
-  /** Whether the Agent is still writing it. */
-  live: boolean
   /** Another Thread's Agent wrote it: the {@link Writer} over it. */
   from?: React.ReactNode
   found?: boolean
-  /** Forks the Thread at the end of the reply's turn, as T3 Code's "Fork
-   * from this response" (ADR 0027, decision 3); null while it cannot. */
-  onFork?: (() => void) | null
-  /** Makes the next message answer it; none where none may. */
-  onReply?: () => void
-  /** The reactions set on it, and how the Person sets theirs. */
-  reactions?: Reaction[]
-  onReact?: Reacts
 }) {
+  const { text, live, onFork } = message
   const { card, arc, thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
   const lookTable = useLookTable()
@@ -427,9 +404,7 @@ export function AgentMessage({
           // the right, this Thread's own Agent with no bubble.
           <Bubble
             variant="block"
-            className={
-              card ? "max-w-[86%] @max-lg/thread:max-w-[92%]" : THREAD_ZOOM
-            }
+            className={card ? cn("max-w-[86%]", NARROW_BUBBLE) : THREAD_ZOOM}
           >
             <BubbleContent
               className={
@@ -459,50 +434,32 @@ export function AgentMessage({
         ) : (
           reply
         )}
-        {reactions && (
-          <Reactions reactions={reactions} align="start" onReact={onReact} />
-        )}
-        {!live && (
-          <Meta
-            at={at}
-            text={text}
-            align="start"
-            actions={
-              <>
-                {onReply && <ReplyButton onReply={onReply} />}
-                {onReact && <ReactButton onReact={onReact} />}
-                {onFork !== undefined && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Fork from this response"
-                    title="Fork from this response"
-                    disabled={onFork === null}
-                    onClick={onFork ?? undefined}
-                  >
-                    <GitForkIcon />
-                  </Button>
-                )}
-              </>
-            }
-          />
-        )}
+        <Meta {...message} align="start" />
       </MessageContent>
     </Message>
   )
 }
 
-/** Reply: the next message answers this one (#2742, row 68). */
-function ReplyButton({ onReply }: { onReply: () => void }) {
+/** A message action stays in its place while unavailable. */
+function MessageButton({
+  label,
+  act,
+  children,
+}: {
+  label: string
+  act: (() => void) | null
+  children: React.ReactNode
+}) {
   return (
     <Button
       variant="ghost"
       size="icon-xs"
-      aria-label="Reply"
-      title="Reply"
-      onClick={onReply}
+      aria-label={label}
+      title={label}
+      disabled={act === null}
+      onClick={act ?? undefined}
     >
-      <ReplyIcon />
+      {children}
     </Button>
   )
 }
@@ -652,44 +609,47 @@ export function Writer({
 }
 
 /**
- * Copy, the message's `actions` and the time, shown on hover or focus, and
+ * Copy, the reactions, the shared controls (Reply, React, Edit, Fork) and
+ * the time, a reply at work its reactions only, shown on hover or focus, and
  * always on a touch screen. In a Task card the actions take the space
  * between messages.
  * In the old window they float, and its own controls, as Show more, sit
  * over them (ADR 0058).
  */
-function Meta({
-  at,
-  text,
-  align,
-  actions,
-  children,
-}: {
-  at: number
-  text: string
-  align: "start" | "end"
-  actions?: React.ReactNode
-  children?: React.ReactNode
-}) {
+function Meta(
+  props:
+    | (MessageInfo & {
+        align: "end"
+        edit: React.ReactNode
+        more: React.ReactNode
+      })
+    | (ReplyInfo & { align: "start" })
+) {
   const { card } = useThreadAround()
-  const floats = !card
+  const { at, text, align, reactions, onReact, onReply } = props
+  const chips = reactions && (
+    <Reactions reactions={reactions} align={align} onReact={onReact} />
+  )
+  if (align === "start" && props.live) return chips ?? null
+  const more = align === "end" && props.more
   return (
     <>
-      {floats && children}
+      {chips}
+      {!card && more}
       <div
         data-slot="message-meta"
         className={cn(
           "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
-          floats
-            ? "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5"
-            : "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap",
+          card
+            ? "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap"
+            : "absolute top-full z-10 -mt-0.5 pointer-coarse:relative pointer-coarse:top-auto pointer-coarse:-mt-1.5",
           card && (align === "end" ? "-mr-1" : "-ml-1"),
           align === "end"
             ? "end-0 flex-row-reverse self-end"
             : "start-0 self-start"
         )}
       >
-        {!floats && children}
+        {card && more}
         <div
           className={cn(
             "pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
@@ -699,7 +659,18 @@ function Meta({
           )}
         >
           {text && <CopyButton text={text} label="Copy the message" />}
-          {actions}
+          {align === "end" && props.edit}
+          {onReply && (
+            <MessageButton label="Reply" act={onReply}>
+              <ReplyIcon />
+            </MessageButton>
+          )}
+          {onReact && <ReactButton onReact={onReact} />}
+          {align === "start" && props.onFork !== undefined && (
+            <MessageButton label="Fork from this response" act={props.onFork}>
+              <GitForkIcon />
+            </MessageButton>
+          )}
           <time
             className={card ? "tabular-nums" : undefined}
             dateTime={new Date(at).toISOString()}

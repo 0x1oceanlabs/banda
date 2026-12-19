@@ -67,6 +67,7 @@ import { useThreadFiles } from "./ThreadFiles"
 import { ThreadMedia } from "./ThreadMedia"
 import { TableLook } from "../table/look"
 import { Transcript } from "./Transcript"
+import { CHAT } from "./chat-layout"
 
 export const subagentPane = definePane<SubagentArgs>({
   // A literal, which the window's kind checker reads.
@@ -461,10 +462,7 @@ export function SubagentBody({
           </ThreadMedia>
         )}
       </div>
-      <div
-        data-chat
-        className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4"
-      >
+      <div data-chat className={CHAT.subagent}>
         {said && (
           <StatusBar
             status={said.status}
