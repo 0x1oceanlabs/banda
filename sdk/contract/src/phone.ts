@@ -102,6 +102,10 @@ export type PageSocket =
  *   it as its own composer would, and says `unsent` with `why`, in
  *   words for a Person, for one it cannot send: the phone's box says
  *   them, and the page draws them nowhere else.
+ * - `asking`: whether a Question stands open in the Pane, whose form is
+ *   the page's (ADR 0202, decision 2): while one does, the phone gives
+ *   its message box's place to it. Told as it changes, and by a Pane
+ *   that begins with one open.
  */
 export type PageTells =
   | { says: "title"; title: string }
@@ -113,6 +117,7 @@ export type PageTells =
   | { says: "writes"; text: string; quote?: true }
   | { says: "sent"; id: number }
   | { says: "unsent"; id: number; why: string }
+  | { says: "asking"; open: boolean }
 
 /** A message of the page. */
 export type PageSays = PageAsks | PageSocket | PageTells
@@ -149,13 +154,17 @@ export type PhoneHeard =
  * one Task after another, so a `written` on its way as the route
  * changes names the Task it was written for: a page that shows another
  * route says it `unsent`, and sends it nowhere.
+ *
+ * `under`: how much of the page's top and bottom lies under the phone's
+ * own controls, in whole CSS pixels: its bar, its message box, the keyboard.
+ * The page pads what scrolls by them, so its content passes under the
+ * controls and its first and last lines clear them. Told again as they
+ * change (a turn of the phone, the keyboard, the box growing); a page
+ * told nothing is under nothing.
  */
-export type PhoneTells = {
-  says: "written"
-  id: number
-  text: string
-  route: string
-}
+export type PhoneTells =
+  | { says: "written"; id: number; text: string; route: string }
+  | { says: "under"; top: number; bottom: number }
 
 /** A message of the phone. */
 export type PhoneSays = PhoneAnswers | PhoneHeard | PhoneTells
@@ -212,6 +221,7 @@ const PAGE: { [Says in PageSays["says"]]: Fields } = {
   writes: { text, quote: (quote) => quote === undefined || quote === true },
   sent: { id: count },
   unsent: { id: count, why: text },
+  asking: { open: (open) => typeof open === "boolean" },
 }
 
 /** What reads as what the phone heard on a socket or tells unasked, by
@@ -221,6 +231,7 @@ const PHONE: { [Says in (PhoneHeard | PhoneTells)["says"]]: Fields } = {
   text: { socket: count, text },
   closed: { socket: count },
   written: { id: count, text, route: text },
+  under: { top: count, bottom: count },
 }
 
 /** `said` as the message `messages` has by its `says`, or nothing. */
