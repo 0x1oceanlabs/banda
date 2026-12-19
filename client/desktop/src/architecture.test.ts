@@ -375,7 +375,6 @@ test("what in the bridge is a function with knowledge only falls", () => {
  * one from there, or names a file or a call only a judge needs.
  */
 const JUDGES: Record<string, readonly string[]> = {
-  "client/desktop/src/routes.ts": ["doorKept", "doorsKept"],
   "client/desktop/src/joined.ts": [
     "addedAs",
     "handedFrom",
@@ -396,24 +395,22 @@ const JUDGED_BY = ["host-doors.json", "host-keys.json", "network.dial"]
 // list: reach-judged-in-window
 const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
   "client/core/src/hosts.ts": ["#judgeHere", "#shownNow", "notAnswered"],
+  // Read once as main starts, by `moved`, and written no more (#3045).
+  "client/desktop/src/doors-moved.ts": ["host-doors.json"],
   "client/desktop/src/engine.ts": ["network.dial"],
   "client/desktop/src/forward.ts": ["host-keys.json"],
   "client/desktop/src/hosts.ts": [
     "addedAs",
-    "doorsKept",
     "handedFrom",
     "joinedOf",
     "nameFrom",
   ],
   "client/desktop/src/joined.ts": [
     "addedAs",
-    "doorKept",
-    "doorsKept",
     "handedFrom",
     "joinedOf",
     "nameFrom",
   ],
-  "client/desktop/src/routes.ts": ["doorKept", "doorsKept", "host-doors.json"],
   "client/web/src/settings/machines.ts": ["numbered"],
   "client/web/src/sidebar/list/MachinesPopover.tsx": ["notAnswered"],
 }
@@ -503,16 +500,16 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
   ).toEqual([])
   expect(
     judgedBy(
-      "export const doorsKept = 1\nconst x = 2",
-      at("client/desktop/src/routes.ts")
+      "export const addedAs = 1\nconst x = 2",
+      at("client/desktop/src/joined.ts")
     )
-  ).toEqual(["doorsKept"])
+  ).toEqual(["addedAs"])
   expect(
     judgedBy(
-      'import { doorsKept } from "./routes"',
+      'import { addedAs } from "./joined"',
       at("client/desktop/src/hosts.ts")
     )
-  ).toEqual(["doorsKept"])
+  ).toEqual(["addedAs"])
 })
 
 /**

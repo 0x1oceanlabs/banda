@@ -22,20 +22,16 @@ import { nameFrom } from "./joined"
 import { doorHosts } from "./hosts"
 import { OwnEngine } from "./engine"
 import type { BySsh, ToBring } from "./by-ssh"
+import { addOf, diffOf, Hosts, onBack, suggestionsOf } from "./hosts"
 import {
   addedTo,
-  addOf,
-  diffOf,
-  Hosts,
   hostsOf,
-  onBack,
   removedFrom,
   rewrite,
   setIn,
   setOf,
-  suggestionsOf,
-} from "./hosts"
-import { ownOf, type Times } from "./routes"
+} from "./hosts-file"
+import { type Listed, NOT_FOUND_YET, ownOf, type Times } from "./routes"
 import { terminalArgs } from "./ssh"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"
@@ -683,6 +679,8 @@ type Roads = Map<
     relay?: string
     says?: { door?: string; relay?: string }
     as?: string
+    /** How this machine's engine refuses to be handed it. */
+    refuses?: "revoked" | "conflict" | "not_found"
   }
 >
 
@@ -705,15 +703,19 @@ const ownEngine = (
   const hold = fakeHold(dial, roads, askedAgain)
   return Layer.succeed(OwnEngine)({
     dial,
-    hand: (machine: Machine) =>
-      Effect.sync(() => {
-        const { door, relay } = machine
-        roads.set(machine.host_key, {
-          ...roads.get(machine.host_key),
-          door,
-          relay,
-        })
-      }),
+    hand: (machine: Machine) => {
+      const code = roads.get(machine.host_key)?.refuses
+      return code
+        ? Effect.fail(new Refused({ message: `refused: ${code}`, code }))
+        : Effect.sync(() => {
+            const { door, relay } = machine
+            roads.set(machine.host_key, {
+              ...roads.get(machine.host_key),
+              door,
+              relay,
+            })
+          })
+    },
     again: (hostKey: string) =>
       Effect.gen(function* () {
         const now = yield* askedAgain(hostKey)
@@ -965,28 +967,13 @@ it.live(
 )
 
 it.live(
-  "what the engine says of a machine it brought is kept: the host key it proved, and the device this one is there, which an engine from before would be asked by; the roads main kept of it go to the engine first, and are the engine's from then on",
+  "what the engine says of a machine it brought is the engine's to keep: main keeps the host key it proved with its row and no pairing, and asks it by what the engine handed this device there, which an engine from before would be asked by (#3045, 4c-2b)",
   () =>
     Effect.gen(function* () {
       const fake = fakeHosts()
       const proved = join(fake.dir, "host-keys.json")
-      const doors = join(fake.dir, "host-doors.json")
-      const at = "http://127.0.0.1:9"
-      writeFileSync(doors, keptDoor(HOST_KEY, at))
-      const roads: Roads = new Map()
-      const on = () =>
-        hostsOn(fake, {}, DEVBOX_TOML, KEY, proved, undefined, roads)
       const asked = () => fake.engine.asks.at(-1)!
-      yield* Effect.gen(function* () {
-        const hosts = yield* Hosts
-        yield* until(() => roads.has(HOST_KEY))
-        expect(roads.get(HOST_KEY)).toEqual({ door: at, relay: undefined })
-        // Its door answers nothing; asked anew, ssh brings it.
-        roads.clear()
-        yield* reaches((host) => host.state === "away")
-        expect((yield* hosts.current)[0]).toMatchObject({ hostKey: HOST_KEY })
-      }).pipe(Effect.scoped, Effect.provide(on()))
-      writeFileSync(doors, JSON.stringify({}))
+      const on = () => hostsOn(fake, {}, DEVBOX_TOML, KEY, proved)
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         yield* hosts.address("devbox")
@@ -994,20 +981,236 @@ it.live(
         expect(JSON.parse(readFileSync(proved, "utf8"))).toEqual({
           [HOST_KEY]: "devbox",
         })
-        expect(JSON.parse(readFileSync(doors, "utf8"))).toEqual({
-          devbox: {
-            hostKey: HOST_KEY,
+        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
+      }).pipe(Effect.scoped, Effect.provide(on()))
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        // The engine hands what it brought: that row, asked anew by it.
+        yield* hosts.hand([
+          {
+            name: "devbox",
+            host_key: HOST_KEY,
+            door: "http://127.0.0.1:9",
             device: "device-1",
           },
+        ])
+        yield* until(() => asked().was !== undefined)
+        expect(asked().was).toEqual({ host_key: HOST_KEY, device: "device-1" })
+        expect((yield* hosts.current).map(({ name }) => name)).toEqual([
+          "devbox",
+        ])
+      }).pipe(Effect.scoped, Effect.provide(on()))
+    }),
+  20_000
+)
+
+it.live(
+  "what main kept of each machine before goes to this machine's engine once, with its row's roads, and its host key with its row: a row with a door and no ssh leaves hosts.toml once the engine handed it, one with ssh or a relay alone stays, away until handed, and host-doors.json stays as it was, so a Stable gone back to finds each (#3045, 4c-2b)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      const doors = join(fake.dir, "host-doors.json")
+      const marker = join(fake.dir, "host-doors.moved")
+      const file = join(fake.dir, "hosts.toml")
+      const harbor = "https://harbor.tail1234.ts.net"
+      const relay = "https://relay.example"
+      const [h, d, f] = ["a", "b", "c"].map((one) => one.repeat(43))
+      const kept = JSON.stringify({
+        [harbor]: { hostKey: h, device: "dev-h" },
+        devbox: {
+          hostKey: d,
+          device: "dev-d",
+          door: "https://devbox.x.ts.net",
+        },
+        far: { hostKey: f, device: "dev-f" },
+      })
+      writeFileSync(doors, kept)
+      const toml = [
+        DEVBOX_TOML,
+        `[[hosts]]\nname = "harbor"\ndoor = "${harbor}"\n`,
+        `[[hosts]]\nname = "far"\nrelay = "${relay}"\n`,
+      ].join("\n")
+      const roads: Roads = new Map()
+      const on = (text: string, times: Partial<Times> = {}) =>
+        hostsOn(fake, times, text, KEY, proved, undefined, roads)
+      /** The pairing a window before 4c-2b finds of `row` (`doorKept` at
+       * Stable 0.3159), from what is on disk now. */
+      const before = (row: Listed) => {
+        const was = JSON.parse(readFileSync(doors, "utf8")) as Record<
+          string,
+          { hostKey: string }
+        >
+        return (
+          was[row.ssh ?? row.door ?? row.name] ??
+          (row.door === undefined ? undefined : was[row.door]) ??
+          (row.relay === undefined ? undefined : was[row.name])
+        )
+      }
+      // Not handed back in time: harbor's row stays, and so does the move.
+      yield* Effect.gen(function* () {
+        yield* Hosts
+        yield* until(() => roads.has(h) && roads.has(f))
+        yield* Effect.sleep(400)
+        expect(readFileSync(file, "utf8")).toContain("harbor")
+        expect(existsSync(marker)).toBe(false)
+      }).pipe(Effect.scoped, Effect.provide(on(toml, { answer: 100 })))
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        // Its key kept, one not handed yet is away until it is.
+        const far = yield* hosts.changes.pipe(
+          Stream.map((now) => now.find((one) => one.name === "far")),
+          Stream.filter((one) => one?.state === "away"),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow)
+        )
+        expect(far).toMatchObject({
+          why: NOT_FOUND_YET,
         })
+        yield* until(() => roads.has(h))
+        yield* hosts.hand([
+          { name: "harbor", host_key: h, door: harbor, device: "dev-h" },
+          { name: "far", host_key: f, relay, device: "dev-f" },
+        ])
+        yield* until(() => existsSync(marker))
+        expect(readFileSync(file, "utf8")).not.toContain("harbor")
+        expect(roads.get(h)).toMatchObject({ door: harbor })
+        expect(roads.get(d)).toMatchObject({ door: "https://devbox.x.ts.net" })
+        expect(roads.get(f)).toMatchObject({ relay })
+        expect(JSON.parse(readFileSync(proved, "utf8"))).toMatchObject({
+          [h]: harbor,
+          [d]: "devbox",
+          [f]: "far",
+        })
+        // Written no more, and read as a Stable from before reads it: the
+        // rows it reaches by still find their pairings.
+        expect(readFileSync(doors, "utf8")).toBe(kept)
+        const rows = hostsOf(readFileSync(file, "utf8")).hosts
+        expect(rows.map(({ name }) => name)).toEqual(["devbox", "far"])
+        for (const row of rows) expect(before(row)).toBeDefined()
+        // The door's machine is the engine's handed one from then on.
+        expect((yield* hosts.current).map(({ name }) => name)).toEqual([
+          "devbox",
+          "far",
+          "harbor",
+        ])
+      }).pipe(Effect.scoped, Effect.provide(on(readFileSync(file, "utf8"))))
+      // Done once: a third start hands nothing.
+      roads.clear()
+      yield* Effect.gen(function* () {
+        yield* Hosts
+        yield* Effect.sleep(200)
+        expect(roads.size).toBe(0)
+      }).pipe(Effect.scoped, Effect.provide(on(readFileSync(file, "utf8"))))
+    }),
+  20_000
+)
+
+it.live(
+  "the move counts a row refused for good as done, which stays as it is, and tries one the engine did not take again at the next start (#3045, 4c-2b)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      const marker = join(fake.dir, "host-doors.moved")
+      const file = join(fake.dir, "hosts.toml")
+      const [g, o] = ["g", "o"].map((one) => one.repeat(43))
+      const [gone, old] = ["https://gone.x.ts.net", "https://old.x.ts.net"]
+      writeFileSync(
+        join(fake.dir, "host-doors.json"),
+        JSON.stringify({
+          [gone]: { hostKey: g, device: "dev-g" },
+          [old]: { hostKey: o, device: "dev-o" },
+        })
+      )
+      const toml = [
+        `[[hosts]]\nname = "gone"\ndoor = "${gone}"\n`,
+        `[[hosts]]\nname = "old"\ndoor = "${old}"\n`,
+      ].join("\n")
+      const roads: Roads = new Map([
+        [g, { refuses: "conflict" }],
+        [o, { refuses: "not_found" }],
+      ])
+      const on = () => hostsOn(fake, {}, toml, KEY, proved, undefined, roads)
+      yield* Effect.gen(function* () {
+        yield* Hosts
+        yield* until(() =>
+          logged.some((one) => one.includes("did not take old"))
+        )
+        yield* Effect.sleep(200)
+        expect(existsSync(marker)).toBe(false)
+      }).pipe(Effect.scoped, Effect.provide(on()))
+      // The engine takes it now: done, and the one refused stays.
+      roads.set(o, {})
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* until(() => roads.get(o)?.door === old)
+        yield* hosts.hand([
+          { name: "old", host_key: o, door: old, device: "dev-o" },
+        ])
+        yield* until(() => existsSync(marker))
+        expect(
+          hostsOf(readFileSync(file, "utf8")).hosts.map(({ name }) => name)
+        ).toEqual(["gone"])
+      }).pipe(Effect.scoped, Effect.provide(on()))
+    }),
+  20_000
+)
+
+it.live(
+  "an ssh host's pairing kept before is what the engine brings it as, read only, until the move is done; a host-doors.json Banda did not write is none, said once (#3045, 4c-2b)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      const doors = join(fake.dir, "host-doors.json")
+      const marker = join(fake.dir, "host-doors.moved")
+      const kept = JSON.stringify({
+        devbox: { hostKey: HOST_KEY, device: "device-1" },
+      })
+      writeFileSync(doors, kept)
+      const on = () => hostsOn(fake, {}, DEVBOX_TOML, KEY, proved)
+      const asked = () => fake.engine.asks.at(-1)!
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.address("devbox")
+        expect(fake.engine.asks[0]!.was).toEqual({
+          host_key: HOST_KEY,
+          device: "device-1",
+        })
+        yield* until(() => existsSync(marker))
+        expect(readFileSync(doors, "utf8")).toBe(kept)
       }).pipe(Effect.scoped, Effect.provide(on()))
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
         yield* hosts.address("devbox")
-        expect(asked().was).toEqual({ host_key: HOST_KEY, device: "device-1" })
-        // With no road of it kept, none is handed.
-        expect(roads.size).toBe(0)
+        expect(asked().was).toBeUndefined()
       }).pipe(Effect.scoped, Effect.provide(on()))
+      // Not as Banda wrote it: none, and no pairing is read.
+      const other = fakeHosts()
+      writeFileSync(
+        join(other.dir, "host-doors.json"),
+        JSON.stringify({ devbox: { hostKey: "short" } })
+      )
+      yield* Effect.gen(function* () {
+        const hosts = yield* Hosts
+        yield* hosts.address("devbox")
+        expect(other.engine.asks.at(-1)!.was).toBeUndefined()
+        expect(
+          logged.filter((one) => one.includes("is not as Banda wrote it"))
+        ).toHaveLength(1)
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          hostsOn(
+            other,
+            {},
+            DEVBOX_TOML,
+            KEY,
+            join(other.dir, "host-keys.json")
+          )
+        )
+      )
     }),
   20_000
 )
@@ -1062,28 +1265,6 @@ it.live(
         yield* reaches((host) => host.state === "live")
         expect(fake.engine.asks).toHaveLength(1)
       }).pipe(Effect.scoped, Effect.provide(hostsOn(fake)))
-    }),
-  20_000
-)
-
-it.live(
-  "a machine refused here and by this machine's engine is asked for again from here, as the roads main kept of it are not handed yet",
-  () =>
-    Effect.gen(function* () {
-      const fake = fakeHosts({
-        brings: [[refusedBy(ANOTHERS)]],
-      })
-      const proved = join(fake.dir, "host-keys.json")
-      writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
-      writeFileSync(
-        join(fake.dir, "host-doors.json"),
-        keptDoor(HOST_KEY, "http://127.0.0.1:9")
-      )
-      const rows = `${DEVBOX_TOML}\n[[hosts]]\nname = "arc"\nssh = "arc"\n`
-      yield* until(() => fake.engine.of("devbox").length > 1).pipe(
-        Effect.scoped,
-        Effect.provide(hostsOn(fake, { refused: 50 }, rows, KEY, proved))
-      )
     }),
   20_000
 )
@@ -1158,18 +1339,6 @@ const doorOf = (hostKey: string) =>
     }),
     (server) => Effect.sync(() => server.close())
   )
-
-/** What `host-doors.json` keeps of devbox, whose door `at` serves. */
-const keptDoor = (key: string, at: string) =>
-  JSON.stringify({
-    devbox: {
-      hostKey: key,
-      device: "device-0",
-      build: "old",
-      version: "0.1.0-dev.1",
-      door: at,
-    },
-  })
 
 it.live(
   "this machine woke: a machine that is away is asked for again at once, and no engine stopped there is started; so is one the Person tries again; a live one stays as it is",
@@ -2083,15 +2252,23 @@ it.live(
         const hosts = yield* Hosts
         // Found a relay first, as the page asks.
         yield* hosts.door(relay, key)
-        const entry = yield* hosts.join(
-          {
-            door: relay,
-            hostKey: key,
-            device: "device-9",
-            name: "Arc",
-          },
-          Effect.die("a relay's is not handed")
+        const joining = yield* Effect.forkScoped(
+          hosts.join(
+            {
+              door: relay,
+              hostKey: key,
+              device: "device-9",
+              name: "Arc",
+            },
+            Effect.die("a relay's is handed by the window")
+          )
         )
+        // This machine's engine says what the window handed it.
+        yield* until(() => roads.get(key)?.relay === relay)
+        yield* hosts.hand([
+          { name: "Arc", host_key: key, relay, device: "device-9" },
+        ])
+        const entry = yield* Fiber.join(joining)
         expect(entry).toEqual({ name: "arc", relay })
         const live = yield* reaches((host) => host.state === "live")
         expect(live).toMatchObject({ name: "arc", route: "relay" })
@@ -2135,7 +2312,7 @@ it.live(
 )
 
 it.live(
-  "a machine joined through its relay is reached as the device the engine's hold went as there, the one the network knows this window by once that machine joined this network (#2804) or the one it paired where it never did (#3352); this device keeps its pairing, and its relay is handed to the engine that holds it (ADR 0164; #3045)",
+  "a machine joined through its relay is reached as the device the engine's hold went as there, the one the network knows this window by once that machine joined this network (#2804) or the one it paired where it never did (#3352); its pairing is handed to the engine that holds it, and its row keeps its name and relay alone, found by its host key (ADR 0164; #3045, 4c-2b)",
   () =>
     Effect.gen(function* () {
       const key = "m".repeat(43)
@@ -2155,24 +2332,37 @@ it.live(
         const hosts = yield* Hosts
         // Found a relay first, as the page asks.
         yield* hosts.door(relay, key)
-        yield* hosts.join(
-          {
-            door: relay,
-            hostKey: key,
-            device: "device-9",
-            name: "Arc",
-          },
-          Effect.die("a relay's is not handed")
+        const joining = yield* Effect.forkScoped(
+          hosts.join(
+            {
+              door: relay,
+              hostKey: key,
+              device: "device-9",
+              name: "Arc",
+            },
+            Effect.die("a relay's is handed by the window")
+          )
         )
+        // Handed as that machine paired it, which the engine then says.
+        yield* until(() => roads.get(key)?.relay === relay)
+        yield* hosts.hand([
+          { name: "Arc", host_key: key, relay, device: "device-9" },
+        ])
+        expect(yield* Fiber.join(joining)).toEqual({ name: "arc", relay })
+        expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toContain(
+          `relay = "${relay}"`
+        )
+        expect(JSON.parse(readFileSync(proved, "utf8"))).toEqual({
+          [key]: "arc",
+        })
         yield* reaches((host) => host.state === "live")
+        expect((yield* hosts.current).map(({ name }) => name)).toEqual(["arc"])
         expect(yield* hosts.address("arc")).toMatchObject({
           door: { device: "device-here", hostKey: key },
         })
-        const kept = JSON.parse(
-          readFileSync(join(fake.dir, "host-doors.json"), "utf8")
-        )
-        // The pairing stays as that machine made it: the engine decides.
-        expect(kept.arc.device).toBe("device-9")
+        // Nothing of it in main's old file: a Stable from before finds no
+        // pairing for its row, and says so in words.
+        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
         expect(roads.get(key)).toEqual({ relay, as: "device-here" })
       }).pipe(
         Effect.scoped,
@@ -2411,7 +2601,7 @@ it.live(
         const refused = yield* Effect.flip(hosts.set("away", { ssh: "away" }))
         expect(refused.message).toContain("through its relay alone")
         expect(readFileSync(file, "utf8")).toBe("")
-        expect(existsSync(join(fake.dir, "host-doors.json"))).toBe(false)
+        expect(existsSync(join(fake.dir, "host-keys.json"))).toBe(false)
         // It says a door: its hold moves there, live all the while.
         const seen = yield* watched
         const at = `http://127.0.0.1:${port}`
@@ -2513,7 +2703,9 @@ it.live(
       const { port } = door.address() as AddressInfo
       const fake = fakeHosts({ brings: [[awayBy("ssh could not reach it")]] })
       const proved = join(fake.dir, "host-keys.json")
-      // Paired there before, by ssh, as the hand trial's Mac is at arc.
+      // Paired there before, by ssh, as the hand trial's Mac is at arc:
+      // kept by a window from before, and moved to the engine as it starts.
+      const roads: Roads = new Map()
       writeFileSync(
         join(fake.dir, "host-doors.json"),
         JSON.stringify({
@@ -2529,6 +2721,16 @@ it.live(
       const toml = `[[hosts]]\nname = "arc"\nssh = "arc"\nrelay = "https://relay.example"\n`
       yield* Effect.gen(function* () {
         const hosts = yield* Hosts
+        // The engine took it, and hands it as it holds it.
+        yield* until(() => roads.has(key))
+        yield* hosts.hand([
+          {
+            name: "arc",
+            host_key: key,
+            relay: "https://relay.example",
+            device: "device-9",
+          },
+        ])
         const live = yield* reaches((host) => host.state === "live")
         // The build a window from before kept is not said: the engine there
         // says its own as it welcomes the page.
@@ -2543,7 +2745,7 @@ it.live(
         })
       }).pipe(
         Effect.scoped,
-        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial))
+        Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
       )
     }).pipe(Effect.scoped),
   20_000

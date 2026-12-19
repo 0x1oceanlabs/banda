@@ -4,15 +4,12 @@
  * 0152, decision 6; ADR 0164, decision 8) that is none of them, each
  * machine once, by a name no other host has. A row of the file that is
  * a machine handed keeps its ssh settings, and is reached by what it was
- * handed where it keeps no pairing of its own.
+ * handed: this machine's engine keeps every pairing (#3045, 4c-2b).
  */
-import { doorWords } from "@banda/core"
 import type { Machine } from "@banda/contract/network"
 import {
   DEVICE,
   type Door,
-  doorKept,
-  doorsKept,
   HOST_KEY,
   type Listed,
   isDoor,
@@ -60,19 +57,11 @@ export function nameFrom(
   return named
 }
 
-/** A name for a machine handed as `name`, at `door` or at its relay alone,
- * past the names `taken`: its door's, or where it has none its own. */
-const nameOf = (
-  name: string,
-  door: string | undefined,
-  taken: readonly { name?: unknown }[]
-) => nameFrom(door === undefined ? name : doorWords(door), taken)
-
 /** The machines handed, as hosts: only what Banda takes of another
  * machine's word, and one machine once, by its host key, as a browser
- * takes it; by the name its machine says, where it is one a host takes.
- * One is at its door, or, as one of the file's joined through its relay,
- * at that relay alone. */
+ * takes it; by the name its machine says, made one a host takes, whatever
+ * road it has. One is at its door, or, as one of the file's joined
+ * through its relay, at that relay alone. */
 export function handedFrom(machines: readonly Machine[]): Listed[] {
   const now: Listed[] = []
   for (const { name, host_key, device, ...said } of machines) {
@@ -86,7 +75,7 @@ export function handedFrom(machines: readonly Machine[]): Listed[] {
     )
       continue
     now.push({
-      name: NAME.test(name) && !KEPT.has(name) ? name : nameOf(name, door, []),
+      name: NAME.test(name) && !KEPT.has(name) ? name : nameFrom(name, []),
       ...(door === undefined ? { relay } : { door }),
       handed: { hostKey: host_key, device, door },
     })
@@ -96,7 +85,8 @@ export function handedFrom(machines: readonly Machine[]): Listed[] {
 
 /** The host of `file` that is the machine at `door`, or the one that
  * proved `hostKey`, by its name; none where none is. One machine is one
- * host: a key another host proved is that machine, by another address. */
+ * host: a key another host proved is that machine, by another address,
+ * and one joined through its relay proved it by its name. */
 export function addedAs(
   file: readonly Listed[],
   door: string,
@@ -105,24 +95,31 @@ export function addedAs(
   proved = provedKept(run)
 ): string | undefined {
   const holder = proved[hostKey]
-  const kept = doorsKept(run)
   return file.find(
     (one) =>
-      one.door === door ||
-      (holder !== undefined && whereOf(one) === holder) ||
-      (one.relay !== undefined && kept[one.name]?.hostKey === hostKey)
+      one.door === door || (holder !== undefined && whereOf(one) === holder)
   )?.name
 }
 
+/** The name each machine handed was given, by its host key, with the name
+ * it said then: it keeps it while it says the same, as another host
+ * comes or goes. */
+export type Named = Map<string, { said: string; as: string }>
+
 /** The hosts to reach: `file`'s, then each of `handed` that is none of
- * them, by a name none of them has; and what each host that is a machine
- * handed was handed by, by its name, one of the file's too. */
+ * them, by a name none of them has, or the one it was given (`named`);
+ * and what each host that is a machine handed was handed by, by its
+ * name, one of the file's too, which is reached by it. */
 export function joinedOf(
   file: readonly Listed[],
   handed: readonly Listed[],
-  run: Run
+  run: Run,
+  named: Named = new Map()
 ): { hosts: Listed[]; handedAs: Map<string, Door> } {
   const handedAs = new Map<string, Door>()
+  // Kept only for the machines handed now.
+  const now = new Set(handed.map((one) => one.handed?.hostKey))
+  for (const key of named.keys()) if (!now.has(key)) named.delete(key)
   if (handed.length === 0) return { hosts: [...file], handedAs }
   const proved = provedKept(run)
   const taken: { name?: unknown }[] = [...file]
@@ -133,15 +130,22 @@ export function joinedOf(
       if (at) handedAs.set(row, at)
       return []
     }
-    const free = !taken.some((other) => other.name === name)
-    const as = free ? name : nameOf(name, door, taken)
+    const free = (one: string) => !taken.some((other) => other.name === one)
+    const was = at && named.get(at.hostKey)
+    const as =
+      was && was.said === name && free(was.as)
+        ? was.as
+        : free(name)
+          ? name
+          : nameFrom(name, taken)
+    if (at) named.set(at.hostKey, { said: name, as })
     taken.push({ name: as })
     if (at) handedAs.set(as, at)
     return [{ ...one, name: as }]
   })
   const rows = file.map((row) => {
     const at = handedAs.get(row.name)
-    return at && !doorKept(row, run) ? { ...row, handed: at } : row
+    return at ? { ...row, handed: at } : row
   })
   return { hosts: [...rows, ...more], handedAs }
 }

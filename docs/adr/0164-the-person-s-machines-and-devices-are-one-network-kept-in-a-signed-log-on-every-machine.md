@@ -69,6 +69,9 @@ proposed them.
      ADR 0152): the engine keeps both, and `network.machines` says them.
      `hosts.toml`'s relay rows and `host-doors.json` move into them at a
      first start, and go.
+     _As built 2026-12-19 (#3045, 4c-2b):_ they move, and stay on disk,
+     read once and written no more, for a Stable from before to go back
+     to; a later slice takes them out.
 
 4. **Who signs.** A machine of the network signs, and vouches for the
    machines and devices it adds. A device signs nothing: a gesture on it

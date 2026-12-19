@@ -27,7 +27,6 @@
  * there runs on as Banda quits here, as that machine's service.
  */
 import { readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
 import type { DialledTeam, Held, Machine, Was } from "@banda/contract/network"
 import { Refused, writeWhole } from "@banda/desktop-kit"
 import {
@@ -49,26 +48,15 @@ export type Entry = HostEntry & { ssh: string }
 
 /** Any host of `hosts.toml`: one ssh reaches, or one joined at its door
  * (ADR 0152, decision 2), which has a `door` and no `ssh`. A machine this
- * device was handed (`Hosts.hand`) is one too, not the file's: it has
- * what this device is at its door, in memory alone. */
+ * device was handed (`Hosts.hand`) is one too, not the file's. Either has
+ * `handed` once this machine's engine handed it to this device: what
+ * this device is there, the engine's record and no file's. */
 export type Listed = HostEntry & { readonly handed?: Door }
 
-/** What a host's kept records go by, its host key and its door: its ssh
- * address, or its door where it has none. */
+/** What a host's proved host key is kept by (`host-keys.json`): its ssh
+ * address, its door where it has none, or its name where it has neither,
+ * as one joined through its relay. */
 export const whereOf = (host: Listed) => host.ssh ?? host.door ?? host.name
-
-/** What this device keeps of `host`'s door, a row of `hosts.toml`: under
- * what it goes by, or under its door, as it was joined there before it
- * got an ssh address. */
-export const doorKept = (host: Listed, run: Run): Door | undefined => {
-  const kept = doorsKept(run)
-  return (
-    kept[whereOf(host)] ??
-    (host.door === undefined ? undefined : kept[host.door]) ??
-    // One joined through its relay is kept by its name.
-    (host.relay === undefined ? undefined : kept[host.name])
-  )
-}
 
 /** A relay's address, as `hosts.toml` names it: http or https, a host
  * and a port, no path. */
@@ -86,58 +74,25 @@ const refused = (why: string): Ended => ({ state: "refused", why })
 /** A host whose key is another's, as `provedBy` judges it here: told by
  * this very value, never by its words. */
 const ANOTHERS = refused("it says the host key that another machine proved")
+/** Why a row this machine's engine has not handed is away: as Banda
+ * starts, and after its engine restarts, until the engine says it. */
+export const NOT_FOUND_YET =
+  "Banda has not found this machine yet: it tries again in a moment. If it stays so, remove it and add it again."
 
-/** What this machine's engine is to hold of `host`, as this device keeps
- * it there: the door to hold it by, or why there is none. One the engine
- * handed is its own word, and is not handed back: a road that machine
- * says, itself or in the network's log, would stand as handed once it
- * says another. One main keeps is handed to the engine first, with the
- * roads main keeps of it, a machine of this machine's network too: one an
- * engine from before joined keeps no road there of its own, and the road
- * handed stands (#3045; 4c takes main's `host-doors.json` out). One the
- * engine would not take stays on the roads it had, and says why: refused
- * where the network removed it for good or it is one past the most, else
- * away for now. */
-const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
-  Effect.gen(function* () {
-    if (run.key === undefined)
-      return refused("a window served for development pairs with no machine")
-    if (host.handed !== undefined) return host.handed
-    const kept = doorKept(host, run)
-    if (kept === undefined)
-      return refused(
-        "this device keeps no pairing with it: remove it and add it again"
-      )
-    // The door its pairing keeps, before the file's.
-    const door = kept.door ?? host.door
-    const relay = host.relay ?? kept.relay
-    if (door === undefined && relay === undefined)
-      return away("no road to it is kept here: neither its door nor a relay")
-    if (!(yield* provedBy(host, kept.hostKey, run))) return ANOTHERS
-    const machine: Machine = {
-      name: host.name,
-      host_key: kept.hostKey,
-      device: kept.device,
-      ...(door !== undefined && { door }),
-      ...(relay !== undefined && { relay }),
-    }
-    return yield* run.hand(machine).pipe(
-      Effect.as<Door | Ended>(kept),
-      Effect.catch((no) =>
-        Console.error(
-          `banda: this machine's engine does not hold ${host.name}: ${no.message}`
-        ).pipe(
-          // Removed by the network, or past the most a device is handed
-          // (ADR 0152, decision 6): neither passes by itself.
-          Effect.as(
-            no.code === "revoked" || no.code === "conflict"
-              ? refused(no.message)
-              : away(no.message)
-          )
-        )
-      )
-    )
-  })
+/** What this machine's engine holds `host` by: what it handed this
+ * device, its own record and the only one (#3045, 4c-2b). Not handed
+ * yet, as at a start or once the engine started again, one whose host
+ * key this device keeps is away until it is; one with none is refused,
+ * as nothing brings it back. */
+const toHold = (host: Listed, run: Run): Door | Ended =>
+  run.key === undefined
+    ? refused("a window served for development pairs with no machine")
+    : (host.handed ??
+      (Object.values(provedKept(run)).includes(whereOf(host))
+        ? away(NOT_FOUND_YET)
+        : refused(
+            "this device keeps no pairing with it: remove it and add it again"
+          )))
 
 /** Whether `door` is written as a door's address, by the engine's rule
  * (`doorParts`): https, a name and a port, no path; or this machine's
@@ -237,8 +192,11 @@ export type Run = {
   /** The engine goes to the machine of `hostKey` again now, as the
    * Person asks, past any wait or refusal (`OwnEngine.again`). */
   readonly again: (hostKey: string) => Effect.Effect<void>
+  /** What this device is at `host`'s machine, for this machine's engine
+   * to bring it by ssh as (`wasOf` in doors-moved.ts). */
+  readonly was: (host: Listed) => Effect.Effect<Was | undefined>
   /** Hands this device `machine` on this machine's engine
-   * (`OwnEngine.hand`). */
+   * (`OwnEngine.hand`), which keeps it from then on. */
   readonly hand: (machine: Machine) => Effect.Effect<void, Refused>
 }
 
@@ -253,22 +211,6 @@ const BY_ROUTE = {
 /** What the log says of a host whose engine stopped there as asked. */
 const stoppedWords = ({ name }: Listed) =>
   `banda: ${name}'s engine stopped as asked; Banda starts it again when asked`
-
-/** What this device keeps of `host` from before its engine brought it by
- * ssh, for the engine to keep. */
-const wasOf = (host: Listed, run: Run): Was | undefined => {
-  const kept = doorKept(host, run) ?? host.handed
-  return kept && { host_key: kept.hostKey, device: kept.device }
-}
-
-/** Keeps what the engine said of `host` as it brought it by ssh, in
- * place of what main kept: its host key, and the device this one is
- * there. Its roads are the engine's to keep from then on. */
-const broughtAs = (ssh: string, hostKey: string, device: string, run: Run) => {
-  const was = doorsKept(run)[ssh]
-  if (was?.hostKey !== hostKey || was.device !== device || was.door)
-    doorsKept(run, { [ssh]: { hostKey, device } })
-}
 
 /**
  * Keeps `host` reached for good, as this machine's engine says where it
@@ -306,8 +248,7 @@ export const keep = (
       // stopped or refused.
       const next = yield* Deferred.make<void>()
       yield* begin(next)
-      // The roads main still keeps of it go to the engine first.
-      const kept = yield* toHold(host, run)
+      const kept = toHold(host, run)
       let link = { state: "connecting" } as Link
       const says = ({ reach, address, why, ...said }: Held) =>
         Effect.gen(function* () {
@@ -334,7 +275,6 @@ export const keep = (
           }
           if (reach.state === "live" && address && hostKey && device) {
             start = false
-            if (ssh !== undefined) broughtAs(ssh, hostKey, device, run)
             const route = reach.ssh ? "ssh" : ROUTES[reach.road]
             // The page hears its build in its engine's own welcome.
             const none = { build: null, version: null }
@@ -366,19 +306,19 @@ export const keep = (
         asked && "hostKey" in kept ? run.again(kept.hostKey) : Effect.void
       // ssh may be there before its door and its relay said they are not.
       if (ssh === undefined) yield* again
+      const was = ssh === undefined ? undefined : yield* run.was(host)
       const hears: Stream.Stream<Held> | undefined =
         ssh !== undefined
           ? run
-              .bring({ name: host.name, start, was: wasOf(host, run) })
+              .bring({ name: host.name, start, was })
               .pipe(Stream.mergeEffect(again))
           : "hostKey" in kept
             ? run.hold(kept.hostKey)
             : undefined
       // Refused for another's key as judged here, it is let go of and
-      // asked again later, with the roads kept of it here; refused by the
-      // engine alone, the engine asks it again itself.
-      const hearsOn = () =>
-        link.state !== "refused" || (link !== ANOTHERS && kept !== ANOTHERS)
+      // asked again later; refused by the engine alone, the engine asks
+      // it again itself.
+      const hearsOn = () => link.state !== "refused" || link !== ANOTHERS
       const pressed = Effect.as(Deferred.await(next), true)
       asked =
         hears !== undefined &&
@@ -416,47 +356,13 @@ export const keep = (
     }
   })
 
-/** What this device keeps of a machine it paired at, by its address, to
- * reach its door on the tailnet: the host key it proved, the device this
- * one is there, and where its door is served, once it said. */
+/** What this machine's engine handed this device of a machine: the host
+ * key it proved, the device this one is there, and its door, where it
+ * was handed one. */
 export type Door = {
   hostKey: string
   device: string
   door?: string
-  /** The relay it is reached at by its host key, as a build before #3045
-   * PR 5 learned it once joined at its door (ADR 0177, decision 4): its
-   * entry's `relay` goes first. Read only, until 4c removes the file: the
-   * engine's hold hears that relay itself now. */
-  relay?: string
-}
-
-/** Those kept for a run of main with no file. */
-let doorsHere: Record<string, Door> = {}
-
-/** The doors kept, in `host-doors.json` beside the host keys; with
- * `more`, kept with those too. A file that does not read is none. */
-export const doorsKept = (run: Run, more?: Record<string, Door>) => {
-  const file =
-    run.proved === undefined
-      ? undefined
-      : join(dirname(run.proved), "host-doors.json")
-  let kept = doorsHere
-  if (file !== undefined)
-    try {
-      kept = JSON.parse(readFileSync(file, "utf8")) as Record<string, Door>
-    } catch {
-      kept = {}
-    }
-  if (more === undefined) return kept
-  kept = { ...kept, ...more }
-  doorsHere = kept
-  if (file !== undefined)
-    try {
-      writeWhole(file, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
-    } catch {
-      // Kept for this run alone.
-    }
-  return kept
 }
 
 /** A host key, as an engine says it: an Ed25519 key in base64url. */
@@ -477,7 +383,7 @@ export const DEVICE = /^[\w-]{1,64}$/
  * handed claims no key: its own machine's record says it, and a host of
  * `hosts.toml` that proves the same is that machine (`run.claimed`).
  */
-const provedBy = (host: Listed, hostKey: string, run: Run) =>
+export const provedBy = (host: Listed, hostKey: string, run: Run) =>
   Effect.gen(function* () {
     if (host.handed?.hostKey === hostKey) return true
     const kept = provedKept(run)
@@ -490,11 +396,36 @@ const provedBy = (host: Listed, hostKey: string, run: Run) =>
       return false
     }
     kept[hostKey] = whereOf(host)
-    if (run.proved !== undefined)
-      writeWhole(run.proved, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
+    yield* keepProved(run, kept)
     yield* run.claimed(hostKey)
     return true
   }).pipe(Effect.orElseSucceed(() => false))
+
+/** Takes back what `provedBy` kept of `hostKey` for `host`, as what it
+ * was kept for was not done. */
+export const unproved = (host: Listed, hostKey: string, run: Run) =>
+  Effect.suspend(() => {
+    const kept = provedKept(run)
+    if (kept[hostKey] !== whereOf(host)) return Effect.void
+    delete kept[hostKey]
+    return keepProved(run, kept)
+  })
+
+/** Writes the host keys `kept` to `host-keys.json`, whole; with no file,
+ * they are this run's own already (`provedKept`). One not written is
+ * said, and the run goes on: a go proves it again. */
+const keepProved = (run: Run, kept: Record<string, string>) =>
+  run.proved === undefined
+    ? Effect.void
+    : Effect.try(() =>
+        writeWhole(run.proved!, `${JSON.stringify(kept, null, 2)}\n`, 0o600)
+      ).pipe(
+        Effect.catch((error) =>
+          Console.error(
+            `banda: ${run.proved} cannot be written: ${String(error)}`
+          )
+        )
+      )
 
 /** The host keys kept, each with the address of the machine that said
  * it: `host-keys.json`, or this run's own with no file. One that does not
