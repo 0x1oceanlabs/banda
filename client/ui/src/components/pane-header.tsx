@@ -50,9 +50,10 @@ const TileHeader = createContext<Tile>({})
  * leaves its name out there, and says it once. */
 const useNamedByTab = () => useContext(TileHeader).form === "tab"
 
-/** How high the head's row of that one card is: its Agent's head and the
- * tabs beside it stand on one line. */
-const CARD_HEAD = "h-11"
+/** How high a head of that one card is, the kit's 40 (#4425): its
+ * Agent's, with the tabs beside it on one line, and a Pane's quiet line
+ * under its tab. */
+const CARD_HEAD = "h-10"
 
 /** Where a Pane's own buttons go in the header the frame draws for it. */
 const Slot = createContext<{
@@ -158,7 +159,7 @@ function PaneHeader({
         className,
         form && "border-b-0",
         form === "lead" && cn(CARD_HEAD, "px-3"),
-        form === "tab" && "h-8 pl-3"
+        form === "tab" && cn(CARD_HEAD, "pl-3")
       )}
       onDoubleClick={(event) => {
         if (tile.onWide && !onControl(event)) tile.onWide()

@@ -9,8 +9,10 @@
  * (`awayWith`).
  */
 import type { ProjectSummary } from "@banda/contract"
+import { SURFACE } from "@banda/ui/components/surface"
 import { cn } from "@banda/ui/lib/utils"
 import { type ReactNode, useMemo, useState } from "react"
+import { Opens } from "../card/Opens"
 import { CardTabs } from "../card/Tabs"
 import type { Entry } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
@@ -91,6 +93,10 @@ export function PoppedTask({
         entry === lead.id ? frame.close(entry) : run("pane.close", { entry }),
     }
   }, [frame, focusOn, closing, lead.id])
+  // + after the tabs, or in the Agent's head while there are none, as
+  // the card has it. What it opens goes to the Window, into the Group,
+  // and comes here as a tab, in front.
+  const plus = <Opens modules={modules} from={lead} frame={own} />
   const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
     <PaneFrame
       entry={entry}
@@ -102,6 +108,7 @@ export function PoppedTask({
       frame={frame}
       hidden={card === "tab" && entry.id !== shown?.id}
       card={card}
+      actions={card === "lead" && shown === undefined ? plus : undefined}
     />
   )
   return (
@@ -110,7 +117,8 @@ export function PoppedTask({
       data-popped-task=""
       className={cn(
         // The card on the desk, as the window draws it.
-        "m-2 grid min-h-0 min-w-0 grow overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+        "m-2 grid min-h-0 min-w-0 grow overflow-hidden",
+        SURFACE,
         shown !== undefined && "grid-cols-2"
       )}
     >
@@ -119,17 +127,20 @@ export function PoppedTask({
       </div>
       {shown !== undefined && (
         <div className="flex min-h-0 min-w-0 flex-col border-l border-border">
-          <CardTabs
-            entries={panes}
-            active={panes.indexOf(shown)}
-            details={null}
-            focused={focus === shown.id}
-            lead={undefined}
-            beside={undefined}
-            called={() => undefined}
-            marked={() => false}
-            frame={own}
-          />
+          <div className="flex min-w-0 items-center pr-2">
+            <CardTabs
+              entries={panes}
+              active={panes.indexOf(shown)}
+              details={null}
+              focused={focus === shown.id}
+              lead={undefined}
+              beside={undefined}
+              called={() => undefined}
+              marked={() => false}
+              frame={own}
+            />
+            {plus}
+          </div>
           {panes.map((pane) => (
             <div
               key={pane.id}
