@@ -116,6 +116,88 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await pictures(window, "next-composer-asks")
 })
 
+async function waitingPair() {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "wait")
+  await expect(card.getByText("Waiting.")).toBeVisible()
+  const queue = card.getByRole("list", { name: "Waiting messages" })
+  for (const text of ["Review", "Build"]) {
+    await composer.fill(text)
+    await composer.press("ControlOrMeta+Enter")
+    await expect(queue.getByText(text, { exact: true })).toBeVisible()
+  }
+  const rows = queue.getByRole("listitem")
+  const edit = queue.getByRole("textbox", { name: "Waiting message" })
+  return { card, composer, rows, edit, keyboard: window.page.keyboard }
+}
+
+test("switching waiting messages keeps each edit until Save or Cancel (#4501)", async () => {
+  const { composer, rows, edit } = await waitingPair()
+  const first = rows.first()
+  const last = rows.last()
+  const change = (row: Locator) =>
+    row.getByRole("button", { name: "Edit" }).click()
+  await composer.press("ArrowUp")
+  await expect(edit).toHaveValue("Build")
+  await edit.fill("Build for Linux")
+  await change(first)
+  await expect(last.getByText("Build", { exact: true })).toBeVisible()
+  await edit.fill("Review the tests")
+  await change(last)
+  await expect(edit).toHaveValue("Build for Linux")
+  await last.getByRole("button", { name: "Cancel" }).click()
+  await change(last)
+  await expect(edit).toHaveValue("Build")
+  await change(first)
+  await expect(edit).toHaveValue("Review the tests")
+  await first.getByRole("button", { name: "Save" }).click()
+  await expect(first.getByText("Review the tests")).toBeVisible()
+  await first.getByRole("button", { name: "Remove" }).click()
+  await expect(rows).toHaveCount(1)
+  await change(last)
+  await expect(edit).toHaveValue("Build")
+})
+
+test("after Up, Escape and Enter give the Message box the next words (#4501)", async () => {
+  const { card, composer, rows, edit, keyboard } = await waitingPair()
+  await composer.press("ArrowUp")
+  await expect(edit).toBeFocused()
+  await edit.fill("Discard this")
+  await composer.click()
+  await expect(composer).toBeFocused()
+  await composer.press("ArrowUp")
+  await expect(edit).toBeFocused()
+  await expect(edit).toHaveValue("Discard this")
+  await edit.press("Escape")
+  await expect(composer).toBeFocused()
+  await expect(rows.last().getByText("Build")).toBeVisible()
+  await keyboard.press("ArrowUp")
+  // Check focus in the same frame, before even a local machine can reply.
+  await edit.fill("")
+  const returned = await edit.evaluate((field) => {
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+    return document.activeElement?.getAttribute("aria-label")
+  })
+  expect(returned).toBe("Message to Fake AI")
+  await expect(card.getByRole("alert")).toContainText("needs some text")
+  await expect(edit).toBeFocused()
+  await edit.fill("Keep this")
+  await edit.press("Shift+Enter")
+  await keyboard.type("and this")
+  await expect(edit).toHaveValue("Keep this\nand this")
+  await edit.press("Enter")
+  await keyboard.type("Next")
+  await expect(rows.last()).toContainText("Keep this and this")
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveText("Next")
+})
+
 test("while the Task's machine is away the field says so and the message waits for it by the same button (#3808)", async () => {
   arc = newArc()
   stopArc = await arc.start()

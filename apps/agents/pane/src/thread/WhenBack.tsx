@@ -113,7 +113,8 @@ function WaitFor({
   onHold,
   onKeepFor,
 }: WhenBackActions & { wait: Wait; machine: string; reader: ImageReader }) {
-  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<string>()
+  const editing = draft !== undefined
   const [menu, setMenu] = useState(false)
   // Held while it is edited, so what goes is what is typed; let go as
   // the editor closes, or the row goes.
@@ -122,7 +123,7 @@ function WaitFor({
   const edit = (open: boolean) => {
     letGo.current?.()
     letGo.current = open ? onHold(wait) : undefined
-    setEditing(open)
+    setDraft(open ? wait.text : undefined)
   }
   const row = rowOf(wait)
   return (
@@ -141,13 +142,15 @@ function WaitFor({
           <MessageImages images={imagesOf(wait)} reader={reader} />
           {editing ? (
             <EditWaiting
-              text={wait.text}
+              text={draft}
+              onChange={setDraft}
               busy={false}
               onSave={async (text) => {
                 // Emptied, with no image to carry, it keeps its words.
                 if (text.trim() !== "" || imagesOf(wait).length > 0)
                   onEdit(wait, text)
                 edit(false)
+                return true
               }}
               onCancel={() => edit(false)}
             />

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Bubble, BubbleContent } from "@banda/ui/components/bubble"
 import { Button } from "@banda/ui/components/button"
 import { Message, MessageContent } from "@banda/ui/components/message"
@@ -136,9 +136,16 @@ function WaitingMessage({
   writer?: ListedThread | "gone"
   onOpenThread: Writers["onOpenThread"]
 }) {
+  // The keyed row outlives its editor. Its bubble still says what will
+  // actually go, and the draft goes away with the row.
+  const [draft, setDraft] = useState<string>()
   const body = waiting.item.body
   if (body.kind !== "message") return null
-  const open = editing === waiting.item.id
+  const open = editing?.item === waiting.item.id
+  const finish = () => {
+    setDraft(undefined)
+    onEditing()
+  }
   // An Agent's waits on the left, where it shows once it is sent: the
   // Person's alone are on the right.
   const side = waiting.item.author.kind === "person" ? "end" : "start"
@@ -158,12 +165,16 @@ function WaitingMessage({
         <MessageImages images={body.images} reader={reader} />
         {open ? (
           <EditWaiting
-            text={body.text}
+            text={draft ?? body.text}
+            onChange={setDraft}
+            back={editing.back}
             busy={busy}
             onSave={async (text) => {
-              if (await onEdit(waiting, text)) onEditing()
+              if (!(await onEdit(waiting, text))) return false
+              finish()
+              return true
             }}
-            onCancel={() => onEditing()}
+            onCancel={finish}
           />
         ) : (
           body.text && (
@@ -234,30 +245,54 @@ export function Action(props: React.ComponentProps<"button">) {
  * and line, prose. */
 export function EditWaiting({
   text,
+  onChange,
+  back,
   busy,
   onSave,
   onCancel,
 }: {
   text: string
+  onChange: (text: string) => void
+  back?: () => void
   busy: boolean
-  onSave: (text: string) => Promise<void>
+  onSave: (text: string) => Promise<boolean>
   onCancel: () => void
 }) {
-  const [editing, setEditing] = useState(text)
+  const field = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const box = field.current
+    if (!box || !back) return
+    // Up can come again while this same row is open.
+    box.focus()
+    return () => {
+      if (document.activeElement === box) back()
+    }
+  }, [back])
+  const enter = async () => {
+    if (busy) return
+    // Give the next keystroke to the Message box even on a slow machine.
+    back?.()
+    const to = document.activeElement
+    const saved = await onSave(text)
+    // On a refusal, return to the edit unless the Person moved on.
+    if (!saved && back && document.activeElement === to && !to?.textContent)
+      field.current?.focus()
+  }
   return (
     <form
       className="flex w-full max-w-[80%] flex-col gap-2 self-end"
       onSubmit={(event) => {
         event.preventDefault()
-        void onSave(editing)
+        void onSave(text)
       }}
     >
       <Textarea
-        value={editing}
+        ref={field}
+        value={text}
         autoFocus
         aria-label="Waiting message"
         className="min-h-0 rounded-card border-border bg-block px-3.5 text-prose focus-visible:border-foreground/15 focus-visible:ring-0 md:text-prose dark:bg-block"
-        onChange={(event) => setEditing(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             // Its own: not the drawer's, nor anything around it.
@@ -270,7 +305,7 @@ export function EditWaiting({
             !event.nativeEvent.isComposing
           ) {
             event.preventDefault()
-            void onSave(editing)
+            void enter()
           }
         }}
       />
