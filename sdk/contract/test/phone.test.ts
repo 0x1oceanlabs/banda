@@ -98,7 +98,13 @@ test("the phone takes no line that does not read whole", () => {
     line({ token: TOKEN, says: "sent" }),
     line({ token: TOKEN, says: "unsent", id: 1 }),
     // What only the phone says.
-    line({ token: TOKEN, says: "written", id: 1, text: "t" }),
+    line({
+      token: TOKEN,
+      says: "written",
+      id: 1,
+      text: "t",
+      route: "#one/p/agents.task/t/writes",
+    }),
     line({ token: TOKEN, says: "answer", id: 1, ok: true }),
     line({ token: TOKEN, says: "text", socket: 0, text: "{}" }),
   ]
@@ -123,7 +129,12 @@ test("the page reads the phone's answers and what a socket heard", () => {
     { says: "opened", socket: 0 },
     { says: "text", socket: 0, text: "{}" },
     { says: "closed", socket: 0 },
-    { says: "written", id: 0, text: "a line\nand another" },
+    {
+      says: "written",
+      id: 0,
+      text: "a line\nand another",
+      route: "#one/p/agents.task/t/writes",
+    },
   ]
   for (const said of says)
     expect(phoneSaid(line(said)), said.says).toEqual(said)
@@ -142,8 +153,9 @@ test("the page takes no line of the phone's that does not read whole", () => {
     line({ says: "answer", ok: 1 }),
     line({ says: "text", socket: 0 }),
     line({ says: "opened" }),
-    line({ says: "written", id: 1 }),
-    line({ says: "written", text: "t" }),
+    line({ says: "written", id: 1, route: "#one/p/agents.task/t/writes" }),
+    line({ says: "written", id: 1, text: "t" }),
+    line({ says: "written", text: "t", route: "#one/p/agents.task/t/writes" }),
     // What only the page says.
     line({ says: "sent", id: 1 }),
     line({ says: "sign", id: 1, message: "m" }),
