@@ -47,8 +47,8 @@ impl Missed {
             Missed::SignedOut => {
                 "Sign in to GitHub with `gh auth login` to see pull requests.".into()
             }
-            Missed::Locked => "Your keyring is locked, and holds your GitHub sign-in: \
-                               unlock it to see pull requests."
+            Missed::Locked => "Your GitHub sign-in is in this machine's keyring, which is \
+                               locked: unlock it to see pull requests."
                 .into(),
             Missed::Unread => {
                 "Banda could not read your GitHub sign-in on this machine: pull requests wait for \
