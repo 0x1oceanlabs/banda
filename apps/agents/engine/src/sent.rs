@@ -381,8 +381,9 @@ pub(crate) async fn waiting(
 
 /// Delivers `asked` to `project` by `delivering`, shown in the sender's
 /// Task `from` as it goes: written before, so its answer, however soon it
-/// comes, finds it there, then as it arrived or did not. One whose machine
-/// does not answer now still waits for it.
+/// comes, finds it there, then as it arrived or did not ([`went_on`]). One
+/// whose machine does not answer now, or held for an older Banda, still
+/// waits for it, in the outbox, which says how it went.
 pub async fn going(
     here: &ModuleProject,
     from: (ThreadId, AgentId),
@@ -391,11 +392,40 @@ pub async fn going(
 ) -> Result<Value, Undelivered> {
     waiting(here, from, project, asked).await;
     let sent = delivering.await;
-    if let (Some(entry), Some(went)) = (asked.asker.sent, went(&sent)) {
-        let thread = asked.thread;
-        shown(here.write(move |tx| stands(tx, entry, thread, went)).await);
+    let went = went(&sent);
+    // How it went, or that it may have arrived: not one still on its way
+    // in the outbox, nor what its Project answered in words this build
+    // does not read, which arrived all the same.
+    let settled =
+        went.is_some() || matches!(&sent, Err(Undelivered::Refused(refused)) if unsure(refused));
+    if settled {
+        let (asked, agent) = (asked.clone(), from.1);
+        shown(
+            here.write(move |tx| went_on(tx, &asked, agent, went).map(drop))
+                .await,
+        );
     }
     sent
+}
+
+/// The message `asked`, by `agent`, went on as `went` says, none where it
+/// is not known: its entry moves where its Task is here, and where it left
+/// as its message went, Banda's word goes after it ([`after_it`]; #3461,
+/// #3960). Whether its Task is here.
+pub(crate) fn went_on(
+    tx: &mut Tx<'_>,
+    asked: &Asked,
+    agent: AgentId,
+    went: Option<SentWent>,
+) -> Result<bool, Error> {
+    if store::thread(tx.sql(), asked.asker.place.thread)?.is_none() {
+        after_it(tx, asked, agent, went)?;
+        return Ok(false);
+    }
+    if let (Some(entry), Some(went)) = (asked.asker.sent, went) {
+        stands(tx, entry, asked.thread, went)?;
+    }
+    Ok(true)
 }
 
 /// How a message went on, as its Project answered: held or delivered,
@@ -645,7 +675,7 @@ pub fn refused(
 /// and left this Project as it waited (#3461): its entry stands as `went`
 /// says, and its Agent hears of one that came to nothing, and with none,
 /// that it is not known whether it arrived.
-pub(crate) fn after_it(
+fn after_it(
     tx: &mut Tx<'_>,
     asked: &Asked,
     agent: AgentId,
