@@ -552,6 +552,19 @@ test("only the device's adapter and hostOf read the desktop's bridge", () => {
 })
 
 /**
+ * The phone's app puts its bridge in the main document, `bandaPhone`
+ * (ADR 0202, decision 6; #4354): only the device's phone adapter names
+ * it, and what crosses is `@banda/contract/phone`'s. None joins it.
+ */
+test("only the device's phone adapter names the phone's bridge", () => {
+  const naming = pageCode
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((file) => code(file).includes("bandaPhone"))
+    .map((file) => relative(root, file))
+  expect(naming).toEqual(["client/web/src/boot/phone.ts"])
+})
+
+/**
  * A file's URL is the device's (P1-3, #2855): only its desktop adapter
  * names the desktop's own hosts, `app://files` and `app://preview`; a
  * browser reads the same bytes at a door. None joins the list.

@@ -1,0 +1,233 @@
+/**
+ * The page in the phone's app (#4354): what it asks of the app's bridge,
+ * and that the device's key never comes into the page. The bridge is a
+ * fake that writes down what the page says and answers as the app would.
+ */
+import type { Runs } from "@banda/contract"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+
+/** What the page gave `runsOn`, each time. */
+const ran: Partial<Runs>[] = []
+vi.mock("@banda/contract", async (original) => ({
+  ...(await original<typeof import("@banda/contract")>()),
+  runsOn: (given: Partial<Runs>) => {
+    ran.push(given)
+    return () => {}
+  },
+}))
+
+const TOKEN = "t0ken"
+const PLACE = {
+  url: "wss://arc.example/door",
+  origin: "banda-phone://arc",
+  device: "dev1",
+  hostKey: "H0ST",
+}
+
+/** The app's bridge, as it puts it in the main document, with each line
+ * the page said read back. */
+type Fake = {
+  token: string
+  said: Record<string, unknown>[]
+  say: (line: string) => void
+  hears: ((line: string) => void) | null
+}
+let app: Fake
+
+beforeEach(() => {
+  ran.length = 0
+  const said: Record<string, unknown>[] = []
+  app = {
+    token: TOKEN,
+    said,
+    say: (line) => said.push(JSON.parse(line)),
+    hears: null,
+  }
+  ;(globalThis as { bandaPhone?: Fake }).bandaPhone = app
+  vi.resetModules()
+})
+
+afterEach(() => {
+  delete (globalThis as { bandaPhone?: Fake }).bandaPhone
+  vi.restoreAllMocks()
+})
+
+/** The page's boot for the phone, loaded as the page loads it: after the
+ * app put its bridge in. */
+const load = async () => (await import("./phone")).phoneParts!
+
+/** The app answers the page's last ask `says`. */
+const answer = (says: string, ok: unknown) => {
+  const asked = app.said.findLast((line) => line.says === says)!
+  app.hears!(JSON.stringify({ says: "answer", id: asked.id, ok }))
+}
+
+/** Lets the page's promises run. */
+const settle = () => new Promise((done) => setTimeout(done, 0))
+
+test("the page asks the app where its engine is, once, and the app signs its hello", async () => {
+  const phone = await load()
+  const first = phone.engine()
+  const second = phone.engine()
+  await settle()
+  expect(app.said.filter((line) => line.says === "place")).toHaveLength(1)
+  answer("place", PLACE)
+  const at = await first
+  expect((await second).url).toBe(at.url)
+  expect(at.url).toBe(PLACE.url)
+  const { door } = at
+  expect([door.device, door.hostKey]).toEqual([PLACE.device, PLACE.hostKey])
+  // Each line carries the document's token.
+  expect(app.said.every((line) => line.token === TOKEN)).toBe(true)
+  const signed = door.sign("banda-door/hello/1\nn\nH0ST\nbanda-phone://arc\nm")
+  await settle()
+  expect(app.said.at(-1)).toMatchObject({
+    says: "sign",
+    message: "banda-door/hello/1\nn\nH0ST\nbanda-phone://arc\nm",
+  })
+  answer("sign", "c2ln")
+  expect(await signed).toBe("c2ln")
+  // The page says at the door the origin the app's own session says.
+  expect(ran.at(-1)?.origin?.()).toBe(PLACE.origin)
+})
+
+test("an ask the app refuses fails with its words", async () => {
+  const phone = await load()
+  const at = phone.engine()
+  await settle()
+  const asked = app.said.find((line) => line.says === "place")!
+  app.hears!(
+    JSON.stringify({ says: "answer", id: asked.id, refused: "Not paired." })
+  )
+  await expect(at).rejects.toThrow("Not paired.")
+  // The engine's next try asks again, as the app's link may be up now.
+  const again = phone.engine()
+  await settle()
+  expect(app.said.filter((line) => line.says === "place")).toHaveLength(2)
+  answer("place", PLACE)
+  expect((await again).url).toBe(PLACE.url)
+})
+
+test("an answer that is not its ask's kind fails the ask", async () => {
+  const phone = await load()
+  const at = phone.engine()
+  await settle()
+  answer("place", PLACE)
+  const { door } = await at
+  const signed = door.sign("m")
+  await settle()
+  answer("sign", true)
+  await expect(signed).rejects.toThrow("otherwise")
+})
+
+test("an ask the app leaves unanswered fails in time", async () => {
+  vi.useFakeTimers()
+  try {
+    const { phoneParts, ANSWER_IN } = await import("./phone")
+    const at = phoneParts!.engine()
+    const failed = expect(at).rejects.toThrow("did not answer")
+    await vi.advanceTimersByTimeAsync(ANSWER_IN)
+    await failed
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a socket goes through the app, and one it will not open hears closed", async () => {
+  const phone = await load()
+  const at = phone.engine()
+  await settle()
+  answer("place", PLACE)
+  await at
+  const socket = ran.at(-1)!.socket!(PLACE.url)
+  const heard: string[] = []
+  socket.onopen = () => heard.push("open")
+  socket.onmessage = ({ data }) => heard.push(String(data))
+  socket.onclose = () => heard.push("closed")
+  const opened = app.said.at(-1)!
+  expect(opened).toMatchObject({ says: "open", url: PLACE.url })
+  const number = opened.socket
+  app.hears!(JSON.stringify({ says: "opened", socket: number }))
+  app.hears!(JSON.stringify({ says: "text", socket: number, text: "hi" }))
+  socket.send("back")
+  expect(app.said.at(-1)).toMatchObject({
+    says: "send",
+    socket: number,
+    text: "back",
+  })
+  app.hears!(JSON.stringify({ says: "closed", socket: number }))
+  // What comes after the end counts for nothing.
+  app.hears!(JSON.stringify({ says: "text", socket: number, text: "late" }))
+  expect(heard).toEqual(["open", "hi", "closed"])
+})
+
+test("a line of the app's that does not read is nothing", async () => {
+  const phone = await load()
+  const at = phone.engine()
+  await settle()
+  const asked = app.said.find((line) => line.says === "place")!
+  app.hears!("{not json")
+  app.hears!(JSON.stringify({ says: "answer", id: asked.id, ok: 7 }))
+  app.hears!(JSON.stringify({ says: "answer", id: 999, ok: "x" }))
+  let done = false
+  void at.then(() => (done = true))
+  await settle()
+  expect(done).toBe(false)
+  answer("place", PLACE)
+  await at
+})
+
+test("the page asks the app to check a signature only where its WebView cannot", async () => {
+  {
+    const phone = await load()
+    const at = phone.engine()
+    await settle()
+    answer("place", PLACE)
+    await at
+    expect(ran.at(-1)?.verify).toBeUndefined()
+  }
+  ran.length = 0
+  vi.resetModules()
+  vi.spyOn(crypto.subtle, "importKey").mockRejectedValue(
+    new Error("no Ed25519")
+  )
+  const phone = await load()
+  const at = phone.engine()
+  await settle()
+  answer("place", PLACE)
+  await at
+  const checked = ran.at(-1)!.verify!(
+    new Uint8Array([1]),
+    new Uint8Array([2]),
+    new Uint8Array([3])
+  )
+  await settle()
+  expect(app.said.at(-1)).toMatchObject({
+    says: "verify",
+    publicKey: "AQ",
+    message: "Ag",
+    sig: "Aw",
+  })
+  answer("verify", true)
+  expect(await checked).toBe(true)
+})
+
+test("what the one Pane says goes to the app", async () => {
+  const { phoneSays } = await import("./phone")
+  phoneSays!.title("A Task")
+  phoneSays!.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
+  expect(
+    app.said.map((line) =>
+      Object.fromEntries(
+        Object.entries(line).filter(([key]) => key !== "token")
+      )
+    )
+  ).toEqual([
+    { says: "title", title: "A Task" },
+    {
+      says: "opens",
+      project: "p1",
+      pane: { kind: "files.file", args: { path: "a" } },
+    },
+  ])
+})
