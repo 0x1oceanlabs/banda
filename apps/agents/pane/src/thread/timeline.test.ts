@@ -14,6 +14,7 @@ import {
   type Line,
   thoughtTimes,
   timeline,
+  workDetails,
   workOf,
 } from "./timeline"
 
@@ -120,6 +121,40 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
   const after = timeline(apply(pair, reply("r")), "Claude", true)
   expect(shape(after)).toEqual(["m", { work: ["a", "b"] }, "r", "working"])
   expect(after[1]).not.toHaveProperty("live")
+})
+
+test("the Task opens a lone command directly until there is more to show", () => {
+  const command = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
+  function details(state = command) {
+    const line = timeline(state, "Claude", true)[1]
+    if (line.kind !== "work") throw Error("expected a line of work")
+    const opened = workDetails(line)
+    return typeof opened === "string" ? opened : shape(opened)
+  }
+  const changed = (change: object) =>
+    apply(command, event("tool.changed", { item: "a", ...change }))
+  expect(details()).toBe("Tool a")
+  expect(details(changed({ about: "Build" }))).toBe("Tool a")
+  expect(details(changed({ status: "failed" }))).toEqual(["a"])
+  expect(
+    details(changed({ content: [{ kind: "text", text: "log" }] }))
+  ).toEqual(["a"])
+  expect(
+    details(
+      apply(
+        command,
+        event("tool.output", { item: "a", text: "ok", cut: false })
+      )
+    )
+  ).toEqual(["a"])
+  expect(details(apply(command, tool("b")))).toEqual(["a", "b"])
+  // Only a page can mark a call as having more to read.
+  const items = command.items.map((item) =>
+    item.body.kind === "tool"
+      ? { ...item, body: { ...item.body, more: true } }
+      : item
+  )
+  expect(details({ ...command, items })).toEqual(["a"])
 })
 
 test("between calls the Task clock keeps the history without naming an idle call", () => {

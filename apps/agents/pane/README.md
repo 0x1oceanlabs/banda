@@ -68,8 +68,9 @@ nothing of it until it is there:
 
 - `turnOf` in `thread/timeline.ts`: the turn it belongs to, and
   `staysOut` when it stays out of its turn's fold;
-- `room()` in `lines/folded.tsx`: the room it takes in a fold's list,
-  when it folds;
+- `workDetails` in `thread/timeline.ts` gives an open panel its lines
+  or a single running command. `lines/folded.tsx` owns opening a line of
+  work or a fold, and `room()` the space around each line inside it;
 - `holds` in `thread/findIn.ts`: the words Find matches in it, and
   `folds`, the words it keeps folded under its own line, as a call's
   output, which open it.

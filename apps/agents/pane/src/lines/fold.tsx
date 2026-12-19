@@ -1,5 +1,4 @@
 import { CircleCheckIcon, CircleSlashIcon } from "lucide-react"
-import { holds } from "../thread/findIn"
 import { did, foldTitle, workOf } from "../thread/timeline"
 import { Kinds } from "../entries/parts/WorkFold"
 import { Folded } from "./folded"
@@ -26,8 +25,7 @@ export function FoldLine({ line, facts }: LineProps<"fold">) {
         </>
       }
       did={done}
-      found={holds(line, facts.finding)}
-      lines={lines}
+      line={line}
       facts={facts}
     />
   )

@@ -15,6 +15,13 @@ import {
 import { useThreadAround } from "../../thread/context"
 import type { Did } from "../../thread/timeline"
 
+export type WorkSummary = {
+  icon: React.ReactNode
+  title: React.ReactNode
+  /** While the clock runs, opening the list pauses following the Agent. */
+  did: Did | "live"
+}
+
 /** One line, `title` after `icon`, with the lines `did` changed, that
  * opens to `children`: the work's list. It sits in a `Trace`, and opens
  * by itself unless `open` says when. */
@@ -24,21 +31,18 @@ export function WorkFold({
   did,
   children,
   ...open
-}: {
-  icon: React.ReactNode
-  title: React.ReactNode
-  did?: Did
+}: WorkSummary & {
   children: React.ReactNode
 } & (
-  | { open?: undefined }
-  | { open: boolean; onOpenChange: (open: boolean) => void }
-)) {
+    | { open?: undefined }
+    | { open: boolean; onOpenChange: (open: boolean) => void }
+  )) {
   const { card } = useThreadAround()
   return (
     <TraceCollapsible {...open}>
       <TraceCollapsibleTrigger
         onClick={(event) => {
-          if (!did && !open.open) stopFollowing(event.currentTarget)
+          if (did === "live" && !open.open) stopFollowing(event.currentTarget)
         }}
       >
         <TraceLine className={card ? "min-h-6" : undefined}>
@@ -50,7 +54,7 @@ export function WorkFold({
           >
             {title}
           </TraceTitle>
-          {did && <Counts did={did} />}
+          {did !== "live" && <Counts did={did} />}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>{children}</TraceCollapsibleContent>
