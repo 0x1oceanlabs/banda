@@ -1126,8 +1126,6 @@ function TabItem({
       role="tab"
       aria-selected={shown}
       aria-label={words}
-      // Banda's tip (#4428): a native title here would show beside its
-      // close button's.
       data-tip={
         machine
           ? `${words} · on ${machine.name}`
