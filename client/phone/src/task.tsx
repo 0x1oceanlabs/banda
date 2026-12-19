@@ -154,6 +154,10 @@ export const Task = memo(function Task({
     })
     return () => state.remove()
   }, [])
+  const written = useCallback(
+    (text: string) => page.written(text, route),
+    [page, route]
+  )
   const died = () => {
     page.gone()
     if (!life.died(Date.now())) setStopped(true)
@@ -308,7 +312,7 @@ export const Task = memo(function Task({
           task={route}
           asks={starts ? startSaid.box : undefined}
           away={away}
-          written={page.written}
+          written={written}
           takes={takes}
         />
       )}

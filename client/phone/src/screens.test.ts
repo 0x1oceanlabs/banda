@@ -107,8 +107,8 @@ test("the page's route names a Task's Thread, or one not started, and the place 
   })
   expect(oneOf(`#${routeTo({ starts: Q })}`)).toEqual({
     project: Q,
-    kind: "agents.new",
-    shows: "default",
+    kind: "agents.task",
+    shows: "new",
     writes: true,
   })
 })

@@ -57,7 +57,8 @@ export function second(
 
 /** The Project a new Task starts in until the Person names another: the
  * one of the Task on the second screen, if it is among those shown, else
- * the first. None while no Project was read. */
+ * the first, which is No Project where the machine has no other. None
+ * while no Project was read. */
 export const startsIn = (
   projects: readonly Named[],
   beside: Second | undefined
@@ -68,26 +69,23 @@ export const startsIn = (
 
 /** The kind of a Task's Thread as a Pane, the Agents module's. */
 const TASK = "agents.task"
-/** The kind of a Thread not started yet, and what it shows: the Harness
- * it starts on, the machine's default (#4452: the page's side names the
- * door, and this is the one place the app writes it). */
-const NEW = { kind: "agents.new", shows: "default" }
+/** What a Task's Pane shows where the Task is not started yet: a word
+ * the page keeps for it, read only where the place writes, and the
+ * Thread starts on the machine's default Harness (#4452: the page's side
+ * names the door, and this is the one place the app writes it). */
+const NEW = "new"
 
 /** The page's route to what the second screen holds, without its `#`:
  * a Task's Thread as its one Pane, or one not started, of a Project. The
  * place writes for the Pane, so the page draws no message box of its
  * own. */
 export const routeTo = (second: Second): string =>
-  oneRoute(
-    "starts" in second
-      ? { project: second.starts, ...NEW, writes: true }
-      : {
-          project: second.project,
-          kind: TASK,
-          shows: second.task,
-          writes: true,
-        }
-  ).slice(1)
+  oneRoute({
+    project: "starts" in second ? second.starts : second.project,
+    kind: TASK,
+    shows: "starts" in second ? NEW : second.task,
+    writes: true,
+  }).slice(1)
 
 /** The Task a Pane the page would open is, if it is one: what the page
  * tells once a Thread it started is a Task. */

@@ -90,8 +90,10 @@ export type Bridge = {
    * message box, and answers what became of it. The page sends it, as
    * its own composer would: the app asks the machine nothing itself.
    * Unsent where no document is there, where it goes before it says,
-   * and where it says nothing in time. */
-  written: (text: string) => Promise<Went>
+   * and where it says nothing in time. `route` is the one the box was
+   * under, as the view has it: a page that shows another by then says
+   * it unsent, so nothing goes to a Task it was not written for. */
+  written: (text: string, route: string) => Promise<Went>
 }
 
 /**
@@ -183,7 +185,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         now = { token, sockets: new Map(), written: new Map(), count: 0 }
     },
     gone: end,
-    written: (text) => {
+    written: (text, route) => {
       const load = now
       if (!load) return Promise.resolve({ unsent: boxSaid.noPage })
       const id = ++load.count
@@ -197,7 +199,10 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           load.written.delete(id)
           resolve(went)
         })
-        shows.say(load.token, JSON.stringify({ says: "written", id, text }))
+        shows.say(
+          load.token,
+          JSON.stringify({ says: "written", id, text, route: `#${route}` })
+        )
       })
     },
     heard: (line) => {

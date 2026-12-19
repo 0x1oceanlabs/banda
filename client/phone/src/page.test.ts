@@ -6,6 +6,9 @@ import { link, ORIGIN } from "./link"
 import { bridge, deaths } from "./page"
 import { fakeNative, keyPair } from "./testing"
 
+/** The route a message box is under, as the page's view has it. */
+const R = "one/p/agents.task/t/writes"
+
 const bytes = (text: string) => new TextEncoder().encode(text)
 const later = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -245,13 +248,13 @@ test("what the page says of its Pane is told to the place that shows it", () => 
 test("what the Person wrote is told to the document there now, and the page says what became of it", async () => {
   const { page, heard, says, told } = shown()
   // No document yet: nothing is told.
-  expect(await page.written("early")).toEqual({ unsent: expect.any(String) })
+  expect(await page.written("early", R)).toEqual({ unsent: expect.any(String) })
   page.loaded("t1")
-  const first = page.written("hello")
-  const second = page.written("again")
+  const first = page.written("hello", R)
+  const second = page.written("again", R)
   expect(says()).toEqual([
-    { says: "written", id: 1, text: "hello" },
-    { says: "written", id: 2, text: "again" },
+    { says: "written", id: 1, text: "hello", route: `#${R}` },
+    { says: "written", id: 2, text: "again", route: `#${R}` },
   ])
   heard("t1", { says: "unsent", id: 2, why: "The machine is away." })
   heard("t1", { says: "sent", id: 1 })
@@ -268,15 +271,15 @@ test("what the Person wrote is told to the document there now, and the page says
 test("what waits for the page's word is unsent when the document goes, and a new one counts anew", async () => {
   const { page, heard, said } = shown()
   page.loaded("t1")
-  const lost = page.written("hello")
+  const lost = page.written("hello", R)
   page.loaded("t2")
   expect(await lost).toEqual({ unsent: expect.any(String) })
   // The old document's word of it is no word to the new one.
-  const anew = page.written("hello")
+  const anew = page.written("hello", R)
   heard("t1", { says: "sent", id: 1 })
   expect(said.at(-1)).toEqual({
     token: "t2",
-    says: { says: "written", id: 1, text: "hello" },
+    says: { says: "written", id: 1, text: "hello", route: `#${R}` },
   })
   page.gone()
   expect(await anew).toEqual({ unsent: expect.any(String) })
@@ -287,7 +290,7 @@ test("a page that says nothing of what was written leaves it unsent in time", as
   try {
     const { page, heard } = shown()
     page.loaded("t1")
-    const slow = page.written("hello")
+    const slow = page.written("hello", R)
     vi.advanceTimersByTime(15_000)
     expect(await slow).toEqual({ unsent: expect.any(String) })
     // Its late word changes nothing.
