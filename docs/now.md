@@ -13,7 +13,7 @@ the slice stands. A PR names its track and closes its slice.
 
 | 1.0 needs | Built by | It is done when |
 | --- | --- | --- |
-| 1. A green `main`, and builds a Person installs on Linux, macOS and Windows | `ground` | a red `main` is seen the hour it goes red, and a signed Stable comes out on the three systems |
+| 1. A green `main`, and builds a Person installs on Linux, macOS and Windows | `ground` | a red `main` is seen the hour it goes red, and a Stable comes out on the three systems, signed on macOS; Linux asks no signature of its AppImage, and Windows' signing comes after 1.0, by Roma's word of 2026-12-13 ([#3095](https://github.com/0x1oceanlabs/banda/issues/3095#issuecomment-7664074264)) |
 | 2. Banda Cloud: the relay, joining and reaching machines, then the account | `cloud` | a laptop on another network opens a machine by an invitation alone, and Roma's walk of it finds nothing |
 | 3. The window redesigned, with its spaces | `client`, then `ux` | a browser at a door does what the desktop does, and the redesign's mocks are chosen and built |
 | 4. The kernel and a team: Tasks, the move, the backup, members and rights | `server`, `agents` | two people work in one Project on a company's computer, and a Project packed on one machine opens on another |
