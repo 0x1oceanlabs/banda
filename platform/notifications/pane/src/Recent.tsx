@@ -48,17 +48,17 @@ export function Recent({ close }: BellProps) {
   )
 }
 
-/** One notice: a click on it opens what it tells of, its button does its
- * own. */
+/** One notice: a click on it opens what it tells of, its buttons do their
+ * own, on a line below its words so they keep the card's width. */
 function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
   const opens = clicked(told)
   return (
-    <div className="flex items-start gap-1">
+    <div className="flex flex-col">
       <button
         type="button"
         disabled={!opens}
         onClick={() => opens && go(opens)}
-        className={cn(MENU_BUTTON, "min-w-0 flex-1 items-start")}
+        className={cn(MENU_BUTTON, "min-w-0 items-start")}
       >
         <BandaMark
           variant="agent"
@@ -88,17 +88,21 @@ function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
           )}
         </span>
       </button>
-      {told.buttons.map((button) => (
-        <Pressed
-          key={button.label}
-          variant="outline"
-          size="xs"
-          className="mt-1 mr-1 shrink-0"
-          onClick={() => go(button)}
-        >
-          {button.label}
-        </Pressed>
-      ))}
+      {told.buttons.length > 0 && (
+        // Under the words, past the Mark.
+        <div className="flex flex-wrap gap-1 pb-1.5 pl-8">
+          {told.buttons.map((button) => (
+            <Pressed
+              key={button.label}
+              variant="outline"
+              size="xs"
+              onClick={() => go(button)}
+            >
+              {button.label}
+            </Pressed>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
