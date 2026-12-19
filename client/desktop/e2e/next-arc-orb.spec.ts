@@ -10,9 +10,9 @@
  */
 import { expect, test } from "@playwright/test"
 import {
+  addWork,
   agentCalls,
   call,
-  firstThread,
   leaveSidebar,
   passOf,
   pictures,
@@ -33,9 +33,9 @@ test.afterEach(async () => {
 /** A window whose Arc leads two Tasks, one at work and one done, beside
  * a Task an ordinary Task started, in the new window. */
 async function led(): Promise<Window> {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "banda arc")
   const arc = { dir: await passOf(window) }
   await send(window, "Lead by hand")
@@ -54,7 +54,6 @@ async function led(): Promise<Window> {
   })
   await start(arc, "Fix the build, await CI", "running")
   await start(arc, "Write the release notes", "done")
-  window.banda("act", "window.next")
   return window
 }
 

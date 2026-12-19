@@ -7,8 +7,8 @@
  */
 import { expect, type Locator, test } from "@playwright/test"
 import {
+  addWork,
   call,
-  firstThread,
   leaveSidebar,
   pictures,
   send,
@@ -31,16 +31,15 @@ async function sides(at: Locator) {
 }
 
 test("an Arc's chat has its messages in bubbles beside its orb, what it did one line over them, and a long answer as wide as the chat; a Task's has none of it (#3881)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "banda arc")
   await send(window, "read one")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,
     arc: true,
   })
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
@@ -90,15 +89,14 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
 })
 
 test("a message in an Arc's chat answers one it names: a line over the composer says which, its bubble quotes it, and the Agent reads it first (#2742, row 68)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "banda arc")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,
     arc: true,
   })
-  window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   await sidebarOf(page).locator("[data-arc]").click()
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
@@ -131,15 +129,14 @@ test("a message in an Arc's chat answers one it names: a line over the composer 
 })
 
 test("a Person reacts to a message in an Arc's chat: React under the pointer opens the six, and a chip with its count stands under the message until taken back (#2742, rows 68 and 81)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "banda arc")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,
     arc: true,
   })
-  window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   await sidebarOf(page).locator("[data-arc]").click()
   const answer = card
