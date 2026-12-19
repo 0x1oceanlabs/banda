@@ -11,7 +11,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$here/.."
 scripts/link-android.sh arm64-v8a
-scripts/page.sh
+scripts/page.sh android
 pnpm install --frozen-lockfile
 # The native project is written from app.json each time, never kept.
 pnpm exec expo prebuild --platform android --clean --no-install
