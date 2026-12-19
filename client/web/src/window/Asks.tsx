@@ -59,7 +59,6 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
         aria-label="Close this Pane?"
         anchor={anchor}
         align="start"
-        className="w-auto max-w-80 gap-2"
         initialFocus={close}
         finalFocus={false}
       >

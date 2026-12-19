@@ -152,7 +152,7 @@ export function SignField({
       >
         <ProjectSign project={project} size={40} />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 gap-3">
+      <PopoverContent align="end">
         <div
           role="tablist"
           aria-label="Sign"

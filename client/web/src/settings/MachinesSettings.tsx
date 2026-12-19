@@ -454,7 +454,7 @@ function ThisMachine({
                   >
                     <MachineIcon icon={now.icon} size={20} />
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-64">
+                  <PopoverContent align="start">
                     <MachinePicker
                       named={now}
                       about={`Written on ${now.name}, for every window.`}
@@ -861,7 +861,7 @@ function HostRow({
                     >
                       Edit
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-64">
+                    <PopoverContent align="end">
                       <MachinePicker
                         named={named}
                         about={

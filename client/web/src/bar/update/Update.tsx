@@ -26,6 +26,8 @@ import { Spinner } from "@banda/ui/components/spinner"
 import {
   Popover,
   PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
 import {
@@ -289,7 +291,7 @@ export function UpdateWidget({ engine }: { engine: Engine }) {
           <UpdateIcon worst={drawn} />
         </PopoverTrigger>
         <PopoverContent
-          className="w-80 gap-0 p-1 text-ui"
+          variant="menu"
           initialFocus={() => acts.current?.querySelector("button") ?? true}
         >
           <About
@@ -388,13 +390,11 @@ function About({
   }
   return (
     <>
-      <div className="px-2 pt-1.5 pb-0.5">
-        <div className="text-ui font-semibold" data-update-title>
-          {title}
-        </div>
+      <PopoverHeader>
+        <PopoverTitle data-update-title>{title}</PopoverTitle>
         {(say || prs) && (
           <div
-            className="mt-0.5 text-meta text-muted-foreground tabular-nums"
+            className="text-meta text-muted-foreground tabular-nums"
             data-update-say
           >
             {say}
@@ -402,7 +402,7 @@ function About({
             {prs && <Prs prs={prs} />}
           </div>
         )}
-      </div>
+      </PopoverHeader>
       <div ref={acts}>
         <div className="mt-1">
           {rows.map(({ machine, row }) => (

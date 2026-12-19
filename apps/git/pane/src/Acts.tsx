@@ -10,6 +10,7 @@ import {
   PopoverClose,
   PopoverContent,
   PopoverDescription,
+  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
@@ -121,9 +122,11 @@ function Revert({
         {children}
       </PopoverTrigger>
       <PopoverContent>
-        <PopoverTitle className="break-all">{title}</PopoverTitle>
-        <PopoverDescription>{about}</PopoverDescription>
-        <div className="mt-2 flex justify-end gap-1.5">
+        <PopoverHeader>
+          <PopoverTitle className="break-all">{title}</PopoverTitle>
+          <PopoverDescription>{about}</PopoverDescription>
+        </PopoverHeader>
+        <div className="flex justify-end gap-1.5">
           <PopoverClose render={<Button variant="ghost" size="sm" />}>
             Cancel
           </PopoverClose>

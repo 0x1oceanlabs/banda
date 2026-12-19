@@ -128,12 +128,7 @@ export function ViewMenu({ next = false }: { next?: boolean }) {
           </Button>
         }
       />
-      <PopoverContent
-        side="top"
-        align="start"
-        aria-label="View"
-        className="w-80 gap-0 p-1"
-      >
+      <PopoverContent side="top" align="start" aria-label="View" variant="menu">
         <ViewRows sidebar={useLookSidebar()} next={next} />
       </PopoverContent>
     </Popover>

@@ -501,6 +501,11 @@ it the composer):
   control's radius, a 16 px icon in muted, the key on the right in muted,
   a label at `text-small`, separators as 1 px lines. The Pane menu shows each
   row's key ([0066] d3).
+- **A popover** is one of two kinds (`PopoverContent`'s `variant`; Roma,
+  2026-12-19, #4350): a `menu`, as a menu above, 288 wide; a `card`,
+  12 px inside, 320 wide, its head a title at 500 and a muted line under
+  it, its buttons at the foot's right. A list is `wide`, 384. Neither
+  takes a width or a padding of its own.
 - **A toast** is Sonner's, at the window's top right: one line and one
   action: "Archived · Undo" ([0048], [0098] d10).
 - **A tooltip** is the text's colour as its ground, the meta size, the

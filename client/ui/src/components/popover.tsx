@@ -1,7 +1,34 @@
 "use client"
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { cva, type VariantProps } from "class-variance-authority"
+import type { ComponentProps } from "react"
 import { cn } from "../lib/utils"
+
+/**
+ * A popover's look, one of two kinds (#4350; the Banda look, "The Top
+ * layer"): a `card`, 12 px inside, a head of a title and a line, its
+ * buttons at the foot; a `menu`, 4 px inside, rows of `MENU_ROW` or
+ * `MENU_BUTTON`. Each kind has one width, 320 or 288, and 384 when it is
+ * `wide`, a list. A popover takes no width or padding of its own
+ * (`client/web/src/popovers.test.ts`).
+ */
+const popoverVariants = cva(
+  "z-top flex origin-(--transform-origin) flex-col rounded-card bg-popover text-ui text-popover-foreground shadow-float ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+  {
+    variants: {
+      variant: {
+        card: "w-80 gap-2 p-3",
+        menu: "w-72 gap-0 p-1",
+      },
+      size: {
+        default: "",
+        wide: "w-96",
+      },
+    },
+    defaultVariants: { variant: "card", size: "default" },
+  }
+)
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -21,9 +48,12 @@ function PopoverContent({
   side = "bottom",
   sideOffset = 4,
   anchor,
+  variant = "card",
+  size = "default",
   className,
   ...props
 }: PopoverPrimitive.Popup.Props &
+  VariantProps<typeof popoverVariants> &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
@@ -40,10 +70,8 @@ function PopoverContent({
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
-          className={cn(
-            "z-top flex w-64 origin-(--transform-origin) flex-col gap-1 rounded-card bg-popover p-3 text-ui text-popover-foreground shadow-float ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            className
-          )}
+          data-variant={variant}
+          className={cn(popoverVariants({ variant, size }), className)}
           {...props}
         />
       </PopoverPrimitive.Positioner>
@@ -51,11 +79,26 @@ function PopoverContent({
   )
 }
 
+/** A popover's head: its title and a line under it. In a menu it stands
+ * at a row's inset. */
+function PopoverHeader({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="popover-header"
+      className={cn(
+        "flex flex-col gap-0.5 in-data-[variant=menu]:px-2 in-data-[variant=menu]:pt-1.5 in-data-[variant=menu]:pb-1",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
-      className={cn("font-medium", className)}
+      className={cn("text-ui font-medium", className)}
       {...props}
     />
   )
@@ -79,6 +122,8 @@ export {
   PopoverClose,
   PopoverContent,
   PopoverDescription,
+  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  popoverVariants,
 }

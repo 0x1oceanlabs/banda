@@ -128,11 +128,7 @@ export function MachinesPopover({ left = false }: { left?: boolean }) {
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align={left ? "start" : "end"}
-        className="w-72 gap-0 p-1"
-      >
+      <PopoverContent side="top" align={left ? "start" : "end"} variant="menu">
         <PopoverTitle className="sr-only">Machines</PopoverTitle>
         <Row named={here} standing="live" words={HERE} />
         {hosts.map((host, at) => (

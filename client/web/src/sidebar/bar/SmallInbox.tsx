@@ -182,7 +182,8 @@ function Inbox({
         // goes back to is the small inbox's own (`close`).
         initialFocus={false}
         finalFocus={false}
-        className="w-96 gap-0 p-1.5"
+        variant="menu"
+        size="wide"
       >
         <Dismiss value={() => close(false)}>
           <Suspense>
