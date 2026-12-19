@@ -4,7 +4,7 @@ import type { PaneState } from "@banda/ui/pane"
 import { afterEach, expect, test, vi } from "vitest"
 import { hearLabels, sayLabel } from "../registry"
 import type { Workspaces } from "../tiling/model"
-import { asking, Closing, endsOf, puttingAway } from "./closing"
+import { asking, Closing, endsOf, pickingBack, puttingAway } from "./closing"
 
 /** A Pane drawn here that says what it shows: a terminal with a program
  * in front says what closing it ends. */
@@ -200,6 +200,7 @@ test("an archive or a delete closes the Task's Group with it in the new window, 
       drawn: () => tiled,
       change: (how: (w: Workspaces) => unknown) => changes.push(how(tiled)),
       closing,
+      placing: () => ({ flow: "row" as const, scratch: () => false }),
     }
     const action = puttingAway({
       id: "pane.put-away",
@@ -233,6 +234,94 @@ test("an archive or a delete closes the Task's Group with it in the new window, 
   expect(next.closing.get()).toBeUndefined()
   // The Pane in no Group stays.
   expect(next.closed()).toEqual(["files", "log"])
+})
+
+test("an archive's Undo brings back the Panes of the Group that closed at once, the one in front last, in front; not a terminal, nor twice, nor in the old window (#4312)", () => {
+  stops.push(drawn("tree"), drawn("file"), drawn("dev", "pnpm dev"))
+  const agent = {
+    ...pane("agent"),
+    pane: { kind: "agents.task", args: { thread: "t1" } },
+  }
+  const tree = { ...pane("tree"), pane: { kind: "files.tree", args: {} } }
+  const file = {
+    ...pane("file"),
+    pane: { kind: "files.file", args: { path: "a.md" } },
+  }
+  const group = (
+    id: string,
+    entries: Workspaces["list"][0]["columns"][0]["entries"]
+  ) => ({ id, active: 0, group: "g", entries })
+  const withGroup = (focus: number): Workspaces => ({
+    list: [
+      {
+        id: "w",
+        focus,
+        columns: [
+          group("c1", [agent]),
+          group("c2", [file]),
+          group("c3", [tree]),
+          group("c4", [pane("dev"), pane("shell")]),
+        ],
+      },
+    ],
+    current: 0,
+  })
+  // The Agent alone, as the Undo's pick draws it again.
+  const picked: Workspaces = {
+    list: [{ id: "w", focus: 0, columns: [group("c1", [agent])] }],
+    current: 0,
+  }
+  const closing = new Closing()
+  const at = (next: boolean, tiled: Workspaces) => {
+    const steps: unknown[] = []
+    const on = {
+      here: { get: () => ({ next }) },
+      drawn: () => tiled,
+      change: (how: (w: Workspaces) => unknown) => steps.push(how(picked)),
+      closing,
+      placing: () => ({ flow: "row" as const, scratch: () => false }),
+    }
+    return { on, steps }
+  }
+  const run = vi.fn()
+  const put = puttingAway({ id: "pane.put-away", run } as unknown as Action<
+    ReturnType<typeof at>["on"]
+  >)
+  const pick = pickingBack({ id: "pane.pick", run } as unknown as Action<
+    ReturnType<typeof at>["on"]
+  >)
+  const args = { project: "p", pane: agent.pane, group: true }
+  // The file was in front of the card as the Task went to the Archive.
+  put.run(at(true, withGroup(1)).on, { project: "p", item: "t1", group: true })
+  closing.answer(true)
+  const back = at(true, picked)
+  pick.run(back.on, args)
+  expect(run).toHaveBeenLastCalledWith(back.on, args)
+  // Each into the Agent's Group.
+  const opened = back.steps.map((step) => {
+    const { command, focus } = step as {
+      command: { params: { kind: string; place: unknown } }
+      focus?: false
+    }
+    expect(command.params.place).toEqual({ to: "group", pane: "agent" })
+    return [command.params.kind, focus]
+  })
+  // The tree first, the file in front last; neither terminal.
+  expect(opened).toEqual([
+    ["files.tree", false],
+    ["files.file", undefined],
+  ])
+  // Taken once: a second pick opens the Agent alone.
+  const again = at(true, picked)
+  pick.run(again.on, args)
+  expect(again.steps).toEqual([])
+  // A pick with no group, and the old window, bring back nothing.
+  put.run(at(true, withGroup(0)).on, { project: "p", item: "t1", group: true })
+  const plain = at(true, picked)
+  pick.run(plain.on, { project: "p", pane: agent.pane })
+  const old = at(false, picked)
+  pick.run(old.on, args)
+  expect([...plain.steps, ...old.steps]).toEqual([])
 })
 
 test("a question asked while another stands waits for its answer, and comes in front as it shows (#4249)", () => {
