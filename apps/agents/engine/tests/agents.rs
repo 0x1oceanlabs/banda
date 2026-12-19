@@ -14661,12 +14661,7 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
     let view = on_mac.until(far, |v| own_asked(v).is_some()).await;
     let (first, ..) = own_asked(&view).unwrap();
     let entry = point(first).await;
-    assert!(
-        on_arc
-            .events_of(&arc_task, "pointed.moved")
-            .await
-            .is_empty()
-    );
+    assert!(on_arc.events_of(arc_task, "pointed.moved").await.is_empty());
     let answer = json!({ "item": first, "choice": "accept", "values": { "answer": "1" } });
     (on_mac.call(on_mac.person(), "agents.answer", answer).await).unwrap();
     assert_eq!(moved(1).await, vec![json!({ "entry": entry })]);
@@ -14682,7 +14677,7 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
     assert_eq!(moved[1], json!({ "entry": again }), "{moved:?}");
     // Each was told once.
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(on_arc.events_of(&arc_task, "pointed.moved").await.len(), 2);
+    assert_eq!(on_arc.events_of(arc_task, "pointed.moved").await.len(), 2);
 }
 
 /// The first reply of `view`'s Agent, by its entry.
