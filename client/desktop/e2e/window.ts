@@ -974,6 +974,16 @@ export async function firstTask(
   return { thread, composer }
 }
 
+/** The Project "Work", which `call` and `send` reach, added from outside
+ * the window as `banda project add` adds a folder: a spec in the new
+ * window starts so, where `firstThread` makes it in the old one's menu
+ * (#4373). Its id. */
+export function addWork({ dir, banda }: Window): string {
+  const folder = join(dir, "projects", "Work")
+  mkdirSync(folder, { recursive: true })
+  return JSON.parse(banda("project", "add", folder)).ok.id as string
+}
+
 /** Starts a New Thread with `text` in the Project in front, as the Person
  * does, from Alt+Enter: its region, which has the focus. */
 export async function startAgent(page: Page, text: string): Promise<Locator> {

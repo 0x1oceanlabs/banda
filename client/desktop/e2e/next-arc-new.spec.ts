@@ -11,8 +11,8 @@
  */
 import { expect, test } from "@playwright/test"
 import {
+  addWork,
   call,
-  firstThread,
   leaveSidebar,
   pictures,
   send,
@@ -30,12 +30,11 @@ test.afterEach(async () => {
 })
 
 test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back; a line has its own menu (#3842, #3924)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "chief")
   await send(window, "read one")
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
   const task = sidebar.getByRole("option", { name: /^read one,/ })
@@ -168,15 +167,11 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
 })
 
 test("a first run is the first Arc's: its line alone, its draft in the card, and its first message makes the Project Arc it lives in, as the main Arc (#3892)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const sidebar = sidebarOf(page)
-  // The old window's first run is as it was: its first Pane, a New Task.
-  await expect(sidebar.getByText("Add a project to start")).toBeVisible()
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
-  // Come in before the new window drew, it gives way to the first Arc's
-  // draft, and goes (#4031).
-  window.banda("act", "window.next")
+  // A first run's New Task gives way to the first Arc's draft, and goes
+  // (#4031).
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
   await expect(first).toHaveText("Arc")
@@ -227,11 +222,10 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
 })
 
 test("with Tasks and no Arc, the first Arc is the folder's one line, and its draft opens from it, not by itself (#3892)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "read one")
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
