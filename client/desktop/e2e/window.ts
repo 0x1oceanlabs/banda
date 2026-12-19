@@ -975,13 +975,14 @@ export async function firstTask(
 }
 
 /** The Project "Work", which `call` and `send` reach, added from outside
- * the window as `banda project add` adds a folder: a spec in the new
- * window starts so, where `firstThread` makes it in the old one's menu
- * (#4373). Its id. */
-export function addWork({ dir, banda }: Window): string {
-  const folder = join(dir, "projects", "Work")
+ * the window as `banda project add` adds a folder, where `firstThread`
+ * makes it in the old window's menu: a spec in the new window starts so
+ * (#4373). Its folder is the one the menu makes, in `BANDA_ROOT`. */
+export function addWork(window: Window): void {
+  const folder = join(window.dir, "root", "Work")
   mkdirSync(folder, { recursive: true })
-  return JSON.parse(banda("project", "add", folder)).ok.id as string
+  const added = JSON.parse(window.banda("project", "add", folder))
+  works.set(window, added.ok.id as string)
 }
 
 /** Starts a New Thread with `text` in the Project in front, as the Person
