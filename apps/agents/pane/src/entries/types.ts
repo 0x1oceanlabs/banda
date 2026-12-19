@@ -64,6 +64,9 @@ export type EntryFacts = {
   /** The message a reply answers, or `"gone"` (#2742, row 68); none for
    * any other entry. */
   quotes?: Item | "gone"
+  /** Where in the log a pointer heard last that its Question, on another
+   * machine, moved (#4096); none for any other entry. */
+  moved?: number
 }
 
 /** A sub-agent where it started (ADR 0103, decision 15): the same object

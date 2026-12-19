@@ -14,7 +14,9 @@
  *
  * While it waits, its card says so to its Thread, which counts it on the
  * line over the composer and hands it the keys while it is in sight
- * (#4099).
+ * (#4099). Its machine says when it is answered or closed there, which
+ * its Thread hears as `pointed.moved` (#4096): it reads again then. The
+ * clock stays, for a machine from before.
  */
 import { type Engine, type ProjectId } from "@banda/contract"
 import { type Pointer } from "@banda/contract/agents"
@@ -66,15 +68,18 @@ const UNREACHED =
   "The Task of the Question pointed at here can't be reached now."
 
 /** Its Question, pointed at by `entry`; where it cannot be read,
- * `elsewhere`, the message a window from before draws. */
+ * `elsewhere`, the message a window from before draws. `moved` says when
+ * another machine last said its Question moved (#4096). */
 export function Pointed({
   pointer,
   entry,
   elsewhere,
+  moved,
 }: {
   pointer: Pointer
   entry: string
   elsewhere: ReactNode
+  moved?: number
 }) {
   const { engine, host, project } = useThreadAround()
   // Read here where both are of one machine the Window knows; else by
@@ -90,6 +95,7 @@ export function Pointed({
       entry={entry}
       asker={pointer.project}
       elsewhere={elsewhere}
+      moved={moved}
     />
   )
 }
@@ -103,12 +109,14 @@ function PointedAway({
   entry,
   asker,
   elsewhere,
+  moved,
 }: {
   engine: Engine
   project: ProjectId
   entry: string
   asker: ProjectId
   elsewhere: ReactNode
+  moved?: number
 }) {
   const run = useRun()
   const [reading, setReading] = useState<Reading>({ state: "loading" })
@@ -146,6 +154,10 @@ function PointedAway({
       again()
   })
   useEffect(() => look(), [front, seen])
+  // And as its machine says it moved (#4096).
+  useEffect(() => {
+    if (moved !== undefined) again()
+  }, [moved, again])
   // And by the clock while it waits in sight.
   const ticks = due(reading, seen && front, sent !== null)
   useEffect(() => rereads(again, ticks), [again, ticks])

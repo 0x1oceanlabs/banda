@@ -50,6 +50,7 @@ export function knownOf(state: ThreadState) {
     live: running(state) !== undefined ? writing(state) : undefined,
     turns,
     firsts,
+    moved: state.moved,
     turnState: (id: string | undefined) =>
       id === undefined ? undefined : turns.get(id)?.state,
   }
@@ -59,7 +60,7 @@ export function knownOf(state: ThreadState) {
  * `about` what its messages say of sub-agents (ADR 0103, decision 25);
  * `crews` its Crews. */
 export function factsOf(
-  { quoted, asks, thoughts, live, turns, firsts, turnState }: Known,
+  { quoted, asks, thoughts, live, turns, firsts, moved, turnState }: Known,
   writers: Listing,
   rows: Map<SubagentId, SubagentRow> = new Map(),
   about: (item: Item) => Partial<EntryFacts> = () => ({}),
@@ -86,6 +87,7 @@ export function factsOf(
       item.body.kind === "sent" && item.body.to.project === undefined
         ? threadOf(writers, item.body.to.thread)
         : undefined,
+    moved: item.body.kind === "message" ? moved?.[item.id] : undefined,
   })
 }
 
