@@ -16,6 +16,7 @@ import type {
   Shows,
   Stands,
   TaskCan,
+  Woke,
 } from "@banda/contract/agents"
 import type { Pull } from "@banda/contract/pulls"
 import {
@@ -627,11 +628,7 @@ export type ListedLater = {
   /** Its own Agent put it off, not its Person. */
   byAgent?: boolean
   /** What woke it, and when: its time, or what came first. */
-  woke?: {
-    at: number
-    by:
-      "question" | "failure" | "message" | "done" | "woken" | "time" | "waited"
-  }
+  woke?: Woke
   /** Its Person saw it wake by itself, as its host keeps the mark. */
   wokeSeen?: true
 }
