@@ -96,6 +96,14 @@ What stands in the way today:
    for a native app, through Banda Cloud's push gateway, which holds the
    APNs and FCM keys. The payload is sealed to the device's key; the
    gateway sees a blob (T3's carries the Thread's title in clear).
+   - _Amended 2026-12-19 (#4462; Roma, on the phone's Question: "A,
+     сначала Android" ("A, Android first")):_ the gateway is a push
+     service, as RFC 8030 says one: a machine sends it the same sealed Web
+     Push it sends a browser's, and it carries the body as one FCM message
+     (APNs once an Apple Developer account is there). The notice shows the
+     engine's own words. So that one message holds it, a push is sealed in
+     2816 bytes for every device (`push.rs`, #4473). Where a trial
+     gateway runs, and the Firebase project, are Roma's.
 
 7. **The account is Banda's own, at `auth.banda.so`, on Better Auth**
    (Roma, 2026-11-06). An OIDC issuer through its OAuth 2.1 provider

@@ -45,8 +45,18 @@ const SIGNED_FOR: i64 = 12 * 60 * 60;
 /// pushed once, and the Person who tries one waits for its answer.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 
-/// The most a push holds, sealed: what every push service takes.
-const MOST: usize = 4096;
+/// The size of the one record a push is, as its header says it (RFC
+/// 8188): what every push service takes.
+const RECORD: usize = 4096;
+
+/// The most a push holds, sealed, for every device: a push gateway carries
+/// it as base64 inside one FCM or APNs message, which takes 4096 bytes
+/// whole (#4462).
+const SEALED_MOST: usize = 2816;
+
+/// The most of it that is its words: sealing adds a header of 86 bytes, a
+/// delimiter and a tag of 16.
+const PLAIN_MOST: usize = SEALED_MOST - 86 - 1 - 16;
 
 /// Where a device's pushes go, as its browser's `PushSubscription` says.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]
@@ -203,7 +213,11 @@ impl Pushes {
             auth,
             signs,
         } = read(&subscription)?;
-        let plain = serde_json::to_vec(pushed).map_err(crate::internal)?;
+        let plain = fitted(pushed).ok_or_else(|| {
+            Refusal::invalid(
+                "This push is longer than a push service takes, by its tag and address alone.",
+            )
+        })?;
         let body = seal(&public, &auth, &plain).map_err(crate::internal)?;
         let signed = signed(&subscription, &signs, banda_kernel::now_ms() / 1000)
             .map_err(crate::internal)?;
@@ -231,6 +245,13 @@ impl Pushes {
         let status = sent.status();
         if status.is_success() {
             return Ok(());
+        }
+        if status.as_u16() == 413 {
+            // A gateway that takes less than `SEALED_MOST`: the log says so.
+            tracing::warn!(%status, "a push service refused a push as too long");
+            return Err(Refusal::conflict(
+                "The push service says the push is longer than it takes.",
+            ));
         }
         if matches!(status.as_u16(), 404 | 410) {
             self.forget(device, &subscription);
@@ -319,6 +340,60 @@ fn read(subscription: &Subscription) -> Result<Keys, Refusal> {
     })
 }
 
+/// `pushed` as its device reads it, in what every push takes
+/// (`PLAIN_MOST`). Past that its body is cut first, at a character with
+/// "…"; where that is not enough its `calls` go, as `tell.rs` sends none
+/// past its most, so the device takes back none, and its title is cut
+/// too. None where its tag and address alone are longer.
+fn fitted(pushed: &Pushed) -> Option<Vec<u8>> {
+    shortened(pushed.clone(), false).or_else(|| {
+        let fit = Pushed {
+            calls: None,
+            ..pushed.clone()
+        };
+        shortened(fit, true)
+    })
+}
+
+/// `fit` in `PLAIN_MOST`, its body cut and, with `title`, its title
+/// after; none where that is not enough.
+fn shortened(mut fit: Pushed, title: bool) -> Option<Vec<u8>> {
+    let over = serde_json::to_vec(&fit)
+        .ok()?
+        .len()
+        .saturating_sub(PLAIN_MOST);
+    let (body, over) = cut(&fit.body, over);
+    let (named, over) = cut(&fit.title, if title { over } else { 0 });
+    if over > 0 {
+        return None;
+    }
+    (fit.body, fit.title) = (body, named);
+    serde_json::to_vec(&fit)
+        .ok()
+        .filter(|plain| plain.len() <= PLAIN_MOST)
+}
+
+/// `text` cut from its end at a character by `over` bytes as JSON writes
+/// them, with "…" where some is left; and what is still over once all of
+/// it went.
+fn cut(text: &str, over: usize) -> (String, usize) {
+    if over == 0 {
+        return (text.to_owned(), 0);
+    }
+    let mut need = over + "…".len();
+    let mut kept = text;
+    while need > 0 {
+        let Some(one) = kept.chars().next_back() else {
+            // All of it went, and no "…" is put.
+            return (String::new(), need.saturating_sub("…".len()));
+        };
+        let json = serde_json::to_string(&one).map_or(one.len_utf8(), |json| json.len() - 2);
+        need = need.saturating_sub(json);
+        kept = &kept[..kept.len() - one.len_utf8()];
+    }
+    (format!("{kept}…"), 0)
+}
+
 /// `plain`, sealed to a device's keys (RFC 8291): a key pair and a salt
 /// made for this one push, then [`sealed`].
 fn seal(ua_public: &[u8], auth: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
@@ -373,11 +448,11 @@ fn sealed(
 
     let mut body = Vec::with_capacity(21 + as_public.len() + record.len());
     body.extend_from_slice(salt);
-    body.extend_from_slice(&(MOST as u32).to_be_bytes());
+    body.extend_from_slice(&(RECORD as u32).to_be_bytes());
     body.push(as_public.len() as u8);
     body.extend_from_slice(as_public);
     body.extend_from_slice(&record);
-    if body.len() > MOST {
+    if body.len() > RECORD {
         return Err("the push is longer than a push service takes".to_owned());
     }
     Ok(body)
@@ -428,6 +503,62 @@ pub(crate) mod tests {
         // delimiter and the tag.
         assert_eq!(one.len(), 16 + 4 + 1 + 65 + 5 + 1 + 16);
         assert_ne!(one, other);
+    }
+
+    #[test]
+    fn a_push_fits_what_a_push_gateway_carries() {
+        let rng = SystemRandom::new();
+        let device = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng).unwrap();
+        let ua_public = device.compute_public_key().unwrap();
+        let short = Pushed {
+            title: "Fix the build · banda".to_owned(),
+            body: "asks on devbox: \"which branch?\"".to_owned(),
+            tag: "task".to_owned(),
+            to: Some("./#go/x".to_owned()),
+            calls: Some(vec!["one".to_owned()]),
+            at: Some(1),
+        };
+        // One that fits is as it was.
+        assert_eq!(fitted(&short), serde_json::to_vec(&short).ok());
+        // Long words in letters of two bytes, quotes and many calls: the
+        // body is cut at a character, the calls and the title stay.
+        let long = Pushed {
+            body: "ж\"".repeat(3000),
+            calls: Some(vec!["0".repeat(36); 20]),
+            ..short.clone()
+        };
+        let plain = fitted(&long).unwrap();
+        assert!(plain.len() <= PLAIN_MOST);
+        let read: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+        assert_eq!(read["title"], short.title);
+        assert_eq!(read["calls"].as_array().map(Vec::len), Some(20));
+        let body = read["body"].as_str().unwrap();
+        assert!(body.ends_with('…') && body.len() > 1300, "{}", body.len());
+        let sealed = seal(ua_public.as_ref(), &[7; 16], &plain).unwrap();
+        assert!(sealed.len() <= SEALED_MOST, "{}", sealed.len());
+        // Calls the body cannot make room for go, and the body stays whole.
+        let calls = Pushed {
+            calls: Some(vec!["c".repeat(200); 20]),
+            ..short.clone()
+        };
+        let read: serde_json::Value = serde_json::from_slice(&fitted(&calls).unwrap()).unwrap();
+        assert_eq!(read["body"].as_str(), Some(short.body.as_str()));
+        assert!(read.get("calls").is_none());
+        // A title longer than a push takes is cut too, after all the body.
+        let titled = Pushed {
+            title: "t".repeat(PLAIN_MOST),
+            ..short.clone()
+        };
+        let read: serde_json::Value = serde_json::from_slice(&fitted(&titled).unwrap()).unwrap();
+        let title = read["title"].as_str().unwrap();
+        assert!(title.ends_with('…') && title.len() > 2000);
+        assert_eq!(read["body"], "");
+        // One whose tag alone is longer is none.
+        let tagged = Pushed {
+            tag: "t".repeat(PLAIN_MOST),
+            ..short
+        };
+        assert_eq!(fitted(&tagged), None);
     }
 
     /// A subscription under a push key made here, as a device makes
