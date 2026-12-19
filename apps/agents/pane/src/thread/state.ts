@@ -89,7 +89,7 @@ export type ThreadState = {
   earlier?: ItemId
   /** The Person who reads it, as the engine said (#4366); none from an
    * engine from before. */
-  reader?: PersonId
+  person?: PersonId
 }
 
 /** `state` with what `agents.task` read before its first entry (P4-1)
@@ -220,7 +220,7 @@ export function fromView(view: ThreadView): ThreadState {
     crews: view.crews ?? [],
     edits: (view.edits ?? []).filter(knownItem),
     ...(view.earlier !== undefined && { earlier: view.earlier }),
-    ...(view.reader !== undefined && { reader: view.reader }),
+    ...(view.reader !== undefined && { person: view.reader }),
   }
 }
 

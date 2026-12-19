@@ -726,7 +726,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 host={host}
                 reader={reader}
                 agent={ofArc ? own.title : short}
-                person={live.view?.reader}
+                person={live.view?.person}
                 acts={acts}
                 opens={opens}
                 arc={ofArc}
