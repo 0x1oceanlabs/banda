@@ -7,7 +7,7 @@ import type { Entry } from "./Entry";
  */
 export type Meeting = { entries: Array<Entry>, 
 /**
- * It did not meet this machine at a try before: this one says [`MET`]
+ * It did not meet this machine at a try before: this one says [`Fact::Met`]
  * of it, as it does of one it did not meet (#3170). A Banda before
  * it sends none, read as false, and takes it as a field it does not
  * know, which it lets be: nothing refuses it either way.

@@ -103,7 +103,6 @@ use invited::{Invited, Owner, live, person};
 pub use joining::{Unite, United, Uniting};
 use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
-pub use meeting::MET;
 pub use mine::{Mine, RemovedOwn};
 pub use nearby::{Near, door_line};
 pub use push::{Pushed, Subscription};
@@ -175,17 +174,27 @@ const GUESTS_MOST: usize = 64;
 /// works for hours before it moves.
 const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
 
-/// The fact that a device, or another machine of the network, is here no
-/// more: its subject is the ID it was at this machine's door.
-pub const REMOVED: &str = "removed";
-
-/// The fact that a device is known here by another ID now, as a network
-/// joined or a machine that paired it apart has it: its subject is the ID
-/// it stood by until now, and its payload's `now` the one it stands by.
-pub const ID_CHANGED: &str = "id_changed";
-
-/// The version of every event this module writes.
-pub const VERSION: u32 = 1;
+banda_kernel::facts! {
+    /// What the network module writes, each about a device or a machine
+    /// by the ID it is at this machine's door.
+    pub enum Fact in "network/", version 1 {
+        /// A device, or another machine of the network, is here no more:
+        /// its subject is the ID it was at this machine's door.
+        #[serde(rename = "removed")]
+        Removed,
+        /// A device is known here by another ID now, as a network joined
+        /// or a machine that paired it apart has it: its subject is the ID
+        /// it stood by until now, and `now` the one it stands by.
+        #[serde(rename = "id_changed")]
+        IdChanged { now: String },
+        /// Another machine of the network and this one, after a try of
+        /// either did not reach the other, are met again (#3170): its
+        /// subject is the ID that machine is at this machine's door. What
+        /// did not reach it meanwhile, as an Arc's wake, is caught up.
+        #[serde(rename = "met")]
+        Met,
+    }
+}
 
 /// The most a device's name holds.
 const NAME_MOST: usize = 64;
@@ -403,7 +412,7 @@ struct Kept {
     dialler: Arc<dialled::Dialler>,
     /// The others not met at their last try, and why (#2831).
     unmet: watch::Sender<Vec<meeting::Unmet>>,
-    /// The others met again, by their host keys, as [`MET`] says them.
+    /// The others met again, by their host keys, as [`Fact::Met`] says them.
     met_again: broadcast::Sender<String>,
     /// The machines the network removed that are told so now, by their
     /// host keys: this machine dials them for that alone.
@@ -1502,7 +1511,7 @@ impl NetworkModule {
 }
 
 banda_kernel::methods! {
-    NetworkModule(Call) as "NetworkMethods" in "network/" {
+    NetworkModule(Call) as "NetworkMethods" in "network/" facts Fact {
         /// This machine's host key, and the devices it lets in at its
         /// door, the oldest first.
         call list(Nothing) -> Listed, Administer, read;
@@ -2601,7 +2610,7 @@ mod tests {
             .map(|event| (event.kind, event.subject, event.payload))
             .collect();
         let device = Some(phone.id.to_string());
-        assert_eq!(said, [(REMOVED.to_owned(), device, Value::Null)]);
+        assert_eq!(said, [("removed".to_owned(), device, Value::Null)]);
     }
 
     #[tokio::test]
