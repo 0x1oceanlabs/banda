@@ -3,7 +3,7 @@ import { phoneSaid, type PhoneSays } from "@banda/contract/phone"
 import { expect, test } from "vitest"
 
 import { link, ORIGIN } from "./link"
-import { bridge } from "./page"
+import { bridge, deaths } from "./page"
 import { fakeNative, keyPair } from "./testing"
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -140,16 +140,34 @@ test("a socket opens to the paired machine alone, and carries text both ways", a
   ])
 })
 
+test("a page whose renderer dies again and again is not loaded without end", () => {
+  const life = deaths()
+  // Two deaths in a row load it anew; the third asks the Person.
+  expect([life.died(0), life.died(1_000), life.died(2_000)]).toEqual([
+    true,
+    true,
+    false,
+  ])
+  expect(life.died(3_000)).toBe(false)
+  // The Person asked again: the row starts anew.
+  life.again()
+  expect(life.died(4_000)).toBe(true)
+  expect(life.died(5_000)).toBe(true)
+  // A page that lived a while died of something new.
+  expect(life.died(5_000 + 61_000)).toBe(true)
+  expect(life.died(5_000 + 62_000)).toBe(true)
+  expect(life.died(5_000 + 63_000)).toBe(false)
+})
+
 test("a document holds a few sockets and no more, and a number in use opens none", () => {
   const { page, heard, said, native, paired } = shown()
   page.loaded("t1")
   for (const socket of [1, 2, 3, 4, 4, 5])
     heard("t1", { says: "open", socket, url: paired.address })
   expect(native.opened.size).toBe(4)
-  expect(said.map(({ says }) => says)).toEqual([
-    { says: "closed", socket: 4 },
-    { says: "closed", socket: 5 },
-  ])
+  // The second `open` of 4 is dropped with no word: a `closed` for it
+  // the page would take for the first's, which is open.
+  expect(said.map(({ says }) => says)).toEqual([{ says: "closed", socket: 5 }])
 })
 
 test("a load ends the sockets and the asks of the document before it", async () => {

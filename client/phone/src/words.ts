@@ -21,6 +21,15 @@ export function standSaid(task: ListedThread): string | undefined {
   return undefined
 }
 
+/** Why a Task's page is not shown, and what the Person can do. */
+export const pageSaid = {
+  /** Its renderer died again and again (`deaths` in `page.ts`). */
+  stopped: "This Task keeps stopping on this phone.",
+  /** The phone's WebView cannot keep the page's bridge to its main
+   * document alone. */
+  old: "This phone's Android System WebView is too old to show a Task. Update it in the Play Store.",
+}
+
 /** What the frame says while the list cannot be current; none while the
  * link is open. A refusal is said in the machine's words, and a refusal of
  * versions (ADR 0183) says which side to update as the machine wrote it. */
