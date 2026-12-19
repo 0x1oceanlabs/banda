@@ -153,8 +153,8 @@ export function useThreadAsks({
         onGo={onGo}
       />
     ),
-    /** Whether Esc says no to one, and so stops no turn. */
-    takesEsc: its !== undefined && !stops,
+    /** Escape stops the running turn unless it says no to a Question. */
+    escStops: running && (its === undefined || stops),
     /** What `press` in the Pane does to them, if anything; whether it
      * did. */
     press: (press: Press | undefined): boolean => {
