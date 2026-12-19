@@ -1059,9 +1059,11 @@ test("a branch diverged from its upstream neither syncs nor pulls, and says why,
   const diverged = "Branch has diverged from upstream. Rebase or merge first."
   const sync = card.getByRole("button", { name: "Sync branch" })
   await expect(sync).toBeDisabled()
-  await expect(card.getByTitle(diverged)).toBeVisible()
+  await expect(card.locator(`[data-tip="${diverged}"]`)).toBeVisible()
   await card.getByRole("button", { name: "More git actions" }).click()
   const pull = page.getByRole("menuitem", { name: "Pull" })
   await expect(pull).toHaveAttribute("aria-disabled", "true")
-  await expect(page.getByRole("menu").getByTitle(diverged)).toBeVisible()
+  await expect(
+    page.getByRole("menu").locator(`[data-tip="${diverged}"]`)
+  ).toBeVisible()
 })

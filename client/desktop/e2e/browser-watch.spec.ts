@@ -239,7 +239,7 @@ test("a page's file chooser in arc's tab asks over the picture: a row of arc's F
   const tab = 100001
   put(arc!.disk(folder), { "notes.txt": "twelve bytes" })
   await agentSays(agent, "browser_navigate", { tab, to: `${at}/upload` })
-  await expect(shown.getByTitle("Upload · on arc")).toBeVisible()
+  await expect(shown.locator('[data-tip="Upload · on arc"]')).toBeVisible()
   const reads = (words: string) => pageReads(agent, words)
 
   await watched.click({ position: { x: 160, y: 70 } })
@@ -319,7 +319,7 @@ test("a file of the Person's device dropped on arc's tab reaches the page throug
     1
   )
   await agentSays(agent, "browser_navigate", { tab, to: `${at}/upload` })
-  await expect(shown.getByTitle("Upload · on arc")).toBeVisible()
+  await expect(shown.locator('[data-tip="Upload · on arc"]')).toBeVisible()
 
   // A file of the device, as a file manager's drag brings it, low in the
   // page where its drop zone is.
@@ -506,7 +506,7 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   // The tab row marks the machine by its icon, its name in the tooltip;
   // the address is whole, with arc's name at its end.
   const tab = browser.getByRole("tab", { name: "Pull requests" })
-  await expect(tab).toHaveAttribute("title", "Pull requests · on arc")
+  await expect(tab).toHaveAttribute("data-tip", "Pull requests · on arc")
   await expect(tab.locator("[data-machine-icon]")).toHaveAttribute(
     "data-machine-icon",
     "server"
@@ -596,7 +596,7 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   const next = cardOf(thread, "Next page")
   await next.getByRole("button", { name: "Watch", exact: true }).click()
   await expect(watched).toHaveAttribute("data-watched", "live")
-  await expect(shown.getByTitle("Next page · on arc")).toBeVisible()
+  await expect(shown.locator('[data-tip="Next page · on arc"]')).toBeVisible()
   await expect(next.getByRole("button", { name: "Watching" })).toBeVisible()
   await expect(thread).toHaveAttribute("data-focused", "true")
 
@@ -769,7 +769,7 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   const forward = browser.getByRole("button", { name: "Forward" })
   await expect(back).toBeDisabled()
   await go(`${host}/next`)
-  await expect(shown.getByTitle("Next page · on arc")).toBeVisible()
+  await expect(shown.locator('[data-tip="Next page · on arc"]')).toBeVisible()
   await expect(back).toBeEnabled()
   await expect(forward).toBeDisabled()
   await back.click()
@@ -930,7 +930,7 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   await shown.keyboard.type(`${host}/next`)
   await shown.keyboard.press("Enter")
   const fresh = browser.getByRole("tab", { name: "Next page" })
-  await expect(fresh).toHaveAttribute("title", "Next page · on arc")
+  await expect(fresh).toHaveAttribute("data-tip", "Next page · on arc")
   expect(await agentSays(agent, "browser_tabs", {})).toContain("100002")
   await fresh.hover()
   const close = fresh.getByRole("button", { name: "Close Next page on arc" })

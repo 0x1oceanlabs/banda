@@ -1,4 +1,4 @@
-import { isValidElement, type ReactNode } from "react"
+import { useCallback, useLayoutEffect, useRef } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
@@ -46,39 +46,49 @@ const buttonVariants = cva(
   }
 )
 
-/** Whether `node` shows words of its own, which name a button. */
-function hasWords(node: ReactNode): boolean {
-  if (typeof node === "string" || typeof node === "number")
-    return String(node).trim() !== ""
-  if (Array.isArray(node)) return node.some(hasWords)
-  return (
-    isValidElement<{ children?: ReactNode }>(node) &&
-    hasWords(node.props.children)
-  )
-}
-
 /** A button. Its `title`, a string, shows as Banda's one tip, not the
- * system's (`Tips`, #4428), and names it where it shows no words. */
+ * system's (`Tips`, #4428). Where the button draws no words the title
+ * names it; where it does, the title describes it. */
 function Button({
   className,
   variant = "default",
   size = "default",
   title,
-  children,
+  ref,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  const own = useRef<HTMLElement>(null)
+  const named = props["aria-label"] !== undefined
+  // What it draws is read once drawn: a child may draw words of its own.
+  useLayoutEffect(() => {
+    const button = own.current
+    if (!button || named) return
+    const words = button.textContent?.trim() ?? ""
+    const label = title && !words ? title : undefined
+    const description = title && words && title !== words ? title : undefined
+    for (const [name, value] of [
+      ["aria-label", label],
+      ["aria-description", description],
+    ] as const)
+      if (value) button.setAttribute(name, value)
+      else button.removeAttribute(name)
+  })
+  const both = useCallback(
+    (node: HTMLElement | null) => {
+      own.current = node
+      if (typeof ref === "function") ref(node as HTMLButtonElement)
+      else if (ref) ref.current = node as HTMLButtonElement
+    },
+    [ref]
+  )
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
-      {...(title && {
-        [TIP_ATTRIBUTE]: title,
-        ...(!hasWords(children) && { "aria-label": title }),
-      })}
+      {...(title && { [TIP_ATTRIBUTE]: title })}
+      ref={both}
       {...props}
-    >
-      {children}
-    </ButtonPrimitive>
+    />
   )
 }
 

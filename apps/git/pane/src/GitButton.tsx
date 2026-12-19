@@ -269,7 +269,7 @@ function Why({
 }) {
   if (!hint) return children
   return (
-    <div title={hint} className={className}>
+    <div data-tip={hint} className={className}>
       {children}
     </div>
   )
