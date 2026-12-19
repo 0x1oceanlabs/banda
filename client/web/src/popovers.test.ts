@@ -5,44 +5,33 @@
  * `wide`, a list. Here no popover of the window or an App takes a
  * width, a padding or a gap of its own.
  */
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join, relative } from "node:path"
+import {
+  code,
+  openingTags,
+  parts,
+  sources,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const SRC = __dirname
 const ROOT = join(__dirname, "../../..")
 
-/** The sources under `folder`, but tests and what is built or fetched. */
-function sources(folder: string): string[] {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(folder, entry.name)
-    if (entry.isDirectory())
-      return /^(node_modules|dist|target)$/.test(entry.name)
-        ? []
-        : sources(path)
-    return /\.tsx$/.test(entry.name) && !entry.name.includes(".test.")
-      ? [path]
-      : []
-  })
-}
+/** The `.tsx` files of the window and of the Apps' and platform parts'
+ * panes, but tests. */
+const drawn = () =>
+  [
+    SRC,
+    ...[...parts(ROOT).values()]
+      .map((folder) => join(folder, "pane/src"))
+      .filter((folder) => existsSync(folder)),
+  ]
+    .flatMap((folder) => sources(folder, { tests: false }))
+    .filter((path) => path.endsWith(".tsx"))
 
-/** Each `<PopoverContent …>`, to its `>`: the first outside an
- * attribute's "…" or a `{…}`. */
-function popovers(text: string): string[] {
-  return [...text.matchAll(/<PopoverContent\b/g)].map(({ index }) => {
-    let depth = 0
-    let quoted = false
-    for (let at = index; at < text.length; at++) {
-      const char = text[at]
-      if (quoted) quoted = char !== '"'
-      else if (char === '"' && depth === 0) quoted = true
-      else if (char === "{") depth++
-      else if (char === "}") depth--
-      else if (char === ">" && depth === 0) return text.slice(index, at + 1)
-    }
-    return text.slice(index)
-  })
-}
+/** Each `<PopoverContent …>`, to its `>`. */
+const popovers = (source: string) => openingTags(source, /<PopoverContent\b/g)
 
 /** A width, a height, a padding or a gap of its own, in a class, under
  * a variant too, or in a style. */
@@ -69,10 +58,8 @@ test("a popover is a card or a menu, with no width, padding or gap of its own (#
   expect(
     popovers('<PopoverContent onClose={() => a > b} className="w-80">x')
   ).toEqual(['<PopoverContent onClose={() => a > b} className="w-80">'])
-  const own = [SRC, join(ROOT, "apps"), join(ROOT, "platform")]
-    .flatMap(sources)
-    .filter((path) =>
-      popovers(readFileSync(path, "utf8")).some((tag) => OWN.test(tag))
-    )
+  const own = drawn().filter((path) =>
+    popovers(code(path)).some((tag) => OWN.test(tag))
+  )
   expect(own.map((path) => relative(ROOT, path)).sort()).toEqual(ALLOWED)
 })

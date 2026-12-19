@@ -96,6 +96,29 @@ export function drawingFiles(
     .filter((file) => !file.startsWith(join(client, "ui/src/testing")))
 }
 
+/**
+ * Each opening tag of JSX in `source` that holds a match of `at`, a
+ * global pattern, from its `<` to its `>`: the first outside an
+ * attribute's "…" or a `{…}`, so an arrow's `>` in a prop ends none. What
+ * the look's component checks read a tag's own classes in (#4341, #4350).
+ */
+export function openingTags(source: string, at: RegExp): string[] {
+  return [...source.matchAll(at)].map(({ index }) => {
+    const from = source.lastIndexOf("<", index)
+    let depth = 0
+    let quoted = false
+    for (let to = from + 1; to < source.length; to++) {
+      const char = source[to]
+      if (quoted) quoted = char !== '"'
+      else if (char === '"' && depth === 0) quoted = true
+      else if (char === "{") depth++
+      else if (char === "}") depth--
+      else if (char === ">" && depth === 0) return source.slice(from, to + 1)
+    }
+    return source.slice(from)
+  })
+}
+
 /** Each file's code that `code` has read, by its path. */
 const read = new Map<string, string>()
 
