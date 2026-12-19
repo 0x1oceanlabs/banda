@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { agentSays, firstThread, startWindow, type Window } from "./window"
+import {
+  agentSays,
+  call,
+  cardTask,
+  firstThread,
+  startWindow,
+  threadNamed,
+  type Window,
+} from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -236,6 +244,92 @@ test("the Task card previews an exchange and Find opens both sides without losin
       .getByRole("log")
       .evaluate((el) => el.scrollWidth <= el.clientWidth)
   ).toBe(true)
+})
+
+async function findInTask(text: string) {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "amber417")
+  await expect(card.getByText("You said: amber417")).toBeVisible()
+  await window.page.setViewportSize({ width: 728, height: 640 })
+  call(window, "agents.send", {
+    thread: threadNamed(window, "amber417")!.id,
+    text,
+    settings: null,
+  })
+  const find = card.getByRole("textbox", { name: "Find in thread" })
+  return { card, composer, find }
+}
+
+test("Find shows the current hit in a folded message and respects a manual expansion (#4502)", async () => {
+  const end = "Final check amber417"
+  const { card, composer, find } = await findInTask(
+    [
+      "wait",
+      ...Array.from({ length: 22 }, (_, i) => `Section ${i + 1}`),
+      end,
+    ].join("\n")
+  )
+  const more = card.getByRole("button", { name: "Show more" })
+  const tail = card.getByText(end, { exact: true })
+  await expect(card.getByText("Waiting.")).toBeVisible()
+  await expect(more).toBeVisible()
+  await expect(tail).not.toBeInViewport()
+  await composer.press("ControlOrMeta+f")
+  await find.fill("amber417")
+  await expect(card.getByText("1 of 3")).toBeVisible()
+  await expect
+    .poll(() =>
+      find.evaluate((field) => {
+        const hit = CSS.highlights.get("find-current")?.values().next().value
+        const bar = field.closest("[data-find-skip]")!.getBoundingClientRect()
+        return (
+          hit instanceof Range && hit.getBoundingClientRect().top >= bar.bottom
+        )
+      })
+    )
+    .toBe(true)
+  await expect(more).toBeVisible()
+  await find.press("Shift+Enter")
+  await expect(card.getByText("3 of 3")).toBeVisible()
+  await expect(tail).toBeInViewport({ ratio: 0.99 })
+  await find.press("Enter")
+  await expect(more).toBeVisible()
+  await find.fill(end)
+  await expect(tail).toBeInViewport({ ratio: 0.99 })
+  await find.fill("")
+  await expect(more).toBeVisible()
+  await find.fill(end)
+  await expect(tail).toBeInViewport({ ratio: 0.99 })
+  await find.press("Escape")
+  await expect(more).toBeVisible()
+  await more.click()
+  await composer.press("ControlOrMeta+f")
+  await find.fill(end)
+  await expect(tail).toBeInViewport({ ratio: 0.99 })
+  await find.press("Escape")
+  await expect(card.getByRole("button", { name: "Show less" })).toBeVisible()
+})
+
+test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502)", async () => {
+  const { card, composer, find } = await findInTask(
+    "Сверь **план** релиза и `build.42` сейчас.\n\nИ buildX42 сейчас.\n\nLast part\n\nFirst part"
+  )
+  await expect(card.getByText(/You said: Сверь/)).toBeVisible()
+  await composer.fill("A draft")
+  await composer.press("Home")
+  await composer.press("ArrowRight")
+  await composer.press("ControlOrMeta+f")
+  const marks = () =>
+    card.evaluate(() => Array.from(CSS.highlights.get("find") ?? [], String))
+  await find.fill("ПЛАН релиза")
+  await expect.poll(marks).toEqual(["план релиза", "план релиза"])
+  await find.fill("и build.42 сей")
+  await expect.poll(marks).toEqual(["и build.42 сей", "и build.42 сей"])
+  await find.fill("partFirst")
+  await expect(card.getByText("No results")).toBeVisible()
+  await find.press("Escape")
+  await window.page.keyboard.type(" new")
+  await expect(composer).toHaveText("A new draft")
 })
 
 test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {

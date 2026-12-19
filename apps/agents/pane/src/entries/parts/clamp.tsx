@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 
@@ -6,6 +6,22 @@ import { cn } from "@banda/ui/lib/utils"
  * bubble's padding, so a message of eight or nine lines shows whole, as
  * the count of 8 lines did, and one fold hides more than a line. */
 export const MESSAGE = "max-h-[calc(var(--prose-leading)*9+1.25rem)]"
+
+/** Lift the height limit for the current Find result only. A message
+ * the Person opened by hand has no clamp, so stays open afterwards. */
+export function useRevealMatch() {
+  const open = useRef<Element | null>(null)
+  const show = useCallback((hit?: Range) => {
+    const next =
+      hit?.startContainer.parentElement?.closest("[data-clamped]") ?? null
+    if (open.current === next) return
+    open.current?.removeAttribute("data-find-open")
+    next?.setAttribute("data-find-open", "")
+    open.current = next
+  }, [])
+  useEffect(() => () => show(), [show])
+  return show
+}
 
 /** Long text in a Thread clamped to `height` until its Person opens it,
  * one look for a message, a plan and a sub-agent's report (#3643): its
@@ -27,7 +43,7 @@ export function useClamp(height: string, fade = "scroll-fade-b-10") {
         !open &&
           cn(
             height,
-            "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px]",
+            "scroll-fade-b overflow-hidden [--scroll-fade-reveal:1px] data-[find-open]:max-h-none",
             fade
           )
       ),
