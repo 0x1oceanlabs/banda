@@ -157,9 +157,9 @@ function PaneHeader({
       className={cn(
         "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
         className,
-        form && "border-b-0",
-        form === "lead" && cn(CARD_HEAD, "px-3"),
-        form === "tab" && cn(CARD_HEAD, "pl-3")
+        form && cn(CARD_HEAD, "border-b-0"),
+        form === "lead" && "px-3",
+        form === "tab" && "pl-3"
       )}
       onDoubleClick={(event) => {
         if (tile.onWide && !onControl(event)) tile.onWide()
