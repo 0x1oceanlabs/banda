@@ -46,7 +46,9 @@ this machine (ADR 0126).
   once the new one is kept, and one install or removal is done before
   the next begins. An id the engine runs or the kernel keeps is
   refused, and so is a tool's name another tool has. It writes the fact
-  `installed` in the machine's log.
+  `installed` in the machine's log, and a removal `removed`: both are
+  declared once, with what each says, in `engine/src/fact.rs`'s `facts!`,
+  which the contract carries.
 - **`apps.install {git, rev?, folder?}`** installs from a git repository
   (ADR 0148, decision 1). The machine's git fetches one commit of it into
   `apps/.fetched/`, as Banda's own bookkeeping runs git: no hook, no

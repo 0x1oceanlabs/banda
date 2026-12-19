@@ -304,7 +304,7 @@ fn no_module_touches_the_kernels_tables() {
 /// #2571). A list that only falls, to none.
 // list: emit-undeclared
 const EMIT_UNDECLARED: &[(&str, usize)] = &[
-    ("platform/apps/engine/src/lib.rs", 2),
+    // An installed App's own events, its manifest's, until slice 3.
     ("platform/apps/engine/src/served.rs", 1),
 ];
 
