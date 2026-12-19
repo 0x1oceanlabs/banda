@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { challengeMessage } from "@banda/contract/door"
 import {
   expect,
+  type Locator,
   type Page,
   type Request,
   type Route,
@@ -44,7 +45,7 @@ async function doorAt({ page }: Window): Promise<string> {
       }
     ).banda.engine()
   )
-  return doorOf(url, { old: true })
+  return doorOf(url)
 }
 
 /** A browser at the machine's door: a window with no desktop behind its
@@ -64,6 +65,10 @@ async function atDoor(window: Window): Promise<{
   ])
   return { tab, door }
 }
+
+/** The window drawn in `tab`, by its side: in a tab of any size, a
+ * phone's too, where no Thread is open. */
+const drawn = (tab: Page): Locator => tab.locator("[data-next-side]")
 
 /** Lets in the browser `tab` at the door, as the Person allows it in
  * `window`. */
@@ -87,9 +92,9 @@ test("a browser at this machine's door shows a code; the window asks the Person,
   await expect(composer).toBeVisible()
   const { tab, door } = await atDoor(window)
   const card = tab.locator("[data-pairing]")
-  // The window, by its Thread's message box: there, if not on a screen,
-  // as this browser's window is never shown.
-  const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
+  // The window, by its side: there, if not on a screen, as this browser's
+  // window is never shown.
+  const shown = drawn(tab)
   await expect(card).toHaveAttribute("data-pairing", "asked")
   // Whose door it is, by the name the machine gives itself.
   await expect(card.getByRole("heading")).not.toHaveText(/^(Banda)?$/)
@@ -340,10 +345,10 @@ test("another machine answers at the address of a browser's: the window in use s
   expect(its).toMatch(/^[\w-]{43}$/)
   const press = async (name: string, at = tab.locator("body")) => {
     // A mark on the page as it is now: gone once it is loaded again.
-    await tab.evaluate(() => Object.assign(globalThis, { old: true }))
+    await tab.evaluate(() => Object.assign(globalThis, { before: true }))
     await at.getByRole("button", { name }).dispatchEvent("click")
     await expect
-      .poll(() => tab.evaluate(() => "old" in globalThis).catch(() => true))
+      .poll(() => tab.evaluate(() => "before" in globalThis).catch(() => true))
       .toBe(false)
   }
 
@@ -432,7 +437,7 @@ test("where the window does not come after Allow, the page says what it waits fo
   const { tab } = await atDoor(window)
   await tab.setViewportSize({ width: 390, height: 844 })
   const card = tab.locator("[data-pairing]")
-  const shown = tab.getByRole("textbox", { name: "Message to Fake AI" })
+  const shown = drawn(tab)
   const code = /\/assets\/App-[^/]*\.js/
   await tab.route(code, (route) => route.fulfill({ status: 404 }))
   let door: "answers" | "drops" | "refuses" = "answers"
@@ -673,9 +678,7 @@ test("a browser at a machine's door shows that machine's look and follows its fi
   await expect(page.locator("html")).toHaveAttribute("data-glass", "")
   const { tab } = await atDoor(window)
   await letIn(window, tab)
-  await expect(
-    tab.getByRole("textbox", { name: "Message to Fake AI" })
-  ).toBeAttached({ timeout: 30_000 })
+  await expect(drawn(tab)).toBeAttached({ timeout: 30_000 })
 
   /** The machine's look now, as `banda look` prints it. */
   const machine = () =>
@@ -736,9 +739,7 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
   await letIn(window, tab)
-  await expect(
-    tab.getByRole("textbox", { name: "Message to Fake AI" })
-  ).toBeAttached({ timeout: 30_000 })
+  await expect(drawn(tab)).toBeAttached({ timeout: 30_000 })
 
   // A headless screen is small: the tab takes a laptop's size, so it has
   // the window's form and not the phone's.
