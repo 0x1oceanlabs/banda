@@ -985,6 +985,26 @@ export function addWork(window: Window): void {
   works.set(window, added.ok.id as string)
 }
 
+/** `firstThread` in the new window (#4394): a Task of Work's, `text` its
+ * first message, opened from its line in the sidebar as the Person opens
+ * it. Gives its card, the Agent's tile in it and its Message box. */
+export async function workTask(
+  window: Window,
+  text = "start"
+): Promise<{ card: Locator; thread: Locator; composer: Locator }> {
+  const { page } = window
+  addWork(window)
+  await send(window, text)
+  await sidebarOf(page)
+    .getByRole("option", { name: new RegExp(`^${text},`) })
+    .click()
+  const card = page.locator("[data-next-card]")
+  const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const thread = card.locator("[data-tile]").filter({ has: composer })
+  await expect(thread).toBeVisible()
+  return { card, thread, composer }
+}
+
 /** Starts a New Thread with `text` in the Project in front, as the Person
  * does, from Alt+Enter: its region, which has the focus. */
 export async function startAgent(page: Page, text: string): Promise<Locator> {

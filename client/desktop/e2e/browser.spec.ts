@@ -17,8 +17,8 @@ import {
   asItIs,
   bandaMenu,
   deadPort,
-  firstThread,
   FREE,
+  workTask,
   GLASS,
   openNew,
   pressInPage,
@@ -174,9 +174,9 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
     "/": '<title>Alpha</title><a href="/beta">Beta</a>',
     "/beta": "<title>Beta</title><p>The second page</p>",
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow({ files: FREE })
   const { app, page } = window
-  const { thread: draft } = await firstThread(page)
+  const { thread: draft } = await workTask(window)
   await expect(draft).toBeVisible()
 
   // A new browser waits for an address.
@@ -289,9 +289,9 @@ test("a link to an address this device cannot open says why in plain words, and 
   const address = await serve({
     "/": `<title>Alpha</title><a href="http://127.0.0.1:${port}/app">App</a>`,
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow({ files: FREE })
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await expect((await workTask(window)).thread).toBeVisible()
   const bar = await openBrowser(page)
   await bar.fill(address)
   await bar.press("Enter")
@@ -309,9 +309,9 @@ test("a sideways swipe over a browser's page is the page's while it can scroll t
     "/wide":
       '<title>Wide</title><div style="width:3000px;height:10px">wide</div>',
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow({ files: FREE })
   const { app, page } = window
-  const { thread: draft } = await firstThread(page)
+  const { thread: draft } = await workTask(window)
   await expect(draft).toBeVisible()
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
@@ -393,9 +393,9 @@ test("a sideways swipe over a browser's page is the page's while it can scroll t
 
 test("a gap dragged over a browser's page sizes the column: the page lets the pointer by", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
-  window = await startWindow({ old: true, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({ look: "[columns]\nmin = 10\n" })
   const { page } = window
-  const { thread: draft } = await firstThread(page)
+  const { thread: draft } = await workTask(window)
   await expect(draft).toBeVisible()
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
@@ -430,12 +430,11 @@ test("a gap dragged over a browser's page sizes the column: the page lets the po
 test("with Alt held in a browser's page, the mouse moves its Pane from the page", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow({
-    old: true,
     files: FREE,
     look: "[columns]\nmin = 10\n",
   })
   const { app, page } = window
-  const { thread: draft } = await firstThread(page)
+  const { thread: draft } = await workTask(window)
   await expect(draft).toBeVisible()
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
@@ -484,9 +483,9 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
 
 test("a browser page is kept apart from Banda", async () => {
   const address = await serve({ "/": "<title>Alpha</title>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await expect((await workTask(window)).thread).toBeVisible()
   // Alt+Shift+Return opens a browser too, as Omarchy's Super+Shift+Return.
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
@@ -521,9 +520,9 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
     "/linked.bin": "linked",
     "/new.slow.bin": "slow",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await expect((await workTask(window)).thread).toBeVisible()
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
   await bar.fill(address)
@@ -670,9 +669,9 @@ test("half-typed text in the address waits while the Person is in another window
     "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a>',
     "/beta": "<title>Beta</title>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await expect(thread).toBeVisible()
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
@@ -779,9 +778,9 @@ test("half-typed text in the address waits while the Person is in another window
 
 for (const late of [false, true])
   test(`a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)${late ? ", in a tab that learns its ID late (#3725)" : ""}`, async () => {
-    window = await startWindow({ old: true })
+    window = await startWindow()
     const downloads = await downloadsOf(window)
-    await firstThread(window.page)
+    await workTask(window)
     if (late) await attachLate(window.page)
     await typeLocalFile(window)
     await expect(
@@ -794,7 +793,7 @@ for (const late of [false, true])
   })
 
 test("a local file typed before No Project's Task is made is saved, and nothing says the Project is not there (#3477)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const downloads = await downloadsOf(window)
   await expect(
@@ -816,11 +815,10 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   )
   // Tabs on top, as browser.toml says; the default is a row of their own.
   window = await startWindow({
-    old: true,
     files: { "config/browser.toml": 'tabs = "top"\n' },
   })
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await expect((await workTask(window)).thread).toBeVisible()
   // A window of 1440 px: the browser beside the Task is a tile of some
   // 560 px, as the mock drew it.
   await app.evaluate(({ BrowserWindow }) =>
@@ -904,9 +902,9 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
 
 test("the Banda menu opens an address in a browser, and a file of the focused Project in Files", async () => {
   const address = await serve({ "/": "<title>Alpha</title>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread } = await firstThread(page)
+  const { thread } = await workTask(window)
   await expect(thread).toBeVisible()
   // A file of the Project's, there before the menu first lists the files:
   // the engine keeps a listing a few seconds.
@@ -953,9 +951,9 @@ test("the blocker drops what its lists name, and browser.toml turns it off", asy
     "/": '<title>Ads</title><p class="banda-ad">An ad</p><script src="/banda-ad.js"></script>',
     "/banda-ad.js": "document.title = 'Shown'",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -982,9 +980,9 @@ test("an Agent sees no tab of the window's until the Person lends it one, and op
     "/sign-in":
       "<title>Signed in</title><script>document.cookie = 'who=person; path=/'</script>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1040,9 +1038,9 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
       "<title>Signed in</title><script>document.cookie = 'who=person; path=/'</script>" +
       "<button onclick=\"document.querySelector('output').value = document.cookie\">Go</button><output></output>",
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow({ files: FREE })
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1172,9 +1170,9 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
 
 test("an Agent reads a tab's tree with refs and new errors, until the Person stops it there", async () => {
   const address = await serve({ "/": "<title>Read</title><button>Go</button>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1239,9 +1237,9 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   const address = await serve({
     "/": "<title>Sign in</title><button>Go</button>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1301,9 +1299,9 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   })
   // *.localhost is this computer too, yet not localhost, which never asks.
   const on = (name: string) => address.replace("127.0.0.1", `${name}.localhost`)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1412,9 +1410,9 @@ test("an Agent takes a tab to an address, back, forward and again", async () => 
     "/": "<title>First</title>",
     "/second": "<title>Second</title>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1454,9 +1452,9 @@ test("a Thread's tab glows and its pill says the Thread and its step, until the 
   const address = await serve({
     "/": `<title>Form</title><button onclick="out.textContent = 'Hi'">Greet</button><p id="out"></p>`,
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("wait here")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
@@ -1513,9 +1511,9 @@ test("an Agent acts in a tab by refs, hears what changed, and leaves the Person'
     "/second": "<title>Second</title>",
     "/file.bin": "bytes",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -1712,9 +1710,9 @@ test("an extension's button shows its popup, which opens a tab", async () => {
     "/delta": "<title>Delta</title>",
   })
   const extension = storeExtension()
-  window = await startWindow({ old: true, files: extension.files })
+  window = await startWindow({ files: extension.files })
   const { app, page, dir } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await expect((await workTask(window)).thread).toBeVisible()
   await page.keyboard.press("Alt+Shift+Enter")
   const bar = addressBar(page)
   await bar.fill(address)
@@ -1792,9 +1790,9 @@ test("a page that paints no background lies on white, as in a browser, unless it
     "/night":
       '<meta name="color-scheme" content="dark"><title>Night</title><p>Night</p>',
   })
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await workTask(window)
   await expect(composer).toBeFocused()
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
@@ -1833,11 +1831,10 @@ test("a selected browser page keeps its brightness while the overview takes the 
     "/": "<title>Steady page</title><p>Steady page</p>",
   })
   window = await startWindow({
-    old: true,
     look: '[tile]\ndim-inactive = 0.5\n[motion.overview]\neasing = { duration-ms = 600, curve = "linear" }\n',
   })
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await workTask(window)
   await expect(composer).toBeFocused()
   const bar = await openBrowser(page)
   await bar.fill(address)
@@ -1880,11 +1877,11 @@ test("a selected browser page keeps its brightness while the overview takes the 
 
 test("on glass a terminal and a browser's page are as clear as any tile", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>Alpha</p>" })
-  window = await startWindow({ old: true, look: GLASS })
+  window = await startWindow({ look: GLASS })
   const { page, dir } = window
   wallpaper(dir)
   await expect(page.locator("html")).toHaveAttribute("data-glass", "")
-  const { composer } = await firstThread(page)
+  const { composer } = await workTask(window)
   await expect(composer).toBeFocused()
 
   // A terminal's screen is clear where nothing is written: its tile shows.
@@ -1928,13 +1925,13 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
     "/frame": "<title>Child</title>",
     "/onload": "<title>On load</title><script>alert('Hello on load')</script>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // The Electron test harness also attaches a CDP client to webviews.
   // Keep that client from auto-dismissing dialogs behind Banda's UI.
   window.app.context().on("page", (entry) => entry.on("dialog", () => {}))
   for (const entry of window.app.context().pages()) entry.on("dialog", () => {})
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2058,7 +2055,6 @@ for (const dpr of [1, 2])
       "/": `<title>Zoom corners</title><style>body{margin:0;height:2400px}.corner{position:fixed;width:80px;height:80px;z-index:2}.tl{top:0;left:0;background:red}.tr{top:0;right:0;background:blue}.bl{bottom:0;left:0;background:yellow}.br{bottom:0;right:0;background:lime}input{position:fixed;left:120px;top:100px;width:160px;height:40px}</style><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><input type="password" value="synthetic-secret"><script>window.requestAnimationFrame=()=>{throw new Error('page-owned global')}</script>`,
     })
     window = await startWindow({
-      old: true,
       deviceScaleFactor: dpr,
       files: { "config/browser.toml": "[agents]\nscreenshots = true\n" },
     })
@@ -2066,7 +2062,7 @@ for (const dpr of [1, 2])
     const host = await app.context().newCDPSession(page)
     await host.send("Emulation.clearDeviceMetricsOverride")
     await host.detach()
-    const { thread, composer } = await firstThread(page)
+    const { thread, composer } = await workTask(window)
     await composer.fill("hello")
     await composer.press("Enter")
     await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2169,7 +2165,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
       '<style>body{margin:0}input{width:200px;height:36px;margin:20px}</style><input autocomplete="cc-csc" value="123">',
     "/dialog": '<title>Dialog</title><script>alert("Answer first")</script>',
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
   // startWindow's host viewport emulation propagates to webviews without
   // resizing their native surfaces. Capture the native viewport instead.
@@ -2177,7 +2173,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   await hostSession.send("Emulation.clearDeviceMetricsOverride")
   await hostSession.detach()
   app.context().on("page", (entry) => entry.on("dialog", () => {}))
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
@@ -2360,9 +2356,9 @@ test("secret fields in frames and shadow roots refuse keys and keep safe snapsho
     "/frame":
       '<input aria-label="Frame card" autocomplete="cc-number" value="112233445"><input aria-label="Frame password" type="password" value="frame-secret">',
   })
-  window = await startWindow({ old: true })
-  const { app, page } = window
-  const { thread, composer } = await firstThread(page)
+  window = await startWindow()
+  const { app } = window
+  const { thread, composer } = await workTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
