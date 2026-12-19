@@ -1,7 +1,7 @@
 /**
  * The bell: Quiet and the last notices in one card on the Bar (#4436;
  * Roma, 2026-12-19: "всё в одном месте, а не разбросано в двух местах").
- * ADR 0048, decision 2, and ADR 0098, decision 21, as amended that day.
+ * ADR 0048, decision 3, and ADR 0098, decision 21, as amended that day.
  *
  *   in    Quiet, the Person's (`calls/quiet.ts`); what fills the Slot
  *         `bar.bell`, the notifications App's last notices
@@ -52,6 +52,7 @@ function Bell() {
   const quieted = on !== "off"
   const words = quietWords(on, now)
   const named = !quieted ? "Notifications" : on === "on" ? "Quiet on" : words
+  const key = keyFor("quiet.toggle")
   return (
     <Popover
       open={open}
@@ -65,7 +66,9 @@ function Bell() {
           <Button
             variant="ghost"
             size="icon-sm"
-            title={named}
+            aria-label={named}
+            // Its tip says Quiet's key in force, as the foot's did.
+            title={key ? `${named} (${key})` : named}
             data-quiet={quieted ? "" : undefined}
             className="relative text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
           />
@@ -81,12 +84,7 @@ function Bell() {
         variant="menu"
         className="w-72"
       >
-        <Quiet
-          words={words}
-          quieted={quieted}
-          keyed={keyFor("quiet.toggle")}
-          now={now}
-        />
+        <Quiet words={words} quieted={quieted} keyed={key} now={now} />
         <Notices close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>

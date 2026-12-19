@@ -1,6 +1,6 @@
 /** The notifications module's window part (ADR 0022, ADR 0056): it tells
  * the Person of what calls, and the last notices fill the bell's card on
- * the Bar, under Quiet (ADR 0048, decision 2, as amended; #4436). */
+ * the Bar, under Quiet (ADR 0048, decision 3, as amended; #4436). */
 import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
 import { Recent } from "./Recent"

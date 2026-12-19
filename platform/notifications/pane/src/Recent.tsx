@@ -1,14 +1,14 @@
 /**
  * The last notices, in the bell's card on the Bar under Quiet (ADR 0048,
- * decision 2, as amended on 2026-12-19; #4436): what fills the Window's
- * Slot `bar.bell`. The newest first, a row each, with its Mark, its words
- * and its main button.
+ * decision 3, as amended on 2026-12-19; #4436): what fills the Window's
+ * Slot `bar.bell`. The newest first, a row each, with its Mark, its code
+ * line and words, and its buttons.
  *
  *   in    recent   the last notices, five at most, kept in the window's
- *                  own storage (`recent.ts`), read as the card opens
+ *                  own storage (`recent.ts`), followed while it is open
  *   draws a row for each, or "Nothing yet" with none, and puts away the
  *         window's toasts on screen
- *   runs  a row's main button's action, or what a click on the row
+ *   runs  a row's button's action, or what a click on the row
  *         opens, as its toast did; then the card closes
  */
 import { BandaMark } from "@banda/ui/components/banda-mark"
@@ -16,17 +16,20 @@ import { Button as Pressed } from "@banda/ui/components/button"
 import { MENU_BUTTON, MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { BellProps } from "@banda/ui/slots"
-import { useRun } from "@banda/core/react"
+import { sameEach } from "@banda/core"
+import { useRun, useStore } from "@banda/core/react"
 import { toast } from "@banda/ui/components/sonner"
-import { useEffect, useState } from "react"
-import { recentNow } from "./recent"
+import { useEffect } from "react"
+import { recent } from "./recent"
 import { type Button, clicked, type Told } from "./told"
+
+/** The newest first. */
+const newestFirst = (told: readonly Told[]) => [...told].reverse()
 
 /** The last notices, as the top of this file says. */
 export function Recent({ close }: BellProps) {
   const run = useRun()
-  // As they were when the card opened.
-  const [last] = useState(() => [...recentNow()].reverse())
+  const last = useStore(recent, newestFirst, sameEach)
   // The window's toasts are among the last: they show once, here, and do
   // not cover the card.
   useEffect(() => void toast.dismiss(), [])
@@ -52,8 +55,6 @@ export function Recent({ close }: BellProps) {
  * own. */
 function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
   const opens = clicked(told)
-  const [main] = told.buttons
-  const said = told.code ?? told.body
   return (
     <div className="flex items-start gap-1">
       <button
@@ -78,23 +79,29 @@ function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
               </span>
             )}
           </span>
-          {said && (
+          {told.code && (
+            <span className="truncate font-mono text-meta text-muted-foreground">
+              {told.code}
+            </span>
+          )}
+          {told.body && (
             <span className="truncate text-meta text-muted-foreground">
-              {said}
+              {told.body}
             </span>
           )}
         </span>
       </button>
-      {main && (
+      {told.buttons.map((button) => (
         <Pressed
+          key={button.label}
           variant="outline"
           size="xs"
           className="mt-1 mr-1 shrink-0"
-          onClick={() => go(main)}
+          onClick={() => go(button)}
         >
-          {main.label}
+          {button.label}
         </Pressed>
-      )}
+      ))}
     </div>
   )
 }
