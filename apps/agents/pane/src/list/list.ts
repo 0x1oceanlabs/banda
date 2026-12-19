@@ -301,6 +301,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
         harness,
         title,
         agent,
+        ...(fact.payload.plan_mode ? { plan_mode: true } : {}),
         ...(parent ? { parent } : {}),
         updated_at: at,
         asking: [],
@@ -366,6 +367,12 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const kind = was === "task" ? undefined : was
       return change(state, event, (thread) => ({ ...thread, kind }))
     }
+    case "thread.configured":
+      return change(state, event, (thread) =>
+        fact.payload.settings.plan
+          ? { ...thread, plan_mode: true }
+          : without(thread, "plan_mode")
+      )
     case "thread.planned": {
       // Its Plan moves nothing either: the row only says how far it is.
       const plan = fact.payload.steps
@@ -533,6 +540,7 @@ export function without(
     | "pinned"
     | "changed_lines"
     | "subagents"
+    | "plan_mode"
     | "crew_ended"
 ): ListedThread {
   if (thread[mark] === undefined) return thread

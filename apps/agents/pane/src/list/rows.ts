@@ -179,6 +179,7 @@ export function listedOf(
       : {}),
     ...(thread.shows ? { shows: thread.shows } : {}),
     ...(thread.changed_lines ? { changedLines: thread.changed_lines } : {}),
+    ...(thread.plan_mode ? { planMode: true } : {}),
     ...(planned ? { plan: planned } : {}),
     ...(waits ? { waitsOn: waits } : {}),
     ...(waitNote ? { waitNote } : {}),

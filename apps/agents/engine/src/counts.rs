@@ -401,6 +401,7 @@ mod tests {
                 plan: Vec::new(),
             },
             agent: AgentId::new(),
+            plan_mode: false,
             parent: None,
             latest: None,
             asking: Vec::new(),

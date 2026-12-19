@@ -27,6 +27,10 @@ import type { WaitsOn } from "./WaitsOn";
  */
 export type ListedThread = { 
 /**
+ * Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+ */
+plan_mode?: boolean, 
+/**
  * Its Agent: the author of what it writes into other Threads.
  */
 agent: AgentId, 
