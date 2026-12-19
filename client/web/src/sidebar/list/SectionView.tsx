@@ -34,8 +34,6 @@ import { Expand, pickProps, pieceKey } from "./usePick"
 import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 
-/** Your turn's head's key (`inbox.ts`). */
-
 /** A card's Project sign in its Project's menu, as the list hands it:
  * with its name it fills line 3's left; alone, in sections, it is a
  * line's end. */

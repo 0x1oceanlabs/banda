@@ -675,25 +675,7 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-/* Under the pointer, Your turn's head offers "Archive N done" (ADR 0098,
-   decision 15), as a card offers its acts. */
-[data-done-all] {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--dur-out) var(--ease-exit),
-    visibility 0s var(--dur-out);
-}
-[data-sidebar-list]:not([data-calm]) [data-block]:hover [data-done-all] {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity var(--dur-fast) var(--ease);
-}
 @media (pointer: coarse) {
-  [data-done-all] {
-    opacity: 1;
-    visibility: visible;
-  }
   [data-acts] {
     opacity: 1;
     visibility: visible;
