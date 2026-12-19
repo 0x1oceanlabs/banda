@@ -135,8 +135,8 @@ export function Sidebar({
               <PickList tab={state.tab} picking={keys.picking}>
                 {drawn()}
                 {/* Grouped by Project, each host's groups follow under its
-                  label; grouped otherwise, its cards are among this
-                  machine's, and the foot says how it stands. */}
+                label; grouped otherwise, its cards are among this
+                machine's, and the foot says how it stands. */}
                 {settings.group === "project" &&
                   hosts.map((host) => part(host, drawn(host.name)))}
                 {drawn(undefined, true)}
