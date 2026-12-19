@@ -718,9 +718,9 @@ test("the git button commits every change with the message the Thread's Harness 
 })
 
 test("a commit that ends with the card out of sight says so in a toast", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const thread = await firstThread(page)
+  const thread = await cardTask(window)
   await expect(thread.composer).toBeVisible()
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
@@ -738,11 +738,12 @@ test("a commit that ends with the card out of sight says so in a toast", async (
   await thread.composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
   const card = page.getByRole("dialog", { name: "Task details" })
-  await card.getByRole("button", { name: "Commit…" }).click()
+  // A Thread begun commits by its Harness's words; ▾ → Commit… takes the
+  // Person's.
+  await card.getByRole("button", { name: "More git actions" }).click()
+  await page.getByRole("menuitem", { name: "Commit…" }).click()
   const dialog = page.getByRole("dialog", { name: "Commit to main" })
-  await dialog
-    .getByRole("textbox", { name: "Message (optional) — Fake AI writes it" })
-    .fill("Change a")
+  await dialog.getByRole("textbox", { name: /^Message/ }).fill("Change a")
   await dialog.getByRole("button", { name: "Commit 1 file" }).click()
   await expect(card).toContainText("Running pre-commit…")
   await page.keyboard.press("Escape")

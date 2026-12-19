@@ -536,7 +536,7 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["files-tree.spec.ts", 4],
   ["files-views.spec.ts", 2],
   ["files.spec.ts", 2],
-  ["git.spec.ts", 7],
+  ["git.spec.ts", 6],
   ["hosts.spec.ts", 4],
   ["keys.spec.ts", 7],
   ["limits.spec.ts", 1],
