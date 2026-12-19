@@ -15,13 +15,21 @@ const phone = resolve(__dirname, "..")
 /** What a build leaves, anywhere; and the native projects Expo writes. */
 const BUILT = new Set(["node_modules", "dist", ".expo", "prebuilt", "build"])
 const WRITTEN = new Set(["android", "ios"])
+/** The page as built, which `scripts/page.sh` copies in for the native
+ * view to serve: the page's code, not the frame's. */
+const GIVEN = new Set([
+  "modules/banda-page/android/src/main/assets/page",
+  "modules/banda-page/ios/page",
+])
 
 function sources(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
     const path = join(folder, name)
     if (!statSync(path).isDirectory())
       return /\.(ts|tsx|js)$/.test(name) ? [path] : []
-    return BUILT.has(name) || (folder === phone && WRITTEN.has(name))
+    return BUILT.has(name) ||
+      (folder === phone && WRITTEN.has(name)) ||
+      GIVEN.has(relative(phone, path))
       ? []
       : sources(path)
   })
