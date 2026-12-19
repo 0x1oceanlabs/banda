@@ -44,13 +44,11 @@ test("in the new window, with another machine, the sidebar's foot has the machin
   arc = newArc()
   stopArc = await arc.start()
   window = await withArc(arc, {
-    old: true,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
   const { app, page } = window
   const sidebar = sidebarOf(page)
   await expect(sidebar).toBeVisible()
-  window.banda("act", "window.next")
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
   )

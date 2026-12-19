@@ -991,6 +991,24 @@ export async function addWork(window: Window): Promise<void> {
   await expect(first).not.toHaveAttribute("data-current", "true")
 }
 
+/** The new window's card with a Task of Work open in it, whose first
+ * message is `text`, and its Message box: where `firstThread` and a first
+ * message were, before a spec in the new window (#4373). Work is added
+ * first, if it is not yet, and the Task is opened from its line. */
+export async function cardTask(
+  window: Window,
+  text = "hello"
+): Promise<{ card: Locator; composer: Locator }> {
+  if (!works.has(window)) addWork(window)
+  await send(window, text)
+  const name = new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`)
+  await sidebarOf(window.page).getByRole("option", { name }).click()
+  const card = window.page.locator("[data-next-card]")
+  await expect(card.getByText(text, { exact: true }).first()).toBeVisible()
+  const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
+  return { card, composer }
+}
+
 /** Starts a New Thread with `text` in the Project in front, as the Person
  * does, from Alt+Enter: its region, which has the focus. */
 export async function startAgent(page: Page, text: string): Promise<Locator> {

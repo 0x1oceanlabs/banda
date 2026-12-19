@@ -7,7 +7,7 @@
 import { expect, test } from "@playwright/test"
 import {
   agentCalls,
-  firstThread,
+  addWork,
   leaveSidebar,
   passOf,
   pictures,
@@ -25,10 +25,10 @@ test.afterEach(async () => {
 })
 
 test("a Task whose Agent said what it does as its wait ends says Waits: and those words, whole in its tip; one with no words says Waits on (#3446)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const shown = window
   const { page } = shown
-  await firstThread(page)
+  addWork(shown)
   await send(shown, "Review the release")
   await send(shown, "Ship the release")
   const ships = { dir: await passOf(shown) }
@@ -41,7 +41,6 @@ test("a Task whose Agent said what it does as its wait ends says Waits: and thos
   }
   await waits(ships, { to: "merge it and tell you" })
   await waits(tidies, {})
-  shown.banda("act", "window.next")
 
   const sidebar = sidebarOf(page)
   const ship = sidebar.getByRole("option", { name: /^Ship the release/ })

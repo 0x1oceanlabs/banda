@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
-  firstThread,
+  cardTask,
   pictures,
   sidebarOf,
   startWindow,
@@ -39,13 +39,9 @@ function composerOf(card: Locator) {
 }
 
 test("one round button sends, steers, queues and stops; the field and the chat's last line say the rest (#3808)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
-  const card = page.locator("[data-next-card]")
+  const { card } = await cardTask(window)
   const { box, button, says } = composerOf(card)
   await expect(card.getByText("You said: hello")).toBeVisible()
   await says("Write to Fake AI. @ files, / commands, $ skills")
@@ -130,14 +126,13 @@ test("while the Task's machine is away the field says so and the message waits f
   await expect
     .poll(() => arc!.states(project))
     .toEqual([["Bench window tests", "done"]])
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
   const task = sidebarOf(page).getByRole("option", {
     name: /^Bench window tests,/,
   })
   // The page answers the key once it has arc's list.
   await expect(task).toBeVisible()
-  window.banda("act", "window.next")
   await task.click()
   const card = page.locator("[data-next-card]")
   const { box, button, says } = composerOf(card)
