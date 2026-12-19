@@ -131,8 +131,8 @@ export type Toasts = {
   hide: (key: string) => void
 }
 
-/** The warning's toast: Sonner's, a warning's edge, until the Person
- * closes it or the machine is on power. */
+/** The warning's toast: Sonner's, its icon a warning's, until the Person
+ * closes it by its × or the machine is on power. */
 const SONNER: Toasts = {
   show: (key, low) => {
     const { title, body } = lowWords(low)

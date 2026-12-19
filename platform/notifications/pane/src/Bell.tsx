@@ -121,6 +121,8 @@ export function BellWidget() {
           expand
           visibleToasts={LAST}
           customAriaLabel="Shown again"
+          // What is shown again goes with the bell, not one by one.
+          closeButton={false}
         />
       </TopLayer>
     </>
