@@ -22,7 +22,7 @@ Task as the page under a bar of its own.
 | `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
 | `modules/banda-page` | The page's native view: a WebView of the app's own, which serves the page's files from the app and hears its main document alone |
-| `fixtures/page` | A fixture that stands for the page's files and only tries the bridge, until the page's entry for the phone is built |
+| `fixtures/page` | A fixture that stands for the page's files and only tries the bridge (`BANDA_PAGE=fixtures/page`) |
 
 The client is the window's: the same `Engine` of `@banda/contract` and the
 same `@banda/core`, read where they lie in the repository. A retry, a lost
@@ -64,7 +64,7 @@ scripts: `token`, `say(line)` to write a line to the app, and `hears`,
 which the page sets to take a line from it.
 
 `scripts/page.sh <folder>` copies the page as built into the app; with no
-folder it is the fixture.
+folder it builds `client/web` and takes its `dist`, the page's one build.
 
 ## Outside the pnpm workspace
 
@@ -109,7 +109,7 @@ native module's `prebuilt/`, then writes the native project from `app.json`
 
 ## Not here yet
 
-The page's own entry in place of the fixture, the message box, the mock's three screens, what the
+The message box, the mock's three screens, what the
 frame does when the system takes its sockets away, notifications, a
 scanned invitation (it is pasted), a release's version said at the door:
 the slices of #2993.
