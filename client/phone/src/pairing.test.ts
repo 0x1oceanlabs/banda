@@ -105,16 +105,16 @@ test("a text that is no invitation asks no door", async () => {
   expect(native.opened.size).toBe(0)
 })
 
-test("a link the link's crate refuses is no invitation, and asks no door", async () => {
+test("a link the link's crate refuses is said mistyped, and asks no door", async () => {
   const native = fakeNative()
   native.machine = () => {
     throw new Error("not a key")
   }
   const host = keyPair()
-  expect(
-    await asked(native, `https://relay .example/#${host.key}.${SECRET}`)
-  ).toEqual([])
+  const text = `https://relay.example/#${host.key}.${SECRET}`
+  expect(await asked(native, text)).toEqual([])
   expect(native.opened.size).toBe(0)
+  expect(pair(native, link(native), text, "Phone", () => {})).toBe("cut")
 })
 
 test("what was kept is read only when it is whole", () => {
