@@ -260,7 +260,8 @@ function Tasks({
   }, [engine, link])
 
   const lost = status.state === "lost" || status.state === "away"
-  const said = linkSaid(status, lost ? link.why() : undefined) ?? failed
+  const said =
+    linkSaid(status, status.state === "open" ? undefined : link.why()) ?? failed
   // The name the machine last gave stays while the link is away.
   const named = status.state === "open" ? status.named?.name : undefined
   const [machine, setMachine] = useState<string>()
