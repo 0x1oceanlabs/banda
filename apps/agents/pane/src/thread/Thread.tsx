@@ -188,6 +188,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const held =
     (at && heldWords(at.key, at.shown, status, seenNamed)) ??
     (newArc && !newArc.hears && !args.first ? ARC_HELD : undefined)
+  // What holds Send, its composer's and its place's, but "Send when back".
+  const holds = whenBack === undefined ? held : undefined
   // Who it writes to and how (ADR 0114), in one place.
   const choice = useChoice({
     engine,
@@ -220,7 +222,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const { links } = usePaneLinks({ run, runs, engine }, project)
   const root = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
-  useWrittenThere(composer, place)
   // The Banda menu's words that did not go wait in the composer.
   useEffect(() => {
     if (unsent) composer.current?.putBack(unsent.text, [])
@@ -268,6 +269,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const ofArc = own?.kind === "arc"
   // Reply only in the new window's card (#4146).
   const replies = useReplying(thread, next ? state : undefined, send, composer)
+  useWrittenThere(composer, place, replies.send, holds, steering)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -873,7 +875,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             ref={composer}
             name={name}
             machine={on}
-            held={whenBack === undefined ? held : undefined}
+            held={holds}
             whenBack={whenBack}
             thread={draft}
             history={history}
@@ -887,7 +889,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 at?.shown?.state.state === "away" &&
                 at.shown.state.notLetIn === undefined,
               lined: ofArc,
-              held: whenBack === undefined ? held : undefined,
+              held: holds,
               asking:
                 asking &&
                 (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),

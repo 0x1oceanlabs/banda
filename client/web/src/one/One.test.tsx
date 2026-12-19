@@ -20,7 +20,8 @@ const LISTED = vi.hoisted(() => ({
   state: "ready" as const,
   value: [{ id: "p1", name: "p1" }],
 }))
-vi.mock("@banda/ui/hooks/use-projects", () => ({
+vi.mock("@banda/ui/hooks/use-projects", async (original) => ({
+  ...(await original<typeof import("@banda/ui/hooks/use-projects")>()),
   useProjects: () => ({
     listed: LISTED,
     said: undefined,
@@ -96,7 +97,11 @@ const THREAD: Shown = {
   writes: true,
 }
 
-const said = (): Said => ({ title: vi.fn(), opens: vi.fn(), writes: vi.fn() })
+const said = () => ({
+  title: vi.fn(),
+  opens: vi.fn(),
+  writes: { put: vi.fn(), takes: vi.fn(() => () => {}) },
+})
 
 test("the route names a Pane by its Project, its kind and the ID of what it shows, and nothing else", () => {
   expect(oneOf(oneRoute(THREAD))).toEqual(THREAD)
@@ -123,6 +128,19 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
   expect(asked).not.toContain("workspaces.open")
   expect(told.title).toHaveBeenCalledWith("New Task")
   expect(document.querySelector("[contenteditable]")).toBeNull()
+  // Its Thread hands the place its send, for what the place writes (#4422).
+  expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
+  // What the place wrote goes as the composer's Send does, and is held
+  // as it is: this test's machine is away, and no queue keeps it.
+  const [[send]] = told.writes.takes.mock.calls as unknown as [
+    [(text: string) => Promise<unknown>],
+  ]
+  let sent: unknown
+  await act(async () => void (sent = await send("hello")))
+  expect(sent).toEqual({
+    unsent: expect.stringContaining("it would wait until"),
+  })
+  expect(asked).not.toContain("agents.send")
   act(() => root.unmount())
 })
 

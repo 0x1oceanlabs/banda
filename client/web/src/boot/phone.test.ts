@@ -212,22 +212,72 @@ test("the page asks the app to check a signature only where its WebView cannot",
   expect(await checked).toBe(true)
 })
 
+/** A line the page said, without its token. */
+const bare = (line: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(line).filter(([key]) => key !== "token"))
+
 test("what the one Pane says goes to the app", async () => {
   const { phoneSays } = await import("./phone")
   phoneSays!.title("A Task")
   phoneSays!.opens("p1" as never, { kind: "files.file", args: { path: "a" } })
-  expect(
-    app.said.map((line) =>
-      Object.fromEntries(
-        Object.entries(line).filter(([key]) => key !== "token")
-      )
-    )
-  ).toEqual([
+  expect(app.said.map(bare)).toEqual([
     { says: "title", title: "A Task" },
     {
       says: "opens",
       project: "p1",
       pane: { kind: "files.file", args: { path: "a" } },
     },
+  ])
+})
+
+test("what the Person writes in the app's box goes by the Thread's send, and the page says once what became of it (#4422)", async () => {
+  const { phoneSays, TAKES_IN } = await import("./phone")
+  const { writes } = phoneSays!
+  const told = () =>
+    app.said
+      .filter((line) => line.says === "sent" || line.says === "unsent")
+      .map(bare)
+  const write = (id: number, text: string) =>
+    app.hears!(JSON.stringify({ says: "written", id, text }))
+  // Before a Thread took the box, it waits for one a while; then it is
+  // said unsent.
+  vi.useFakeTimers()
+  write(1, "too soon")
+  await vi.advanceTimersByTimeAsync(TAKES_IN)
+  vi.useRealTimers()
+  expect(told()).toEqual([
+    { says: "unsent", id: 1, why: "This page takes no message yet." },
+  ])
+  const send = vi.fn((text: string) =>
+    Promise.resolve(
+      text === "no" ? { unsent: "arc refused your message." } : { sent: true }
+    )
+  )
+  // One written as the Thread loads goes once it takes the box.
+  write(2, "hello")
+  await settle()
+  expect(told()).toHaveLength(1)
+  const letGo = writes.takes(send as never)
+  write(3, "no")
+  await settle()
+  expect(send.mock.calls).toEqual([["hello"], ["no"]])
+  expect(told().slice(1)).toEqual([
+    { says: "sent", id: 2 },
+    { says: "unsent", id: 3, why: "arc refused your message." },
+  ])
+  // Let go, it sends no more; another Thread's send it takes instead.
+  letGo()
+  vi.useFakeTimers()
+  write(4, "after")
+  await vi.advanceTimersByTimeAsync(TAKES_IN)
+  vi.useRealTimers()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(told().at(-1)).toMatchObject({ says: "unsent", id: 4 })
+  // What the Thread would put in its composer goes to the box.
+  writes.put({ text: "a quote", quote: true })
+  writes.put({ text: "put back" })
+  expect(app.said.filter((line) => line.says === "writes").map(bare)).toEqual([
+    { says: "writes", text: "a quote", quote: true },
+    { says: "writes", text: "put back" },
   ])
 })
