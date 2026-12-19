@@ -71,6 +71,8 @@ opens its Pane. Folded, the section keeps the single number and status
 or counts open pull requests and those with failing checks. One merged
 or closed leaves it after a day, as it leaves the list. The section and
 the sidebar read the same Task item, so GitHub is asked nothing more.
+`pane/src/items.ts` groups the links by Task. `pane/src/details.ts` gives
+the head and each row their words. A folded section builds only its head.
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,

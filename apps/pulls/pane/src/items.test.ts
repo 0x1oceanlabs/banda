@@ -1,7 +1,8 @@
 import { expect, test } from "vitest"
 import type { Pull } from "@banda/contract/pulls"
 import type { Listed } from "@banda/ui/pane"
-import { itemsOf, nextStep, sumOf, threadsIn } from "./items"
+import { headOf, rowOf } from "./details"
+import { itemsOf, threadsIn } from "./items"
 
 const pane = { kind: "agents.task", args: {} }
 
@@ -96,59 +97,71 @@ test("a Task's pull requests come to a few words: how the one stands, or how man
     return { ...one, snapshot: { ...one.snapshot!, ...snapshot } }
   }
   const unread: Pull = { ...pull(9, ["t1"]), snapshot: undefined }
-  expect(sumOf([as(41)], false)).toBe("2 running")
-  expect(sumOf([as(41)], true)).toBe("#41 · 2 running")
-  expect(sumOf([as(41, { state: "merged" })], true)).toBe("#41 · merged")
+  expect(headOf([as(41)], false).sum).toBe("2 running")
+  expect(headOf([as(41)], true).sum).toBe("#41 · 2 running")
+  expect(headOf([as(41, { state: "merged" })], true).sum).toBe("#41 · merged")
   const none = { passed: 0, failed: 0, running: 0, total: 0 }
   const empty = { checks: undefined, counted: none }
-  expect(sumOf([as(41, empty)], false)).toBe("No checks")
-  expect(sumOf([as(41, { ...empty, checks_due: 100 })], false)).toBe(
+  expect(headOf([as(41, empty)], false).sum).toBe("No checks")
+  expect(headOf([as(41, { ...empty, checks_due: 100 })], false).sum).toBe(
     "Awaiting checks"
   )
   expect(
-    sumOf(
+    headOf(
       [as(41, { checks: undefined, counted: { ...none, total: 2 } })],
       false
-    )
+    ).sum
   ).toBe("Checks skipped")
-  expect(sumOf([unread], false)).toBe("")
-  expect(sumOf([unread], true)).toBe("#9")
+  expect(headOf([unread], false).sum).toBe("")
+  expect(headOf([unread], true).sum).toBe("#9")
   const failed = as(1, {
     checks: "failing",
     counted: { passed: 0, failed: 2, running: 0, total: 2 },
   })
-  expect(sumOf([failed], false)).toBe("2 failed")
+  expect(headOf([failed], false).sum).toBe("2 failed")
   const several = [
     failed,
     unread,
     as(3, { state: "merged", checks: "failing" }),
   ]
-  expect(sumOf(several, false)).toBe("2 open")
-  expect(sumOf(several, true)).toBe("2 open · 1 failed")
+  expect(headOf(several, false).sum).toBe("2 open")
+  expect(headOf(several, true)).toEqual({
+    name: "Pull requests",
+    sum: "2 open · 1 failed",
+    spoken: ", #1 checks failed",
+  })
+  expect(headOf(several, false).spoken).toBeUndefined()
+  expect(rowOf(unread).words).toBe("#9 · Open beside the Task")
+  expect(rowOf(as(3, { state: "merged", checks: "failing" })).words).toBe(
+    "feat: 3 · #3 · merged · Open beside the Task"
+  )
+  expect(rowOf(as(41, { checks: "passing" })).words).toContain("checks passed")
   expect(
-    sumOf(
+    headOf(
       [
         as(1, { state: "merged" }),
         as(2, { state: "closed" }),
         as(3, { state: "merged" }),
       ],
       true
-    )
+    ).sum
   ).toBe("2 merged, 1 closed")
 })
 
 test("a row says whose turn the engine gave it only when needed", () => {
   const pr = pull(1, ["t1"])
-  expect(nextStep(pr)).toBeUndefined()
-  expect(nextStep({ ...pr, need: "ready", turn: "person" })).toBeUndefined()
-  expect(nextStep({ ...pr, need: "failing", turn: "agent" })).toBe(
+  expect(rowOf(pr).step).toBeUndefined()
+  expect(rowOf({ ...pr, need: "ready", turn: "person" }).step).toBeUndefined()
+  expect(rowOf({ ...pr, need: "failing", turn: "agent" }).step).toBe(
     "Agent’s turn"
   )
-  expect(nextStep({ ...pr, need: "failing", turn: "person" })).toBe("Your turn")
-  expect(nextStep({ ...pr, need: "review", turn: "person" })).toBe(
+  expect(rowOf({ ...pr, need: "failing", turn: "person" }).step).toBe(
+    "Your turn"
+  )
+  expect(rowOf({ ...pr, need: "review", turn: "person" }).step).toBe(
     "Your review"
   )
-  expect(nextStep({ ...pr, need: "review" })).toBe("Review")
-  expect(nextStep({ ...pr, need: "conflicts" })).toBe("Conflict")
-  expect(nextStep({ ...pr, need: "changes" })).toBe("Needs edits")
+  expect(rowOf({ ...pr, need: "review" }).step).toBe("Review")
+  expect(rowOf({ ...pr, need: "conflicts" }).step).toBe("Conflict")
+  expect(rowOf({ ...pr, need: "changes" }).step).toBe("Needs edits")
 })
