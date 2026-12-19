@@ -122,7 +122,7 @@ test("a toast that went tells of no archive: the next one starts again at one", 
   expect(toasts.shown).toHaveBeenLastCalledWith("Archived", expect.anything())
 })
 
-test("in the new window the Undo of the Task whose card was in front opens its card again, after its marks, as its row's click does (#4281)", () => {
+test("in the new window the Undo of the Task whose card was in front opens its card again, with its Group, after its marks, as its row's click does (#4281, #4312)", () => {
   const run = vi.fn()
   toldArchived(run, [
     archivedOf(S1, thread({ id: "t1" }), NOW),
@@ -142,7 +142,11 @@ test("in the new window the Undo of the Task whose card was in front opens its c
     ["agents.archive", { project: S1, item: "t2", archived: false }],
     [
       "pane.pick",
-      { project: S1, pane: { kind: "agents.task", args: { thread: "t2" } } },
+      {
+        project: S1,
+        pane: { kind: "agents.task", args: { thread: "t2" } },
+        group: true,
+      },
     ],
   ])
 })

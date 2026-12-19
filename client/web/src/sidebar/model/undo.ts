@@ -6,8 +6,9 @@
  * key takes an act back.
  * What is put back is the Thread's mark, its Later and its pin; and in
  * the new window its card, where it was the one in front, as the archive
- * closed it with its Group (#4281): its Agent's Pane, not the Group's
- * others. One brought back from the Archive later opens none.
+ * closed it with its Group (#4281): its Agent's Pane, and the Group's
+ * others that closed at once, as `pane.pick` with `group` brings them
+ * back (#4312). One brought back from the Archive later opens none.
  */
 import type { ProjectId } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
@@ -103,7 +104,7 @@ export function toldArchived(run: Run, done: readonly Archived[]): void {
         for (const { project, listed } of all
           .filter((one) => one.front)
           .reverse())
-          run("pane.pick", { project, pane: listed.pane })
+          run("pane.pick", { project, pane: listed.pane, group: true })
       },
     },
     onDismiss: forget,

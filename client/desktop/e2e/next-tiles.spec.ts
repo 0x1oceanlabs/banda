@@ -587,7 +587,7 @@ test("a Task a chat names opens as its own card, with the way back in its head u
   ).toHaveAttribute("aria-selected", "true")
 })
 
-test("the Undo of an archive opens the card it closed again where it was in front, and no card of one that was not (#4281)", async () => {
+test("the Undo of an archive opens the card it closed again where it was in front, with its Files, and no card of one that was not (#4281, #4312)", async () => {
   window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
@@ -602,13 +602,20 @@ test("the Undo of an archive opens the card it closed again where it was in fron
     await toast.getByRole("button", { name: "Undo" }).click()
   }
 
-  // The card in front: archived, its card goes; its Undo brings it back.
+  // The card in front, with its Files: archived, its card goes, Files
+  // with it; its Undo brings both back.
   await row(/^hello,/).click()
   const hello = card.getByText("You said: hello")
   await expect(hello).toBeVisible()
+  const upper = card.locator("[data-tabs='0']")
+  const names = () => upper.locator("[data-carries]").allInnerTexts()
+  await hello.click()
+  await page.keyboard.press("Alt+KeyE")
+  await expect.poll(names).toEqual(["Work"])
   await row(/^hello,/).click({ button: "right" })
   await page.getByRole("menuitem", { name: /^Archive/ }).click()
   await expect(hello).toBeHidden()
+  await expect.poll(names).toEqual([])
   await page
     .getByRole("listitem")
     .filter({ hasText: "Archived" })
@@ -616,6 +623,7 @@ test("the Undo of an archive opens the card it closed again where it was in fron
     .click()
   await expect(hello).toBeVisible()
   await expect(row(/^hello,/)).toBeVisible()
+  await expect.poll(names).toEqual(["Work"])
 
   // One not in front: its Undo brings it back to the list, and the card
   // stays as it is.

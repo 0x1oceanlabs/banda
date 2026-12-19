@@ -12,25 +12,30 @@
  * Agent's close and the CLI's `workspaces.close` are not asked, and the
  * engine refuses nothing for it.
  *
- * It keeps nothing but the questions while they stand, one shown at a
- * time and the others after it, for each Window. It is here and not in `next/`,
- * which only the Window's root takes: the keys' list reads it too.
+ * It keeps the questions while they stand, one shown at a time and the
+ * others after it, for each Window; and what a Task's put-away closed of
+ * its Group, for its Undo to bring back (#4312). It is here and not in
+ * `next/`, which only the Window's root takes: the keys' list reads it
+ * too.
  */
 import { Store } from "@banda/core"
 import type { ProjectId } from "@banda/contract"
 import type { Action } from "@banda/ui/module"
-import { leads, saidNow, showsOf } from "../registry"
+import type { PaneState } from "@banda/ui/pane"
+import { GONE_KINDS, leads, saidNow, showsOf } from "../registry"
 import {
+  type Entry,
   entries,
   find,
   focused,
   focusEntry,
   isShowing,
   runOf,
+  showing,
   type Workspaces,
 } from "../tiling/model"
 import type { Change } from "../tiling/arrange"
-import { closing } from "../tiling/opening"
+import { closing, pickOf, placed, type Placing } from "../tiling/opening"
 
 /** The Pane the Person is asked about, what closes it, and what brings
  * it in front as its question shows. */
@@ -55,12 +60,34 @@ export function askingFirst(
   else closing.ask(entry, close, front)
 }
 
-/** One per Window: the question, while it stands. */
+/** A Pane a put-away closed of its Task's Group, to come back with it:
+ * what it showed, and whether it was the one in front. */
+type Back = { project: ProjectId; pane: PaneState; front: boolean }
+
+/** One per Window: the question, while it stands, and what each Task's
+ * last put-away closed of its Group. */
 export class Closing {
   readonly #asked = new Store<Asked | undefined>(undefined)
   readonly #after: Asked[] = []
+  readonly #back = new Map<string, readonly Back[]>()
   readonly get = this.#asked.get
   readonly subscribe = this.#asked.subscribe
+
+  /** Keeps what the put-away of `item` closed of its Group, in place of
+   * what its last one kept. */
+  readonly keep = (project: ProjectId, item: string, back: readonly Back[]) =>
+    back.length > 0
+      ? this.#back.set(keyOf(project, item), back)
+      : this.#back.delete(keyOf(project, item))
+
+  /** What the put-away of `item` closed of its Group, once: kept no
+   * more. */
+  readonly take = (project: ProjectId, item: string): readonly Back[] => {
+    const key = keyOf(project, item)
+    const back = this.#back.get(key) ?? []
+    this.#back.delete(key)
+    return back
+  }
 
   /** Asks about the Pane of `entry`, which `close` closes, once the
    * question shown, if one is, is answered; `front` brings it in front
@@ -142,16 +169,24 @@ function agentIn(workspaces: Workspaces): boolean {
   return !workspaces.beside?.some((one) => one.thread === entry.id)
 }
 
+const keyOf = (project: ProjectId, item: string) => `${project}\n${item}`
+
 /** The Tiling's action as the Window runs it: `pane.put-away` as
- * `puttingAway` says, the others as they are. */
+ * `puttingAway` says, `pane.pick` as `pickingBack`, the others as they
+ * are. */
 export const putAwayIn = <T extends PutsAway>(action: Action<T>) =>
-  action.id === "pane.put-away" ? puttingAway(action) : action
+  action.id === "pane.put-away"
+    ? puttingAway(action)
+    : action.id === "pane.pick"
+      ? pickingBack(action)
+      : action
 
 type PutsAway = {
   here: { get: () => { next?: boolean } }
   drawn: () => Workspaces
   change: (how: Change) => void
   closing: Closing
+  placing: () => Placing
 }
 
 /**
@@ -162,28 +197,86 @@ type PutsAway = {
  * about first, as a hand's close is (row 56), one after another: Close
  * closes it; Keep leaves it, drawn as a Pane of no Task. Later and a
  * move to another Project put away its Agent's Pane alone, so its Panes
- * wait for it or follow it; the old window's is as it was.
+ * wait for it or follow it; the old window's is as it was. The Window
+ * keeps those that close at once, but a terminal's, whose close ended its
+ * program, for the archive's Undo to bring back (`pickingBack`).
  */
 export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
   return {
     ...action,
     run: (on, args) => {
       const { project, item, group } = args ?? {}
-      const rest =
-        group === true &&
-        on.here.get().next &&
-        typeof project === "string" &&
-        typeof item === "string"
-          ? groupOf(on.drawn(), { project: project as ProjectId, about: item })
-          : []
+      if (
+        group !== true ||
+        !on.here.get().next ||
+        typeof project !== "string" ||
+        typeof item !== "string"
+      )
+        return action.run(on, args)
+      const drawn = on.drawn()
+      const rest = groupOf(drawn, {
+        project: project as ProjectId,
+        about: item,
+      })
+      const front = focused(drawn)
+      on.closing.keep(
+        project as ProjectId,
+        item,
+        rest
+          .filter(
+            ({ id, pane }) =>
+              endsOf(id) === undefined && !GONE_KINDS.includes(pane.kind)
+          )
+          .map(({ id, project, pane }) => ({
+            project,
+            pane,
+            front: id === front?.id,
+          }))
+      )
       action.run(on, args)
-      for (const entry of rest)
+      for (const { id } of rest)
         askingFirst(
           on.closing,
-          entry,
-          () => on.change(() => closing(entry)),
-          inFront(on, entry)
+          id,
+          () => on.change(() => closing(id)),
+          inFront(on, id)
         )
+    },
+  }
+}
+
+/**
+ * `pane.pick` as the new window runs it with `group`, as an archive's
+ * Undo asks it (#4312): it goes to the Task's Agent as ever, and opens
+ * again into its Group the Panes its put-away closed, in the order they
+ * stood, the one that was in front last, in front. One shown already
+ * stays as it is.
+ */
+export function pickingBack<T extends PutsAway>(action: Action<T>): Action<T> {
+  return {
+    ...action,
+    run: (on, args) => {
+      action.run(on, args)
+      const picked = pickOf(args)
+      const about = picked && showsOf(picked.pane)
+      if (args?.group !== true || !on.here.get().next || !about) return
+      const { project } = picked
+      const back = on.closing.take(project, about)
+      for (const one of [
+        ...back.filter((one) => !one.front),
+        ...back.filter((one) => one.front),
+      ])
+        on.change((w) => {
+          const lead = showing(w, { project, about }, showsOf)
+          return (
+            lead &&
+            placed(w, one.project, one.pane, on.placing(), {
+              place: "group",
+              from: lead.id,
+              focus: one.front,
+            })
+          )
+        })
     },
   }
 }
@@ -193,7 +286,7 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
 function groupOf(
   workspaces: Workspaces,
   thing: { project: ProjectId; about: string }
-): string[] {
+): Entry[] {
   const shown = entries(workspaces).filter(
     (entry) => isShowing(entry, thing, showsOf) && leads(entry)
   )
@@ -206,7 +299,6 @@ function groupOf(
       .slice(start, end)
       .flatMap((column) => column.entries)
       .filter((entry) => !shown.includes(entry))
-      .map((entry) => entry.id)
   })
   return [...new Set(rest)]
 }
