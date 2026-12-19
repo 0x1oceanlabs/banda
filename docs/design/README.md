@@ -540,7 +540,10 @@ it the composer):
   warning in `--attention`. Its × stands on its corner under the pointer
   (#4436).
 - **A tooltip** is the text's colour as its ground, the meta size, the
-  small radius, with its key: "Later (Z)".
+  small radius, with its key: "Later (Z)". It is one, `Tip` and `TIP`
+  of `@banda/ui`, after a rest of 500 ms and the next along a row at
+  once: a `Button`'s `title` shows through it, never as the system's
+  (Roma, 2026-12-19, #4428).
 
 ## The Mark and the satellites
 

@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useState,
 } from "react"
+import { TIP } from "@banda/ui/components/tooltip"
 import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
 import { THRESHOLD } from "@banda/ui/lib/borders"
 import { cn } from "@banda/ui/lib/utils"
@@ -173,7 +174,10 @@ export function Edge({
         />
         {drag && !flush && (
           <span
-            className="pointer-events-none absolute left-full ml-2 rounded-small bg-foreground px-2 py-0.5 text-meta whitespace-nowrap text-background tabular-nums shadow-float"
+            className={cn(
+              TIP,
+              "pointer-events-none absolute left-full ml-2 whitespace-nowrap tabular-nums"
+            )}
             style={{ top: Math.max(0, drag.top - 12) }}
           >
             {drag.hides

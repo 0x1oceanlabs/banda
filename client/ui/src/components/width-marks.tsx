@@ -8,6 +8,7 @@
  * the tag left of it (#4201).
  */
 import { cn } from "@banda/ui/lib/utils"
+import { TIP } from "./tooltip"
 import { useState } from "react"
 
 /** What they show: each place a length of CSS from the left, or the top. */
@@ -53,7 +54,8 @@ export function WidthMarks({
       ))}
       <span
         className={cn(
-          "absolute rounded-full bg-foreground px-2 py-0.5 text-meta whitespace-nowrap text-background tabular-nums shadow-float",
+          TIP,
+          "absolute whitespace-nowrap tabular-nums",
           down ? "right-3.5 -translate-y-1/2" : "top-3.5 -translate-x-1/2"
         )}
         style={down ? { top: marks.at } : { left: marks.at }}
