@@ -97,6 +97,53 @@ const classOf = (html: string, attribute: string) =>
   new RegExp(`<[^>]*${attribute}[^>]*class="([^"]*)"`).exec(html)?.[1] ??
   new RegExp(`<[^>]*class="([^"]*)"[^>]*${attribute}`).exec(html)?.[1]
 
+test("section cards say the question directly and keep the first line clear", () => {
+  const row = rowOf("turn", {
+    plan: { done: 2, of: 5, waits: true },
+    changedLines: { added: 5, removed: 1 },
+  })
+  const show = (lines: 1 | 2) =>
+    drawn(row, {
+      view: { group: "none", lines, sections: true },
+      machine: arc,
+      strayed: true,
+    })
+  const one = show(1)
+  expect(one).not.toContain("data-plan=")
+  expect(one).not.toContain("lucide-server")
+  expect(one).toContain("Plan 2 of 5, a step waits for you")
+  const two = show(2)
+  expect(two).not.toContain(">Asks<")
+  expect(two).toContain(">Which port for the dev server?</span>")
+  expect(two).not.toContain("data-diff=")
+  expect(two).toContain(">2/5</span>")
+  expect(classOf(two, "data-plan")).not.toContain("text-attention")
+  expect(two.indexOf("data-plan=")).toBeGreaterThan(two.indexOf("data-time="))
+  const planning = drawn(rowOf("turn", { ...row.listed, planMode: true }), {
+    view: { group: "none", lines: 2, sections: true },
+  })
+  expect(planning).toContain(">Plan</span>")
+  expect(planning).not.toContain("data-plan=")
+  expect(planning).toContain("Plan 2 of 5")
+})
+
+test("a section keeps a plain fallback and gives work the same contrast as a question", () => {
+  const view = { group: "none", lines: 2, sections: true } as const
+  const bare = drawn(rowOf("turn", { mark: "failed", calls: undefined }), {
+    view,
+  })
+  expect(bare).toMatch(/text-muted-foreground">Failed<\/span>/)
+  const runs = drawn(
+    rowOf("working", {
+      mark: "working",
+      doing: { what: "execute", title: "pnpm test", since: NOW },
+      stepped: NOW,
+    }),
+    { view }
+  )
+  expect(runs).toMatch(/text-muted-foreground">pnpm test<\/span>/)
+})
+
 test("an asking card: orange only on its mark and its time; Asks in the text's colour, then its question", () => {
   const html = drawn(rowOf("turn"))
   expect(html).toContain('data-tone="attention"')

@@ -653,6 +653,7 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
+    bool, // Plan mode, independent of the steps in the Task’s Plan.
     (Option<Archived>, Marks),
 );
 
@@ -669,7 +670,8 @@ pub fn thread_rows(
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
-                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main
+                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main,
+                COALESCE(json_extract(settings, '$.plan'), 0)
          FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
          WHERE (?1 IS NULL OR id = ?1)
            AND (?2 < 0 OR v.pinned IS NOT NULL OR id IN
@@ -680,7 +682,12 @@ pub fn thread_rows(
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit, person], |row| {
         let marks = (maybe_column(row, 7)?, marks_at(row, 8)?);
-        Ok((read_thread(row)?, (row.get(5)?, row.get(6)?), marks))
+        Ok((
+            read_thread(row)?,
+            (row.get(5)?, row.get(6)?),
+            row.get(16)?,
+            marks,
+        ))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }

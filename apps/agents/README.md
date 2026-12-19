@@ -10,6 +10,10 @@ PR.
 
 ## What it does
 
+A Task's list entry carries its Plan mode separately from its Plan steps
+(ADR 0204). The list reads the setting with the Task and follows
+`thread.started` and `thread.configured` without opening the Task.
+
 - **Who a Task writes to and how** (ADR 0114) is one hook,
   `composer/choice.ts`: the account, the model and its effort, the
   handoff that asks first, and a new Task's start phrase, from the

@@ -191,9 +191,19 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
 }
 
 /** A Project's sign alone, at a card's end, its name in its tooltip. */
-export function ProjectEnd({ project }: { project: ProjectSummary }) {
+export function ProjectEnd({
+  project,
+  leader,
+}: {
+  project: ProjectSummary
+  leader?: string
+}) {
+  const name = projectLabel(project)
   return (
-    <span className="flex shrink-0" title={projectLabel(project)}>
+    <span
+      className="flex shrink-0"
+      title={leader ? `${name} · ${leader} leads it` : name}
+    >
       <ProjectSign project={project} size={14} />
     </span>
   )

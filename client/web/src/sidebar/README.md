@@ -100,18 +100,13 @@ engine's count, and the folded head the lists' sums as the stores added
 them (`useArcs`), with a plus, "5+", where a sum is not known. The list
 of tabs has no folder, and an Arc stands there as the Task it is.
 
-A card there takes its lines from its place, not from `sidebar.toml`'s
-`card` (`sectionLines` in `cards/model.ts`): two in Your turn, with what
-it waits for, and one everywhere else, but where it waits with its
-Agent's words: line 2 says "Waits:" and them, and its label stays on
-line 1 (#3446). Its Project is its Sign alone, at the end of line 2 or before the time of a card of one line; its machine
-is its sign with no name; its Plan's count stays, before the sign, and
-so does the orb of an Arc that leads it, the Arc's name in its tip and
-heard as "Led by" (#2742, row 4); its
-time is grey, whatever its Stand. Line 3
-goes, as from the old list's card of two lines: who started it and since
-when its machine is away are heard, and seen in the card. Its Group's
-Panes have no icons on it (#2742, row 8): they are its tabs in the card.
+By section the list draws two lines in Your turn and for a wait with
+the Agent's words, one elsewhere. An explicit size applies everywhere,
+with three drawn as two. In both sizes the Mark and title share the
+first line with the Project Sign and time (ADR 0204). Line two gives
+the question, result, work or wait directly. It ends with Plan mode or
+step progress and the machine icon where enabled. A screen reader also
+hears details left off a short row, including who leads it.
 The Task in focus is the open one there, and stands with its Panes as one
 block (#2742, row 8; `inBlock` in `model/flat.ts`): one fill with a
 card's corners, the Panes' rows at once under its card, before its
@@ -121,8 +116,8 @@ the list's view (`blockKey`), as ← and → do on the card picked; from a
 Pane beside its Agent, and over the card in a narrow window, it opens the
 Task as any card does. The block's rows go with its card, under the
 pointer too, where every other row waits.
-Under the pointer only a card's time gives way to its acts on a row of
-one line (`Line.stays`): its sign stays, with its tooltip and its menu
+Under the pointer only a card's time gives way to its acts on both
+sizes (`Line.stays`): its sign stays, with its tooltip and its menu
 (#2742, row 83).
 
 ## The open Panes

@@ -1,7 +1,7 @@
 /**
  * A Task an Arc leads, in the new window's list (#3188; #2742, row 4): a
- * small orb before its Project's sign, the Arc's name in its tip. A Task
- * an ordinary Task started has none, and the Arc's own Tasks tab, which
+ * Project Sign names the Arc in its tip (ADR 0204). A Task
+ * an ordinary Task started has no orb, and the Arc's own Tasks tab, which
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light. With "Show Arc's Tasks in the
  * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`;
@@ -56,24 +56,20 @@ async function led(): Promise<Window> {
   return window
 }
 
-test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; one a Task started has none, nor has the Arc's own Tasks tab (#3188)", async () => {
+test("a Task an Arc leads names the Arc on its Project Sign without an extra orb; one a Task started has none, nor has the Arc's own Tasks tab (#3188)", async () => {
   const shown = await led()
   const { page } = shown
   const sidebar = sidebarOf(page)
   const orbOf = (name: RegExp) =>
     sidebar.getByRole("option", { name }).locator('[data-slot="arc-orb"]')
 
-  // Each the Arc leads has its orb, named in its tip, and is heard as led.
+  // Both card sizes keep the lead in the Sign's tip and spoken description.
   for (const name of [/^Fix the build/, /^Write the release notes/]) {
-    await expect(orbOf(name)).toHaveCount(1)
-    await expect(orbOf(name).locator("..")).toHaveAttribute(
-      "title",
-      "banda arc leads it"
-    )
+    const row = sidebar.getByRole("option", { name })
+    await expect(orbOf(name)).toHaveCount(0)
+    await expect(row.locator('[title$="banda arc leads it"]')).toBeVisible()
+    await expect(row).toHaveAccessibleDescription(/Led by banda arc/)
   }
-  await expect(
-    sidebar.getByRole("option", { name: /^Write the release notes/ })
-  ).toHaveAccessibleDescription(/Led by banda arc/)
   // One an ordinary Task started has none.
   await expect(orbOf(/^Read the docs/)).toHaveCount(0)
 
@@ -86,10 +82,14 @@ test("a Task an Arc leads has the Arc's orb before its sign, named in its tip; o
   await pictures(shown, "next-arc-orb")
 
   // Narrow, the list stands across the window in the card's place, with
-  // the orbs as wide; a wide window would put the card back.
+  // the same tip as wide. A wide window would put the card back.
   await page.setViewportSize({ width: 728, height: 900 })
   await page.getByRole("button", { name: /^Back to the list/ }).click()
-  await expect(orbOf(/^Write the release notes/)).toBeVisible()
+  await expect(
+    sidebar
+      .getByRole("option", { name: /^Write the release notes/ })
+      .locator('[title$="banda arc leads it"]')
+  ).toBeVisible()
   // The card under it is not drawn: on glass it would show through.
   await expect(page.locator("[data-next-card]")).toBeHidden()
   await pictures(shown, "next-arc-orb-side", [728])

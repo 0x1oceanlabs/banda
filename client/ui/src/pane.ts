@@ -494,8 +494,9 @@ export type Listed = {
    * which its card shows as "+38 −9" (ADR 0098, decision 8). None when
    * that work changed no line. */
   changedLines?: ChangedLines
-  /** How far its Plan is (ADR 0163): its card says it before its time,
-   * "2/5". None while it has no Plan. */
+  /** The Task is set to plan before making changes (ADR 0204). */
+  planMode?: boolean
+  /** How far its Plan is (ADR 0163). None while it has no Plan. */
   plan?: PlanProgress
   /** What it waits on (ADR 0168): a fact Banda watches for its Agent, by
    * the label its row says, "#595", since when, and what its Agent meant
