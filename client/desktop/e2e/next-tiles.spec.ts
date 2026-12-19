@@ -229,6 +229,15 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
   await page.keyboard.press("Alt+KeyO")
   const overview = page.locator("[data-overview]")
   await expect(overview).toBeVisible()
+  // It comes after the pages' layer, as every cover does, so no page lies
+  // over it (#4418).
+  const after = await overview.evaluate((cover) => {
+    const layer = document.querySelector("[data-pane-layer]")!
+    return !!(
+      layer.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  })
+  expect(after).toBe(true)
   await page.keyboard.press("Alt+ArrowRight")
   await page.keyboard.press("Escape")
   await expect(overview).toHaveCount(0)

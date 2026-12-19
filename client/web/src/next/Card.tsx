@@ -44,7 +44,6 @@ import {
   besideIn,
   cardOf,
   closedIn,
-  groupsOf,
   PANEL_LEAST,
   shownFrom,
   sized,
@@ -63,12 +62,10 @@ import { type Shows, useShows } from "../tiling/shows"
 import { cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
-import type { OverviewShown } from "../window/overview"
 import { useCarry } from "../card/carry"
 import { Asks } from "../window/Asks"
 import { Back } from "./Back"
 import { type Before, nextBefore } from "./before"
-import { Overview } from "./Overview"
 import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
 import { Doors, Opens, Side, Whole } from "./Panel"
 import { CardTabs } from "../card/Tabs"
@@ -148,8 +145,9 @@ export const Card = memo(function Card({
   inset: number
   /** The Pane over the whole window, the card's room alone (row 97). */
   zoomed?: string
-  /** The overview, over the card while it is open (row 99). */
-  overview?: OverviewShown
+  /** The overview lies over it (row 99), drawn after the pages' layer
+   * (`window/Overviews.tsx`, #4418): its Panes are not drawn. */
+  overview?: boolean
   /** No Project yet, not even No Project's: the first run, once the
    * very first start's arrangement moved over (#4031), so no New Task of
    * its comes after the first Arc's draft. */
@@ -162,17 +160,6 @@ export const Card = memo(function Card({
     [workspaces]
   )
   const every = useMemo(() => entries(workspaces), [workspaces])
-  // What the overview draws, read only while it is open.
-  const overviewOpen = overview?.overviewState === "open"
-  const groups = useMemo(
-    () => (overviewOpen ? groupsOf(workspaces, leads) : []),
-    [overviewOpen, workspaces]
-  )
-  // The overview has no move away: closing, it is gone at once.
-  const closingOverview = overview?.overviewState === "closing"
-  useEffect(() => {
-    if (closingOverview) overview?.leftOverview()
-  }, [closingOverview, overview])
   const { item, called } = useShows(shows, all)
   // With no room for two sides, every Pane is a tab, the Thread first.
   const one = useNarrow(TWO_SIDES, inset)
@@ -248,8 +235,7 @@ export const Card = memo(function Card({
   useLayoutEffect(() => {
     // The list across it or the overview over it hides its Panes, and
     // their pages with them (#4402).
-    if (card.current)
-      drawnCard(card.current, covered !== "across" && !overviewOpen)
+    if (card.current) drawnCard(card.current, covered !== "across" && !overview)
   })
   const {
     thread,
@@ -635,15 +621,6 @@ export const Card = memo(function Card({
           )
         })}
       </div>
-      {overviewOpen && overview && (
-        <Overview
-          groups={groups}
-          called={called}
-          projectOf={projectOf}
-          frame={frame}
-          onClose={overview.closeOverview}
-        />
-      )}
     </>
   )
 })

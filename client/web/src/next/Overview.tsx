@@ -7,7 +7,8 @@
  * Tiling's (`groupsOf`); it keeps only the pick and what is typed.
  *
  * The old window keeps its own overview, the workspaces' strips
- * (`tiling/Overview.tsx`; ADR 0188, decision 7).
+ * (`tiling/Overview.tsx`; ADR 0188, decision 7). Both are drawn after
+ * the pages' layer, as every cover is (`window/Overviews.tsx`, #4418).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
@@ -15,7 +16,6 @@ import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
-import type { Chime } from "@banda/ui/sound"
 import { SearchIcon } from "lucide-react"
 import {
   type KeyboardEvent,
@@ -24,29 +24,36 @@ import {
   useRef,
   useState,
 } from "react"
-import { nameOf, useSaid } from "../registry"
-import type { Group } from "../tiling/card"
+import { leads, nameOf, useSaid } from "../registry"
+import { type Group, groupsOf } from "../tiling/card"
 import { useKeptNames } from "../tiling/kept"
-import type { Entry } from "../tiling/model"
+import type { Entry, Workspaces } from "../tiling/model"
 import type { Frame } from "../tiling/PaneFrame"
+import { type Shows, useShows } from "../tiling/shows"
 
 /** The Panes a card names under its head; the rest as a count. */
 const NAMED = 3
 
 export function Overview({
-  groups,
-  called,
+  workspaces,
+  shows,
   projectOf,
   frame,
   onClose,
 }: {
-  groups: readonly Group[]
-  /** How a Thread calls the Person: its mark, as its tab shows it. */
-  called: (entry: Entry) => Chime | undefined
+  workspaces: Workspaces
+  /** The Tiling's port: how a Thread calls the Person, as its tab shows. */
+  shows: Shows
   projectOf: (project: ProjectId) => ProjectSummary | undefined
   frame: Frame
   onClose: () => void
 }) {
+  const groups = useMemo(() => groupsOf(workspaces, leads), [workspaces])
+  const all = useMemo(
+    () => ({ columns: workspaces.list.flatMap((one) => one.columns) }),
+    [workspaces]
+  )
+  const { called } = useShows(shows, all)
   const said = useSaid()
   const names = useKeptNames()
   const key = useKeyLabel()("overview.toggle")
