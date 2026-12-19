@@ -10,10 +10,10 @@
 //! Person and Task, and this file its one writer; `laters.rs` writes a
 //! Later through it. Whose row a call writes is its Person's, an Agent's
 //! the Person the Task acts for ([`whose`]). The archive is the Task's, shared
-//! by everyone in it.
+//! by everyone in it, or one Person's own, `hidden` in their row (#3425).
 
 use crate::model::{Archived, Fact, Later, ThreadId, TurnId, Wake};
-use crate::rules::archive::{holds, may_archive, may_pin};
+use crate::rules::archive::{holds, latest, may_archive, may_pin};
 use crate::rules::later::{asleep, may_end};
 use crate::starters::{By, acts_for_each, whose};
 use crate::{emit, emit_in_project, laters, store};
@@ -244,37 +244,73 @@ fn forward(
     Ok(from.is_none_or(|from| to > from))
 }
 
-/// Archives `thread` for everyone in it, now, and wakes each Person's
-/// Later of it that sleeps (ADR 0074, decision 4). A Thread
-/// at work, one that asks, or the Person's main Arc (ADR 0187), is
-/// refused. One archived already, with nothing new since, writes nothing.
-/// Archived, it loses every pin, as what is put away is not kept at hand
+/// What `agents.archive` and `agents.unarchive` are asked: the Thread,
+/// and whether for the Person who asks alone (#3425).
+#[derive(Deserialize, TS, schemars::JsonSchema)]
+#[ts(export_to = "agents/")]
+pub struct ArchiveAsk {
+    /// The Task's ID, as `tasks` lists it.
+    #[serde(rename = "task", alias = "thread")]
+    #[ts(rename = "thread")]
+    pub thread: ThreadId,
+    /// Out of their own list only, an Agent's Person's that its Task acts
+    /// for: the others in it keep it, and an Arc still hears of it.
+    /// Without it, for everyone in it; brought back so, it is back from
+    /// their own too.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub mine: bool,
+}
+
+/// Archives `thread` for everyone in it, now, or with `mine` for the
+/// caller's Person alone, and wakes each Later of it that sleeps that the
+/// archive puts away (ADR 0074, decision 4). A Thread at work, one that
+/// asks, or the Person's main Arc (ADR 0187), is refused. One archived
+/// already, with nothing new since, writes nothing. Archived, it loses
+/// the pins it puts away, as what is put away is not kept at hand
 /// (#3205). An Agent the kernel let through archives any Task but one a
 /// Person put off as only they end it ([`may_end`]).
-pub fn archive(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+pub fn archive(
+    tx: &mut Tx<'_>,
+    (author, by): Caller,
+    ArchiveAsk { thread, mine }: ArchiveAsk,
+) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
     let changed = summary.updated_at;
     let (works, asks) = state(tx.sql(), thread)?;
     may_archive(summary.main, works, asks)?;
-    if holds(store::archived(tx.sql(), thread)?, changed, works, asks) {
+    let person = mine.then(|| whose(tx.sql(), by, thread)).transpose()?;
+    if holds(
+        archive_of(tx.sql(), (thread, person))?,
+        changed,
+        works,
+        asks,
+    ) {
         return Ok(());
     }
-    for (_, later) in store::laters(tx.sql(), thread)? {
-        may_end(author, &later)?;
+    for (whose, later) in store::laters(tx.sql(), thread)? {
+        if person.is_none_or(|person| person == whose) {
+            may_end(author, &later)?;
+        }
     }
-    put_away(tx, author, thread, tx.now())?;
-    emit(tx, author, thread, &Fact::ThreadArchived { thread })
+    put_away(tx, author, (thread, person), tx.now())?;
+    emit(tx, author, thread, &Fact::ThreadArchived { thread, person })
 }
 
-/// Marks `thread` archived from `at`, as `author` says: it is everyone's,
-/// so it wakes each Person's Later of it that sleeps, and takes every pin
-/// off it.
-fn put_away(tx: &mut Tx<'_>, author: Participant, thread: ThreadId, at: i64) -> Result<(), Error> {
-    laters::wake_each(tx, author, thread, Wake::Woken)?;
-    store::set_archived(tx.sql(), thread, Some(Archived { at }))?;
+/// Marks `thread` archived from `at`, as `author` says, for everyone in
+/// it, or for `person` alone: it wakes the Laters of it that sleep, and
+/// takes the pins off it, of everyone or of that Person.
+fn put_away(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, person): (ThreadId, Option<PersonId>),
+    at: i64,
+) -> Result<(), Error> {
+    laters::wake_each(tx, author, (thread, person), Wake::Woken)?;
+    set_archive(tx.sql(), (thread, person), Some(Archived { at }))?;
     tx.sql().execute(
-        "UPDATE agents_views SET pinned = NULL WHERE thread = ?1",
-        params![thread],
+        "UPDATE agents_views SET pinned = NULL WHERE thread = ?1 AND (?2 IS NULL OR person = ?2)",
+        params![thread, person],
     )?;
     Ok(())
 }
@@ -300,12 +336,15 @@ pub fn pin(
     PinAsk { thread, pinned }: PinAsk,
 ) -> Result<(), Error> {
     let summary = store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
-    let archived = store::archived(tx.sql(), thread)?;
-    if pinned && archived.is_some() {
-        let (works, asks) = state(tx.sql(), thread)?;
-        may_pin(archived, summary.updated_at, works, asks)?;
-    }
     let person = whose(tx.sql(), by, thread)?;
+    if pinned {
+        let own = store::hidden(tx.sql(), thread, person)?;
+        let archived = latest(store::archived(tx.sql(), thread)?, own);
+        if archived.is_some() {
+            let (works, asks) = state(tx.sql(), thread)?;
+            may_pin(archived, summary.updated_at, works, asks)?;
+        }
+    }
     if !set_pinned(tx.sql(), thread, person, pinned.then(|| tx.now()))? {
         return Ok(());
     }
@@ -346,28 +385,82 @@ fn set_pinned(
     Ok(changed == 1)
 }
 
-/// Brings `thread` back from Archive for everyone in it, as `author`'s
-/// Person takes that mark off by hand. One not archived stays as it is,
-/// and nothing is written.
-pub fn unarchive(tx: &mut Tx<'_>, (author, by): Caller, thread: ThreadId) -> Result<(), Error> {
+/// Brings `thread` back from the caller's Person's own Archive and, but
+/// with `mine`, from everyone's, as they take that mark off by hand.
+/// One not archived stays as it is, and nothing is written.
+pub fn unarchive(
+    tx: &mut Tx<'_>,
+    (author, by): Caller,
+    ArchiveAsk { thread, mine }: ArchiveAsk,
+) -> Result<(), Error> {
     store::thread(tx.sql(), thread)?.ok_or_else(no_thread)?;
-    if unarchived(tx, author, thread)? {
-        let person = whose(tx.sql(), by, thread)?;
+    let person = whose(tx.sql(), by, thread)?;
+    let own = unarchived(tx, author, (thread, Some(person)))?;
+    let everyone = !mine && unarchived(tx, author, (thread, None))?;
+    if own || everyone {
         set(tx.sql(), thread, person, "cleared_at", tx.now())?;
     }
     Ok(())
 }
 
-/// Takes `thread` out of Archive, if it is marked: as its Person brings it
-/// back, as `author` puts it off (ADR 0074, decision 4), or as something
-/// happens in it (`writer::touched`). Says whether it was.
-pub fn unarchived(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<bool, Error> {
-    if store::archived(tx.sql(), thread)?.is_none() {
+/// Takes `thread` out of Archive, everyone's or with `person` their own
+/// (#3425), if it is marked: as its Person brings it back, or as `author`
+/// puts it off (ADR 0074, decision 4). Says whether it was.
+pub fn unarchived(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, person): (ThreadId, Option<PersonId>),
+) -> Result<bool, Error> {
+    if archive_of(tx.sql(), (thread, person))?.is_none() {
         return Ok(false);
     }
-    store::set_archived(tx.sql(), thread, None)?;
-    emit(tx, author, thread, &Fact::ThreadUnarchived { thread })?;
+    set_archive(tx.sql(), (thread, person), None)?;
+    emit(
+        tx,
+        author,
+        thread,
+        &Fact::ThreadUnarchived { thread, person },
+    )?;
     Ok(true)
+}
+
+/// Something happened in `thread`: it leaves Archive, everyone's, which
+/// is said, and each Person's own, which their list tells by its time, so
+/// an archive is kept only of one in Archive (`writer::touched`, #3197).
+pub fn back(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    unarchived(tx, author, (thread, None))?;
+    tx.sql().execute(
+        "UPDATE agents_views SET hidden = NULL WHERE thread = ?1 AND hidden IS NOT NULL",
+        params![thread],
+    )?;
+    Ok(())
+}
+
+/// When `thread` was archived for everyone in it, or for `person` alone.
+fn archive_of(
+    sql: &Connection,
+    (thread, person): (ThreadId, Option<PersonId>),
+) -> Result<Option<Archived>, Error> {
+    match person {
+        Some(person) => store::hidden(sql, thread, person),
+        None => store::archived(sql, thread),
+    }
+}
+
+/// Marks `thread` archived as `archived` says, or not, for everyone in it
+/// or for `person` alone.
+fn set_archive(
+    sql: &Connection,
+    (thread, person): (ThreadId, Option<PersonId>),
+    archived: Option<Archived>,
+) -> Result<(), Error> {
+    match person {
+        Some(person) => {
+            let archived = archived.as_ref().map(store::json).transpose()?;
+            set(sql, thread, person, "hidden", archived)
+        }
+        None => store::set_archived(sql, thread, archived),
+    }
 }
 
 /// Moves the marks a window kept to the host, once (ADR 0096, decision 9).
@@ -400,7 +493,7 @@ pub fn import(
     }
     for thread in archived {
         if takes(tx.sql(), thread, at)? {
-            put_away(tx, author, thread, at)?;
+            put_away(tx, author, (thread, None), at)?;
             count += 1;
         }
     }

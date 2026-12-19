@@ -29,7 +29,7 @@ pub const ENDED: &str = "turn.ended";
 /// Archive, a read asks no more, and what keeps the Project's Arcs hears
 /// of one back (#3197).
 pub fn touched(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    marks::unarchived(tx, author, thread)?;
+    marks::back(tx, author, thread)?;
     store::touch_thread(tx.sql(), thread, tx.now())
 }
 

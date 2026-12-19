@@ -237,8 +237,9 @@ function markedBy(thread: ListedThread, sending: Sending): ListedThread {
   if (seen === null) now = ahead(without(now, "seen"), "unseen")
   else if (seen !== undefined && now.seen !== seen)
     now = ahead({ ...now, seen }, "seen")
+  // Unarchive brings it back from the reader's own Archive too (#3425).
   if (sending.archived?.to === false)
-    now = ahead(without(now, "archived"), "unarchived")
+    now = ahead(without(without(now, "archived"), "hidden"), "unarchived")
   else if (sending.archived && !archiveHolds(now))
     now = ahead(
       // Archive takes the pin off on its host too (#3205).

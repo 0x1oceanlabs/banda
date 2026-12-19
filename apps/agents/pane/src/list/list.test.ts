@@ -13,6 +13,7 @@ import { READ_AGAIN } from "@banda/ui/hooks/use-live"
 import { expect, test, vi } from "vitest"
 import {
   applyThreads,
+  archiveHolds,
   leftOf,
   type Doings,
   hearDoing,
@@ -1115,6 +1116,27 @@ test("the reader's own mark folds as one that names no Person, and reads nothing
   const pinned = of("thread.pinned", { pinned: true, person: "q" })
   expect(readsAgain(one, pinned)).toBe(false)
   expect(applyThreads(one, pinned).tasks[0].pinned).toBe(pinned.at)
+})
+
+test("an archive for its reader alone folds as hidden, the Task's as archived, and another Person's not at all (#3425)", () => {
+  const archive = (person?: string) =>
+    of("thread.archived", person === undefined ? {} : { person })
+  const [mine, everyone] = [archive("p"), archive()]
+  const own = applyThreads(read, mine).tasks[0]
+  expect(own.hidden).toEqual({ at: mine.at })
+  expect(own.archived).toBeUndefined()
+  expect(archiveHolds(own)).toBe(true)
+  const shared = applyThreads(read, everyone).tasks[0]
+  expect(shared.archived).toEqual({ at: everyone.at })
+  expect(shared.hidden).toBeUndefined()
+  expect(readsAgain(read, archive("q"))).toBe(false)
+  expect(applyThreads(read, archive("q"))).toBe(read)
+  // Brought back by the reader: their own goes, the Task's stays.
+  const both = { ...read, tasks: [{ ...own, archived: { at: 1 } }] }
+  const back = of("thread.unarchived", { person: "p" })
+  const after = applyThreads(both, back).tasks[0]
+  expect(after.hidden).toBeUndefined()
+  expect(after.archived).toEqual({ at: 1 })
 })
 
 test("where a Task stands for another Person reads its row again; for the reader, or none named, it folds (#3425)", () => {

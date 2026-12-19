@@ -94,6 +94,10 @@ hears?: Hears,
  */
 archived?: Archived, 
 /**
+ * When the reader archived it for themselves alone (#3425), if so.
+ */
+hidden?: Archived, 
+/**
  * When the reader pinned it, in the host's milliseconds (#3205,
  * `marks::pin`; #3425): the window keeps Pinned in this order. Left out
  * when it is not pinned.

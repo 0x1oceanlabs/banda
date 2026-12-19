@@ -140,7 +140,9 @@ pub(crate) const ENDS: &str = "task-ends";
 
 impl Machine {
     /// From now on, a Task that `heard` says is deleted or archived closes
-    /// the machine's tabs its Agent opened.
+    /// the machine's tabs its Agent opened. One archived for a Person
+    /// alone (#3425), which names them, goes on for the others: it closes
+    /// none.
     pub(crate) async fn follow_ends(self: Arc<Self>, mut heard: Listener) {
         loop {
             let event = match heard.next().await {
@@ -157,7 +159,8 @@ impl Machine {
             let task = event
                 .subject
                 .as_deref()
-                .and_then(|it| Uuid::parse_str(it).ok());
+                .and_then(|it| Uuid::parse_str(it).ok())
+                .filter(|_| event.payload.get("person").is_none());
             if let Some(task) = task {
                 self.ended(&project, task).await;
             }

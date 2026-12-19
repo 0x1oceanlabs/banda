@@ -3419,6 +3419,94 @@ async fn each_person_keeps_their_own_read_later_and_pin_and_the_archive_is_the_t
     assert_eq!(moved["ok"]["count"], 0, "{moved}");
 }
 
+/// #3425: a Person archives a Task for themselves alone: it leaves their
+/// list, with their pin and their sleeping Later, and stays in the other's
+/// as it was; something new brings it back, and so does their own Bring
+/// back, which leaves the Task's archive as it is.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_archives_a_task_for_themselves_alone() {
+    let engine = start_with_an_agent();
+    let (work, task, mut ann, _) = a_task_and_ann(&engine).await;
+    let mut hers =
+        async |method: &str, params: Value| commanded(&mut ann, method, Some(&work), params).await;
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        engine.banda(&["call", method, "--params", &params, "--project", &work])
+    };
+    let mine = json!({ "thread": task, "mine": true });
+
+    // Both pin it and put it off; the owner archives it for themselves.
+    for (method, params) in [
+        ("agents.pin", json!({ "thread": task, "pinned": true })),
+        ("agents.later", json!({ "thread": task, "after": "1h" })),
+    ] {
+        owner(method, params.clone());
+        hers(method, params).await;
+    }
+    let archived = owner("agents.archive", mine.clone());
+    assert!(archived["error"].is_null(), "{archived}");
+    let theirs = listed(&owner("agents.tasks", json!({})), &task);
+    assert!(
+        theirs["hidden"].is_object() && theirs["archived"].is_null(),
+        "{theirs}"
+    );
+    assert_eq!(theirs["stands"]["stand"], "archived", "{theirs}");
+    assert!(
+        theirs["pinned"].is_null() && theirs["later"]["woke"].is_object(),
+        "{theirs}"
+    );
+    let hers_now = listed(&hers("agents.tasks", json!({})).await, &task);
+    assert!(
+        hers_now.get("hidden").is_none() && hers_now.get("archived").is_none(),
+        "{hers_now}"
+    );
+    assert!(
+        hers_now["pinned"].is_number() && hers_now["later"]["woke"].is_null(),
+        "{hers_now}"
+    );
+    assert_eq!(hers_now["stands"]["stand"], "later", "{hers_now}");
+    // In their own Archive, it is refused their pin, as in everyone's.
+    let pin = json!({ "thread": task, "pinned": true }).to_string();
+    let pinned = engine.refused(&["call", "agents.pin", "--params", &pin, "--project", &work]);
+    assert_eq!(pinned["error"]["code"], "conflict", "{pinned}");
+    assert_eq!(theirs["can"]["pin"], false, "{theirs}");
+
+    // Ann writes to it: it is back in the owner's list, their archive
+    // gone with it.
+    let wrote = hers("agents.send", json!({ "task": task, "text": "and you" })).await;
+    assert!(wrote["error"].is_null(), "{wrote}");
+    let done = || {
+        let theirs = listed(&owner("agents.tasks", json!({})), &task);
+        (theirs["stands"]["stand"] == "open").then_some(theirs)
+    };
+    let theirs = common::wait_for(Duration::from_secs(30), done).expect("it comes back");
+    assert!(theirs.get("hidden").is_none(), "{theirs}");
+
+    // Archived for everyone, then brought back by the owner for themselves
+    // alone: the Task's archive stays, and so it stays out for both.
+    owner("agents.archive", json!({ "thread": task }));
+    owner("agents.unarchive", mine.clone());
+    for list in [
+        owner("agents.tasks", json!({})),
+        hers("agents.tasks", json!({})).await,
+    ] {
+        let listed = listed(&list, &task);
+        assert!(
+            listed["archived"].is_object() && listed.get("hidden").is_none(),
+            "{listed}"
+        );
+    }
+    // Hidden too, Unarchive for everyone brings it back from both.
+    owner("agents.archive", mine);
+    owner("agents.unarchive", json!({ "thread": task }));
+    let theirs = listed(&owner("agents.tasks", json!({})), &task);
+    assert!(
+        theirs.get("archived").is_none() && theirs.get("hidden").is_none(),
+        "{theirs}"
+    );
+}
+
 /// #3425: an Agent's Later is kept as the Person its Task acts for keeps
 /// theirs, and whoever writes to it wakes it, as before.
 #[cfg(unix)]

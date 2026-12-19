@@ -587,4 +587,5 @@ CREATE TABLE agents_pointer_watches (
     PRIMARY KEY (item, project, entry)
 );
 "#,
+    "ALTER TABLE agents_views ADD COLUMN hidden TEXT;", // when a Person archived a Task for themselves alone, as `{at}`, the Task's own `archived` beside it (#3425; `marks.rs`)
 ];

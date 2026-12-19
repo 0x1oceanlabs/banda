@@ -88,8 +88,10 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
         true => Some(resumed(tx, thread, ends)?),
     };
     // Put off, an archived Thread leaves Archive, whoever put it off (ADR
-    // 0074, decision 4).
-    crate::marks::unarchived(tx, author, thread)?;
+    // 0074, decision 4), and its Person's own (#3425).
+    for whose in [None, Some(person)] {
+        crate::marks::unarchived(tx, author, (thread, whose))?;
+    }
     let (until, someday) = ends.kept();
     let later = Later {
         at,
@@ -237,19 +239,20 @@ pub fn heard(
     let Some(by) = wake_of(fact, author) else {
         return Ok(());
     };
-    wake_each(tx, author, thread, by)
+    wake_each(tx, author, (thread, None), by)
 }
 
-/// Wakes each Person's Later of `thread` that `by` wakes now.
+/// Wakes each Person's Later of `thread` that `by` wakes now, or `only`
+/// that Person's.
 pub(crate) fn wake_each(
     tx: &mut Tx<'_>,
     author: Participant,
-    thread: ThreadId,
+    (thread, only): (ThreadId, Option<PersonId>),
     by: Wake,
 ) -> Result<(), Error> {
     let now = tx.now();
     for (person, later) in store::laters(tx.sql(), thread)? {
-        if wakes(&later, (by, author), person, now) {
+        if only.is_none_or(|only| only == person) && wakes(&later, (by, author), person, now) {
             woke(tx, author, (thread, person), later, Woke { at: now, by })?;
         }
     }

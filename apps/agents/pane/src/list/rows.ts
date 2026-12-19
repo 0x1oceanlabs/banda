@@ -29,7 +29,7 @@ import {
   paneOf,
   type PaneState,
 } from "@banda/ui/pane"
-import { archiveHolds, tells } from "./list"
+import { archiveHolds, archivedAt, tells } from "./list"
 import { headline } from "../asking/asking"
 import { threadPane } from "../ThreadPane"
 import { workWords } from "../thread/subagents"
@@ -153,8 +153,8 @@ export function listedOf(
       : undefined
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
-  const archivedAt =
-    archiveHolds(thread) && atRest({ mark }) ? thread.archived?.at : undefined
+  const archived =
+    archiveHolds(thread) && atRest({ mark }) ? archivedAt(thread) : undefined
   return {
     id: thread.id,
     title: thread.title || "New Task",
@@ -200,9 +200,9 @@ export function listedOf(
     ...(thread.parent ? { parent: thread.parent } : {}),
     ...(thread.was !== undefined ? { was: thread.was } : {}),
     ...(seenNow !== undefined ? { seen: seenNow } : {}),
-    ...(archivedAt === undefined
+    ...(archived === undefined
       ? {}
-      : { archived: true as const, archivedAt }),
+      : { archived: true as const, archivedAt: archived }),
     pane: threadPaneOf(thread),
     ...(thread.later ? { later: laterOf(thread.later) } : {}),
     ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),

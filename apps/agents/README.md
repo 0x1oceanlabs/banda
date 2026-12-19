@@ -1158,10 +1158,18 @@ PR.
   by everyone in it: a window's archive moved to the host takes no Task
   any Person took a mark off. As an archive ends every Later of the
   Task, an Agent of a trusted Project archives none a Person put off
-  Someday or to go on by itself (`rules::later::may_end`). What happens
-  in the Task after takes it out, with `thread.unarchived`, by the one
-  door to its time (`writer::touched`, #3197), so `archived` in its row
-  is kept only of one in Archive, and a read asks for no more than that.
+  Someday or to go on by itself (`rules::later::may_end`). A Person may
+  also archive a Task for themselves alone (`agents.archive` with
+  `mine`, #3425): `hidden` in their own row of `agents_views`, which
+  ends only their own Laters, takes only their own pin and says
+  `thread.archived` with their `person`; the Task's `archived` stays
+  as it was for the others, and every reader of the Task's own archive
+  (Arcs, wakes, waits, limits) is untouched. Both hold by the one rule,
+  of the later of the two (`rules::archive::holds`, `latest`). What
+  happens in the Task after takes it out of both, by the one door to its
+  time (`writer::touched`, #3197): everyone's with `thread.unarchived`,
+  each Person's own as their list tells by its time. So an archive is
+  kept only of one in Archive, and a read asks for no more than that.
   A deleted Task's rows go with it
   (`store::delete_thread`).
   The mark facts (`thread.seen`, `unseen`, `pinned`, `later`, `woke`,
@@ -1204,7 +1212,8 @@ PR.
   keeps it in Pinned in that order. It moves no Task and is no stand:
   a pinned Task stands where it stands. Pinned again, it keeps its
   moment; archived, it loses every Person's pin as the archive is
-  written (`marks::archive`), as what is put away is not kept at hand,
+  written (`marks::archive`), or only its Person's when archived for
+  them alone, as what is put away is not kept at hand,
   and one in Archive is refused a pin (`rules::archive::may_pin`); put
   off, it keeps it. Only `marks.rs` pins (held by the architecture
   test) and says `thread.pinned`; the pin moves with the Task's rows.

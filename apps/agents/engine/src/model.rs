@@ -1358,6 +1358,10 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<Archived>,
+    /// When the reader archived it for themselves alone (#3425), if so.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Archived>,
     /// When the reader pinned it, in the host's milliseconds (#3205,
     /// `marks::pin`; #3425): the window keeps Pinned in this order. Left out
     /// when it is not pinned.
@@ -1414,20 +1418,6 @@ pub struct ListedThread {
     pub manages: Option<bool>,
 }
 
-/// What a Person may do with a Task in the list now, as the rules and the
-/// right its commands ask say (ADR 0014, decision 2): the window offers
-/// only what this allows, as a turn's [`Can`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct TaskCan {
-    /// Archive it (`agents.archive`).
-    pub archive: bool,
-    /// Delete it for good (`agents.delete`).
-    pub delete: bool,
-    /// Pin it, or take its pin off (`agents.pin`).
-    pub pin: bool,
-}
-
 impl ListedThread {
     /// Whether the Thread works: its latest turn runs, or a direct
     /// sub-agent or a Crew of it works on after that turn ended (ADR 0103,
@@ -1437,32 +1427,6 @@ impl ListedThread {
         let lanes = self.subagents.as_ref().is_some_and(|subs| subs.working > 0);
         runs || lanes || self.crew.is_some()
     }
-}
-
-/// A Thread's direct sub-agents as its list says them (ADR 0103, decisions
-/// 10 and 32): how many work, running or asking, which are its Mark's
-/// satellites; how many failed since its latest turn began, its red one;
-/// and, when one works, what names it: "Waiting on Explore".
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Subagents {
-    pub working: u16,
-    pub failed: u16,
-    /// The label of the one at work, when it is one (`lanes::label`).
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub only: Option<String>,
-}
-
-/// When its Person archived a Thread (ADR 0096, decision 4): by its
-/// host's clock, never a window's, so it is compared only with the host's
-/// own times.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "agents/")]
-pub struct Archived {
-    /// In milliseconds since the epoch.
-    #[ts(type = "number")]
-    pub at: i64,
 }
 
 /// How much of a message a list keeps.
@@ -1800,14 +1764,26 @@ pub enum Fact in "agents/", version 1 {
         person: Option<PersonId>,
     },
     /// The Person archived the Thread (ADR 0096): it is put away for
-    /// everyone in it until something new happens in it, and loses every
-    /// pin (#3205). Its `archived.at` is the event's own `at`.
+    /// everyone in it, or for `person` alone (#3425), until something new
+    /// happens in it, and loses the pins it puts away (#3205). Its
+    /// `archived.at` is the event's own `at`.
     #[serde(rename = "thread.archived")]
-    ThreadArchived { thread: ThreadId },
-    /// The Thread left Archive: its Person brought it back, a Later took
-    /// it out (ADR 0074, decision 4), or something happened in it.
+    ThreadArchived {
+        thread: ThreadId,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
+    /// The Thread left Archive, everyone's or `person`'s: its Person
+    /// brought it back, a Later took it out (ADR 0074, decision 4), or
+    /// something happened in it.
     #[serde(rename = "thread.unarchived")]
-    ThreadUnarchived { thread: ThreadId },
+    ThreadUnarchived {
+        thread: ThreadId,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<PersonId>,
+    },
     /// The Person pinned the Thread, or took its pin off (#3205,
     /// `marks::pin`). A pin's moment is the event's own `at`.
     #[serde(rename = "thread.pinned")]

@@ -412,6 +412,7 @@ mod tests {
             unread: 0,
             hears: None,
             archived: None,
+            hidden: None,
             pinned: None,
             now: Default::default(),
             changed_lines: None,
