@@ -524,6 +524,39 @@ test("a gap dragged over a browser's page sizes the column: the page lets the po
     .toBe("auto")
 })
 
+/** The browser's page in the window, clicked so it has the keys: Alt
+ * pressed there stays the page's, and the window hears it, the page
+ * letting the mouse through while it is held (#4415). */
+async function altHeard({ app, page }: Window): Promise<Locator> {
+  const held = page.locator("[data-held-by]")
+  await expect(held).toBeVisible()
+  await held.click()
+  await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
+  for (const [type, mod, pointer] of [
+    ["keyDown", 1, "none"],
+    ["keyUp", 0, "auto"],
+  ] as const) {
+    await pressInPage(app, "Alt", ["alt"], { types: [type] })
+    await expect(page.locator("html[data-mod]")).toHaveCount(mod)
+    await expect
+      .poll(() => held.evaluate((e) => getComputedStyle(e).pointerEvents))
+      .toBe(pointer)
+  }
+  return held
+}
+
+/** Alt held again in the page `held`, and the left button pressed in its
+ * middle: the page hears Alt as the keyboard presses it, the mouse holds
+ * it as Playwright's. The test moves and lets go. */
+async function altPress({ app, page }: Window, held: Locator): Promise<void> {
+  const shown = (await held.boundingBox())!
+  await pressInPage(app, "Alt", ["alt"], { types: ["keyDown"] })
+  await expect(page.locator("html[data-mod]")).toHaveCount(1)
+  await page.keyboard.down("Alt")
+  await page.mouse.move(shown.x + shown.width / 2, shown.y + shown.height / 2)
+  await page.mouse.down()
+}
+
 test("with Alt held in a browser's page, the mouse moves its Pane from the page", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow({
@@ -531,7 +564,7 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
     files: FREE,
     look: "[columns]\nmin = 10\n",
   })
-  const { app, page } = window
+  const { page } = window
   const { thread: draft } = await firstThread(page)
   await expect(draft).toBeVisible()
   const bar = await openBrowser(page)
@@ -539,33 +572,12 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
   await bar.press("Enter")
   const alpha = page.getByRole("region", { name: "Alpha" })
   await expect(alpha).toBeVisible()
-  const held = page.locator("[data-held-by]")
-  await expect(held).toBeVisible()
-  const pointer = () => held.evaluate((e) => getComputedStyle(e).pointerEvents)
-
-  // Alt pressed in the page stays the page's, and the window hears it:
-  // the page lets the mouse through while it is held.
-  await held.click()
-  await expect.poll(() => inPages(app, "document.hasFocus()")).toEqual([true])
-  const alt = (type: "keyDown" | "keyUp") =>
-    pressInPage(app, "Alt", ["alt"], { types: [type] })
-  await alt("keyDown")
-  await expect(page.locator("html[data-mod]")).toHaveCount(1)
-  await expect.poll(pointer).toBe("none")
-  await alt("keyUp")
-  await expect(page.locator("html[data-mod]")).toHaveCount(0)
-  await expect.poll(pointer).toBe("auto")
+  const held = await altHeard(window)
 
   // Alt and the left button on the page carry its Pane: to the Thread's
-  // left, a column of its own there. The page hears Alt as the keyboard
-  // presses it; the mouse holds it as Playwright's.
-  const shown = (await held.boundingBox())!
+  // left, a column of its own there.
   const thread = (await draft.boundingBox())!
-  await alt("keyDown")
-  await expect.poll(pointer).toBe("none")
-  await page.keyboard.down("Alt")
-  await page.mouse.move(shown.x + shown.width / 2, shown.y + shown.height / 2)
-  await page.mouse.down()
+  await altPress(window, held)
   await page.mouse.move(thread.x + 10, thread.y + thread.height / 2, {
     steps: 10,
   })
@@ -577,6 +589,45 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
     )
     .toBe(1)
   await expect(alpha).toHaveAttribute("data-focused", "true")
+})
+
+test("with Alt held in a browser's page, the mouse carries its Pane from the page, as by its tab (#4415)", async () => {
+  const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window, "start")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Files and a browser beside the Agent: two tabs, which a tab carried
+  // below splits in two.
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files", exact: true }).click()
+  const bar = await openBrowser(page)
+  await bar.fill(address.replace("http://", ""))
+  await bar.press("Enter")
+  const alpha = page.getByRole("region", { name: "Alpha" })
+  await expect(alpha).toBeVisible()
+  const upper = card.locator("[data-tabs='0']")
+  const lower = card.locator("[data-tabs='1']")
+  await expect(upper.locator("[data-carries]")).toHaveCount(2)
+  const held = await altHeard(window)
+
+  // Alt and the left button on the page carry its tab, as a press on the
+  // tab does: below, a tile of its own.
+  const floor = (await card.boundingBox())!
+  await altPress(window, held)
+  await page.mouse.move(floor.x + floor.width - 200, floor.y + 700, {
+    steps: 10,
+  })
+  await expect(card.locator("[data-splits=over]")).toBeVisible()
+  await page.screenshot({ path: "test-results/browser-alt-carry.png" })
+  await page.mouse.up()
+  await page.keyboard.up("Alt")
+  await expect(lower.locator("[data-carries]")).toHaveCount(1)
+  await expect(upper.locator("[data-carries]")).toHaveCount(1)
+  await expect(alpha).toBeVisible()
+  // The copy that flew lands, and goes.
+  await expect(page.locator("[data-carried]")).toHaveCount(0)
+  await page.screenshot({ path: "test-results/browser-alt-carried.png" })
 })
 
 test("a browser page is kept apart from Banda", async () => {

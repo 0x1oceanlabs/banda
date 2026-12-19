@@ -9,7 +9,6 @@ import type { Frame } from "./PaneFrame"
 import type { Reveal } from "./layout"
 import type { Shows } from "./shows"
 import { Strip } from "./Strip"
-import { useModHeld } from "./held"
 import { pixels, Swipe } from "@banda/ui/lib/swipe"
 import { stacked } from "./tiles"
 import { type Carrying, inStrip, refusing, useMoving } from "./useMoving"
@@ -166,7 +165,6 @@ export function Workspaces({
     }
   })
   useMoving(root, carrying)
-  useModHeld()
   const holdsMod = useHoldsMod()
   useEffect(() => {
     const element = root.current

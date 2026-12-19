@@ -26,7 +26,7 @@ import {
 } from "@banda/ui/components/empty"
 import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
 import { SURFACE } from "@banda/ui/components/surface"
-import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { useHoldsMod, useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { noArcYet } from "@banda/ui/status"
 import {
@@ -311,6 +311,9 @@ export const Card = memo(function Card({
     },
     tiles.map((tile) => tile.panes.map((pane) => pane.id).join()).join(" ")
   )
+  // With the mod held, a press on a Pane carries its tab, as one on the
+  // tab does; a page lets the mouse through to it (#4415).
+  const holdsMod = useHoldsMod()
   // The Agent's Thread has a place in the side panel, its first tab, for
   // its Task details (row 44; the kit's `Aside`): the Thread draws them
   // there, the card says whether they are in front. They are asked for
@@ -581,6 +584,11 @@ export const Card = memo(function Card({
                 place ? "flex" : "hidden",
                 place
               )}
+              onPointerDownCapture={(event) => {
+                if (!holdsMod(event) || !lift(event, entry.id)) return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
             >
               <Aside value={entry === thread ? aside : null}>
                 <PaneFrame
