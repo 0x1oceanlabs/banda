@@ -3,7 +3,8 @@
  * sixth item, #2742): one track at 6% of the text, the one picked on the
  * background with a line. Here no group of the window, the kit or an App
  * draws a track of its own: a `radiogroup`, `tablist` or `group` 2 px
- * inside a fill or a line.
+ * inside a fill or a line. A class kept in a constant apart from its tag
+ * is not read.
  */
 import { join, relative } from "node:path"
 import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
@@ -18,9 +19,11 @@ const drawn = () =>
     (path) => path.endsWith(".tsx") && relative(ROOT, path) !== OWNER
   )
 
-/** Each opening tag of a group of choices. */
+/** Each opening tag of a group of choices, its role anywhere in it. */
 const groups = (source: string) =>
-  openingTags(source, /^<\w[^>]*\brole="(?:radiogroup|tablist|group)"/)
+  openingTags(source, /^<\w/).filter((tag) =>
+    /\brole="(?:radiogroup|tablist|group)"/.test(tag)
+  )
 
 /** A group whose strings, read as one class list, draw a track: 2 px or
  * 1 px inside, on a fill or in a line. */
@@ -39,6 +42,8 @@ const ALLOWED = [
   // The Apps' and the platform parts' own, each its track's to move
   // (#4388).
   "apps/agents/pane/src/composer/HowPicker.tsx",
+  // A Project sign's ways, a tab strip: the tabs' slice moves it (#4386).
+  "client/web/src/settings/SignField.tsx",
   "platform/harnesses/pane/src/parts.tsx",
 ]
 
