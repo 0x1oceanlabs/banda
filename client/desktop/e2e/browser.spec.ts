@@ -488,37 +488,39 @@ test("a sideways swipe over a browser's page is the page's while it can scroll t
   expect(await inPages(app, "scrollX")).toEqual([0])
 })
 
-test("a gap dragged over a browser's page sizes the column: the page lets the pointer by", async () => {
+test("the Agent's width dragged over a browser's page widens the Agent: the page lets the pointer by", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
-  window = await startWindow({ old: true, look: "[columns]\nmin = 10\n" })
+  window = await startWindow()
   const { page } = window
-  const { thread: draft } = await firstThread(page)
-  await expect(draft).toBeVisible()
+  const { card } = await cardTask(window, "start")
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
   await bar.press("Enter")
-  const alpha = page.getByRole("region", { name: "Alpha" })
-  await expect(alpha).toBeVisible()
+  await expect(page.getByRole("region", { name: "Alpha" })).toBeVisible()
   const held = page.locator("[data-held-by]")
   await expect(held).toBeVisible()
+  const agent = () =>
+    card.evaluate((e) => parseFloat(getComputedStyle(e).gridTemplateColumns))
+  const before = await agent()
 
-  // The gap right of the Thread, dragged far into the page: the page
-  // lets it by while it moves, and takes the pointer again after.
-  const thread = (await draft.boundingBox())!
+  // The border between the Agent and the panel, dragged far into the
+  // page: the page lets it by while it moves, and takes the pointer
+  // again after.
+  const line = (await card
+    .getByRole("separator", { name: "The Agent's width" })
+    .boundingBox())!
   const shown = (await held.boundingBox())!
-  const from = { x: thread.x + thread.width + 6, y: shown.y + shown.height / 2 }
-  await page.mouse.move(from.x, from.y)
+  const y = shown.y + shown.height / 2
+  await page.mouse.move(line.x + line.width / 2, y)
   await page.mouse.down()
   await expect(page.locator("html[data-drag]")).toHaveCount(1)
   await expect
     .poll(() => held.evaluate((e) => getComputedStyle(e).pointerEvents))
     .toBe("none")
-  await page.mouse.move(shown.x + shown.width / 2, from.y, { steps: 12 })
+  await page.mouse.move(shown.x + shown.width / 2, y, { steps: 12 })
   await page.mouse.up()
   await expect(page.locator("html[data-drag]")).toHaveCount(0)
-  await expect
-    .poll(async () => (await draft.boundingBox())!.width)
-    .toBeGreaterThan(thread.width + shown.width / 3)
+  await expect.poll(agent).toBeGreaterThan(before + shown.width / 4)
   await expect
     .poll(() => held.evaluate((e) => getComputedStyle(e).pointerEvents))
     .toBe("auto")
@@ -749,12 +751,11 @@ async function downloadsOf({ app, dir }: Window): Promise<string> {
   return downloads
 }
 
-/** A local file's address typed in a new browser's tab: the file's, which
- * it writes in the window's folder. */
-async function typeLocalFile({ page, dir }: Window): Promise<void> {
+/** A local file's address typed in a new browser's tab, whose address is
+ * `bar`: the file's, which it writes in the window's folder. */
+async function typeLocalFile({ dir }: Window, bar: Locator): Promise<void> {
   const file = join(dir, "conf.toml")
   writeFileSync(file, "x = 1\n")
-  const bar = await openBrowser(page)
   await bar.fill(`file://${file}`)
   await bar.press("Enter")
 }
@@ -875,7 +876,7 @@ for (const late of [false, true])
     const downloads = await downloadsOf(window)
     await cardTask(window, "start")
     if (late) await attachLate(window.page)
-    await typeLocalFile(window)
+    await typeLocalFile(window, await openBrowser(window.page))
     await expect(
       window.page.getByRole("region", { name: "conf.toml" }).getByText("x = 1")
     ).toBeVisible()
@@ -886,17 +887,23 @@ for (const late of [false, true])
   })
 
 test("a local file typed before No Project's Task is made is saved, and nothing says the Project is not there (#3477)", async () => {
-  window = await startWindow({ old: true })
+  // The first run's Arc has a draft and no Task: its Task, and the
+  // Project "Arc" it lives in, are made as the draft is sent. A browser
+  // beside it, before and after.
+  window = await startWindow()
   const { page } = window
+  const projects = (): string[] =>
+    JSON.parse(window.banda("call", "projects.list")).ok.map(
+      (project: { name: string }) => project.name
+    )
+  expect(projects()).not.toContain("Arc")
   const downloads = await downloadsOf(window)
-  await expect(
-    page.getByRole("button", { name: "Project: No Project", exact: true })
-  ).toBeVisible()
-  await typeLocalFile(window)
+  await typeLocalFile(window, await browserByArc(page))
   await expect.poll(() => existsSync(join(downloads, "conf.toml"))).toBe(true)
   // A refusal would have come by now.
   await page.waitForTimeout(1000)
   await expect(page.getByText("There is no such Project")).toHaveCount(0)
+  expect(projects()).not.toContain("Arc")
 })
 
 test("tabs on top keep their titles in a narrow tile: the address gives way first, and the rest scroll or are listed (#291)", async () => {
@@ -1581,12 +1588,9 @@ test("an Agent acts in a tab by refs, hears what changed, and leaves the Person'
     "/second": "<title>Second</title>",
     "/file.bin": "bytes",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  const { composer } = await cardTask(window, "hello")
   const tab = await lentTab(window, `${address}/`)
   const snapshot = () => agentSays(window, "browser_snapshot", { tab })
   const act = (args: object) =>
@@ -1639,7 +1643,7 @@ test("an Agent acts in a tab by refs, hears what changed, and leaves the Person'
   expect(tree).toMatch(
     new RegExp(`textbox "Query" \\[active\\] \\[ref=${query}\\]: a b\\n`)
   )
-  for (const key of ["Alt+W", "ControlOrMeta+L", "Alt+!"]) {
+  for (const key of ["Alt+W", "ControlOrMeta+L", "Alt+O"]) {
     const refused = await agentCalls(window, "browser_act", {
       tab,
       action: "press",
