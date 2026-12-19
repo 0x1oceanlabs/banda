@@ -170,7 +170,7 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   window = await startWindow()
   const { page } = window
   const sidebar = sidebarOf(page)
-  // A first run's New Task gives way to the first Arc's draft, and goes
+  // A first run is the first Arc's draft, with no New Task beside it
   // (#4031).
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
