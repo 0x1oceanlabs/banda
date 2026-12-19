@@ -38,7 +38,22 @@
       if (!asked) return
       if ("refused" in heard) asked.reject(new Error(heard.refused))
       else asked.resolve(heard.ok)
-    } else if (socketHears) socketHears(heard)
+    } else if (heard.says === "written") wrote(heard)
+    else if (socketHears) socketHears(heard)
+  }
+
+  /** What the Person wrote in the app's message box: the real page's
+   * Thread sends it. Here it is written down and said sent, but for a
+   * text that asks otherwise: "unsent" is said unsent, "quote" comes
+   * back as what the page would write, and "silence" gets no word. */
+  function wrote(heard) {
+    write("written " + heard.id + ": " + heard.text)
+    if (/silence/.test(heard.text)) return
+    if (/quote/.test(heard.text))
+      say({ says: "writes", text: heard.text, quote: true })
+    if (/unsent/.test(heard.text))
+      say({ says: "unsent", id: heard.id, why: "the fixture was asked to" })
+    else say({ says: "sent", id: heard.id })
   }
 
   var b64 = function (bytes) {

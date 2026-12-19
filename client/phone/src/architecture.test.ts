@@ -83,6 +83,18 @@ test("the frame names no iroh", () => {
   expect(readFileSync(join(phone, "package.json"), "utf8")).not.toMatch(/iroh/i)
 })
 
+test("the frame sends no message of its own: the Thread does, in the page", () => {
+  // What the Person writes crosses the bridge (`Bridge.written`), and the
+  // page sends it as its composer would (#4422): a second sender here
+  // would lack the Thread's rules.
+  const sending = files.filter(
+    (path) =>
+      path !== __filename &&
+      /["'`]agents\.(send|steer|queue)\b/.test(readFileSync(path, "utf8"))
+  )
+  expect(sending.map((path) => relative(phone, path))).toEqual([])
+})
+
 test("the phone's install has no settings of its own", () => {
   for (const name of ["pnpm-workspace.yaml", ".npmrc", ".pnpmfile.cjs"])
     expect(existsSync(join(phone, name)), name).toBe(false)

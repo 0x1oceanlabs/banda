@@ -20,4 +20,6 @@ export const look = {
   text: 15,
   small: 13,
   title: 22,
+  /** The Send button, across. */
+  send: 36,
 } as const
