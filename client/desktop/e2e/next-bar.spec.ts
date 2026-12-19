@@ -43,7 +43,7 @@ async function carry(page: Page, thing: Locator, to: Locator) {
 test("by default the clock waits in Edit bar's tray, off the Bar, and put on it stands where it was dropped, written once (#2742, row 57)", async () => {
   window = await startWindow()
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const bar = page.getByRole("banner")
   const lists = () => read(join(dir, "config/look.toml")) ?? ""
   const cup = bar.locator("[data-widget='machines.awake']")
@@ -78,7 +78,7 @@ test("by default the clock waits in Edit bar's tray, off the Bar, and put on it 
 test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
   window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const bar = page.getByRole("banner")
   const clock = bar.locator("[data-widget='clock.now']")
   const problems = bar.locator("[data-widget='window.problems']")
@@ -205,7 +205,7 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
     look: '[bar]\nright = ["clock.now"]\n',
   })
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const file = () => read(join(dir, "config/look.toml")) ?? ""
   const first = await editing(page)
   for (const id of OWN) await expect(at(first.right, id)).toHaveCount(1)
@@ -237,7 +237,7 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {
   window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const bar = page.getByRole("banner")
   const tray = bar.getByRole("group", { name: "Edit bar" })
   const agents = bar.locator("[data-widget='sidebar.counts']")
@@ -337,7 +337,7 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
 test("the cup keeps this machine awake by hand, for how long, and turns the two rules of its machine.toml, as Settings does (#3074)", async () => {
   window = await startWindow()
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const bar = page.getByRole("banner")
   const cup = bar.locator("[data-widget='machines.awake'] button")
   const card = page.getByRole("dialog", { name: /^Keep .* awake$/ })
@@ -400,7 +400,7 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
 test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray takes none of the Bar's drag, so a click reaches Done", async () => {
   window = await startWindow({ look: CLOCKED })
   const { page } = window
-  addWork(window)
+  await addWork(window)
   const bar = page.getByRole("banner")
   const tray = bar.getByRole("group", { name: "Edit bar" })
   const done = tray.getByRole("button", { name: "Done" })

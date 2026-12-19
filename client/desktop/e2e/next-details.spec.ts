@@ -64,7 +64,7 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   const shells = test.info().outputPath("shells.json")
   window = await startWindow({ env: { FAKE_AGENT_SHELLS: shells } })
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
@@ -251,7 +251,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
     },
   })
   const { page, dir } = window
-  addWork(window)
+  await addWork(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "app.ts"), "export const a = 1\n")

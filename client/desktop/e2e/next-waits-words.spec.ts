@@ -28,7 +28,7 @@ test("a Task whose Agent said what it does as its wait ends says Waits: and thos
   window = await startWindow()
   const shown = window
   const { page } = shown
-  addWork(shown)
+  await addWork(shown)
   await send(shown, "Review the release")
   await send(shown, "Ship the release")
   const ships = { dir: await passOf(shown) }

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { addWork, pictures, startWindow, type Window } from "./window"
+import { pictures, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -26,8 +26,8 @@ test("the bar's Mark calls for a Project whose folder is missing in the new wind
       [`data/projects/${MISSING}/project.json`]: JSON.stringify(manifest),
     },
   })
+  // A Project is there, if missing: no first run, and no Work needed.
   const { page, dir } = window
-  addWork(window)
   await expect(page.locator("[data-next-card]")).toBeVisible()
   const logo = page.getByRole("banner").locator("[data-logo]")
   await expect(logo).toHaveAccessibleName("Banda: Failed")
