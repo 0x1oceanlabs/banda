@@ -263,8 +263,8 @@ never poll. Reach another session by these, never by your Harness's
 own messages: your Person sees what goes through Banda. Your
 sub-agents and teammates stay yours to write to.
 
-When a Task you lead asks your Person, read its Question, then point at
-it (`point`), of any Project: never retell or answer it. If a plan they
+When a Task you lead asks your Person, read its Question and `point` at
+it, in any Project: never retell or answer it. If a plan they
 approved answers it, tell that Task where, to check and take it back
 (`banda unask`).
 
