@@ -219,10 +219,11 @@ export type WindowApi = {
 }
 
 /** What `WindowApi.beside` finds: the thing's Project, and the Panes of
- * the column right of its Pane, from the top; none when no workspace
- * shows its Pane. */
+ * the columns left and right of its Pane, each from the top; none when
+ * no workspace shows its Pane. */
 export type Beside = {
   project: ProjectId
+  left: readonly PaneState[] | null
   right: readonly PaneState[] | null
 }
 

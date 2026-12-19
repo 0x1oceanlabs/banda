@@ -6,7 +6,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { Columns } from "@banda/contract/look"
-import type { Sight } from "@banda/ui/module"
+import type { Beside, Sight } from "@banda/ui/module"
 import { type Call, type Lists, listedOf, type PaneState } from "@banda/ui/pane"
 import { byOrder, placeIn } from "../sidebar"
 import {
@@ -92,24 +92,30 @@ export function sightOf(
 /**
  * Where the thing `agent` works in is, for `WindowApi.beside`: its Project,
  * from what the modules list; the entry that shows it, on any workspace;
- * and the Panes of the column right of that entry's. None when nothing
- * listed is that Agent's.
+ * and the Panes of the columns left and right of that entry's, none
+ * where no workspace shows it. None when nothing listed is that Agent's.
  */
 export function besideOf(
   workspaces: Workspaces,
   lists: Lists,
   agent: string,
   shows: Shows
-): { project: ProjectId; from?: string; right: PaneState[] } | null {
+): (Beside & { from?: string }) | null {
   const thing = listedOf(lists, agent)
   if (!thing) return null
   const { project } = thing
   const entry = showing(workspaces, { project, about: thing.listed.id }, shows)
   const at = entry && find(workspaces, entry.id)
-  if (!entry || !at) return { project, right: [] }
-  const next = workspaces.list[at.workspace].columns[at.column + 1]
-  const right = next?.entries.map((each) => each.pane) ?? []
-  return { project, from: entry.id, right }
+  if (!entry || !at) return { project, left: null, right: null }
+  const { columns } = workspaces.list[at.workspace]
+  const panes = (column: number) =>
+    columns[column]?.entries.map((each) => each.pane) ?? []
+  return {
+    project,
+    from: entry.id,
+    left: panes(at.column - 1),
+    right: panes(at.column + 1),
+  }
 }
 
 /**

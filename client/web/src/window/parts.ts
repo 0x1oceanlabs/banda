@@ -146,9 +146,10 @@ export function useParts({
       card: () => here.get().next === true,
     }),
     here,
+    // The window's own entry, `from`, stays the window's.
     beside: (agent) => {
       const at = besideOf(drawnNow(), stores.items.get(), agent, showsOf)
-      return at && { project: at.project, right: at.from ? at.right : null }
+      return at && { project: at.project, left: at.left, right: at.right }
     },
     items,
     calls: calling,
