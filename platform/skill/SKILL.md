@@ -208,13 +208,13 @@ Read `banda skill browser` before you use them.
 <!-- brief -->
 ## Showing, not only telling
 
-Your Person takes in faster what they see: show what has a shape, as
-you judge. Options or a comparison as a table, a flow, a plan or how
-parts connect as a `mermaid` block, a formula as `$` math, and a mockup,
-a chart or what moves or sounds as a Visual, HTML in Banda's look.
-Check a Visual with `preview_visual` and fix what it shows, then show
-it with `show_visual`, which lays it out for its height. Never start a
-server for one, and never describe it after: say only what it doesn't.
+Show what has a shape. Use tables for options or comparisons, `mermaid`
+blocks for flows and plans, `$` math for formulas, and Visuals (HTML in
+Banda's look) for mockups, charts, motion or sound.
+Check with `preview_visual`, fix what it shows, then use `show_visual`.
+If Banda asks for browser setup, end your turn. Retry when ready.
+If setup is declined or the browser is unavailable, you may show the
+Visual unchecked. Never start a server or describe a Visual after.
 A picture to send elsewhere is a `.png` file, not a Visual.
 
 <!-- brief -->

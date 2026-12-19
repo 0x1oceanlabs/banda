@@ -619,7 +619,7 @@ async fn an_agent_uses_a_site_on_the_machine_only_once_its_person_allows_it() {
 /// The Tasks' App, as the browser hears it: `said { kind, thread, … }`
 /// writes its fact of that kind about the Thread, as its
 /// `question.answered` when the Person answers a Question.
-struct Tasks;
+struct Tasks(banda_browser::Laying);
 
 #[async_trait::async_trait]
 impl banda_kernel::Module for Tasks {
@@ -635,11 +635,28 @@ impl banda_kernel::Module for Tasks {
         Some(banda_kernel::Right::Write)
     }
 
-    fn kind(&self, _: &str) -> Option<banda_kernel::Kind> {
-        Some(banda_kernel::Kind::Command)
+    fn kind(&self, method: &str) -> Option<banda_kernel::Kind> {
+        Some(match method {
+            "preview_visual" => banda_kernel::Kind::Call,
+            _ => banda_kernel::Kind::Command,
+        })
     }
 
-    async fn call(&self, call: banda_kernel::Call, _: &str, said: Value) -> Result<Value, Refusal> {
+    async fn call(
+        &self,
+        call: banda_kernel::Call,
+        method: &str,
+        said: Value,
+    ) -> Result<Value, Refusal> {
+        if method == "preview_visual" {
+            return (self.0)(
+                "lay_out",
+                said,
+                std::time::Duration::from_secs(10),
+                Some(call),
+            )
+            .await;
+        }
         let by = call.participant();
         call.command(move |tx| {
             let (kind, thread) = (said["kind"].as_str().unwrap(), said["thread"].as_str());
@@ -692,8 +709,8 @@ async fn tasks_with(root: &Path, owner: PersonId, chromium: Arc<Chromium>) -> Ar
         .config_in(config)
         .written_by(Arc::new(write));
     Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .module(Tasks(browser.laying()))
         .module(browser)
-        .module(Tasks)
         .open()
         .await
         .unwrap()
@@ -1051,6 +1068,19 @@ impl Machine {
         .await
     }
 
+    async fn previews(&self, by: AgentId, thread: uuid::Uuid) -> Result<Value, Refusal> {
+        let caller = Caller::agent(by, self.project).in_thread(thread);
+        self.kernel
+            .call(
+                caller,
+                "agents.preview_visual",
+                None,
+                None,
+                json!({"html":"<p>Hi</p>", "width":400}),
+            )
+            .await
+    }
+
     /// The Person asks `method` of the browser's setup.
     async fn setup(&self, method: &str) -> Value {
         let person = Participant::Person(self.owner);
@@ -1079,6 +1109,11 @@ async fn a_browser_not_set_up_asks_the_person_in_the_task_and_set_up_makes_it_re
     let allows = r#"[ "$1" = --disable-internal-agent ] && shift && exec "$@""#;
     let machine = unallowed(allows).await;
     let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    refused(
+        machine.previews(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
     for _ in 0..2 {
         let opened = machine.opens(by, thread).await;
         refused(opened, Code::AppUnavailable, SETUP_ASKED);
@@ -1133,6 +1168,8 @@ async fn a_browser_not_set_up_asks_the_person_in_the_task_and_set_up_makes_it_re
             .is_file()
     );
     assert_eq!(machine.setup("browser.setup").await["ready"], true);
+    machine.previews(by, thread).await.unwrap();
+    assert_eq!(machine.asked(), ["lay_out"]);
     machine.opens(by, thread).await.unwrap();
     assert_eq!(machine.facts("browser.asked").await.len(), 1);
 }
@@ -1184,6 +1221,11 @@ async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_ask
         json!({ "thread": other, "ask": others, "says": "Not now: carry on without Banda's browser." })
     );
     for thread in [thread, other] {
+        refused(
+            machine.previews(by, thread).await,
+            Code::AppUnavailable,
+            SETUP_TOLD,
+        );
         refused(
             machine.opens(by, thread).await,
             Code::AppUnavailable,
@@ -3390,7 +3432,7 @@ async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up()
     let lays = browser.laying();
     let asked = json!({ "html": "<p>Hi</p>", "widths": [400, 720], "look": {} });
     let within = std::time::Duration::from_secs(10);
-    let fits = lays("heights", asked.clone(), within, true).await;
+    let fits = lays("heights", asked.clone(), within, None).await;
     assert_eq!(
         fits.unwrap(),
         json!([{ "width": 400, "height": 200 }, { "width": 720, "height": 360 }])
@@ -3399,7 +3441,7 @@ async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up()
     let machine = Machine::with(root, browser).await;
     assert_eq!(machine.asked(), ["heights"]);
     assert_eq!(machine.heard().pop().unwrap()["params"], asked);
-    (lays("heights", asked.clone(), within, false).await).unwrap();
+    (lays("heights", asked.clone(), within, None).await).unwrap();
     let starts = (machine.heard().iter())
         .filter(|line| line.get("started").is_some())
         .count();
@@ -3413,20 +3455,19 @@ async fn a_visual_s_page_is_laid_out_by_the_driver_where_the_browser_is_set_up()
         .driven_by(Some(node()), vec![root.path().join("none")]);
     let lays = bare.laying();
     refused(
-        lays("heights", asked.clone(), within, true).await,
+        lays("heights", asked.clone(), within, None).await,
         Code::AppUnavailable,
         "Banda's browser for Agents is not set up on this machine.",
     );
     refused(
-        lays("lay_out", asked, within, false).await,
+        lays("lay_out", asked, within, None).await,
         Code::AppUnavailable,
         "This Banda does not carry its browser for Agents yet.",
     );
 }
 
 /// Where the system wants the Person's leave for Chromium's sandbox, a
-/// check of a Visual has no Task to ask them in: it says the way that
-/// has, and no driver starts.
+/// preview without a Task gives the setup command before any fetch.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_visual_s_check_on_a_browser_not_set_up_names_the_way_to_set_it_up() {
@@ -3454,11 +3495,10 @@ async fn a_visual_s_check_on_a_browser_not_set_up_names_the_way_to_set_it_up() {
     let lays = browser.laying();
     let asked = json!({ "html": "<p>Hi</p>", "width": 400, "appearance": "dark" });
     refused(
-        lays("lay_out", asked, std::time::Duration::from_secs(10), false).await,
+        lays("lay_out", asked, std::time::Duration::from_secs(10), None).await,
         Code::AppUnavailable,
-        "Banda's browser for Agents is not set up on this machine, and it lays a Visual's page \
-         out. Open any page with browser_open: Banda then asks your Person to set it up. Or show \
-         the Visual unchecked.",
+        "This system keeps Chromium's sandbox from Banda's browser for Agents. Your Person \
+         allows it once: `banda browser setup` in a terminal, which asks for sudo.",
     );
     assert!(!at("data").join("browser").exists(), "nothing is fetched");
 }

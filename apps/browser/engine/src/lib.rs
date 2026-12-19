@@ -420,14 +420,14 @@ pub struct Browser {
 
 /// What lays a Visual's page out on this machine, for the part that
 /// shows Visuals ([`Browser::laying`]): asked `heights` or `lay_out` with
-/// its params and a `look`, within a time, and whether it is a hint,
-/// which starts nothing where the machine's browser is not set up.
+/// its params and a `look`, within a time. A preview passes its
+/// call to ask for setup in the Task. Heights never ask.
 pub type Laying = Arc<
     dyn Fn(
             &'static str,
             Value,
             Duration,
-            bool,
+            Option<Call>,
         ) -> Pin<Box<dyn Future<Output = Result<Value, Refusal>> + Send>>
         + Send
         + Sync,
@@ -449,9 +449,9 @@ impl Browser {
     /// 0132, decision 7), once the browser is built.
     pub fn laying(&self) -> Laying {
         let machine = self.machine.clone();
-        Arc::new(move |what, params, within, hint| {
+        Arc::new(move |what, params, within, call| {
             let machine = machine.clone();
-            Box::pin(async move { machine.lay(what, params, within, hint).await })
+            Box::pin(async move { machine.lay(what, params, within, call).await })
         })
     }
 
@@ -1160,7 +1160,9 @@ impl Module for Browser {
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
         let go = self.machine.go();
-        tokio::spawn(asks.follow(heard.await?, write, self.machine.setups(), go));
+        let heard = heard.await?;
+        asks.opened(&project);
+        tokio::spawn(asks.follow(heard, write, self.machine.setups(), go));
         let ends = project.listen(machine::ENDS, project.hears(machine::ENDS)?);
         tokio::spawn(self.machine.clone().follow_ends(ends.await?));
         let panes = project.listen(machine::PANES, project.hears(machine::PANES)?);

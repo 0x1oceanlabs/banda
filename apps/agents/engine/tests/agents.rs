@@ -8722,7 +8722,9 @@ async fn an_agent_shows_its_person_a_visual_in_its_own_turn() {
 #[tokio::test]
 async fn the_check_of_a_visual_needs_a_page_and_the_machine_s_browser() {
     let root = tempfile::tempdir().unwrap();
-    let world = World::new(root.path()).await;
+    let lays = banda_agents::laying::LaysOut::new();
+    let agents = Agents::new(harnesses()).laid_out_by(lays.clone());
+    let world = World::new_with(root.path(), agents).await;
     let agent = world.agent();
     let check = |html: &str| {
         world.call(
@@ -8744,6 +8746,29 @@ async fn the_check_of_a_visual_needs_a_page_and_the_machine_s_browser() {
         alone.message,
         "This Banda has no browser for Agents, which lays a Visual's page out."
     );
+
+    // The browser can ask for setup only in the calling pass's Thread.
+    let thread = uuid::Uuid::now_v7();
+    lays.by(Arc::new(move |what, _, _, call| {
+        assert_eq!(what, "lay_out");
+        let call = call.expect("a preview carries its call");
+        assert_eq!(call.thread(), Some(thread));
+        assert_eq!(call.participant(), agent);
+        Box::pin(async { Err(banda_kernel::Refusal::app_unavailable("Setup pending.")) })
+    }));
+    let caller = Caller::agent(agent.agent().unwrap(), world.project).in_thread(thread);
+    let pending = world
+        .kernel
+        .call(
+            caller,
+            "agents.preview_visual",
+            None,
+            None,
+            json!({"html":"<p>Hi</p>"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(pending.message, "Setup pending.");
 }
 
 #[tokio::test]

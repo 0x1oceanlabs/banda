@@ -8,7 +8,7 @@
 //! the machine's browser ([`LaysOut::by`]), once it has built that part,
 //! and how this machine looks, which the page then wears.
 
-use banda_kernel::Refusal;
+use banda_kernel::{Call, Refusal};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,14 +17,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// Asks the machine's browser `heights` or `lay_out`, with its params and
-/// a `look`, within a time. A hint, the last, starts nothing: it is
-/// refused where that browser is not set up.
+/// a `look`, within a time. Only a preview passes its call so the browser
+/// can ask the Person for setup in the calling Task.
 pub type Asks = Arc<
     dyn Fn(
             &'static str,
             Value,
             Duration,
-            bool,
+            Option<Call>,
         ) -> Pin<Box<dyn Future<Output = Result<Value, Refusal>> + Send>>
         + Send
         + Sync,
@@ -61,14 +61,14 @@ impl LaysOut {
     }
 
     /// Lays a page out as `what` says, `heights` or `lay_out`, with
-    /// `params`, in this machine's look. A `hint` is answered only where
+    /// `params`, in this machine's look. A height hint is answered only where
     /// the machine's browser is set up; another ask starts it.
     pub(crate) async fn ask<T: DeserializeOwned>(
         &self,
         what: &'static str,
         params: &impl Serialize,
         within: Duration,
-        hint: bool,
+        call: Option<Call>,
     ) -> Result<T, Refusal> {
         let Some(asks) = self.asks.get() else {
             return Err(Refusal::app_unavailable(
@@ -79,7 +79,7 @@ impl LaysOut {
         if let (Some(looks), Some(fields)) = (&self.looks, asked.as_object_mut()) {
             fields.insert("look".into(), looks());
         }
-        let answer = asks(what, asked, within, hint).await?;
+        let answer = asks(what, asked, within, call).await?;
         serde_json::from_value(answer).map_err(|error| {
             tracing::warn!(%error, what, "the machine's browser laid a page out amiss");
             Refusal::internal()

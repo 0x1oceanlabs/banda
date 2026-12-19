@@ -38,7 +38,7 @@ use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
     AgentId, Call, Event, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId,
-    Refusal,
+    Refusal, WeakModuleProject,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -122,6 +122,9 @@ enum SetupAsk {
 
 #[derive(Default)]
 struct State {
+    /// A preview comes from the Tasks App. Only the browser's own
+    /// Project can write the browser.asked fact the Task listens for.
+    projects: HashMap<ProjectId, WeakModuleProject>,
     /// What the Person answered each Agent of each site, in the
     /// machine's tabs or in their own, until the engine restarts: under
     /// `browser.toml`, which their Always and Deny also go to, and which
@@ -147,6 +150,12 @@ pub(crate) struct Asks {
 impl Asks {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn opened(&self, project: &ModuleProject) {
+        let mut state = self.state();
+        state.projects.retain(|_, weak| weak.upgrade().is_some());
+        state.projects.insert(project.id(), project.downgrade());
     }
 
     /// What the Person answered `agent` of `site` since the engine
@@ -422,6 +431,12 @@ impl Asks {
         thread: Uuid,
         setups: &Setups,
     ) -> Result<Refusal, Refusal> {
+        let project = self
+            .state()
+            .projects
+            .get(&call.project().id())
+            .and_then(WeakModuleProject::upgrade)
+            .ok_or_else(|| Refusal::app_unavailable("The browser is not open in this Project."))?;
         let ask = Uuid::now_v7().to_string();
         let before = {
             let mut state = self.state();
@@ -466,7 +481,7 @@ impl Asks {
             choices: SETUP_CHOICES,
         };
         let by = call.participant();
-        let emitted = call.project().write(move |tx| {
+        let emitted = project.write(move |tx| {
             let thread = asked.thread.clone();
             Fact::Asked(Asking::Setup(asked)).emit(tx, Some(&thread), by)?;
             Ok(())

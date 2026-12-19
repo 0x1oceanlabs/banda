@@ -824,13 +824,12 @@ banda_kernel::methods! {
         /// to 10 MiB each and 25 MiB a page. Sound plays once your Person
         /// clicks in the page.
         command show_visual(ShowVisual) -> String, Write, tool "show_visual";
-        /// Lays out an HTML page as show_visual would show it, and
-        /// answers its pictures, its height and what its console said:
-        /// errors and warnings. Check every Visual with it before
-        /// show_visual, and fix what it shows. It shows your Person
-        /// nothing and keeps nothing. Its appearances say the colours
-        /// of each picture, in order: a theme with one scheme has no
-        /// other to check. The page's rules are show_visual's.
+        /// Check a Visual before show_visual. Returns pictures, height
+        /// and console errors and warnings. Fix what it shows. If asked,
+        /// wait for browser setup. If declined or unavailable, you may
+        /// show it unchecked. The page is neither shown nor saved.
+        /// Appearances name each picture's scheme in order. A theme
+        /// with one scheme has no other. Use show_visual's page rules.
         call preview_visual(PreviewVisual) -> Previewed, Write, read, tool "preview_visual";
         /// Drafts an issue for your Person to send to Banda on GitHub, as
         /// the Banda skill's `problems` topic says: about a Problem of
@@ -2587,7 +2586,7 @@ impl Agents {
             widths: &visuals::FIT_WIDTHS,
         };
         let heights: Vec<Fit> = (self.lays)
-            .ask("heights", &fitting, FITTING, true)
+            .ask("heights", &fitting, FITTING, None)
             .await
             .inspect_err(|refusal| tracing::debug!(%refusal.message, "no heights for a Visual"))
             .unwrap_or_default();
@@ -2607,7 +2606,11 @@ impl Agents {
         shown.map(|()| SHOWN.to_owned())
     }
 
-    async fn preview_visual(&self, _: Call, params: PreviewVisual) -> Result<Previewed, Refusal> {
+    async fn preview_visual(
+        &self,
+        call: Call,
+        params: PreviewVisual,
+    ) -> Result<Previewed, Refusal> {
         let PreviewVisual {
             html,
             width,
@@ -2625,7 +2628,7 @@ impl Agents {
             appearance,
         };
         let mut previewed: Previewed = (self.lays)
-            .ask("lay_out", &asked, LAYING_OUT, false)
+            .ask("lay_out", &asked, LAYING_OUT, Some(call))
             .await?;
         previewed.unread_images = unread;
         Ok(previewed)

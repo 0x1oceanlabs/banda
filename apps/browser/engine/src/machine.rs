@@ -230,31 +230,30 @@ impl Machine {
 
     /// Asks the driver `what` of a Visual's page, `heights` or `lay_out`
     /// (ADR 0132, decision 7): it lays the page out in a Chromium with no
-    /// profile. A `hint` is asked only where the machine's browser is set
-    /// up, and starts nothing. Another ask starts the driver, and the
-    /// fetch of its Chromium where it is not here, as a tab's does; where
-    /// the system wants the Person's leave first, it is refused with the
-    /// way to it, as it has no part in a Task to ask them in.
+    /// profile. Heights are only a hint. A preview asks for setup in its
+    /// Task as a tab does.
     pub(crate) async fn lay(
         &self,
         what: &str,
         params: Value,
         within: Duration,
-        hint: bool,
+        call: Option<Call>,
     ) -> Result<Value, Refusal> {
-        if hint && !self.set_up() {
+        if what == "heights" && !self.set_up() {
             return Err(Refusal::app_unavailable(
                 "Banda's browser for Agents is not set up on this machine.",
             ));
         }
-        if self.chromium.as_ref().is_some_and(|it| it.unallowed()) {
-            return Err(Refusal::app_unavailable(
-                "Banda's browser for Agents is not set up on this machine, and it lays a \
-                 Visual's page out. Open any page with browser_open: Banda then asks your \
-                 Person to set it up. Or show the Visual unchecked.",
-            ));
-        }
-        let driver = self.started(None).await?;
+        let driver = match self.started(call.as_ref()).await {
+            // Only a fetch returns Conflict here. Wait outside the
+            // driver's start lock so other calls can see its progress.
+            Err(why) if what == "lay_out" && why.code == Code::Conflict => {
+                let chromium = self.chromium.as_ref().ok_or_else(not_carried)?;
+                chromium.wait_for_fetch(Duration::from_secs(5)).await?;
+                self.started(call.as_ref()).await?
+            }
+            result => result?,
+        };
         driver.ask(what, params, within, false).await
     }
 
