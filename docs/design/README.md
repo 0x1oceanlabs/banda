@@ -532,7 +532,10 @@ it the composer):
   and its ways as small buttons. The new window's sidebar draws no inbox
   zero: a place with nothing in it is not drawn there.
 - **A toast** is Sonner's, at the window's top right: one line and one
-  action: "Archived · Undo" ([0048], [0098] d10).
+  action: "Archived · Undo" ([0048], [0098] d10). It is a card with no
+  coloured edge: an error says so by its icon in `--destructive`, a
+  warning in `--attention`. Its × stands on its corner under the pointer
+  (#4436).
 - **A tooltip** is the text's colour as its ground, the meta size, the
   small radius, with its key: "Later (Z)".
 

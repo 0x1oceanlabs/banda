@@ -145,7 +145,6 @@ const SONNER: Toasts = {
         className: "size-4 text-attention",
       }),
       duration: Infinity,
-      closeButton: true,
     })
   },
   hide: (key) => void toast.dismiss(key),
