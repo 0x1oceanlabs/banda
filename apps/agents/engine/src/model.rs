@@ -967,6 +967,12 @@ pub struct ThreadView {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told: Option<SessionTold>,
+    /// The Person who read it, as what only the one who did a thing may
+    /// do again compares them (`posts::again`): none for an Agent's read
+    /// and from an engine from before (#4366).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<PersonId>,
 }
 
 /// What a Task's session was told of Banda as it last opened (ADR 0165,

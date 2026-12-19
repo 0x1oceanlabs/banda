@@ -23251,6 +23251,17 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         why: "No sign-in.".to_owned(),
     });
     world.until(&task, |v| posted_in(v, item) == not).await;
+    // The window offers it again only to the one who answered, its
+    // reader (#4366); an Agent reads the Task as no one.
+    let view = world.thread(&task).await;
+    let found = view.items.iter().find(|i| i.id == item).unwrap();
+    let Body::Question { answered_by, .. } = found.body else {
+        panic!("{found:?}")
+    };
+    assert_eq!(answered_by, view.reader.map(Participant::Person));
+    let read = json!({ "thread": task });
+    let agents = world.call(agent, "agents.task", read).await.unwrap();
+    assert_eq!(agents.get("reader"), None);
     let again = json!({ "item": item });
     (world
         .call(world.person(), "agents.post", again.clone())
