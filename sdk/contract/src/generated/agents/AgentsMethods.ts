@@ -11,6 +11,7 @@ import type { Answered } from "./Answered";
 import type { ArcOf } from "./ArcOf";
 import type { ArcWake } from "./ArcWake";
 import type { ArcWarning } from "./ArcWarning";
+import type { ArchiveAsk } from "./ArchiveAsk";
 import type { Arrived } from "./Arrived";
 import type { AskPerson } from "./AskPerson";
 import type { AskSwitch } from "./AskSwitch";
@@ -510,20 +511,21 @@ read: CommandMethod<ReadAsk, null>,
  */
 unread: CommandMethod<OneThread, null>, 
 /**
- * Archives a Thread for its Person (ADR 0096): it leaves their
- * list until something new happens in it, and wakes if it sleeps.
- * A Thread at work, or one that asks, is refused. The list says
- * when, as `archived`. A Person archives a Thread, and an Agent
- * of a trusted Project does as they do (ADR 0162), but none a
- * Person put off Someday or to go on by itself.
+ * Archives a Thread (ADR 0096): it leaves the list of everyone in
+ * it, or with `mine` its Person's alone (#3425), until something
+ * new happens in it, and wakes if it sleeps. A Thread at work, or
+ * one that asks, is refused. The list says when, as `archived` or
+ * `hidden`. A Person archives a Thread, and an Agent of a trusted
+ * Project does as they do (ADR 0162), but none a Person put off
+ * Someday or to go on by itself.
  */
-archive: CommandMethod<OneThread, null>, 
+archive: CommandMethod<ArchiveAsk, null>, 
 /**
- * Brings an archived Thread back to its Person's list. One not
- * archived stays as it is. A Person does, and an Agent of a
- * trusted Project (ADR 0162).
+ * Brings an archived Thread back to the list, or with `mine` to
+ * its Person's. One not archived stays as it is. A Person does,
+ * and an Agent of a trusted Project (ADR 0162).
  */
-unarchive: CommandMethod<OneThread, null>, 
+unarchive: CommandMethod<ArchiveAsk, null>, 
 /**
  * Stops a Task waiting (#3323): each wait it has ends, of a fact or
  * a time, and its Agent reads so in Banda's line, with no turn. A

@@ -46,10 +46,9 @@ pub fn listed(
         }
     };
     rows.into_iter()
-        .map(|(thread, (agent, parent), marks)| {
-            let (later, seen, archived, pinned) = marks;
-            let (person, (later, seen, pinned)) = match &mut each {
-                None => (reader, (later, seen, pinned)),
+        .map(|(thread, (agent, parent), (archived, marks))| {
+            let (person, (later, seen, pinned, hidden)) = match &mut each {
+                None => (reader, marks),
                 Some((persons, marks)) => {
                     let person = persons.get(&thread.id).copied().flatten();
                     let person = person.unwrap_or(by.owner);
@@ -117,6 +116,7 @@ pub fn listed(
                 },
                 hears: starters::hears(sql, &thread, by.person)?,
                 archived,
+                hidden,
                 pinned,
                 now: now.unwrap_or_default(),
                 changed_lines: store::last_changed_lines(sql, thread.id)?,

@@ -37,6 +37,13 @@ pub fn may_delete(
     Ok(())
 }
 
+/// The later of a Thread's own archive and its reader's (#3425): as an
+/// archive holds only of what came before it, either holds when the later
+/// one does.
+pub fn latest(archived: Option<Archived>, hidden: Option<Archived>) -> Option<Archived> {
+    archived.into_iter().chain(hidden).max_by_key(|one| one.at)
+}
+
 /// Whether a Thread may be pinned (#3205): not one in Archive, as an
 /// archive takes its pin off, and Pinned is what is kept at hand.
 pub fn may_pin(
@@ -71,12 +78,14 @@ fn idle(works: bool, asks: bool, (doing, act): (&str, &str)) -> Result<(), Refus
 }
 
 impl ListedThread {
-    /// Whether the Thread is archived now, by the rule a window applies to
-    /// the list it follows too: written beside the rule, as the model
-    /// calls none (P5-1).
+    /// Whether the Thread is archived now for its reader, for everyone or
+    /// for them alone (#3425), by the rule a window applies to the list it
+    /// follows too: written beside the rule, as the model calls none
+    /// (P5-1).
     pub fn is_archived(&self) -> bool {
-        let asks = !self.asking.is_empty();
-        holds(self.archived, self.thread.updated_at, self.works(), asks)
+        let (works, asks) = (self.works(), !self.asking.is_empty());
+        let archived = latest(self.archived, self.hidden);
+        holds(archived, self.thread.updated_at, works, asks)
     }
 
     /// What the Person who reads it may do with it now (P1-11): the rules
@@ -89,7 +98,12 @@ impl ListedThread {
         TaskCan {
             archive: may(may_archive(main, works, asks)),
             delete: may(may_delete(main, self.archived, changed, works, asks)),
-            pin: may(may_pin(self.archived, changed, works, asks)),
+            pin: may(may_pin(
+                latest(self.archived, self.hidden),
+                changed,
+                works,
+                asks,
+            )),
         }
     }
 

@@ -505,7 +505,7 @@ fn keep(
     // Person's again; one its Person put off sleeps on, as a Person's
     // Later is stronger than an Agent's (ADR 0159, decision 8).
     if !waits && store::waits(tx.sql(), thread)?.is_empty() {
-        laters::wake_each(tx, by, thread, Wake::Waited)?;
+        laters::wake_each(tx, by, (thread, None), Wake::Waited)?;
     }
     Ok(())
 }

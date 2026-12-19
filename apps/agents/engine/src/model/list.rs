@@ -1,6 +1,7 @@
 //! The model's words a list of Tasks carries: where a Task stands, what
 //! it does now, the lines it changed, whether its lanes work, the Arcs'
-//! unread, the Tasks that left and how much each account is used. Kept
+//! unread, the Tasks that left, how much each account is used, what may
+//! be done with a Task and when it was archived. Kept
 //! apart from `model.rs` for its size; the model's, as the rest.
 
 use super::{Scope, ThreadId};
@@ -339,4 +340,44 @@ pub struct AccountUse {
     pub last: Option<i64>,
     /// Its turns that began since the time asked.
     pub turns: u32,
+}
+
+/// What a Person may do with a Task in the list now, as the rules and the
+/// right its commands ask say (ADR 0014, decision 2): the window offers
+/// only what this allows, as a turn's `Can`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct TaskCan {
+    /// Archive it (`agents.archive`).
+    pub archive: bool,
+    /// Delete it for good (`agents.delete`).
+    pub delete: bool,
+    /// Pin it, or take its pin off (`agents.pin`).
+    pub pin: bool,
+}
+
+/// A Thread's direct sub-agents as its list says them (ADR 0103, decisions
+/// 10 and 32): how many work, running or asking, which are its Mark's
+/// satellites; how many failed since its latest turn began, its red one;
+/// and, when one works, what names it: "Waiting on Explore".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Subagents {
+    pub working: u16,
+    pub failed: u16,
+    /// The label of the one at work, when it is one (`lanes::label`).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<String>,
+}
+
+/// When its Person archived a Thread (ADR 0096, decision 4): by its
+/// host's clock, never a window's, so it is compared only with the host's
+/// own times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Archived {
+    /// In milliseconds since the epoch.
+    #[ts(type = "number")]
+    pub at: i64,
 }

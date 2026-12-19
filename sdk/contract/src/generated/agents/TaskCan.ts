@@ -3,7 +3,7 @@
 /**
  * What a Person may do with a Task in the list now, as the rules and the
  * right its commands ask say (ADR 0014, decision 2): the window offers
- * only what this allows, as a turn's [`Can`].
+ * only what this allows, as a turn's `Can`.
  */
 export type TaskCan = { 
 /**

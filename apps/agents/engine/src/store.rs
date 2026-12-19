@@ -256,21 +256,35 @@ pub fn cleared(
     Ok(sql.query_row(mark, params![thread, person], |row| row.get(0))?)
 }
 
+/// When `person` archived the Thread for themselves alone (#3425).
+pub fn hidden(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+) -> Result<Option<Archived>, Error> {
+    Ok(marks(sql, thread, person)?.3)
+}
+
 /// A Person's marks of a Thread as a list says them: their Later, the
-/// turn they saw, and since when they pinned it.
-pub type Marks = (Option<Later>, Option<TurnId>, Option<i64>);
+/// turn they saw, since when they pinned it, and their own archive.
+pub type Marks = (Option<Later>, Option<TurnId>, Option<i64>, Option<Archived>);
 
 /// [`Marks`] as a row holds them from its column `at`: `later`, `seen`,
-/// `pinned`.
+/// `pinned`, `hidden`.
 fn marks_at(row: &Row<'_>, at: usize) -> rusqlite::Result<Marks> {
-    Ok((maybe_column(row, at)?, row.get(at + 1)?, row.get(at + 2)?))
+    Ok((
+        maybe_column(row, at)?,
+        row.get(at + 1)?,
+        row.get(at + 2)?,
+        maybe_column(row, at + 3)?,
+    ))
 }
 
 /// `person`'s marks of the Thread ([`Marks`]), none where they have none.
 fn marks(sql: &Connection, thread: ThreadId, person: PersonId) -> Result<Marks, Error> {
     let read = sql
         .prepare_cached(
-            "SELECT later, seen, pinned FROM agents_views WHERE thread = ?1 AND person = ?2",
+            "SELECT later, seen, pinned, hidden FROM agents_views WHERE thread = ?1 AND person = ?2",
         )?
         .query_row(params![thread, person], |row| marks_at(row, 0))
         .optional()?;
@@ -284,7 +298,7 @@ pub fn marks_of(
     threads: &[ThreadId],
 ) -> Result<HashMap<(ThreadId, PersonId), Marks>, Error> {
     let mut read = sql.prepare_cached(
-        "SELECT thread, person, later, seen, pinned FROM agents_views
+        "SELECT thread, person, later, seen, pinned, hidden FROM agents_views
          WHERE thread IN (SELECT value FROM json_each(?1))",
     )?;
     let rows = read.query_map(params![json(&threads)?], |row| {
@@ -634,13 +648,12 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// A Thread's row: it, its Agent and parent, and a Person's marks
-/// (`later`, `seen`, `archived`, `pinned`): the archive is everyone's,
-/// the rest the Person's own (#3425).
+/// A Thread's row: it, its Agent and parent, its archive, everyone's, and
+/// a Person's own marks (#3425).
 pub type ThreadRow = (
     ThreadSummary,
     (AgentId, Option<ThreadId>),
-    (Option<Later>, Option<TurnId>, Option<Archived>, Option<i64>),
+    (Option<Archived>, Marks),
 );
 
 /// The Project's Threads' rows, the latest first, or `only` that one;
@@ -656,7 +669,7 @@ pub fn thread_rows(
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
-                archived, v.later, v.seen, v.pinned, copy, plan, kind, main
+                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main
          FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
          WHERE (?1 IS NULL OR id = ?1)
            AND (?2 < 0 OR v.pinned IS NOT NULL OR id IN
@@ -666,8 +679,7 @@ pub fn thread_rows(
     // -1: no limit, every row.
     let limit = limit.map_or(-1, i64::from);
     let rows = statement.query_map(params![only, limit, person], |row| {
-        let (later, seen, pinned) = marks_at(row, 8)?;
-        let marks = (later, seen, maybe_column(row, 7)?, pinned);
+        let marks = (maybe_column(row, 7)?, marks_at(row, 8)?);
         Ok((read_thread(row)?, (row.get(5)?, row.get(6)?), marks))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)

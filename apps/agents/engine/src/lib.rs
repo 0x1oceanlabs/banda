@@ -121,7 +121,7 @@ use images::Images;
 use issues::{AnswerIssue, DraftIssue};
 use laters::{LaterAsk, SeeWokeAsk, WakeAsk};
 use live::{Hold, Live};
-use marks::{ImportMarks, Imported, PinAsk, ReadAsk};
+use marks::{ArchiveAsk, ImportMarks, Imported, PinAsk, ReadAsk};
 use model::{
     AccountUse, CrewId, CrewView, Fact, Fit, Image, ImageId, ItemId, Listing, Offer, Opener,
     Settings, SubagentId, SubagentView, ThreadId, ThreadList, ThreadSummary, ThreadView, TurnId,
@@ -915,17 +915,18 @@ banda_kernel::methods! {
         /// them again. One with nothing seen stays as it is. Only a Person
         /// does.
         command unread(OneThread) -> (), Write;
-        /// Archives a Thread for its Person (ADR 0096): it leaves their
-        /// list until something new happens in it, and wakes if it sleeps.
-        /// A Thread at work, or one that asks, is refused. The list says
-        /// when, as `archived`. A Person archives a Thread, and an Agent
-        /// of a trusted Project does as they do (ADR 0162), but none a
-        /// Person put off Someday or to go on by itself.
-        command archive(OneThread) -> (), Manage;
-        /// Brings an archived Thread back to its Person's list. One not
-        /// archived stays as it is. A Person does, and an Agent of a
-        /// trusted Project (ADR 0162).
-        command unarchive(OneThread) -> (), Manage;
+        /// Archives a Thread (ADR 0096): it leaves the list of everyone in
+        /// it, or with `mine` its Person's alone (#3425), until something
+        /// new happens in it, and wakes if it sleeps. A Thread at work, or
+        /// one that asks, is refused. The list says when, as `archived` or
+        /// `hidden`. A Person archives a Thread, and an Agent of a trusted
+        /// Project does as they do (ADR 0162), but none a Person put off
+        /// Someday or to go on by itself.
+        command archive(ArchiveAsk) -> (), Manage;
+        /// Brings an archived Thread back to the list, or with `mine` to
+        /// its Person's. One not archived stays as it is. A Person does,
+        /// and an Agent of a trusted Project (ADR 0162).
+        command unarchive(ArchiveAsk) -> (), Manage;
         /// Stops a Task waiting (#3323): each wait it has ends, of a fact or
         /// a time, and its Agent reads so in Banda's line, with no turn. A
         /// Task that waits on nothing is refused.
@@ -2295,16 +2296,16 @@ impl Agents {
             .await
     }
 
-    async fn archive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
+    async fn archive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         // The kernel lets an Agent through only in a trusted Project.
-        let author = call.participant();
-        call.command(move |tx| marks::archive(tx, author, thread))
+        let caller = marks::caller(&call);
+        call.command(move |tx| marks::archive(tx, caller, ask))
             .await
     }
 
-    async fn unarchive(&self, call: Call, OneThread { thread }: OneThread) -> Result<(), Refusal> {
+    async fn unarchive(&self, call: Call, ask: ArchiveAsk) -> Result<(), Refusal> {
         let caller = marks::caller(&call);
-        call.command(move |tx| marks::unarchive(tx, caller, thread))
+        call.command(move |tx| marks::unarchive(tx, caller, ask))
             .await
     }
 

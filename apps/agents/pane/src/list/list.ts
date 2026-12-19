@@ -219,6 +219,8 @@ const MARKS: ReadonlySet<Fact["kind"]> = new Set([
   "thread.woke",
   "thread.woke_seen",
   "thread.pinned",
+  "thread.archived",
+  "thread.unarchived",
 ])
 
 /**
@@ -462,17 +464,24 @@ function applied(state: ThreadList, event: Event): ThreadList {
         ahead(without(thread, "seen"), "unseen")
       )
     case "thread.archived": {
-      // In the host's time, the event's own, as its `updated_at` is.
-      const archived = { at: event.at }
+      // In the host's time, the event's own, as its `updated_at` is: the
+      // Task's, or its reader's own (#3425).
+      const field = archiveField(fact.payload)
+      const at = { at: event.at }
       // An archive takes the pin off (#3205).
       return change(state, event, (thread) =>
-        ahead(without({ ...thread, archived }, "pinned"), "archived")
+        ahead(without({ ...thread, [field]: at }, "pinned"), "archived")
       )
     }
-    case "thread.unarchived":
-      return change(state, event, (thread) =>
-        ahead(without(thread, "archived"), "unarchived")
-      )
+    case "thread.unarchived": {
+      // Back from one archive, it may stay in the other until the engine
+      // says where it stands.
+      const field = archiveField(fact.payload)
+      return change(state, event, (thread) => {
+        const back = without(thread, field)
+        return archiveHolds(back) ? back : ahead(back, "unarchived")
+      })
+    }
     // Since the event's own `at`, the host's time, as an archive is.
     case "thread.pinned":
       return change(state, event, (thread) =>
@@ -500,11 +509,23 @@ function applied(state: ThreadList, event: Event): ThreadList {
   }
 }
 
-/** Whether `thread`'s archive holds, as its host's rule has it: nothing
- * happened in it since, by the host's own times (ADR 0096, decisions 4
- * and 7). */
-export const archiveHolds = ({ archived, updated_at }: ListedThread) =>
-  archived !== undefined && updated_at <= archived.at
+/** Whether `thread`'s archive holds, the Task's or its reader's own
+ * (#3425), as its host's rule has it: nothing happened in it since, by the
+ * host's own times (ADR 0096, decisions 4 and 7). */
+export const archiveHolds = (thread: ListedThread) => {
+  const at = archivedAt(thread)
+  return at !== undefined && thread.updated_at <= at
+}
+
+/** Which archive a fact says: the Task's own, or with a `person`, its
+ * reader's (#3425), as another Person's is not folded. */
+const archiveField = ({ person }: { person?: unknown }) =>
+  person === undefined ? "archived" : "hidden"
+
+/** When `thread` was archived for its reader, the later of the Task's own
+ * archive and theirs (#3425), as either holds when the later one does. */
+export const archivedAt = ({ archived, hidden }: ListedThread) =>
+  archived || hidden ? Math.max(archived?.at ?? 0, hidden?.at ?? 0) : undefined
 
 /**
  * `thread`'s sub-agents as its turn starts (`started`) or ends, while the
@@ -530,6 +551,7 @@ export function without(
   mark:
     | "seen"
     | "archived"
+    | "hidden"
     | "pinned"
     | "changed_lines"
     | "subagents"

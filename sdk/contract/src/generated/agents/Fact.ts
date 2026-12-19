@@ -168,7 +168,7 @@ person?: PersonId, } } | { "kind": "thread.unseen", "payload": { thread: ThreadI
 /**
  * Whose mark it is (#3425); none in a fact from before.
  */
-person?: PersonId, } } | { "kind": "thread.archived", "payload": { thread: ThreadId, } } | { "kind": "thread.unarchived", "payload": { thread: ThreadId, } } | { "kind": "thread.pinned", "payload": { thread: ThreadId, pinned: boolean, 
+person?: PersonId, } } | { "kind": "thread.archived", "payload": { thread: ThreadId, person?: PersonId, } } | { "kind": "thread.unarchived", "payload": { thread: ThreadId, person?: PersonId, } } | { "kind": "thread.pinned", "payload": { thread: ThreadId, pinned: boolean, 
 /**
  * Whose mark it is (#3425); none in a fact from before.
  */
