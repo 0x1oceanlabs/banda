@@ -994,16 +994,32 @@ export async function addWork(window: Window): Promise<void> {
 /** The new window's card with a Task of Work open in it, whose first
  * message is `text`, and its Message box: where `firstThread` and a first
  * message were, before a spec in the new window (#4373). Work is added
- * first, if it is not yet, and the Task is opened from its line. */
+ * first, if it is not yet; the New Task the window starts with goes, as
+ * `firstThread` closes it; the Task is opened from its line, and the
+ * pointer leaves the list, which takes no new line under it. */
 export async function cardTask(
   window: Window,
   text = "hello"
 ): Promise<{ card: Locator; composer: Locator }> {
+  const { page } = window
   if (!works.has(window)) addWork(window)
-  await send(window, text)
+  const sidebar = sidebarOf(page)
+  await expect(sidebar).toBeVisible()
+  type Kept = { id: string; kind: string; args: { thread?: string | null } }
+  const { workspaces } = call(window, "workspaces.list") as {
+    workspaces: { columns: { panes: Kept[] }[] }[]
+  }
+  for (const pane of workspaces.flatMap(({ columns }) =>
+    columns.flatMap(({ panes }) => panes)
+  ))
+    if (pane.kind === "agents.task" && !pane.args.thread)
+      call(window, "workspaces.close", { pane: pane.id })
+  call(window, "agents.send", { harness: "fake", text, settings: null })
+  await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
   const name = new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`)
-  await sidebarOf(window.page).getByRole("option", { name }).click()
-  const card = window.page.locator("[data-next-card]")
+  await sidebar.getByRole("option", { name }).click()
+  await leaveSidebar(page)
+  const card = page.locator("[data-next-card]")
   await expect(
     card.getByRole("log").getByText(text, { exact: true }).first()
   ).toBeVisible()
