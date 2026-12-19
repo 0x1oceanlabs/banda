@@ -19,12 +19,15 @@ use banda_kernel::{Error, Participant, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-/// A message, or an answer, that waits for the Person's yes, and who
-/// wrote it.
+/// A message, or an answer, that waits for the Person's yes, who wrote
+/// it, and why it is held: none in a row of a Banda before #3960, whose
+/// Question keeps its words where its Task moves.
 #[derive(Deserialize, Serialize)]
 struct Held {
     asked: Asked,
     author: Participant,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    why: Option<Why>,
 }
 
 /// The App whose Question asks for a held message: this one, which acts
@@ -110,6 +113,14 @@ fn asks(from: &Asker, why: Why) -> String {
     asks(&start(&one_line(&from.title), room.min(title_most)))
 }
 
+/// What the Question of `held`, a held word's row, asks now, as its Task
+/// has moved and the row names its sender anew; none for a row this
+/// engine cannot read, or of a Banda that did not keep why it is held.
+pub(crate) fn asks_again(held: &str) -> Option<String> {
+    let held: Held = serde_json::from_str(held).ok()?;
+    Some(asks(&held.asked.asker, held.why?))
+}
+
 /// Holds what `author`, an Agent of a Project its Person has not trusted,
 /// asks, tells or answers a Task of this one: the Task asks its Person
 /// whether to let it in, in the turn that runs or its latest. An answer
@@ -177,7 +188,12 @@ pub(crate) fn hold(
         ..Default::default()
     };
     crate::asks::write(tx, author, (thread, turn, item), question, APP.to_owned())?;
-    keep_held(tx.sql(), item, thread, &Held { asked, author }, tx.now())?;
+    let held = Held {
+        asked,
+        author,
+        why: Some(why),
+    };
+    keep_held(tx.sql(), item, thread, &held, tx.now())?;
     Ok(Sent {
         thread,
         turn: Some(turn),
@@ -191,7 +207,7 @@ pub(crate) fn hold(
 /// for a held message, that goes into its Task's queue, by the rules as
 /// they stand now, or its sender is told it was refused.
 pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error> {
-    let Some((thread, Held { asked, author })) = take_held(tx.sql(), item)? else {
+    let Some((thread, Held { asked, author, .. })) = take_held(tx.sql(), item)? else {
         // The Question came with a fork, whose source holds its message
         // still, or with a move from before a Task took what it holds
         // along, which refused it: nothing is here to let in.
@@ -258,7 +274,7 @@ pub fn overdue(sql: &Connection, now: i64) -> Result<Vec<ItemId>, Error> {
 /// another of its messages, goes in; any other is refused, and its sender
 /// told. One answered meanwhile stays as it is.
 pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    let Some((thread, Held { asked, author })) = take_held(tx.sql(), item)? else {
+    let Some((thread, Held { asked, author, .. })) = take_held(tx.sql(), item)? else {
         return Ok(());
     };
     let closer = store::agent_of(tx.sql(), thread)?.map_or(author, Participant::Agent);

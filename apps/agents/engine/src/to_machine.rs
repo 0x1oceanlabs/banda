@@ -782,7 +782,8 @@ pub async fn unpack(
     }
     // The turns that wait in it start here once it left where it was
     // (`moved_on`).
-    let (mut came, _) = came.held_while_carried();
+    let (came, _) = came.held_while_carried();
+    let mut came = came.in_project((from.project, &from.name), here.id());
     let (staged, data) = (staging(here.data(), id), here.data().to_owned());
     let copied = staged.join("data");
     // From a Project that is none of this machine's, it comes from
@@ -793,7 +794,9 @@ pub async fn unpack(
     let mut images = images;
     let mut pending = None;
     if elsewhere {
-        came = (came.persons_as(author)?).seen_from(from_machine.as_deref(), on.as_deref())?;
+        came = (came.persons_as(author)?)
+            .seen_from(from_machine.as_deref(), on.as_deref())?
+            .held_asked_again();
         images = (images.into_iter())
             .map(|image| image.persons_as(author))
             .collect::<Result<_, _>>()?;
