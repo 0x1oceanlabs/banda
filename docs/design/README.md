@@ -506,6 +506,15 @@ it the composer):
   12 px inside, 320 wide, its head a title at 500 and a muted line under
   it, its buttons at the foot's right. A list is `wide`, 384. Neither
   takes a width or a padding of its own.
+- **A chip** is `Badge` in one of the kit's variants (Roma, 2026-12-19,
+  #4361): a `chip`, 22 high, 8 at the sides, the small radius, the raised
+  fill, meta in the text's colour and its icon at 13 in muted; a `quiet`
+  chip, a line and no fill (a Project); a `pill`, round ends on the
+  tile's fill with a line, for what floats over a Pane; a `tag`, 18 high,
+  small at 500, muted on raised; a `count`, 16 high, the text's colour
+  turned over. A chip that acts renders a button (`render`), its hover a
+  step of fill and its focus the ring. None draws a corner, a fill and
+  the type of its own.
 - **A toast** is Sonner's, at the window's top right: one line and one
   action: "Archived · Undo" ([0048], [0098] d10).
 - **A tooltip** is the text's colour as its ground, the meta size, the

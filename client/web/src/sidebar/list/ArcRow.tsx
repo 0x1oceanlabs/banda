@@ -93,7 +93,7 @@ export function ArcRow({
         <Badge
           data-arc-count=""
           aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
-          className="h-4 min-w-4 bg-foreground/85 px-1 text-meta font-semibold text-background tabular-nums"
+          variant="count"
         >
           {count ?? 0}
           {partial && "+"}

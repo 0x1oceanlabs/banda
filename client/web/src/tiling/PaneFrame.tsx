@@ -1,3 +1,4 @@
+import { Badge, badgeVariants } from "@banda/ui/components/badge"
 import {
   memo,
   type ReactNode,
@@ -499,20 +500,23 @@ export const PaneFrame = memo(function PaneFrame({
               {mixed && !item && summary && (
                 <ProjectName
                   project={summary}
-                  className="shrink-0 gap-1 rounded-small bg-muted px-1.5 text-meta text-muted-foreground"
+                  className={badgeVariants({
+                    variant: "quiet",
+                    className: "gap-1",
+                  })}
                 />
               )}
               {!item && <PaneSlot {...slot} at="project" />}
               {zoomed && (
-                <button
-                  type="button"
+                <Badge
+                  variant="chip"
+                  render={<button type="button" />}
                   title={keyFor("pane.zoom", "Back in its column")}
-                  className="flex shrink-0 items-center gap-1 rounded-small bg-muted px-1.5 text-meta text-muted-foreground hover:text-foreground"
                   onClick={() => frame.run("pane.zoom")}
                 >
-                  <Minimize2Icon className="size-3" />
+                  <Minimize2Icon />
                   Zoomed
-                </button>
+                </Badge>
               )}
               {/* How the Group's Thread stands, at its head's end in
                   the card: it takes the room the title leaves, so the

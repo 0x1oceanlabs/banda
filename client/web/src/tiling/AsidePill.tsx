@@ -16,6 +16,7 @@
  *   gives `asideWords` and `useBringBack` to Settings → Projects' row
  *         (`../safe/AsideRow.tsx`)
  */
+import { Badge } from "@banda/ui/components/badge"
 import type { Engine } from "@banda/contract"
 import type { Aside } from "@banda/contract/workspaces"
 import { Button } from "@banda/ui/components/button"
@@ -40,10 +41,11 @@ export function useBringBack(engine: Engine) {
 export function AsidePill({ engine, aside }: { engine: Engine; aside: Aside }) {
   const { busy, problem, bring } = useBringBack(engine)
   return (
-    <div
+    <Badge
+      variant="pill"
       role="status"
       title={problem}
-      className="mr-1 flex items-center gap-2 rounded-full border border-attention/50 bg-attention/10 py-0.5 pr-0.5 pl-2.5 text-meta"
+      className="mr-1 gap-2 border-attention/50 bg-attention/10 pr-0.5 pl-2.5 text-foreground"
     >
       <span>
         <span className="font-medium">Workspaces set aside</span>
@@ -57,6 +59,6 @@ export function AsidePill({ engine, aside }: { engine: Engine; aside: Aside }) {
       >
         Bring them back
       </Button>
-    </div>
+    </Badge>
   )
 }

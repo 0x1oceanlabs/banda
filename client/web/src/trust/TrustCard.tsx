@@ -11,6 +11,7 @@ import type {
   ProjectId,
   ProjectSummary,
 } from "@banda/contract"
+import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import {
   Popover,
@@ -24,7 +25,6 @@ import { type Read, useRead } from "@banda/ui/hooks/use-read"
 import { useFence } from "@banda/ui/hooks/use-status"
 import { notNow, PROJECT_CARD } from "@banda/ui/lib/not-now"
 import { trustProject } from "@banda/ui/lib/projects"
-import { cn } from "@banda/ui/lib/utils"
 import {
   FolderIcon,
   GitBranchIcon,
@@ -45,14 +45,9 @@ import {
 /** What is not built yet, beside its greyed control (ADR 0084). */
 export function Soon({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        "shrink-0 rounded-full bg-foreground/8 px-1.5 text-small leading-4 font-normal text-muted-foreground",
-        className
-      )}
-    >
+    <Badge variant="tag" className={className}>
       soon
-    </span>
+    </Badge>
   )
 }
 
