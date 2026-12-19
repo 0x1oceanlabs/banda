@@ -245,6 +245,9 @@ function Tasks({
           paired={paired}
           row={open}
           shown={shown}
+          away={
+            status.state === "open" ? undefined : (machine ?? "your machine")
+          }
           onBack={back}
         />
       ) : null}

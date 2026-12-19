@@ -7,6 +7,7 @@
 import {
   type ComponentType,
   memo,
+  useCallback,
   type RefAttributes,
   useEffect,
   useMemo,
@@ -16,6 +17,7 @@ import {
 import {
   AppState,
   BackHandler,
+  KeyboardAvoidingView,
   Pressable,
   StyleSheet,
   Text,
@@ -27,6 +29,7 @@ import { oneRoute } from "@banda/contract/one"
 
 import type { Link } from "./link"
 import { look } from "./look"
+import { MessageBox, type Writes } from "./message"
 import { bridge, deaths } from "./page"
 import type { Paired } from "./pairing"
 import type { Row } from "./tasks"
@@ -74,12 +77,15 @@ export const Task = memo(function Task({
   paired,
   row,
   shown,
+  away,
   onBack,
 }: {
   link: Link
   paired: Paired
   row: Row
   shown: Shown
+  /** The machine there is no link to now, by its name. */
+  away: string | undefined
   onBack: () => void
 }) {
   const [title, setTitle] = useState<string>()
@@ -93,6 +99,14 @@ export const Task = memo(function Task({
    * anew when it is. */
   const waits = useRef(false)
   const able = useMemo(() => shown.able(), [shown])
+  /** The message box's way to take what the page would write. */
+  const writes = useRef<((tells: Writes) => void) | null>(null)
+  const takes = useCallback((put: (tells: Writes) => void) => {
+    writes.current = put
+    return () => {
+      writes.current = null
+    }
+  }, [])
   const page = useMemo(
     () =>
       bridge(link, paired, {
@@ -101,6 +115,7 @@ export const Task = memo(function Task({
         // screens take it (#2993, slice 4).
         told: (tells) => {
           if (tells.says === "title") setTitle(tells.title)
+          else if (tells.says === "writes") writes.current?.(tells)
         },
       }),
     [link, paired]
@@ -154,7 +169,10 @@ export const Task = memo(function Task({
       </View>
     )
   return (
-    <View style={styles.screen}>
+    // Neither system lays the screen out again for its keyboard: the
+    // padding is the keyboard's height over this view, so the box and the
+    // page stay above it.
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
       {bar}
       {stopped ? (
         <View style={styles.said}>
@@ -182,7 +200,15 @@ export const Task = memo(function Task({
           onGone={died}
         />
       )}
-    </View>
+      {stopped ? null : (
+        <MessageBox
+          task={row.task.id}
+          away={away}
+          written={page.written}
+          takes={takes}
+        />
+      )}
+    </KeyboardAvoidingView>
   )
 })
 

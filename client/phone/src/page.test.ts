@@ -1,6 +1,6 @@
 import { base64url } from "@banda/contract"
 import { phoneSaid, type PhoneSays } from "@banda/contract/phone"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 
 import { link, ORIGIN } from "./link"
 import { bridge, deaths } from "./page"
@@ -240,4 +240,59 @@ test("what the page says of its Pane is told to the place that shows it", () => 
       pane: { kind: "files.file", args: { path: "a.md" } },
     },
   ])
+})
+
+test("what the Person wrote is told to the document there now, and the page says what became of it", async () => {
+  const { page, heard, says, told } = shown()
+  // No document yet: nothing is told.
+  expect(await page.written("early")).toEqual({ unsent: expect.any(String) })
+  page.loaded("t1")
+  const first = page.written("hello")
+  const second = page.written("again")
+  expect(says()).toEqual([
+    { says: "written", id: 1, text: "hello" },
+    { says: "written", id: 2, text: "again" },
+  ])
+  heard("t1", { says: "unsent", id: 2, why: "The machine is away." })
+  heard("t1", { says: "sent", id: 1 })
+  // A second word of one, and a word of none, are nothing.
+  heard("t1", { says: "unsent", id: 1, why: "late" })
+  heard("t1", { says: "sent", id: 9 })
+  expect(await first).toEqual({ sent: true })
+  expect(await second).toEqual({ unsent: "The machine is away." })
+  // What the page would write reaches the place, as its title does.
+  heard("t1", { says: "writes", text: "a line", quote: true })
+  expect(told).toEqual([{ says: "writes", text: "a line", quote: true }])
+})
+
+test("what waits for the page's word is unsent when the document goes, and a new one counts anew", async () => {
+  const { page, heard, said } = shown()
+  page.loaded("t1")
+  const lost = page.written("hello")
+  page.loaded("t2")
+  expect(await lost).toEqual({ unsent: expect.any(String) })
+  // The old document's word of it is no word to the new one.
+  const anew = page.written("hello")
+  heard("t1", { says: "sent", id: 1 })
+  expect(said.at(-1)).toEqual({
+    token: "t2",
+    says: { says: "written", id: 1, text: "hello" },
+  })
+  page.gone()
+  expect(await anew).toEqual({ unsent: expect.any(String) })
+})
+
+test("a page that says nothing of what was written leaves it unsent in time", async () => {
+  vi.useFakeTimers()
+  try {
+    const { page, heard } = shown()
+    page.loaded("t1")
+    const slow = page.written("hello")
+    vi.advanceTimersByTime(15_000)
+    expect(await slow).toEqual({ unsent: expect.any(String) })
+    // Its late word changes nothing.
+    heard("t1", { says: "sent", id: 1 })
+  } finally {
+    vi.useRealTimers()
+  }
 })

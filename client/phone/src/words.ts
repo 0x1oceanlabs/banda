@@ -34,6 +34,25 @@ export const noPageSaid = {
   old: "This phone's Android System WebView is too old to show a Task. Update it in the Play Store.",
 }
 
+/** The message box's words (`box.ts`). */
+export const boxSaid = {
+  /** What the empty box says it is for. */
+  asks: "Write a message",
+  /** Why what was written did not go, where the page did not say. */
+  noLink: (machine: string) => `no link to ${machine}`,
+  noPage: "the Task is not shown yet",
+  gone: "the Task was loaded again before it went",
+  slow: "the Task did not answer",
+  /** Above the box while there is no link to the machine. */
+  away: (machine: string) => ({
+    what: `No link to ${machine}.`,
+    then: "What you write stays on this phone until it is back.",
+  }),
+  /** Under the feed, of what did not go. */
+  unsent: (why: string) => `Not sent · ${why} ·`,
+  again: "Try again",
+}
+
 /** What the frame says while the list cannot be current; none while the
  * link is open. A refusal is said in the machine's words, and a refusal of
  * versions (ADR 0183) says which side to update as the machine wrote it. */
