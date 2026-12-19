@@ -703,7 +703,7 @@ async fn work(
     let mut read = None;
     let banda = |prompted| {
         // Read only as a session opens: one that goes on was told it.
-        let memory = arc.then(|| crate::arcs::told(project.data(), thread));
+        let memory = arc.then(|| crate::memory::told(project.data(), thread));
         let (reach, told) = live.banda(
             &there,
             turn.agent,

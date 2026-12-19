@@ -34,15 +34,6 @@ pub const ELECT: &str = "arc-main";
 pub const TOPIC: &str = "The Banda skill's topic `arc` says what an Arc is and what you owe \
                          your Person: read it before you reply.";
 
-/// What an Arc's session is told as it opens, after where its Task is:
-/// that it is an Arc ([`TOPIC`]), then its Memory.
-pub fn told(data: &std::path::Path, arc: ThreadId) -> String {
-    format!(
-        "\n## This Task is an Arc\n\n{TOPIC}\n{}",
-        crate::memory::told(data, arc)
-    )
-}
-
 /// How often an election runs: as an engine starts it first lets the
 /// network join. Where a machine of the Person's did not answer, it reads
 /// on while a main is here, and while its write failed, some hour in all,
