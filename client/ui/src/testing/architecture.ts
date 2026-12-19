@@ -98,6 +98,15 @@ export function drawingFiles(
 }
 
 /**
+ * How long a check that parses every drawing file may take, in
+ * milliseconds. Each test file runs in a process of its own, so each such
+ * check reads and parses the 450 files again: alone it takes about a
+ * second, and on a machine busy with other builds, beside five more like
+ * it, past six (#4426).
+ */
+export const READS_EVERY_FILE = 30_000
+
+/**
  * Each opening tag of JSX in `source`, a `.tsx` file's code, whose own
  * text holds a match of `at`: `<Button size="icon-sm" …>` whole, as
  * TypeScript reads it, so a `<` or a `}` in a prop's code or string ends

@@ -12,8 +12,12 @@ import {
   drawingFiles,
   openingTags,
   tagStrings,
+  READS_EVERY_FILE,
 } from "@banda/ui/testing/architecture"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
+
+// It parses every drawing file, as a process of its own.
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const ROOT = join(__dirname, "../../..")
 const OWNER = "client/ui/src/components/segments.tsx"

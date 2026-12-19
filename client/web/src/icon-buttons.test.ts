@@ -8,8 +8,16 @@
  * pressed look by hand.
  */
 import { join, relative } from "node:path"
-import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
-import { expect, test } from "vitest"
+import {
+  code,
+  drawingFiles,
+  openingTags,
+  READS_EVERY_FILE,
+} from "@banda/ui/testing/architecture"
+import { expect, test, vi } from "vitest"
+
+// It parses every drawing file, as a process of its own.
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const SRC = __dirname
 const ROOT = join(__dirname, "../../..")
