@@ -4,8 +4,7 @@
  * no shadow. A tab strip is `Tabs`; this sets a value.
  *
  * `Segments` is a `radiogroup` and each `Segment` a `radio`, as their
- * readers know them; one that shows a panel below takes `role="tab"`,
- * and then says `aria-selected`.
+ * readers know them.
  */
 import type * as React from "react"
 import { cn } from "../lib/utils"
@@ -26,21 +25,17 @@ function Segments({ className, ...props }: React.ComponentProps<"div">) {
 
 function Segment({
   checked,
-  role = "radio",
   className,
   ...props
 }: React.ComponentProps<"button"> & {
   /** The one in force. */
   checked: boolean
-  role?: "radio" | "tab"
 }) {
   return (
     <button
       type="button"
-      role={role}
-      {...(role === "tab"
-        ? { "aria-selected": checked }
-        : { "aria-checked": checked })}
+      role="radio"
+      aria-checked={checked}
       data-slot="segment"
       data-checked={checked || undefined}
       className={cn(

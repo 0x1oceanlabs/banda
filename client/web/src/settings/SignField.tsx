@@ -3,7 +3,6 @@
  * 40 px, which opens its five ways: what Banda finds, letters, an emoji, a
  * Lucide icon, or a picture. Letters and an icon take a quiet colour.
  */
-import { Segment, Segments } from "@banda/ui/components/segments"
 import { useRef, useState } from "react"
 import type {
   PictureKind,
@@ -154,19 +153,27 @@ export function SignField({
         <ProjectSign project={project} size={40} />
       </PopoverTrigger>
       <PopoverContent align="end">
-        <Segments role="tablist" aria-label="Sign" className="flex w-full">
+        <div
+          role="tablist"
+          aria-label="Sign"
+          className="flex rounded-control bg-muted p-0.5"
+        >
           {WAYS.map(({ way: one, title }) => (
-            <Segment
+            <button
               key={one}
+              type="button"
               role="tab"
-              checked={way === one}
+              aria-selected={way === one}
               onClick={() => setWay(one)}
-              className="flex-1"
+              className={cn(
+                "flex-1 rounded-control py-1 text-meta text-muted-foreground",
+                way === one && "bg-background text-foreground"
+              )}
             >
               {title}
-            </Segment>
+            </button>
           ))}
-        </Segments>
+        </div>
         {way === "auto" && (
           <div className="flex flex-col gap-2 text-meta text-muted-foreground">
             <p>
