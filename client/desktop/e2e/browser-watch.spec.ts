@@ -17,6 +17,7 @@ import {
   chromium,
   expect,
   type Locator,
+  type Page,
   test,
 } from "@playwright/test"
 import {
@@ -36,11 +37,10 @@ import {
   lendChromium,
   CHROMIUM,
   deadPort,
-  firstThread,
+  sidebarOf,
   startWindow,
   toastsOf,
   type Window,
-  OLD_WINDOW,
 } from "./window"
 
 let window: Window | undefined
@@ -122,12 +122,10 @@ async function watching() {
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("running")
 
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page: shown } = window
-  await shown
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
-    .getByText(TITLE)
+  await sidebarOf(shown)
+    .getByRole("option", { name: new RegExp(`^${TITLE},`) })
     .click()
   const thread = shown.getByRole("region", { name: TITLE, exact: true })
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
@@ -213,6 +211,13 @@ async function moveBrowser(
     place: { to: "beside", pane: panes.find(beside)!.id, side },
   })
 }
+
+/** The × of the Pane titled `title` in its Task's card, among its tabs:
+ * how the Person closes a Pane in the new window. */
+const closeInCard = (page: Page, title: string) =>
+  page
+    .locator("[data-next-card]")
+    .getByRole("button", { name: `Close ${title}`, exact: true })
 
 /** The card of the tab titled `title`, docked on the Task's composer. */
 const cardOf = (thread: Locator, title: string) =>
@@ -560,11 +565,10 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   }
   await leftNothingRunning(shown)
 
-  // Closing the Pane stops watching here: the tab lives on arc, and
-  // nothing streams while no Pane shows it.
-  await browser
-    .getByRole("button", { name: "Close Pull requests", exact: true })
-    .click()
+  // Closing the Pane, by the × of its tab in the Task's card, stops
+  // watching here: the tab lives on arc, and nothing streams while no
+  // Pane shows it.
+  await closeInCard(shown, "Pull requests").click()
   await expect(watched).toHaveCount(0)
   await expect(runsOn(shown)).toBeVisible()
   const acked = asked("browser.watched")
@@ -620,11 +624,10 @@ test("a browser Pane shows a tab arc's Agent opened on arc, by itself beside its
   ).toBeVisible()
 })
 
-test("in the new window the card draws the page's icon and says Watching for the browser beside its Task, left or right of its Pane, and Watch while the tab shows on another workspace; after a reload the tab opens not again by itself (#4343, #4316, #4363)", async () => {
+test("the card draws the page's icon and says Watching for the browser beside its Task, left or right of its Pane, and Watch while the tab shows on another workspace; after a reload the tab opens not again by itself (#4343, #4316, #4363)", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
   test.setTimeout(180_000)
   const { shown, at } = await watching()
-  window!.banda("act", "window.next")
   await expect(shown.locator("[data-next-side]")).toBeVisible()
   const card = cardOf(shown.locator("body"), "Pull requests")
   await expect(card.getByRole("button", { name: "Watching" })).toBeVisible()
@@ -941,12 +944,13 @@ test("the Person acts in arc's tab from the Pane and from the Task's card: a cli
   // arc's Agent closes the last one, which its Pane says: that Pane
   // closed, nothing says it runs on there (#3936).
   await agentSays(agent, "browser_close", { tab })
+  // In the browser's tile, which watches nothing now.
   const over = shown
     .locator("[data-tile]")
     .filter({ hasText: "This tab was closed on arc." })
-  await over
-    .getByRole("button", { name: /^Close (?!tab$)(?!.* on arc$)/ })
-    .click()
+  await expect(over).toBeVisible()
+  // The Pane closes by the × of its tab in the Task's card.
+  await closeInCard(shown, "Pull requests").click()
   await expect(over).toHaveCount(0)
   await leftNothingRunning(shown)
 })
@@ -968,7 +972,7 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
     hasTouch: true,
     colorScheme: "dark",
   })
-  await phone.goto(`http://127.0.0.1:${arc!.ports().to}/${OLD_WINDOW}`)
+  await phone.goto(`http://127.0.0.1:${arc!.ports().to}/`)
   const pairing = phone.locator('[data-pairing="asked"]')
   await expect(pairing).toBeAttached()
   const code = (await pairing.getByLabel("Code").textContent())!
@@ -1091,9 +1095,15 @@ test("beside an open window on its own machine an Agent's tab is the machine's: 
   )
   const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
 
-  window = await startWindow({ old: true, browser: true })
+  window = await startWindow({ browser: true })
   const { app, page: shown } = window
-  const { thread, composer } = await firstThread(shown)
+  // The new window's first run is the first Arc's draft, on this machine:
+  // its first message starts that Task.
+  const composer = shown.getByRole("textbox", { name: "Message to Fake AI" })
+  // The Task's own tile in its card, beside the Panes that come there.
+  const thread = shown
+    .locator("[data-next-card] [data-tile]")
+    .filter({ has: composer })
   await composer.fill("wait here")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
