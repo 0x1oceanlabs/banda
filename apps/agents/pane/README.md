@@ -21,6 +21,12 @@ is ADR 0058.
 On a Task card, `roomAfter` in `thread/Transcript.tsx` adjusts the gap
 between two rows on the earlier row alone. The actions under a message
 occupy their own height, including the larger buttons on a phone.
+
+`thread/place.ts` holds the words selected or found in the chat when a
+reader changes their size. After scrolling up it otherwise holds a
+focused control or the text at the centre of the column. At the end,
+the scroller keeps following the reply as it grows.
+
 The transcript lets a row paint into the chat gutter so its rounded Plan
 highlight cannot cut off a letter or a focus ring. Quote and the button
 to the end paint their floating surface through the border. Quote follows

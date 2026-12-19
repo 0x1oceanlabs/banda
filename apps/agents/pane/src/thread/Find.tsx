@@ -83,6 +83,13 @@ function unmark() {
   CSS.highlights.delete(CURRENT)
 }
 
+/** While the Person is in Find, its highlighted words are their place. */
+export function focusedMatch() {
+  if (!document.activeElement?.closest("[data-find-skip]")) return
+  const hit = CSS.highlights.get(CURRENT)?.values().next().value
+  if (hit instanceof Range) return hit
+}
+
 /**
  * Marks where `query` shows under `root`, the `at`th of them, counted
  * round, as the one found now, which it scrolls to. Marked again as the

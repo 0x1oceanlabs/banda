@@ -1,15 +1,18 @@
 /**
- * Going from a step of the Task's Plan to where it last changed (ADR
+ * Keeping the reader's place when sizing a Task's words, and going
+ * from a step of the Task's Plan to where it last changed (ADR
  * 0163): the row of the Task's messages at that item, or the first one
  * drawn after it, as work a turn folded away has no row of its own. The
  * row is marked for a moment, so the eye finds it.
  */
 
-import { type RefObject, useEffect, useRef } from "react"
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react"
 import type { ItemId } from "@banda/contract/agents"
 import { stopFollowing } from "@banda/ui/components/message-scroller"
+import { useZoom } from "@banda/ui/hooks/use-zoom"
 import { afterMoves, cancelFrame } from "@banda/ui/lib/frames"
-import { PEEK, rowOf } from "./ScrollPlace"
+import { focusedMatch } from "./Find"
+import { AT_END, atEnd, PEEK, rowOf } from "./ScrollPlace"
 
 /** The box the Task's messages scroll in. */
 const VIEW = "[data-slot=message-scroller-viewport]"
@@ -34,6 +37,82 @@ const GESTURES = ["wheel", "touchstart", "pointerdown", "keydown"]
 let unmark: (() => void) | undefined
 /** Stops keeping the row gone to in place, for each chat's view. */
 const settling = new WeakMap<HTMLElement, () => void>()
+
+/** A selection's end (where Quote sits), a Find match or a focused control
+ * tells us where the reader is while still in view. Otherwise hold the
+ * character at the centre of the column, even inside a long reply. */
+function holdReading(view: HTMLElement) {
+  const doc = view.ownerDocument
+  const selection = doc.getSelection()
+  const range =
+    selection?.rangeCount && !selection.isCollapsed
+      ? selection.getRangeAt(0)
+      : focusedMatch()
+  // The arrow goes away as soon as the trip to the end starts. Let it
+  // finish even when the browser kept the selection across the click.
+  const up = view.matches('[data-scrollable~="end"]')
+  if (!up && (!range || !atEnd(view))) return
+  const frame = view.getBoundingClientRect()
+  const focus = doc.activeElement
+  const mark = range ?? focus
+  if (
+    mark &&
+    mark !== view &&
+    view.contains(range?.commonAncestorContainer ?? focus)
+  ) {
+    const { bottom } = mark.getBoundingClientRect()
+    if (bottom > frame.top && bottom <= frame.bottom)
+      return () => {
+        const by = mark.getBoundingClientRect().bottom - bottom
+        if (!by) return
+        if (!up) stopFollowing(view, true)
+        view.scrollTop += by
+      }
+  }
+
+  // Keep the first line at the top when reading from the start.
+  if (!up || view.scrollTop <= AT_END) return
+  const column = view.querySelector("[data-chat]")
+  if (!column) return
+  const box = column.getBoundingClientRect()
+  const x = box.left + box.width / 2
+  const y = frame.top + frame.height / 2
+  const caret = doc.caretPositionFromPoint?.(x, y)
+  const hit = doc.elementFromPoint(x, y)
+  if (!hit || !view.contains(hit)) return
+  // A point between lines or on a picture keeps its place within it.
+  const at = caret && view.contains(caret.offsetNode) && caret.getClientRect()
+  const text = at && at.height && at.top <= y && y <= at.bottom
+  const before = text ? at : hit.getBoundingClientRect()
+  if (!before.height) return
+  const fraction = (y - before.top) / before.height
+  return () => {
+    const after = text ? caret.getClientRect() : hit.getBoundingClientRect()
+    if (after?.height) view.scrollTop += after.top + after.height * fraction - y
+  }
+}
+
+/** Measure only on a zoom action and restore the place before paint. */
+export function useThreadZoom(
+  what: string,
+  area?: RefObject<HTMLElement | null>
+): ReturnType<typeof useZoom> {
+  const zoom = useZoom(what)
+  const restore = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!restore.current) return
+    restore.current()
+    restore.current = undefined
+  })
+  return {
+    ...zoom,
+    by(step) {
+      const view = area?.current?.querySelector<HTMLElement>(VIEW)
+      restore.current = view ? holdReading(view) : undefined
+      zoom.by(step)
+    },
+  }
+}
 
 /** Shows the row of `items` at `at`, or the first drawn after it, in the
  * messages inside `area`; whether there was one. */

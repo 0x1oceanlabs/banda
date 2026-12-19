@@ -10,6 +10,121 @@ import {
 let window: Window
 test.afterEach(async () => window?.close())
 
+test("sizing a Task's words holds the line being read, Quote and both ends of the chat", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card, composer } = await cardTask(window)
+  await expect(card.getByText("You said: hello")).toBeVisible()
+  const paragraphs = (
+    "A paragraph to read before going on. ".repeat(4) + "\n\n"
+  ).repeat(12)
+  const mark = "Keep this line in sight."
+  await composer.fill(paragraphs + mark + "\n\n" + paragraphs)
+  await composer.press("Enter")
+  const view = card.locator("[data-slot=message-scroller-viewport]")
+  const line = view.locator("[data-quotable]").getByText(mark, { exact: true })
+  const end = card.locator("[data-slot=message-scroller-button]")
+  await expect(line).toBeVisible()
+  await expect(end).toHaveAttribute("data-active", "false")
+  const distance = () =>
+    line.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const view = el.closest("[data-slot=message-scroller-viewport]")!
+      const frame = view.getBoundingClientRect()
+      return Math.abs(box.top + box.height / 2 - frame.top - frame.height / 2)
+    })
+  await view.hover()
+  await page.mouse.wheel(0, -Math.round(await distance()))
+  await expect.poll(distance).toBeLessThan(2)
+  await expect(end).toHaveAttribute("data-active", "true")
+  const badge = page.getByRole("status", { name: "Zoom" })
+  await page.keyboard.press("Control+Equal")
+  await page.keyboard.press("Control+Equal")
+  await expect(badge).toHaveText("125%")
+  await expect.poll(distance).toBeLessThan(2)
+  await page.keyboard.press("Control+Digit0")
+  await expect(badge).toHaveText("100%")
+  await expect.poll(distance).toBeLessThan(2)
+
+  // Once a line is selected, keep that line by Quote, off centre.
+  await page.mouse.wheel(0, (await view.boundingBox())!.height / 4)
+  await expect.poll(distance).toBeGreaterThan(100)
+  await line.evaluate((el) => document.getSelection()!.selectAllChildren(el))
+  const quote = card.getByRole("button", { name: "Quote", exact: true })
+  await expect(quote).toBeVisible()
+  const selected = () =>
+    page.evaluate(
+      () =>
+        document.getSelection()!.getRangeAt(0).getBoundingClientRect().bottom
+    )
+  const bottom = await selected()
+  await page.keyboard.press("Control+Equal")
+  await page.keyboard.press("Control+Equal")
+  await expect(badge).toHaveText("125%")
+  await expect(quote).toBeInViewport()
+  expect(Math.abs((await selected()) - bottom)).toBeLessThan(2)
+
+  // Reset the size on the way down. The arrow disappears as soon as
+  // the trip starts, before the viewport has reached the last line.
+  await end.click()
+  await expect(end).toHaveAttribute("data-active", "false")
+  await page.keyboard.press("Control+Digit0")
+  await expect(badge).toHaveText("100%")
+  await expect
+    .poll(() =>
+      view.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+    )
+    .toBeLessThan(2)
+  await expect(end).toHaveAttribute("data-active", "false")
+
+  await view.hover()
+  await page.mouse.wheel(0, -(await view.evaluate((el) => el.scrollHeight)))
+  const top = () => view.evaluate((el) => el.scrollTop)
+  await expect.poll(top).toBe(0)
+  await page.keyboard.press("Control+Equal")
+  await expect(badge).toHaveText("110%")
+  expect(await top()).toBe(0)
+
+  // The chosen size belongs to this Task, including on the way back.
+  const other = await cardTask(window, "Another Task")
+  const reply = other.card.getByText("You said: Another Task")
+  expect(await reply.evaluate((el) => el.currentCSSZoom)).toBe(1)
+  await lineOf(page, "hello").click()
+  expect(await line.evaluate((el) => el.currentCSSZoom)).toBeCloseTo(1.1)
+})
+
+test("sizing the words keeps Find's visible match even at the end", async () => {
+  window = await startWindow()
+  const { page } = window
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const { card, composer } = await cardTask(window)
+  await expect(card.getByText("You said: hello")).toBeVisible()
+  await composer.fill("A line to find.\n\n" + "One more line.\n\n".repeat(12))
+  await composer.press("Enter")
+  const words = "You said: A line to find."
+  const match = card.getByText(words, { exact: true })
+  await expect(match).toBeInViewport()
+  await composer.press("ControlOrMeta+f")
+  const find = card.getByRole("textbox", { name: "Find in thread" })
+  await find.fill(words)
+  await expect(card.getByText("1 of 1")).toBeVisible()
+  const end = card.locator("[data-slot=message-scroller-button]")
+  await expect(end).toHaveAttribute("data-active", "false")
+  const position = () =>
+    match.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().bottom
+    })
+  const before = await position()
+  await find.press("Control+Equal")
+  await find.press("Control+Equal")
+  await expect(page.getByRole("status", { name: "Zoom" })).toHaveText("125%")
+  await expect(end).toHaveAttribute("data-active", "true")
+  await expect(match).toBeInViewport({ ratio: 1 })
+  expect(Math.abs((await position()) - before)).toBeLessThan(2)
+})
+
 test("the Task card centres the end button on the chat, and reveals each edge separately", async () => {
   window = await startWindow({ old: true })
   const { page } = window

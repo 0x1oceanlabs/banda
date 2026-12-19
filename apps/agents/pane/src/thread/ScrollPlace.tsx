@@ -46,6 +46,13 @@ function keep(thread: string, place: Place | undefined) {
   if (places.size > KEEP) places.delete(places.keys().next().value!)
 }
 
+/** Whether the viewport has reached the end. The scroller hides its
+ * arrow earlier, as soon as the Person starts going there. */
+export function atEnd(view: HTMLElement) {
+  const { scrollHeight, scrollTop, clientHeight } = view
+  return scrollHeight - scrollTop - clientHeight <= AT_END
+}
+
 /** The message at the top of `view`. */
 function topOf(view: HTMLElement): string | undefined {
   const top = view.getBoundingClientRect().top
@@ -131,8 +138,7 @@ function watchHand(
   view.addEventListener(
     "scroll",
     () => {
-      const { scrollHeight, scrollTop, clientHeight } = view
-      if (scrollHeight - scrollTop - clientHeight <= AT_END) heard(false)
+      if (atEnd(view)) heard(false)
       else if (performance.now() - hand.movedAt < HAND) heard(true)
     },
     on
@@ -291,8 +297,7 @@ class Coming {
  * or with the last message they sent near the top, where the scroller
  * placed it. */
 function watchingLatest(view: HTMLElement) {
-  const { scrollHeight, scrollTop, clientHeight } = view
-  if (scrollHeight - scrollTop - clientHeight <= AT_END) return true
+  if (atEnd(view)) return true
   const sent = view.querySelectorAll<HTMLElement>(`[${ANCHOR}="true"]`)
   const last = sent[sent.length - 1]
   if (!last) return false

@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
 import { ZoomBadge } from "@banda/ui/components/zoom-badge"
-import { useZoom, zoomHandlers } from "@banda/ui/hooks/use-zoom"
+import { zoomHandlers } from "@banda/ui/hooks/use-zoom"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { COMPOSER, THREAD } from "../scopes"
 import { toast } from "@banda/ui/components/sonner"
@@ -52,7 +52,7 @@ import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { DETAILS_CHAT_LEFT } from "@banda/ui/components/thread-details"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
-import { useGoing } from "./place"
+import { useGoing, useThreadZoom } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
@@ -276,7 +276,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const wide = useWide(root)
   // Ctrl or ⌘ with + − 0 sizes its words, kept till the window starts
   // again (ADR 0063, decision 5).
-  const zoom = useZoom(zoomKey(thread))
+  const zoom = useThreadZoom(zoomKey(thread), next ? area : undefined)
   // Files an App attaches, and Files' rows dropped here, are named in the
   // message as `@` names one: from the folder it works in when inside it,
   // its Copy's or its Project's (ADR 0073, decision 14; ADR 0145).
