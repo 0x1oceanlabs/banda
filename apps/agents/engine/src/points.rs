@@ -50,7 +50,8 @@ pub struct Point {
     /// The Task that asks, as `tasks` lists it.
     pub task: ThreadId,
     /// Its Question, by its entry: `asks` on the card `tasks` gives of
-    /// that Task; or, in your Project, as `tasks` or `read` names it.
+    /// that Task (`stands.by` from an engine before); or, in your Project,
+    /// as `tasks` or `read` names it.
     pub entry: ItemId,
     /// That Task's Project, where it is another than yours, as `tasks`
     /// names it.
@@ -229,7 +230,7 @@ fn asked(sql: &Connection, task: ThreadId, item: ItemId) -> Result<(ThreadSummar
         return Err(Refusal::not_found("That Task has no such entry.").into());
     };
     match &item.body {
-        Body::Question { app, .. } if app.as_deref() == Some(own_asks::APP) => {}
+        Body::Question { app, .. } if own_asks::asked_with_ask(app.as_deref()) => {}
         Body::Question { .. } => {
             let only = "Only a Question asked with `ask` is pointed at.";
             return Err(Refusal::invalid(only).into());

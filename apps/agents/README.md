@@ -921,7 +921,10 @@ PR.
   turn, a message whose `points` names the Question by its Project, Task
   and entry alone. Its `text` is the line a window from before `points`
   says instead (ADR 0183, decision 7, refuses a new kind of entry): it
-  names the Task, not the Question. Only a Question another Task asked
+  names the Task, not the Question. An Agent finds its entry on that
+  Task's card as `asks`, the first Question it asked with `ask`, apart
+  from `stands.by`, which may be its Harness's own (`cards.rs`, #4488).
+  Only a Question another Task asked
   with `ask` and that waits is pointed at, never a Harness's own, whose
   words are its turn's; one of another Project is checked where it is
   drawn. The window reads it in its Task (`agents.task` with `entry`),
