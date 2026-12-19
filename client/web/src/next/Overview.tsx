@@ -11,6 +11,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
+import { Empty, EmptyTitle } from "@banda/ui/components/empty"
 import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
@@ -233,9 +234,9 @@ export function Overview({
         </span>
       </div>
       {found.length === 0 && (
-        <p className="text-ui text-muted-foreground">
-          Nothing open by that name
-        </p>
+        <Empty>
+          <EmptyTitle>Nothing open by that name</EmptyTitle>
+        </Empty>
       )}
       {/* Every card of a section is as tall as its tallest, so a row
           stands even and so does the next (#3590). */}

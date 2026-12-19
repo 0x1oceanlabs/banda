@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@banda/ui/components/select"
+import { Empty, EmptyTitle } from "@banda/ui/components/empty"
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
@@ -97,7 +98,11 @@ function Project({ engine, lit, run, runs }: Props) {
   const projects = listed.value
   const project = projects.find((one) => one.id === picked) ?? projects[0]
   if (!project)
-    return <p className="text-ui text-muted-foreground">No Projects yet.</p>
+    return (
+      <Empty>
+        <EmptyTitle>No Projects yet</EmptyTitle>
+      </Empty>
+    )
 
   // Trusted only as nothing marked it foreign, as a Project of the
   // Person's own folder is: saying so here gives its Agents the ssh-agent,
