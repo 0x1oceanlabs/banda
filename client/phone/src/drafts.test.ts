@@ -58,3 +58,34 @@ test("a phone that cannot write keeps the draft while the app lives", () => {
   kept.keep("a", "text")
   expect(kept.of("a")).toBe("text")
 })
+
+test("a draft whose write failed is written with the next one kept, changed or not", () => {
+  const native = fakeNative()
+  const write = native.write
+  native.write = () => {
+    throw new Error("disk full")
+  }
+  const kept = drafts(native)
+  kept.keep("a", "text")
+  native.write = write
+  kept.keep("a", "text")
+  expect(drafts(native).of("a")).toBe("text")
+})
+
+test("the bounds are the file's: the app holds a long draft whole while it lives", () => {
+  const native = fakeNative()
+  const kept = drafts(native)
+  const long = "z".repeat(LONGEST + 10)
+  kept.keep("a", long)
+  expect(kept.of("a")).toBe(long)
+  expect(drafts(native).of("a")).toHaveLength(LONGEST)
+})
+
+test("a phone that forgets its machine keeps no draft", () => {
+  const native = fakeNative()
+  const kept = drafts(native)
+  kept.keep("a", "text")
+  kept.clear()
+  expect(kept.of("a")).toBe("")
+  expect(drafts(native).of("a")).toBe("")
+})

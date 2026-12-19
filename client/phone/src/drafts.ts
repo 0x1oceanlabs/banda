@@ -18,6 +18,8 @@ export type Drafts = {
   of: (task: string) => string
   /** Keeps `text` for `task`, and none where it is empty. */
   keep: (task: string, text: string) => void
+  /** Keeps none: the phone forgets its machine. */
+  clear: () => void
 }
 
 /** What the file holds, if it reads: the drafts, the oldest first. */
@@ -40,26 +42,39 @@ function read(native: Pick<Native, "read">): Map<string, string> {
   }
 }
 
-/** The drafts kept through `native`, read once and written at each change. */
+/** The drafts kept through `native`, read once and written at each
+ * change. The bounds are the file's: what the app holds while it lives
+ * is whole. */
 export function drafts(native: Pick<Native, "read" | "write">): Drafts {
   const kept = read(native)
+  /** Whether the file is behind what is held: a write failed. */
+  let stale = false
+  const write = () => {
+    const bounded = [...kept]
+      .slice(-MOST)
+      .map(([task, text]) => [task, text.slice(0, LONGEST)])
+    try {
+      native.write(KEPT, JSON.stringify(bounded))
+      stale = false
+    } catch {
+      // A phone that cannot write keeps the draft while the app lives,
+      // and writes at the next one kept.
+      stale = true
+    }
+  }
   return {
     of: (task) => kept.get(task) ?? "",
     keep: (task, text) => {
-      const next = text.slice(0, LONGEST)
-      if ((kept.get(task) ?? "") === next) return
+      if ((kept.get(task) ?? "") === text && !stale) return
       // Written again, a draft is the latest.
       kept.delete(task)
-      if (next) kept.set(task, next)
-      for (const oldest of kept.keys()) {
-        if (kept.size <= MOST) break
-        kept.delete(oldest)
-      }
-      try {
-        native.write(KEPT, JSON.stringify([...kept]))
-      } catch {
-        // A phone that cannot write keeps the draft while the app lives.
-      }
+      if (text) kept.set(task, text)
+      write()
+    },
+    clear: () => {
+      if (kept.size === 0 && !stale) return
+      kept.clear()
+      write()
     },
   }
 }

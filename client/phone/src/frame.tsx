@@ -33,7 +33,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 
 import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
-import { behind } from "./losses"
+import { behind, settled } from "./losses"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
@@ -100,6 +100,8 @@ function Linked({
       shown={shown}
       drafts={written}
       onForget={() => {
+        // What was written for one machine's Tasks is not another's.
+        written.clear()
         forget(native)
         setPaired(undefined)
       }}
@@ -256,15 +258,26 @@ function Tasks({
   // pauses, and with it the page's sockets, which are the link's too. In
   // front again, the frame's session dials at once and does not wait out
   // its try; its list goes on from where it stood.
+  // What is on its way to the page has its word first, a moment at
+  // most; back in front before that, the link never paused.
   useEffect(() => {
-    const state = AppState.addEventListener("change", (now) => {
+    let turn = 0
+    const heard = (now: string) => {
       const is = behind(now)
-      if (is) void link.pause()
-      else if (is === false) {
+      if (is === undefined) return
+      const mine = ++turn
+      if (is)
+        void settled().then(() => {
+          if (turn === mine) void link.pause()
+        })
+      else {
         link.resume()
         engine.wake()
       }
-    })
+    }
+    // A link that starts while the app is behind already is paused too.
+    if (behind(AppState.currentState)) heard(AppState.currentState)
+    const state = AppState.addEventListener("change", heard)
     return () => state.remove()
   }, [engine, link])
 
