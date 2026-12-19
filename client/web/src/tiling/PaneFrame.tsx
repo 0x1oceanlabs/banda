@@ -500,10 +500,7 @@ export const PaneFrame = memo(function PaneFrame({
               {mixed && !item && summary && (
                 <ProjectName
                   project={summary}
-                  className={badgeVariants({
-                    variant: "quiet",
-                    className: "gap-1",
-                  })}
+                  className={badgeVariants({ variant: "quiet" })}
                 />
               )}
               {!item && <PaneSlot {...slot} at="project" />}
