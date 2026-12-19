@@ -20,8 +20,16 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { type Arc, newArc, openTask, put, SHOTS, shot, withArc } from "./arc"
-import { git, sidebarOf, toastsOf, toSection, type Window } from "./window"
+import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import {
+  git,
+  lineOf,
+  openTask,
+  sidebarOf,
+  toastsOf,
+  toSection,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -247,10 +255,8 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   await expect
     .poll(() => threadsOf(arc!.banda, theirs).map(([title]) => title))
     .toEqual([TITLE])
-  await expect(
-    sidebarOf(page).getByRole("option", { name: new RegExp(`^${TITLE},`) })
-  ).toBeVisible()
-  // Its Pane shows it on arc, with the line of its move, and its Agent
+  await expect(lineOf(page, TITLE)).toBeVisible()
+  // Its card shows it on arc, with the line of its move, and its Agent
   // went on with the message, handed the Thread's history.
   const thread = page.getByRole("region", { name: TITLE, exact: true })
   // What it said here came along, and its Agent on arc reads it too.

@@ -22,15 +22,17 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { connect } from "node:net"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
+import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
 import {
   agentSays,
   bandaMenu,
   git,
   openNew,
+  openTask,
   PNG_1X1,
   PNG_3X2,
   read,
+  sidebarOf,
   type Window,
 } from "./window"
 
@@ -57,8 +59,8 @@ const dotOf = (page: Page) =>
 
 /**
  * "Same" on both machines, each with its own who.txt and a file only it
- * has, and arc's with a Thread done, open in the window from arc's part
- * of the sidebar. arc's engine runs apart from the window's ssh, so a
+ * has, and arc's with a Thread done, open in the window from its line.
+ * arc's engine runs apart from the window's ssh, so a
  * link that goes leaves it working. Each Project's folder, as its machine
  * names it.
  */
@@ -395,16 +397,14 @@ test("quick-look: a file of arc's shows in Quick Look naming arc; a file gone fr
   await expect(peek).toHaveCount(0)
 })
 
-test("signs: arc's Project shows its own picture, read from arc's engine, in arc's part of the sidebar", async () => {
+test("signs: arc's Project shows its own picture, read from arc's engine, in the sidebar", async () => {
   const { page } = await opened({
     files: {
       "same.svg":
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#2563eb"/></svg>',
     },
   })
-  const picture = page
-    .getByRole("complementary", { name: "Sidebar" })
-    .locator('[data-sign="picture"] img')
+  const picture = sidebarOf(page).locator('[data-sign="picture"] img')
   await expect(picture).toBeVisible()
   await expect(picture).toHaveAttribute("src", /^data:image\/svg/)
   await shot(page, "arc-sign")

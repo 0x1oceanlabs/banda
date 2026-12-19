@@ -13,8 +13,8 @@
 import { chmodSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
-import { git, type Window } from "./window"
+import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { git, openTask, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined

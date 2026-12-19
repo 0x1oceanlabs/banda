@@ -8,8 +8,8 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, openTask, put, shot, withArc } from "./arc"
-import { toSection, recordProblem, type Window } from "./window"
+import { type Arc, newArc, put, shot, withArc } from "./arc"
+import { openTask, recordProblem, toSection, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined

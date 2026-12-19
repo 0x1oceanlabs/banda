@@ -49,7 +49,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
 import { apart } from "../../../sdk/contract/test/built"
-import { read, sidebarOf, startWindow, toastsOf } from "./window"
+import { read, startWindow, toastsOf } from "./window"
 
 const repository = resolve(import.meta.dirname, "../../..")
 const program = join(repository, "target/debug/banda")
@@ -729,15 +729,6 @@ export async function openedFromArc(
   await expect(toast).toBeVisible()
   const moved = /opens as localhost:(\d+)/.exec((await toast.textContent())!)
   return { toast, here: moved ? Number(moved[1]) : port }
-}
-
-/** The Task `title` opened from its line in the new window's list, and
- * its card, by its title: a Task of arc's as one of this machine's. */
-export async function openTask(page: Page, title: string): Promise<Locator> {
-  await sidebarOf(page)
-    .getByRole("option", { name: new RegExp(`^${title},`) })
-    .click()
-  return page.getByRole("region", { name: title, exact: true })
 }
 
 /** The toast that a close did not reach arc, where what it shows runs on. */
