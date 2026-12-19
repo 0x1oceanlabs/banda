@@ -3,6 +3,7 @@
  * 40 px, which opens its five ways: what Banda finds, letters, an emoji, a
  * Lucide icon, or a picture. Letters and an icon take a quiet colour.
  */
+import { TAB } from "@banda/ui/components/tabs"
 import { useRef, useState } from "react"
 import type {
   PictureKind,
@@ -153,11 +154,7 @@ export function SignField({
         <ProjectSign project={project} size={40} />
       </PopoverTrigger>
       <PopoverContent align="end">
-        <div
-          role="tablist"
-          aria-label="Sign"
-          className="flex rounded-control bg-muted p-0.5"
-        >
+        <div role="tablist" aria-label="Sign" className="flex gap-0.5">
           {WAYS.map(({ way: one, title }) => (
             <button
               key={one}
@@ -165,10 +162,7 @@ export function SignField({
               role="tab"
               aria-selected={way === one}
               onClick={() => setWay(one)}
-              className={cn(
-                "flex-1 rounded-control py-1 text-meta text-muted-foreground",
-                way === one && "bg-background text-foreground"
-              )}
+              className={cn(TAB, "flex-1")}
             >
               {title}
             </button>

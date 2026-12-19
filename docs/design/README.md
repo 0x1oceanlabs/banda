@@ -520,6 +520,11 @@ it the composer):
   control radius; each choice 24 high, meta, muted, the one picked on
   the background with a 1 px line and no shadow. It sets a value; a strip
   that shows one of several views is a tab. None draws a track of its own.
+- **A tab** is the kit's `.b-tab` (Roma, 2026-12-19, #4386): 28 high, the
+  control radius, the interface's size, muted at 70%; the one in front at
+  8% of the text, in its colour. No track and no shadow: a strip of tabs
+  shows one of several views. `TabsTrigger` draws it, or `TAB` on a strip
+  drawn by hand with keys of its own; none takes a look of its own.
 - **A toast** is Sonner's, at the window's top right: one line and one
   action: "Archived · Undo" ([0048], [0098] d10).
 - **A tooltip** is the text's colour as its ground, the meta size, the

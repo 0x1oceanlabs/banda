@@ -1,8 +1,17 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cn } from "../lib/utils"
 
-/** Sections one at a time, chosen by their titles in a row, as shadcn/ui
- * draws them. */
+/**
+ * A tab, as the kit draws it (`.b-tab`; #4386, Roma's B): 28 high, the
+ * control radius, the interface's size, muted at 70%; the one in front at
+ * 8% of the text, in its colour. No track and no shadow: a strip of tabs
+ * shows one of several views, where `Segments` sets a value. A strip
+ * drawn by hand, with keys of its own, takes it as `TAB`.
+ */
+const TAB =
+  "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-ui whitespace-nowrap text-muted-foreground/70 outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-selected:bg-foreground/8 aria-selected:text-foreground"
+
+/** Sections one at a time, chosen by their titles in a row. */
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
   return (
     <TabsPrimitive.Root
@@ -18,7 +27,7 @@ function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "inline-flex h-8 w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-control bg-muted p-0.5 text-muted-foreground",
+        "inline-flex w-fit max-w-full items-center gap-0.5 overflow-x-auto",
         className
       )}
       {...props}
@@ -30,10 +39,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
-      className={cn(
-        "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-meta font-medium whitespace-nowrap transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-active:bg-background data-active:text-foreground data-active:shadow-float",
-        className
-      )}
+      className={cn(TAB, className)}
       {...props}
     />
   )
@@ -49,4 +55,4 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   )
 }
 
-export { Tabs, TabsContent, TabsList, TabsTrigger }
+export { TAB, Tabs, TabsContent, TabsList, TabsTrigger }
