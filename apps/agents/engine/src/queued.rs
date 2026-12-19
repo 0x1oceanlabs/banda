@@ -233,14 +233,10 @@ fn tell(
     went: Option<SentWent>,
     says: &str,
 ) -> Result<(), Error> {
-    let from = asked.asker.place.thread;
-    if store::thread(tx.sql(), from)?.is_none() {
-        return sent::after_it(tx, asked, agent, went);
+    if sent::went_on(tx, asked, agent, went)? {
+        waits::tell(tx, asked.asker.place.thread, says)?;
     }
-    if let (Some(entry), Some(went)) = (asked.asker.sent, went) {
-        sent::stands(tx, entry, asked.thread, went)?;
-    }
-    waits::tell(tx, from, says)
+    Ok(())
 }
 
 /// Tells the Agent whose message did not arrive, past
