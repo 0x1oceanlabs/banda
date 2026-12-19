@@ -1021,8 +1021,8 @@ export async function cardTask(
       )
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
-  const name = new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`)
-  await sidebar.getByRole("option", { name }).click()
+  // Its line, by its title, the words as given.
+  await sidebar.getByRole("option", { name: new RegExp(`^${text},`) }).click()
   await leaveSidebar(page)
   const card = page.locator("[data-next-card]")
   await expect(
