@@ -241,12 +241,12 @@ fn carry(
     tx: &mut Tx<'_>,
     kind: &str,
     entry: ItemId,
-    (agent, to): (AgentId, ProjectId),
+    agent: AgentId,
+    to: ProjectId,
     params: impl Serialize,
 ) -> Result<(), Error> {
-    let id = CommandId::new();
     let carried = Carried {
-        id,
+        id: CommandId::new(),
         agent,
         to,
         params,
@@ -281,29 +281,21 @@ fn tell_one(tx: &mut Tx<'_>, task: ThreadId, at: Place, entry: ItemId) -> Result
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
     };
-    let thread = at.thread;
-    carry(
-        tx,
-        MOVED,
+    let moved = PointedMove {
+        thread: at.thread,
         entry,
-        (agent, at.project),
-        PointedMove { thread, entry },
-    )
+    };
+    carry(tx, MOVED, entry, agent, at.project, moved)
 }
 
-/// Carries a queued [`WATCH`] or [`MOVED`] to its Project.
-pub async fn carry_pointing(project: ModuleProject, effect: &Effect) -> Outcome {
-    let method = if effect.kind == WATCH {
-        "pointer_watch"
-    } else {
-        "pointed_moved"
-    };
+/// Carries a queued [`WATCH`] or [`MOVED`] to `method` of its Project.
+pub async fn carry_pointing(project: ModuleProject, effect: &Effect, method: &str) -> Outcome {
     let Ok(Carried {
         id,
         agent,
         to,
         params,
-    }) = serde_json::from_value::<Carried<serde_json::Value>>(effect.payload.clone())
+    }) = Carried::<serde_json::Value>::deserialize(&effect.payload)
     else {
         return Outcome::Fail(format!("a pointer's {method} that reads amiss"));
     };
@@ -401,7 +393,7 @@ fn write(
             at,
             entry: entry.id,
         };
-        carry(tx, WATCH, entry.id, (agent, project), watch)?;
+        carry(tx, WATCH, entry.id, agent, project, watch)?;
     }
     Ok(said.to_owned())
 }
