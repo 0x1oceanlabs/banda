@@ -1,10 +1,9 @@
 /** The notifications module's window part (ADR 0022, ADR 0056): it tells
- * the Person of what calls, and its bell on the bar shows the last toasts
- * again (ADR 0048). */
+ * the Person of what calls, and the last notices fill the bell's card on
+ * the Bar, under Quiet (ADR 0048, decision 2, as amended; #4436). */
 import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
-import { BellIcon } from "lucide-react"
-import { BellWidget } from "./Bell"
+import { Recent } from "./Recent"
 import { startTelling, type Teller } from "./teller"
 import { GO_TO } from "./system"
 import { toldOf } from "./told"
@@ -15,15 +14,7 @@ let teller: Teller | null = null
 export const notifications = defineModule({
   id: "notifications",
   engine: false,
-  bar: [
-    {
-      id: "notifications.recent",
-      name: "Notifications",
-      icon: BellIcon,
-      about: "A click shows the last toasts again.",
-      Widget: BellWidget,
-    },
-  ],
+  slots: [{ id: "notifications.recent", slot: "bar.bell", Fill: Recent }],
   actions: [
     {
       // What a call's toast's button does: goes to its thing.

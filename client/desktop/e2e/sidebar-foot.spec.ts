@@ -7,9 +7,8 @@
  * The foot keeps Settings and View, each tooltip with its key; the key
  * sheet, the theme and Add Project are the Banda menu's, which the bar's
  * key opens (decision 21, S9c); the logo shows and hides the sidebar.
- * Quiet's bell is the
- * foot's third: on for 30 minutes, nothing calls, and both bells are
- * crossed (S9d). Pictures for Roma, dark and light, with glass and
+ * Quiet is the Bar's bell's (#4436), no longer the foot's: on for 30
+ * minutes, nothing calls, and both bells are crossed (S9d). Pictures for Roma, dark and light, with glass and
  * without, at 1440×900: `test-results/sidebar-s9b-*.png`,
  * `test-results/sidebar-s9c-*.png` and `test-results/sidebar-s9d-*.png`.
  */
@@ -239,11 +238,11 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
     .toMatch(/^theme = "platform"$/m)
 })
 
-// ADR 0098, decision 21; ADR 0099, decision 7 (S9d): Quiet. The foot's
-// bell turns it on for 30 minutes: a Thread that finishes out of sight
-// makes no sound and no toast, nor, the window behind, a notice on the
-// desktop, and still lands in Your turn. The foot's bell and the logo's
-// small one are crossed. Turned off, nothing is played back.
+// ADR 0098, decision 21, as amended (#4436); ADR 0099, decision 7 (S9d):
+// Quiet. The Bar's bell turns it on for 30 minutes: a Thread that finishes
+// out of sight makes no sound and no toast, nor, the window behind, a
+// notice on the desktop, and still lands in Your turn. The bell and the
+// logo's small one are crossed. Turned off, nothing is played back.
 test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast and no notice, and still lands in Your turn; both bells are crossed", async () => {
   window = await startWindow({ old: true, look: `mode = "dark"\n${STILL}` })
   await wide(window)
@@ -256,39 +255,45 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   const { composer } = await firstThread(page)
   const notes = await countNotes(page)
 
-  // The bell, uncrossed, its tooltip with its key in force.
-  const bell = sidebar.getByRole("button", { name: /^Quiet/ })
-  await expect(bell).toHaveAccessibleName("Quiet")
-  await expect(bell).toHaveAttribute("data-tip", "Quiet · Alt+Q")
+  // The bell, uncrossed, on the Bar; none in the foot.
+  const bell = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^(Notifications|Quiet)/ })
+  await expect(bell).toHaveAccessibleName("Notifications")
+  await expect(
+    sidebar.getByRole("button", { name: /^(Notifications|Quiet)/ })
+  ).toHaveCount(0)
   await expect(bell.locator("svg").first()).toHaveCSS("opacity", "1")
   await expect(bell.locator("svg").last()).toHaveCSS("opacity", "0")
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
 
-  // Its popover, in the prototype's words.
+  // Its card, Quiet in the prototype's words, its key beside its switch.
   await bell.click()
-  const popover = page.getByRole("dialog", { name: "Quiet" })
+  const bellCard = page.getByRole("dialog", { name: "Notifications" })
+  const popover = bellCard.getByRole("region", { name: "Quiet" })
   await expect(popover).toContainText(
     "No sounds, no notifications, marks do not call. The inbox still fills."
   )
+  await expect(popover).toContainText("Alt+Q")
   await expect(popover.getByRole("button")).toHaveText([
     "30 minutes",
     "1 hour",
     /^Until (tomorrow )?9:00$/,
-    "Until I turn it off",
   ])
   await shots(window, "s9d-popover")
 
   // On for 30 minutes: both bells crossed, the page says so.
   const picked = Date.now()
   await popover.getByRole("button", { name: "30 minutes" }).click()
-  await expect(popover).toBeHidden()
   await expect(bell).toHaveAttribute("data-quiet", "")
+  await expect(popover.getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "true"
+  )
+  await page.keyboard.press("Escape")
+  await expect(bellCard).toBeHidden()
   // Past midnight in half an hour, the time has its day: "Sat 0:01".
   await expect(bell).toHaveAccessibleName(/^Quiet until (\w{3} )?\d{1,2}:\d\d$/)
-  await expect(bell).toHaveAttribute(
-    "data-tip",
-    /^Quiet until (\w{3} )?\d{1,2}:\d\d · Alt\+Q$/
-  )
   await expect(bell.locator("svg").first()).toHaveCSS("opacity", "0")
   await expect(bell.locator("svg").last()).toHaveCSS("opacity", "1")
   await expect(html).toHaveAttribute("data-quiet", "")
@@ -346,8 +351,9 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
 
   // Turned off, both bells are whole again, and nothing is played back.
   await bell.click()
-  await popover.getByRole("button", { name: "Turn off" }).click()
-  await expect(bell).toHaveAccessibleName("Quiet")
+  await popover.getByRole("switch", { name: "Quiet" }).click()
+  await page.keyboard.press("Escape")
+  await expect(bell).toHaveAccessibleName("Notifications")
   await expect(bell).not.toHaveAttribute("data-quiet")
   await expect(html).not.toHaveAttribute("data-quiet")
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
@@ -364,5 +370,5 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   await expect(bell).toHaveAccessibleName("Quiet on")
   await expect(logo.locator("svg[data-quiet]")).toBeVisible()
   await page.keyboard.press("Alt+KeyQ")
-  await expect(bell).toHaveAccessibleName("Quiet")
+  await expect(bell).toHaveAccessibleName("Notifications")
 })

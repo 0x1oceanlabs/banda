@@ -1122,7 +1122,8 @@ not of an App; `Alt+U` walks it in the sidebar's order (ADR 0079, ADR
 **Quiet**:
 A while in which nothing calls the Person: no sound, toast, system
 notification or calling Mark, while the inbox still fills; set from the
-sidebar's foot (ADR 0098).
+Bar's bell, above the last notices, or by its key (ADR 0098, ADR 0048 as
+amended, #4436).
 
 **Toast**:
 A short card at the window's top right that tells of a Call whose Task is

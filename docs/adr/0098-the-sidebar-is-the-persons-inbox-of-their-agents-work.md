@@ -381,6 +381,12 @@ From the audit (`2-code.md`):
       _Amended 2026-12-10 by [ADR 0181](0181-quiet-is-the-person-s-on-every-machine-said-in-the-network-s-log.md):
       Quiet is the Person's on every machine of their network, kept in
       its log by the engine, no longer in the device's storage._
+
+      _Amended 2026-12-19 by Roma («А что, если нам объединить колокольчик, уведомления… чтобы и уведомления показывались, и можно было их выключить? … всё в одном месте, а не разбросано в двух местах», and of the mock, «A · в Bar»; #4436): Quiet
+      leaves the foot, in both windows, for the Bar's one bell, whose
+      card holds it above the last notices (ADR 0048, decision 3, as
+      amended). The bell is crossed while Quiet is on, and so is the
+      logo's small one._
     - **The key sheet** (`Alt+K`) and **the theme** move to the Banda
       menu, which the bar's logo opens too; the theme stays in Settings →
       Appearance.

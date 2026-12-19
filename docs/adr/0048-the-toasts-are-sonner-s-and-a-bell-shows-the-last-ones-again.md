@@ -27,6 +27,8 @@ On 2026-11-04 Roma asked for the notifications to be a module where they can be 
 
 3. **The bell is a widget like any other** (ADR 0024). It stands on the bar's right by default, and a `[bar]` without `notifications.recent` hides it. The toasts stay either way.
 
+   _Amended 2026-12-19 by Roma («А что, если нам объединить колокольчик, уведомления… чтобы и уведомления показывались, и можно было их выключить? … всё в одном месте, а не разбросано в двух местах», and of the mock, «A · в Bar»; #4436): there is one bell, on the Bar, and it holds Quiet too. It is the Window's own widget, still named `notifications.recent` in `[bar]`. Its card shows Quiet first (a switch, its key, 30 minutes, an hour, until 9:00, where it holds) and the last five notices below it as rows, each with its main button; the notifications module draws them, in the Window's Slot `bar.bell`. Opening it puts away the toasts on screen. Taken off the bar, Quiet stays on its key and in the Banda menu._
+
 4. **Only calls and Problems toast for now.** A module's own way to toast, as servers, git or updates would, waits until Roma has decided how it stays quiet enough.
 
 **Consequences.**

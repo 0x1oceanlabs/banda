@@ -118,7 +118,7 @@ PR.
   `next/bar/zones.ts`, and what carries it, as it does a tab of the side
   panel, `card/lifted.ts`. Its sidebar is the sidebar's own
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
-  Search and over Quiet's bell and the gear, each an action there is.
+  Search and over the view and the gear, each an action there is.
   Hidden by the logo, it slides out over the card while the pointer rests on the logo, or is
   at the window's left edge or on it (row 24; `next/slide.ts`), and stays
   out while the keys are in it or a menu or a question of its own is
@@ -128,9 +128,10 @@ PR.
   across over the card while `docked.ts` says it shows over the rest, or
   while nothing is focused, and a pick lets it go (`Dismiss`); the Pane
   in front then has the phone's way back at its header's start
-  (`phone/back.tsx`, shown where `useSingle` holds). Its foot has
-  Quiet's bell before the gear, as the old window's foot has it too
-  (#4192), and on its left, with another machine, the machines' dot
+  (`phone/back.tsx`, shown where `useSingle` holds). Quiet is the Bar's
+  bell's in both windows (`bar/bell/Bell.tsx`, #4436), over the last
+  notices the notifications App puts in its Slot `bar.bell`; the foot's
+  left has, with another machine, the machines' dot
   (`MachinesPopover`, #4299). On a
   phone the card that asks for pushes stands over the list, and a row's
   acts have a place of their own at its end. Its card

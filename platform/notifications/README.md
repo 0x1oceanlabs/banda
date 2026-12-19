@@ -1,8 +1,9 @@
 # Notifications
 
 `platform/notifications`, a part of the platform. Tells you of what calls,
-by toasts and the desktop's notifications; the bell on the bar shows the
-last toasts again.
+by toasts and the desktop's notifications; the last notices fill the
+Bar's bell, under Quiet (the Window's Slot `bar.bell`,
+`pane/src/Recent.tsx`; #4436).
 
 ## Who is told
 
@@ -62,7 +63,7 @@ whatever a machine says.
   calls go now, `tell.rs` what is news and what a push says, `windows.rs`
   the windows that hear it.
 - **`pane/`**, its part in the page: one `defineModule` in
-  `pane/src/index.ts`, with its Panes, actions and widgets.
+  `pane/src/index.ts`, with its actions and what fills the bell's card.
 - **`desktop/`**, its part in Electron's main process.
 - **`app.toml`**, what no code says ([how a module declares
   itself](../../apps/README.md)).

@@ -11,8 +11,10 @@
  * wait on it; what docks on a Thread's composer, Threads', which the
  * browser fills with a card for each machine's tab of the Task; and a
  * Project's rows in Settings, the Window's, which Threads fills with what
- * the Project does with other Projects' Agents' messages. Code,
- * until an App's view answers a Tree (V2).
+ * the Project does with other Projects' Agents' messages; and the bell's
+ * card on the Bar, the Window's, under Quiet, which Notifications fills
+ * with the last notices (#4436). Code, until an App's view answers a
+ * Tree (V2).
  */
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Limits } from "@banda/contract/harnesses"
@@ -100,6 +102,10 @@ export type ProjectRowsProps = {
   project: ProjectId
 }
 
+/** What the bell's card on the Bar gives what fills it, under Quiet
+ * (#4436): a way to close the card, once what was picked there ran. */
+export type BellProps = { close: () => void }
+
 /** Each Slot by its name, with the props it gives what fills it. */
 export type SlotProps = {
   /** A Thread's details card (ADR 0034, decision 4): Threads'. */
@@ -113,6 +119,8 @@ export type SlotProps = {
   "thread.docked": DockedProps
   /** A Project's rows in Settings, after its trust: the Window's. */
   "project.settings": ProjectRowsProps
+  /** The bell's card on the Bar, under Quiet: the Window's. */
+  "bar.bell": BellProps
 }
 
 export type Slot = keyof SlotProps
