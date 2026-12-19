@@ -33,8 +33,15 @@ import { useTop } from "./top"
 export type Sheeted = { project: ProjectId; pane: PaneState }
 
 /** Where a focus that goes takes the Sheet away: a tile, the dropped
- * drawer's, or the overview of them. */
-const AWAY = "[data-stack], [data-drawer], [data-overview-state]"
+ * drawer's, or the overview of them; in the new window, the card and its
+ * overview (#4427). */
+const AWAY = [
+  "[data-stack]",
+  "[data-drawer]",
+  "[data-overview-state]",
+  "[data-next-card]",
+  "[data-overview]",
+].join(", ")
 
 /** Whether the keys going to `element` take the Sheet away: there, or to
  * a page a tile holds in the layer, as a browser's. */

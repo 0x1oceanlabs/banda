@@ -146,7 +146,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
 })
 
 test("Appearance: a theme's card, the mode, the glass, the corners and the accent each write their key of look.toml (ADR 0100, decision 6)", async () => {
-  window = await startWindow({ old: true, look: "# Mine.\n" })
+  window = await startWindow({ look: "# Mine.\n" })
   const { page, dir } = window
   const file = join(dir, "config/look.toml")
   const said = () => readFileSync(file, "utf8")
