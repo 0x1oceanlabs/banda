@@ -280,21 +280,6 @@ export function groupLed(
   return groupsOf(state, leads).find((group) => group.lead?.id === lead)
 }
 
-/** The Panes `away` in windows of their own (ADR 0025, decision 9), with
- * every Pane of a Group whose lead is: the Task's window draws them, and
- * a Pane draws in one window only (#4263). `away` itself where none is. */
-export function awayWith(
-  state: Workspaces,
-  away: ReadonlySet<string>,
-  leads: (entry: Entry) => boolean
-): ReadonlySet<string> {
-  if (away.size === 0) return away
-  const more = groupsOf(state, leads)
-    .filter(({ lead }) => lead !== undefined && away.has(lead.id))
-    .flatMap(({ panes }) => panes.map((pane) => pane.id))
-  return more.length === 0 ? away : new Set([...away, ...more])
-}
-
 /** `state` as the card shows it: with the focus on a Thread beside
  * another's, the focus on that one, the Group the card draws; else
  * `state`. What acts on the Group in focus, as a reopen, reads this. */

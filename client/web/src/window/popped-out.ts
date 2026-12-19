@@ -10,7 +10,7 @@ import type { Args } from "@banda/ui/module"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { device } from "../boot"
 import { identityOf, leads } from "../registry"
-import { awayWith, groupsOf } from "../tiling/card"
+import { groupsOf } from "../tiling/card"
 import { entries, focused, samePane, type Workspaces } from "../tiling/model"
 import { pickOf } from "../tiling/opening"
 
@@ -19,6 +19,31 @@ type Picked = NonNullable<ReturnType<typeof pickOf>>
 /** How long a Task picked is waited for, to go to its window. */
 const WAITED = 10_000
 
+/** The Window that shows each Pane also brings it back. A Task takes its
+ * tabs in the new window only. Switching layouts brings the Tasks back,
+ * since each window keeps the layout it started with. */
+function windowsOf(state: Workspaces, own: ReadonlySet<string>, next: boolean) {
+  const tasks = () =>
+    own.size === 0
+      ? []
+      : groupsOf(state, leads).flatMap(({ lead, panes }) =>
+          lead && own.has(lead.id) ? [{ id: lead.id, panes }] : []
+        )
+  // The old layout needs the Groups only on a switch.
+  const out = next ? tasks() : undefined
+  const tabs = new Map<string, string>()
+  for (const task of out ?? [])
+    for (const pane of task.panes) tabs.set(pane.id, task.id)
+  return {
+    away: tabs.size ? new Set([...own, ...tabs.keys()]) : own,
+    windowOf: (id: string) => tabs.get(id) ?? (own.has(id) ? id : undefined),
+    closing: (switched: boolean) =>
+      switched
+        ? (out ?? tasks()).map(({ id }) => id)
+        : [...tabs.keys()].filter((id) => own.has(id)),
+  }
+}
+
 export function usePoppedOut(
   drawnNow: () => Workspaces,
   workspaces: Workspaces,
@@ -26,30 +51,18 @@ export function usePoppedOut(
 ) {
   const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => device.popped.follow(setOwn), [])
-  const away = useMemo(
-    () => (next ? awayWith(workspaces, own, leads) : own),
-    [next, workspaces, own]
+  const { away, windowOf, closing } = useMemo(
+    () => windowsOf(workspaces, own, next),
+    [workspaces, own, next]
   )
   const awayNow = useRef(away)
-  useEffect(() => {
-    awayNow.current = away
-  }, [away])
-  // A Pane draws in one window: one in a window of its own whose Task
-  // goes to its window comes back, to be its tab there; and the windows
-  // of the Tasks come back as this one switches, as theirs draws by the
-  // window it started with.
   const was = useRef(next)
   useEffect(() => {
+    awayNow.current = away
     const switched = next !== was.current
     was.current = next
-    if (own.size === 0 || !(next || switched)) return
-    const tasks = groupsOf(workspaces, leads).filter(
-      ({ lead }) => lead !== undefined && own.has(lead.id)
-    )
-    for (const { lead, panes } of tasks)
-      for (const { id } of switched ? [lead!] : panes)
-        if (own.has(id)) device.popped.close(id)
-  }, [next, workspaces, own])
+    for (const id of closing(switched)) device.popped.close(id)
+  }, [away, closing, next])
   // Its window opens as big as its tile, or as the room of the Panes
   // where that is hidden, as a Task's the card shows not yet (#4263).
   const popOut = useCallback((entry: string) => {
@@ -102,17 +115,11 @@ export function usePoppedOut(
       }
       const entry = focused(drawnNow())?.id
       if (!entry) return
-      if (!awayNow.current.has(entry)) return popOut(entry)
-      // A Pane of a Task away is in its window: the Task comes back.
-      const group = groupsOf(drawnNow(), leads).find(({ panes }) =>
-        panes.some(({ id }) => id === entry)
-      )
-      const lead = group?.lead?.id
-      device.popped.close(
-        lead !== undefined && awayNow.current.has(lead) ? lead : entry
-      )
+      const window = windowOf(entry)
+      if (window === undefined) popOut(entry)
+      else device.popped.close(window)
     },
-    [popOut, drawnNow, goes]
+    [popOut, drawnNow, goes, windowOf]
   )
   return { away, awayNow, popOut, togglePopOut }
 }

@@ -6,7 +6,7 @@
  * Which one is in front is this window's own, so the Window's focus never
  * moves; what it opens goes to the Window, into the Group, and comes here
  * as a tab, in front. The Window's card draws the Group as away meanwhile
- * (`awayWith`).
+ * (`windowsOf` in `popped-out.ts`).
  */
 import type { ProjectSummary } from "@banda/contract"
 import { SURFACE } from "@banda/ui/components/surface"
