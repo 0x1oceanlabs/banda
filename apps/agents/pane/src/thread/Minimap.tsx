@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 import { useMessageScroller } from "@banda/ui/components/message-scroller"
 import { cn } from "@banda/ui/lib/utils"
-import { AT_END, OWN, rowOf } from "./ScrollPlace"
+import { atEnd, OWN, rowOf } from "./ScrollPlace"
 
 /** From this many messages a Thread is long enough for a minimap. */
 const FROM = 3
@@ -65,13 +65,9 @@ export function Minimap({
       )
       // At its end a step on has nowhere to go: a message that shows
       // there already stays where it is.
-      const { scrollHeight, scrollTop, clientHeight } = view
-      const atEnd = scrollHeight - scrollTop - clientHeight <= AT_END
-      if (by > 0 && (atEnd || to === undefined)) {
-        if (atEnd) return
-        scrollToEnd()
-      } else if (to !== undefined)
-        scrollToMessage(shown[to]!.id, { align: "start" })
+      if (by > 0 && atEnd(view)) return
+      if (to !== undefined) scrollToMessage(shown[to]!.id, { align: "start" })
+      else if (by > 0) scrollToEnd()
       else return
       // It went: the one who asked is told so.
       event.preventDefault()
