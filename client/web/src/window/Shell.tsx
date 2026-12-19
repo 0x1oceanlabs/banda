@@ -37,14 +37,14 @@ import { Asked } from "../tiling/AskedPanes"
 import type { Reveal } from "../tiling/layout"
 import { useTiling } from "../tiling/useTiling"
 import { useListedMenus } from "../tiling/PaneFrame"
-import { focused, across, focusEntry, projectIn } from "../tiling/model"
+import { focused, projectIn } from "../tiling/model"
 import { useFlowHere } from "../tiling/flow"
 import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { usePanesFollow } from "./moved"
 import { usePlacing } from "./placing"
-import { Overview } from "../tiling/Overview"
+import { Overviews } from "./Overviews"
 import { Workspaces } from "../tiling/Workspaces"
 import { PageLayer } from "./PageLayer"
 import { focusedIn, placed, strayedIn } from "../tiling/opening"
@@ -113,7 +113,7 @@ export function Shell({
   const [closing] = useState(() => new Closing())
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
-  const { toggleOverview, closeOverview, leftOverview } = shown
+  const { toggleOverview } = shown
 
   // The Panes that had the focus, for where an App's attach goes.
   const focusedId = focused(workspaces)?.id
@@ -293,7 +293,7 @@ export function Shell({
                       covered={sides.across ? "across" : covered}
                       inset={sideWidth}
                       zoomed={zoomed}
-                      overview={shown}
+                      overview={overviewState === "open"}
                       first={tiling.moved && projects.length === 0}
                     />
                   )}
@@ -371,24 +371,19 @@ export function Shell({
                       sheet: <Sheet state={sheet} shell={parts} />,
                     }}
                   />
-                  {overview && !next && (
-                    <Overview
-                      open={overviewState === "open"}
-                      onExited={leftOverview}
-                      workspaces={workspaces}
-                      projectOf={projectOf}
-                      strict={strict}
-                      gone={gone}
-                      shows={shows}
-                      frame={frame}
-                      onPick={(entry) => change((w) => focusEntry(w, entry))}
-                      onArrow={(direction) =>
-                        change((w) => across(w, direction))
-                      }
-                      onGo={goTo}
-                      onClose={closeOverview}
-                    />
-                  )}
+                  {/* After the pages' layer, as every cover (#4418). */}
+                  <Overviews
+                    next={next}
+                    shown={shown}
+                    workspaces={workspaces}
+                    change={change}
+                    projectOf={projectOf}
+                    strict={strict}
+                    gone={gone}
+                    shows={shows}
+                    frame={frame}
+                    onGo={goTo}
+                  />
                 </main>
               </div>
             </div>
