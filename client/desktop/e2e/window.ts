@@ -1004,7 +1004,9 @@ export async function cardTask(
   const name = new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`)
   await sidebarOf(window.page).getByRole("option", { name }).click()
   const card = window.page.locator("[data-next-card]")
-  await expect(card.getByText(text, { exact: true }).first()).toBeVisible()
+  await expect(
+    card.getByRole("log").getByText(text, { exact: true }).first()
+  ).toBeVisible()
   const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
   return { card, composer }
 }
