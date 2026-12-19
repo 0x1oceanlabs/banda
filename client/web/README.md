@@ -95,7 +95,10 @@ PR.
   other with the device port's interface, and the machines the Window reaches (`KeptHosts`, with the
   machines a new Thread starts on), which take the names this device
   remembers from the Window. This machine is one of them, with the
-  same rule while its engine is out of reach (ADR 0124). It has no DOM, reads no device and names
+  same rule while its engine is out of reach (ADR 0124). Where no
+  desktop says a host is back, the page shown again (`HostsDevice.shown`:
+  a tab after sleep, the phone's app from behind) has this machine's
+  engine and each live host's try at once (#4457). It has no DOM, reads no device and names
   no App (decision 1); an App or a platform part takes it only as
   `@banda/core/react`.
   The Window may import the Tiling; what the Tiling still imports of the
