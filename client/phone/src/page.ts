@@ -22,9 +22,18 @@ import {
 
 import type { Link } from "./link"
 import type { Paired } from "./pairing"
+import { boxSaid } from "./words"
 
 /** The most sockets one document holds: the page opens one a machine. */
 const SOCKETS = 4
+
+/** How long the page has, in milliseconds, to say what became of what
+ * the Person wrote: as long as the page gives an ask of its own. */
+const SENDS_WITHIN = 15_000
+
+/** What became of what the Person wrote: it went, or why not, in words
+ * for them. */
+export type Went = { sent: true } | { unsent: string }
 
 /** The most deaths in a row of the page's renderer that the page is
  * loaded anew after: one more, and the Person is told and asked. */
@@ -57,9 +66,14 @@ export type Shows = {
   /** Writes `line` to the main document that carries `token`: the view
    * drops it where that document is gone. */
   say: (token: string, line: string) => void
-  /** What the page says of its Pane (`PageTells`). */
-  told: (tells: PageTells) => void
+  /** What the page says of its Pane: its title, a Pane it would open,
+   * what it would put in the message box. */
+  told: (tells: Told) => void
 }
+
+/** What of `PageTells` is the place's to show; the rest the bridge
+ * answers by itself. */
+export type Told = Extract<PageTells, { says: "title" | "opens" | "writes" }>
 
 /** The bridge of one view of the page. */
 export type Bridge = {
@@ -72,6 +86,12 @@ export type Bridge = {
   /** The page is gone (its renderer died, its screen closed): its
    * sockets end, and no line is written until the next load. */
   gone: () => void
+  /** Tells the document that is there now what the Person wrote in the
+   * message box, and answers what became of it. The page sends it, as
+   * its own composer would: the app asks the machine nothing itself.
+   * Unsent where no document is there, where it goes before it says,
+   * and where it says nothing in time. */
+  written: (text: string) => Promise<Went>
 }
 
 /**
@@ -88,11 +108,21 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
   }
   /** The load now, and its sockets by the page's numbers. None before
    * the first load and after `gone`. */
-  let now: { token: string; sockets: Map<number, Socket> } | undefined
+  let now:
+    | {
+        token: string
+        sockets: Map<number, Socket>
+        /** What was written and waits for the page's word, by its id. */
+        written: Map<number, (went: Went) => void>
+        count: number
+      }
+    | undefined
 
   const end = () => {
     const was = now
     now = undefined
+    for (const went of was?.written.values() ?? [])
+      went({ unsent: boxSaid.gone })
     // A socket closed here tells no one: its document is gone.
     for (const socket of was?.sockets.values() ?? []) {
       socket.onopen = socket.onmessage = socket.onclose = null
@@ -149,9 +179,27 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
   return {
     loaded: (token) => {
       end()
-      if (token) now = { token, sockets: new Map() }
+      if (token)
+        now = { token, sockets: new Map(), written: new Map(), count: 0 }
     },
     gone: end,
+    written: (text) => {
+      const load = now
+      if (!load) return Promise.resolve({ unsent: boxSaid.noPage })
+      const id = ++load.count
+      return new Promise<Went>((resolve) => {
+        const slow = setTimeout(
+          () => load.written.get(id)?.({ unsent: boxSaid.slow }),
+          SENDS_WITHIN
+        )
+        load.written.set(id, (went) => {
+          clearTimeout(slow)
+          load.written.delete(id)
+          resolve(went)
+        })
+        shows.say(load.token, JSON.stringify({ says: "written", id, text }))
+      })
+    },
     heard: (line) => {
       const load = now
       const said = load && pageSaid(line, load.token)
@@ -170,13 +218,14 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           return load.sockets.get(said.socket)?.close()
         case "title":
         case "opens":
-          return shows.told(said)
         case "writes":
+          return shows.told(said)
         case "sent":
+          return load.written.get(said.id)?.({ sent: true })
         case "unsent":
+          return load.written.get(said.id)?.({ unsent: said.why })
         case "asking":
-          // The message box's words (#4422, #4513): the frame has no box
-          // yet, and tells the page nothing was written.
+          // A Question in the page (#4513): the box does not yet give it its place.
           return
         default: {
           const { id } = said

@@ -18,8 +18,9 @@ Task as the page under a bar of its own.
 | `src/tasks.ts` | Each Project's `agents.tasks`, read again as its Agents say anything. A row is the contract's `ListedThread`: the frame keeps no model of a Task |
 | `src/words.ts`, `src/look.ts` | The frame's own words for where a Task stands and why there is no link, and its colours |
 | `src/frame.tsx` | The screens: pair, then the Tasks |
-| `src/task.tsx` | A Task's screen: the frame's bar, with the title the page says, over the page |
-| `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link |
+| `src/task.tsx` | A Task's screen: the frame's bar, with the title the page says, over the page, over the message box |
+| `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
+| `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link, and what the Person wrote, told to the page |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
 | `modules/banda-page` | The page's native view: a WebView of the app's own, which serves the page's files from the app and hears its main document alone |
 | `fixtures/page` | A fixture that stands for the page's files and only tries the bridge (`BANDA_PAGE=fixtures/page`) |
