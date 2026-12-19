@@ -150,7 +150,7 @@ test("Appearance: a theme's card, the mode, the glass, the corners and the accen
   const { page, dir } = window
   const file = join(dir, "config/look.toml")
   const said = () => readFileSync(file, "utf8")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   await toSection(settings, "Appearance")
