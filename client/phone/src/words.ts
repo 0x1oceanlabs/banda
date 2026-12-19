@@ -21,8 +21,12 @@ export function standSaid(task: ListedThread): string | undefined {
   return undefined
 }
 
+/** A Task's title, or what one with none yet is called. */
+export const titleSaid = (task: ListedThread): string =>
+  task.title || "New Task"
+
 /** Why a Task's page is not shown, and what the Person can do. */
-export const pageSaid = {
+export const noPageSaid = {
   /** Its renderer died again and again (`deaths` in `page.ts`). */
   stopped: "This Task keeps stopping on this phone.",
   /** The phone's WebView cannot keep the page's bridge to its main
