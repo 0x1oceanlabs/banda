@@ -1335,14 +1335,17 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
   )
   await expect(line).toHaveCount(0)
   await page.screenshot({ path: "test-results/fence-notice.png" })
-  // The bell shows it again, with its Learn more (ADR 0048).
-  await page.getByRole("button", { name: "The last notifications" }).click()
-  const again = toastIn("Shown again")
+  // The bell shows it again, with its Learn more (ADR 0048, #4436).
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Notifications" })
+    .click()
+  const again = page.getByRole("region", { name: "The last notifications" })
   await expect(again).toContainText(
     "No fence: off until it is designed whole (BANDA_FENCE=on turns it on)."
   )
   await expect(notice).toHaveCount(0)
-  await again.getByRole("button", { name: "Learn more" }).click()
+  await again.getByRole("button", { name: "Learn more", exact: true }).click()
   await expect(fenceRow(page)).toBeVisible()
   await expect(again).toHaveCount(0)
   // Settings come as a Sheet over the Thread: Esc takes it away, and the
@@ -5926,13 +5929,13 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
   ).toHaveCount(1)
 })
 
-test("the bell shows the last toasts again, and Esc or a button closes them (ADR 0048)", async () => {
+test("the bell shows the last toasts again, under Quiet, and Esc or a button closes them (ADR 0048, #4436)", async () => {
   window = await startWindow({ old: true })
   const { page } = window
   const bell = page
     .getByRole("banner")
-    .getByRole("button", { name: "The last notifications" })
-  const last = page.getByRole("region", { name: "Shown again" })
+    .getByRole("button", { name: "Notifications" })
+  const last = page.getByRole("region", { name: "The last notifications" })
   const { composer } = await firstThread(page)
   // Nothing yet.
   await bell.click()
@@ -5943,17 +5946,17 @@ test("the bell shows the last toasts again, and Esc or a button closes them (ADR
   await sendAndGoBelow(page, composer, "slow hello")
   const calls = page.getByRole("region", { name: "Notifications" })
   await expect(calls).toContainText("slow hello")
-  // Shown again, it shows once: in the bell's stack, not in the window's.
+  // Shown again, it shows once: in the bell's card, not in the window's.
   await bell.click()
-  const again = last.getByRole("listitem").filter({ hasText: "slow hello" })
-  await expect(again).toContainText("Done")
+  await expect(last).toContainText("slow hello")
+  const again = last
   await expect(calls).toBeHidden()
   await page.screenshot({ path: "test-results/23-bell.png" })
   await bell.click()
   await expect(last).toBeHidden()
 
   await bell.click()
-  await again.getByRole("button", { name: "Open" }).click()
+  await again.getByRole("button", { name: "Open", exact: true }).click()
   await expect(last).toBeHidden()
   const thread = page.getByRole("region", { name: "slow hello" })
   await expect(thread).toHaveAttribute("data-focused", "true")
@@ -5971,11 +5974,11 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
   await setInFront(page, true)
   await page
     .getByRole("banner")
-    .getByRole("button", { name: "The last notifications" })
+    .getByRole("button", { name: "Notifications" })
     .click()
-  await expect(page.getByRole("region", { name: "Shown again" })).toContainText(
-    "slow hello"
-  )
+  await expect(
+    page.getByRole("region", { name: "The last notifications" })
+  ).toContainText("slow hello")
   await window.close()
 
   window = await startWindow({
@@ -5984,7 +5987,9 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
   })
   await expect((await firstThread(window.page)).composer).toBeVisible()
   await expect(
-    window.page.getByRole("button", { name: "The last notifications" })
+    window.page
+      .getByRole("banner")
+      .getByRole("button", { name: "Notifications" })
   ).toBeHidden()
 })
 

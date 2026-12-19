@@ -304,11 +304,7 @@ What an Agent does seldom, each a command by its name, `banda <name> --help`, an
 
 ## Notifications (`notifications`)
 
-Tells you of what calls, by toasts and the desktop's notifications; the bell on the bar shows the last toasts again.
-
-Its widgets on the bar, which `[bar]` in look.toml places by id:
-
-- `notifications.recent`: A click shows the last toasts again.
+Tells you of what calls, by toasts and the desktop's notifications; the Bar's bell shows the last ones again, under Quiet.
 
 Its methods, `banda call notifications.<method>`: `pushes`, `tells`.
 

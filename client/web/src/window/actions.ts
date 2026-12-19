@@ -766,7 +766,7 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
   },
   {
     // Quiet (ADR 0098, decision 21): on until turned off, or off at once,
-    // however long it was on for. The foot's bell turns it on for a while.
+    // however long it was on for. The Bar's bell turns it on for a while.
     id: "quiet.toggle",
     section: "Tasks",
     title: "Turn Quiet on or off",

@@ -41,6 +41,7 @@ import { flowWidget } from "./bar/flow/Flow"
 import { problemsWidget } from "./bar/problems/Problems"
 import { awakeWidget } from "./bar/awake/Awake"
 import { updateWidget } from "./bar/update/Update"
+import { bellWidget } from "./bar/bell/Bell"
 import { modules } from "./modules"
 import { keepProblem } from "./problems/keep"
 import { settingsPane } from "./settings/pane"
@@ -79,6 +80,7 @@ export const windowModule = defineModule({
     flowWidget,
     ...tilingWidgets,
     awakeWidget,
+    bellWidget,
     updateWidget,
     problemsWidget,
     connectionWidget,
