@@ -29,7 +29,9 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * 9): a mark for each message down the Thread's edge, which names it and
  * goes to it. Inside the Thread's message scroller, in a lane of its own
  * in the gutter (ADR 0058). In a Task card, the left edge reveals the
- * marks on hover or keyboard focus. The keys go the same
+ * marks on hover or keyboard focus. Under a finger, as on the phone, no
+ * marks show, as they are a pointer's to hover and aim at, and a screen
+ * reader still finds them (#4535). The keys go the same
  * way, in a Thread of any length: to the message before, or to the one
  * after and, past the last, to the Thread's end.
  */
@@ -80,7 +82,7 @@ export function Minimap({
     <nav
       aria-label="Your messages"
       className={cn(
-        "absolute top-1/2 z-10 flex h-[min(60%,calc(var(--marks)*0.75rem))] -translate-y-1/2 flex-col",
+        "absolute top-1/2 z-10 flex h-[min(60%,calc(var(--marks)*0.75rem))] -translate-y-1/2 flex-col pointer-coarse:sr-only",
         card
           ? "left-0 w-4 opacity-0 transition-opacity duration-(--dur-fast) focus-within:opacity-100 motion-reduce:transition-none [&:hover]:opacity-100"
           : "right-1.5"
