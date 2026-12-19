@@ -8,7 +8,8 @@ import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
   agentCalls,
-  firstThread,
+  addWork,
+  cardTask,
   GLASS,
   passOf,
   send,
@@ -41,14 +42,10 @@ async function shoot(name: string) {
 }
 
 test("a tab held at the end of a row that holds more than it shows scrolls the row, and goes past the tabs that did not show (#3883)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1100, height: 800 })
-  const card = page.locator("[data-next-card]")
   const row = card.locator("[data-tabs='0']")
   const tabs = row.locator("[data-carries]")
   const ids = () =>
@@ -122,16 +119,12 @@ test("a tab held at the end of a row that holds more than it shows scrolls the r
 })
 
 test("a tab is carried along its row, below to split the panel, and up again; each tile has its own tabs, its + opens there, and the last lower tab closed leaves one (#3865)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card, composer } = await cardTask(window)
   for (const name of ["one.txt", "two.txt"])
     writeFileSync(join(dir, "root", "Work", name), `${name}\n`)
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const upper = card.locator("[data-tabs='0']")
   const lower = card.locator("[data-tabs='1']")
   const tab = (row: Locator, name: string) =>
@@ -285,11 +278,9 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
 })
 
 test("a Task the old window arranged, a Pane before its Thread and three columns after, keeps the lower tile's tab as the focus leaves it, and each side takes the whole card (#3879)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card, composer } = await cardTask(window)
   type Kept = { id: string; panes: { id: string; kind: string }[] }
   const call = (method: string, params: object = {}) =>
     JSON.parse(window.banda("call", method, "--params", JSON.stringify(params)))
@@ -305,9 +296,7 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
       .flatMap(({ panes }) => panes)
       .find((pane) => pane.kind.startsWith(kind))!.id
 
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   for (const name of ["Files", "Terminal", "Browser"]) {
     const item = page.getByRole("menuitem", { name, exact: true })
     await expect(async () => {
@@ -378,14 +367,10 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
 })
 
 test("in the card a key, or the Banda menu's line, opens its Pane as a tab beside the Task's Agent, as the + does, and the Task stays in sight (#3956)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const upper = card.locator("[data-tabs='0']")
   const names = () => upper.locator("[data-carries]").allInnerTexts()
   const said = card.getByText("You said: hello")
@@ -410,14 +395,10 @@ test("in the card a key, or the Banda menu's line, opens its Pane as a tab besid
 })
 
 test("Alt+W leaves a Task's Agent, which has no ×, and closes a Pane beside it, which Ctrl+Shift+T brings back (row 56; #4248)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const upper = card.locator("[data-tabs='0']")
   const names = () => upper.locator("[data-carries]").allInnerTexts()
   const said = card.getByText("You said: hello")
@@ -440,14 +421,10 @@ test("Alt+W leaves a Task's Agent, which has no ×, and closes a Pane beside it,
 })
 
 test("archived, a Task closes its Panes with it: Files at once, and a terminal that runs a program asks first, under its tab (#4249)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const upper = card.locator("[data-tabs='0']")
   const names = () => upper.locator("[data-carries]").allInnerTexts()
   const said = card.getByText("You said: hello")
@@ -492,15 +469,11 @@ test("archived, a Task closes its Panes with it: Files at once, and a terminal t
 })
 
 test("Alt+Minus goes to the Task shown before and again forth, from the Agent and a terminal alike, and the head stays quiet but after a link (#4264)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card } = await cardTask(window)
   await send(window, "Write the docs")
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const head = card.locator("header[data-form='lead']")
   const back = head.locator("button[title^='Back to']")
   const title = head.locator("h2")
@@ -539,9 +512,9 @@ test("Alt+Minus goes to the Task shown before and again forth, from the Agent an
 })
 
 test("a Task a chat names opens as its own card, with the way back in its head until it is left; one the Agent asked opens as a tab of its card; Alt+Minus goes back after any move (#4264)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "Lead by hand")
   const starter = { dir: await passOf(window) }
   const asked = await agentCalls(starter, "send", {
@@ -552,7 +525,6 @@ test("a Task a chat names opens as its own card, with the way back in its head u
   await expect
     .poll(() => threadNamed(window, "Read the docs")?.latest?.state)
     .toBe("done")
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const card = page.locator("[data-next-card]")
   const head = card.locator("header[data-form='lead']")
@@ -607,15 +579,11 @@ test("a Task a chat names opens as its own card, with the way back in its head u
 })
 
 test("the Undo of an archive opens the card it closed again where it was in front, and no card of one that was not (#4281)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card } = await cardTask(window)
   await send(window, "Write the docs")
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const row = (name: RegExp) => sidebar.getByRole("option", { name })
   const archive = async (name: RegExp) => {
