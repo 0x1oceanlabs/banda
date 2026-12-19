@@ -71,6 +71,13 @@ is open (ADR 0180), and whoever has them pushes as the app.
    keys runs a gateway of its own: the address is a setting of the
    build, as the relay's is.
 
+7. **With no gateway, a phone is told nothing while its app is behind.**
+   A build with no gateway's address, or a phone whose Person did not
+   turn notices on, hands no subscription to a machine: the machine
+   pushes to its other devices as before, and the Task's call waits in
+   the phone's list for when the app is opened. Nothing else of the
+   phone depends on the gateway.
+
 ## What is not decided here
 
 - Whose the Firebase project is and where a trial gateway runs: Roma's,
