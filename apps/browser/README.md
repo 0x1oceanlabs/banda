@@ -153,7 +153,10 @@ PR.
     its `question.answered`. Once holds for that Agent until the engine
     restarts; Always and Deny are written to the machine's
     `browser.toml`. Then `browser.heard` says so, and the Task's Agent
-    gets the Person's message, in the words a window's tab says it. A
+    gets the Person's message, in the words a window's tab says it.
+    Each fact the browser writes (`browser.asked`, `browser.heard`,
+    `browser.unasked`, `browser.lent`) is declared once, with what it
+    says, in `fact.rs`'s `facts!`, which the contract carries. A
     pass that names no Thread is refused with the setting that allows
     the site. An address the Agent names on such a site, by
     `browser_open` or `browser_navigate`, loads nothing before the

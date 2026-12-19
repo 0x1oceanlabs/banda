@@ -33,13 +33,14 @@
 //!   (#1949).
 
 use crate::acting::Question;
+use crate::fact::{Asked, AskedSetup, Asking, Choice, Fact, Heard, Unasked};
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
     AgentId, Call, Event, EventFilter, Listener, ModuleProject, Named, Participant, ProjectId,
     Refusal,
 };
-use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -55,15 +56,6 @@ pub(crate) const HEARD: &str = "site-answers";
 /// files.
 pub type Write = Arc<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>;
 
-/// One answer `browser.asked` offers.
-#[derive(Serialize)]
-struct Choice {
-    id: &'static str,
-    name: &'static str,
-    allows: bool,
-    always: bool,
-}
-
 /// The answers, as the window's bar on a tab of its own offers them. None
 /// is marked `always`, though two are kept: a Question's drawer puts
 /// those under "More", and here each is a main answer, with its key.
@@ -75,35 +67,11 @@ const CHOICES: [Choice; 3] = [
 
 const fn choice(id: &'static str, name: &'static str, allows: bool) -> Choice {
     Choice {
-        id,
-        name,
+        id: Cow::Borrowed(id),
+        name: Cow::Borrowed(name),
         allows,
         always: false,
     }
-}
-
-/// The fact `browser.asked`, about a Thread: its Agent's call came to
-/// `site`, which the Person has not said of, and the Thread asks them.
-/// `ask` is the ID its Question's item takes.
-#[derive(Serialize)]
-struct Asked {
-    thread: String,
-    ask: String,
-    site: String,
-    /// Of a tab the Person lent from their window, signed in as them.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    yours: bool,
-    title: String,
-    note: String,
-    choices: [Choice; 3],
-}
-
-/// The fact `browser.unasked`, about a Thread: what `ask` asked of is
-/// gone, every tab it was asked on closed, and its Question closes.
-#[derive(Serialize)]
-struct Unasked {
-    thread: String,
-    ask: String,
 }
 
 /// Takes a machine's tab to an address once the Person allowed its site:
@@ -115,32 +83,11 @@ pub(crate) type Go = Arc<
         + Sync,
 >;
 
-/// The fact `browser.heard`, about a Thread: the Person's answer to
-/// `ask` holds now, and `says` is what its Agent is told.
-#[derive(Serialize)]
-struct Heard {
-    thread: String,
-    ask: String,
-    says: String,
-}
-
 /// The answers to the setup's Question.
 const SETUP_CHOICES: [Choice; 2] = [
     choice("set_up", "Set up", true),
     choice("not_now", "Not now", false),
 ];
-
-/// The fact `browser.asked`, about a Thread whose Agent's call found the
-/// browser not set up: `setup` says it is that Question.
-#[derive(Serialize)]
-struct AskedSetup {
-    thread: String,
-    ask: String,
-    setup: bool,
-    title: String,
-    note: String,
-    choices: [Choice; 2],
-}
 
 /// A Question that waits: whose call asked it, in which Thread, and of
 /// which site, with the tabs it was asked on and the address each waits
@@ -385,7 +332,8 @@ impl Asks {
         };
         let by = call.participant();
         let emitted = call.project().write(move |tx| {
-            tx.emit("browser.asked", 1, Some(&asked.thread), by, &asked)?;
+            let thread = asked.thread.clone();
+            Fact::Asked(Asking::Site(asked)).emit(tx, Some(&thread), by)?;
             Ok(())
         });
         emitted.await.map_err(|error| {
@@ -519,7 +467,8 @@ impl Asks {
         };
         let by = call.participant();
         let emitted = call.project().write(move |tx| {
-            tx.emit("browser.asked", 1, Some(&asked.thread), by, &asked)?;
+            let thread = asked.thread.clone();
+            Fact::Asked(Asking::Setup(asked)).emit(tx, Some(&thread), by)?;
             Ok(())
         });
         match emitted.await {
@@ -547,14 +496,14 @@ impl Asks {
         };
         let mut open = BTreeMap::new();
         for event in own {
-            let ask = event.payload["ask"].as_str().unwrap_or_default().to_owned();
-            match (event.kind.as_str(), event.subject) {
-                ("browser.asked", Some(thread)) => {
-                    open.insert(ask, (event.seq, thread, event.author));
+            match (Fact::read(&event), event.subject) {
+                (Some(Fact::Asked(asked)), Some(thread)) => {
+                    open.insert(asked.ask().to_owned(), (event.seq, thread, event.author));
                 }
-                _ => {
+                (Some(Fact::Heard(Heard { ask, .. }) | Fact::Unasked(Unasked { ask, .. })), _) => {
                     open.remove(&ask);
                 }
+                _ => {}
             }
         }
         // An answer or a close comes after its Question, from the App
@@ -680,7 +629,8 @@ impl Asks {
                     let (ack, by) = (heard.ack(&event), event.author);
                     let write = project.write(move |tx| {
                         tx.ack(&ack)?;
-                        tx.emit("browser.heard", 1, Some(&told.thread), by, &told)?;
+                        let thread = told.thread.clone();
+                        Fact::Heard(told).emit(tx, Some(&thread), by)?;
                         Ok(())
                     });
                     write.await
@@ -756,7 +706,8 @@ fn said_later(
         };
         let told = Heard { says, ..told };
         let said = project.write(move |tx| {
-            tx.emit("browser.heard", 1, Some(&told.thread), by, &told)?;
+            let thread = told.thread.clone();
+            Fact::Heard(told).emit(tx, Some(&thread), by)?;
             Ok(())
         });
         if let Err(error) = said.await {
@@ -841,19 +792,22 @@ async fn asked_before(
         kinds: Some(vec!["browser.asked".to_owned()]),
     };
     while let Ok(Some(event)) = project.event_before(before, asked.clone()).await {
-        if event.payload["ask"] == item {
-            if event.payload["setup"] == true {
-                let thread = thread.parse().ok()?;
-                return Some(Open::Setup { thread });
-            }
-            return Some(Open::Site {
-                project: project.id(),
-                agent: event.author.agent()?,
-                thread: thread.to_owned(),
-                site: event.payload["site"].as_str()?.to_owned(),
-                yours: event.payload["yours"] == true,
-                tabs: BTreeMap::new(),
-            });
+        if let Some(Fact::Asked(asked)) = Fact::read(&event)
+            && asked.ask() == item
+        {
+            return match asked {
+                Asking::Setup(_) => Some(Open::Setup {
+                    thread: thread.parse().ok()?,
+                }),
+                Asking::Site(asked) => Some(Open::Site {
+                    project: project.id(),
+                    agent: event.author.agent()?,
+                    thread: thread.to_owned(),
+                    site: asked.site,
+                    yours: asked.yours,
+                    tabs: BTreeMap::new(),
+                }),
+            };
         }
         before = event.seq;
     }
@@ -864,8 +818,9 @@ async fn asked_before(
 /// Agent that asked it; `why` what stays open when the log refuses.
 async fn say_unasked(project: &ModuleProject, gone: Vec<(Participant, Unasked)>, why: &str) {
     let unasked = project.write(move |tx| {
-        for (by, unasked) in &gone {
-            tx.emit("browser.unasked", 1, Some(&unasked.thread), *by, unasked)?;
+        for (by, unasked) in gone {
+            let thread = unasked.thread.clone();
+            Fact::Unasked(unasked).emit(tx, Some(&thread), by)?;
         }
         Ok(())
     });

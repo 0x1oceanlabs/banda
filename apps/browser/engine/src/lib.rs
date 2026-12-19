@@ -29,6 +29,7 @@ pub mod acting;
 pub mod asks;
 pub mod chromium;
 pub mod driver;
+mod fact;
 mod following;
 pub mod given;
 mod machine;
@@ -44,6 +45,7 @@ use banda_kernel::{
     Call, Can, Error, Kind, Module, ModuleProject, Nothing, Picture, Refusal, Right, Stream, Tool,
 };
 use banda_system::host::Node;
+use fact::Fact;
 use machine::{Machine, Place, Work};
 use schemars::JsonSchema;
 pub use seen::{SeenTab, TabPlace};
@@ -748,7 +750,8 @@ impl Browser {
         };
         let by = call.participant();
         call.command(move |tx| {
-            tx.emit("browser.lent", 1, Some(&lent.thread), by, &lent)?;
+            let thread = lent.thread.clone();
+            Fact::Lent(lent).emit(tx, Some(&thread), by)?;
             Ok(())
         })
         .await
@@ -975,7 +978,7 @@ fn said(read: &ReadTab) -> String {
 }
 
 banda_kernel::methods! {
-    Browser(Call) as "BrowserMethods" in "browser/" {
+    Browser(Call) as "BrowserMethods" in "browser/" facts Fact {
         /// The tabs you may use: those your Project's Agents opened, and
         /// those your Person lent your Task. Each with its id, which the
         /// other browser tools take, its address and title, whether an
