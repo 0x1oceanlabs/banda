@@ -277,9 +277,9 @@ jobs:
       # Signed with the Developer ID where the environment gives its
       # certificate, and notarized where it gives the App Store Connect key
       # (electron-builder.config.mjs); scripts/package.sh hands them to
-      # electron-builder alone. Else ad hoc, in a PR too,
-      # which electron-builder otherwise leaves unsigned: Apple silicon runs
-      # nothing unsigned.
+      # electron-builder alone. Else ad hoc, in a PR too, which
+      # electron-builder otherwise leaves unsigned: Apple silicon runs nothing
+      # unsigned.
       - name: pack
         run: scripts/package.sh ${{ matrix.app }}
         env:
