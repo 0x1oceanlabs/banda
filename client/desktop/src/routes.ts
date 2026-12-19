@@ -96,7 +96,8 @@ const ANOTHERS = refused("it says the host key that another machine proved")
  * engine from before joined keeps no road there of its own, and the road
  * handed stands (#3045; 4c takes main's `host-doors.json` out). One the
  * engine would not take stays on the roads it had, and says why: refused
- * where the network removed it for good, else away for now. */
+ * where the network removed it for good or it is one past the most, else
+ * away for now. */
 const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
   Effect.gen(function* () {
     if (run.key === undefined)
@@ -126,8 +127,12 @@ const toHold = (host: Listed, run: Run): Effect.Effect<Door | Ended> =>
         Console.error(
           `banda: this machine's engine does not hold ${host.name}: ${no.message}`
         ).pipe(
+          // Removed by the network, or past the most a device is handed
+          // (ADR 0152, decision 6): neither passes by itself.
           Effect.as(
-            no.code === "revoked" ? refused(no.message) : away(no.message)
+            no.code === "revoked" || no.code === "conflict"
+              ? refused(no.message)
+              : away(no.message)
           )
         )
       )

@@ -316,7 +316,7 @@ uninvite: CommandMethod<InvitationId, null>,
 /**
  * Hands a device other machines it was let in on: a machine
  * handed again is as handed now, those not handed now stay, and
- * past 16 the oldest go. It reads them in its own record
+ * one past 64 is refused. It reads them in its own record
  * (`network.list`) and reaches each at its door, and the page
  * this machine serves may connect there.
  */
