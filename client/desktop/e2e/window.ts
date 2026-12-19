@@ -1005,13 +1005,16 @@ export async function cardTask(
   const sidebar = sidebarOf(page)
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
-  // Its line, by its title, the words as given.
-  await sidebar.getByRole("option", { name: new RegExp(`^${text},`) }).click()
-  await leaveSidebar(page)
   const card = page.locator("[data-next-card]")
-  await expect(
-    card.getByRole("log").getByText(text, { exact: true }).first()
-  ).toBeVisible()
+  const said = card.getByRole("log").getByText(text, { exact: true }).first()
+  // Its line, by its title, the words as given: again, where a click came
+  // as the list drew anew and only picked it.
+  const line = sidebar.getByRole("option", { name: new RegExp(`^${text},`) })
+  await expect(async () => {
+    await line.click()
+    await expect(said).toBeVisible({ timeout: 3000 })
+  }).toPass()
+  await leaveSidebar(page)
   const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
   return { card, composer }
 }

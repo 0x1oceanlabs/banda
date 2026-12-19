@@ -10,7 +10,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { addWork, pictures, read, startWindow, type Window } from "./window"
+import {
+  addWork,
+  cardTask,
+  pictures,
+  read,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 test.afterEach(async () => {
@@ -78,7 +85,7 @@ test("by default the clock waits in Edit bar's tray, off the Bar, and put on it 
 test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
   window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
-  await addWork(window)
+  await cardTask(window)
   const bar = page.getByRole("banner")
   const clock = bar.locator("[data-widget='clock.now']")
   const problems = bar.locator("[data-widget='window.problems']")
