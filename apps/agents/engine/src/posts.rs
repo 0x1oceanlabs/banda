@@ -24,11 +24,29 @@ pub struct PostAgain {
 }
 
 /// The words that go: the question in bold, the Person's answer as they
-/// gave it, and where they gave it. A title is one line already; its
-/// stars are written as stars, so the bold holds.
+/// gave it, and where they gave it. The title is the Agent's, and goes
+/// as `plain`.
 pub fn words(title: &str, answer: &str) -> String {
-    let title = title.replace('*', "\\*");
+    let title = plain(title);
     format!("**{title}**\n{answer}\n\n<sub>Answered in Banda.</sub>")
+}
+
+/// The Agent's `text` as it reads, with nothing in it that acts in the
+/// Person's name (#4355): each ASCII mark is escaped, so no markup or
+/// HTML works, and an empty comment follows each `@` and `#`, which
+/// GitHub would take for a mention or a reference past the escape.
+fn plain(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len() * 2);
+    for mark in text.chars() {
+        if mark.is_ascii_punctuation() {
+            plain.push('\\');
+        }
+        plain.push(mark);
+        if matches!(mark, '@' | '#') {
+            plain.push_str("<!-- -->");
+        }
+    }
+    plain
 }
 
 /// `name`, ended as a sentence: its own mark where it has one.
@@ -57,11 +75,12 @@ fn answer_of(body: &Body) -> Option<String> {
 }
 
 /// The answer `answer` with `values` to such a Question's `form`, as it
-/// is posted.
+/// is posted: the choice's name is the Agent's, and goes as `plain`; the
+/// Person's own words go as they wrote them.
 fn answer_in(form: &[Field], answer: &str, values: Option<&Values>) -> Option<String> {
     match own_asks::chosen(form, answer, values) {
-        (Some(chosen), Some(own)) => Some(format!("{} {own}", ended(chosen))),
-        (Some(chosen), None) => Some(ended(chosen)),
+        (Some(chosen), Some(own)) => Some(format!("{} {own}", plain(&ended(chosen)))),
+        (Some(chosen), None) => Some(plain(&ended(chosen))),
         (None, Some(own)) => Some(own.to_owned()),
         (None, None) => None,
     }
@@ -234,7 +253,7 @@ mod tests {
     fn the_cards_words_are_the_engines() {
         let choices = json!([
             { "value": "1", "name": "One list" },
-            { "value": "2", "name": "Two lists?" },
+            { "value": "2", "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>" },
         ]);
         let form: Vec<Field> = serde_json::from_value(json!([{
             "id": "answer", "title": "Answer", "required": false, "secret": false,
@@ -242,12 +261,12 @@ mod tests {
             "other": "answer_custom",
         }]))
         .unwrap();
-        let title = "Merge the *sidebar*'s lists?";
+        let title = "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`";
         let cases: Vec<Value> = [
             json!({ "answer": "1" }),
             json!({ "answer": "2" }),
             json!({ "answer": "1", "answer_custom": "  Keep two till the phone lands. " }),
-            json!({ "answer_custom": "Neither." }),
+            json!({ "answer_custom": "Neither, @octocat: *mine* as written." }),
             json!({}),
         ]
         .into_iter()

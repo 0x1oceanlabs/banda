@@ -19,9 +19,11 @@ const LIMIT: Duration = Duration::from_secs(30);
 /// Why GitHub could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missed {
-    /// No `gh`, or no sign-in: the Person mends it, and the bar says
-    /// nothing meanwhile.
+    /// No `gh`: the Person mends it, and the bar says nothing meanwhile.
     Person(String),
+    /// No sign-in to GitHub, which the Person mends too: each use says
+    /// it in its own words, a read as `words`, a post as its own.
+    SignedOut,
     /// GitHub asks Banda to wait.
     RateLimited,
     /// Anything else: the network, GitHub. It reads again later.
@@ -33,6 +35,9 @@ impl Missed {
         match self {
             Missed::Person(words) | Missed::Failed(words) => words.clone(),
             Missed::RateLimited => "GitHub asks Banda to wait before reading again.".into(),
+            Missed::SignedOut => {
+                "Sign in to GitHub with `gh auth login` to see pull requests.".into()
+            }
         }
     }
 }
@@ -277,15 +282,9 @@ fn api(host: &str) -> String {
     }
 }
 
-/// Why GitHub could not be read, which the Person mends.
-fn person(words: &str) -> Missed {
-    Missed::Person(words.to_owned())
-}
-
 /// What the GraphQL API at `url` answers `query` with, asked with `token`.
 async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Value, Missed> {
-    const SIGN_IN: &str = "Sign in to GitHub with `gh auth login` to see pull requests.";
-    let token = token.ok_or_else(|| person(SIGN_IN))?;
+    let token = token.ok_or(Missed::SignedOut)?;
     let client = banda_system::https::client().map_err(Missed::Failed)?;
     let body = serde_json::json!({ "query": query }).to_string();
     let asked = client
@@ -310,7 +309,7 @@ async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Valu
     let read = serde_json::from_str::<Value>(&text).ok();
     match status {
         200..=299 => read.ok_or_else(|| Missed::Failed("GitHub's answer was not JSON.".into())),
-        401 => Err(person(SIGN_IN)),
+        401 => Err(Missed::SignedOut),
         _ if text.to_ascii_lowercase().contains("rate limit") => Err(Missed::RateLimited),
         _ => {
             let said = read.as_ref().and_then(|read| read["message"].as_str());
@@ -366,9 +365,7 @@ fn missed(stderr: &str, stdout: &str) -> Missed {
         return Missed::RateLimited;
     }
     if said.contains("gh auth login") || said.contains("not logged") || said.contains("401") {
-        return Missed::Person(
-            "Sign in to GitHub with `gh auth login` to see pull requests.".into(),
-        );
+        return Missed::SignedOut;
     }
     let line = stderr
         .lines()
@@ -884,7 +881,7 @@ mod tests {
                 "To get started with GitHub CLI, please run:  gh auth login",
                 ""
             ),
-            Missed::Person(_)
+            Missed::SignedOut
         ));
         assert!(matches!(
             missed("dial tcp: no route", ""),
@@ -980,7 +977,7 @@ mod tests {
         // Signed out: no request, and the Person's words.
         banda_system::gh::keep("api.test", None);
         let read = read_where(&gh, std::slice::from_ref(&pull), 0, true, |_| url.clone()).await;
-        assert!(matches!(read, Err(Missed::Person(_))));
+        assert!(matches!(read, Err(Missed::SignedOut)));
         // Where it does not hold, the Person's gh reads them, as before.
         let read = read_where(&gh, &[pull], 0, false, |_| unreachable!()).await;
         assert!(read.is_ok());
@@ -991,7 +988,7 @@ mod tests {
     async fn the_api_s_refusals_are_told_apart() {
         let (url, _) = api_answering(401, r#"{"message":"Bad credentials"}"#).await;
         let asked = asked_api(&url, Some("t".to_owned()), "query { viewer { login } }").await;
-        assert!(matches!(asked, Err(Missed::Person(_))));
+        assert!(matches!(asked, Err(Missed::SignedOut)));
         let (url, _) = api_answering(403, r#"{"message":"API rate limit exceeded"}"#).await;
         let asked = asked_api(&url, Some("t".to_owned()), "query { viewer { login } }").await;
         assert_eq!(asked, Err(Missed::RateLimited));

@@ -46,7 +46,8 @@ goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
 words as they are with the Person's own sign-in, `addComment` on the
 page's node. It acks the fact before it posts, so a comment in their
 name goes once at most, and says `answer.posted` with the comment's
-address, or `answer.unposted` with why. A page of another repository
+address, or `answer.unposted` with why: with no sign-in to GitHub, a
+why of its own, not a read's. A page of another repository
 than the Project's is posted on too: the Person sees it on the card
 before they answer. The same listener hears `question.asked` with a page,
 reads whether its repository is private once a repository while the
