@@ -317,12 +317,8 @@ export function Transcript({
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
                   card
-                    ? cardRoom(
-                        line,
-                        lines[index - 1],
-                        line === lastRow,
-                        known.live
-                      )
+                    ? line !== lastRow &&
+                        roomAfter(line, lines[index + 1], known.live)
                     : line.kind === "item" &&
                         line.item.body.kind === "message" &&
                         !pointsAt(line.item) &&
@@ -414,37 +410,36 @@ export function Transcript({
   )
 }
 
-/** In a card the actions occupy the gap after a message. Keep the
- * last row whole for the scroller, and the gap after a streaming reply
- * until its actions appear. A new request starts a distinct exchange. */
-function cardRoom(
-  line: Line,
-  before: Line | undefined,
-  last: boolean,
-  live?: Item
-) {
-  // Keep the clock with the work it times, even for a single call.
-  const workTurn =
-    before?.kind === "work"
-      ? before.turn
-      : before?.kind === "item" && isWorkKind(before.item.body.kind)
-        ? before.item.turn
+/** Adjust the scroller's gap-5 once per pair, on the earlier row.
+ * The last row stays whole. An absent next line here is a row outside
+ * the timeline, such as the Queue. */
+function roomAfter(line: Line, next: Line | undefined, live?: Item) {
+  const message =
+    next?.kind === "item" &&
+    next.item.body.kind === "message" &&
+    !pointsAt(next.item)
+      ? next.item
+      : undefined
+  const request = message?.author.kind === "person"
+  if (line.kind === "item" && line.item.body.kind === "message") {
+    // A new request leaves extra room. A Question has no actions,
+    // a streaming reply reserves theirs, a finished message includes them.
+    if (pointsAt(line.item)) return request ? "mb-2" : undefined
+    if (line.item === live && !isPersons(line)) return request ? "mb-3" : "mb-1"
+    return request ? "-mb-3" : "-mb-5"
+  }
+  if (request) return "mb-4"
+
+  const turn =
+    line.kind === "work"
+      ? line.turn
+      : line.kind === "item" && isWorkKind(line.item.body.kind)
+        ? line.item.turn
         : undefined
-  if (line.kind === "working" && line.turn.id === workTurn) return "-mt-4"
-  // One that points at a Question draws it, with no actions under it.
-  if (line.kind !== "item" || line.item.body.kind !== "message") return
-  if (pointsAt(line.item)) return
-  const person = line.item.author.kind === "person"
-  return cn(
-    !last && (person || line.item !== live ? "-mb-5" : "mb-1"),
-    !person && workTurn && workTurn === line.item.turn && "mt-1",
-    person &&
-      before &&
-      (before.kind === "item" && before.item.body.kind === "message"
-        ? "mt-2"
-        : "mt-4"),
-    !person && before?.kind === "fold" && "-mt-2"
-  )
+  if (next?.kind === "working" && next.turn.id === turn) return "-mb-4"
+  if (!message) return
+  if (line.kind === "fold") return "-mb-2"
+  if (turn && message.turn === turn) return "mb-1"
 }
 
 /** An Arc's lines leave its orb's room at their left, all of them, so
