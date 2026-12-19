@@ -18,7 +18,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 crate::methods! {
-    Members(Asked<'_>) as "MembersMethods" in "./" {
+    Members(Asked<'_>) as "MembersMethods" in "./" facts MembersFact {
         /// This machine's members, each with their role.
         call list(Nothing) -> Vec<Member>, Read;
         /// Gives a member another role. The Person who set the machine up
@@ -70,8 +70,14 @@ pub(crate) const MEMBERS: &str = "members";
 /// author who made it.
 pub const MEMBER_CHANGED: &str = "changed";
 
-/// The version of [`MEMBER_CHANGED`]'s payload.
-const VERSION: u32 = 1;
+crate::facts! {
+    /// What the kernel writes of this machine's members, as `members`.
+    pub(crate) enum MembersFact in "./", version 1 {
+        /// A Person's role or name changed, or they are no member.
+        #[serde(rename = "changed")]
+        Changed(MemberChanged),
+    }
+}
 
 /// How many facts are read at once as the members are read through.
 const PAGE: usize = 1000;
@@ -449,7 +455,7 @@ async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> 
     let subject = changed.person.to_string();
     (machine.store())
         .write(MEMBERS, move |tx| {
-            let said = tx.emit(MEMBER_CHANGED, VERSION, Some(&subject), author, &changed)?;
+            let said = MembersFact::Changed(changed).emit(tx, Some(&subject), author)?;
             Ok(said.at)
         })
         .await
@@ -490,6 +496,19 @@ pub trait Starters: Send + Sync + 'static {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its readers name its kind by [`MEMBER_CHANGED`]: the kind its
+    /// declaration writes.
+    #[test]
+    fn its_readers_name_the_kind_it_writes() {
+        let changed = MembersFact::Changed(MemberChanged {
+            person: PersonId::new(),
+            role: None,
+            name: None,
+        });
+        let said = serde_json::to_value(changed).unwrap();
+        assert_eq!(said["kind"], MEMBER_CHANGED);
+    }
 
     /// A fact this engine writes, with a name, reads on an engine from
     /// before names: its `MemberChanged` had a Person and a role alone, and
