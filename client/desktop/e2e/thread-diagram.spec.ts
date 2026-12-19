@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -11,9 +11,9 @@ test.afterEach(async () => {
 // what came there: the window's first diagram, whose renderer is yet to
 // load, moved it three times.
 test("the window's first diagram keeps its place until it is drawn: a low one moves nothing, a tall one moves the reply once (#3832)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { card, composer } = await cardTask(window)
   await page.evaluate(() => {
     const heights: number[][] = []
     Object.assign(globalThis, { heights })
@@ -38,7 +38,7 @@ test("the window's first diagram keeps its place until it is drawn: a low one mo
     ].join("\n\n")
   )
   await composer.press("Enter")
-  const drawn = thread
+  const drawn = card
     .locator("[data-quotable]")
     .last()
     .locator("[data-streamdown=mermaid] svg .node")

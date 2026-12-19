@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -8,24 +8,24 @@ test.afterEach(async () => {
 })
 
 test("all seven effort levels fit inside the picker", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { card, composer } = await cardTask(window)
   await composer.fill("which effort")
   await composer.press("Enter")
-  await thread.getByRole("button", { name: "Model: Fast, Medium" }).click()
+  await card.getByRole("button", { name: "Model: Fast, Medium" }).click()
   const effort = page.getByRole("radiogroup", { name: "Effort" })
   await expect(effort.getByRole("radio")).toHaveCount(7)
   expect(await effort.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   await effort.getByRole("radio", { name: "Persistent" }).click()
   await expect(
-    thread.getByRole("button", { name: "Model: Fast, Persistent" })
+    card.getByRole("button", { name: "Model: Fast, Persistent" })
   ).toBeVisible()
 })
 
 for (const accepted of [true, false]) {
   test(`a clicked effort level waits for the engine to ${accepted ? "confirm" : "refuse"} it`, async () => {
-    window = await startWindow({ old: true })
+    window = await startWindow()
     const { page } = window
     let confirm = () => {}
     let calls = 0
@@ -57,10 +57,10 @@ for (const accepted of [true, false]) {
       })
     })
     await page.reload()
-    const { thread, composer } = await firstThread(page)
+    const { card, composer } = await cardTask(window)
     await composer.fill("which settings")
     await composer.press("Enter")
-    const model = thread.getByRole("button", { name: /^Model:/ })
+    const model = card.getByRole("button", { name: /^Model:/ })
     await expect(model).toHaveAccessibleName("Model: Fast, Medium")
     await model.click()
     // The level chosen stays as it was until the engine answers.
@@ -77,7 +77,7 @@ for (const accepted of [true, false]) {
       accepted ? "Max" : "Medium"
     )
     if (!accepted) {
-      await expect(thread.getByText("The settings were refused.")).toBeVisible()
+      await expect(card.getByText("The settings were refused.")).toBeVisible()
       return
     }
 
