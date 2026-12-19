@@ -324,8 +324,10 @@ fn says(
 
 /// Why a word is held: the Person's own word of its Project by name; an
 /// engine that says nothing of its Project's trust, as one from before
-/// does; or a Project they have not trusted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// does; or a Project they have not trusted. Kept with the held word, so
+/// its Question is asked again in its words where its Task moves (#3960).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Why {
     Named,
     Older,

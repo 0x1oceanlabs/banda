@@ -10235,6 +10235,87 @@ async fn a_task_that_moved_to_another_machine_names_others_as_that_one_does() {
     assert_eq!(others_named(&home.thread(&a).await), on_mac_names);
 }
 
+/// The Project and machine each card of what `view`'s Agent sent names
+/// the Task it went to by: none for this Project and this machine.
+fn sent_named(view: &ThreadView) -> Vec<(Option<String>, Option<String>)> {
+    let named = |item: &Item| match &item.body {
+        Body::Sent { sent } => Some((sent.to.project_name.clone(), sent.to.machine.clone())),
+        _ => None,
+    };
+    view.items.iter().filter_map(named).collect()
+}
+
+/// A card of what a Task sent a Task of its own Project names that
+/// Project once the Task moved to another, and the machine it left once
+/// it moved to another machine; moved back, it is of this Project again
+/// (#3960).
+#[tokio::test]
+async fn a_card_to_a_task_of_its_project_names_that_project_once_it_moved() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (c, _) = on_arc.finish(None, "good day").await;
+    let (a, agent_a) = on_arc.at_work().await;
+    let tell = json!({ "thread": c, "project": on_arc.project, "text": "noted" });
+    on_arc.call(agent_a, "agents.tell", tell).await.unwrap();
+    on_arc.rests(&a).await;
+    assert_eq!(sent_named(&on_arc.thread(&a).await), [(None, None)]);
+
+    let work = Some("Work".to_owned());
+    let (beside, _) = on_arc.beside("Beside").await;
+    (on_arc.move_to(on_arc.person(), &a, beside.project))
+        .await
+        .unwrap();
+    assert_eq!(sent_named(&beside.thread(&a).await), [(work.clone(), None)]);
+    (beside.move_to(beside.person(), &a, on_arc.project))
+        .await
+        .unwrap();
+    assert_eq!(sent_named(&on_arc.thread(&a).await), [(None, None)]);
+
+    let (home, _) = on_mac.beside("Home").await;
+    move_across_named(&on_arc, &home, &a, ["arc", "m1pro"])
+        .await
+        .unwrap();
+    let arc_name = Some("arc".to_owned());
+    assert_eq!(sent_named(&home.thread(&a).await), [(work, arc_name)]);
+    move_across_named(&home, &on_arc, &a, ["m1pro", "arc"])
+        .await
+        .unwrap();
+    assert_eq!(sent_named(&on_arc.thread(&a).await), [(None, None)]);
+}
+
+/// The Question of a word held for its Person's yes names its sender's
+/// machine as the machine its Task moved to says it (#3960): the one it
+/// left by its name, and none once it is back on the sender's.
+#[tokio::test]
+async fn a_held_words_question_names_its_sender_as_the_machine_its_task_moved_to_does() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (home, _) = on_mac.beside("Home").await;
+    let (b, _) = home.finish(None, "hi there").await;
+    let (_, agent_a) = on_mac.at_work().await;
+    let trust = json!({ "project": on_mac.project, "trusted": false });
+    let untrusts = on_mac.call_in(None, on_mac.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let ask = json!({ "thread": b, "project": home.project, "text": "count" });
+    on_mac.call(agent_a, "agents.send", ask).await.unwrap();
+    let title = |view: &ThreadView| match &open_question(view).unwrap().body {
+        Body::Question { title, .. } => title.clone(),
+        _ => panic!("a Question"),
+    };
+    let here = title(&home.until(&b, asking).await);
+    assert!(here.contains("in Work, a Project"), "{here}");
+
+    move_across_named(&home, &on_arc, &b, ["m1pro", "arc"])
+        .await
+        .unwrap();
+    let there = title(&on_arc.until(&b, asking).await);
+    assert_eq!(there, here.replace("in Work,", "in Work on m1pro,"));
+    move_across_named(&on_arc, &home, &b, ["arc", "m1pro"])
+        .await
+        .unwrap();
+    assert_eq!(title(&home.until(&b, asking).await), here);
+}
+
 /// And so where they come to nothing here, as the machine they were held
 /// for left the network: `queued::settle`, not `carry`.
 #[tokio::test]

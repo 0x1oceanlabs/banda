@@ -103,6 +103,7 @@ pub async fn move_task(
     if let Some(earlier) = earlier {
         came = came.with_own("sessions", earlier);
     }
+    let came = came.in_project((here.id(), &here.name()), project);
     // The turns that wait in it start there once it left here, as its
     // last word says (`moving::left`).
     let (came, waits) = came.held_while_carried();
