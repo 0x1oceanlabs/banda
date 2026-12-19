@@ -3,54 +3,40 @@
  * 4). */
 import { useState } from "react"
 import { Trace } from "@banda/ui/components/trace"
-import { WorkFold } from "../entries/parts/WorkFold"
+import { Command } from "../entries/parts/ToolCall"
+import { WorkFold, type WorkSummary } from "../entries/parts/WorkFold"
 import { useThreadAround } from "../thread/context"
-import type { Did, Line } from "../thread/timeline"
-import type { LineFacts } from "./types"
+import { holds } from "../thread/findIn"
+import { type Line, workDetails } from "../thread/timeline"
+import type { LineProps } from "./types"
 import { key, LineOf } from "./index"
 
-/** A line that folds `lines` under its `title`, open while it holds what
- * the Person looks for. */
-export function Folded({
-  icon,
-  title,
-  did,
-  found,
-  lines,
-  facts,
-  children,
-}: {
-  icon: React.ReactNode
-  title: React.ReactNode
-  did?: Did
-  children?: React.ReactNode
-  found: boolean
-  lines: Line[]
-  facts: LineFacts
-}) {
+type FoldProps = LineProps<"work" | "fold">
+
+/** Find reveals a match without changing what the Person opened. */
+export function Folded({ line, facts, ...summary }: FoldProps & WorkSummary) {
   const [open, setOpen] = useState(false)
   return (
     <Trace>
       <WorkFold
-        icon={icon}
-        title={title}
-        did={did}
-        open={open || found}
+        {...summary}
+        open={open || holds(line, facts.finding)}
         onOpenChange={setOpen}
       >
-        {children ?? <List lines={lines} facts={facts} />}
+        <Details line={line} facts={facts} />
       </WorkFold>
     </Trace>
   )
 }
 
-/** The lines a fold or a line of work opens to, one list: its calls and
- * thoughts close together, what it wrote or asked with room around. */
-function List({ lines, facts }: { lines: Line[]; facts: LineFacts }) {
+/** Build the list only inside the open panel. */
+function Details({ line, facts }: FoldProps) {
   const { card } = useThreadAround()
+  const details = workDetails(line)
+  if (typeof details === "string") return <Command command={details} />
   return (
     <div className="flex flex-col gap-2 py-0.5">
-      {lines.map((line) => (
+      {details.map((line) => (
         <div key={key(line)} className={room(line, card)}>
           <LineOf line={line} facts={facts} />
         </div>

@@ -333,6 +333,13 @@ function runOf(item: Item): Run | undefined {
   return undefined
 }
 
+/** A live call and the group it grows into keep the first item's key,
+ * so a list opened while the call ran stays open. */
+function groupOf(kind: Run, items: Item[]) {
+  const first = items[0]
+  return { kind, id: `${kind}-${first.id}`, turn: first.turn, items }
+}
+
 /** Calls and thoughts in a row from one turn make one line of work, and
  * sub-agents in a row from one turn one group; one alone stays itself. */
 function group(input: Row[]): Line[] {
@@ -341,13 +348,7 @@ function group(input: Row[]): Line[] {
   let kind: Run = "work"
   const flush = () => {
     if (run.length === 1) lines.push({ kind: "item", item: run[0] })
-    else if (run.length > 1)
-      lines.push({
-        kind,
-        id: `${kind}-${run[0].id}`,
-        turn: run[0].turn,
-        items: run,
-      })
+    else if (run.length > 1) lines.push(groupOf(kind, run))
     run = []
   }
   for (const row of input) {
@@ -503,6 +504,30 @@ function opened(line: Line): Line[] {
     : [line]
 }
 
+/** What a line of work opens to. A lone running command with nothing
+ * else to show opens directly. Keep the list for output, even when
+ * a page left that output for the call to read as it opens. */
+export function workDetails(
+  line: Extract<Line, { kind: "work" | "fold" }>
+): Line[] | string {
+  if (line.kind === "fold") return line.lines
+  const call = line.live?.doing
+  const tool = line.items[0]?.body
+  if (
+    line.items.length === 1 &&
+    call?.kind === "calling" &&
+    tool?.kind === "tool" &&
+    tool.tool === "execute" &&
+    !tool.output &&
+    !tool.more &&
+    tool.content.length === 0
+  ) {
+    const command = call.said.command ?? call.said.subject
+    if (command) return command
+  }
+  return opened(line)
+}
+
 /** The turn that runs says so at its live edge: after the last thing it
  * did, or else the message that asked for it. */
 function working(
@@ -519,22 +544,18 @@ function working(
   const at = after >= 0 ? after + 1 : lines.length
   const live: Live = { turn, ...(now && { doing: now }) }
   const above = lines[at - 1]
-  // Keep the first call's key as more arrive, so an open list stays open.
   // Never take a picture, Question, message or another turn into the clock.
   if (inChat && above && turnOf(above) === turn.id) {
     if (above.kind === "work")
       return lines.toSpliced(at - 1, 1, { ...above, live })
     if (above.kind === "item" && runOf(above.item) === "work")
       return lines.toSpliced(at - 1, 1, {
-        kind: "work",
-        id: `work-${above.item.id}`,
-        turn: turn.id,
-        items: [above.item],
+        ...groupOf("work", [above.item]),
         live,
       })
   }
   const row: Line = { kind: "working", ...live }
-  return [...lines.slice(0, at), row, ...lines.slice(at)]
+  return lines.toSpliced(at, 0, row)
 }
 
 /** Sub-agents or a Crew at work with no turn that runs say so at the
