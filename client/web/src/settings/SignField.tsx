@@ -164,7 +164,7 @@ export function SignField({
               onClick={() => setWay(one)}
               className={cn(TAB, "min-w-0 flex-1 shrink px-1")}
             >
-              {title}
+              <span className="truncate">{title}</span>
             </button>
           ))}
         </div>

@@ -4,16 +4,33 @@
  * no shadow. A tab strip is `Tabs`; this sets a value.
  *
  * `Segments` is a `radiogroup` and each `Segment` a `radio`, as their
- * readers know them.
+ * readers know them, and keys them as a radio group: Tab stops at the one
+ * picked, the arrows pick the next or the one before, round the ends.
  */
 import type * as React from "react"
 import { cn } from "../lib/utils"
 
-function Segments({ className, ...props }: React.ComponentProps<"div">) {
+/** How far each arrow moves the pick. */
+const STEPS: Readonly<Record<string, number>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+}
+
+function Segments({
+  className,
+  onKeyDown,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
     <div
       role="radiogroup"
       data-slot="segments"
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!event.defaultPrevented) step(event)
+      }}
       className={cn(
         "inline-flex w-fit shrink-0 items-center gap-0.5 rounded-control bg-foreground/6 p-0.5",
         className
@@ -21,6 +38,23 @@ function Segments({ className, ...props }: React.ComponentProps<"div">) {
       {...props}
     />
   )
+}
+
+/** The arrow `event` presses picks the next choice, or the one before. */
+function step(event: React.KeyboardEvent<HTMLDivElement>) {
+  const by = STEPS[event.key]
+  if (by === undefined) return
+  const choices = [
+    ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      '[role="radio"]:not(:disabled)'
+    ),
+  ]
+  const at = choices.findIndex((one) => one === document.activeElement)
+  if (at < 0) return
+  event.preventDefault()
+  const next = choices[(at + by + choices.length) % choices.length]!
+  next.focus()
+  next.click()
 }
 
 function Segment({
@@ -36,6 +70,7 @@ function Segment({
       type="button"
       role="radio"
       aria-checked={checked}
+      tabIndex={checked ? 0 : -1}
       data-slot="segment"
       data-checked={checked || undefined}
       className={cn(

@@ -16,7 +16,7 @@ const KIT = /import \{[^}]*\bTAB\b[^}]*\} from "@banda\/ui\/components\/tabs"/
 /** A fill, a shadow, a ring or a colour of the text, under a variant
  * too: a look, where beside the kit's a tab takes only its place. */
 const LOOK =
-  /(?:^|[\s:])(?:bg-|shadow-|ring-|text-(?!(?:ui|meta|small|xs|left|right|center)\b))[\w[]/
+  /(?:^|[\s:])(?:bg-|shadow-|ring-|text-(?!(?:ui|meta|small|xs|left|right|center|nowrap|wrap|ellipsis|clip|balance|pretty)\b))[\w[]/
 
 /** Whether `source` draws a tab of its own: a `role="tab"` whose classes
  * are not the kit's `TAB`, or a tab that adds a look to the kit's. */

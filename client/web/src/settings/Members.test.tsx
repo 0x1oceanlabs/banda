@@ -160,10 +160,10 @@ test("an invitation is made with the role picked and the name given, and Cancel 
   const root = await shown(engine)
   await act(async () => button(root, "Invite…")!.click())
   // The viewer role is not given out yet (#3418).
-  const tabs = [...document.querySelectorAll<HTMLElement>("[role=tab]")]
-  expect(tabs.map((one) => one.textContent)).toEqual(["Admin", "Member"])
+  const roles = [...document.querySelectorAll<HTMLElement>("[role=radio]")]
+  expect(roles.map((one) => one.textContent)).toEqual(["Admin", "Member"])
   expect(document.body.textContent).toContain("A member works in every")
-  await act(async () => tabs[0]!.click())
+  await act(async () => roles[0]!.click())
   expect(document.body.textContent).toContain("An admin does all a member does")
   expect(document.body.textContent).not.toContain("A member works in every")
   // No link without a name.
