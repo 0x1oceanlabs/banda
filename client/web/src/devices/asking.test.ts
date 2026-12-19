@@ -387,6 +387,52 @@ test("a call refused otherwise, or by this window's own machine, says the engine
   })
 })
 
+/** A machine that joins a network: it answers its first list, then is
+ * away as it ends its sessions, each ask sent `once` failing at once, and
+ * answers again after `back` ms; never, if none. */
+function rejoining(name: string, back?: number) {
+  const it = holding(name, [], `https://${name}.ts.net`)
+  const lists = it.at.engine.call as ReturnType<typeof vi.fn>
+  const answers = lists.getMockImplementation() as () => Promise<unknown>
+  let asked = 0
+  lists.mockImplementation(async () => {
+    asked += 1
+    if (asked === 1) return answers()
+    if (back === undefined || Date.now() < back) throw new Error("away")
+    return answers()
+  })
+  return { ...it, lists }
+}
+
+test("the machine just united is asked again until it answers through a relay, and named only once its time is up (#4523)", async () => {
+  vi.useFakeTimers()
+  try {
+    const home = holding("arc", [paired("phone", "arc")], "https://arc.ts.net")
+    home.command.mockImplementation(async (method: string) =>
+      method === "network.unite" ? { united: true } : null
+    )
+    // Back after three seconds, past the moment it used to be given.
+    const slow = rejoining("devbox", Date.now() + 3_000)
+    const done = bringIn(slow.at, [home.at])
+    await vi.advanceTimersByTimeAsync(4_500)
+    expect((await done).missed).toEqual([])
+    expect(slow.lists).toHaveBeenCalledTimes(4)
+    // Each ask after the union fails at once while it is away.
+    expect(slow.lists.mock.calls.slice(1)).toEqual(
+      Array(3).fill(["network.list", {}, { once: true }])
+    )
+    // What arc learned of it meanwhile is read once it answers.
+    expect(home.at.engine.call).toHaveBeenCalledTimes(2)
+    // Never back: named once its time is up, not waited on for ever.
+    const gone = rejoining("pi")
+    const never = bringIn(gone.at, [home.at])
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect((await never).missed).toEqual(["pi"])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("an asking says its kind, when it asked and the page's address it asks from", () => {
   expect(askedWords(ASK, 1_500)).toBe(
     "Browser · asked now · from arc.example.ts.net"

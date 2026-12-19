@@ -179,9 +179,12 @@ async function hand(
   })
 }
 
-/** How long after a machine joined a network its sessions are back, for
- * what is asked of it then. */
-const REJOINS_AFTER = 1500
+/** How long the machine that joined a network has to answer again, its
+ * sessions ended as it joined: through a relay it takes seconds (#4523). */
+const REJOINS_WITHIN = 30_000
+
+/** How long between two asks of a machine that has not answered again. */
+const ASKS_AGAIN_AFTER = 1500
 
 /** What `bringIn` did: the devices it let in on the machine joined, by
  * name; that machine's own window let in on the others, by its name
@@ -231,8 +234,10 @@ export async function bringIn(
     adminOnly: [],
     refused: [],
   }
-  const list = () =>
-    Promise.allSettled(all.map(({ engine }) => engine.call("network.list", {})))
+  const list = (machines: readonly Reached[] = all) =>
+    Promise.allSettled(
+      machines.map(({ engine }) => engine.call("network.list", {}))
+    )
   let listed = await list()
   // One network first: what each had before says what it gained.
   const [ofX, ofHome] = listed
@@ -254,17 +259,41 @@ export async function bringIn(
     united = made.united
     if (made.why) done.refused.push(made.why)
     // Each may be another device there now, and the machine that joined
-    // ends the sessions it had: asked again, once more after a moment.
-    if (united || made.why) listed = await list()
-    // One whose engine answered the call with a refusal is back already.
-    const away = listed.some(
-      (one, i) =>
-        one.status === "rejected" && !refusedCall(all[i]!.engine, one.reason)
-    )
-    if (united && away) {
-      await new Promise((done) => setTimeout(done, REJOINS_AFTER))
-      listed = await list()
-    }
+    // ends the sessions it had: it is asked again a moment after, until
+    // it answers or its time is up. Each ask is sent `once`, which fails
+    // while it is away, and is cut at the end of its time all the same.
+    if (united) {
+      const until = Date.now() + REJOINS_WITHIN
+      const askX = async () => {
+        let ends: ReturnType<typeof setTimeout> | undefined
+        const late = new Promise<never>((_, no) => {
+          const left = Math.max(0, until - Date.now())
+          ends = setTimeout(() => no(new Error("It did not answer.")), left)
+        })
+        const asked = x.engine.call("network.list", {}, { once: true })
+        try {
+          return {
+            status: "fulfilled",
+            value: await Promise.race([asked, late]),
+          } as const
+        } catch (reason) {
+          return { status: "rejected", reason } as const
+        } finally {
+          clearTimeout(ends)
+        }
+      }
+      let one: PromiseSettledResult<Listed> = await askX()
+      while (
+        one.status === "rejected" &&
+        !refusedCall(x.engine, one.reason) &&
+        Date.now() + ASKS_AGAIN_AFTER < until
+      ) {
+        await new Promise((done) => setTimeout(done, ASKS_AGAIN_AFTER))
+        one = await askX()
+      }
+      // The others, once it settled: what they learned of it meanwhile.
+      listed = [one, ...(await list(others))]
+    } else if (made.why) listed = await list()
   }
   // Where each machine that answered is reached, and each device by its
   // key with where it is paired.
