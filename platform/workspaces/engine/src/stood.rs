@@ -5,7 +5,7 @@
 //! so do those another machine said stand here, as that machine goes. A
 //! device known by another ID now takes its arrangement to that one.
 
-use super::{Aside, Change, Changed, Done, VERSION, Whose, keep_aside, load, load_aside};
+use super::{Aside, Change, Changed, Done, Fact, Whose, keep_aside, load, load_aside};
 use banda_kernel::{
     Call, CommandId, DeviceId, Error, Listener, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx, Undelivered,
@@ -13,16 +13,7 @@ use banda_kernel::{
 use banda_tiling::model::{self, Arrangement, PaneId, Seed, Shown};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-/// A Pane stands in a device's arrangement here, as it is placed or its
-/// kind or args change, shown or set aside.
-pub const SHOWN: &str = "pane.shown";
-
-/// A Pane no longer stands in a device's arrangement here as its
-/// Project's: it closed, its arrangement was reset, it went with its
-/// device, or it shows another Project's now, as beside a Task that moved
-/// there. Moved within the arrangement, it stays.
-pub const LEFT: &str = "pane.left";
+use ts_rs::TS;
 
 /// The Panes of other machines that stand here as each said it
 /// ([`hear`]), each with its last word, so they leave as their machine is
@@ -42,14 +33,16 @@ pub(crate) const THEIRS: &str = "CREATE TABLE workspaces_theirs (
 /// and what it shows; for `pane.left`, what it showed last. `machine` is
 /// another machine's, whose arrangement it is, as its key proved it
 /// (ADR 0182); none for this machine's own.
-#[derive(Serialize)]
-struct Stood<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    machine: Option<DeviceId>,
-    device: Option<DeviceId>,
-    pane: PaneId,
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export_to = "workspaces/")]
+pub struct Stood {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub machine: Option<DeviceId>,
+    pub device: Option<DeviceId>,
+    pub pane: PaneId,
     #[serde(flatten)]
-    shows: &'a Shown,
+    pub shows: Shown,
 }
 
 /// The kind of the effect that carries a word of where a Pane stands to
@@ -122,7 +115,7 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
         ));
     };
     call.command(move |tx| {
-        word.say(tx, machine, author)?;
+        word.say(tx, Some(machine), author)?;
         let (machine, device) = (machine.to_string(), Whose(word.device).row());
         let (pane, project) = (word.pane.to_string(), word.shows.project.to_string());
         tx.sql().execute(
@@ -145,16 +138,26 @@ pub(crate) async fn hear(call: Call, word: Word) -> Result<Done, Refusal> {
 }
 
 impl Word {
-    /// Says it here, as `machine`'s.
-    fn say(&self, tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), Error> {
-        let kind = if self.left { LEFT } else { SHOWN };
+    /// Says it here: as `machine`'s, or this machine's own with none.
+    fn say(
+        &self,
+        tx: &mut Tx<'_>,
+        machine: Option<DeviceId>,
+        author: Participant,
+    ) -> Result<(), Error> {
+        let fact = if self.left {
+            Fact::PaneLeft
+        } else {
+            Fact::PaneShown
+        };
         let said = Stood {
-            machine: Some(machine),
+            machine,
             device: self.device,
             pane: self.pane,
-            shows: &self.shows,
+            shows: self.shows.clone(),
         };
-        tx.emit(kind, 1, Some(&self.pane.to_string()), author, &said)
+        fact(said)
+            .emit(tx, Some(&self.pane.to_string()), author)
             .map(drop)
     }
 }
@@ -179,22 +182,16 @@ pub(crate) fn say(
     after: [&Arrangement; 2],
 ) -> Result<(), Error> {
     let (stood, stands) = (standing(before), standing(after));
-    let mut say = |kind: &str, pane: PaneId, shows: &Shown| {
-        let said = Stood {
-            machine: None,
-            device,
-            pane,
-            shows,
-        };
-        tx.emit(kind, 1, Some(&pane.to_string()), author, &said)?;
-        // And to the machine of its Project, if another: in order, by Pane
-        // and Project, so one machine away holds back no word to another.
+    let mut say = |left: bool, pane: PaneId, shows: &Shown| {
         let word = Word {
             device,
             pane,
             shows: shows.clone(),
-            left: kind == LEFT,
+            left,
         };
+        word.say(tx, None, author)?;
+        // And to the machine of its Project, if another: in order, by Pane
+        // and Project, so one machine away holds back no word to another.
         let carry = Carry {
             command: CommandId::new(),
             to: shows.project,
@@ -204,12 +201,12 @@ pub(crate) fn say(
     };
     for (pane, shows) in &stands {
         if stood.get(pane) != Some(shows) {
-            say(SHOWN, *pane, shows)?;
+            say(false, *pane, shows)?;
         }
     }
     for (pane, shows) in &stood {
         if (stands.get(pane)).is_none_or(|now| now.project != shows.project) {
-            say(LEFT, *pane, shows)?;
+            say(true, *pane, shows)?;
         }
     }
     Ok(())
@@ -225,7 +222,7 @@ fn leave(tx: &mut Tx<'_>, machine: DeviceId, author: Participant) -> Result<(), 
     for word in words {
         // One no longer read keeps none of the others, nor the removal.
         match serde_json::from_str::<Word>(&word) {
-            Ok(word) => Word { left: true, ..word }.say(tx, machine, author)?,
+            Ok(word) => Word { left: true, ..word }.say(tx, Some(machine), author)?,
             Err(error) => {
                 tracing::warn!(%error, "a removed machine's Pane was not said to leave");
             }
@@ -352,7 +349,7 @@ fn go_with(
             workspaces: list,
         };
         let device = to.0;
-        tx.emit("came", VERSION, None, by, &Changed { change, device })?;
+        Fact::Came(Changed { change, device }).emit(tx, None, by)?;
     }
     tx.sql().execute(
         "INSERT INTO workspaces_placed (device, machine, at)

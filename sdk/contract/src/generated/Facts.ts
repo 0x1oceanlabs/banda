@@ -4,6 +4,7 @@ import type { Fact as git_facts } from "./git/Fact"
 import type { Fact as network_facts } from "./network/Fact"
 import type { Fact as problems_facts } from "./problems/Fact"
 import type { Fact as settings_facts } from "./settings/Fact"
+import type { Fact as workspaces_facts } from "./workspaces/Fact"
 
 /** Every fact a part declares, by the module the log names: each
  * kind with its payload (ADR 0082, decision 2). */
@@ -13,4 +14,5 @@ export type Facts = {
   network: network_facts
   problems: problems_facts
   settings: settings_facts
+  workspaces: workspaces_facts
 }

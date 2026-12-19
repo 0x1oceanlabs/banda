@@ -315,8 +315,6 @@ const EMIT_UNDECLARED: &[(&str, usize)] = &[
     ("platform/harnesses/engine/src/accounts/mod.rs", 3),
     ("platform/harnesses/engine/src/limits.rs", 2),
     ("platform/harnesses/engine/src/usage/store.rs", 2),
-    ("platform/workspaces/engine/src/lib.rs", 2),
-    ("platform/workspaces/engine/src/stood.rs", 3),
 ];
 
 #[test]

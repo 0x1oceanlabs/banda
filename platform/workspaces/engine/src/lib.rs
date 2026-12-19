@@ -67,6 +67,7 @@
 //! crate keeps the arrangement, reads `tiling.toml` and holds the Agents
 //! behind their walls.
 
+mod fact;
 mod folder;
 mod kept;
 mod stood;
@@ -88,7 +89,7 @@ pub use commands::{
     Update,
 };
 use kept::{LastArrange, keep_arranged, keep_aside, load_arranged, load_aside, parsed};
-use model::{Arrangement, ColumnId, Named, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
+use model::{Arrangement, ColumnId, Opening, PaneId, Place, Seed, Shown, Side, WorkspaceId};
 use placing::{Asked, By, Facts};
 use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
@@ -98,9 +99,6 @@ use std::collections::BTreeSet;
 use tiling::Tiling;
 use ts_rs::TS;
 use uuid::Uuid;
-
-/// The version of every event this module writes.
-pub const VERSION: u32 = 1;
 
 /// The name of the listener of what becomes of the devices, which the kernel
 /// keeps its place in the log by, and `app.toml` declares what it hears
@@ -293,7 +291,7 @@ impl Workspaces {
 }
 
 banda_kernel::methods! {
-    Workspaces(Call) as "WorkspacesMethods" in "workspaces/" {
+    Workspaces(Call) as "WorkspacesMethods" in "workspaces/" facts Fact {
         /// The workspaces from the top down, at the log's position: a
         /// window draws them, then follows the module's events.
         call list(Nothing) -> Arranged, Read;
@@ -750,60 +748,6 @@ pub struct Placed {
     pub new: bool,
 }
 
-/// The workspaces set aside, as the Person is told of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export_to = "workspaces/")]
-pub struct Aside {
-    pub workspaces: u32,
-    pub panes: u32,
-}
-
-impl Aside {
-    fn of(list: &Arrangement) -> Option<Aside> {
-        let panes = model::panes(list).count() as u32;
-        let workspaces = list.iter().filter(|w| !w.columns.is_empty()).count() as u32;
-        (panes > 0).then_some(Aside { workspaces, panes })
-    }
-}
-
-/// What the module's events hold: the arrangement after it, or, for
-/// `updated`, a Pane's new args, and for `named`, what it said it shows;
-/// and the device whose arrangement
-/// changed, left out for this machine's own window's.
-#[derive(Serialize, TS)]
-#[ts(export, export_to = "workspaces/")]
-pub struct Changed {
-    #[serde(flatten)]
-    pub change: Change,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub device: Option<DeviceId>,
-}
-
-/// What changed in an arrangement, as its event says it.
-#[derive(Serialize, TS)]
-#[serde(untagged)]
-#[ts(export_to = "workspaces/")]
-pub enum Change {
-    /// The arrangement after the workspaces were set aside or came back,
-    /// and what is aside now.
-    Aside {
-        workspaces: Arrangement,
-        aside: Option<Aside>,
-    },
-    Whole {
-        workspaces: Arrangement,
-    },
-    Args {
-        pane: PaneId,
-        args: Value,
-    },
-    Named {
-        pane: PaneId,
-        named: Option<Named>,
-    },
-}
-
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export_to = "workspaces/")]
 pub struct Opened {
@@ -982,7 +926,7 @@ impl Workspaces {
             aside.retain(|w| !w.columns.is_empty());
             keep_aside(tx, whose, &aside)
         };
-        self.change(&call, "set_aside", None, Say::Aside, how)
+        self.change(&call, Fact::SetAside, None, Say::Aside, how)
             .await
             .map(|()| Done {})
     }
@@ -999,7 +943,7 @@ impl Workspaces {
             model::take(list, now, seed)?;
             keep_aside(tx, whose, &[])
         };
-        self.change(&call, "brought_back", None, Say::Aside, how)
+        self.change(&call, Fact::BroughtBack, None, Say::Aside, how)
             .await
             .map(|()| Done {})
     }
@@ -1017,9 +961,13 @@ impl Workspaces {
         }
         let facts = self.facts();
         let (pane, new) = self
-            .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
-                Ok(commands::open(list, open, &facts, seed)?)
-            })
+            .change(
+                &call,
+                Fact::Opened,
+                None,
+                Say::Whole,
+                move |list, _, seed| Ok(commands::open(list, open, &facts, seed)?),
+            )
             .await?;
         Ok(Opened { pane, new })
     }
@@ -1027,18 +975,26 @@ impl Workspaces {
     async fn close(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let pane = one.pane;
         let facts = self.facts();
-        self.done(&call, "closed", pane, Say::Whole, move |list, _, seed| {
-            Ok(closed::close(list, pane, &facts, seed)?)
-        })
+        self.done(
+            &call,
+            Fact::Closed,
+            pane,
+            Say::Whole,
+            move |list, _, seed| Ok(closed::close(list, pane, &facts, seed)?),
+        )
         .await
     }
 
     async fn reopen(&self, call: Call, one: OneGroup) -> Result<Opened, Refusal> {
         let (group, facts) = (one.group, self.facts());
         let (pane, new) = self
-            .change(&call, "opened", None, Say::Whole, move |list, _, seed| {
-                Ok(closed::reopen(list, group, &facts, seed)?)
-            })
+            .change(
+                &call,
+                Fact::Opened,
+                None,
+                Say::Whole,
+                move |list, _, seed| Ok(closed::reopen(list, group, &facts, seed)?),
+            )
             .await?;
         Ok(Opened { pane, new })
     }
@@ -1048,7 +1004,7 @@ impl Workspaces {
         let folders = self.folders();
         self.done(
             &call,
-            "updated",
+            Fact::Updated,
             pane,
             Say::Args(pane),
             move |list, _, _| {
@@ -1061,18 +1017,26 @@ impl Workspaces {
 
     async fn name_pane(&self, call: Call, name: NamePane) -> Result<Done, Refusal> {
         let NamePane { pane, named } = name;
-        self.done(&call, "named", pane, Say::Named(pane), move |list, _, _| {
-            Ok(model::name(list, pane, named)?)
-        })
+        self.done(
+            &call,
+            Fact::Named,
+            pane,
+            Say::Named(pane),
+            move |list, _, _| Ok(model::name(list, pane, named)?),
+        )
         .await
     }
 
     async fn move_pane(&self, call: Call, moving: MovePane) -> Result<Done, Refusal> {
         let facts = self.facts();
         let pane = moving.pane;
-        self.done(&call, "moved", pane, Say::Whole, move |list, _, seed| {
-            Ok(commands::move_pane(list, moving, &facts, seed)?)
-        })
+        self.done(
+            &call,
+            Fact::Moved,
+            pane,
+            Say::Whole,
+            move |list, _, seed| Ok(commands::move_pane(list, moving, &facts, seed)?),
+        )
         .await
     }
 
@@ -1085,23 +1049,31 @@ impl Workspaces {
     async fn moving(&self, call: Call, moving: MoveColumn, whole: bool) -> Result<Done, Refusal> {
         let facts = self.facts();
         let column = moving.column;
-        self.done(&call, "moved", column, Say::Whole, move |list, _, seed| {
-            Ok(commands::move_column(list, moving, whole, &facts, seed)?)
-        })
+        self.done(
+            &call,
+            Fact::Moved,
+            column,
+            Say::Whole,
+            move |list, _, seed| Ok(commands::move_column(list, moving, whole, &facts, seed)?),
+        )
         .await
     }
 
     async fn move_workspace(&self, call: Call, moving: MoveWorkspace) -> Result<Done, Refusal> {
         let MoveWorkspace { workspace, index } = moving;
-        self.done(&call, "moved", workspace, Say::Whole, move |list, _, _| {
-            Ok(model::move_workspace(list, workspace, index)?)
-        })
+        self.done(
+            &call,
+            Fact::Moved,
+            workspace,
+            Say::Whole,
+            move |list, _, _| Ok(model::move_workspace(list, workspace, index)?),
+        )
         .await
     }
 
     async fn size(&self, call: Call, size: Size) -> Result<Done, Refusal> {
         let Size { column, width } = size;
-        self.done(&call, "sized", column, Say::Whole, move |list, _, _| {
+        self.done(&call, Fact::Sized, column, Say::Whole, move |list, _, _| {
             Ok(model::size(list, column, width)?)
         })
         .await
@@ -1109,15 +1081,19 @@ impl Workspaces {
 
     async fn height(&self, call: Call, height: Height) -> Result<Done, Refusal> {
         let Height { pane, height } = height;
-        self.done(&call, "heightened", pane, Say::Whole, move |list, _, _| {
-            Ok(model::height(list, pane, height)?)
-        })
+        self.done(
+            &call,
+            Fact::Heightened,
+            pane,
+            Say::Whole,
+            move |list, _, _| Ok(model::height(list, pane, height)?),
+        )
         .await
     }
 
     async fn tile_height(&self, call: Call, tile: TileHeight) -> Result<Done, Refusal> {
         let TileHeight { column, height } = tile;
-        self.done(&call, "tiled", column, Say::Whole, move |list, _, _| {
+        self.done(&call, Fact::Tiled, column, Say::Whole, move |list, _, _| {
             Ok(model::tile_height(list, column, height)?)
         })
         .await
@@ -1125,25 +1101,37 @@ impl Workspaces {
 
     async fn even(&self, call: Call, one: OneColumn) -> Result<Done, Refusal> {
         let column = one.column;
-        self.done(&call, "evened", column, Say::Whole, move |list, _, _| {
-            Ok(model::even(list, column)?)
-        })
+        self.done(
+            &call,
+            Fact::Evened,
+            column,
+            Say::Whole,
+            move |list, _, _| Ok(model::even(list, column)?),
+        )
         .await
     }
 
     async fn maximize(&self, call: Call, maximize: Maximize) -> Result<Done, Refusal> {
         let Maximize { column, full } = maximize;
-        self.done(&call, "maximized", column, Say::Whole, move |list, _, _| {
-            Ok(model::maximize(list, column, full)?)
-        })
+        self.done(
+            &call,
+            Fact::Maximized,
+            column,
+            Say::Whole,
+            move |list, _, _| Ok(model::maximize(list, column, full)?),
+        )
         .await
     }
 
     async fn display(&self, call: Call, show: ShowAs) -> Result<Done, Refusal> {
         let ShowAs { column, display } = show;
-        self.done(&call, "displayed", column, Say::Whole, move |list, _, _| {
-            Ok(model::display(list, column, display)?)
-        })
+        self.done(
+            &call,
+            Fact::Displayed,
+            column,
+            Say::Whole,
+            move |list, _, _| Ok(model::display(list, column, display)?),
+        )
         .await
     }
 
@@ -1151,7 +1139,7 @@ impl Workspaces {
         let column = one.column;
         self.done(
             &call,
-            "grouped",
+            Fact::Grouped,
             column,
             Say::Whole,
             move |list, _, seed| Ok(model::group(list, column, seed)?),
@@ -1161,9 +1149,13 @@ impl Workspaces {
 
     async fn regroup(&self, call: Call, regroup: Regroup) -> Result<Done, Refusal> {
         let Regroup { column, toward } = regroup;
-        self.done(&call, "regrouped", column, Say::Whole, move |list, _, _| {
-            Ok(model::regroup(list, column, toward)?)
-        })
+        self.done(
+            &call,
+            Fact::Regrouped,
+            column,
+            Say::Whole,
+            move |list, _, _| Ok(model::regroup(list, column, toward)?),
+        )
         .await
     }
 
@@ -1173,14 +1165,18 @@ impl Workspaces {
 
     async fn fill(&self, call: Call, fill: Fill) -> Result<Done, Refusal> {
         let Fill { column, fill } = fill;
-        self.done(&call, "filled", column, Say::Whole, move |list, _, _| {
-            Ok(model::fill(list, column, fill)?)
-        })
+        self.done(
+            &call,
+            Fact::Filled,
+            column,
+            Say::Whole,
+            move |list, _, _| Ok(model::fill(list, column, fill)?),
+        )
         .await
     }
 
     async fn tidy(&self, call: Call, tidy: Tidy) -> Result<Done, Refusal> {
-        self.change(&call, "tidied", None, Say::Whole, move |list, _, _| {
+        self.change(&call, Fact::Tidied, None, Say::Whole, move |list, _, _| {
             model::tidy(list, tidy.keep, &tidy.projects);
             Ok(())
         })
@@ -1193,7 +1189,7 @@ impl Workspaces {
         let whose = self.whose(&call);
         self.change(
             &call,
-            "arranged",
+            Fact::Arranged,
             None,
             Say::Whole,
             move |list, tx, seed| {
@@ -1220,15 +1216,21 @@ impl Workspaces {
             follow.leads = Some(self.grouped.iter().cloned().collect());
         }
         let folders = self.folders();
-        self.change(&call, "moved", None, Say::Whole, move |list, _, seed| {
-            for moved in &mut follow.panes {
-                if let Some(args) = &mut moved.args {
-                    folder::of_pane(&folders, list, moved.pane, args)?;
+        self.change(
+            &call,
+            Fact::Moved,
+            None,
+            Say::Whole,
+            move |list, _, seed| {
+                for moved in &mut follow.panes {
+                    if let Some(args) = &mut moved.args {
+                        folder::of_pane(&folders, list, moved.pane, args)?;
+                    }
                 }
-            }
-            commands::follow(list, follow, &facts, seed)?;
-            Ok(())
-        })
+                commands::follow(list, follow, &facts, seed)?;
+                Ok(())
+            },
+        )
         .await
         .map(|()| Done {})
     }
@@ -1242,31 +1244,37 @@ impl Workspaces {
             model::unarrange(list, last.before, &last.after)?;
             keep_arranged(tx, whose, None)
         };
-        self.change(&call, "unarranged", None, Say::Whole, how)
+        self.change(&call, Fact::Unarranged, None, Say::Whole, how)
             .await
             .map(|()| Done {})
     }
 
     async fn take(&self, call: Call, take: Take) -> Result<Done, Refusal> {
         let row = self.whose(&call).row();
-        self.change(&call, "taken", None, Say::Whole, move |list, tx, seed| {
-            let taken: bool = tx.sql().query_row(
-                "SELECT taken FROM workspaces_arrangements WHERE device = ?1",
-                [&row],
-                |row| row.get(0),
-            )?;
-            if taken {
-                return Err(Refusal::conflict(
-                    "The engine took a window's workspaces already: it takes them once.",
-                )
-                .into());
-            }
-            tx.sql().execute(
-                "UPDATE workspaces_arrangements SET taken = 1 WHERE device = ?1",
-                [&row],
-            )?;
-            Ok(model::take(list, take.workspaces, seed)?)
-        })
+        self.change(
+            &call,
+            Fact::Taken,
+            None,
+            Say::Whole,
+            move |list, tx, seed| {
+                let taken: bool = tx.sql().query_row(
+                    "SELECT taken FROM workspaces_arrangements WHERE device = ?1",
+                    [&row],
+                    |row| row.get(0),
+                )?;
+                if taken {
+                    return Err(Refusal::conflict(
+                        "The engine took a window's workspaces already: it takes them once.",
+                    )
+                    .into());
+                }
+                tx.sql().execute(
+                    "UPDATE workspaces_arrangements SET taken = 1 WHERE device = ?1",
+                    [&row],
+                )?;
+                Ok(model::take(list, take.workspaces, seed)?)
+            },
+        )
         .await
         .map(|()| Done {})
     }
@@ -1465,7 +1473,7 @@ impl Workspaces {
         let beside = open.beside;
         let thread = call.thread();
         let opening = (self.for_agent(&call, shows, thread, me, None)).await;
-        let changing = Changing::of(&call, "opened", None, Say::Whole)?;
+        let changing = Changing::of(&call, Fact::Opened, None, Say::Whole)?;
         let whose = self.whose(&call);
         let (pane, new) = call
             .command(move |tx| {
@@ -1488,9 +1496,9 @@ impl Workspaces {
                     .filter(|(at, (_, list))| *at == 0 || shows(list))
                     .map(|(_, one)| one)
                     .collect();
-                if let Some(said) = &said {
+                if let Some(said) = said {
                     let thread = said.thread.to_string();
-                    tx.emit("pane.asked", VERSION, Some(&thread), author, said)?;
+                    Fact::PaneAsked(said).emit(tx, Some(&thread), author)?;
                 }
                 // One shown already in an arrangement keeps its ID in each
                 // it is new in: the first's, this machine's own window's
@@ -1541,32 +1549,39 @@ impl Workspaces {
         let opening = (self.for_agent(&call, shows, Some(thread), by, scratch)).await;
         let row = self.whose(&call).row();
         let (pane, new) = self
-            .change(&call, "opened", None, Say::Whole, move |list, tx, seed| {
-                let machine = from.to_string();
-                let kept: Option<i64> = (tx.sql())
-                    .query_row(
-                        "SELECT at FROM workspaces_placed WHERE device = ?1 AND machine = ?2",
-                        [&row, &machine],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                // Placed through already: a reload or a second window places
-                // nothing twice.
-                if kept.is_some_and(|kept| at <= kept) {
-                    return Ok((None, false));
-                }
-                tx.sql().execute(
-                    "INSERT INTO workspaces_placed (device, machine, at) VALUES (?1, ?2, ?3)
+            .change(
+                &call,
+                Fact::Opened,
+                None,
+                Say::Whole,
+                move |list, tx, seed| {
+                    let machine = from.to_string();
+                    let kept: Option<i64> = (tx.sql())
+                        .query_row(
+                            "SELECT at FROM workspaces_placed WHERE device = ?1 AND machine = ?2",
+                            [&row, &machine],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    // Placed through already: a reload or a second window places
+                    // nothing twice.
+                    if kept.is_some_and(|kept| at <= kept) {
+                        return Ok((None, false));
+                    }
+                    tx.sql().execute(
+                        "INSERT INTO workspaces_placed (device, machine, at) VALUES (?1, ?2, ?3)
                      ON CONFLICT (device, machine) DO UPDATE SET at = excluded.at",
-                    rusqlite::params![row, machine, at],
-                )?;
-                // A Thread not shown here places nothing (ADR 0101, call 2).
-                if placing::agents_place(list, &opening.facts.leads, project, thread).is_none() {
-                    return Ok((None, false));
-                }
-                let (pane, new) = opening.open(list, None, None, seed)?;
-                Ok((Some(pane), new))
-            })
+                        rusqlite::params![row, machine, at],
+                    )?;
+                    // A Thread not shown here places nothing (ADR 0101, call 2).
+                    if placing::agents_place(list, &opening.facts.leads, project, thread).is_none()
+                    {
+                        return Ok((None, false));
+                    }
+                    let (pane, new) = opening.open(list, None, None, seed)?;
+                    Ok((Some(pane), new))
+                },
+            )
             .await?;
         Ok(Placed { pane, new })
     }
@@ -1598,7 +1613,7 @@ impl Workspaces {
         let MoveOwn { pane, beside } = moving;
         let wall = walled(&call)?.0;
         let facts = self.facts();
-        self.its_own(&call, "moved", pane, move |list, seed| {
+        self.its_own(&call, Fact::Moved, pane, move |list, seed| {
             let moving = MovePane {
                 pane,
                 place: beside.place(list, wall)?,
@@ -1612,7 +1627,7 @@ impl Workspaces {
     async fn close_own(&self, call: Call, one: OnePane) -> Result<Done, Refusal> {
         let pane = one.pane;
         let facts = self.facts();
-        self.its_own(&call, "closed", pane, move |list, seed| {
+        self.its_own(&call, Fact::Closed, pane, move |list, seed| {
             closed::close(list, pane, &facts, seed)
         })
         .await
@@ -1625,7 +1640,7 @@ impl Workspaces {
     async fn its_own(
         &self,
         call: &Call,
-        kind: &'static str,
+        kind: fn(Changed) -> Fact,
         pane: PaneId,
         mut how: impl FnMut(&mut Arrangement, &Seed) -> Result<(), Refusal> + Send + 'static,
     ) -> Result<Done, Refusal> {
@@ -1648,7 +1663,8 @@ impl Workspaces {
     }
 }
 
-pub use stood::{LEFT, SHOWN};
+pub use fact::{Aside, Change, Changed, Fact};
+pub use stood::Stood;
 
 /// The wall and the Agent of a call to an Agent's tool.
 fn walled(call: &Call) -> Result<(Wall, AgentId), Refusal> {
@@ -1714,7 +1730,7 @@ impl Workspaces {
     async fn done(
         &self,
         call: &Call,
-        kind: &'static str,
+        kind: fn(Changed) -> Fact,
         subject: impl ToString,
         say: Say,
         how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<(), Error> + Send + 'static,
@@ -1733,7 +1749,7 @@ impl Workspaces {
     async fn change<T>(
         &self,
         call: &Call,
-        kind: &'static str,
+        kind: fn(Changed) -> Fact,
         subject: Option<String>,
         say: Say,
         how: impl FnOnce(&mut Arrangement, &mut Tx<'_>, &Seed) -> Result<T, Error> + Send + 'static,
@@ -1759,7 +1775,7 @@ impl Workspaces {
 /// One command's change of the arrangements: how each that changed is
 /// said, and what the command makes by.
 struct Changing {
-    kind: &'static str,
+    kind: fn(Changed) -> Fact,
     subject: Option<String>,
     say: Say,
     author: Participant,
@@ -1769,7 +1785,7 @@ struct Changing {
 impl Changing {
     fn of(
         call: &Call,
-        kind: &'static str,
+        kind: fn(Changed) -> Fact,
         subject: Option<String>,
         say: Say,
     ) -> Result<Changing, Refusal> {
@@ -1828,7 +1844,7 @@ impl Changing {
             device: whose.0,
         };
         let subject = self.subject.as_deref();
-        tx.emit(self.kind, VERSION, subject, self.author, &said)?;
+        (self.kind)(said).emit(tx, subject, self.author)?;
         Ok(())
     }
 
