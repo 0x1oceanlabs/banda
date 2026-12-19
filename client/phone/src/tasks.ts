@@ -17,6 +17,9 @@ import { LIST_KINDS, type ListedThread } from "@banda/contract/agents"
  * Task with no Project, whose own Project has no name. */
 export type Row = { project: ProjectId; in: string; task: ListedThread }
 
+/** A Project a Task can start in, by its name. */
+export type Named = { id: ProjectId; name: string }
+
 /**
  * The facts a list is read again for: the kinds every client's list
  * follows (`LIST_KINDS`), so a reply as it streams never crosses the link
@@ -47,13 +50,13 @@ const AGAIN = 500
  * stood, read again when a subscription ends with no refusal, and ask a
  * read that failed again after a wait. The `Engine` returns a
  * subscription from where it stood as the link opens again, so a link
- * that only dropped reads nothing anew. `told` hears the whole list, the
+ * that only dropped reads nothing anew. `told` hears the whole list and the Projects it is of, the
  * latest first, at each change; `failed` why a read did not answer.
  * Returns how to stop.
  */
 export function followTasks(
   engine: Engine,
-  told: (rows: Row[]) => void,
+  told: (rows: Row[], projects: Named[]) => void,
   failed: (why: string) => void
 ): () => void {
   let over = false
@@ -84,7 +87,9 @@ export function followTasks(
               .filter((task) => !task.archived)
               .map((task) => ({ project, in: names.get(project) ?? "", task }))
           )
-          .sort((a, b) => b.task.updated_at - a.task.updated_at)
+          .sort((a, b) => b.task.updated_at - a.task.updated_at),
+        // A Task's own Project has no name, and is none to start one in.
+        [...names].flatMap(([id, name]) => (name ? [{ id, name }] : []))
       )
     })
   }

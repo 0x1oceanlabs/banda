@@ -1,0 +1,121 @@
+import type { ProjectId } from "@banda/contract"
+import type { ListedThread } from "@banda/contract/agents"
+import { expect, test } from "vitest"
+
+import { oneOf } from "@banda/contract/one"
+
+import { routeTo, second, startsIn, taskOf, waiting, waits } from "./screens"
+import type { Row } from "./tasks"
+
+const P = "p1" as ProjectId
+const Q = "p2" as ProjectId
+
+const row = (
+  id: string,
+  over: Partial<ListedThread> = {},
+  project = P
+): Row => ({
+  project,
+  in: "Office",
+  task: {
+    id,
+    title: id,
+    asking: [],
+    archived: false,
+    updated_at: 0,
+    ...over,
+  } as unknown as ListedThread,
+})
+
+const held = (row: Row) => ({ project: row.project, task: row.task.id, row })
+
+const asks = { asking: [{}] } as unknown as Partial<ListedThread>
+const calls = (what: string) =>
+  ({ stands: { calls: what } }) as unknown as Partial<ListedThread>
+
+test("a Task waits for its Person when it asks, failed, woke or is done", () => {
+  expect(waits(row("a", asks).task)).toBe(true)
+  for (const what of ["failed", "woke", "done"])
+    expect(waits(row("a", calls(what)).task), what).toBe(true)
+  expect(waits(row("a").task)).toBe(false)
+  expect(
+    waits(
+      row("a", { stands: { stand: "working" } } as Partial<ListedThread>).task
+    )
+  ).toBe(false)
+})
+
+test("the count beside back leaves the open Task out", () => {
+  const rows = [row("a", asks), row("b"), row("c", calls("done"))]
+  expect(waiting(rows, undefined)).toBe(2)
+  expect(waiting(rows, "a")).toBe(1)
+  expect(waiting(rows, "b")).toBe(2)
+  expect(waiting([], undefined)).toBe(0)
+})
+
+test("the second screen holds the Task the Person chose, as the list has it now", () => {
+  const rows = [row("a"), row("b", asks), row("c")]
+  expect(second(rows, { project: P, task: "c" })).toEqual(held(rows[2]!))
+  const renamed = [row("a"), row("c", { title: "Renamed" })]
+  expect(second(renamed, { project: P, task: "c" })).toEqual(held(renamed[1]!))
+})
+
+test("with nothing chosen it holds the first Task that waits, else the latest", () => {
+  const rows = [row("a"), row("b", asks), row("c", calls("failed"))]
+  expect(second(rows, undefined)).toEqual(held(rows[1]!))
+  const quiet = [row("a"), row("b")]
+  expect(second(quiet, undefined)).toEqual(held(quiet[0]!))
+  expect(second([], undefined)).toBeUndefined()
+})
+
+test("a Task the list has no more gives its place to the next by the rule", () => {
+  const rows = [row("a"), row("b", asks)]
+  expect(second(rows, { project: P, task: "gone" })).toEqual(held(rows[1]!))
+})
+
+test("a Task that started here holds its place until the list has it", () => {
+  const rows = [row("a", asks)]
+  const started = { project: Q, task: "new", started: true } as const
+  expect(second(rows, started)).toEqual({ project: Q, task: "new" })
+  const listed = [row("new", {}, Q), ...rows]
+  expect(second(listed, started)).toEqual(held(listed[0]!))
+})
+
+test("a Task being started stays on the second screen whatever the list says", () => {
+  expect(second([row("a", asks)], { starts: Q })).toEqual({ starts: Q })
+  expect(second([], { starts: Q })).toEqual({ starts: Q })
+})
+
+test("a new Task starts in the Project of the Task beside it, else the first", () => {
+  const projects = [
+    { id: P, name: "Office" },
+    { id: Q, name: "site" },
+  ]
+  expect(startsIn(projects, held(row("a", {}, Q)))).toBe(Q)
+  expect(startsIn(projects, held(row("a", {}, "gone" as ProjectId)))).toBe(P)
+  expect(startsIn(projects, undefined)).toBe(P)
+  expect(startsIn(projects, { starts: Q })).toBe(P)
+  expect(startsIn([], undefined)).toBeUndefined()
+})
+
+test("the page's route names a Task's Thread, or one not started, and the place writes", () => {
+  expect(oneOf(`#${routeTo(held(row("t 1")))}`)).toEqual({
+    project: P,
+    kind: "agents.task",
+    shows: "t 1",
+    writes: true,
+  })
+  expect(oneOf(`#${routeTo({ starts: Q })}`)).toEqual({
+    project: Q,
+    kind: "agents.new",
+    shows: "default",
+    writes: true,
+  })
+})
+
+test("only a Task's Pane is the Task a Thread started as", () => {
+  expect(taskOf({ kind: "agents.task", args: { thread: "t1" } })).toBe("t1")
+  expect(taskOf({ kind: "agents.task", args: {} })).toBeUndefined()
+  expect(taskOf({ kind: "agents.task", args: { thread: 1 } })).toBeUndefined()
+  expect(taskOf({ kind: "files.file", args: { thread: "t1" } })).toBeUndefined()
+})
