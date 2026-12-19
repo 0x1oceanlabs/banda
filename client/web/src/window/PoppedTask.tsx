@@ -95,7 +95,9 @@ export function PoppedTask({
   }, [frame, focusOn, closing, lead.id])
   // + after the tabs, or in the Agent's head while there are none, as
   // the card has it. What it opens goes to the Window, into the Group,
-  // and comes here as a tab, in front.
+  // and comes here as a tab, in front. It has no Reopen line, which is
+  // the card's: `pane.reopen` brings back what the Window's Group in
+  // focus closed, and this one is away there.
   const plus = <Opens modules={modules} from={lead} frame={own} />
   const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
     <PaneFrame
