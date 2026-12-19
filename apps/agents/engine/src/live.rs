@@ -380,6 +380,8 @@ impl Live {
             project: (!project.scratch()).then_some(name.as_str()),
             copy: project.copy(),
             machine: machine.as_deref(),
+            // Only an Arc is told a Memory.
+            arc: memory.is_some(),
         };
         let (signs, words) = (self.agents_file.as_deref())
             .map_or((crate::sending::Signs::DEFAULT, None), crate::sending::told);

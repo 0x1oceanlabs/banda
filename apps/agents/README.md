@@ -84,6 +84,12 @@ PR.
   archived, by the Person or a window's marks, nor deleted
   (`rules/archive.rs`); put off, it may be.
 
+- **An Arc's Agent is told what an Arc is** (#4293): the Banda skill's
+  topic `arc` (`skill/arc.md`) is the one text of it, in the glossary's
+  words. As an Arc's session opens, it is told under where its Task is
+  that it is an Arc and to read that topic (`rules/prompt.rs`); a Task
+  made an Arc is told so with its Memory's path.
+
 - **An Arc keeps a Memory of its own** (ADR 0185, decision 4; ADR 0156;
   `memory.rs`, #3626), its folder `memory/arcs/<arc>/` in the Project's
   data, by the Arc's ID. As its session opens, it is told its

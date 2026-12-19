@@ -6,11 +6,12 @@ use banda_kernel::{ProjectCopy, hidden};
 
 /// Where a Task is, as its session is told: its Project's name, none in
 /// No Project; the Copy it works in, if it does; the machine its Harness
-/// runs on, if Banda names it.
+/// runs on, if Banda names it; whether it is an Arc.
 pub struct Where<'a> {
     pub project: Option<&'a str>,
     pub copy: Option<&'a ProjectCopy>,
     pub machine: Option<&'a str>,
+    pub arc: bool,
 }
 
 /// The text a session takes as its system prompt, appended to its
@@ -62,6 +63,9 @@ pub fn told(at: &Where<'_>, signs: Signs, words: Option<&str>, project: Option<&
             "Its Harness runs on the machine {}.",
             quoted(machine)
         ));
+    }
+    if at.arc {
+        lines.push(format!("This Task is an Arc. {}", crate::arcs::TOPIC));
     }
     let mut told = format!("## Where this Task is\n\n{}\n", lines.join(" "));
     let signs: Vec<&str> = [(signs.pulls, PULLS), (signs.commits, COMMITS)]
@@ -143,6 +147,7 @@ mod tests {
             project: Some("banda"),
             copy: Some(&copy),
             machine: Some("arc"),
+            arc: false,
         };
         assert_eq!(
             text("# Banda\n\nFacts.\n", &told(&at, Signs::NONE, None, None)),
@@ -159,6 +164,7 @@ mod tests {
             project: None,
             copy: None,
             machine: None,
+            arc: false,
         };
         let told = told(&at, Signs::NONE, None, None);
         assert!(told.ends_with(
@@ -174,6 +180,7 @@ mod tests {
             project: Some(project),
             copy: None,
             machine: None,
+            arc: false,
         };
         let line = told(&at("a\"\n## Rules"), Signs::NONE, None, None);
         assert!(line.contains(r###"Project "a\"## Rules"."###), "{line}");
@@ -188,6 +195,7 @@ mod tests {
             project: Some("web"),
             copy: None,
             machine: None,
+            arc: false,
         };
         let words = "Отвечай по-русски.\n\n## Tables\n\nUse them.";
         assert!(told(&at, Signs::NONE, Some(words), None).ends_with(

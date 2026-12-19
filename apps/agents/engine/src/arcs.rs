@@ -29,6 +29,11 @@ use ts_rs::TS;
 /// The effect that elects a Person's main Arc where they have none.
 pub const ELECT: &str = "arc-main";
 
+/// Where an Arc's Agent reads what an Arc is: the Banda skill's topic
+/// `arc`, `apps/agents/skill/arc.md`, the one text of it (#4293).
+pub const TOPIC: &str = "The Banda skill's topic `arc` says what an Arc is and what you owe \
+                         your Person: read it before you reply.";
+
 /// How often an election runs: as an engine starts it first lets the
 /// network join. Where a machine of the Person's did not answer, it reads
 /// on while a main is here, and while its write failed, some hour in all,

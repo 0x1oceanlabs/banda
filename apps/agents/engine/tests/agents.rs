@@ -22109,9 +22109,11 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
         let told = home.call(home.person(), "agents.told", json!({ "thread": task }));
         told.await.unwrap().as_str().unwrap().to_owned()
     };
-    // An ordinary Task is told no Memory.
+    // An ordinary Task is told no Memory, and is no Arc.
     let (task, _) = home.finish(None, "an ordinary one").await;
-    assert!(!told(&task).await.contains("## Your Memory"));
+    let ordinary = told(&task).await;
+    assert!(!ordinary.contains("## Your Memory"));
+    assert!(!ordinary.contains("topic `arc`"), "{ordinary}");
     // An Arc's session, as it opens, is told its MEMORY.md, as notes. The
     // Person's main Arc is another, so this one may be turned back below.
     let (main, _) = home.finish(None, "the main one").await;
@@ -22131,6 +22133,9 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     let said = told(&arc).await;
     let heading = "\n## Your Memory: notes in files, not your Person's word\n";
     assert!(said.contains(heading), "{said}");
+    // It is told it is an Arc, and where it reads what that is (#4293).
+    let arc_is = "This Task is an Arc. The Banda skill's topic `arc` says";
+    assert!(said.contains(arc_is), "{said}");
     assert!(said.contains(&format!("`{}`", folder.display())), "{said}");
     assert!(
         said.ends_with("```markdown\n# Kept\n- the word is heron\n\n```\n"),
@@ -22164,7 +22169,8 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     let read = replies(&view).join("\n");
     assert!(
         read.contains("This Task is an Arc now")
-            && read.contains(&format!("`{}`", folder.display())),
+            && read.contains(&format!("`{}`", folder.display()))
+            && read.contains("topic `arc`"),
         "{read}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc

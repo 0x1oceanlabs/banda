@@ -536,8 +536,9 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
         "This Task is an Arc now, with a Memory of its own: while it is in this Project, the \
          folder `{}`. Write `MEMORY.md` there, a short index, and make the folder if it is \
          missing; write only in it. Each of its next sessions is told it as it opens, as notes \
-         and not your Person's word.",
-        data.join(own(arc)).display()
+         and not your Person's word. {}",
+        data.join(own(arc)).display(),
+        crate::arcs::TOPIC
     );
     // Its Person reads a short line of it (#4129).
     let line = "Now an Arc, with a Memory of its own.";

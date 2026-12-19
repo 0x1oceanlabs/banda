@@ -114,7 +114,8 @@ _Avoid_: thread, chat.
 The kind of Task that keeps a Person's work in view: one is made with
 their first machine in a Project "Arc", and the Person makes more with
 "New Arc" or "Make this Arc". It may do what an Agent of its Project may,
-and what wakes it is its own setting (ADR 0185).
+and what wakes it is its own setting (ADR 0185). An Arc's Agent reads what
+an Arc is in the Banda skill's topic `arc`.
 _Avoid_: main session, central session.
 
 **Entry**:
