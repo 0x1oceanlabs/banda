@@ -118,7 +118,13 @@ export function Question({
         task={task}
       />
       {item && posted && on && (
-        <PostedLine item={item} project={project} page={on} posted={posted} />
+        <PostedLine
+          item={item}
+          project={project}
+          page={on}
+          posted={posted}
+          answeredBy={question.answered_by}
+        />
       )}
     </div>
   )

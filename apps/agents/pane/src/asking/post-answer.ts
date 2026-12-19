@@ -5,6 +5,7 @@
  * `post-answer.test.ts`, which reads the cases the engine's test writes in
  * `post-answer.cases.json`.
  */
+import type { Participant, PersonId } from "@banda/contract"
 import type { Field } from "@banda/contract/agents"
 import type { Values } from "./form"
 
@@ -53,4 +54,18 @@ export function pageName(page: string): string {
   const match =
     /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)/.exec(page)
   return match ? `${match[1]}#${match[2]}` : page
+}
+
+/**
+ * Whether `reader`, the Person who reads the Task, may post again an
+ * answer `answeredBy` gave: only the one who answered may, as the engine
+ * refuses the rest (`posts::again`, #4366). With no reader, from an
+ * engine from before, it is offered, and the engine still decides.
+ */
+export function postsAgain(
+  answeredBy: Participant | undefined,
+  reader: PersonId | undefined
+): boolean {
+  if (reader === undefined) return true
+  return answeredBy?.kind === "person" && answeredBy.id === reader
 }

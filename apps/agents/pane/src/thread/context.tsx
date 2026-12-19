@@ -16,7 +16,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { useHere } from "@banda/core/react"
-import type { Engine, ProjectId } from "@banda/contract"
+import type { Engine, PersonId, ProjectId } from "@banda/contract"
 import type {
   CrewId,
   FromTask,
@@ -124,6 +124,9 @@ export type ThreadAround = {
   /** Whom the Person writes to, as a reply's quote names its messages:
    * an Arc by its name. */
   agent: string
+  /** The Person who reads it, as the engine said (#4366); none from an
+   * engine from before, and in a sub-agent's Pane. */
+  person?: PersonId
   acts: ThreadActs
   /** Which sub-agents' rows are open. */
   opened: OpenedRows
@@ -203,6 +206,7 @@ export function ThreadAroundProvider({
   host,
   reader,
   agent,
+  person,
   acts,
   opens = "beside",
   arc = false,
@@ -295,6 +299,7 @@ export function ThreadAroundProvider({
       host,
       reader,
       agent,
+      person,
       // A reaction, in an Arc's chat, is the engine's to keep (#4146).
       acts:
         card && arc
@@ -314,7 +319,19 @@ export function ThreadAroundProvider({
           : stable,
       opened,
     }),
-    [card, arc, engine, project, thread, host, reader, agent, stable, opened]
+    [
+      card,
+      arc,
+      engine,
+      project,
+      thread,
+      host,
+      reader,
+      agent,
+      person,
+      stable,
+      opened,
+    ]
   )
   return (
     <Around.Provider value={around}>
