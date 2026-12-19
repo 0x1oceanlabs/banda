@@ -1677,6 +1677,7 @@ impl Agents {
             })
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+        // Raw, not `Call::person`: as `posts::again` compares who answered.
         let reader = match call.participant() {
             Participant::Person(person) => Some(person),
             Participant::Agent(_) | Participant::Machine(_) => None,
