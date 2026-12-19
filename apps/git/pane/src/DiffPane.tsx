@@ -135,13 +135,15 @@ function DiffPane({
   // tool calls come whole, so git is never asked for them.
   const ask = diff ? question : null
   const files = useFiles(engine, project, ask, words, diff)
-  // The files shown: tests and mocks left out when they are hidden.
+  // Next commit has its own list. Keep the viewer’s fold state, but
+  // skip building its tree, fold keys and counts.
+  const viewerFiles = diff?.index ? undefined : diff?.files
   const visible = useMemo(
     () =>
-      (diff?.files ?? []).filter(
+      (viewerFiles ?? []).filter(
         (file) => !view.hideTests || !isTest(file.path)
       ),
-    [diff, view.hideTests]
+    [viewerFiles, view.hideTests]
   )
   const shown = useMemo(
     () =>
@@ -225,9 +227,9 @@ function DiffPane({
   const [dismissed, setDismissed] = useState<string>()
   const failed = acting.problem !== dismissed ? acting.problem : undefined
 
-  const added = diff?.files.reduce((sum, file) => sum + file.added, 0) ?? 0
-  const removed = diff?.files.reduce((sum, file) => sum + file.removed, 0) ?? 0
-  const count = diff?.files.length ?? 0
+  const added = viewerFiles?.reduce((sum, file) => sum + file.added, 0) ?? 0
+  const removed = viewerFiles?.reduce((sum, file) => sum + file.removed, 0) ?? 0
+  const count = viewerFiles?.length ?? 0
   // The frame names another machine in the header it draws; the Diff
   // draws its own.
   const machine = useNamedOf(project, undefined)

@@ -29,9 +29,26 @@ test("a line edited again keeps both versions in index order", () => {
   )
   expect(rows).toHaveLength(1)
   expect([selected, left]).toEqual([1, 1])
+  expect(rows[0]).toMatchObject({
+    mixed: true,
+    staged: false,
+    action: "stage",
+    ask: {
+      files: ["story"],
+      ids: { story: { old_id: "2222222", new_id: "3333333" } },
+    },
+  })
   expect(rows[0]?.parts).toMatchObject([
-    { staged: true, ask: { hunk: { old_id: "1111111", new_id: "2222222" } } },
-    { staged: false, ask: { hunk: { old_id: "2222222", new_id: "3333333" } } },
+    {
+      staged: true,
+      action: "unstage",
+      ask: { hunk: { old_id: "1111111", new_id: "2222222" } },
+    },
+    {
+      staged: false,
+      action: "stage",
+      ask: { hunk: { old_id: "2222222", new_id: "3333333" } },
+    },
   ])
 })
 
@@ -48,5 +65,24 @@ test("a cut patch or missing IDs gets one explicit whole-file choice", () => {
       },
     ])
     expect(rows[0]!.parts[0]?.ask.hunk).toBeUndefined()
+    expect(rows[0]!.parts[0]?.preview).toBeUndefined()
+  }
+})
+
+test("a whole file and its only hunk toggle the same side of the index", () => {
+  const changed = side(patch)
+  const file = changed.byPath.get("story")!
+  for (const staged of [false, true]) {
+    const { rows } = staged
+      ? selectionOf(changed, side(""))
+      : selectionOf(side(""), changed)
+    const row = rows[0]!
+    const action = staged ? "unstage" : "stage"
+    expect(row).toMatchObject({ mixed: false, staged, action })
+    expect(row.ask.hunk).toBeUndefined()
+    const part = row.parts[0]!
+    expect(part).toMatchObject({ staged, action })
+    expect(part.preview?.file).toBe(file)
+    expect(part.preview?.hunk).toBe(file.hunks[0])
   }
 })
