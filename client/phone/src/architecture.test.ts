@@ -87,12 +87,22 @@ test("the frame sends no message of its own: the Thread does, in the page", () =
   // What the Person writes crosses the bridge (`Bridge.written`), and the
   // page sends it as its composer would (#4422): a second sender here
   // would lack the Thread's rules.
-  const sending = files.filter(
-    (path) =>
-      path !== __filename &&
-      /["'`]agents\.(send|steer|queue)\b/.test(readFileSync(path, "utf8"))
-  )
-  expect(sending.map((path) => relative(phone, path))).toEqual([])
+  // Every method of the Agents' that acts, as the contract's table says.
+  const acts = [
+    ...readFileSync(
+      join(phone, "../../sdk/contract/src/generated/does.ts"),
+      "utf8"
+    ).matchAll(/"(agents\.\w+)": "act"/g),
+  ].map(([, method]) => method)
+  expect(acts).toContain("agents.send")
+  const sending = files.flatMap((path) => {
+    if (path === __filename) return []
+    const text = readFileSync(path, "utf8")
+    return acts
+      .filter((method) => new RegExp(`["'\`]${method}\\b`).test(text))
+      .map((method) => `${relative(phone, path)}: ${method}`)
+  })
+  expect(sending).toEqual([])
 })
 
 test("the phone's install has no settings of its own", () => {

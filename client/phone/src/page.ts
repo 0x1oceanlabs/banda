@@ -115,6 +115,10 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         /** What was written and waits for the page's word, by its id. */
         written: Map<number, (went: Went) => void>
         count: number
+        /** What was written before this document said anything: its
+         * script may not listen yet, and the view drops a line no one
+         * hears. None once it has spoken. */
+        waits?: string[]
       }
     | undefined
 
@@ -180,7 +184,13 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
     loaded: (token) => {
       end()
       if (token)
-        now = { token, sockets: new Map(), written: new Map(), count: 0 }
+        now = {
+          token,
+          sockets: new Map(),
+          written: new Map(),
+          count: 0,
+          waits: [],
+        }
     },
     gone: end,
     written: (text) => {
@@ -197,13 +207,19 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
           load.written.delete(id)
           resolve(went)
         })
-        shows.say(load.token, JSON.stringify({ says: "written", id, text }))
+        const line = JSON.stringify({ says: "written", id, text })
+        if (load.waits) load.waits.push(line)
+        else shows.say(load.token, line)
       })
     },
     heard: (line) => {
       const load = now
       const said = load && pageSaid(line, load.token)
       if (!load || !said) return
+      // The document speaks, so it hears: what waited for it goes first.
+      const waited = load.waits
+      load.waits = undefined
+      for (const line of waited ?? []) shows.say(load.token, line)
       // Each line goes to the document that was there as it was asked.
       const say = (answer: PhoneSays) => {
         if (now === load) shows.say(load.token, JSON.stringify(answer))
@@ -223,7 +239,7 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         case "sent":
           return load.written.get(said.id)?.({ sent: true })
         case "unsent":
-          return load.written.get(said.id)?.({ unsent: said.why })
+          return load.written.get(said.id)?.({ unsent: boxSaid.not(said.why) })
         case "asking":
           // A Question in the page (#4513): the box does not yet give it its place.
           return

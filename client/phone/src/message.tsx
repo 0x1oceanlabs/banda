@@ -3,10 +3,10 @@
  * page. What it holds is `box.ts`'s rule; what is sent goes to the page,
  * which sends it as its composer would (`Bridge.written`).
  */
-import { useEffect, useReducer, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 
-import { type Box, boxed, EMPTY, sends } from "./box"
+import { type Box, boxed, type Does, EMPTY, sends, under } from "./box"
 import { look } from "./look"
 import type { Told, Went } from "./page"
 import { boxSaid } from "./words"
@@ -18,9 +18,11 @@ export type Writes = Extract<Told, { says: "writes" }>
  * there again when its screen opens, while the app lives. */
 const kept = new Map<string, string>()
 
-/** What a box leaves behind: what is written, after what was on its way
- * and has no word. */
-const left = ({ going, text }: Box) => [going, text].filter(Boolean).join("\n")
+/** Keeps `text` as the Task's, or nothing where there is none. */
+function keep(task: string, text: string) {
+  if (text) kept.set(task, text)
+  else kept.delete(task)
+}
 
 export function MessageBox({
   task,
@@ -39,45 +41,49 @@ export function MessageBox({
    * answers how to give it back. */
   takes: (put: (tells: Writes) => void) => () => void
 }) {
-  const [box, does] = useReducer(boxed, task, (task): Box => {
+  const [box, set] = useState<Box>(() => {
     const text = kept.get(task)
     return text ? { text } : EMPTY
   })
-  const last = useRef(box)
+  // The box as it is now, ahead of its drawing: a press, or the page's
+  // `writes`, before the box is drawn again goes by this one, so what is
+  // told to the page is what the box takes as going, once.
+  const now = useRef(box)
+  const does = useCallback((did: Does) => {
+    now.current = boxed(now.current, did)
+    set(now.current)
+  }, [])
+  const here = useRef(true)
   useEffect(() => {
-    last.current = box
-  })
-  useEffect(
-    () => () => {
-      const text = left(last.current)
-      if (text) kept.set(task, text)
-      else kept.delete(task)
-    },
-    [task]
-  )
+    here.current = true
+    return () => {
+      here.current = false
+      // What is on its way is not kept: the page was told, and its word
+      // comes below.
+      keep(task, now.current.text)
+    }
+  }, [task])
   useEffect(
     () =>
       takes(({ text, quote }) =>
         does({ does: "writes", text, ...(quote && { quote }) })
       ),
-    [takes]
+    [takes, does]
   )
 
-  // One goes at a time: a second press before the box is drawn again
-  // still sees the old box, and would send the same words twice.
-  const going = useRef(false)
   const send = () => {
-    if (going.current || !sends(box)) return
-    going.current = true
-    const text = box.text.trim()
+    if (!sends(now.current)) return
+    const text = now.current.text.trim()
     does({ does: "sent" })
     // With no link the page cannot send either: it is not asked.
     const went: Promise<Went> = away
       ? Promise.resolve({ unsent: boxSaid.noLink(away) })
       : written(text)
     void went.then((went) => {
-      going.current = false
-      does({ does: "went", went })
+      if (here.current) return does({ does: "went", went })
+      // The screen went first: what did not go is before the Task's
+      // draft, as it would be in the box.
+      if ("unsent" in went) keep(task, under(text, kept.get(task) ?? ""))
     })
   }
   const able = sends(box)
@@ -87,7 +93,7 @@ export function MessageBox({
     <View style={styles.under}>
       {box.unsent ? (
         <View style={styles.unsent}>
-          <Text style={styles.quiet}>{boxSaid.unsent(box.unsent)}</Text>
+          <Text style={styles.quiet}>{box.unsent} ·</Text>
           <Pressable
             accessibilityRole="button"
             hitSlop={look.gap}
