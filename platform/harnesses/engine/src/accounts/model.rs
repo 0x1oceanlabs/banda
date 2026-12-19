@@ -50,6 +50,12 @@ pub struct ConnectAccount {
     #[serde(default)]
     #[schemars(skip)]
     pub login: Option<super::Login>,
+    /// The member it is kept for, as the engine finds who connects it
+    /// (ADR 0179, decision 18): no caller names it.
+    #[ts(skip)]
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub person: Option<banda_kernel::PersonId>,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]
@@ -118,6 +124,8 @@ pub(super) struct ConnectedAccount {
     pub(super) kind: crate::model::AccountKind,
     /// A gateway's address; never its key.
     pub(super) url: Option<String>,
+    /// The member it is kept for; none for the machine's.
+    pub(super) person: Option<banda_kernel::PersonId>,
 }
 /// A provider's report without the sign-in program's environment.
 #[derive(Serialize, TS)]

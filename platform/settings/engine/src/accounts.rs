@@ -198,6 +198,7 @@ mod tests {
                 kind: None,
                 folder: None,
                 login: None,
+                person: None,
             })
             .unwrap();
         assert_eq!(view.id, "work");
@@ -440,6 +441,7 @@ mod tests {
             kind: None,
             folder: folder.map(|p| p.to_string_lossy().into_owned()),
             login: None,
+            person: None,
         }
     }
     #[test]

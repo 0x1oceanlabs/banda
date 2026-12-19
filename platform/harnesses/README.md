@@ -89,7 +89,21 @@ PR.
   as the machine's settings files do: an owner or an admin, and for the
   first two their Agent where they trust its Project (`set_models` takes
   no pass). What a Harness runs stays the Person's, written with
-  `settings.set` on that engine.
+  `settings.set` on that engine. `connect_account` alone a member calls
+  too, for an Account of their own (below).
+- **A member's own Account runs their Tasks alone** (ADR 0179, decision
+  18; P3-7 of #2567, #2950). Its entry in `harnesses.toml` names them,
+  `person = "<PersonId>"`; an entry that names no one, as every entry
+  before it, is the machine's, which every Person's Task runs on. A
+  member who is no admin connects one with `connect_account`, which keeps
+  it for them, in a folder Banda makes in `data/accounts/`: a folder
+  already on the machine, or a login held elsewhere, is the admin's to
+  connect. It is never the machine's default nor its fallback, named or
+  as the first one on. A Task moves to it (`agents.switch`, `go_on`, an
+  Agent's asked move) and opens a turn on it only when the Task acts for
+  that Person (`switching::may_run` in the agents App); a removed one's
+  Tasks move to the machine's default. Signing in to it, and a member's
+  own default, come next.
 - **A gateway's key goes with its Account** (#3817;
   `src/accounts/secrets.rs`). It is in the machine's keyring, else in a
   file only its owner reads, and a keyring may keep a call waiting at its

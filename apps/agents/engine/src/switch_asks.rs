@@ -232,12 +232,14 @@ fn moved(
         };
         match store::thread(tx.sql(), thread)? {
             // From the account its row said, and no other; and of one
-            // Harness still, as the list of accounts may have changed.
+            // Harness still, as the list of accounts may have changed; and
+            // to one it may run on.
             Some(task)
                 if row.description.as_ref() == Some(&task.harness)
-                    && switching::same_harness(harnesses, &task.harness, &to.id) =>
+                    && switching::same_harness(harnesses, &task.harness, &to.id)
+                    && switching::may_run(tx.sql(), thread, to).is_ok() =>
             {
-                switching::switch(tx, author, thread, task.harness, to.id.clone(), None)?;
+                switching::switch(tx, author, thread, task.harness, to, None)?;
                 moved.push(name);
             }
             // Deleted since, or moved from there meanwhile.
@@ -257,7 +259,7 @@ fn moved(
     }
     if !gone.is_empty() {
         says.push(format!(
-            "These were gone or on another account by then, and did not move: {}.",
+            "These were gone, on another account by then or not theirs to run on, and did not move: {}.",
             gone.join(", ")
         ));
     }

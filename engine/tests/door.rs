@@ -2852,6 +2852,35 @@ async fn a_member_backs_up_a_project_of_theirs_to_their_own_phrase() {
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 
+/// A member connects a Harness account of their own on a team's machine,
+/// kept for them in its entry (ADR 0179, decision 18): in a folder Banda
+/// makes, never one already on the machine, and never as the machine's
+/// start.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_connects_an_account_of_their_own() {
+    let dir = signed_in_as(&[]);
+    let listed = "[[harness]]\nid = \"claude\"\ncommand = \"true\"\n";
+    std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
+    let engine = Engine::start_served_in(dir);
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let mine = json!({ "harness": "claude", "id": "anns", "name": "Ann's" });
+    let made = commanded(&mut session, "harnesses.connect_account", None, mine).await;
+    assert_eq!(made["ok"]["person"], ann, "{made}");
+    let folder = std::env::temp_dir();
+    let theirs = json!({ "harness": "claude", "id": "theirs", "folder": folder });
+    let refused = commanded(&mut session, "harnesses.connect_account", None, theirs).await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+
+    let start = json!({ "role": "account", "harness": "anns" }).to_string();
+    let refused = engine.refused(&["call", "harnesses.set_start", "--params", &start]);
+    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
+    // The owner's is the machine's, as every entry before.
+    let work = json!({ "harness": "claude", "id": "work", "name": "Work" }).to_string();
+    let made = engine.banda(&["call", "harnesses.connect_account", "--params", &work]);
+    assert!(made["ok"].get("person").is_none(), "{made}");
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]

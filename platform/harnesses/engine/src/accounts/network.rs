@@ -211,6 +211,7 @@ mod tests {
             colour: 2,
             sessions: harness.into(),
             signs_in: false,
+            person: None,
         }
     }
 

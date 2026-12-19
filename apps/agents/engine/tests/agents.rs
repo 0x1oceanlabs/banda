@@ -79,6 +79,7 @@ fn fake_with(env: &[(&str, &str)]) -> Harness {
         cli: None,
         of: None,
         kind: Default::default(),
+        person: None,
         url: None,
         mark: None,
         icon: None,
@@ -3502,6 +3503,7 @@ fn with_cli_since(program: &str, minimum: Option<&str>) -> Agents {
         }),
         of: None,
         kind: Default::default(),
+        person: None,
         url: None,
         mark: None,
         icon: None,
@@ -6101,6 +6103,7 @@ async fn the_real_harnesses_say_what_they_run_and_who_is_signed_in() {
         cli: None,
         of: None,
         kind: Default::default(),
+        person: None,
         url: None,
         mark: None,
         icon: None,
@@ -14049,6 +14052,7 @@ fn claude_entries(cli: &Path, accounts: &[&str], of: Option<&str>) -> Vec<Harnes
         of: cli.as_ref().and(of).map(str::to_owned),
         cli,
         kind: Default::default(),
+        person: None,
         url: None,
         mark: None,
         icon: None,
@@ -14112,6 +14116,50 @@ async fn a_thread_moves_to_another_account_and_keeps_its_session() {
     let by_agent = world.call(world.agent(), "agents.switch", params).await;
     assert!(by_agent.is_err(), "only a Person moves a Task");
     assert!(switch("gone").await.is_err(), "an entry the list has not");
+}
+
+/// A member's own account runs their Tasks alone (ADR 0179, decision
+/// 18): a Task of another Person is not moved onto it, nor opens a turn
+/// on it, and one of its own Person's moves there and works.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_members_own_account_runs_their_tasks_alone() {
+    let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let cli = fake_cli(bin.path());
+    let owner = PersonId::new();
+    let mut entries = claude_entries(&cli, &["claude-a", "anns", "mine"], Some("claude"));
+    (entries[1].person, entries[2].person) = (Some(PersonId::new()), Some(owner));
+    let kernel = World::open_with(root.path(), owner, Agents::new(Harnesses::new(entries))).await;
+    let world = World::in_a_project(kernel.clone(), owner, "claude-a").await;
+    let (thread, _) = ask_session(&world, None).await;
+    let switch = |harness: &str| {
+        let params = json!({ "thread": thread, "harness": harness });
+        world.call(world.person(), "agents.switch", params)
+    };
+
+    let refused = switch("anns").await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
+    assert!(refused.message.contains("another Person's own account"));
+    assert_eq!(world.thread(&thread).await.thread.harness, "claude-a");
+    switch("mine").await.unwrap();
+    ask_session(&world, Some(&thread)).await;
+    assert_eq!(world.thread(&thread).await.thread.harness, "mine");
+
+    // A Task on another Person's own, as new ones start there, opens no
+    // turn on it.
+    let theirs = World {
+        kernel,
+        owner,
+        project: world.project,
+        harness: "anns".to_owned(),
+    };
+    let sent = theirs.send(None, "hello").await;
+    let view = (theirs.until(&sent["task"], |v| {
+        state(v, &sent["turn"]) == Some(TurnState::Failed)
+    }))
+    .await;
+    let reason = view.turns[0].reason.as_deref().unwrap_or_default();
+    assert!(reason.contains("another Person's own account"), "{reason}");
 }
 
 /// An Agent asks its Person to move Tasks to another account (#2866):
@@ -15367,6 +15415,7 @@ async fn a_threads_process_runs_the_carried_adapter_on_the_node_found_with_the_p
         cli: None,
         of: None,
         kind: Default::default(),
+        person: None,
         url: None,
         mark: None,
         icon: None,

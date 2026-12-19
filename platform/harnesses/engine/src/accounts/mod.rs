@@ -164,6 +164,7 @@ impl Accounts {
             kind: Some(AccountKind::Gateway),
             folder: None,
             login: None,
+            person: None,
         };
         let kept = (secrets.put_new(&id, &args.key).await)
             .and_then(|kept| profiles.enter(account, Some(url)).map(|_| kept));
@@ -1678,6 +1679,7 @@ mod tests {
                     kind: None,
                     folder: None,
                     login: None,
+                    person: None,
                 })
                 .is_err()
         );

@@ -1199,7 +1199,6 @@ mod tests {
         // trusted (`access.rs`).
         let accounts = [
             "harnesses.keep_login",
-            "harnesses.connect_account",
             "harnesses.login_account",
             "harnesses.login_status",
             "harnesses.login_input",
@@ -1211,6 +1210,11 @@ mod tests {
             assert_eq!(methods[name].right, Administer, "{name}");
             assert!(methods[name].tool.is_some(), "{name} is an Agent's tool");
         }
+        // A member connects an Account of their own, kept for them; the
+        // machine's stays an admin's, and their Agent's, as its handler
+        // asks (ADR 0179, decision 18).
+        let own = "harnesses.connect_account";
+        assert_eq!(methods[own].right, Right::Write, "{own}");
         // The machine's members are the kernel's own (`members.rs`).
         let members = ["members.name", "members.remove", "members.role"];
         // A recovery phrase is its Person's own (ADR 0184): a member makes
