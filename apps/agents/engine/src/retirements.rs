@@ -20,6 +20,7 @@ pub fn one(tx: &mut Tx<'_>, harnesses: &Harnesses, thread: ThreadId) -> Result<(
         .replacement(&now.harness)
         .map_err(Refusal::conflict)?
         && let Some(to) = harnesses.find(&to)
+        && switching::serves(tx.sql(), thread, &to)?
     {
         switching::switch(tx, by, thread, now.harness, &to, None)?;
     }
@@ -42,8 +43,11 @@ pub fn quiet(tx: &mut Tx<'_>, harnesses: &Harnesses) -> Result<(), Error> {
         let Some(to) = harnesses.find(&to) else {
             continue;
         };
+        // One that may not run there stays, and its turn says why.
         for thread in store::idle_on(tx.sql(), &old.id)? {
-            switching::switch(tx, by, thread, old.id.clone(), &to, None)?;
+            if switching::serves(tx.sql(), thread, &to)? {
+                switching::switch(tx, by, thread, old.id.clone(), &to, None)?;
+            }
         }
     }
     Ok(())

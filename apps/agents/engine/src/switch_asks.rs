@@ -237,7 +237,7 @@ fn moved(
             Some(task)
                 if row.description.as_ref() == Some(&task.harness)
                     && switching::same_harness(harnesses, &task.harness, &to.id)
-                    && switching::may_run(tx.sql(), thread, to).is_ok() =>
+                    && switching::serves(tx.sql(), thread, to)? =>
             {
                 switching::switch(tx, author, thread, task.harness, to, None)?;
                 moved.push(name);
