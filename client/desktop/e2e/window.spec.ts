@@ -8397,7 +8397,7 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
   await ask.fill("again")
   await ask.press("Enter")
   await expect(popped.getByText("You said: again")).toBeVisible()
-  const standIn = tile.getByRole("button", { name: "In its own window" })
+  const standIn = tile.getByText("In its own window", { exact: true })
   await expect(standIn).toBeVisible()
   await expect(composer).toBeHidden()
   // Headless, a second window keeps no size it was made with.

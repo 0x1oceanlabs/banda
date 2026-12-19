@@ -235,8 +235,6 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
   // Each item, in brackets where it is of the block, and its gap above.
   const lines = (items: readonly Item[]) =>
     items.flatMap((item, i) => {
-      // Inbox zero stands above, as nothing calls.
-      if (item.kind === "piece" && item.piece.kind === "zero") return []
       const id =
         item.kind === "card"
           ? item.entry.row.listed.id

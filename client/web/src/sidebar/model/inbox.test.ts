@@ -1005,7 +1005,6 @@ test("a section with nothing in it is not drawn, and a Project that waits is fir
   const lists = { p1: [listed("old", "rest", on(-2, 9), { archived: true })] }
   expect(shape(of(lists, SECTIONS))).toEqual([
     "first arc",
-    "zero: 0 at work",
     "## Archive, folded",
   ])
   expect(shape(of(lists, SECTIONS, [banda, client]))).toEqual([
@@ -1082,14 +1081,13 @@ test("a section whose every Task is pinned is not drawn, and a child of a pinned
   }
   expect(shape(of(lists, SECTIONS))).toEqual([
     "first arc",
-    "zero: 2 at work, 1 someday",
     "## Pinned",
     "working: lead nap",
     "## Working · 1",
     "working: child",
   ])
   // Folded with none that calls, its head says no number.
-  expect(shape(of(lists, turned("pinned")))[2]).toBe("## Pinned, folded")
+  expect(shape(of(lists, turned("pinned")))[1]).toBe("## Pinned, folded")
 })
 
 test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
@@ -1100,14 +1098,12 @@ test("the Archive's section shows its last three, then All in the archive with h
   }
   expect(shape(of(lists, turned("archive")))).toEqual([
     "first arc",
-    "zero: 0 at work",
     "## Archive",
     "archived: a0 a1 a2",
     "+ 5 archive",
   ])
   expect(shape(of(lists, { ...turned("archive"), more: true }))).toEqual([
     "first arc",
-    "zero: 0 at work",
     "## Archive",
     "archived: a0 a1 a2 a3 a4",
   ])
@@ -1121,7 +1117,6 @@ test("the Archive's section shows its last three, then All in the archive with h
   expect(cards(whole)).toHaveLength(ARCHIVE_SHOWN)
   expect(pieces(whole).map((block) => block.kind)).toEqual([
     "new-arc",
-    "zero",
     "section",
   ])
   // Three or fewer leave nothing out.
@@ -1137,9 +1132,9 @@ test("in sections Working is whole, each child under its parent, and where nothi
   }
   const [first, ...working] = shape(of(many, SECTIONS))
   expect(first).toBe("first arc")
-  expect(working[1]).toBe(`## Working · ${SHELF + 2}`)
-  expect(working[2].split(" ")).toHaveLength(SHELF + 3)
-  expect(working).toHaveLength(3)
+  expect(working[0]).toBe(`## Working · ${SHELF + 2}`)
+  expect(working[1].split(" ")).toHaveLength(SHELF + 3)
+  expect(working).toHaveLength(2)
   const waits = {
     p1: [
       listed("wait", "rest", ago(MINUTE), {
@@ -1150,7 +1145,6 @@ test("in sections Working is whole, each child under its parent, and where nothi
   }
   expect(shape(of(waits, SECTIONS))).toEqual([
     "first arc",
-    "zero: 0 at work",
     "## Waits on · 1",
     "working: wait",
   ])

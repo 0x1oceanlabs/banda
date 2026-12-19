@@ -79,21 +79,13 @@ export function FirstRun() {
   const open = useOpen()
   return (
     <Place
-      mark={
-        <BandaMark
-          variant="logo"
-          state="rest"
-          playful={0}
-          className="size-10 text-muted-foreground"
-        />
-      }
+      mark={<BandaMark variant="logo" state="rest" playful={0} />}
       big="Add a project to start"
       small="A folder your Agents work in."
     >
       <Button
         variant="outline"
         size="sm"
-        className="mt-1.5"
         onClick={() => open("project.add", {})}
       >
         <FolderPlusIcon />
@@ -129,14 +121,7 @@ export function InboxZero({ zero }: { zero: Zero }) {
   }, [someday, view])
   return (
     <Place
-      mark={
-        <BandaMark
-          variant="logo"
-          state="rest"
-          playful={0}
-          className="size-10 text-muted-foreground opacity-60"
-        />
-      }
+      mark={<BandaMark variant="logo" state="rest" playful={0} />}
       big="Nothing waits for you"
       small={zeroSays(zero)}
     >
@@ -175,12 +160,9 @@ export function EmptyTab({ tab }: { tab: EmptyAt }) {
           variant="agent"
           state={MARKS[tab]}
           playful={0}
-          className={cn(
-            "size-10 text-muted-foreground opacity-55",
-            // Done leans, on a pivot left of its middle: back under the
-            // words.
-            MARKS[tab] === "done" && "translate-x-0.5"
-          )}
+          // Done leans, on a pivot left of its middle: back under the
+          // words.
+          className={cn(MARKS[tab] === "done" && "translate-x-0.5")}
         />
       }
       big={big}
@@ -189,9 +171,8 @@ export function EmptyTab({ tab }: { tab: EmptyAt }) {
   )
 }
 
-/** An empty place's layout, the empty state's own at the sidebar's sizes:
- * its still mark, its line, a quieter one, and at most one way to fill
- * it. */
+/** An empty place's layout, the kit's: its still mark, its line, a
+ * quieter one, and at most one way to fill it. */
 function Place({
   mark,
   big,
@@ -204,15 +185,11 @@ function Place({
   children?: ReactNode
 }) {
   return (
-    <Empty className="gap-1 px-4 pt-9 pb-7">
-      <EmptyHeader className="gap-1">
-        <EmptyMedia>{mark}</EmptyMedia>
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="mark">{mark}</EmptyMedia>
         <EmptyTitle>{big}</EmptyTitle>
-        {small && (
-          <EmptyDescription className="text-meta tabular-nums">
-            {small}
-          </EmptyDescription>
-        )}
+        {small && <EmptyDescription>{small}</EmptyDescription>}
       </EmptyHeader>
       {children && <EmptyContent>{children}</EmptyContent>}
     </Empty>

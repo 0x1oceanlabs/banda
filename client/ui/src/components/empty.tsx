@@ -1,3 +1,10 @@
+/**
+ * An empty place, and a stand-in for what is elsewhere, as the kit draws
+ * them (`.b-empty`; #4393, Roma's A): a still mark, a line at the
+ * interface's size in the text's colour, a quieter line at the meta size,
+ * and at most one way on. A call writes none of its gap, padding, type or
+ * colour: `client/web/src/empty.test.ts` holds it.
+ */
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
 
@@ -6,7 +13,7 @@ function Empty({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-card border-dashed p-6 text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-1 px-4 pt-9 pb-7 text-center text-balance",
         className
       )}
       {...props}
@@ -18,19 +25,21 @@ function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty-header"
-      className={cn("flex max-w-sm flex-col items-center gap-2", className)}
+      className={cn("flex max-w-sm flex-col items-center gap-1", className)}
       {...props}
     />
   )
 }
 
+/** Its mark, 8 px over its line: Banda's mark at 40 for a place with
+ * nothing in it (`mark`), a thing's own icon at 20 for a stand-in. */
 const emptyMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "mb-1 flex shrink-0 items-center justify-center text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-transparent",
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-control bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
+        default: "[&_svg:not([class*='size-'])]:size-5",
+        mark: "opacity-60 [&>*]:size-10",
       },
     },
     defaultVariants: {
@@ -58,10 +67,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty-title"
-      className={cn(
-        "font-heading text-ui font-medium tracking-tight",
-        className
-      )}
+      className={cn("text-ui font-medium text-foreground", className)}
       {...props}
     />
   )
@@ -72,7 +78,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
     <div
       data-slot="empty-description"
       className={cn(
-        "text-ui/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "text-meta text-muted-foreground tabular-nums [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-foreground",
         className
       )}
       {...props}
@@ -85,7 +91,7 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty-content"
       className={cn(
-        "flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-ui text-balance",
+        "mt-2 flex w-full max-w-sm min-w-0 flex-wrap items-center justify-center gap-1.5",
         className
       )}
       {...props}

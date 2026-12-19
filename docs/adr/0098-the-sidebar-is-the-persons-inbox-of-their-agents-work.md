@@ -90,6 +90,11 @@ From the audit (`2-code.md`):
 4. **Inbox zero** is when Your turn and Open are both empty. The list
    says so in words, and what comes next: "Nothing waits for you · 7 at
    work · next wakes at 18:30".
+
+   _Amended 2026-12-19 by Roma ("из сайдбара убрать, а то только
+   шумит", #4393): the new window's sidebar, in sections, draws no inbox
+   zero. A place with nothing in it is not drawn, and the Bar's counts
+   say what waits and what works. The old window's tabs keep theirs._
 5. **The other tabs.** Working: every Thread at work. Later: by when it
    wakes, under Today, Tomorrow, Later, Someday and When done. Archive:
    the last archived first, under Today and Earlier.

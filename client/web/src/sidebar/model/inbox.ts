@@ -463,10 +463,9 @@ export function inboxOf(
               now
             )
         ),
-        // A first run is the first Arc's line alone, and its draft (#3892).
-        ...(zero && !zero.first
-          ? [{ kind: "zero" as const, key: "zero", ...zero }]
-          : []),
+        // No inbox zero: a place with nothing in it is not drawn, and the
+        // first run is the first Arc's line alone, and its draft (#3892;
+        // Roma, 2026-12-19, #4393).
         ...section(
           "pinned",
           PINNED,
