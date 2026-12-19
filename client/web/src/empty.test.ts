@@ -16,10 +16,11 @@ import { expect, test } from "vitest"
 
 const ROOT = join(__dirname, "../../..")
 
-/** A gap, a padding, a margin, or a size or colour of the text, under a
- * variant too: what the kit's `Empty` gives each of its parts. */
+/** A gap, a padding, a margin (a negative one too), or a type or colour
+ * of the text, under a variant too: what the kit's `Empty` gives each of
+ * its parts. */
 const LOOK =
-  /(?:^|[\s:])(?:gap-|p[xytblr]?-|m[xytblr]?-|text-(?!(?:left|right|center|balance|pretty|nowrap|wrap|ellipsis|clip)\b))[\w[]/
+  /(?:^|[\s:])-?(?:gap-|space-[xy]-|p[xytblrse]?-|m[xytblrse]?-|font-|leading-|tracking-|text-(?!(?:left|right|center|balance|pretty|nowrap|wrap|ellipsis|clip)\b))[\w[]/
 
 /** Whether a tag of `source` is a part of an `Empty` with a look of its
  * own. */
@@ -42,6 +43,9 @@ test("an empty place is the kit's Empty, with no gap, padding, type or colour of
     ['<EmptyDescription className="text-meta">', true],
     ['<EmptyTitle className="max-w-full truncate">', false],
     ['<EmptyMedia className="text-muted-foreground">', true],
+    ['<Empty className="-mt-4 space-y-3">', true],
+    ['<EmptyTitle className="font-semibold leading-tight">', true],
+    ['<EmptyContent className="empty:hidden">', false],
   ] as const)
     expect(ownEmpty(source), source).toBe(own)
   const own = drawingFiles(ROOT)

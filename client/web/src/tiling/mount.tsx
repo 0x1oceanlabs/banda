@@ -34,11 +34,7 @@ import {
 } from "@banda/core"
 import { HostsContext } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-} from "@banda/ui/components/empty"
+import { Empty, EmptyContent, EmptyTitle } from "@banda/ui/components/empty"
 import { toast } from "@banda/ui/components/sonner"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
@@ -387,9 +383,7 @@ export class Broken extends Component<
     if (!this.state.error) return this.props.children
     return (
       <Empty className="h-full">
-        <EmptyDescription>
-          This Pane could not show what it keeps.
-        </EmptyDescription>
+        <EmptyTitle>This Pane could not show what it keeps.</EmptyTitle>
         <EmptyContent>
           <Button variant="outline" size="sm" onClick={this.props.close}>
             Close it
