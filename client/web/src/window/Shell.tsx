@@ -320,7 +320,7 @@ export function Shell({
                       started={tiling.moved}
                     />
                   )}
-                  <PageLayer />
+                  <PageLayer carries />
                   <Toaster />
                   <LaterPicker />
                   <RemovingProject engine={engine} />

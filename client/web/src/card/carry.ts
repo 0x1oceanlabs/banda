@@ -116,12 +116,18 @@ export function useCarry(
     now.current = { splits, onDrop }
   })
 
+  /** Lifts `entry`'s tab from a press on it, or on its Pane with the mod
+   * held (#4415): whether it did, as a Pane that has no such tab does not. */
   const lift = useCallback(
-    (event: ReactPointerEvent<HTMLElement>, entry: string) => {
-      const tab = event.currentTarget.closest<HTMLElement>("[data-carries]")
+    (event: ReactPointerEvent<HTMLElement>, entry: string): boolean => {
       const root = card.current
-      if (event.button !== 0 || event.pointerType === "touch") return
-      if (!tab || !root) return
+      const tab =
+        event.currentTarget.closest<HTMLElement>("[data-carries]") ??
+        root?.querySelector<HTMLElement>(
+          `[data-carries="${CSS.escape(entry)}"]`
+        )
+      if (event.button !== 0 || event.pointerType === "touch") return false
+      if (!tab || !root) return false
       const box = tab.getBoundingClientRect()
       const rows = rowsIn(root)
       const x0 = event.clientX
@@ -187,6 +193,7 @@ export function useCarry(
           return cell
         },
       })
+      return true
     },
     [card]
   )
