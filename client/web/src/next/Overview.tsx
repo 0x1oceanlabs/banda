@@ -11,6 +11,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
+import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
@@ -188,8 +189,10 @@ export function Overview({
   const section = (heading: string, from: number, to: number) =>
     to > from && (
       <section className="flex flex-col gap-3">
-        <h3 className="text-meta text-muted-foreground">
-          {heading} · {to - from}
+        {/* At the grid's edge, over it. */}
+        <h3 className={cn(HEADING, "p-0")}>
+          {heading}
+          <HeadingCount count={to - from} />
         </h3>
         <div className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
           {found.slice(from, to).map((group, g) => card(group, from + g))}

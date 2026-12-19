@@ -1,6 +1,7 @@
 import { memo, type ReactElement, useContext, useMemo } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Machines } from "@banda/contract/sidebar"
+import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { CutTips } from "@banda/ui/components/fade-text"
 import { Separator } from "@banda/ui/components/separator"
 import { sameData, useThisNamed } from "@banda/core/react"
@@ -242,14 +243,9 @@ export function SectionView({
         // in one act; it has no key, and is hidden as the cards' acts are.
         const turn = block.key === TURN_HEAD && done.length > 0
         return (
-          <div
-            data-block={block.key}
-            className="flex items-baseline gap-1 px-2 pt-2.5 pb-1 text-meta font-medium text-muted-foreground"
-          >
+          <div data-block={block.key} className={HEADING}>
             {block.label}
-            {block.count !== undefined && (
-              <span className="font-normal tabular-nums">· {block.count}</span>
-            )}
+            {block.count !== undefined && <HeadingCount count={block.count} />}
             {turn && (
               <button
                 type="button"
