@@ -6,6 +6,8 @@
  */
 import { base64url, bytesOf, type Runs, type Socket } from "@banda/contract"
 
+import { PAUSED } from "./losses"
+
 /**
  * The origin the frame's sessions say at a door (ADR 0202, decision 5).
  * The page in the frame says the same one, or the machine reads the two
@@ -32,6 +34,9 @@ export type Native = {
   open: (socket: number, address: string) => void
   send: (socket: number, text: string) => void
   close: (socket: number) => void
+  /** Closes every connection of the link, as the app goes behind: the
+   * next `open` dials anew. It waits on the network a second at most. */
+  pause: () => Promise<void>
   /** The device key's signature of `message`, base64url. */
   sign: (message: string) => string
   verify: (key: string, message: string, sig: string) => boolean
@@ -61,6 +66,13 @@ export type Link = {
    * words: a relay that refuses the device, a machine that did not
    * answer. None once a socket opened after it. */
   why: () => string | undefined
+  /** The app is behind (ADR 0202, decision 7): every connection closes,
+   * and from now on a socket asked of the link closes at once, so
+   * neither the frame's session nor the page's dials while the system
+   * may cut the network under it. */
+  pause: () => Promise<void>
+  /** The app is in front again: a socket asked of the link dials. */
+  resume: () => void
 }
 
 /**
@@ -76,11 +88,15 @@ export function link(native: Native, origin = ORIGIN): Link {
   native.addListener("onLink", (heard) => sockets.get(heard.socket)?.(heard))
   const text = new TextDecoder()
   let why: string | undefined
+  let paused = false
 
   const socket = (address: string): Socket => {
     const id = ++count
     let over = false
     let opened = false
+    /** Whether the crate was asked for it: one it was not has nothing
+     * there to send on or to close. */
+    let asked = false
     const end = () => {
       if (over) return
       over = true
@@ -92,11 +108,11 @@ export function link(native: Native, origin = ORIGIN): Link {
       onmessage: null,
       onclose: null,
       send: (frame) => {
-        if (!over) native.send(id, frame)
+        if (!over && asked) native.send(id, frame)
       },
       close: () => {
         if (over) return
-        native.close(id)
+        if (asked) native.close(id)
         end()
       },
     }
@@ -112,10 +128,13 @@ export function link(native: Native, origin = ORIGIN): Link {
       }
     })
     try {
+      // Behind, nothing is dialled: the socket closed, as one whose
+      // address the link refuses.
+      if (paused) throw new Error(PAUSED)
       native.open(id, address)
+      asked = true
     } catch (error) {
-      // An address the link refuses is a socket that closed: its client
-      // hears so once it has set its handlers.
+      // Its client hears so once it has set its handlers.
       why = error instanceof Error ? error.message : String(error)
       queueMicrotask(end)
     }
@@ -126,6 +145,19 @@ export function link(native: Native, origin = ORIGIN): Link {
     key,
     sign: (message) => Promise.resolve().then(() => native.sign(message)),
     why: () => why,
+    pause: async () => {
+      if (paused) return
+      paused = true
+      try {
+        await native.pause()
+      } catch {
+        // What the crate did not close ends with its idle time; nothing
+        // new is dialled either way.
+      }
+    },
+    resume: () => {
+      paused = false
+    },
     runs: {
       socket,
       verify: (publicKey, message, sig) =>

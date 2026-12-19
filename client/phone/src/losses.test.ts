@@ -1,0 +1,87 @@
+import { expect, test } from "vitest"
+
+import { link } from "./link"
+import { behind, PAUSED } from "./losses"
+import { fakeNative } from "./testing"
+import { linkSaid } from "./words"
+
+test("the app is behind in the background and in front while active; another word changes nothing", () => {
+  expect(behind("background")).toBe(true)
+  expect(behind("active")).toBe(false)
+  expect(behind("inactive")).toBeUndefined()
+  expect(behind("unknown")).toBeUndefined()
+})
+
+const later = () => new Promise((done) => setTimeout(done))
+
+test("a paused link closes what it had and dials nothing, until it is resumed", async () => {
+  const native = fakeNative()
+  let pauses = 0
+  native.pause = () => {
+    pauses++
+    return Promise.resolve()
+  }
+  const made = link(native)
+  const before = made.runs.socket("machine:k@r")
+  let closed = 0
+  before.onclose = () => closed++
+  await later()
+  expect(native.opened.size).toBe(1)
+
+  await made.pause()
+  expect(pauses).toBe(1)
+  // The crate closed it, and says so.
+  native.heard({ socket: 1, ev: "closed", why: "paused" })
+  expect(closed).toBe(1)
+
+  const behind = made.runs.socket("machine:k@r")
+  let ended = 0
+  behind.onclose = () => ended++
+  behind.send("unheard")
+  await later()
+  expect(ended).toBe(1)
+  expect(native.opened.size).toBe(1)
+  expect(made.why()).toBe(PAUSED)
+
+  made.resume()
+  const after = made.runs.socket("machine:k@r")
+  let opened = 0
+  after.onopen = () => opened++
+  await later()
+  expect(native.opened.size).toBe(2)
+  native.heard({ socket: 3, ev: "open", road: "relay" })
+  expect(opened).toBe(1)
+  expect(made.why()).toBeUndefined()
+})
+
+test("a link paused twice asks the crate once, and one that fails to pause is paused all the same", async () => {
+  const native = fakeNative()
+  let pauses = 0
+  native.pause = () => {
+    pauses++
+    return Promise.reject(new Error("not started"))
+  }
+  const made = link(native)
+  await made.pause()
+  await made.pause()
+  expect(pauses).toBe(1)
+  const socket = made.runs.socket("machine:k@r")
+  let ended = 0
+  socket.onclose = () => ended++
+  await later()
+  expect(ended).toBe(1)
+  expect(native.opened.size).toBe(0)
+})
+
+test("a link lost is said with the link's own reason, but not that the app was behind", () => {
+  const lost = { state: "lost", retryIn: 250 } as const
+  expect(linkSaid(lost)).toBe("No link to your machine. Trying again…")
+  expect(linkSaid(lost, "the relay did not answer")).toBe(
+    "No link to your machine: the relay did not answer. Trying again…"
+  )
+  expect(linkSaid(lost, PAUSED)).toBe("No link to your machine. Trying again…")
+  expect(linkSaid({ state: "away" }, "x")).toContain(": x.")
+  expect(linkSaid({ state: "connecting" }, "x")).toBe(
+    "Connecting to your machine…"
+  )
+})
