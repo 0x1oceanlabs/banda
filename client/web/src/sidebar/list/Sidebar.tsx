@@ -11,7 +11,6 @@ import { Foot } from "./Foot"
 import { Head } from "./Head"
 import { HostPart } from "./HostPart"
 import { DeleteDialog } from "./CardMenu"
-import { ProjectRows } from "./ProjectMenu"
 import { SectionView } from "./SectionView"
 import { PickList, useSidebarKeys } from "./PickList"
 import { Tabs } from "./Tabs"
@@ -126,30 +125,27 @@ export function Sidebar({
         >
           <Head />
           <Tabs tabs={ordered.tabs} tab={state.tab} />
-          {/* A Project's menu archives its Threads by their rows. */}
-          <ProjectRows value={ordered.rows}>
-            <ScrollArea
-              ref={scrollsIn}
-              stop={false}
-              {...list}
-              className="min-h-0 flex-1"
-            >
-              <div className="flex flex-col gap-1 px-1.5 pb-2">
-                <PickList tab={state.tab} picking={keys.picking}>
-                  {drawn()}
-                  {/* Grouped by Project, each host's groups follow under its
+          <ScrollArea
+            ref={scrollsIn}
+            stop={false}
+            {...list}
+            className="min-h-0 flex-1"
+          >
+            <div className="flex flex-col gap-1 px-1.5 pb-2">
+              <PickList tab={state.tab} picking={keys.picking}>
+                {drawn()}
+                {/* Grouped by Project, each host's groups follow under its
                   label; grouped otherwise, its cards are among this
                   machine's, and the foot says how it stands. */}
-                  {settings.group === "project" &&
-                    hosts.map((host) => part(host, drawn(host.name)))}
-                  {drawn(undefined, true)}
-                </PickList>
-              </div>
-            </ScrollArea>
-            <Foot />
-            <AskedTrust engine={engine} projects={projects} />
-            <DeleteDialog />
-          </ProjectRows>
+                {settings.group === "project" &&
+                  hosts.map((host) => part(host, drawn(host.name)))}
+                {drawn(undefined, true)}
+              </PickList>
+            </div>
+          </ScrollArea>
+          <Foot />
+          <AskedTrust engine={engine} projects={projects} />
+          <DeleteDialog />
         </aside>
       </ViewContext>
     </Dismiss>

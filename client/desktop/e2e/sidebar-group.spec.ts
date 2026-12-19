@@ -417,7 +417,6 @@ test("a group's header is a stop of the pick: picked, it shows ⋯, and Shift+F1
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open folder",
     "Project settings…",
-    "Archive its Tasks",
     "Remove from Banda…",
   ])
   await expect(menu).toContainText("Work")

@@ -1,11 +1,4 @@
-import {
-  createContext,
-  Fragment,
-  type ReactElement,
-  type RefObject,
-  useContext,
-  useRef,
-} from "react"
+import { Fragment, type ReactElement } from "react"
 import type { ProjectSummary } from "@banda/contract"
 import {
   ContextMenu,
@@ -20,7 +13,6 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { useRun } from "@banda/core/react"
 import {
-  CheckCheckIcon,
   FolderOpenIcon,
   FolderSearchIcon,
   type LucideIcon,
@@ -29,38 +21,17 @@ import {
 } from "lucide-react"
 import { LOCATE } from "../../menu/menu"
 import { MenuRow } from "../../titles/ThreadMenu"
-import { actsOf } from "../model/acts"
-import type { Row } from "../model/rows"
 import { useOpen } from "./open"
-import { useActs } from "./useActs"
 import { folderGone } from "@banda/ui/lib/projects"
-
-/** Every row the sidebar list was made of, from which a Project's menu
- * archives its Threads; none outside the list. */
-export const ProjectRows = createContext<readonly Row[]>([])
-
-/** The rows of `project`'s Threads, this machine's, that its cards may
- * archive: Done, Failed, Woke and Open, not one that asks or works. */
-export function archivableIn(
-  rows: readonly Row[],
-  project: ProjectSummary
-): Row[] {
-  return rows.filter(
-    (row) =>
-      row.host === undefined &&
-      row.project.id === project.id &&
-      actsOf(row.stand, row.listed).includes("archive")
-  )
-}
 
 /**
  * A Project's menu (ADR 0098, decision 16), around what opens it: its
  * group header, whose ⋯ opens it as a right click does, Shift+F10 and the
  * Menu key on that header picked, a card's Project sign, and a Project's
- * own card. Locate folder for a Project whose folder is missing; Open folder; Project
- * settings…; then Archive its Threads,
- * those its cards may archive, told in the one Archived toast whose Undo
- * takes them all back; and Remove from Banda…, which asks first. Each runs
+ * own card. Locate folder for a Project whose folder is missing; Open
+ * folder; Project settings…; then Remove from Banda…, which asks first.
+ * No Archive its Tasks: a Task is archived one at a time (Roma,
+ * 2026-12-19). Each runs
  * by the Window's actions, as their keys would. It is this machine's
  * Projects' alone: another's acts would go to this machine's engine.
  */
@@ -74,36 +45,31 @@ export function ProjectMenu({
   className?: string
   children: ReactElement
 }) {
-  const trigger = useRef<HTMLDivElement>(null)
   return (
     <ContextMenu>
-      <ContextMenuTrigger ref={trigger} className={className}>
-        {children}
-      </ContextMenuTrigger>
+      <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
       <ContextMenuContent aria-label="Project menu" className="min-w-56">
-        <Entries project={project} trigger={trigger} />
+        <Entries project={project} />
       </ContextMenuContent>
     </ContextMenu>
   )
 }
 
 /** A row of a Project's menu, by what it does. */
-export type ProjectEntry =
-  "locate" | "folder" | "settings" | "archive" | "remove"
+export type ProjectEntry = "locate" | "folder" | "settings" | "remove"
 
 /** Each row's icon and title. */
 const LOOK: Record<ProjectEntry, { icon: LucideIcon; title: string }> = {
   locate: { icon: FolderSearchIcon, title: LOCATE },
   folder: { icon: FolderOpenIcon, title: "Open folder" },
   settings: { icon: SettingsIcon, title: "Project settings…" },
-  archive: { icon: CheckCheckIcon, title: "Archive its Tasks" },
   remove: { icon: Trash2Icon, title: "Remove from Banda…" },
 }
 
 /**
  * A Project's menu in groups a line apart (ADR 0098, decision 16): Locate
  * folder where its folder is gone (`folderGone`), Open folder and Project
- * settings…; then Archive its Threads and Remove from Banda…. No New
+ * settings…; then Remove from Banda…. No New
  * Thread here: the sidebar starts no Thread (Roma, 2026-11-12). Pure, so
  * plain tests cover it.
  */
@@ -113,42 +79,26 @@ export function entriesOf(
   const gone = folderGone(project)
   return [
     [...(gone ? ["locate" as const] : []), "folder", "settings"],
-    ["archive", "remove"],
+    ["remove"],
   ]
 }
 
 /** The menu's rows, worked out only while it is open, as its popup is
- * there only then; `trigger` is what it opened on. Open folder is off
- * where the folder is missing, and Archive its Threads where none would
- * go. */
-function Entries({
-  project,
-  trigger,
-}: {
-  project: ProjectSummary
-  trigger: RefObject<HTMLDivElement | null>
-}) {
+ * there only then. Open folder is off where the folder is missing. */
+function Entries({ project }: { project: ProjectSummary }) {
   // Settings and Locate open a Pane or a menu; the rest act in place.
   const open = useOpen()
   const run = useRun()
   const later = useAfterMenu()
-  const actOn = useActs()
-  const archivable = archivableIn(useContext(ProjectRows), project)
   const { id } = project
   const runs: Record<ProjectEntry, () => void> = {
     locate: () => open("projects.locate", { project: id }),
     folder: () => run("file.outside", { file: project.folder }),
     settings: () => open("projects.settings", { project: id }),
-    archive: () => {
-      const card = trigger.current ?? document.documentElement
-      for (const row of archivable) actOn(row, "archive", { card })
-    },
     // The question takes the focus once the menu has gone.
     remove: () => later(() => run("projects.remove", { project: id })),
   }
-  const off = (entry: ProjectEntry) =>
-    (entry === "folder" && folderGone(project)) ||
-    (entry === "archive" && archivable.length === 0)
+  const off = (entry: ProjectEntry) => entry === "folder" && folderGone(project)
   return entriesOf(project).map((group, at) => (
     <Fragment key={group.join()}>
       {at > 0 && <DropdownMenuSeparator />}

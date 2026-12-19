@@ -4,7 +4,6 @@ import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { DeleteDialog } from "./CardMenu"
 import { Dismiss } from "./open"
 import { PickList, useSidebarKeys } from "./PickList"
-import { ProjectRows } from "./ProjectMenu"
 import { SectionView } from "./SectionView"
 import { inArcs, type Item } from "../model/flat"
 import type { Settings } from "../model/settings"
@@ -87,27 +86,24 @@ export function Sections({
         // The room above is for a ring, which `contain` would cut.
         className="-mt-1 flex min-h-0 flex-1 flex-col pt-1 [contain:layout_paint_style]"
       >
-        {/* A Project's menu archives its Threads by their rows. */}
-        <ProjectRows value={ordering.ordered.rows}>
-          <PickList picking={keys.picking}>
-            {arcs.length > 0 && (
-              <div
-                data-arcs=""
-                // No Tab stop of its own as it scrolls: the list is one.
-                tabIndex={-1}
-                // More Arcs than half the place holds scroll in their card.
-                className="mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-ring-foreground/12"
-              >
-                {part(arcs)}
-              </div>
-            )}
-            {children}
-            <ScrollArea ref={scrollsIn} stop={false} className="min-h-0 flex-1">
-              <div className="px-1.5 pb-2">{part(rest)}</div>
-            </ScrollArea>
-          </PickList>
-          <DeleteDialog />
-        </ProjectRows>
+        <PickList picking={keys.picking}>
+          {arcs.length > 0 && (
+            <div
+              data-arcs=""
+              // No Tab stop of its own as it scrolls: the list is one.
+              tabIndex={-1}
+              // More Arcs than half the place holds scroll in their card.
+              className="mx-1.5 max-h-1/2 shrink-0 overflow-y-auto rounded-card bg-linear-to-b from-foreground/9 to-foreground/4 p-1 inset-ring inset-ring-foreground/12"
+            >
+              {part(arcs)}
+            </div>
+          )}
+          {children}
+          <ScrollArea ref={scrollsIn} stop={false} className="min-h-0 flex-1">
+            <div className="px-1.5 pb-2">{part(rest)}</div>
+          </ScrollArea>
+        </PickList>
+        <DeleteDialog />
       </section>
     </ViewContext>
   )
