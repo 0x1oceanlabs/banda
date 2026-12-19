@@ -25,4 +25,9 @@ asker?: string,
  * Person has not trusted (ADR 0166, decision 3): its Task's title and
  * its words, on one line. The card says it under the word Held.
  */
-held?: string, };
+held?: string, 
+/**
+ * Whether its Agent asked it with `ask`, not its Harness: the one
+ * another Task points at (`point`). Left out when not.
+ */
+ask?: boolean, };
