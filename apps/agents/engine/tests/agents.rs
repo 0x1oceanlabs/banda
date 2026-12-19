@@ -14378,6 +14378,37 @@ async fn a_task_points_at_another_tasks_question_by_its_ids_alone() {
     assert_eq!(text, "Release asks you a Question: answer it there.");
 }
 
+/// A Task's card names its first Question asked with `ask` as `asks`, apart
+/// from `stands.by`, its first of any kind: a Harness's own, asked first,
+/// is none to point at (#4488).
+#[tokio::test]
+async fn a_tasks_card_names_the_question_it_asked_with_ask() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let sent = world.send(None, "ask before you check").await;
+    let task = sent["task"].clone();
+    let is_question = |item: &Item| matches!(item.body, Body::Question { .. });
+    let view = world
+        .until(&task, |v| v.items.iter().any(is_question))
+        .await;
+    let harness = view.items.iter().find(|item| is_question(item)).unwrap().id;
+    let card = || {
+        let one = json!({ "short": true, "task": task });
+        world.call(world.person(), "agents.tasks", one)
+    };
+    let first = card().await.unwrap()["cards"][0].clone();
+    assert_eq!(first["stands"]["by"], json!(harness));
+    assert!(first.get("asks").is_none(), "{first}");
+
+    let asked = json!({ "title": "Which layout?", "about": "Both are built.", "choices": [{ "name": "Two plans" }, { "name": "Three columns" }] });
+    (world.call(agent_of(&view), "agents.ask", asked).await).unwrap();
+    let view = world.until(&task, |v| own_asked(v).is_some()).await;
+    let (question, ..) = own_asked(&view).unwrap();
+    let both = card().await.unwrap()["cards"][0].clone();
+    assert_eq!(both["stands"]["by"], json!(harness), "{both}");
+    assert_eq!(both["asks"], json!(question), "{both}");
+}
+
 /// A window counts the Questions an Arc pointed at before the first page
 /// it holds (#4102): `pointing` names the pointers of its latest whose
 /// Question waits, the latest first, each as `pointed` reads it, here or

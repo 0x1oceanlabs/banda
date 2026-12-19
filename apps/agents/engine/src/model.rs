@@ -1154,6 +1154,11 @@ pub struct TaskCard {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands: Option<Stands>,
+    /// Its first Question that waits, asked with `ask`, by its entry: the
+    /// one another Task points at (`point`), whatever `stands` says.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks: Option<ItemId>,
     /// The step of its Plan that waits on its Person, else the one its
     /// Agent does now (ADR 0163).
     #[ts(optional)]
@@ -1488,6 +1493,11 @@ pub struct Asking {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
+    /// Whether its Agent asked it with `ask`, not its Harness: the one
+    /// another Task points at (`point`). Left out when not.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// A Thread's latest turn that began, and where it stands: it runs, or how

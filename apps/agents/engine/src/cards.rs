@@ -209,6 +209,9 @@ pub fn of(
             project_name: name.clone(),
             harness: task.thread.harness.clone(),
             stands: counts::counted(task, now, holds),
+            asks: (task.thread.asking.iter())
+                .find(|question| question.ask)
+                .map(|question| question.item),
             plan: line(plans::stands(steps)),
             now: line(doing),
             next: line(plans::next(steps)),

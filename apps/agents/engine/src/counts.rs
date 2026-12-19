@@ -523,6 +523,7 @@ mod tests {
             choices: Vec::new(),
             asker: None,
             held: held.map(str::to_owned),
+            ask: false,
         };
         let asking = |held| ListedThread {
             asking: vec![asks(held)],
@@ -557,6 +558,7 @@ mod tests {
             choices: Vec::new(),
             asker: None,
             held: held.map(str::to_owned),
+            ask: false,
         };
         let asking = vec![
             asks("Which?", 8, None),
@@ -634,6 +636,7 @@ mod tests {
                 choices: Vec::new(),
                 asker: None,
                 held: None,
+                ask: true,
             }],
             ..turn(thread("Asks", 10), TurnState::Running, 5)
         };
