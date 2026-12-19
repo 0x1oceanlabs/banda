@@ -1,7 +1,7 @@
 import { cn } from "@banda/ui/lib/utils"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { onPage, PANE_LAYER, type PaneState } from "@banda/ui/pane"
+import { onPage, type PaneState } from "@banda/ui/pane"
 import { moveOf } from "../look"
 import { Moving } from "../motion"
 import type { Entry, Gone, Workspaces as State } from "./model"
@@ -190,14 +190,14 @@ export function Workspaces({
   }, [holdsMod])
   return (
     // Clipped, not hidden: the stack moves by transforms only, and nothing
-    // scrolled into view in a Pane may slide the next workspace in. Its own
-    // stacking context keeps the layer under the overview and the toasts.
+    // scrolled into view in a Pane may slide the next workspace in. The
+    // pages' layer lies over it, the window's (`PageLayer`).
     // An area of the window: what changes in it lays out and paints nothing
     // outside it (ADR 0088, decision 8).
     <div
       ref={root}
       data-overview={overview || undefined}
-      className="relative isolate h-full min-h-0 overflow-clip [contain:layout_paint_style]"
+      className="relative h-full min-h-0 overflow-clip [contain:layout_paint_style]"
     >
       {overview && (
         <div
@@ -252,11 +252,6 @@ export function Workspaces({
           </div>
         )
       })}
-      {/* What Panes keep drawn wherever they move, as browser pages. */}
-      <div
-        {...{ [PANE_LAYER]: "" }}
-        className="pointer-events-none absolute inset-0 z-1"
-      />
       {overview && (
         <div
           data-overview-focus-clip=""

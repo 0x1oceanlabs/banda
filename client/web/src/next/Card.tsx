@@ -246,7 +246,7 @@ export const Card = memo(function Card({
   // 0088, decision 4): a Pane behind another tab draws nothing.
   const card = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (card.current) drawnCard(card.current)
+    if (card.current) drawnCard(card.current, covered !== "across")
   })
   const {
     thread,

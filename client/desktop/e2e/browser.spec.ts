@@ -23,6 +23,7 @@ import {
   openNew,
   pressInPage,
   SANDBOXED,
+  sidebarOf,
   startWindow,
   textOf,
   wallpaper,
@@ -89,6 +90,36 @@ function onPages<M extends "sendInputEvent" | "setZoomFactor">(
     },
     { method, arg }
   )
+}
+
+/** The page held in `slot` lies over it, in place and size. Both are
+ * read each time: the tile may still be moving, as when it opens. */
+const liesOver = (slot: Locator) =>
+  expect
+    .poll(async () => {
+      const id = await slot.getAttribute("data-holds")
+      const [box, under] = await Promise.all([
+        slot.page().locator(`[data-held-by="${id}"]`).boundingBox(),
+        slot.boundingBox(),
+      ])
+      return box && under
+        ? Math.abs(box.x - under.x) +
+            Math.abs(box.y - under.y) +
+            Math.abs(box.width - under.width) +
+            Math.abs(box.height - under.height)
+        : Infinity
+    })
+    .toBeLessThan(1)
+
+/** The new window's first run: a browser opened by its key beside the
+ * first Arc's draft, which has the keys first. Returns its address bar. */
+async function browserByArc(page: Page): Promise<Locator> {
+  await page
+    .getByRole("region", { name: "Arc" })
+    .getByRole("textbox", { name: "Message to Fake AI" })
+    .click()
+  await page.keyboard.press("Alt+Shift+Enter")
+  return addressBar(page)
 }
 
 /** Opens a browser beside the first Thread; returns its address bar. */
@@ -195,23 +226,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   // by no role, as the overview hides its tile's from them.
   const slot = page.locator("[data-holds]")
   const held = page.locator("[data-held-by]")
-  /** The page lies over its slot, in place and size. Both are read each
-   * time: the tile may still be moving, as when it opens. */
-  const over = () =>
-    expect
-      .poll(async () => {
-        const [box, under] = await Promise.all([
-          held.boundingBox(),
-          slot.boundingBox(),
-        ])
-        return box && under
-          ? Math.abs(box.x - under.x) +
-              Math.abs(box.y - under.y) +
-              Math.abs(box.width - under.width) +
-              Math.abs(box.height - under.height)
-          : Infinity
-      })
-      .toBeLessThan(1)
+  const over = () => liesOver(slot)
   await over()
 
   // It goes and comes back.
@@ -284,15 +299,74 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect.poll(() => inPages(app, "1")).toEqual([])
 })
 
+test("in the new window a Person's page loads in the card, keeps through a switch to the old window and back, and loads in a window of its own; an App's site does too (#4402)", async () => {
+  const address = await serve({
+    "/": "<title>Alpha</title><p>A page</p>",
+    "/site": "<title>Notes site</title><p>An App's page</p>",
+  })
+  window = await startWindow()
+  const { app, page, dir } = window
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Beside the first Arc's draft, in the card: its page loads, over its
+  // slot, in the window's one layer.
+  const bar = await browserByArc(page)
+  await expect(bar).toBeFocused()
+  await bar.fill(address.replace("http://", ""))
+  await bar.press("Enter")
+  const alpha = page.getByRole("region", { name: "Alpha" })
+  await expect(alpha).toBeVisible()
+  await expect.poll(() => inPages(app, "document.title")).toEqual(["Alpha"])
+  const slot = alpha.locator("[data-holds]")
+  await liesOver(slot)
+  await page.screenshot({ path: "test-results/browser-new-card.png" })
+
+  // The old window and back: the same page, never loaded again.
+  await inPages(app, "window.kept = 'yes'")
+  window.banda("act", "window.next")
+  await expect(page.locator("[data-next-card]")).toHaveCount(0)
+  await liesOver(slot)
+  window.banda("act", "window.next")
+  await expect(page.locator("[data-next-card]")).toBeVisible()
+  await liesOver(slot)
+  expect(await inPages(app, "window.kept")).toEqual(["yes"])
+
+  // In a window of its own, its page loads there.
+  const going = app.waitForEvent("window")
+  await alpha.getByRole("button", { name: "In a window of its own" }).click()
+  const popped = await going
+  await popped.waitForLoadState()
+  await popped.setViewportSize({ width: 1100, height: 760 })
+  await liesOver(popped.locator("[data-holds]"))
+  await popped.screenshot({ path: "test-results/browser-new-own.png" })
+
+  // An App's site, its own page in the Person's profile.
+  const folder = join(dir, "root", "Notes")
+  mkdirSync(folder, { recursive: true })
+  const project = JSON.parse(window.banda("project", "add", folder)).ok.id
+  await window.asWindow("workspaces.open", {
+    project,
+    kind: "browser.site",
+    args: { app: "notes", name: "Notes", url: `${address}/site` },
+  })
+  await sidebarOf(page)
+    .getByRole("option", { name: /^Notes/ })
+    .click()
+  await liesOver(
+    page.getByRole("region", { name: "Notes" }).locator("[data-holds]")
+  )
+  expect(await inPages(app, "document.title")).toContain("Notes site")
+  await page.screenshot({ path: "test-results/browser-new-site.png" })
+})
+
 test("a link to an address this device cannot open says why in plain words, and names that address (#2023)", async () => {
   const port = await deadPort()
   const address = await serve({
     "/": `<title>Alpha</title><a href="http://127.0.0.1:${port}/app">App</a>`,
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow()
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
-  const bar = await openBrowser(page)
+  const bar = await browserByArc(page)
   await bar.fill(address)
   await bar.press("Enter")
   await expect(page.getByTitle("Alpha").first()).toBeVisible()
@@ -484,12 +558,10 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
 
 test("a browser page is kept apart from Banda", async () => {
   const address = await serve({ "/": "<title>Alpha</title>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
   // Alt+Shift+Return opens a browser too, as Omarchy's Super+Shift+Return.
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
+  const bar = await browserByArc(page)
   await expect(bar).toBeFocused()
   await bar.fill(address)
   await bar.press("Enter")

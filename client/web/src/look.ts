@@ -7,7 +7,7 @@
  * machine's door follows that machine's look the same way (ADR 0146,
  * decision 4).
  */
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   type Bar,
   type Columns,
@@ -189,6 +189,14 @@ export function useLookNotify(): Notify {
 /** The sounds the look chose, `[sound]` (ADR 0009); the defaults till then. */
 export function useLookSound(): SoundSettings {
   return useLook((look) => look.sound, DEFAULT_SOUND)
+}
+
+/** How the window tells the Person, `[notify]` and `[sound]`, as one:
+ * the same while neither changes. */
+export function useLookTold(): { notify: Notify; sound: SoundSettings } {
+  const notify = useLookNotify()
+  const sound = useLookSound()
+  return useMemo(() => ({ notify, sound }), [notify, sound])
 }
 
 /** How the sidebar is arranged, from `sidebar.toml` (ADR 0008); Banda's

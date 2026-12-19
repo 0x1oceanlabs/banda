@@ -13,7 +13,7 @@ import { LaterPicker } from "../sidebar"
 import { drew } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
 import { BandaMenu } from "../menu/BandaMenu"
-import { useLookDrawer, useLookNotify, useLookSound } from "../look"
+import { useLookDrawer, useLookTold } from "../look"
 import { showsOf } from "../registry"
 import { RemovingProject } from "../settings/RemoveProject"
 import { QuitDialog } from "./Quit"
@@ -46,6 +46,7 @@ import { usePanesFollow } from "./moved"
 import { usePlacing } from "./placing"
 import { Overview } from "../tiling/Overview"
 import { Workspaces } from "../tiling/Workspaces"
+import { PageLayer } from "./PageLayer"
 import { focusedIn, placed, strayedIn } from "../tiling/opening"
 import { useWindowApi } from "./actions"
 import { useAsked } from "./asked"
@@ -119,9 +120,7 @@ export function Shell({
   useEffect(() => {
     if (focusedId) focusedOn(focusedId)
   }, [focusedId])
-  const notify = useLookNotify()
-  const sound = useLookSound()
-  const told = useMemo(() => ({ notify, sound }), [notify, sound])
+  const told = useLookTold()
   const front = useInFront()
   // A Pane an Agent opened is marked until the Person looks at it: has
   // it in focus, the window in front (ADR 0032).
@@ -215,7 +214,7 @@ export function Shell({
   // A Thread that woke by itself is told of once (ADR 0074, decision 7).
   useWokeNote(stores, parts.run)
   // A new Problem of Banda's own tells too, silently (ADR 0039).
-  useProblemNews(engine, notify, parts.run)
+  useProblemNews(engine, told.notify, parts.run)
   const api = useWindowApi(parts)
   useModulesStart(modules, api)
   // The keys run the actions, before any Pane hears them (keys.ts); an
@@ -318,6 +317,7 @@ export function Shell({
                       started={tiling.moved}
                     />
                   )}
+                  <PageLayer />
                   <Toaster />
                   <LaterPicker />
                   <RemovingProject engine={engine} />
