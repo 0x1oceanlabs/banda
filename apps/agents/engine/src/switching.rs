@@ -14,7 +14,7 @@
 use crate::model::{Fact, Offer, Settings, ThreadId};
 use crate::{emit, sending, starters, store};
 use banda_harnesses::{Harness, Harnesses};
-use banda_kernel::{Call, Error, Fence, Participant, Refusal, Tx};
+use banda_kernel::{Call, Error, Fence, Participant, Refusal, Right, Tx};
 use rusqlite::Connection;
 
 /// What a Thread takes on as it moves to another Harness: what a new
@@ -88,38 +88,23 @@ pub fn by_person(author: Participant) -> Result<Participant, Refusal> {
 /// and on a member's own only one that acts for them, as their sign-in
 /// runs their Tasks alone (ADR 0179, decision 18).
 pub fn serves(sql: &Connection, thread: ThreadId, to: &Harness) -> Result<bool, Error> {
-    Ok(to.person.is_none() || starters::acts_for(sql, thread)? == to.person)
+    Ok(to.person.is_none() || starters::own(sql, thread, to.person)?)
 }
 
 /// [`serves`], refused where it does not.
 pub fn may_run(sql: &Connection, thread: ThreadId, to: &Harness) -> Result<(), Error> {
-    match serves(sql, thread, to)? {
-        true => Ok(()),
-        false => Err(not_theirs(to).into()),
-    }
+    Ok(serves(sql, thread, to)?
+        .then_some(())
+        .ok_or_else(|| not_theirs(to))?)
 }
 
 /// [`serves`] of a new Task `call` starts on `to`, or of a run aside on
-/// it: the Task acts for the Person who calls, or for an Agent's own
-/// Task's Person.
+/// it: the Task acts for the Person who calls, or an Agent's Person.
 pub async fn may_start(call: &Call, to: &Harness) -> Result<(), Refusal> {
-    let Some(kept) = to.person else {
-        return Ok(());
-    };
-    let person = match call.participant() {
-        Participant::Agent(agent) => {
-            (call.project())
-                .read(move |sql| match store::thread_of(sql, agent)? {
-                    Some(own) => starters::acts_for(sql, own),
-                    None => Ok(None),
-                })
-                .await?
-        }
-        _ => call.person(),
-    };
-    (person == Some(kept))
-        .then_some(())
-        .ok_or_else(|| not_theirs(to))
+    match to.person {
+        Some(kept) if call.own(Right::Read).await.ok() != Some(kept) => Err(not_theirs(to)),
+        _ => Ok(()),
+    }
 }
 
 fn not_theirs(to: &Harness) -> Refusal {
@@ -175,36 +160,15 @@ pub fn switch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ThreadSummary;
+    use crate::starters::tests::{migrated, task};
     use banda_kernel::{AgentId, PersonId};
-
-    /// A Task `author` started, on the entry `fake`.
-    fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
-        let summary = ThreadSummary {
-            kind: Default::default(),
-            main: false,
-            id: ThreadId::new(),
-            harness: "fake".to_owned(),
-            title: "Work".to_owned(),
-            updated_at: 0,
-            was: None,
-            copy: None,
-            plan: Vec::new(),
-        };
-        let settings = crate::model::Settings::default();
-        store::insert_thread(sql, &summary, agent, author, &settings).unwrap();
-        summary.id
-    }
 
     /// A member's own account serves the Tasks that act for them, their
     /// Agents' too, and no other; the machine's serves every Task (ADR
     /// 0179, decision 18).
     #[test]
     fn a_members_own_account_serves_their_tasks_alone() {
-        let sql = Connection::open_in_memory().unwrap();
-        for migration in store::MIGRATIONS {
-            sql.execute_batch(migration).unwrap();
-        }
+        let sql = migrated();
         let (ann, bo, anns_agent) = (PersonId::new(), PersonId::new(), AgentId::new());
         let hers = task(&sql, Participant::Person(ann), anns_agent);
         let her_agents = task(&sql, Participant::Agent(anns_agent), AgentId::new());
