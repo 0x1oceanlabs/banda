@@ -14,6 +14,8 @@ import {
   type ViewStyle,
 } from "react-native"
 
+import { oneRoute } from "@banda/contract/one"
+
 import type { Link } from "./link"
 import { look } from "./look"
 import { bridge } from "./page"
@@ -37,12 +39,16 @@ export type Shown = {
   say: (token: string, line: string) => unknown
 }
 
-/** The page's route to a Task as its one Pane, as `oneOf` of
- * `client/web/src/one/route.ts` reads it: the Task's kind is the Agents
- * module's. `/writes` says the place writes for the Pane, so the page
- * draws no message box of its own: the phone's is native. */
+/** The page's route to a Task as its one Pane, without its `#`: the
+ * Task's kind is the Agents module's, and the place writes for the Pane,
+ * so the page draws no message box of its own. */
 export const routeTo = ({ project, task }: Row): string =>
-  `one/${project}/agents.task/${encodeURIComponent(task.id)}/writes`
+  oneRoute({
+    project,
+    kind: "agents.task",
+    shows: task.id,
+    writes: true,
+  }).slice(1)
 
 export function Task({
   link,

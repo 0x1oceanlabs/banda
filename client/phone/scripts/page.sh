@@ -4,13 +4,17 @@
 #
 #   client/phone/scripts/page.sh [folder]
 #
-# `folder` holds the page as built for the phone, with its `index.html`.
-# Given none (and no BANDA_PAGE), it is `fixtures/page`: a fixture that
-# only tries the bridge, until the page's own entry for the phone is
-# built (#4346).
+# `folder` holds the page as built, with its `index.html` (or BANDA_PAGE
+# names it). Given none, it is `client/web`'s one build, made here: the
+# folder the engine serves too. `fixtures/page` is a fixture that only
+# tries the bridge.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-from="${1:-${BANDA_PAGE:-fixtures/page}}"
+from="${1:-${BANDA_PAGE:-}}"
+if [ -z "$from" ]; then
+  (cd ../.. && pnpm --filter @banda/web build)
+  from=../web/dist
+fi
 [ -f "$from/index.html" ] || { echo "no index.html in $from" >&2; exit 1; }
 for to in modules/banda-page/android/src/main/assets/page modules/banda-page/ios/page; do
   rm -rf "$to"
