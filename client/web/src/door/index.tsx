@@ -12,11 +12,23 @@ import { invitedIn } from "@banda/contract/door"
 import { ownEngine } from "@banda/core"
 import { toastsShow } from "@banda/ui/components/sonner"
 import type { ReactNode } from "react"
+import { device } from "../boot"
 import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
 import { followLook } from "../look"
 import { servedAgain } from "../safe/starts"
 import { followStale } from "./stale"
 import { writingOn } from "./writing"
+
+/**
+ * Opens the window in the phone's app (#4354) on the machine the app
+ * paired with: the app pairs, so the page shows no door's card of its
+ * own, and follows that machine's look, as a browser's tab does.
+ */
+export function onPhone(open: (engine: Engine) => void): void {
+  const engine = ownEngine(device.engine)
+  followLook(machineLook(engine))
+  open(engine)
+}
 
 /**
  * Opens the window with `open`, on the engine at the door, as the device

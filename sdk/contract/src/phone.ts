@@ -23,6 +23,7 @@
  */
 import type { ProjectId } from "./generated/ProjectId"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
+import { isKind, isProject } from "./one"
 
 /** Where the page's engine is, and who the page is there: the machine
  * the phone paired with. The device's secret stays the phone's
@@ -157,11 +158,6 @@ function only(said: Read, fields: Fields): Read | undefined {
   return whole
 }
 
-/** A Project's id and a Pane's kind, as the one Pane's route takes them
- * (`client/web/src/one/route.ts`). */
-const project = (value: unknown) => text(value) && /^[\w-]{1,64}$/.test(value)
-const kind = (value: unknown) => text(value) && /^[\w.-]{1,64}$/.test(value)
-
 /** What reads as a `PhonePlace`. */
 const PLACE: Fields = { url: text, origin: text, device: text, hostKey: text }
 
@@ -175,9 +171,9 @@ const PAGE: { [Says in PageSays["says"]]: Fields } = {
   close: { socket: count },
   title: { title: text },
   opens: {
-    project,
+    project: isProject,
     // What `JSON.parse` gave is JSON's, so a Pane's `args` are.
-    pane: (pane) => table(pane) && kind(pane.kind) && table(pane.args),
+    pane: (pane) => table(pane) && isKind(pane.kind) && table(pane.args),
   },
 }
 

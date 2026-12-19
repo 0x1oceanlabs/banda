@@ -10,7 +10,7 @@ import type { Args } from "@banda/ui/module"
 import type { Label, PaneState, Written } from "@banda/ui/pane"
 import { kindOf, labelOf, previewers } from "../registry"
 import { gateOf, type Handle, PaneMount, usePaneHandles } from "../tiling/mount"
-import { oneRoute, type Shown } from "./route"
+import { oneRoute, type Shown } from "@banda/contract/one"
 
 /** What the one Pane says to the place that shows it: the phone's frame,
  * or a browser's tab. */

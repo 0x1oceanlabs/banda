@@ -11,7 +11,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { One, type Said } from "./One"
-import { oneOf, oneRoute, type Shown } from "./route"
+import { oneOf, oneRoute, type Shown } from "@banda/contract/one"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

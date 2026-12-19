@@ -21,8 +21,9 @@ import { type Broke, BrokeCard } from "./safe/Broke"
 import { OFFER_AFTER, starting, waits } from "./safe/starts"
 import { settingsThrough } from "./settings/write"
 import { device } from "./boot"
+import { phoneSays } from "./boot/phone"
 import { DIRECTORY } from "./directory"
-import { oneOf, type Shown } from "./one/route"
+import { oneOf, type Shown } from "@banda/contract/one"
 
 // Whether the page is in Banda's desktop window, which alone draws a page
 // in it: a browser's is at a machine's door.
@@ -125,9 +126,10 @@ function open(engine: Engine) {
       : one
         ? import("./one/One").then(({ One, IN_TAB }) => {
             const hosts = hostsBeside(engine)
+            const said = phoneSays ? { ...IN_TAB, ...phoneSays } : IN_TAB
             const drawn = (shown: Shown) => (
               <HostsContext value={hosts}>
-                <One engine={engine} shown={shown} said={IN_TAB} />
+                <One engine={engine} shown={shown} said={said} />
               </HostsContext>
             )
             // The place names another Thread by the route, and it shows.
@@ -156,6 +158,8 @@ if (!desktop) hearMissing()
 if (desktop)
   // No name is this machine's own engine, as `start`'s.
   open(ownEngine(device.engine, () => device.hosts.pair(""), device.hosts.here))
+else if (phoneSays)
+  void comes(import("./door").then(({ onPhone }) => onPhone(open)))
 else
   void comes(
     import("./door").then(({ atDoor }) =>

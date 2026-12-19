@@ -30,7 +30,8 @@
     "./sidebar": "./src/sidebar.ts",
     "./settings": "./src/settings.ts",
     "./bridge": "./src/bridge.ts",
-    "./phone": "./src/phone.ts"
+    "./phone": "./src/phone.ts",
+    "./one": "./src/one.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -55,7 +55,14 @@ PR.
   the only other (ADR 0089, decisions 2 and 11). The port itself is
   written once, `Device` in `client/core/src/device.ts`, and the
   adapter's `device` is the one object that satisfies it, a browser's
-  parts in it. A browser tab and the phone have no look of their own:
+  parts in it. Where the page runs in the phone's app, `boot/index.ts`
+  takes the phone's in its place (`boot/phone.ts`, #4354): the browser's
+  parts, but for what the app holds. The app puts its bridge in the main
+  document, `bandaPhone`, which only that adapter names: the page asks it where its engine is and to sign
+  its `hello`, as the app holds the device's key, and opens its sockets
+  through the app's link, all by `@banda/contract/phone`'s lines. The
+  page pairs never there, and a file's bytes have no address yet. A
+  browser tab and the phone have no look of their own:
   at the door they follow that of the machine that served the page
   (`machineLook` in `boot/browser.ts`: `look.read`, and again on each
   `rev` of the stream `look.changed`), with the keys, the Sidebar's
