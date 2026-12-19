@@ -11,6 +11,7 @@ use crate::steps;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::process::Stdio;
 use std::time::Duration;
 
 /// How long one read may take.
@@ -32,6 +33,9 @@ pub enum Missed {
     Unread,
     /// GitHub asks Banda to wait.
     RateLimited,
+    /// The request was refused before it could take effect. For a
+    /// mutation this differs from losing its reply (#4397).
+    Refused(String),
     /// Anything else: the network, GitHub. It reads again later.
     Failed(String),
 }
@@ -39,7 +43,7 @@ pub enum Missed {
 impl Missed {
     pub fn words(&self) -> String {
         match self {
-            Missed::Failed(words) => words.clone(),
+            Missed::Failed(words) | Missed::Refused(words) => words.clone(),
             Missed::NoGh => {
                 "Banda reads pull requests with the GitHub CLI, gh, which is not installed.".into()
             }
@@ -159,9 +163,12 @@ pub async fn act(gh: &Path, pull: &PullRef, step: &Step, seen: Option<&str>) -> 
     took(&ask(gh, &pull.host, &mutation).await?)
 }
 
-/// Whether GitHub took a mutation, by its `answer`: refused, its words.
+/// A GraphQL request error has no `data`. Once execution began, even
+/// `data: null` with errors can mean a failure reading the result of a
+/// mutation that already took effect (GraphQL §7.1.2).
 pub(crate) fn took(answer: &Value) -> Result<(), Missed> {
     match steps::refused(answer) {
+        Some(words) if answer.get("data").is_none() => Err(Missed::Refused(words)),
         Some(words) => Err(Missed::Failed(words)),
         None => Ok(()),
     }
@@ -314,7 +321,7 @@ fn api(host: &str) -> String {
 
 /// What the GraphQL API at `url` answers `query` with, asked with `token`.
 async fn asked_api(url: &str, token: String, query: &str) -> Result<Value, Missed> {
-    let client = banda_system::https::client().map_err(Missed::Failed)?;
+    let client = banda_system::https::client().map_err(Missed::Refused)?;
     let body = serde_json::json!({ "query": query }).to_string();
     let asked = client
         .post(url)
@@ -338,15 +345,24 @@ async fn asked_api(url: &str, token: String, query: &str) -> Result<Value, Misse
     let read = serde_json::from_str::<Value>(&text).ok();
     match status {
         200..=299 => read.ok_or_else(|| Missed::Failed("GitHub's answer was not JSON.".into())),
-        401 => Err(Missed::SignedOut),
-        _ if text.to_ascii_lowercase().contains("rate limit") => Err(Missed::RateLimited),
         _ => {
             let said = read.as_ref().and_then(|read| read["message"].as_str());
             let said = said.unwrap_or("it answered with an error").to_owned();
-            Err(Missed::Failed(format!(
-                "GitHub could not be read: {said} ({status})"
-            )))
+            let words = format!("GitHub could not be read: {said} ({status})");
+            Err(http_error(status, words))
         }
+    }
+}
+
+/// A server error can follow the write. Only a clear rejection rules
+/// it out, whether the status came from the API or from gh.
+fn http_error(status: u16, words: String) -> Missed {
+    match status {
+        401 => Missed::SignedOut,
+        429 => Missed::RateLimited,
+        403 if words.to_ascii_lowercase().contains("rate limit") => Missed::RateLimited,
+        400 | 403 | 404 | 422 => Missed::Refused(words),
+        _ => Missed::Failed(words),
     }
 }
 
@@ -359,11 +375,18 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
         .arg(format!("query={query}"))
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")
-        .stdin(std::process::Stdio::null());
-    let output = match tokio::time::timeout(LIMIT, command.output()).await {
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // A failure to start rules out a post. Losing the child's output
+    // after it started does not.
+    let child = command.spawn().map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => Missed::NoGh,
+        _ => Missed::Refused(format!("gh did not run: {error}")),
+    })?;
+    let output = match tokio::time::timeout(LIMIT, child.wait_with_output()).await {
         Err(_) => return Err(Missed::Failed("GitHub took too long to answer.".into())),
-        Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => return Err(Missed::NoGh),
-        Ok(Err(error)) => return Err(Missed::Failed(format!("gh did not run: {error}"))),
+        Ok(Err(error)) => return Err(Missed::Failed(format!("gh could not be read: {error}"))),
         Ok(Ok(output)) => output,
     };
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -371,12 +394,18 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
     if !output.status.success() {
         // GitHub answers a pull request it does not know with an error,
         // and the others still.
-        if let Ok(answer) = serde_json::from_str::<Value>(&stdout)
-            && answer.get("data").is_some_and(|data| !data.is_null())
-        {
-            return Ok(answer);
+        let failure = missed(&stderr, &stdout);
+        if let Ok(answer) = serde_json::from_str::<Value>(&stdout) {
+            if answer.get("data").is_some_and(|data| !data.is_null()) {
+                return Ok(answer);
+            }
+            // Even a rate limit may concern reading the result of a
+            // mutation that ran. Its GraphQL data takes precedence.
+            if answer.get("data").is_some() || matches!(failure, Missed::Failed(_)) {
+                took(&answer)?;
+            }
         }
-        return Err(missed(&stderr, &stdout));
+        return Err(failure);
     }
     serde_json::from_str(&stdout)
         .map_err(|_| Missed::Failed("GitHub's answer was not JSON.".into()))
@@ -384,19 +413,25 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
 
 /// What `gh`'s words say went wrong.
 fn missed(stderr: &str, stdout: &str) -> Missed {
-    let said = format!("{stderr}\n{stdout}").to_ascii_lowercase();
-    if said.contains("rate limit") {
-        return Missed::RateLimited;
-    }
-    if said.contains("gh auth login") || said.contains("not logged") || said.contains("401") {
-        return Missed::SignedOut;
-    }
     let line = stderr
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or("gh failed");
-    Missed::Failed(format!("GitHub could not be read: {line}"))
+    let words = format!("GitHub could not be read: {line}");
+    if let Some((_, code)) = line.rsplit_once("(HTTP ")
+        && let Some(status) = code.strip_suffix(')').and_then(|code| code.parse().ok())
+    {
+        return http_error(status, words);
+    }
+    let said = format!("{stderr}\n{stdout}").to_ascii_lowercase();
+    if said.contains("rate limit") {
+        return Missed::RateLimited;
+    }
+    if said.contains("gh auth login") || said.contains("not logged") || said.contains("http 401") {
+        return Missed::SignedOut;
+    }
+    Missed::Failed(words)
 }
 
 /// The fields a pull request's Pane reads besides [`FIELDS`].
@@ -911,6 +946,18 @@ mod tests {
             missed("dial tcp: no route", ""),
             Missed::Failed(_)
         ));
+        assert!(matches!(
+            missed("gh: Forbidden (HTTP 403)", ""),
+            Missed::Refused(_)
+        ));
+        assert!(matches!(
+            missed("gh: gateway error (HTTP 502)", ""),
+            Missed::Failed(_)
+        ));
+        assert!(matches!(
+            missed("read tcp: port 4017 reset", ""),
+            Missed::Failed(_)
+        ));
     }
 
     #[test]
@@ -1019,5 +1066,8 @@ mod tests {
         let (url, _) = api_answering(502, "{}").await;
         let asked = asked_api(&url, "t".to_owned(), "query { viewer { login } }").await;
         assert!(matches!(asked, Err(Missed::Failed(_))));
+        let (url, _) = api_answering(403, r#"{"message":"Forbidden"}"#).await;
+        let asked = asked_api(&url, "t".to_owned(), "mutation { addComment }").await;
+        assert!(matches!(asked, Err(Missed::Refused(_))));
     }
 }

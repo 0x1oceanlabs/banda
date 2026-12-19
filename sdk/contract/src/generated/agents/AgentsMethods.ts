@@ -351,7 +351,8 @@ may_rewind: CallMethod<OneTurn, null>,
  */
 answer: CommandMethod<Answer, null>, 
 /**
- * Posts again the answer to a Question that did not go (#4297).
+ * Retry the author's unconfirmed post. Name the attempt shown on
+ * the Question, required if the comment may already exist (#4397).
  */
 post: CommandMethod<PostAgain, null>, 
 /**

@@ -13,19 +13,24 @@
 //! open, a read holding ten minutes. One it cannot read, or heard before
 //! the engine stopped, it says nothing of, and the card shows no mark.
 
+mod recovery;
+
 use crate::fact::{AnswerPosted, AnswerUnposted, Fact, PageRead};
 use crate::github::{self, Missed};
 use crate::model::PullRef;
 use crate::steps::{self, quoted};
-use banda_kernel::{Event, Listener, ModuleProject, Participant, WeakModuleProject};
+use banda_kernel::{
+    Error, Event, Listener, ModuleProject, Participant, Refusal, Tx, WeakModuleProject,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// The name of its listener of the Tasks' Questions on a page.
-pub const POSTS: &str = "posts";
+const POSTS: &str = "posts";
 
 /// How long a repository's read holds.
 const HOLDS: Duration = Duration::from_secs(600);
@@ -44,8 +49,19 @@ struct Asked {
 #[derive(Deserialize)]
 struct Posting {
     item: String,
+    attempt: Option<String>,
     page: String,
     words: String,
+}
+
+impl Posting {
+    /// Only the Person's own gesture posts as them (ADR 0083).
+    fn of(event: &Event) -> Option<Self> {
+        if event.kind != "question.posting" || !matches!(event.author, Participant::Person(_)) {
+            return None;
+        }
+        Self::deserialize(&event.payload).ok()
+    }
 }
 
 /// A Question's page to read, and where to say it: the Project is held
@@ -58,48 +74,102 @@ struct ToRead {
     page: PullRef,
 }
 
-/// Says whether each Question's page is private, and posts each answer
-/// the Tasks ask to, once at most: it is acked before it goes, so an
-/// engine that stops while it posts does not post it again as it starts;
-/// the Person posts it again from its card.
-pub async fn follow(mut heard: Listener, gh: PathBuf) {
-    // Questions on a page come at a Person's pace: one more than this
-    // waiting is said nothing of, and its card shows no mark.
+/// The one listener that posts answers. Recover the previous run before
+/// the first queued request can take its slot.
+pub async fn start(project: &ModuleProject, gh: PathBuf) -> Result<(), Error> {
+    let recovery = recovery::read(project).await?;
+    let heard = project.listen(POSTS, project.hears(POSTS)?).await?;
+    tokio::spawn(async move {
+        if let Err(error) = follow(heard, gh, recovery).await {
+            tracing::warn!(%error, "pulls stopped hearing what to post");
+        }
+    });
+    Ok(())
+}
+
+async fn follow(
+    mut heard: Listener,
+    gh: PathBuf,
+    recovery: recovery::Recovery,
+) -> Result<(), Error> {
+    // The first scan of an older Project can take time. Only this
+    // listener waits for it, so the Person can already open the Project.
+    recovery.settle(&heard).await?;
     let (to_read, wanted) = mpsc::channel(READS);
     tokio::spawn(reads(wanted, gh.clone()));
-    loop {
-        let event = match heard.next().await {
-            Ok(Some(event)) => event,
-            Ok(None) => return,
-            Err(error) => {
-                tracing::warn!(%error, "pulls stopped hearing what to post");
-                return;
-            }
-        };
+    while let Some(event) = heard.next().await? {
         let Some(project) = heard.project() else {
-            return;
+            break;
         };
+        let post = Posting::of(&event);
+        let seq = event.seq;
+        let sending = post.is_some();
         let ack = heard.ack(&event);
-        if let Err(error) = project.write(move |tx| tx.ack(&ack)).await {
-            tracing::warn!(%error, "pulls could not keep what it heard to post");
-            return;
-        }
-        let (subject, author) = (event.subject.clone(), event.author);
-        if event.kind == "question.asked" {
-            if let Some((item, page)) = asked(&event) {
-                let read = ToRead {
-                    project: project.downgrade(),
-                    subject,
-                    author,
-                    item,
-                    page,
-                };
-                let _ = to_read.try_send(read);
+        let project = save(project, move |tx| {
+            tx.ack(&ack)?;
+            if sending {
+                move_slot(tx, None, Some(seq))?;
             }
-            continue;
+            Ok(())
+        })
+        .await?;
+
+        let (subject, author) = (event.subject.clone(), event.author);
+        if let Some(post) = post {
+            // Hold the Project through this one GitHub call and its
+            // result. Only the local write can run again.
+            let fact = posted(&gh, post).await;
+            save(project, move |tx| {
+                fact.emit(tx, subject.as_deref(), author)?;
+                move_slot(tx, Some(seq), None)
+            })
+            .await?;
+        } else if event.kind == "question.asked"
+            && let Some((item, page)) = asked(&event)
+        {
+            let _ = to_read.try_send(ToRead {
+                project: project.downgrade(),
+                subject,
+                author,
+                item,
+                page,
+            });
         }
-        if let Some(fact) = posted(&gh, &event).await {
-            say(&project, subject, author, fact).await;
+    }
+    Ok(())
+}
+
+/// One sender. A mismatch rolls back the ack or the outcome with it.
+fn move_slot(tx: &mut Tx<'_>, from: Option<i64>, to: Option<i64>) -> Result<(), Error> {
+    let rows = tx.sql().execute(
+        "UPDATE pulls_posts SET sending = ?2 WHERE sending IS ?1",
+        [from, to],
+    )?;
+    if rows != 1 {
+        return Err(Refusal::conflict("The post in progress changed.").into());
+    }
+    Ok(())
+}
+
+/// Keep the Project open between the ack and the outcome. Let it close
+/// while waiting to retry a local write, so recovery can take over.
+async fn save(
+    mut project: ModuleProject,
+    change: impl Fn(&mut Tx<'_>) -> Result<(), Error> + Send + Sync + 'static,
+) -> Result<ModuleProject, Error> {
+    let change = Arc::new(change);
+    loop {
+        let write = change.clone();
+        match project.write(move |tx| write(tx)).await {
+            Ok(()) => return Ok(project),
+            Err(error @ (Error::Database(_) | Error::Io(_))) => {
+                tracing::warn!(%error, "retrying a local post write");
+                let weak = project.downgrade();
+                drop(project);
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                project = weak.upgrade().ok_or(Error::Closed)?;
+            }
+            Err(error) => return Err(error),
         }
     }
 }
@@ -154,33 +224,34 @@ async fn say(project: &ModuleProject, subject: Option<String>, author: Participa
         Ok(())
     });
     if let Err(error) = told.await {
-        tracing::warn!(%error, "pulls could not say what it read or posted");
+        tracing::warn!(%error, "pulls could not say what it read");
     }
 }
 
-/// How the post `event` asks for went: nothing for one not the Person's.
-async fn posted(gh: &Path, event: &Event) -> Option<Fact> {
-    // Only the Person's own gesture posts as them (ADR 0083).
-    let Participant::Person(_) = event.author else {
-        return None;
-    };
-    let posting = Posting::deserialize(&event.payload).ok()?;
-    let posted = match banda_forge::parse_page(&posting.page) {
-        Some(page) => post(gh, &page, &posting.words).await,
-        None => Err(Missed::Failed(
+/// A failure looking up the page is definite. Only the mutation can
+/// leave the Person unsure whether there is already a comment.
+async fn posted(gh: &Path, post: Posting) -> Fact {
+    let Posting {
+        item,
+        attempt,
+        page,
+        words,
+    } = post;
+    let result = match banda_forge::parse_page(&page) {
+        Some(page) => comment(gh, &page, &words).await,
+        None => Err(Missed::Refused(
             "Its page is no pull request's or issue's.".into(),
         )),
     };
-    Some(match posted {
-        Ok(url) => Fact::AnswerPosted(AnswerPosted {
-            item: posting.item,
-            url,
-        }),
+    match result {
+        Ok(url) => Fact::AnswerPosted(AnswerPosted { item, attempt, url }),
         Err(missed) => Fact::AnswerUnposted(AnswerUnposted {
-            item: posting.item,
+            item,
+            attempt,
             why: why(&missed),
+            uncertain: Some(matches!(missed, Missed::Failed(_))),
         }),
-    })
+    }
 }
 
 /// Why an answer was not posted, in the Person's words: a post's own,
@@ -196,28 +267,40 @@ fn why(missed: &Missed) -> String {
             .into(),
         Missed::Unread => "Banda could not read your GitHub sign-in on this machine.".into(),
         Missed::RateLimited => "GitHub asks Banda to wait before posting again.".into(),
-        Missed::Failed(words) => words.clone(),
+        Missed::Failed(words) | Missed::Refused(words) => words.clone(),
     }
 }
 
 /// Posts `words` as they are on `page`, a pull request's or an issue's,
-/// as the Person: the comment's address, or why GitHub took none.
-async fn post(gh: &Path, page: &PullRef, words: &str) -> Result<String, Missed> {
-    let gone = || Missed::Failed(format!("GitHub has no #{} in {}.", page.number, page.repo));
+/// as the Person. Only a failure after sending the mutation can mean
+/// GitHub wrote the comment but lost its reply.
+async fn comment(gh: &Path, page: &PullRef, words: &str) -> Result<String, Missed> {
+    let gone = || Missed::Refused(format!("GitHub has no #{} in {}.", page.number, page.repo));
     let (owner, name) = github::owner_and_name(&page.repo).ok_or_else(gone)?;
     let ids = format!(
         "query {{ repository(owner: \"{owner}\", name: \"{name}\") {{ \
          issueOrPullRequest(number: {}) {{ ... on Issue {{ id }} ... on PullRequest {{ id }} }} }} }}",
         page.number
     );
-    let ids = github::ask(gh, &page.host, &ids).await?;
+    let ids = github::ask(gh, &page.host, &ids)
+        .await
+        .map_err(|error| match error {
+            Missed::Failed(words) => Missed::Refused(words),
+            other => other,
+        })?;
     let id = ids["data"]["repository"]["issueOrPullRequest"]["id"]
         .as_str()
         .ok_or_else(gone)?;
     let answer = github::ask(gh, &page.host, &steps::comment(&quoted(id), words)).await?;
+    if let Some(url) = answer["data"]["addComment"]["commentEdge"]["node"]["url"].as_str()
+        && !url.is_empty()
+    {
+        return Ok(url.to_owned());
+    }
     github::took(&answer)?;
-    let url = answer["data"]["addComment"]["commentEdge"]["node"]["url"].as_str();
-    Ok(url.map_or_else(|| page.url(), str::to_owned))
+    Err(Missed::Failed(
+        "GitHub did not confirm the comment.".to_owned(),
+    ))
 }
 
 #[cfg(test)]

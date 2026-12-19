@@ -5921,9 +5921,14 @@ async fn a_listener_resumes_from_its_cursor_and_reacts_once_across_a_crash() {
         let kernel = start(&hears).await.unwrap();
         let module = opened_in(&hears).await;
         let mut heard = module.listen("copies", filter.clone()).await.unwrap();
+        // Recovery can inspect old facts before draining the queue.
+        // Only a fact past the saved cursor can still be waiting.
+        assert!(!heard.late(&one));
+        assert_eq!(heard.late(&two), text == "four");
         add(&kernel, person, &project, text).await.unwrap();
         loop {
             let event = heard.next().await.unwrap().unwrap();
+            assert_eq!(heard.late(&event), copied_text(&event) != text);
             copy(&module, &heard, &event).await.unwrap();
             if copied_text(&event) == text {
                 break;

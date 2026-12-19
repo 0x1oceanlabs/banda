@@ -40,6 +40,11 @@ none in sight shows the first. Answering takes a separate press.
 While a turn runs beside a Question asked through Banda, Esc stops the
 turn and the card leaves Esc off Skip.
 
+The answered Question shows the engine's post result (#4397). While it
+posts there is no retry. If GitHub might already have the comment, the
+line warns of a duplicate and links to the page. Post again names the
+attempt the Person saw. An older failure shows its reason too.
+
 Under a reply, the name in Edited files opens the current file on the
 Project's machine, in the Task's Copy when it has one. Changes opens
 that file in the turn's Diff, even when the file has since gone.

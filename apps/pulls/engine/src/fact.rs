@@ -29,7 +29,7 @@ banda_kernel::facts! {
         /// The Person's answer was posted on the Question's page.
         #[serde(rename = "answer.posted")]
         AnswerPosted(AnswerPosted),
-        /// The Person's answer was not posted, and why.
+        /// No confirmation of a post, and whether it may have gone through.
         #[serde(rename = "answer.unposted")]
         AnswerUnposted(AnswerUnposted),
         /// Checks of its head failed that had not.
@@ -85,6 +85,9 @@ pub struct PageRead {
 pub struct AnswerPosted {
     pub item: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub attempt: Option<String>,
 }
 
 /// `answer.unposted`: the Question, and why, in the Person's words.
@@ -93,6 +96,13 @@ pub struct AnswerPosted {
 pub struct AnswerUnposted {
     pub item: String,
     pub why: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub attempt: Option<String>,
+    /// False only when we know the comment did not go through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub uncertain: Option<bool>,
 }
 
 /// A change's fact about the pull request, its subject by its URL, as

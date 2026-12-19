@@ -23428,6 +23428,14 @@ async fn a_reaction_starts_no_turn_and_the_next_turn_reads_it_once() {
     assert!(!read.contains("reacted"), "{read}");
 }
 
+fn posted_in(view: &ThreadView, item: ItemId) -> Option<Posted> {
+    let found = view.items.iter().find(|i| i.id == item).unwrap();
+    match &found.body {
+        Body::Question { posted, .. } => posted.clone(),
+        _ => unreachable!(),
+    }
+}
+
 /// The Person's answer to a Question on a page goes there as their
 /// comment when they ask (#4297): its words are the question and the
 /// answer, and nothing else of the Task; what `pulls` says of it the
@@ -23454,13 +23462,6 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         world.call(world.person(), "agents.answer", answer)
     };
     let postings = async || world.events_of(&task, "question.posting").await;
-    let posted_in = |view: &ThreadView, item: ItemId| {
-        let found = view.items.iter().find(|i| i.id == item).unwrap();
-        match &found.body {
-            Body::Question { posted, .. } => posted.clone(),
-            _ => unreachable!(),
-        }
-    };
     let posted = async |item: ItemId| posted_in(&world.thread(&task).await, item);
 
     // No page: nothing to post on, and the answer is not taken either.
@@ -23494,26 +23495,35 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
     let values = json!({ "answer": "1", "answer_custom": "Keep two till the phone lands." });
     answer(item, values, true).await.unwrap();
     let said = postings().await;
+    let first = said[0]["attempt"].as_str().unwrap();
     assert_eq!(
         said,
         [json!({
             "item": item,
+            "attempt": first,
             "page": page,
             "words": "**Merge the lists\\?**\nOne list\\. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>",
         })]
     );
     assert!(!said[0].to_string().contains("SECRET"), "{said:?}");
-    assert_eq!(posted(item).await, Some(Posted::Posting));
+    assert_eq!(
+        posted(item).await,
+        Some(Posted::Posting {
+            attempt: Some(first.to_owned())
+        })
+    );
 
     // pulls says it did not go: kept, and it goes again on the Person's word.
-    let unposted =
-        json!({ "kind": "answer.unposted", "item": item, "why": "No sign-in.", "thread": task });
+    let unposted = json!({ "kind": "answer.unposted", "item": item,
+        "why": "No sign-in.", "thread": task, "attempt": first, "uncertain": false });
     world
         .call(world.person(), "pulls.say", unposted)
         .await
         .unwrap();
     let not = Some(Posted::NotPosted {
         why: "No sign-in.".to_owned(),
+        attempt: Some(first.to_owned()),
+        uncertain: Some(false),
     });
     world.until(&task, |v| posted_in(v, item) == not).await;
     // The window offers it again only to the one who answered, its
@@ -23532,10 +23542,19 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         .call(world.person(), "agents.post", again.clone())
         .await)
         .unwrap();
-    assert_eq!(postings().await.len(), 2);
-    assert_eq!(posted(item).await, Some(Posted::Posting));
+    let all = postings().await;
+    assert_eq!(all.len(), 2);
+    let second = all[1]["attempt"].as_str().unwrap();
+    assert_ne!(first, second);
+    assert_eq!(
+        posted(item).await,
+        Some(Posted::Posting {
+            attempt: Some(second.to_owned())
+        })
+    );
     let url = "https://github.com/o/r/pull/8#issuecomment-1";
-    let done = json!({ "kind": "answer.posted", "item": item, "url": url, "thread": task });
+    let done = json!({ "kind": "answer.posted", "item": item, "url": url,
+        "thread": task, "attempt": second });
     world.call(world.person(), "pulls.say", done).await.unwrap();
     let done = Some(Posted::Posted {
         url: url.to_owned(),
@@ -23553,4 +23572,211 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         .unwrap();
     assert_eq!(postings().await.len(), 2);
     assert_eq!(posted(item).await, None);
+}
+
+/// A Question whose answer the Person has just asked to post. Set it
+/// up from facts so a test can put an older record in place before
+/// the first view the Pane will replay changes from (ADR 0014).
+async fn posting_answer(world: &World) -> (Value, ItemId) {
+    let mut facts = world
+        .kernel
+        .project(world.project)
+        .await
+        .unwrap()
+        .subscribe();
+    let task = world.send(None, "remember the decision").await["task"].clone();
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while facts.recv().await.unwrap().kind != "turn.ended" {}
+    })
+    .await
+    .unwrap();
+    let ask = json!({
+        "task": task, "title": "Ship?", "about": "The release",
+        "choices": [{"name": "Yes"}, {"name": "Wait"}],
+        "on": "https://github.com/o/r/issues/8",
+    });
+    world.call(world.person(), "agents.ask", ask).await.unwrap();
+    let asked = world.events_of(&task, "question.asked").await;
+    let item: ItemId = serde_json::from_value(asked[0]["item"].clone()).unwrap();
+    let answer = json!({"item": item, "choice": "accept", "values": {"answer":"1"}, "post": true});
+    world
+        .call(world.person(), "agents.answer", answer)
+        .await
+        .unwrap();
+    (task, item)
+}
+
+/// Two Windows and an older CLI all go through the same command (#4397).
+#[tokio::test]
+async fn only_the_author_can_retry_the_uncertain_post_they_saw_once() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, item) = posting_answer(&world).await;
+    let who = world.person();
+    let attempts = async || world.events_of(&task, "question.posting").await;
+    let first = attempts().await[0]["attempt"].clone();
+    assert!(first.is_string());
+    let old = json!({"item":item});
+    let card = json!({"item":item,"attempt":first});
+    let retry = |params| world.call(who, "agents.post", params);
+    for params in [old.clone(), card.clone()] {
+        assert_eq!(retry(params).await.unwrap_err().code, Code::Conflict);
+    }
+    let lost = async |attempt: &Value| {
+        let data = json!({
+            "kind": "answer.unposted", "item": item, "thread": task,
+            "attempt": attempt, "uncertain": true, "why": "GitHub took too long.",
+        });
+        world.call(who, "pulls.say", data).await.unwrap();
+        let expected = Posted::NotPosted {
+            why: "GitHub took too long.".into(),
+            attempt: Some(attempt.as_str().unwrap().to_owned()),
+            uncertain: Some(true),
+        };
+        world
+            .until(&task, |v| posted_in(v, item).as_ref() == Some(&expected))
+            .await;
+    };
+    lost(&first).await;
+    let update = retry(old.clone()).await.unwrap_err();
+    assert!(update.message.contains("already be on GitHub") && update.message.contains("Update"));
+    assert!(
+        world
+            .call(
+                Participant::Person(PersonId::new()),
+                "agents.post",
+                card.clone()
+            )
+            .await
+            .is_err()
+    );
+    let (a, b) = tokio::join!(retry(card.clone()), retry(card.clone()));
+    assert_ne!(a.is_ok(), b.is_ok());
+    let requests = attempts().await;
+    assert_eq!(requests.len(), 2);
+    let second = requests[1]["attempt"].clone();
+    assert_ne!(first, second);
+    // Neither a late success nor an old result without an ID can win.
+    for attempt in [first.clone(), Value::Null] {
+        let done = json!({"kind":"answer.posted","item":item,"thread":task,
+            "attempt":attempt,"url":"https://github.com/o/r/issues/8#stale"});
+        world.call(who, "pulls.say", done).await.unwrap();
+    }
+    lost(&second).await;
+    assert!(
+        retry(card)
+            .await
+            .unwrap_err()
+            .message
+            .contains("newer attempt")
+    );
+    assert_eq!(retry(old).await.unwrap_err().code, Code::Conflict);
+    assert_eq!(attempts().await.len(), 2);
+    retry(json!({"item":item,"attempt":second})).await.unwrap();
+    let requests = attempts().await;
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0]["words"], requests[2]["words"]);
+    assert_eq!(world.events_of(&task, "question.answered").await.len(), 1);
+}
+
+/// A pre-upgrade failure kept only a reason. A current client can name
+/// it, while a client that never showed the warning cannot send again.
+#[tokio::test]
+async fn an_old_failure_keeps_its_reason_and_needs_an_explicit_retry() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, item) = posting_answer(&world).await;
+    let who = world.person();
+    let (sql, _) = store_in(root.path(), world.project);
+    let older = json!({"state":"not_posted","why":"GitHub took too long to answer."});
+    let as_answered_by = |person: Participant| {
+        let n = sql
+            .execute(
+                "UPDATE agents_items SET body = json_set(body,
+                    '$.posted',json(?2),'$.answered_by',json(?3)) WHERE id=?1",
+                rusqlite::params![
+                    item.to_string(),
+                    older.to_string(),
+                    json!(person).to_string()
+                ],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    };
+    as_answered_by(Participant::Person(PersonId::new()));
+    let old = json!({"item":item});
+    let retry = |params| world.call(who, "agents.post", params);
+    let refused = retry(old.clone()).await.unwrap_err();
+    assert_eq!(refused.code, Code::Forbidden);
+    assert!(refused.message.contains("one who answered"));
+    as_answered_by(who);
+    assert!(
+        retry(old)
+            .await
+            .unwrap_err()
+            .message
+            .contains("Update Banda")
+    );
+    let post = json!(posted_in(&world.thread(&task).await, item));
+    assert_eq!(post["why"], older["why"]);
+    assert_ne!(post["uncertain"], false);
+    assert!(post["attempt"].is_string());
+    retry(json!({"item":item,"attempt":post["attempt"]}))
+        .await
+        .unwrap();
+    assert!(matches!(
+        posted_in(&world.thread(&task).await, item),
+        Some(Posted::Posting { attempt: Some(_) })
+    ));
+    assert_eq!(world.events_of(&task, "question.posting").await.len(), 2);
+}
+
+/// The outcome of a post started before the upgrade carries no attempt.
+/// If keeping it fails, a later fact must not advance the cursor past it.
+#[tokio::test]
+async fn an_interrupted_legacy_post_survives_a_failed_question_write() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (task, item) = posting_answer(&world).await;
+    let (sql, _) = store_in(root.path(), world.project);
+    sql.execute(
+        "UPDATE agents_items SET body = json_remove(body, '$.posted.attempt') WHERE id = ?1",
+        [item.to_string()],
+    )
+    .unwrap();
+    assert_eq!(
+        posted_in(&world.thread(&task).await, item),
+        Some(Posted::Posting { attempt: None })
+    );
+    sql.execute_batch(
+        "CREATE TRIGGER fail_outcome BEFORE UPDATE OF body ON agents_items
+         WHEN json_extract(NEW.body, '$.posted.state') = 'not_posted'
+         BEGIN SELECT RAISE(ABORT, 'no space'); END;",
+    )
+    .unwrap();
+    let outcome = json!({
+        "kind": "answer.unposted", "item": item, "thread": task,
+        "why": "Interrupted", "uncertain": true,
+    });
+    let next = json!({"kind": "page.read", "item": item, "thread": task, "private": true});
+    for fact in [outcome, next] {
+        world.call(world.person(), "pulls.say", fact).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(world.events_of(&task, "question.private").await.is_empty());
+    sql.execute_batch("DROP TRIGGER fail_outcome").unwrap();
+    world
+        .until(&task, |view| {
+            matches!(
+                posted_in(view, item),
+                Some(Posted::NotPosted {
+                    attempt: Some(_),
+                    uncertain: Some(true),
+                    ..
+                })
+            )
+        })
+        .await;
+    assert_eq!(world.events_of(&task, "question.posted").await.len(), 1);
+    assert_eq!(world.events_of(&task, "question.posting").await.len(), 1);
 }

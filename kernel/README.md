@@ -185,7 +185,10 @@ The kernel holds only what every module needs, and it names no module.
   (`ModuleProject::listen`, `listen_to_machine`), one name to one
   listener, and the kernel keeps how far each has heard in
   `kernel_cursors`, beside that log, so a restart resumes there and loses
-  no fact. Its own facts a module hears as it likes; another part's only
+  no fact. `Listener::late` identifies matching facts waiting at startup,
+  after the saved cursor through the head the listener found. This also
+  works on a fact read from history during recovery (#4397).
+  Its own facts a module hears as it likes; another part's only
   through a listener its `app.toml` declares, with the part and the kinds
   (`[needs.listens.<name>]`, `ModuleProject::hears`), and the kernel
   refuses one it does not declare, so who hears whom is read in the

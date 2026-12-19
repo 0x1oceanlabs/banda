@@ -199,11 +199,44 @@ test("a Question opens, then is answered or closed", () => {
   // Its answer posted on its page: it goes, then says how it went (#4297).
   const posting = apply(
     answered,
-    event("question.posting", { item: "q", page: "p", words: "w" })
+    event("question.posting", {
+      item: "q",
+      page: "p",
+      words: "w",
+      attempt: "one",
+    })
   )
-  expect(posting.items[1].body).toMatchObject({ posted: { state: "posting" } })
+  expect(posting.items[1].body).toMatchObject({
+    posted: { state: "posting", attempt: "one" },
+  })
+  const uncertain = {
+    state: "not_posted",
+    why: "Lost reply",
+    attempt: "one",
+    uncertain: true,
+  }
+  const lost = apply(
+    posting,
+    event("question.posted", { item: "q", posted: uncertain })
+  )
+  expect(lost.items[1].body).toMatchObject({
+    state: "answered",
+    posted: uncertain,
+  })
+  const retry = apply(
+    lost,
+    event("question.posting", {
+      item: "q",
+      page: "p",
+      words: "w",
+      attempt: "two",
+    })
+  )
+  expect(retry.items[1].body).toMatchObject({
+    posted: { state: "posting", attempt: "two" },
+  })
   const posted = { state: "posted", url: "https://github.com/o/r/pull/8#c" }
-  const done = apply(posting, event("question.posted", { item: "q", posted }))
+  const done = apply(retry, event("question.posted", { item: "q", posted }))
   expect(done.items[1].body).toMatchObject({ state: "answered", posted })
   const read = apply(
     asked,

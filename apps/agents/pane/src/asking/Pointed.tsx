@@ -60,6 +60,9 @@ import { type Answer, Question, QuestionCard } from "./Questions"
 const CHANGES = [
   "question.answered",
   "question.closed",
+  "question.posting",
+  "question.posted",
+  "question.private",
   "thread.renamed",
   "thread.deleted",
 ]

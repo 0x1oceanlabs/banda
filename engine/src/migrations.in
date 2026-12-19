@@ -3,7 +3,7 @@
 &[
     ("agents", 79),
     ("files", 1),
-    ("pulls", 2),
+    ("pulls", 3),
     ("terminal", 2),
     ("harnesses", 4),
     ("network", 1),

@@ -119,6 +119,7 @@ export function Question({
       />
       {item && posted && on && (
         <PostedLine
+          key={posted.state === "not_posted" ? posted.attempt : posted.state}
           item={item}
           project={project}
           page={on}

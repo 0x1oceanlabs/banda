@@ -792,7 +792,8 @@ banda_kernel::methods! {
         /// answer goes as the Person's comment on the page it decides too
         /// (#4297), which needs the right to act as them.
         command answer(questions::Answer) -> (), Decide;
-        /// Posts again the answer to a Question that did not go (#4297).
+        /// Retry the author's unconfirmed post. Name the attempt shown on
+        /// the Question, required if the comment may already exist (#4397).
         command post(posts::PostAgain) -> (), Decide;
         /// A token to send bytes up by, `PUT /u/<token>`, for `attach` or
         /// `keep` to take, of at most `size` bytes: for a window, so a
@@ -2114,6 +2115,7 @@ impl Agents {
         if post {
             call.allowed(Right::Run).await?;
         }
+        let attempt = call.command_id()?;
         let author = call.participant();
         let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
         call.command(move |tx| {
@@ -2122,7 +2124,7 @@ impl Agents {
             // and a held message's (ADR 0166).
             own_asks::decided(tx, author, item, &answered)?;
             if post {
-                posts::post(tx, author, item, &answered)?;
+                posts::post(tx, author, item, &answered, attempt)?;
             }
             switch_asks::decided(tx, &harnesses, author, item, answered)?;
             held::decided(tx, item, &choice)
@@ -2130,14 +2132,12 @@ impl Agents {
         .await
     }
 
-    async fn post(
-        &self,
-        call: Call,
-        posts::PostAgain { item }: posts::PostAgain,
-    ) -> Result<(), Refusal> {
+    async fn post(&self, call: Call, ask: posts::PostAgain) -> Result<(), Refusal> {
         call.allowed(Right::Run).await?;
         let author = call.participant();
-        call.command(move |tx| posts::again(tx, author, item)).await
+        let attempt = call.command_id()?;
+        call.command(move |tx| posts::again(tx, author, ask, attempt))
+            .await
     }
 
     async fn upload(&self, call: Call, ask: Upload) -> Result<Issued, Refusal> {

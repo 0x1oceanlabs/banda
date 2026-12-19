@@ -3,4 +3,8 @@
 /**
  * `answer.unposted`: the Question, and why, in the Person's words.
  */
-export type AnswerUnposted = { item: string, why: string, };
+export type AnswerUnposted = { item: string, why: string, attempt?: string, 
+/**
+ * False only when we know the comment did not go through.
+ */
+uncertain?: boolean, };

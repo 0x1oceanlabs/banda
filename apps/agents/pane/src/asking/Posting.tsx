@@ -9,9 +9,9 @@
  * go as written. Off, nothing goes and the words hide.
  *
  * `PostedLine`, under the answered Question's line: posting, posted with
- * its comment a click away, or not posted with why and Post again. The
- * answer stands either way. A post nothing came back of in three minutes,
- * as when the engine stopped while it went, may go again too.
+ * its comment a click away, refused with why, or uncertain with a link
+ * to check before posting again (#4397). The engine decides when a post
+ * can go again. The answer stands either way.
  */
 import type { Participant, ProjectId } from "@banda/contract"
 import type { Field, ItemId, Posted } from "@banda/contract/agents"
@@ -20,8 +20,12 @@ import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import {
+  CircleCheckIcon,
+  CircleXIcon,
+  ExternalLinkIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
 import { useThreadAround } from "../thread/context"
 import type { Values } from "./form"
 import {
@@ -93,11 +97,6 @@ export function PostBlock({
   )
 }
 
-/** How long a post may go before it is offered again: longer than pulls
- * takes at most, its two asks of GitHub half a minute each, after the
- * posts before it. */
-const STUCK_MS = 180_000
-
 export function PostedLine({
   item,
   project: its,
@@ -117,40 +116,30 @@ export function PostedLine({
   const project = its ?? thread
   const { busy, problem, act } = useAct()
   const name = pageName(page)
-  const posting = posted.state === "posting"
-  // Each try waits its three minutes anew before it is offered again.
-  const [tries, setTries] = useState(0)
-  const [lateTry, setLateTry] = useState<number>()
-  useEffect(() => {
-    if (!posting) return
-    const timer = setTimeout(() => setLateTry(tries), STUCK_MS)
-    return () => clearTimeout(timer)
-  }, [posting, tries])
-  const late = posting && lateTry === tries
-  // Another Person of a shared Task sees how it went, and no button. A
-  // Question of another Project its own engine named who answered, as
-  // it decides: there it is offered, as before (#4366).
-  const reader = its === undefined ? person : undefined
-  const again = postsAgain(answeredBy, reader) && (
-    <Button
-      size="xs"
-      variant="outline"
-      disabled={busy}
-      onClick={() => {
-        setTries((n) => n + 1)
-        void act(() => engine.command("agents.post", { item }, project))
-      }}
-    >
-      Post again
-    </Button>
-  )
+  // Pointed Questions with a post are on this same engine too. A
+  // Question carried from another machine omits its post (#4297).
+  const again = posted.state === "not_posted" &&
+    postsAgain(answeredBy, person) && (
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy}
+        onClick={() => {
+          const { attempt } = posted
+          void act(() =>
+            engine.command("agents.post", { item, attempt }, project)
+          )
+        }}
+      >
+        Post again
+      </Button>
+    )
   return (
     <div className="flex min-w-0 flex-col gap-0.5 pl-3.5 text-meta">
-      {posting ? (
+      {posted.state === "posting" ? (
         <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <Spinner className="size-3.5" />
           {`Posting on ${name}…`}
-          {late && again}
         </span>
       ) : posted.state === "posted" ? (
         <span className="flex items-center gap-2 text-muted-foreground">
@@ -164,6 +153,36 @@ export function PostedLine({
           >
             <ExternalLinkIcon />
           </Button>
+        </span>
+      ) : posted.uncertain !== false ? (
+        <span className="flex items-start gap-2">
+          <TriangleAlertIcon
+            aria-hidden
+            className="mt-0.5 size-3.5 shrink-0 text-attention"
+          />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span title={posted.why}>
+              Your comment may already be on GitHub. Posting again could create
+              a duplicate.
+            </span>
+            {posted.uncertain === undefined && (
+              <span className="wrap-break-word text-muted-foreground">
+                {posted.why}
+              </span>
+            )}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Button
+                size="xs"
+                variant="link"
+                className="min-w-0 shrink px-0 text-ring"
+                onClick={() => acts.openLink(page)}
+              >
+                <span className="truncate">{`Check ${name}`}</span>
+                <ExternalLinkIcon aria-hidden />
+              </Button>
+              {again}
+            </span>
+          </span>
         </span>
       ) : (
         <span className="flex items-start gap-2">
