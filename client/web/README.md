@@ -148,7 +148,8 @@ PR.
   quiet line of the Pane in front, its caption and its own buttons (#2742,
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
-  opens one of the Panes New's start offers as "or open" (`choicesOf`),
+  (`card/Opens.tsx`, which a Task's own window draws after its tabs too,
+  #4425) opens one of the Panes New's start offers as "or open" (`choicesOf`),
   into the Group; ⤢ gives the panel the whole card, ◨ hides it. A side
   whole is what this device looks at, as its focus is (`View.whole`,
   the column's `whole` in the page's model; #3254): another window on
@@ -585,7 +586,7 @@ and that Pane reads only its top folder there.
   Window, the Tiling and the sidebar list, and a line ceiling on the
   Window's root (decisions 1 and 5); only the new window and a Task's own
   window (`window/PoppedTask.tsx`) take the card's parts in `card/`, its
-  tabs and what carries them, which take neither window (#4263); what the sidebar list's components
+  tabs, their + and what carries them, which take neither window (#4263); what the sidebar list's components
   still take as code is listed, none of it a Project's or a Thread's verb,
   and the list pins no Project and writes no `agents.toml` or `tiling.toml`,
   as it runs the actions by id with the `run` only the Window gives

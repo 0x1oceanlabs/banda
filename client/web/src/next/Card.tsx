@@ -25,6 +25,7 @@ import {
   EmptyTitle,
 } from "@banda/ui/components/empty"
 import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
+import { SURFACE } from "@banda/ui/components/surface"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { noArcYet } from "@banda/ui/status"
@@ -69,7 +70,8 @@ import { Asks } from "../window/Asks"
 import { Back } from "./Back"
 import { type Before, nextBefore } from "./before"
 import { AGENT_WIDTH, Border, rowsOf, SPLIT_ROWS, widthOf } from "./Border"
-import { Doors, Opens, Side, Whole } from "./Panel"
+import { Opens } from "../card/Opens"
+import { Doors, Side, Whole } from "./Panel"
 import { CardTabs } from "../card/Tabs"
 
 /** The least room two sides need: the two leasts, and the card's own
@@ -443,7 +445,8 @@ export const Card = memo(function Card({
         inert={covered !== false}
         className={cn(
           covered === "across" && "invisible",
-          "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden rounded-tile border-(length:--tile-border) border-focus-inactive bg-tile shadow-tile",
+          "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden",
+          SURFACE,
           lower
             ? "grid-rows-[auto_var(--split-drag,var(--split-rows))]"
             : "grid-rows-[auto_minmax(0,1fr)]",

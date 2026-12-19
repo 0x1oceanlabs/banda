@@ -209,9 +209,12 @@ Five levels ([0080] d6), each inside the one above it:
 - **Spacing**: 8 px between tiles and round the Strip (`[gaps]`), 8 inside
   a panel, Tailwind's steps, 4 px, with halves (2 px) inside small things
   ([0113] d7), 20 between a Thread's rows, 8 to 12 inside them ([0058] d1).
-- **Heights**: the bar 36 (macOS 38), a Pane header 40 in the kit, a
-  control 28, an icon button 28 in the bar and the sidebar's foot, 24
-  in a header, 20 inside a row or a tab (`icon-sm`, `icon-xs`,
+- **A tile's surface** is `SURFACE` of `@banda/ui`, written once: the
+  card, a Task's own window and the old tile draw on it (#4425).
+- **Heights**: the bar 36 (macOS 38), a Pane header 40 in the kit and
+  in the card, its Agent's head and a Pane's line under its tab alike
+  (#4425), a control 28, an icon button 28 in the bar and the sidebar's
+  foot, 24 in a header, 20 inside a row or a tab (`icon-sm`, `icon-xs`,
   `icon-row`), a menu's item 30, a sidebar row about 28, a card three
   lines. An icon button pressed or on (`pressed:`: `aria-pressed`, or
   `data-pressed` on a popup's trigger) stands on the text at 8%, its
