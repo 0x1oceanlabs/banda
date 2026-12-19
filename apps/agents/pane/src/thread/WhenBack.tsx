@@ -35,6 +35,7 @@ import { CircleAlertIcon, ClockIcon } from "lucide-react"
 import { putBack } from "../composer/drafts"
 import { type ImageReader, MessageImages } from "../entries/parts/MessageImages"
 import { THREAD_ZOOM } from "../entries/parts/Messages"
+import { CHAT } from "./chat-layout"
 import { Action, EditWaiting } from "./Queue"
 
 /** What a Person does with a message that waits for its machine. */
@@ -94,10 +95,7 @@ export function WaitsAlone({
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
         {why && <p className="text-ui text-muted-foreground">{why}</p>}
       </div>
-      <div
-        data-chat
-        className="mr-auto ml-(--chat-left,auto) w-full max-w-3xl px-(--chat-gutter) pt-4 pb-6"
-      >
+      <div data-chat className={CHAT.waits}>
         {children}
       </div>
     </div>

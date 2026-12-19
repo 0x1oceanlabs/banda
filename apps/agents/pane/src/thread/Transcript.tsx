@@ -26,6 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import { ArcAway, useAway } from "./ArcAway"
 import { isPersons, orbAt } from "./arc-chat"
+import { CHAT } from "./chat-layout"
 import { isOpenAsk } from "./asks"
 import {
   isCut,
@@ -267,9 +268,7 @@ export function Transcript({
           <MessageScrollerContent
             data-chat
             className={cn(
-              // Under a place's own controls, as the phone's bar, it scrolls
-              // under them and its first line clears them (#4512).
-              "mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-[calc(--spacing(4)+var(--under-top))] pb-6",
+              CHAT.log,
               // The composer has the Thread's whole width. Here the
               // scrollbar already takes part of the right gutter, zero
               // for an overlay scrollbar. Keep both text edges aligned.
@@ -392,7 +391,7 @@ export function Transcript({
           </MessageScrollerContent>
         </MessageScrollerViewport>
         {/* Match the composer even when the Plan shifts the column left. */}
-        <div className="absolute inset-x-0 bottom-0 mr-auto ml-(--chat-left,auto) max-w-3xl">
+        <div className={CHAT.end}>
           <ScrollToEnd queued={waits.length} forYou={forYou} />
         </div>
         <Minimap card={overlay} messages={messages} viewport={viewport} />

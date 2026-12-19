@@ -23,17 +23,36 @@ export function MessageEntry({
   const onReact =
     acts.react &&
     ((emoji: string, on: boolean) => acts.react?.(item, emoji, on))
-  const reactions = { reactions: body.reactions, onReact }
+  const message = {
+    text: body.text,
+    at: item.at,
+    reactions: body.reactions,
+    onReact,
+    onReply,
+  }
+  if (item.author.kind === "person")
+    return (
+      <PersonMessage
+        {...message}
+        onEdit={edits && ((files) => acts.rewind(edits, item, files))}
+        files={
+          edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
+        }
+        noHistory={acts.noHistory}
+        images={body.images}
+        about={about}
+        known={known}
+        reader={reader}
+        quote={quotes && <ReplyQuote item={quotes} agent={agent} />}
+      />
+    )
   const reply = (
     <AgentMessage
+      {...message}
       entry={item.id}
-      text={body.text}
-      at={item.at}
       live={live}
       found={found}
       onFork={forks && (() => acts.fork(forks))}
-      onReply={onReply}
-      {...reactions}
       from={
         writer && (
           <Writer
@@ -48,24 +67,7 @@ export function MessageEntry({
       }
     />
   )
-  return item.author.kind === "person" ? (
-    <PersonMessage
-      onEdit={edits && ((files) => acts.rewind(edits, item, files))}
-      files={
-        edits && acts.rewindable ? () => acts.rewindable!(edits) : undefined
-      }
-      noHistory={acts.noHistory}
-      text={body.text}
-      images={body.images}
-      about={about}
-      known={known}
-      at={item.at}
-      reader={reader}
-      quote={quotes && <ReplyQuote item={quotes} agent={agent} />}
-      onReply={onReply}
-      {...reactions}
-    />
-  ) : body.points ? (
+  return body.points ? (
     // Another Task's Question its Agent pointed at (#3493), in place of
     // the line a window from before says, which it says where it cannot.
     <Pointed
