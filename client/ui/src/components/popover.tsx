@@ -10,11 +10,12 @@ import { cn } from "../lib/utils"
  * layer"): a `card`, 12 px inside, a head of a title and a line, its
  * buttons at the foot; a `menu`, 4 px inside, rows of `MENU_ROW` or
  * `MENU_BUTTON`. Each kind has one width, 320 or 288, and 384 when it is
- * `wide`, a list. A popover takes no width or padding of its own
- * (`client/web/src/popovers.test.ts`).
+ * `wide`, a list, and never wider than the window. A popover takes no
+ * width or padding of its own (`client/web/src/popovers.test.ts`). A
+ * panel that is no popover, as Edit bar's tray, draws with it too.
  */
 const popoverVariants = cva(
-  "z-top flex origin-(--transform-origin) flex-col rounded-card bg-popover text-ui text-popover-foreground shadow-float ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+  "flex max-w-[calc(100vw-1rem)] flex-col rounded-card bg-popover text-ui text-popover-foreground shadow-float ring-1 ring-foreground/10 outline-none",
   {
     variants: {
       variant: {
@@ -52,9 +53,11 @@ function PopoverContent({
   size = "default",
   className,
   ...props
-}: PopoverPrimitive.Popup.Props &
-  VariantProps<typeof popoverVariants> &
-  Pick<
+}: PopoverPrimitive.Popup.Props & {
+  [Key in keyof VariantProps<typeof popoverVariants>]?: NonNullable<
+    VariantProps<typeof popoverVariants>[Key]
+  >
+} & Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
@@ -71,7 +74,11 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           data-variant={variant}
-          className={cn(popoverVariants({ variant, size }), className)}
+          className={cn(
+            "z-top origin-(--transform-origin) duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            popoverVariants({ variant, size }),
+            className
+          )}
           {...props}
         />
       </PopoverPrimitive.Positioner>

@@ -333,7 +333,7 @@ export function Bar({
           // A wide card of the Top layer's, as the widget's (#4350).
           className={cn(
             popoverVariants({ size: "wide" }),
-            "absolute top-full left-1/2 mt-1.5 max-w-[calc(100vw-1rem)] -translate-x-1/2 frame:[-webkit-app-region:no-drag]"
+            "absolute top-full left-1/2 mt-1.5 -translate-x-1/2 frame:[-webkit-app-region:no-drag]"
           )}
         >
           <div className="flex items-center gap-2 text-meta text-muted-foreground">
