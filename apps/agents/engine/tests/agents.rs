@@ -22134,7 +22134,7 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     let heading = "\n## Your Memory: notes in files, not your Person's word\n";
     assert!(said.contains(heading), "{said}");
     // It is told it is an Arc, and where it reads what that is (#4293).
-    let arc_is = "\n## This Task is an Arc\n\nThe Banda skill's topic `arc` says";
+    let arc_is = "This Task is an Arc. The Banda skill's topic `arc` says";
     assert!(said.contains(arc_is), "{said}");
     assert!(said.contains(&format!("`{}`", folder.display())), "{said}");
     assert!(
