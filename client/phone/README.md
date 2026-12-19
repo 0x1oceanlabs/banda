@@ -17,8 +17,9 @@ Task as the page under a bar of its own.
 | `src/pairing.ts` | Reads an invitation's link, asks at the door with the contract's `askAtDoor`, keeps the pairing |
 | `src/tasks.ts` | Each Project's `agents.tasks`, read again as its Agents say anything. A row is the contract's `ListedThread`: the frame keeps no model of a Task |
 | `src/words.ts`, `src/look.ts` | The frame's own words for where a Task stands and why there is no link, and its colours |
-| `src/frame.tsx` | The screens: pair, then the Tasks |
-| `src/task.tsx` | A Task's screen: the frame's bar, with the title the page says, over the page, over the message box |
+| `src/frame.tsx` | The screens: pair, then the machine's screens side by side, the list of Tasks and a Task beside it, paged by a swipe |
+| `src/screens.ts` | What the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
+| `src/task.tsx` | The second screen: the frame's bar, with the title the page says, over the page, over the message box. One view of the page serves every Task: its route changes |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
 | `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link, and what the Person wrote, told to the page |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
@@ -117,7 +118,7 @@ native module's `prebuilt/`, then writes the native project from `app.json`
 
 ## Not here yet
 
-The message box, the mock's three screens, what the
-frame does when the system takes its sockets away, notifications, a
+The third screen, a Task's tabs (#3573), the Agent's picker of a new
+Task, what the frame does when the system takes its sockets away, notifications, a
 scanned invitation (it is pasted), a release's version said at the door:
 the slices of #2993.

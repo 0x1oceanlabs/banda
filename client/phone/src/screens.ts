@@ -1,0 +1,100 @@
+/**
+ * Which of the frame's screens holds what (#4452): the screens lie side
+ * by side as the window's columns do, the list first and a Task beside
+ * it. The rule is here, with no gesture in it: `frame.tsx` pages between
+ * what this says.
+ */
+import type { ProjectId } from "@banda/contract"
+import type { ListedThread } from "@banda/contract/agents"
+import { oneRoute } from "@banda/contract/one"
+
+import type { Named, Row } from "./tasks"
+
+/** What the second screen holds: a Task, by its Project and its ID, with
+ * its row where the list has it; or one not started yet, of the Project
+ * the Person names. */
+export type Second =
+  { project: ProjectId; task: string; row?: Row } | { starts: ProjectId }
+
+/** What the Person chose for the second screen: a Task of the list, one
+ * that `started` on this phone a moment ago and the list may not have
+ * yet, or one they are starting. */
+export type Chose =
+  { project: ProjectId; task: string; started?: true } | { starts: ProjectId }
+
+/** Whether a Task waits for its Person: it asks, it failed, it woke or
+ * it is done and unseen, as the window's marks call them (`standSaid`). */
+export const waits = (task: ListedThread): boolean =>
+  task.asking.length > 0 ||
+  task.stands?.calls === "failed" ||
+  task.stands?.calls === "woke" ||
+  task.stands?.calls === "done"
+
+/** How many Tasks wait for the Person beside the one on the second
+ * screen: the count beside its back. */
+export const waiting = (rows: readonly Row[], open: string | undefined) =>
+  rows.filter(({ task }) => task.id !== open && waits(task)).length
+
+/**
+ * What the second screen holds. What the Person chose stays: a Task as
+ * the list has it now, one that started here and is not listed yet, or
+ * one they are starting. With nothing chosen, or a Task the list has no
+ * more, the first Task that waits for them, else the latest (the list
+ * comes latest first); nothing while there is no Task at all.
+ */
+export function second(
+  rows: readonly Row[],
+  chose: Chose | undefined
+): Second | undefined {
+  if (chose && "starts" in chose) return chose
+  const of = (row: Row | undefined) =>
+    row && { project: row.project, task: row.task.id, row }
+  const listed = chose && rows.find(({ task }) => task.id === chose.task)
+  if (listed) return of(listed)
+  if (chose?.started) return { project: chose.project, task: chose.task }
+  return of(rows.find(({ task }) => waits(task)) ?? rows[0])
+}
+
+/** The Project a new Task starts in until the Person names another: the
+ * one of the Task on the second screen, if it is among those shown, else
+ * the first. None while no Project was read. */
+export const startsIn = (
+  projects: readonly Named[],
+  beside: Second | undefined
+): ProjectId | undefined => {
+  const of = beside && "project" in beside ? beside.project : undefined
+  return (projects.find(({ id }) => id === of) ?? projects[0])?.id
+}
+
+/** The kind of a Task's Thread as a Pane, the Agents module's. */
+const TASK = "agents.task"
+/** The kind of a Thread not started yet, and what it shows: the Harness
+ * it starts on, the machine's default (#4452: the page's side names the
+ * door, and this is the one place the app writes it). */
+const NEW = { kind: "agents.new", shows: "default" }
+
+/** The page's route to what the second screen holds, without its `#`:
+ * a Task's Thread as its one Pane, or one not started, of a Project. The
+ * place writes for the Pane, so the page draws no message box of its
+ * own. */
+export const routeTo = (second: Second): string =>
+  oneRoute(
+    "starts" in second
+      ? { project: second.starts, ...NEW, writes: true }
+      : {
+          project: second.project,
+          kind: TASK,
+          shows: second.task,
+          writes: true,
+        }
+  ).slice(1)
+
+/** The Task a Pane the page would open is, if it is one: what the page
+ * tells once a Thread it started is a Task. */
+export const taskOf = (pane: {
+  kind: string
+  args: { [key: string]: unknown }
+}): string | undefined =>
+  pane.kind === TASK && typeof pane.args.thread === "string"
+    ? pane.args.thread
+    : undefined

@@ -26,12 +26,15 @@ function keep(task: string, text: string) {
 
 export function MessageBox({
   task,
+  asks = boxSaid.asks,
   away,
   written,
   takes,
 }: {
-  /** The Task it writes to. */
+  /** The Task it writes to, by a name of its own: its page's route. */
   task: string
+  /** What the empty box asks for, where it is not a message. */
+  asks?: string
   /** The machine there is no link to now, by its name; none while the
    * link is open. */
   away: string | undefined
@@ -112,9 +115,9 @@ export function MessageBox({
       ) : null}
       <View style={styles.card}>
         <TextInput
-          accessibilityLabel={boxSaid.asks}
+          accessibilityLabel={asks}
           multiline
-          placeholder={boxSaid.asks}
+          placeholder={asks}
           placeholderTextColor={look.muted}
           style={styles.input}
           value={box.text}

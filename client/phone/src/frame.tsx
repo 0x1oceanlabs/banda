@@ -1,19 +1,30 @@
 /**
- * The frame's first screens (ADR 0202, decision 1): take an invitation,
- * then the paired machine and the live list of its Tasks, and a Task of
- * it as the page (`task.tsx`). They draw what `pairing.ts` and `tasks.ts`
- * say and hold no rule of their own.
+ * The frame's screens (ADR 0202, decision 1; #4452): take an invitation,
+ * then the paired machine's screens side by side, as the window's columns
+ * lie: the live list of its Tasks, and beside it a Task as the page
+ * (`task.tsx`). A swipe goes between them. They draw what `pairing.ts`,
+ * `tasks.ts` and `screens.ts` say and hold no rule of their own.
  */
-import { Engine, type Status } from "@banda/contract"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Engine, type ProjectId, type Status } from "@banda/contract"
+import {
+  type ComponentRef,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
@@ -22,9 +33,10 @@ import type { Link, Native } from "./link"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
+import { type Chose, second, startsIn, waiting } from "./screens"
 import { type Shown, Task } from "./task"
-import { followTasks, type Row } from "./tasks"
-import { linkSaid, notAsked, standSaid, titleSaid } from "./words"
+import { followTasks, type Named, type Row } from "./tasks"
+import { linkSaid, notAsked, standSaid, startSaid, titleSaid } from "./words"
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -204,14 +216,16 @@ function Tasks({
   )
   const [status, setStatus] = useState<Status>({ state: "connecting" })
   const [rows, setRows] = useState<Row[]>()
+  const [projects, setProjects] = useState<Named[]>([])
   const [failed, setFailed] = useState<string>()
 
   useEffect(() => {
     const unwatch = engine.watch(setStatus)
     const stop = followTasks(
       engine,
-      (now) => {
+      (now, of) => {
         setRows(now)
+        setProjects(of)
         setFailed(undefined)
       },
       setFailed
@@ -228,34 +242,62 @@ function Tasks({
   const named = status.state === "open" ? status.named?.name : undefined
   const [machine, setMachine] = useState<string>()
   if (named !== undefined && named !== machine) setMachine(named)
-  // The Task the Person opened: its screen lies over the list, which
-  // stays as it was, and read, under it.
-  const [open, setOpen] = useState<Row>()
+  // What the Person chose for the second screen, and which screen is in
+  // front: the list, or the one beside it.
+  const [chose, setChose] = useState<Chose>()
+  const beside = useMemo(() => second(rows ?? [], chose), [rows, chose])
+  const [front, setFront] = useState(0)
+  const { width } = useWindowDimensions()
+  const pager = useRef<ComponentRef<typeof ScrollView>>(null)
+  // The pager follows the screen in front once it is drawn: the second
+  // screen may be made in the same turn as it is turned to.
+  const there = beside !== undefined
+  useEffect(() => {
+    pager.current?.scrollTo({ x: (there ? front : 0) * width, animated: true })
+  }, [front, width, there])
+  const turn = setFront
+  const open = useCallback(
+    ({ project, task }: Row) => {
+      setChose({ project, task: task.id })
+      turn(1)
+    },
+    [turn]
+  )
   const renderRow = useCallback(
-    ({ item }: { item: Row }) => <TaskRow row={item} onOpen={setOpen} />,
+    ({ item }: { item: Row }) => <TaskRow row={item} onOpen={open} />,
+    [open]
+  )
+  const back = useCallback(() => turn(0), [turn])
+  const started = useCallback(
+    (project: ProjectId, task: string) =>
+      setChose({ project, task, started: true }),
     []
   )
-  const back = useCallback(() => setOpen(undefined), [])
+  const startsOf = useCallback((starts: ProjectId) => setChose({ starts }), [])
+  const into = startsIn(projects, beside)
+  // Only a link that is down: one still dialing, or refused, is said by
+  // the list in its own words.
+  const away =
+    status.state === "lost" || status.state === "away"
+      ? (machine ?? "your machine")
+      : undefined
   return (
-    <>
-      {open ? (
-        <Task
-          key={open.task.id}
-          link={link}
-          paired={paired}
-          row={open}
-          shown={shown}
-          // Only a link that is down: one still dialing, or refused, is
-          // said by the list in its own words.
-          away={
-            status.state === "lost" || status.state === "away"
-              ? (machine ?? "your machine")
-              : undefined
-          }
-          onBack={back}
-        />
-      ) : null}
-      <View style={open ? styles.under : styles.tasks}>
+    // The screens side by side, paged by the system's own scroll: a swipe
+    // left anywhere goes to the next, as the window's columns lie.
+    <ScrollView
+      ref={pager}
+      horizontal
+      pagingEnabled
+      bounces={false}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      scrollEnabled={beside !== undefined}
+      showsHorizontalScrollIndicator={false}
+      onMomentumScrollEnd={({ nativeEvent }) =>
+        setFront(Math.round(nativeEvent.contentOffset.x / width))
+      }
+    >
+      <View style={{ width }}>
         <View style={styles.bar}>
           <Text style={styles.title}>Tasks</Text>
           <Text style={styles.muted}>{machine ?? "Your machine"}</Text>
@@ -281,8 +323,42 @@ function Tasks({
           }
           renderItem={renderRow}
         />
+        {into ? (
+          <Pressable
+            accessibilityLabel={startSaid.title}
+            accessibilityRole="button"
+            onPress={() => {
+              setChose({ starts: into })
+              turn(1)
+            }}
+            style={styles.new}
+          >
+            <Text style={styles.newText}>+ {startSaid.new}</Text>
+          </Pressable>
+        ) : null}
       </View>
-    </>
+      {beside ? (
+        <View style={{ width }}>
+          <Task
+            link={link}
+            paired={paired}
+            second={beside}
+            front={front === 1}
+            projects={projects}
+            machine={machine ?? "your machine"}
+            waiting={waiting(
+              rows ?? [],
+              "task" in beside ? beside.task : undefined
+            )}
+            shown={shown}
+            away={away}
+            onBack={back}
+            onStarted={started}
+            onStartsIn={startsOf}
+          />
+        </View>
+      ) : null}
+    </ScrollView>
   )
 }
 
@@ -316,8 +392,18 @@ function TaskLine({ row, onOpen }: { row: Row; onOpen: (row: Row) => void }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: look.background },
   pair: { flex: 1, padding: look.pad, gap: look.gap, justifyContent: "center" },
-  tasks: { flex: 1 },
-  under: { display: "none" },
+  new: {
+    backgroundColor: look.card,
+    borderColor: look.border,
+    borderRadius: look.radius * 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    bottom: look.pad,
+    paddingHorizontal: look.pad,
+    paddingVertical: look.gap,
+    position: "absolute",
+    right: look.pad,
+  },
+  newText: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
   bar: { padding: look.pad, gap: 2 },
   title: { color: look.foreground, fontSize: look.title, fontWeight: "600" },
   muted: { color: look.muted, fontSize: look.small },

@@ -1,6 +1,8 @@
 /**
- * A Task's screen (ADR 0202, decisions 1 and 2): the frame's own bar over
- * the page, which shows the Task's Thread as its one Pane. The bar's
+ * The second screen (ADR 0202, decisions 1 and 2; #4452): the frame's own
+ * bar over the page, which shows a Task's Thread as its one Pane, or one
+ * not started yet. One view of the page serves every Task: its route
+ * changes, and the page keeps its document and its session. The bar's
  * title is what the page says of its Pane; the rest of what crosses is
  * `page.ts`'s.
  */
@@ -25,15 +27,16 @@ import {
   type ViewStyle,
 } from "react-native"
 
-import { oneRoute } from "@banda/contract/one"
+import type { ProjectId } from "@banda/contract"
 
 import type { Link } from "./link"
 import { look } from "./look"
 import { MessageBox, type Writes } from "./message"
 import { bridge, deaths } from "./page"
 import type { Paired } from "./pairing"
-import type { Row } from "./tasks"
-import { noPageSaid, titleSaid } from "./words"
+import { routeTo, type Second, taskOf } from "./screens"
+import type { Named } from "./tasks"
+import { noPageSaid, startSaid, titleSaid } from "./words"
 
 /** What a view of the page does when asked. */
 type Says = {
@@ -61,34 +64,50 @@ export type Shown = {
   able: () => boolean
 }
 
-/** The page's route to a Task as its one Pane, without its `#`: the
- * Task's kind is the Agents module's, and the place writes for the Pane,
- * so the page draws no message box of its own. */
-export const routeTo = ({ project, task }: Row): string =>
-  oneRoute({
-    project,
-    kind: "agents.task",
-    shows: task.id,
-    writes: true,
-  }).slice(1)
-
 export const Task = memo(function Task({
   link,
   paired,
-  row,
+  second,
+  front,
+  projects,
+  machine,
+  waiting,
   shown,
   away,
   onBack,
+  onStarted,
+  onStartsIn,
 }: {
   link: Link
   paired: Paired
-  row: Row
+  /** What the screen holds. */
+  second: Second
+  /** Whether this screen is the one in front. */
+  front: boolean
+  /** The Projects a Task can start in. */
+  projects: readonly Named[]
+  /** The machine's name. */
+  machine: string
+  /** How many other Tasks wait for the Person. */
+  waiting: number
   shown: Shown
   /** The machine there is no link to now, by its name. */
   away: string | undefined
   onBack: () => void
+  /** A Task the Person was starting is one now. */
+  onStarted: (project: ProjectId, task: string) => void
+  /** The Person names another Project to start a Task in. */
+  onStartsIn: (project: ProjectId) => void
 }) {
-  const [title, setTitle] = useState<string>()
+  const route = routeTo(second)
+  // What the page said of the Pane at a route: another route's is not
+  // this one's.
+  const [said, setSaid] = useState<{ route: string; title: string }>()
+  const showing = useRef(route)
+  showing.current = route
+  const started = useRef(onStarted)
+  started.current = onStarted
+  const [picks, setPicks] = useState(false)
   // The page's view, by its number: a new one loads the page anew.
   const [view, setView] = useState(0)
   const anew = () => setView((was) => was + 1)
@@ -111,11 +130,16 @@ export const Task = memo(function Task({
     () =>
       bridge(link, paired, {
         say: (token, line) => void at.current?.say(token, line),
-        // A Pane the page would open has no place yet: the frame's three
-        // screens take it (#2993, slice 4).
+        // A Pane the page would open is taken where it is the Task a
+        // Thread just started as; any other has no screen yet (#3573).
         told: (tells) => {
-          if (tells.says === "title") setTitle(tells.title)
+          if (tells.says === "title")
+            setSaid({ route: showing.current, title: tells.title })
           else if (tells.says === "writes") writes.current?.(tells)
+          else {
+            const task = taskOf(tells.pane)
+            if (task) started.current(tells.project, task)
+          }
         },
       }),
     [link, paired]
@@ -130,7 +154,6 @@ export const Task = memo(function Task({
     })
     return () => state.remove()
   }, [])
-  const route = routeTo(row)
   const written = useCallback(
     (text: string) => page.written(text, route),
     [page, route]
@@ -141,27 +164,51 @@ export const Task = memo(function Task({
     else if (AppState.currentState === "active") anew()
     else waits.current = true
   }
+  // The system's back goes to the list from the screen in front only.
   useEffect(() => {
+    if (!front) return
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack()
       return true
     })
     return () => back.remove()
-  }, [onBack])
+  }, [front, onBack])
+
+  const starts = "starts" in second ? second.starts : undefined
+  const row = "row" in second ? second.row : undefined
+  const title = starts
+    ? startSaid.title
+    : (said?.route === route && said.title) ||
+      (row ? titleSaid(row.task) : startSaid.title)
+  const within = starts
+    ? undefined
+    : [row?.in, machine].filter(Boolean).join(" · ")
 
   const bar = (
     <View style={styles.bar}>
       <Pressable
-        accessibilityLabel="Back to Tasks"
+        accessibilityLabel={startSaid.back(waiting)}
         accessibilityRole="button"
         hitSlop={look.gap}
         onPress={onBack}
+        style={styles.back}
       >
-        <Text style={styles.back}>‹ Tasks</Text>
+        <Text style={styles.chevron}>‹</Text>
+        {waiting > 0 ? <Text style={styles.count}>{waiting}</Text> : null}
       </Pressable>
-      <Text numberOfLines={1} style={styles.title}>
-        {title || titleSaid(row.task)}
-      </Text>
+      <View style={styles.titles}>
+        <Text numberOfLines={1} style={styles.title}>
+          {title}
+        </Text>
+        {within ? (
+          <Text numberOfLines={1} style={styles.within}>
+            {within}
+          </Text>
+        ) : null}
+      </View>
+      {/* The bar's other end holds a Task's tabs (#3573): none yet, and
+          the title stays in the middle. */}
+      <View style={styles.back} />
     </View>
   )
   if (!able)
@@ -195,19 +242,75 @@ export const Task = memo(function Task({
           </Pressable>
         </View>
       ) : (
-        <shown.View
-          key={view}
-          ref={at}
-          route={route}
-          style={styles.page}
-          onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
-          onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
-          onGone={died}
-        />
+        <View style={styles.page}>
+          <shown.View
+            key={view}
+            ref={at}
+            route={route}
+            style={styles.page}
+            onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
+            onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
+            onGone={died}
+          />
+          {starts ? (
+            // Until its first message a Task has nothing to show: the
+            // frame says what the screen is for, over the page.
+            <View pointerEvents="none" style={styles.starts}>
+              <Text style={styles.asks}>{startSaid.asks}</Text>
+              <Text style={styles.words}>{startSaid.how}</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+      {stopped || !starts ? null : (
+        <View style={styles.picks}>
+          {picks
+            ? projects.map(({ id, name }) => (
+                <Pressable
+                  key={id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: id === starts }}
+                  onPress={() => {
+                    setPicks(false)
+                    onStartsIn(id)
+                  }}
+                  style={styles.pick}
+                >
+                  <Text style={id === starts ? styles.picked : styles.within}>
+                    {name}
+                  </Text>
+                </Pressable>
+              ))
+            : null}
+          <View style={styles.labels}>
+            <Pressable
+              accessibilityLabel={startSaid.project}
+              accessibilityRole="button"
+              disabled={projects.length < 2}
+              hitSlop={look.gap}
+              onPress={() => setPicks((open) => !open)}
+              style={styles.label}
+            >
+              <Text numberOfLines={1} style={styles.picked}>
+                {projects.find(({ id }) => id === starts)?.name ?? ""}
+                {projects.length > 1 ? " ⌄" : ""}
+              </Text>
+            </Pressable>
+            <View style={styles.label}>
+              <Text numberOfLines={1} style={styles.within}>
+                {startSaid.agent(machine)}
+              </Text>
+            </View>
+          </View>
+        </View>
       )}
       {stopped ? null : (
         <MessageBox
-          task={row.task.id}
+          // A Task's box is its own: what was written for one is not
+          // another's.
+          key={route}
+          task={route}
+          asks={starts ? startSaid.box : undefined}
           away={away}
           written={written}
           takes={takes}
@@ -228,14 +331,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: look.pad,
     paddingVertical: look.gap,
   },
-  back: { color: look.muted, fontSize: look.text },
-  title: {
-    color: look.foreground,
-    flex: 1,
-    fontSize: look.text,
-    fontWeight: "600",
+  back: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: look.gap / 3,
+    minWidth: look.send,
   },
+  chevron: { color: look.foreground, fontSize: look.title },
+  count: { color: look.warning, fontSize: look.text, fontWeight: "600" },
+  titles: { alignItems: "center", flex: 1, gap: 2 },
+  title: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
+  within: { color: look.muted, fontSize: look.small },
   page: { flex: 1 },
+  starts: {
+    bottom: 0,
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 0,
+    alignItems: "center",
+    backgroundColor: look.background,
+    gap: look.gap,
+    justifyContent: "center",
+    padding: look.pad * 2,
+  },
+  asks: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
+  picks: { gap: look.gap / 2, paddingHorizontal: look.gap },
+  labels: { flexDirection: "row", gap: look.gap / 2 },
+  label: {
+    borderColor: look.border,
+    borderRadius: look.radius * 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: look.gap,
+    paddingVertical: look.gap / 2,
+  },
+  pick: { paddingHorizontal: look.gap, paddingVertical: look.gap / 2 },
+  picked: { color: look.foreground, fontSize: look.small },
   said: {
     alignItems: "center",
     flex: 1,

@@ -30,6 +30,12 @@
       say(message)
     })
   }
+  // The app names another Pane by the route, in the same document: the
+  // page says the Pane's title anew, as the real one does.
+  window.addEventListener("hashchange", function () {
+    write("route: " + location.hash)
+    say({ says: "title", title: "Fixture: " + location.hash })
+  })
   phone.hears = function (line) {
     var heard = JSON.parse(line)
     if (heard.says === "answer") {
@@ -53,7 +59,18 @@
       say({ says: "writes", text: heard.text, quote: true })
     if (/unsent/.test(heard.text))
       say({ says: "unsent", id: heard.id, why: "the fixture was asked to" })
-    else say({ says: "sent", id: heard.id })
+    else {
+      say({ says: "sent", id: heard.id })
+      // A Thread not started is a Task once its first message went: the
+      // page tells which, as a Pane it would open (#4452).
+      var starts = /^#one\/([\w-]+)\/agents\.new\//.exec(location.hash)
+      if (starts)
+        say({
+          says: "opens",
+          project: starts[1],
+          pane: { kind: "agents.task", args: { thread: "fixture-started" } },
+        })
+    }
   }
 
   var b64 = function (bytes) {

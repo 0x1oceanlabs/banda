@@ -25,6 +25,22 @@ export function standSaid(task: ListedThread): string | undefined {
 export const titleSaid = (task: ListedThread): string =>
   task.title || "New Task"
 
+/** What the second screen says of a Task not started yet, and its bar. */
+export const startSaid = {
+  title: "New Task",
+  asks: "What should be done?",
+  how: "Say it as you would to a colleague. The Agent asks you when something is unclear.",
+  box: "Describe the work…",
+  project: "The Project it starts in",
+  /** The Agent that takes it: the machine's own choice, on the machine. */
+  agent: (machine: string) => `Default Agent · ${machine}`,
+  /** The bar's back, for one who hears it. */
+  back: (waiting: number) =>
+    waiting > 0 ? `Back to Tasks, ${waiting} wait for you` : "Back to Tasks",
+  /** The list's door to a new Task. */
+  new: "New",
+}
+
 /** Why a Task's page is not shown, and what the Person can do. */
 export const noPageSaid = {
   /** Its renderer died again and again (`deaths` in `page.ts`). */
