@@ -20,7 +20,7 @@ const LIMIT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missed {
     /// No `gh`: the Person mends it, and the bar says nothing meanwhile.
-    Person(String),
+    NoGh,
     /// No sign-in to GitHub, or one it refused, which the Person mends
     /// too: each use says it in its own words, a read as `words`, a post
     /// as its own.
@@ -34,7 +34,10 @@ pub enum Missed {
 impl Missed {
     pub fn words(&self) -> String {
         match self {
-            Missed::Person(words) | Missed::Failed(words) => words.clone(),
+            Missed::Failed(words) => words.clone(),
+            Missed::NoGh => {
+                "Banda reads pull requests with the GitHub CLI, gh, which is not installed.".into()
+            }
             Missed::RateLimited => "GitHub asks Banda to wait before reading again.".into(),
             Missed::SignedOut => {
                 "Sign in to GitHub with `gh auth login` to see pull requests.".into()
@@ -324,13 +327,8 @@ async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Valu
 
 /// What the `gh` at `gh` answers `query` with on `host`.
 async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
-    let missing = || {
-        Missed::Person(
-            "Banda reads pull requests with the GitHub CLI, gh, which is not installed.".into(),
-        )
-    };
     // Found on the host's PATH as it is now, as the engine finds its own.
-    let mut command = banda_system::host::own(gh).map_err(|_| missing())?;
+    let mut command = banda_system::host::own(gh).map_err(|_| Missed::NoGh)?;
     command
         .args(["api", "graphql", "--hostname", host, "-f"])
         .arg(format!("query={query}"))
@@ -339,7 +337,7 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
         .stdin(std::process::Stdio::null());
     let output = match tokio::time::timeout(LIMIT, command.output()).await {
         Err(_) => return Err(Missed::Failed("GitHub took too long to answer.".into())),
-        Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => return Err(missing()),
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => return Err(Missed::NoGh),
         Ok(Err(error)) => return Err(Missed::Failed(format!("gh did not run: {error}"))),
         Ok(Ok(output)) => output,
     };

@@ -104,9 +104,8 @@ export function PostedLine({
   page: string
   posted: Posted
 }) {
-  const around = useThreadAround()
-  const { engine, acts } = around
-  const project = its ?? around.project
+  const { engine, acts, project: thread } = useThreadAround()
+  const project = its ?? thread
   const { busy, problem, act } = useAct()
   const name = pageName(page)
   const posting = posted.state === "posting"
