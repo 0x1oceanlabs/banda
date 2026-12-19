@@ -124,8 +124,12 @@ impl crate::Agents {
         crate::elsewhere::from_elsewhere(&call, Some(at.project))?;
         crate::elsewhere::reads_cards(&call).await?;
         call.command(move |tx| {
-            waiting(tx, task, item)?;
-            store::keep_pointer(tx.sql(), item, task, at, entry)
+            let (_, question) = asked(tx.sql(), task, item)?;
+            if open(&question) {
+                return store::keep_pointer(tx.sql(), item, task, at, entry);
+            }
+            // It moved before the watch came: told at once.
+            tell_one(tx, task, at, entry)
         })
         .await
     }
@@ -263,19 +267,29 @@ pub struct PointedMove {
 /// Queues for each pointer kept at Question `item` that it moved.
 fn tell(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
     for (task, at, entry) in store::take_pointers(tx.sql(), item)? {
-        let Some(agent) = store::agent_of(tx.sql(), task)? else {
-            continue;
-        };
-        let thread = at.thread;
-        carry(
-            tx,
-            MOVED,
-            entry,
-            (agent, at.project),
-            PointedMove { thread, entry },
-        )?;
+        tell_one(tx, task, at, entry)?;
     }
     Ok(())
+}
+
+/// Queues that the Question of Task `task`, which the pointer `entry` of
+/// Task `at` points at, moved: not to a Project this one's Person holds
+/// or refuses by name, as no card goes there either.
+fn tell_one(tx: &mut Tx<'_>, task: ThreadId, at: Place, entry: ItemId) -> Result<(), Error> {
+    if crate::elsewhere::named(tx.sql(), at.project)? {
+        return Ok(());
+    }
+    let Some(agent) = store::agent_of(tx.sql(), task)? else {
+        return Ok(());
+    };
+    let thread = at.thread;
+    carry(
+        tx,
+        MOVED,
+        entry,
+        (agent, at.project),
+        PointedMove { thread, entry },
+    )
 }
 
 /// Carries a queued [`WATCH`] or [`MOVED`] to its Project.
