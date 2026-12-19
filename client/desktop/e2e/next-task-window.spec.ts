@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import {
-  firstThread,
+  cardTask,
   GLASS,
   send,
   startWindow,
@@ -47,14 +47,10 @@ async function shoot(name: string, ...popped: Page[]) {
 }
 
 test("a Task's Agent in a window of its own takes its tabs along, the card says where it is, Alt+W brings it back and archiving it closes its window (#4263)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Terminal", exact: true }).click()
   await expect(card.getByRole("tab", { name: "sh" })).toBeVisible()
@@ -127,13 +123,10 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
 })
 
 test("in the new window a Task's Shift+Enter, and its menu's Open in a new window, open it in a window of its own; two Tasks so call in the main window's list and Bar (#4263)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
+  await cardTask(window)
   await send(window, "Write the docs")
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const row = (name: RegExp) => sidebar.getByRole("option", { name })
@@ -182,14 +175,10 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
 })
 
 test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W and as a Task's tab by its × (#4277)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   /** A terminal beside the Agent, which runs `sleep 300`. */
   const sleeping = async () => {
     await card.getByRole("button", { name: "Open beside the Agent" }).click()

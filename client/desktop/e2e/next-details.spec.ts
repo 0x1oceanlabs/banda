@@ -10,8 +10,9 @@ import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
 import { fakeGh } from "./gh"
 import {
+  addWork,
   call,
-  firstThread,
+  cardTask,
   git,
   GLASS,
   startWindow,
@@ -61,23 +62,20 @@ async function shoot(name: string) {
 
 test("the Task's details are sections that fold to their sum, for every Task, beside the messages and in the side panel (#3822)", async () => {
   const shells = test.info().outputPath("shells.json")
-  window = await startWindow({ old: true, env: { FAKE_AGENT_SHELLS: shells } })
+  window = await startWindow({ env: { FAKE_AGENT_SHELLS: shells } })
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  addWork(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card } = await cardTask(window)
   // Kept at once: a session for its title writes over it.
   let own: Record<string, string> | null = null
   await expect.poll(() => (own ??= handed(shells))).not.toBeNull()
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  const card = page.locator("[data-next-card]")
   const beside = card.getByRole("complementary", { name: "Task details" })
   const changes = beside.getByRole("button", { name: /^Changes/ })
   // With nothing changed the branch is said once: by its row while open,
@@ -186,16 +184,11 @@ test("the pull requests a Task links are a section of its details, and a row ope
     { 42: title }
   )
   window = await startWindow({
-    old: true,
     env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
   })
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const beside = card.getByRole("complementary", { name: "Task details" })
   const head = beside.getByRole("button", { name: /^Pull request/ })
   await expect(
@@ -252,19 +245,17 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   const bin = fakeGh({ 41: "RUNNING" })
   const shells = test.info().outputPath("shells.json")
   window = await startWindow({
-    old: true,
     env: {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       FAKE_AGENT_SHELLS: shells,
     },
   })
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  addWork(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
-  await composer.fill("hello")
-  await composer.press("Enter")
+  const { card } = await cardTask(window)
   let own: Record<string, string> | null = null
   await expect.poll(() => (own ??= handed(shells))).not.toBeNull()
   plan(own!, [
@@ -275,9 +266,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
     pull: "https://github.com/o/r/pull/41",
     thread: tasksOf(window)[0]!.id,
   })
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const beside = card.getByRole("complementary", { name: "Task details" })
   const at = (id: string) => beside.locator(`[data-section="${id}"]`)
   const head = (id: string) => at(id).locator("[data-section-head]")
