@@ -531,8 +531,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["app-view.spec.ts", 2],
   ["browser.spec.ts", 4],
   ["crew-pane.spec.ts", 3],
-  ["door-origin.spec.ts", 2],
-  ["door.spec.ts", 8],
   ["effort.spec.ts", 2],
   ["files-agent.spec.ts", 1],
   ["files-edit.spec.ts", 2],

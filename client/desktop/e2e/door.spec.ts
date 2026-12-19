@@ -20,8 +20,8 @@ import {
 } from "@playwright/test"
 import { shot } from "./arc"
 import {
+  cardTask,
   doorOf,
-  firstThread,
   projectId,
   send,
   startWindow,
@@ -86,9 +86,9 @@ async function letIn({ page }: Window, tab: Page): Promise<void> {
 
 test("a browser at this machine's door shows a code; the window asks the Person, and allowed there, the page is the window; removed, it asks again (ADR 0124, decisions 3 and 6; SE5)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const { tab, door } = await atDoor(window)
   const card = tab.locator("[data-pairing]")
@@ -241,8 +241,8 @@ test("a browser at this machine's door shows a code; the window asks the Person,
 })
 
 test("a code that ended while the page was away, as a phone ends it, is asked anew as the Person comes back, and that one lets it in (#2241)", async () => {
-  window = await startWindow({ old: true })
-  const { composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
   await tab.setViewportSize({ width: 390, height: 844 })
@@ -312,8 +312,8 @@ async function anotherAt(tab: Page, there: () => boolean) {
 
 test("another machine answers at the address of a browser's: the window in use stays and says so, a page that starts shows a card, and only the Person's press forgets the machine it paired with (#2057)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
-  const { composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
   await tab.setViewportSize({ width: 1440, height: 900 })
@@ -431,8 +431,8 @@ test("another machine answers at the address of a browser's: the window in use s
 
 test("where the window does not come after Allow, the page says what it waits for and goes on: its code that does not load, and a machine that does not answer (#2241)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
-  const { composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
   await tab.setViewportSize({ width: 390, height: 844 })
@@ -668,12 +668,11 @@ test("a browser at a machine's door shows that machine's look and follows its fi
   const write = (more: string) =>
     writeFileSync(join(dir, "config/look.toml"), lookToml(more))
   window = await startWindow({
-    old: true,
     dir,
     look: lookToml('theme = "banda"\nmode = "dark"'),
   })
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   await expect(page.locator("html")).toHaveAttribute("data-glass", "")
   const { tab } = await atDoor(window)
@@ -730,12 +729,11 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   mkdirSync(join(dir, "config"), { recursive: true })
   writeFileSync(join(dir, "config/machine.toml"), 'name = "studio"\n')
   window = await startWindow({
-    old: true,
     dir,
     look: 'theme = "macos"\nmode = "dark"\n[motion]\noff = true\n[desk]\nglass = true\n',
   })
   const { page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
   await letIn(window, tab)
@@ -775,8 +773,8 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
 
 test("a browser let in for the first time tells of no Task that was done already, and of the next one that is (#3728)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ old: true })
-  const { composer } = await firstThread(window.page)
+  window = await startWindow()
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const done = async (text: string) => {
     await send(window, text)
@@ -1014,8 +1012,8 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
 
 test("a tab at #one shows one Task's Thread and nothing of the window, with no composer where the place says so; a browser not let in sees the door's card, not the Thread (#4283)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
-  await firstThread(window.page)
+  window = await startWindow()
+  await cardTask(window)
   await send(window, "Hello from the phone")
   const task = threadNamed(window, "Hello from the phone")!
   const project = projectId(window, "Work")

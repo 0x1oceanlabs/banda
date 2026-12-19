@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   agentSays,
-  firstThread,
+  cardTask,
   projectId,
   startWindow,
   type Window,
@@ -30,9 +30,9 @@ test.beforeEach(() => {
 })
 
 test("at a door an Agent's Visual reads none of the page's storage, and the engine answers it nothing", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { card: thread, composer } = await cardTask(window)
   await composer.fill("wait")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()
@@ -73,9 +73,9 @@ test("at a door an Agent's Visual reads none of the page's storage, and the engi
 })
 
 test("at a door a file opened by its address there runs nothing: an HTML file and an SVG", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir, banda } = window
-  await firstThread(page)
+  await cardTask(window)
   const project = join(dir, "root", "Work")
   writeFileSync(
     join(project, "page.html"),
