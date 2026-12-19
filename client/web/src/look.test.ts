@@ -25,7 +25,10 @@ import {
   refusal,
   type Rule,
 } from "@banda/ui/testing/look"
-import { expect, test } from "vitest"
+import { READS_EVERY_FILE } from "@banda/ui/testing/reads-every-file"
+import { expect, test, vi } from "vitest"
+
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const root = join(import.meta.dirname, "../../..")
 
