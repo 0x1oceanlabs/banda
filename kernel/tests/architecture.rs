@@ -310,16 +310,43 @@ const EMIT_UNDECLARED: &[(&str, usize)] = &[
 
 #[test]
 fn a_part_writes_its_facts_by_their_declaration() {
-    let found = counted(&modules(), |_, _, code| {
-        (cut::plain(code).iter())
-            .map(|line| line.matches("tx.emit(").count())
-            .sum()
-    });
+    let found = counted(&modules(), |_, _, code| emits(code));
     falls(
         found,
         EMIT_UNDECLARED,
         "Where a part writes a fact undeclared",
     );
+}
+
+/// Where the kernel writes a fact of its own by its kind's string, by file
+/// and how often: the kernel declares its facts as a part does
+/// (`facts!`), but for the declaration's own write and the hand-over's,
+/// the `kernel` module's facts that only the kernel reads, which slice 3
+/// of #4313 brings to it. A list that only falls, to the declaration's.
+// list: kernel-emit-undeclared
+const KERNEL_EMIT_UNDECLARED: &[(&str, usize)] = &[
+    // The hand-over's, until slice 3 declares them.
+    ("kernel/src/handed.rs", 3),
+    // The declaration's own write, which stays.
+    ("kernel/src/methods.rs", 1),
+];
+
+#[test]
+fn the_kernel_writes_its_facts_by_their_declaration() {
+    let found = counted(&[repository().join("kernel/src")], |_, _, code| emits(code));
+    falls(
+        found,
+        KERNEL_EMIT_UNDECLARED,
+        "Where the kernel writes a fact undeclared",
+    );
+}
+
+/// How often `code` writes a fact by its kind's string, in the code that
+/// runs.
+fn emits(code: &str) -> usize {
+    (cut::plain(code).iter())
+        .map(|line| line.matches("tx.emit(").count())
+        .sum()
 }
 
 /// Each App's folder in `apps/`, whose name is the App's id.

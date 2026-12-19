@@ -456,11 +456,13 @@ pub fn taken(mut schema: Schema) -> serde_json::Value {
 }
 
 /// One of the kernel's own tables: the prefix a client calls its methods
-/// by, the TypeScript type it writes and its folder (`MethodTable`), its
-/// lines, and what each takes, made when asked.
+/// by, the TypeScript type it writes and its folder (`MethodTable`), the
+/// type of its facts and its folder, its lines, and what each takes, made
+/// when asked.
 pub type OwnTable = (
     &'static str,
     (&'static str, &'static str),
+    Option<(&'static str, &'static str)>,
     Vec<Method>,
     fn() -> Takes,
 );
@@ -469,7 +471,13 @@ pub type OwnTable = (
 /// first.
 pub fn own() -> Vec<OwnTable> {
     fn table<T: MethodTable>(prefix: &'static str) -> OwnTable {
-        (prefix, (T::TS, T::DIR), T::method_list(), T::takes_list)
+        (
+            prefix,
+            (T::TS, T::DIR),
+            T::FACTS,
+            T::method_list(),
+            T::takes_list,
+        )
     }
     vec![
         table::<crate::Kernel>("projects"),
@@ -542,7 +550,9 @@ macro_rules! facts {
             /// another kind, a payload that is not its kind's, or a version
             /// newer than this build knows. A kind is its part's alone, so
             /// the caller hears only this part's facts (its listener's
-            /// `from`).
+            /// `from`). A part that hears none of its own has no use
+            /// for it, and need not.
+            #[allow(dead_code)]
             $vis fn read(event: &$crate::Event) -> Option<Self> {
                 if event.version > Self::VERSION {
                     return None;

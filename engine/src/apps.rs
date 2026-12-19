@@ -924,6 +924,11 @@ mod tests {
         holds_to_the_list("client/desktop/src/modules.ts", "-desktop", desktops);
     }
 
+    /// Where a generated file imports the type `ts` a part writes to `dir`.
+    fn import_path(ts: &str, dir: &str) -> String {
+        format!("./{}{ts}", dir.trim_start_matches("./"))
+    }
+
     /// The contract's methods (`sdk/contract/src/generated/Methods.ts`):
     /// the kernel's own, then each engine part's, as the list has them,
     /// each by the type its `methods!` table writes.
@@ -941,8 +946,8 @@ mod tests {
             "// Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.\n",
         );
         for (_, ts, dir) in &parts {
-            let dir = dir.trim_start_matches("./");
-            text.push_str(&format!("import type {{ {ts} }} from \"./{dir}{ts}\"\n"));
+            let from = import_path(ts, dir);
+            text.push_str(&format!("import type {{ {ts} }} from \"{from}\"\n"));
         }
         text.push_str(
             "\n/** A part's methods under its prefix: `send` becomes `agents.send`. */\n\
@@ -992,24 +997,28 @@ mod tests {
         written("Methods.ts", &contract());
     }
 
-    /// The contract's facts (`sdk/contract/src/generated/Facts.ts`): each
-    /// engine part's that declares them (`facts!`), by the module the log
-    /// names, each the type its declaration writes.
+    /// The contract's facts (`sdk/contract/src/generated/Facts.ts`): the
+    /// kernel's own, then each engine part's that declares them (`facts!`),
+    /// by the module the log names, each the type its declaration writes.
     fn facts() -> String {
-        let parts: Vec<(&str, &str, &str)> = (scanned::TYPES.iter())
-            .filter_map(|(id, (.., facts))| facts.map(|(ts, dir)| (*id, ts, dir)))
-            .collect();
+        let own = (banda_kernel::methods::own().into_iter())
+            .filter_map(|(id, _, facts, ..)| facts.map(|(ts, dir)| (id, ts, dir)));
+        let parts = (scanned::TYPES.iter())
+            .filter_map(|(id, (.., facts))| facts.map(|(ts, dir)| (*id, ts, dir)));
+        let parts: Vec<(&str, &str, &str)> = own.chain(parts).collect();
         let mut text = String::from(
             "// Written by banda's tests from the list of Apps (engine/src/apps.rs): do not edit.\n",
         );
         for (id, ts, dir) in &parts {
+            let from = import_path(ts, dir);
             text.push_str(&format!(
-                "import type {{ {ts} as {id}_facts }} from \"./{dir}{ts}\"\n"
+                "import type {{ {ts} as {id}_facts }} from \"{from}\"\n"
             ));
         }
         text.push_str(
             "\n/** Every fact a part declares, by the module the log names: each\n \
-             * kind with its payload (ADR 0082, decision 2). */\n\
+             * kind with its payload (ADR 0082, decision 2). Who may hear one is\n \
+             * its part's to say, as the kernel's readers of the machine's log. */\n\
              export type Facts = {\n",
         );
         for (id, ..) in &parts {
@@ -1020,7 +1029,7 @@ mod tests {
     }
 
     #[test]
-    fn the_contract_has_each_engine_parts_facts() {
+    fn the_contract_has_each_parts_facts() {
         written("Facts.ts", &facts());
     }
 
@@ -1033,7 +1042,7 @@ mod tests {
             .filter_map(|part| Some((part.id, (part.methods?)())));
         banda_kernel::methods::own()
             .into_iter()
-            .map(|(prefix, _, methods, _)| (prefix, methods))
+            .map(|(prefix, _, _, methods, _)| (prefix, methods))
             .chain(parts)
             .flat_map(|(prefix, methods)| {
                 methods

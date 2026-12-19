@@ -22,7 +22,7 @@ use std::sync::Arc;
 use ts_rs::TS;
 
 crate::methods! {
-    Kernel(Own<'_>) as "ProjectsMethods" in "./" {
+    Kernel(Own<'_>) as "ProjectsMethods" in "./" facts ProjectsFact {
         /// This computer's Projects.
         call list(Nothing) -> Vec<ProjectSummary>, Read;
         /// This computer's Projects as of its log's position `at`: who
@@ -394,8 +394,14 @@ const TRY_AGAIN: u32 = 15;
 /// subject the Project's ID and its payload a [`ProjectChanged`].
 pub const PROJECT_CHANGED: &str = "changed";
 
-/// The version of [`PROJECT_CHANGED`]'s payload.
-const VERSION: u32 = 1;
+crate::facts! {
+    /// What the kernel writes of this machine's Projects, as `projects`.
+    pub(crate) enum ProjectsFact in "./", version 1 {
+        /// A Project's line in `projects.list` reads otherwise.
+        #[serde(rename = "changed")]
+        Changed(ProjectChanged),
+    }
+}
 
 /// What the fact `changed` says: which Project, and what happened to it.
 /// It is no copy of the Project: `projects.list` says how it reads now.
@@ -574,7 +580,7 @@ impl Kernel {
             let write = machine.store().write(PROJECTS, move |tx| {
                 for said in &changes {
                     let subject = said.project.to_string();
-                    tx.emit(PROJECT_CHANGED, VERSION, Some(&subject), author, said)?;
+                    ProjectsFact::Changed(*said).emit(tx, Some(&subject), author)?;
                 }
                 Ok(())
             });
@@ -1454,6 +1460,18 @@ pub(crate) fn say_trust(manifest: &mut Manifest, trusted: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its readers name its kind by [`PROJECT_CHANGED`]: the kind its
+    /// declaration writes.
+    #[test]
+    fn its_readers_name_the_kind_it_writes() {
+        let changed = ProjectsFact::Changed(ProjectChanged {
+            project: ProjectId::new(),
+            change: ProjectChange::Added,
+        });
+        let said = serde_json::to_value(changed).unwrap();
+        assert_eq!(said["kind"], PROJECT_CHANGED);
+    }
 
     /// A guest, a machine expected for one move, reaches of the kernel's
     /// own methods a Project's move's three alone (#3064): one more is a
