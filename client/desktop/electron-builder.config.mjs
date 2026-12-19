@@ -10,6 +10,11 @@ if (!channel) throw new Error("BANDA_CHANNEL is stable, dev or local.")
 const version = process.env.BANDA_VERSION
 if (!version) throw new Error("BANDA_VERSION names the version to pack.")
 
+// A Developer ID's certificate, given to a publishing pack by its
+// environment (release.yml): the Mac's app is signed with it, and
+// notarized where the App Store Connect key is given too (#3095).
+const developerId = !!process.env.CSC_LINK
+
 /** @type {import("electron-builder").Configuration} */
 export default {
   appId: channel.appId,
@@ -74,14 +79,22 @@ export default {
       { from: "../../target/release/banda-update", to: "banda-update" },
     ],
   },
-  // Apple silicon, signed ad hoc until there is a certificate (ADR 0033,
-  // decision 6): a zip of the app. Ad hoc, the hardened runtime would
-  // refuse Electron's own frameworks, signed by another team.
+  // Apple silicon: a zip of the app. Signed with a Developer ID, with the
+  // hardened runtime and what it lets the app do (entitlements.mac.plist),
+  // where the pack is given one; else ad hoc (ADR 0033, decision 6), where
+  // the hardened runtime would refuse Electron's own frameworks, signed by
+  // another team.
   mac: {
     category: "public.app-category.developer-tools",
     target: [{ target: "zip", arch: ["arm64"] }],
-    identity: "-",
-    hardenedRuntime: false,
+    ...(developerId
+      ? {
+          hardenedRuntime: true,
+          entitlements: "entitlements.mac.plist",
+          entitlementsInherit: "entitlements.mac.plist",
+          notarize: !!process.env.APPLE_API_KEY,
+        }
+      : { identity: "-", hardenedRuntime: false, notarize: false }),
     // The engine's line tables, which its backtrace finds beside it
     // (scripts/package.sh, ADR 0039, decision 9).
     extraResources: [
@@ -114,6 +127,20 @@ export default {
     perMachine: false,
     packElevateHelper: false,
     include: "installer.nsh",
+  },
+  // What the packed Electron refuses (#348): the app's code from anywhere
+  // but its asar, an asar changed after it was packed, where Electron
+  // checks it (macOS and Windows), and a debugger by `--inspect` or
+  // SIGUSR1. It still runs as Node (`ELECTRON_RUN_AS_NODE`), as the engine
+  // runs the Agents' adapters, the browser's driver and the Apps' workers
+  // on it; and it reads NODE_OPTIONS and NODE_EXTRA_CA_CERTS, by which the
+  // adapters trust a company's own certificate authority.
+  electronFuses: {
+    runAsNode: true,
+    enableNodeOptionsEnvironmentVariable: true,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
   },
   // The static runtime, with FUSE 3 inside: it runs where only fuse3 is,
   // as on Omarchy, with no libfuse2.
