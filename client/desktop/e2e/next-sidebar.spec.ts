@@ -7,8 +7,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
+  addWork,
   call,
-  firstThread,
+  cardTask,
   GLASS,
   leaveSidebar,
   placeOf,
@@ -48,15 +49,14 @@ async function shoot(name: string) {
 }
 
 test("a Task pinned from its menu, or by P on its card, stands in Pinned, above Your turn and in no other section, even while it calls, until it is unpinned (#3773, #3927)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   for (const text of ["read one", "read two", "wait one", "sleep one"])
     await send(window, text)
   const thread = (title: string) => threadNamed(window, title)!.id
   call(window, "agents.read", { thread: thread("read two") })
   call(window, "agents.later", { thread: thread("sleep one"), after: "2h" })
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const pinned = placeOf(sidebar, "Pinned")
   const turn = placeOf(sidebar, "Your turn")
@@ -126,16 +126,17 @@ test("a Task pinned from its menu, or by P on its card, stands in Pinned, above 
 })
 
 test("the open Task and its Panes are one block: a click on its card goes to its Agent, the next folds its Panes, the next shows them; another Task opened takes the block (#3782)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer, thread } = await firstThread(page)
+  addWork(window)
   // None at work beside the terminal: the window would not close (#3796).
   await send(window, "read one")
+  const { card: shown, composer } = await cardTask(window, "Some code")
   // The reply starts with “You said: ”, so a fence cannot.
   await composer.fill("Some code:\n\n```bash\necho hi\n```")
   await composer.press("Enter")
   // Run opens a terminal in the Task's Group, with the focus.
-  await thread
+  await shown
     .locator("[data-quotable] [data-streamdown=code-block]")
     .getByRole("button", { name: "Run", exact: true })
     .click()
@@ -144,10 +145,9 @@ test("the open Task and its Panes are one block: a click on its card goes to its
     focused.getByRole("region", { name: "Terminal screen" })
   ).toBeVisible()
   const terminal = (await focused.getAttribute("data-tile"))!
-  window.banda("act", "window.next")
 
   const sidebar = sidebarOf(page)
-  const card = cardOf(sidebar, "Some code:.*")
+  const card = cardOf(sidebar, "Some code")
   const row = sidebar.locator(`[data-pane="${terminal}"]`)
   /** The items of the block, top down, by the fill they share. */
   const block = sidebar.locator("[data-open-task]")
@@ -186,9 +186,9 @@ test("the open Task and its Panes are one block: a click on its card goes to its
 })
 
 test("the Arcs' folder is one card over New, which stays as the list scrolls; its chevron shows the Arcs under the main one (#3793)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   const arcs = ["Arc of Work", "Arc of Site", "Arc of Infra"]
   for (const text of [...arcs, "read one", "wait one"]) await send(window, text)
   for (const title of arcs)
@@ -196,7 +196,6 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
       task: threadNamed(window, title)!.id,
       arc: true,
     })
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const card = sidebar.locator("[data-arcs]")
   const lines = card.locator("[data-arc]")
@@ -223,11 +222,10 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
 })
 
 test("hidden by the logo, the sidebar slides out over the card from the window's edge and from the logo, its menu keeps it out, and it goes as the pointer leaves; the logo's click shows it for good (#3795)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "read one")
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const logo = page.locator("[data-logo]")
   const slid = page.locator("[data-slid]")
@@ -271,10 +269,9 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
 })
 
 test("Quiet's bell stands in the sidebar's foot before the gear: its popover turns Quiet on, and the bell and the Mark say so (#4192)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
   const logo = page
@@ -310,11 +307,10 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
 })
 
 test("the view button in the new sidebar's foot, before the bell, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  addWork(window)
   for (const text of ["read one", "wait one"]) await send(window, text)
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
   const view = sidebar.getByRole("button", { name: "View" })
@@ -388,11 +384,10 @@ test("the view button in the new sidebar's foot, before the bell, opens its thre
 })
 
 test("with the sidebar hidden, the counts' small inbox's \"1 at work ›\" shows the list with the pick on Working's card, its ring on (#4252)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   for (const text of ["read one", "wait one"]) await send(window, text)
-  window.banda("act", "window.next")
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
   await expect(cardOf(placeOf(sidebar, "Working"), "wait one")).toBeVisible()
@@ -417,14 +412,10 @@ test("with the sidebar hidden, the counts' small inbox's \"1 at work ›\" shows
 })
 
 test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Files" }).click()
   const row = sidebarOf(page).locator("[role=option][data-pane]")
@@ -454,11 +445,10 @@ test("a Pane's row in the new sidebar opens a menu of what the card draws alone:
 })
 
 test("the list of every action and its key names what the new window has: no digit of the old sidebar's tabs, no view of its groups, no column (#3957)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "read one")
-  window.banda("act", "window.next")
   await expect(page.locator("[data-next-card]")).toBeVisible()
   await page.keyboard.press("Alt+KeyK")
   const menu = page.getByRole("dialog", { name: "Banda menu" })
@@ -474,11 +464,10 @@ test("the list of every action and its key names what the new window has: no dig
 })
 
 test("Alt+L gives the list the focus on the open Task's card, from the chat or with the sidebar hidden; the arrows walk it, Enter opens a card with the focus in its chat, Esc goes back to the chat; a click still goes to the chat (#4225)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   for (const text of ["read one", "read two"]) await send(window, text)
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const list = sidebar.getByRole("listbox")
   const chat = page
