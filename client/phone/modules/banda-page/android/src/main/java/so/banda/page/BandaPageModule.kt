@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import expo.modules.kotlin.AppContext
@@ -18,7 +19,6 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.io.ByteArrayInputStream
 import java.io.IOException
-import org.json.JSONObject
 
 /** The page's one origin in the app: no host of the network's, so
  * nothing but the app answers for it. An https origin, so the WebView
@@ -47,6 +47,13 @@ private const val BEGINS = """
       hears: null,
       say: function (line) { $LINES.postMessage(line) }
     }
+    // What the app writes back comes with the token it is meant for
+    // before it: a line for a document before this one is dropped.
+    $LOADS.onmessage = function (event) {
+      var bridge = window.bandaPhone
+      if (event.data.slice(0, token.length) === token && bridge.hears)
+        bridge.hears(event.data.slice(token.length))
+    }
     $LOADS.postMessage(token)
   })()
 """
@@ -66,8 +73,9 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
 
   private var web: WebView? = null
   private var route = ""
-  /** The token of the main document now. */
+  /** The token of the main document now, and the way back to it. */
   private var token = ""
+  private var back: JavaScriptReplyProxy? = null
 
   private val client = object : WebViewClient() {
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -125,10 +133,11 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     }
     // A load of the main document began, with the token it made: it ends
     // the one before.
-    WebViewCompat.addWebMessageListener(made, LOADS, setOf(ORIGIN)) { _, message, _, isMainFrame, _ ->
+    WebViewCompat.addWebMessageListener(made, LOADS, setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
       val began = message.data
       if (isMainFrame && began != null) {
         token = began
+        back = reply
         onLoad(mapOf("token" to began))
       }
     }
@@ -166,17 +175,16 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     web?.loadUrl("$ORIGIN/index.html#$route")
   }
 
-  /** Writes `line` to the main document, if it is still the one of `of`. */
+  /** Writes `line` to the main document, if it is still the one of `of`.
+   * The line goes as a message to that frame, never as a script's text. */
   fun say(of: String, line: String) {
     if (of != token || of.isEmpty()) return
-    val quoted = JSONObject.quote(line)
-    web?.evaluateJavascript(
-      "(function(p){p&&p.token===\"$of\"&&p.hears&&p.hears($quoted)})(window.bandaPhone)", null
-    )
+    back?.postMessage(of + line)
   }
 
   private fun forget() {
     token = ""
+    back = null
     web?.let {
       removeView(it)
       it.destroy()
