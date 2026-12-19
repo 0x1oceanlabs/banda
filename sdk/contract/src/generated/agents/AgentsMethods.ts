@@ -400,13 +400,12 @@ keep: CommandMethod<Keep, Kept>,
  */
 show_visual: CommandMethod<ShowVisual, string>, 
 /**
- * Lays out an HTML page as show_visual would show it, and
- * answers its pictures, its height and what its console said:
- * errors and warnings. Check every Visual with it before
- * show_visual, and fix what it shows. It shows your Person
- * nothing and keeps nothing. Its appearances say the colours
- * of each picture, in order: a theme with one scheme has no
- * other to check. The page's rules are show_visual's.
+ * Check a Visual before show_visual. Returns pictures, height
+ * and console errors and warnings. Fix what it shows. If asked,
+ * wait for browser setup. If declined or unavailable, you may
+ * show it unchecked. The page is neither shown nor saved.
+ * Appearances name each picture's scheme in order. A theme
+ * with one scheme has no other. Use show_visual's page rules.
  */
 preview_visual: CallMethod<PreviewVisual, Previewed>, 
 /**

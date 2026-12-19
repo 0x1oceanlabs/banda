@@ -296,9 +296,11 @@ PR.
     has a context of its own, which keeps nothing, grants nothing, and
     leaves for no other page. The agents' engine part asks through
     `Browser::laying`. A check starts the browser as a tab does, and
-    where the system wants the Person's leave first, is refused with
-    the way to set it up; a show's heights are a hint, answered only
-    where the browser is set up.
+    where the system wants the Person's leave first, asks the same
+    setup Question once per Thread. With no Thread it gives the setup
+    command. A preview waits up to five seconds for a download and
+    continues when ready. A longer download keeps running and the Agent
+    hears its progress. A show's heights never ask or wait for setup.
   - A Person's Pane follows its Project's machine tabs through
     `browser.following` (ADR 0132; #2030): a stream of their whole
     list, first at once and then each time it differs

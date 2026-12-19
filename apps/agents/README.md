@@ -1028,8 +1028,10 @@ PR.
   Chromium with no profile, in this machine's look, with every window
   closed. No window lays a page out. A check starts that browser, and
   the fetch of its Chromium where it is not here; where the system
-  wants the Person's leave first, it is refused with the way to set it
-  up. The heights are a hint where the Agent gave a height: where the
+  wants the Person's leave first, the browser asks in the Agent's Task.
+  The Agent retries once it is ready. If the Person declines or the
+  browser is unavailable, the Agent may show the Visual unchecked.
+  The heights are a hint where the Agent gave a height: where the
   browser is not set up, the frame takes the Agent's, and nothing
   starts. With no height of the Agent's, the frame takes the heights'
   at the reply's width, or the lowest, and grows as the page loads.

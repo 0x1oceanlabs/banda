@@ -103,6 +103,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     return ok(shown(tab))
   }
   // A Visual's page laid out: half as tall as each width.
+  if (method === "lay_out") return ok({ height: params.width / 2 })
   if (method === "heights")
     return ok(params.widths.map((width) => ({ width, height: width / 2 })))
   if (method === "tabs")

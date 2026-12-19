@@ -217,12 +217,12 @@ impl Chromium {
             return Ok(program.clone());
         }
         let (system, file) = self.file().map_err(Refusal::app_unavailable)?;
+        if let Some(why) = self.blocked() {
+            return Err(Refusal::app_unavailable(why));
+        }
         let program = self.program(system);
         if program.is_file() {
-            return match self.blocked() {
-                Some(why) => Err(Refusal::app_unavailable(why)),
-                None => Ok(program),
-            };
+            return Ok(program);
         }
         let failed = match self.begin() {
             Fetch::Running(came) => return Err(Refusal::conflict(fetching(came, file.size))),
@@ -266,6 +266,23 @@ impl Chromium {
     /// The fetch the engine runs, as it goes.
     pub(crate) fn fetches(&self) -> watch::Receiver<Fetch> {
         self.fetch.subscribe()
+    }
+
+    /// Joins the fetch that refused a preview. The engine owns it, so
+    /// a timeout leaves it running and a cancellation stays cancelled.
+    pub(crate) async fn wait_for_fetch(&self, within: Duration) -> Result<(), Refusal> {
+        let (system, file) = self.file().map_err(Refusal::app_unavailable)?;
+        let mut fetch = self.fetches();
+        let done = fetch.wait_for(|now| !matches!(now, Fetch::Running(_)));
+        let _ = tokio::time::timeout(within, done).await;
+        match &*fetch.borrow() {
+            Fetch::Idle if self.program(system).is_file() => Ok(()),
+            Fetch::Idle => Err(Refusal::app_unavailable("The browser download stopped.")),
+            Fetch::Failed(why) => Err(Refusal::app_unavailable(format!(
+                "Banda could not fetch its browser for Agents: {why}."
+            ))),
+            Fetch::Running(came) => Err(Refusal::conflict(fetching(*came, file.size))),
+        }
     }
 
     /// Stops the fetch the engine runs, if one does. What it left, the
@@ -828,6 +845,53 @@ pub(crate) mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(left, ["1.2.3"], "only the pinned one stays");
+    }
+
+    #[tokio::test]
+    async fn a_preview_waits_for_a_short_fetch_and_then_asks_the_driver() {
+        let data = tempfile::tempdir().unwrap();
+        let body = zipped("linux64");
+        let pin = pin(storage(body.clone()).await, &body);
+        let chromium = Arc::new(free(Chromium::pinned(data.path(), pin, Some("linux64"))));
+        let node = banda_system::host::Node {
+            program: banda_system::host::find("node", &banda_system::host::path()).unwrap(),
+            electron: false,
+        };
+        std::fs::write(
+            data.path().join(crate::driver::PROGRAM),
+            include_str!("../tests/machine/driver.mjs"),
+        )
+        .unwrap();
+        let browser = crate::Browser::new()
+            .chromium(chromium.clone())
+            .driven_by(Some(node), vec![data.path().to_owned()]);
+        let lays = browser.laying();
+        let within = Duration::from_secs(10);
+        let page = serde_json::json!({"html":"<p>Hi</p>", "width":400});
+        let answer = lays("lay_out", page, within, None).await.unwrap();
+        assert_eq!(answer["height"], 200);
+        assert!(chromium.ready().is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_slow_fetch_reports_progress_and_a_stopped_one_is_not_restarted() {
+        let data = tempfile::tempdir().unwrap();
+        let chromium = free(Chromium::pinned(
+            data.path(),
+            Pin::ours(),
+            Some("mac-arm64"),
+        ));
+        chromium.say(Fetch::Running(2 * MB));
+        let progress = chromium.wait_for_fetch(Duration::ZERO).await.unwrap_err();
+        assert_eq!(progress.code, Code::Conflict);
+        assert!(progress.message.contains("2 of "));
+        assert!(matches!(*chromium.fetch.borrow(), Fetch::Running(_)));
+        for state in [Fetch::Idle, Fetch::Failed("offline".into())] {
+            chromium.say(state);
+            let stopped = chromium.wait_for_fetch(Duration::ZERO).await.unwrap_err();
+            assert_eq!(stopped.code, Code::AppUnavailable);
+            assert!(!matches!(*chromium.fetch.borrow(), Fetch::Running(_)));
+        }
     }
 
     #[tokio::test]
