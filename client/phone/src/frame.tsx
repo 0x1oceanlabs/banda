@@ -17,6 +17,7 @@ import {
 } from "react"
 import {
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -254,7 +255,21 @@ function Tasks({
   const there = beside !== undefined
   useEffect(() => {
     pager.current?.scrollTo({ x: (there ? front : 0) * width, animated: true })
+    // The list has no box: the keyboard of the one beside it goes.
+    if (front === 0) Keyboard.dismiss()
   }, [front, width, there])
+  // With no second screen the list is in front, and stays so when one
+  // comes later.
+  if (!there && front !== 0) setFront(0)
+  // The Task the Person looks at stays: the default rule picks one only
+  // for a screen nobody has turned to.
+  if (
+    front === 1 &&
+    beside &&
+    "task" in beside &&
+    !(chose && "task" in chose && chose.task === beside.task)
+  )
+    setChose({ project: beside.project, task: beside.task })
   const turn = setFront
   const open = useCallback(
     ({ project, task }: Row) => {
@@ -289,6 +304,7 @@ function Tasks({
       horizontal
       pagingEnabled
       bounces={false}
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       overScrollMode="never"
       scrollEnabled={beside !== undefined}

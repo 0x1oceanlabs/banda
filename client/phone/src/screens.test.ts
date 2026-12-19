@@ -4,7 +4,15 @@ import { expect, test } from "vitest"
 
 import { oneOf } from "@banda/contract/one"
 
-import { routeTo, second, startsIn, taskOf, waiting, waits } from "./screens"
+import {
+  boxOf,
+  routeTo,
+  second,
+  startsIn,
+  taskOf,
+  waiting,
+  waits,
+} from "./screens"
 import type { Row } from "./tasks"
 
 const P = "p1" as ProjectId
@@ -29,15 +37,23 @@ const row = (
 
 const held = (row: Row) => ({ project: row.project, task: row.task.id, row })
 
-const asks = { asking: [{}] } as unknown as Partial<ListedThread>
 const calls = (what: string) =>
   ({ stands: { calls: what } }) as unknown as Partial<ListedThread>
+const asks = calls("asking")
 
-test("a Task waits for its Person when it asks, failed, woke or is done", () => {
-  expect(waits(row("a", asks).task)).toBe(true)
-  for (const what of ["failed", "woke", "done"])
+test("a Task waits for its Person when the engine says it calls them", () => {
+  for (const what of ["asking", "failed", "woke", "done", "held"])
     expect(waits(row("a", calls(what)).task), what).toBe(true)
   expect(waits(row("a").task)).toBe(false)
+  // A Question put off calls no one: the engine says Later, and no call.
+  expect(
+    waits(
+      row("a", {
+        asking: [{}],
+        stands: { stand: "later" },
+      } as unknown as Partial<ListedThread>).task
+    )
+  ).toBe(false)
   expect(
     waits(
       row("a", { stands: { stand: "working" } } as Partial<ListedThread>).task
@@ -94,7 +110,10 @@ test("a new Task starts in the Project of the Task beside it, else the first", (
   expect(startsIn(projects, held(row("a", {}, Q)))).toBe(Q)
   expect(startsIn(projects, held(row("a", {}, "gone" as ProjectId)))).toBe(P)
   expect(startsIn(projects, undefined)).toBe(P)
-  expect(startsIn(projects, { starts: Q })).toBe(P)
+  // Pressing New again keeps the Project the Person named for it.
+  expect(startsIn(projects, { starts: Q })).toBe(Q)
+  expect(boxOf({ starts: P })).toBe(boxOf({ starts: Q }))
+  expect(boxOf(held(row("a")))).toBe("a")
   expect(startsIn([], undefined)).toBeUndefined()
 })
 

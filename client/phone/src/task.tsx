@@ -34,7 +34,7 @@ import { look } from "./look"
 import { MessageBox, type Writes } from "./message"
 import { bridge, deaths } from "./page"
 import type { Paired } from "./pairing"
-import { routeTo, type Second, taskOf } from "./screens"
+import { boxOf, routeTo, type Second, taskOf } from "./screens"
 import type { Named } from "./tasks"
 import { noPageSaid, startSaid, titleSaid } from "./words"
 
@@ -107,7 +107,12 @@ export const Task = memo(function Task({
   showing.current = route
   const started = useRef(onStarted)
   started.current = onStarted
+  const starts = "starts" in second ? second.starts : undefined
+  const starting = useRef(starts)
+  starting.current = starts
+  // The list of Projects is open only on the screen it was opened on.
   const [picks, setPicks] = useState(false)
+  useEffect(() => setPicks(false), [starts, front])
   // The page's view, by its number: a new one loads the page anew.
   const [view, setView] = useState(0)
   const anew = () => setView((was) => was + 1)
@@ -131,13 +136,14 @@ export const Task = memo(function Task({
       bridge(link, paired, {
         say: (token, line) => void at.current?.say(token, line),
         // A Pane the page would open is taken where it is the Task a
-        // Thread just started as; any other has no screen yet (#3573).
+        // Thread just started as, while the screen still holds the one
+        // being started; any other has no screen yet (#3573).
         told: (tells) => {
           if (tells.says === "title")
             setSaid({ route: showing.current, title: tells.title })
           else if (tells.says === "writes") writes.current?.(tells)
           else {
-            const task = taskOf(tells.pane)
+            const task = starting.current && taskOf(tells.pane)
             if (task) started.current(tells.project, task)
           }
         },
@@ -174,7 +180,6 @@ export const Task = memo(function Task({
     return () => back.remove()
   }, [front, onBack])
 
-  const starts = "starts" in second ? second.starts : undefined
   const row = "row" in second ? second.row : undefined
   const title = starts
     ? startSaid.title
@@ -254,8 +259,9 @@ export const Task = memo(function Task({
           />
           {starts ? (
             // Until its first message a Task has nothing to show: the
-            // frame says what the screen is for, over the page.
-            <View pointerEvents="none" style={styles.starts}>
+            // frame says what the screen is for, over the page, and takes
+            // the touches the page under it would.
+            <View style={styles.starts}>
               <Text style={styles.asks}>{startSaid.asks}</Text>
               <Text style={styles.words}>{startSaid.how}</Text>
             </View>
@@ -308,8 +314,8 @@ export const Task = memo(function Task({
         <MessageBox
           // A Task's box is its own: what was written for one is not
           // another's.
-          key={route}
-          task={route}
+          key={boxOf(second)}
+          task={boxOf(second)}
           asks={starts ? startSaid.box : undefined}
           away={away}
           written={written}
