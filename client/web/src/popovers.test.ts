@@ -5,30 +5,15 @@
  * `wide`, a list. Here no popover of the window or an App takes a
  * width, a padding or a gap of its own.
  */
-import { existsSync } from "node:fs"
 import { join, relative } from "node:path"
-import {
-  code,
-  openingTags,
-  parts,
-  sources,
-} from "@banda/ui/testing/architecture"
+import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
-const SRC = __dirname
 const ROOT = join(__dirname, "../../..")
 
-/** The `.tsx` files of the window and of the Apps' and platform parts'
- * panes, but tests. */
-const drawn = () =>
-  [
-    SRC,
-    ...[...parts(ROOT).values()]
-      .map((folder) => join(folder, "pane/src"))
-      .filter((folder) => existsSync(folder)),
-  ]
-    .flatMap((folder) => sources(folder, { tests: false }))
-    .filter((path) => path.endsWith(".tsx"))
+/** The `.tsx` files that draw: the window's, the kit's and the Apps' and
+ * platform parts' panes, but tests. */
+const drawn = () => drawingFiles(ROOT).filter((path) => path.endsWith(".tsx"))
 
 /** Each `<PopoverContent …>`, to its `>`. */
 const popovers = (source: string) => openingTags(source, /<PopoverContent\b/g)
@@ -56,8 +41,10 @@ const ALLOWED = [
 
 test("a popover is a card or a menu, with no width, padding or gap of its own (#4350)", () => {
   expect(
-    popovers('<PopoverContent onClose={() => a > b} className="w-80">x')
-  ).toEqual(['<PopoverContent onClose={() => a > b} className="w-80">'])
+    popovers(
+      '<PopoverContent onClose={() => a < b} className="w-80">x</PopoverContent>'
+    )
+  ).toEqual(['<PopoverContent onClose={() => a < b} className="w-80">'])
   const own = drawn().filter((path) =>
     popovers(code(path)).some((tag) => OWN.test(tag))
   )
