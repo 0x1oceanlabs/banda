@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
@@ -955,10 +955,13 @@ test("Sharing: nothing on and no ID, then an ID as a switch turns on, and a Band
 })
 
 test("The first run asks to share once, nothing ticked, after the first Project; Continue writes the answer, nothing too (ADR 0039)", async () => {
-  window = await startWindow({ old: true, asked: false })
+  window = await startWindow({ asked: false })
   const { page, dir } = window
   const file = join(dir, "config/sharing.toml")
-  await firstThread(page)
+  // Its first Project, as the Person adds it.
+  const folder = join(dir, "root", "Work")
+  mkdirSync(folder, { recursive: true })
+  window.banda("project", "add", folder)
 
   const ask = page.getByRole("dialog", { name: "Help make Banda better?" })
   await expect(ask).toBeVisible()
@@ -1293,9 +1296,10 @@ test("a dialog whose button is off as it opens leaves Settings open as it closes
 })
 
 test("on a machine with other members, a key's field and a sign-in say that their Agents can read it (#3383)", async () => {
-  window = await startWindow({ old: true, account: true })
+  window = await startWindow({ account: true })
   const { page, dir } = window
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  await expect(sidebar).toBeVisible()
   // A Codex Harness, whose accounts a gateway may pay for.
   const harnesses = join(dir, "config/harnesses.toml")
   writeFileSync(
@@ -1330,7 +1334,7 @@ test("on a machine with other members, a key's field and a sign-in say that thei
     })
   })
   await page.reload()
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(sidebar).toBeVisible()
   const key = "Agents of this machine’s members can read this key."
   const signIn = "Agents of this machine’s members can read this sign-in."
   const look = async (says: boolean) => {
