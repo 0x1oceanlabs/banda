@@ -147,7 +147,7 @@ export type CardModel = {
   title: string
   /** Three, two or one, as the list is viewed (decision 9). */
   lines: Line[]
-  /** Details omitted from section rows but still read aloud (ADR 0204). */
+  /** Details omitted from section rows but still read aloud (ADR 0206). */
   section?: { hidden: Slot[] }
   /** The colour of its call, on its mark and its time. */
   tone?: Tone
@@ -368,7 +368,7 @@ const iconOf = (third: Line): Slot[] =>
     .map((slot) => ({ ...slot, named: false }))
 
 /** In sections both sizes share the same first line. Only the time
- * gives way to actions. Line two gives the Agent's words first (ADR 0204). */
+ * gives way to actions. Line two gives the Agent's words first (ADR 0206). */
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,

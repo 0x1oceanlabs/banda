@@ -59,7 +59,7 @@ import type { WokeSeen } from "./WokeSeen";
  */
 export type Fact = { "kind": "thread.started", "payload": { thread: ThreadId, 
 /**
- * Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+ * Whether the Task is in Plan mode, independent of its steps (ADR 0206).
  */
 plan_mode?: boolean, title: string, 
 /**
