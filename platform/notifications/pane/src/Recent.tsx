@@ -5,7 +5,7 @@
  * line and words, and its buttons.
  *
  *   in    recent   the last notices, five at most, kept in the window's
- *                  own storage (`recent.ts`), followed while it is open
+ *                  own storage (`recent.ts`), read as the card opens
  *   draws a row for each, or "Nothing yet" with none, and puts away the
  *         window's toasts on screen
  *   runs  a row's button's action, or what a click on the row
@@ -16,20 +16,17 @@ import { Button as Pressed } from "@banda/ui/components/button"
 import { MENU_BUTTON, MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { BellProps } from "@banda/ui/slots"
-import { sameEach } from "@banda/core"
-import { useRun, useStore } from "@banda/core/react"
+import { useRun } from "@banda/core/react"
 import { toast } from "@banda/ui/components/sonner"
-import { useEffect } from "react"
-import { recent } from "./recent"
+import { useEffect, useState } from "react"
+import { recentNow } from "./recent"
 import { type Button, clicked, type Told } from "./told"
-
-/** The newest first. */
-const newestFirst = (told: readonly Told[]) => [...told].reverse()
 
 /** The last notices, as the top of this file says. */
 export function Recent({ close }: BellProps) {
   const run = useRun()
-  const last = useStore(recent, newestFirst, sameEach)
+  // As they were when the card opened.
+  const [last] = useState(() => [...recentNow()].reverse())
   // The window's toasts are among the last: they show once, here, and do
   // not cover the card.
   useEffect(() => void toast.dismiss(), [])
