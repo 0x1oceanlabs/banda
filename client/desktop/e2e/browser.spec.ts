@@ -299,7 +299,7 @@ test("a Person browses in a Pane that keeps its page wherever it moves", async (
   await expect.poll(() => inPages(app, "1")).toEqual([])
 })
 
-test("in the new window a Person's page loads in the card, keeps through a switch to the old window and back, and loads in a window of its own; an App's site does too (#4402)", async () => {
+test("in the new window a Person's page loads in the card, waits under the overview, keeps through a switch to the old window and back, and loads in a window of its own; an App's site does too (#4402)", async () => {
   const address = await serve({
     "/": "<title>Alpha</title><p>A page</p>",
     "/site": "<title>Notes site</title><p>An App's page</p>",
@@ -320,6 +320,27 @@ test("in the new window a Person's page loads in the card, keeps through a switc
   const slot = alpha.locator("[data-holds]")
   await liesOver(slot)
   await page.screenshot({ path: "test-results/browser-new-card.png" })
+
+  // The overview, its key pressed in the page, which has the keys, lies
+  // over the card: the page waits out of sight under it, and comes back as
+  // it goes.
+  const held = page.locator(
+    `[data-held-by="${await slot.getAttribute("data-holds")}"]`
+  )
+  await held.click()
+  await pressInPage(app, "O", ["alt"])
+  await expect(
+    page.getByRole("textbox", { name: "Find a Task or a Pane" })
+  ).toBeFocused()
+  await expect
+    .poll(async () => {
+      const box = await held.boundingBox()
+      return box !== null && box.x + box.width > 0
+    })
+    .toBe(false)
+  await page.screenshot({ path: "test-results/browser-new-overview.png" })
+  await page.keyboard.press("Escape")
+  await liesOver(slot)
 
   // The old window and back: the same page, never loaded again.
   await inPages(app, "window.kept = 'yes'")

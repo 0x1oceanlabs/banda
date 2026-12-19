@@ -246,7 +246,10 @@ export const Card = memo(function Card({
   // 0088, decision 4): a Pane behind another tab draws nothing.
   const card = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (card.current) drawnCard(card.current, covered !== "across")
+    // The list across it or the overview over it hides its Panes, and
+    // their pages with them (#4402).
+    if (card.current)
+      drawnCard(card.current, covered !== "across" && !overviewOpen)
   })
   const {
     thread,
