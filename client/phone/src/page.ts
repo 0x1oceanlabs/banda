@@ -63,7 +63,7 @@ export type Shows = {
 
 /** The bridge of one view of the page. */
 export type Bridge = {
-  /** A load of the main document began, with `token` written into it:
+  /** A load of the main document began, which made `token` as it did:
    * the sockets and asks of the one before are ended first. */
   loaded: (token: string) => void
   /** A line of the main document. One that does not read, or carries
