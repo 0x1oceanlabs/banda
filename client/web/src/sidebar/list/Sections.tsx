@@ -100,7 +100,10 @@ export function Sections({
           )}
           {children}
           <ScrollArea ref={scrollsIn} stop={false} className="min-h-0 flex-1">
-            <div className="px-1.5 pb-2">{part(rest)}</div>
+            {/* Keep the whole pick's ring clear of the viewport's fade. */}
+            <div className="px-1.5 pb-2 [&_[role=option]]:scroll-my-(--scroll-fade)">
+              {part(rest)}
+            </div>
           </ScrollArea>
         </PickList>
         <DeleteDialog />

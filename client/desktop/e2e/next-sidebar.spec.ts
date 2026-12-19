@@ -519,3 +519,38 @@ test("Alt+L gives the list the focus on the open Task's card, from the chat or w
   await expect(list).toBeFocused()
   await expect(two).toHaveAttribute("aria-selected", "true")
 })
+
+test("Alt+L reveals the current card after scrolling away and Enter uncovers its chat (#4445, #4446)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  await send(window, "read one")
+  for (let i = 0; i < 5; i++) await send(window, `wait ${i}`)
+  const sidebar = sidebarOf(page)
+  const current = cardOf(sidebar, "read one")
+  await current.click()
+  await leaveSidebar(page)
+  const chat = page.getByRole("textbox", { name: "Message to Fake AI" })
+  await expect(chat).toBeFocused()
+
+  await page.setViewportSize({ width: 1440, height: 300 })
+  const viewport = sidebar.locator("[data-slot=scroll-area-viewport]")
+  await viewport.evaluate((list) => {
+    list.scrollTop = list.scrollHeight
+  })
+  await expect(current).not.toBeInViewport()
+  await page.keyboard.press("Alt+KeyL")
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await expect(current).toBeInViewport({ ratio: 1 })
+
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 728, height: 900 })
+  await expect(sidebar).toBeHidden()
+  await page.keyboard.press("Alt+KeyL")
+  await expect(sidebar.getByRole("listbox")).toBeFocused()
+  await expect(current).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(sidebar).toBeHidden()
+  await page.keyboard.type("back")
+  await expect(chat).toContainText("back")
+})
