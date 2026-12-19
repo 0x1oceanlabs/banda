@@ -384,7 +384,7 @@ pub(crate) struct Offered {
 /// What the Question of `app` with this `form` offers; none for one that
 /// was not asked with `ask`.
 pub(crate) fn offered(app: Option<&str>, form: &[Field]) -> Option<Offered> {
-    if app != Some(APP) {
+    if !asked_with_ask(app) {
         return None;
     }
     let (rows, pick) = rows(form)?;
