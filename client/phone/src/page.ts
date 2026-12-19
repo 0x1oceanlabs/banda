@@ -26,6 +26,32 @@ import type { Paired } from "./pairing"
 /** The most sockets one document holds: the page opens one a machine. */
 const SOCKETS = 4
 
+/** The most deaths in a row of the page's renderer that the page is
+ * loaded anew after: one more, and the Person is told and asked. */
+const DEATHS = 3
+/** A page that lived this long, in milliseconds, died of something new:
+ * its death is the first of a row. */
+const LIVED = 60_000
+
+/** Whether a page whose renderer died is loaded anew. A page that dies
+ * each time it loads would be loaded without end: `died` at the moment
+ * `at` says no once `DEATHS` came each within `LIVED` of the one before,
+ * until the Person asks again (`again`). */
+export function deaths(): { died: (at: number) => boolean; again: () => void } {
+  let row = 0
+  let last = -Infinity
+  return {
+    died: (at) => {
+      row = at - last > LIVED ? 1 : row + 1
+      last = at
+      return row < DEATHS
+    },
+    again: () => {
+      row = 0
+    },
+  }
+}
+
 /** What the bridge does on the place that shows the page. */
 export type Shows = {
   /** Writes `line` to the main document that carries `token`: the view
@@ -102,13 +128,12 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
     id: number,
     url: string
   ) => {
-    // Another machine's address, a number in use, or one socket too
-    // many: a socket that closed.
-    if (
-      url !== place.url ||
-      load.sockets.has(id) ||
-      load.sockets.size >= SOCKETS
-    )
+    // A number in use is the socket that has it: a second `open` of it
+    // is dropped, and says nothing the page would take for the first's.
+    if (load.sockets.has(id)) return
+    // Another machine's address, or one socket too many: a socket that
+    // closed.
+    if (url !== place.url || load.sockets.size >= SOCKETS)
       return say({ says: "closed", socket: id })
     const socket = link.runs.socket(url)
     load.sockets.set(id, socket)

@@ -2,6 +2,7 @@ package so.banda.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -62,24 +63,31 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
 
     /** No link leaves the page's origin in this view. */
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-      request.isForMainFrame && request.url.host != HOST
+      request.isForMainFrame && !(request.url.scheme == "https" && request.url.host == HOST)
+
+    /** What `shouldOverrideUrlLoading` is not asked of, as a form's
+     * POST: a document of another origin that starts in the main frame
+     * is stopped, and the page shown again. */
+    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+      if (url.startsWith("$ORIGIN/")) return
+      view.stopLoading()
+      show()
+    }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-      // Its renderer died: the document's sockets end, and the page
-      // starts anew in a new WebView.
+      // Its renderer died: the document's sockets end, and this view
+      // shows nothing more. Whether the page loads anew, in a new view,
+      // is the frame's (`deaths` in `src/page.ts`).
       forget()
       onGone(mapOf())
-      make()
-      show()
       return true
     }
   }
 
   init {
-    require(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-      "This phone's WebView is too old for Banda's page."
-    }
-    make()
+    // A WebView too old for the listener gets no page: the frame asks
+    // `able` first, and says so.
+    if (able()) make()
   }
 
   private fun make() {
@@ -99,16 +107,6 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
       if (isMainFrame && line != null) onSays(mapOf("line" to line))
     }
     addView(made, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-    // React Native lays out the views it made and no other: a WebView
-    // made after the first layout, as one for a renderer that died, takes
-    // the view's size here, or it is there with no size.
-    if (width > 0 && height > 0) {
-      made.measure(
-        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-      )
-      made.layout(0, 0, width, height)
-    }
     web = made
     views.add(this)
   }
@@ -194,6 +192,10 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
   companion object {
     /** The views there are: a line finds its document by its token. */
     val views: MutableSet<BandaPageView> = Collections.newSetFromMap(WeakHashMap())
+
+    /** Whether this phone's WebView gives a listener to one origin and
+     * says which frame wrote: the bridge's border to the main document. */
+    fun able() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
   }
 }
 
@@ -205,6 +207,8 @@ class BandaPageModule : Module() {
     AsyncFunction("say") { token: String, line: String ->
       BandaPageView.views.forEach { it.say(token, line) }
     }.runOnQueue(Queues.MAIN)
+
+    Function("able") { BandaPageView.able() }
 
     View(BandaPageView::class) {
       Events("onLoad", "onSays", "onGone")
