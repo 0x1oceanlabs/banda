@@ -606,6 +606,9 @@ mod tests {
             .template()
             .parse()
             .unwrap();
+        // The template can include full launches for newer built-ins.
+        // Discovering an account must never add a command of its own.
+        let commands = doc.to_string().matches("command =").count();
         let keys = Key::parse("harness.omarchy-claude-c2").unwrap();
         materialize(&mut doc, &keys, &path, &account).unwrap();
         std::fs::write(&path, doc.to_string()).unwrap();
@@ -631,7 +634,11 @@ mod tests {
         assert!(!account.enabled);
         assert_eq!(account.env["CLAUDE_CONFIG_DIR"], "/existing/c2");
         assert_eq!(account.harness(), "claude");
-        assert!(!doc.to_string().contains("command ="));
+        assert_eq!(doc.to_string().matches("command =").count(), commands);
+        assert_eq!(
+            text_of(&dir, "harnesses.toml").matches("command =").count(),
+            commands
+        );
     }
 
     use super::*;

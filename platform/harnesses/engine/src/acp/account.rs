@@ -100,12 +100,7 @@ pub(super) fn ways(harness: &Harness, methods: Vec<acp::AuthMethod>) -> Vec<Sign
                 && method.id().0.as_ref() == crate::kinds::GROK.own_way
                 && harness.cli.is_some()
             {
-                let mut login = banda_kernel::Program::terminal(
-                    &harness.command,
-                    vec!["login".into(), "--device-auth".into()],
-                );
-                login.env.clone_from(&harness.env);
-                Some(login)
+                Some(crate::accounts::device_login(harness, &harness.command))
             } else {
                 terminal
             };
@@ -217,4 +212,16 @@ fn only_grok_reports_a_default_auth_method() {
     assert_eq!(authenticated(&list[0], meta.as_object()), None);
     let meta = serde_json::json!({"defaultAuthMethodId": "grok.com"});
     assert_eq!(authenticated(grok, meta.as_object()), Some(true));
+}
+
+#[cfg(test)]
+#[test]
+fn grok_signs_in_with_its_cli_without_the_server_arguments() {
+    let list = crate::list::known();
+    let grok = list.iter().find(|h| h.id == "grok").unwrap();
+    let method = acp::AuthMethod::Agent(acp::AuthMethodAgent::new("grok.com", "Grok"));
+    let way = ways(grok, vec![method]).pop().unwrap();
+    let program = way.terminal.unwrap();
+    assert_eq!(program.program, "grok");
+    assert_eq!(program.args, ["login", "--device-auth"]);
 }
