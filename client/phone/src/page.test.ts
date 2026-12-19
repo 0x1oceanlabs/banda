@@ -32,7 +32,15 @@ function shown() {
   })
   const heard = (token: string, message: object) =>
     page.heard(JSON.stringify({ ...message, token }))
-  return { native, link: made, paired, page, said, told, heard }
+  /** What the view was given to write, in order. */
+  const says = () => said.map(({ says }) => says)
+  /** The answer to the ask `id`. */
+  const answer = (id: number) =>
+    says().find(
+      (says): says is Extract<PhoneSays, { says: "answer" }> =>
+        says.says === "answer" && says.id === id
+    )
+  return { native, link: made, paired, page, said, says, answer, told, heard }
 }
 
 const hello = (hostKey: string, origin: string) =>
@@ -79,44 +87,33 @@ test("a line with no token, another's, or before any load is answered with nothi
 })
 
 test("the device's key signs only the page's hello to its machine's door, from the link's origin", async () => {
-  const { page, heard, said, native } = shown()
+  const { page, heard, answer, native } = shown()
   page.loaded("t1")
-  const asked = [
-    hello("H0ST", ORIGIN),
-    // Another machine's door, another origin, another message, or one
-    // with more to it: none.
-    hello("0THER", ORIGIN),
-    hello("H0ST", "https://page.banda.invalid"),
-    hello("H0ST", ""),
-    "banda-door/welcome/1\nmine\ndevice",
-    "banda-door/ask/1\na\nb\nc\nd\nphone\ne",
-    `${hello("H0ST", ORIGIN)}\nmore`,
-    "pay Bob",
-  ]
-  asked.forEach((message, at) => heard("t1", { says: "sign", id: at, message }))
-  await later()
-  // Each answers by its ask's `id`, in whatever order.
-  const answers = said
-    .map(({ says }) => says as Extract<PhoneSays, { says: "answer" }>)
-    .sort((one, other) => one.id - other.id)
-  expect(answers[0]).toEqual({
-    says: "answer",
-    id: 0,
-    ok: native.sign(asked[0]!),
+  // What is a hello and what is none is `helloTo`'s, with its own test
+  // in the contract: here, that the phone asks it of the machine it
+  // paired with and of the link's origin, not the document's.
+  const own = hello("H0ST", ORIGIN)
+  heard("t1", { says: "sign", id: 0, message: own })
+  heard("t1", {
+    says: "sign",
+    id: 1,
+    message: hello("H0ST", "https://page.banda.invalid"),
   })
-  expect(answers.slice(1).map((says) => "refused" in says)).toEqual(
-    asked.slice(1).map(() => true)
-  )
+  heard("t1", { says: "sign", id: 2, message: hello("0THER", ORIGIN) })
+  await later()
+  expect(answer(0)).toEqual({ says: "answer", id: 0, ok: native.sign(own) })
+  expect(answer(1)).toHaveProperty("refused")
+  expect(answer(2)).toHaveProperty("refused")
 })
 
 test("a socket opens to the paired machine alone, and carries text both ways", async () => {
-  const { page, heard, said, native, paired } = shown()
+  const { page, heard, said, says, native, paired } = shown()
   page.loaded("t1")
   heard("t1", { says: "open", socket: 7, url: "machine:0THER@http://relay" })
   heard("t1", { says: "open", socket: 8, url: "wss://elsewhere.example" })
   await later()
   expect(native.opened.size).toBe(0)
-  expect(said.map(({ says }) => says)).toEqual([
+  expect(says()).toEqual([
     { says: "closed", socket: 7 },
     { says: "closed", socket: 8 },
   ])
@@ -133,7 +130,7 @@ test("a socket opens to the paired machine alone, and carries text both ways", a
   heard("t1", { says: "close", socket: 1 })
   expect(opened!.sent).toEqual(["a hello"])
   expect(opened!.closed).toBe(true)
-  expect(said.map(({ says }) => says)).toEqual([
+  expect(says()).toEqual([
     { says: "opened", socket: 1 },
     { says: "text", socket: 1, text: "a challenge" },
     { says: "closed", socket: 1 },
@@ -160,14 +157,14 @@ test("a page whose renderer dies again and again is not loaded without end", () 
 })
 
 test("a document holds a few sockets and no more, and a number in use opens none", () => {
-  const { page, heard, said, native, paired } = shown()
+  const { page, heard, says, native, paired } = shown()
   page.loaded("t1")
   for (const socket of [1, 2, 3, 4, 4, 5])
     heard("t1", { says: "open", socket, url: paired.address })
   expect(native.opened.size).toBe(4)
   // The second `open` of 4 is dropped with no word: a `closed` for it
   // the page would take for the first's, which is open.
-  expect(said.map(({ says }) => says)).toEqual([{ says: "closed", socket: 5 }])
+  expect(says()).toEqual([{ says: "closed", socket: 5 }])
 })
 
 test("a load ends the sockets and the asks of the document before it", async () => {
@@ -203,7 +200,7 @@ test("a load ends the sockets and the asks of the document before it", async () 
 })
 
 test("the checks a WebView cannot make are the link's, with bytes as base64url", async () => {
-  const { page, heard, said } = shown()
+  const { page, heard, answer } = shown()
   const host = keyPair()
   page.loaded("t1")
   const message = base64url(bytes("a challenge"))
@@ -222,14 +219,8 @@ test("the checks a WebView cannot make are the link's, with bytes as base64url",
     sig: host.sign("another"),
   })
   await later()
-  const answers = new Map(
-    said.map(({ says }) => [
-      "id" in says ? says.id : -1,
-      says as Extract<PhoneSays, { says: "answer" }>,
-    ])
-  )
-  expect(answers.get(1)).toMatchObject({ ok: true })
-  expect(answers.get(2)).toMatchObject({ ok: false })
+  expect(answer(1)).toMatchObject({ ok: true })
+  expect(answer(2)).toMatchObject({ ok: false })
 })
 
 test("what the page says of its Pane is told to the place that shows it", () => {

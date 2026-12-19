@@ -24,7 +24,7 @@ has it, but convenient for the user."
   joins by `ask` and a code the Person allows. A desktop joins another
   machine only by its ssh login: `ssh <machine> banda devices add --key …`
   (`pairCommand`, `client/desktop/src/hosts.ts:685`). Main signs a
-  `hello` and nothing else (`helloTo`, `client/desktop/src/key.ts:36`), so
+  `hello` and nothing else (`helloTo`, `sdk/contract/src/door.ts`), so
   a desktop cannot ask.
 - **A machine in a desktop's list is an ssh name.** `hosts.toml` holds
   `name`, `ssh` and `banda` (`HostEntry`, `client/core/src/device.ts:71`).

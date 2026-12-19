@@ -252,18 +252,12 @@ it("this device's key signs only a hello of Banda's page to the door that proves
   const hello = (hostKey: string, origin: string) =>
     `banda-door/hello/1\ndoor-nonce\n${hostKey}\n${origin}\nmine`
   const own = "app://banda"
+  // What is a hello and what is none is `helloTo`'s, with its own test
+  // in the contract: here, the origins this window signs from.
   expect(helloTo(hello("H0ST", own), "H0ST", own)).toBe(true)
-  // Another machine's door, another page, another message, or one with
-  // more to it: none.
-  expect(helloTo(hello("0THER", "app://banda"), "H0ST", own)).toBe(false)
   expect(helloTo(hello("H0ST", "https://elsewhere.example"), "H0ST", own)).toBe(
     false
   )
-  expect(helloTo("banda-door/welcome/1\nmine\ndevice", "H0ST", own)).toBe(false)
-  expect(helloTo(`${hello("H0ST", "app://banda")}\nmore`, "H0ST", own)).toBe(
-    false
-  )
-  expect(helloTo("pay Bob", "H0ST", own)).toBe(false)
   // The page served for development signs from its own origin, and
   // only it: neither Banda's nor another on this machine (#3577).
   const dev = "http://localhost:5173"
