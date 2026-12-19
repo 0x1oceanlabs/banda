@@ -23209,7 +23209,8 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
     );
     answer(item, json!({ "answer": "1" }), false).await.unwrap();
 
-    // Chosen, with the Person's own words: the question and the answer.
+    // Chosen, with the Person's own words: the question and the answer,
+    // the Agent's words as plain text and the Person's as written.
     let item = asked(Some(page)).await;
     // Before, pulls says its page is private: the Question keeps it.
     let read = json!({ "kind": "page.read", "item": item, "private": true, "thread": task });
@@ -23233,7 +23234,7 @@ async fn an_answer_posted_on_its_page_says_the_question_and_the_answer_alone() {
         [json!({
             "item": item,
             "page": page,
-            "words": "**Merge the lists?**\nOne list. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>",
+            "words": "**Merge the lists\\?**\nOne list\\. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>",
         })]
     );
     assert!(!said[0].to_string().contains("SECRET"), "{said:?}");

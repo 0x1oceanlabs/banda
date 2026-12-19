@@ -877,7 +877,10 @@ PR.
   `on` goes on that page as their comment when they answer with `post`
   (`agents.answer`, which asks them for `Run` too; `posts.rs`, #4297):
   its words, made there alone, are the question in bold, the answer, and
-  "Answered in Banda.", nothing else of the Task. In the answer's
+  "Answered in Banda.", nothing else of the Task. The question and the
+  choice's name are the Agent's and go as plain text, so no mention,
+  reference, markup or HTML in them acts in the Person's name (#4355);
+  the Person's own words go as written. In the answer's
   transaction it says `question.posting` with the page and the words;
   `pulls` posts them and says `answer.posted` or `answer.unposted`, which
   the Question keeps as `posted`, and `decisions` says; whether the

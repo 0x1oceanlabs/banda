@@ -11,16 +11,42 @@ import type { Values } from "./form"
 /** Where the words say they were given. */
 export const ANSWERED_IN = "Answered in Banda."
 
-/** The words that go: the question in bold, the answer as given, and
- * where it was given. A title's stars are written as stars. */
-export function postWords(title: string, answer: string): string {
-  const bold = title.replaceAll("*", "\\*")
-  return `**${bold}**\n${answer}\n\n<sub>${ANSWERED_IN}</sub>`
+/** The words that go, as GitHub is given them: the question in bold,
+ * the answer as given, and where it was given; none for no answer. The
+ * title and the choice's name are the Agent's, and go as `plain`. */
+export function postWords(
+  title: string,
+  form: Field[],
+  values: Values
+): string | undefined {
+  const answer = answered(form, values, plain)
+  return answer === undefined
+    ? undefined
+    : `**${plain(title)}**\n${answer}\n\n<sub>${ANSWERED_IN}</sub>`
 }
 
-/** The answer of `values` to such a Question's `form`, as it goes: the
+/** The answer of `values` to such a Question's `form`, as it reads: the
  * answer chosen, the Person's own words, or both; none for neither. */
 export function postAnswer(form: Field[], values: Values): string | undefined {
+  return answered(form, values, (name) => name)
+}
+
+/** The Agent's `text` as it reads, with nothing in it that acts in the
+ * Person's name (#4355): each ASCII mark is escaped, and an empty comment
+ * follows each `@` and `#`, which GitHub would still take for a mention
+ * or a reference. */
+function plain(text: string): string {
+  return text.replace(/[!-/:-@[-`{-~]/g, (mark) =>
+    mark === "@" || mark === "#" ? `\\${mark}<!-- -->` : `\\${mark}`
+  )
+}
+
+/** The answer, the chosen name as `named` writes it. */
+function answered(
+  form: Field[],
+  values: Values,
+  named: (name: string) => string
+): string | undefined {
   const answer = form.find((field) => field.id === "answer")
   const value = text(values, "answer")
   const chosen =
@@ -31,10 +57,9 @@ export function postAnswer(form: Field[], values: Values): string | undefined {
             ?.name ?? value)
         : value
   const own = ownWords(values)
-  if (chosen !== undefined && own !== undefined)
-    return `${ended(chosen)} ${own}`
-  if (chosen !== undefined) return ended(chosen)
-  return own
+  if (chosen === undefined) return own
+  const name = named(ended(chosen))
+  return own === undefined ? name : `${name} ${own}`
 }
 
 /** `name`, ended as a sentence: its own mark where it has one. */

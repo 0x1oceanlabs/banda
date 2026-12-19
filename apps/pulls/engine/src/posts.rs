@@ -179,9 +179,18 @@ async fn posted(gh: &Path, event: &Event) -> Option<(&'static str, Value)> {
         Ok(url) => ("answer.posted", json!({ "item": posting.item, "url": url })),
         Err(missed) => (
             "answer.unposted",
-            json!({ "item": posting.item, "why": missed.words() }),
+            json!({ "item": posting.item, "why": why(&missed) }),
         ),
     })
+}
+
+/// Why an answer was not posted, in the Person's words: a post says its
+/// own of a sign-in, which reads say of pull requests.
+fn why(missed: &Missed) -> String {
+    match missed {
+        Missed::SignedOut => "Banda has no GitHub sign-in on this machine to post it with.".into(),
+        missed => missed.words(),
+    }
 }
 
 /// Posts `words` as they are on `page`, a pull request's or an issue's,
