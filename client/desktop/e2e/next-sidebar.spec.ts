@@ -268,45 +268,51 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
   expect((await main.boundingBox())!.x).toBeGreaterThan(card.x)
 })
 
-test("Quiet's bell stands in the sidebar's foot before the gear: its popover turns Quiet on, and the bell and the Mark say so (#4192)", async () => {
+test("Quiet is the Bar's bell's, with the last notices under it: its switch turns Quiet on, the bell and the Mark say so, and the sidebar's foot has no bell (#4436)", async () => {
   window = await startWindow()
   const { page } = window
   await addWork(window)
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
-  const logo = page
-    .getByRole("banner")
-    .getByRole("button", { name: /^Banda(:|$)/ })
-  const bell = sidebar.getByRole("button", { name: /^Quiet/ })
-  await expect(bell).toHaveAccessibleName("Quiet")
-  await expect(bell).toHaveAttribute("data-tip", "Quiet · Alt+Q")
+  const banner = page.getByRole("banner")
+  const logo = banner.getByRole("button", { name: /^Banda(:|$)/ })
+  const bell = banner.getByRole("button", { name: /^(Notifications|Quiet)/ })
+  await expect(
+    sidebar.getByRole("button", { name: /^(Notifications|Quiet)/ })
+  ).toHaveCount(0)
+  await expect(bell).toHaveAccessibleName("Notifications")
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
   await bell.click()
-  const popover = page.getByRole("dialog", { name: "Quiet" })
-  await expect(popover.getByRole("button")).toHaveText([
+  const card = page.getByRole("dialog", { name: "Notifications" })
+  const quiet = card.getByRole("region", { name: "Quiet" })
+  await expect(quiet).toContainText(
+    "No sounds, no notifications, marks do not call. The inbox still fills."
+  )
+  await expect(quiet.getByRole("button")).toHaveText([
     "30 minutes",
     "1 hour",
     /^Until (tomorrow )?9:00$/,
-    "Until I turn it off",
   ])
-  await shoot("quiet-popover")
-  await popover.getByRole("button", { name: "Until I turn it off" }).click()
-  await expect(popover).toBeHidden()
+  await expect(
+    card.getByRole("region", { name: "The last notifications" })
+  ).toBeVisible()
+  await shoot("bell-card")
+  const turn = quiet.getByRole("switch", { name: "Quiet" })
+  await turn.click()
+  await expect(turn).toHaveAttribute("aria-checked", "true")
   await expect(bell).toHaveAccessibleName("Quiet on")
   await expect(bell).toHaveAttribute("data-quiet", "")
   await expect(logo).toHaveAccessibleName(/Quiet on/)
   await expect(logo.locator("[data-quiet]")).toHaveCount(1)
-  await leaveSidebar(page)
-  await shoot("quiet-on")
+  await shoot("bell-quiet-on")
+  await page.keyboard.press("Escape")
+  await expect(card).toBeHidden()
   await bell.click()
-  await page
-    .getByRole("dialog", { name: /^Quiet/ })
-    .getByRole("button", { name: "Turn off" })
-    .click()
-  await expect(bell).toHaveAccessibleName("Quiet")
+  await turn.click()
+  await expect(bell).toHaveAccessibleName("Notifications")
 })
 
-test("the view button in the new sidebar's foot, before the bell, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
+test("the view button in the new sidebar's foot, before the gear, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
   window = await startWindow()
   const { page, dir } = window
   await cardTask(window)
@@ -314,9 +320,9 @@ test("the view button in the new sidebar's foot, before the bell, opens its thre
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)
   const view = sidebar.getByRole("button", { name: "View" })
-  const bell = sidebar.getByRole("button", { name: /^Quiet/ })
+  const gear = sidebar.getByRole("button", { name: "Settings" })
   expect((await view.boundingBox())!.x).toBeLessThan(
-    (await bell.boundingBox())!.x
+    (await gear.boundingBox())!.x
   )
   // A card's lines, as many as it draws.
   const lines = (title: string) =>

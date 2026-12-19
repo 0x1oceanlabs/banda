@@ -403,7 +403,8 @@ radius:
   accent border. A hover is 5%. No card grows on hover or click.
 - **Hover actions** take the time's place, as icons: Later (`clock`),
   Archive (`check`), Wake (`undo-2`), Unarchive (`archive-restore`).
-- **The foot**: Settings, View and Quiet as icons; on the right the
+- **The foot**: Settings and View as icons (Quiet is the Bar's bell's,
+  above the last notices, #4436); on the right the
   machines, as one dot for them all: green, as a machine asleep is no
   matter; a call's colour and its words, "mac asks", while one asks or
   refuses. A click lists them.

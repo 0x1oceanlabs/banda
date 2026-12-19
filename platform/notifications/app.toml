@@ -1,11 +1,11 @@
 # The notifications module, as it declares itself (ADR 0022). Its engine
 # part pushes what calls a Person to their devices while they look at none
-# (ADR 0196), its window part tells them of it there, and its widget, the
-# bell, shows the last toasts again (ADR 0048, ADR 0056).
+# (ADR 0196), its window part tells them of it there, and the last notices
+# fill the Bar's bell, under Quiet (ADR 0048, ADR 0056; #4436).
 id = "notifications"
 kind = "platform"
 name = "Notifications"
-about = "Tells you of what calls, by toasts and the desktop's notifications; the bell on the bar shows the last toasts again."
+about = "Tells you of what calls, by toasts and the desktop's notifications; the Bar's bell shows the last ones again, under Quiet."
 version = "0.1.0"
 # The major of the App API it is written to (ADR 0062, ADR 0082).
 api = 1

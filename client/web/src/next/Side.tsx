@@ -30,7 +30,6 @@ import {
   Dismiss,
   Edge,
   MachinesPopover,
-  QuietBell,
   rowLook,
   Sections,
   sectionsView,
@@ -221,10 +220,9 @@ const List = memo(function List({
         {/* The machines' dot, with another machine, on the left, apart
             from the buttons, as the old window's foot has it (#4299). */}
         <MachinesPopover left />
-        {/* The list's view (Roma, 2026-12-18; #4241), and Quiet's bell, as
-            the old window's foot has them (#4192). */}
+        {/* The list's view (Roma, 2026-12-18; #4241), as the old window's
+            foot has it (#4192). Quiet is the Bar's bell's (#4436). */}
         <ViewMenu next />
-        <QuietBell />
         <Button
           variant="ghost"
           size="icon-sm"
