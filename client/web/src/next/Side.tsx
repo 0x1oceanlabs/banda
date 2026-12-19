@@ -38,6 +38,7 @@ import {
   ViewMenu,
 } from "../sidebar"
 import { PushAsk } from "../devices/PushAsk"
+import { Bell } from "../bar/bell/Bell"
 import { usePhone } from "../phone"
 import { AskedTrust } from "../trust/TrustCard"
 import { FLOATING } from "../window/Peek"
@@ -221,8 +222,10 @@ const List = memo(function List({
             from the buttons, as the old window's foot has it (#4299). */}
         <MachinesPopover left />
         {/* The list's view (Roma, 2026-12-18; #4241), as the old window's
-            foot has it (#4192). Quiet is the Bar's bell's (#4436). */}
+            foot has it (#4192). Quiet is the Bar's bell's (#4436), here
+            on a phone, which has no Bar (#3968). */}
         <ViewMenu next />
+        {phone && <Bell />}
         <Button
           variant="ghost"
           size="icon-sm"

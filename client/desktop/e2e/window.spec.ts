@@ -5919,7 +5919,7 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
   // Both finish out of sight, on the workspace above.
   await page.keyboard.press("Alt+PageDown")
 
-  const calls = page.getByRole("region", { name: "Notifications" })
+  const calls = page.getByRole("region", { name: "Notifications", exact: true })
   const joined = calls.getByRole("listitem").filter({ hasText: "2 Tasks done" })
   await expect(joined).toContainText("slow hello")
   await expect(joined).toContainText("slow again")
@@ -5944,7 +5944,7 @@ test("the bell shows the last toasts again, under Quiet, and Esc or a button clo
   await expect(last).toBeHidden()
 
   await sendAndGoBelow(page, composer, "slow hello")
-  const calls = page.getByRole("region", { name: "Notifications" })
+  const calls = page.getByRole("region", { name: "Notifications", exact: true })
   await expect(calls).toContainText("slow hello")
   // Shown again, it shows once: in the bell's card, not in the window's.
   await bell.click()
@@ -6008,7 +6008,9 @@ test("a Thread that finishes on screen makes its sound, and no toast", async () 
   // A toast would be told with the sound (`tell`): a moment after it,
   // none has come.
   await page.waitForTimeout(1_000)
-  await expect(page.getByRole("region", { name: "Notifications" })).toBeHidden()
+  await expect(
+    page.getByRole("region", { name: "Notifications", exact: true })
+  ).toBeHidden()
 })
 
 test("Alt+U goes to the Thread that calls", async () => {
@@ -6016,7 +6018,7 @@ test("Alt+U goes to the Thread that calls", async () => {
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "slow hello")
-  const calls = page.getByRole("region", { name: "Notifications" })
+  const calls = page.getByRole("region", { name: "Notifications", exact: true })
   await expect(
     calls.getByRole("listitem").filter({ hasText: "slow hello" })
   ).toBeVisible()
