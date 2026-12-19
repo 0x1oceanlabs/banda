@@ -80,12 +80,8 @@ import {
   pathAdding,
   trustBranch,
   endingIn,
-  isRestoreStep,
-  type Restoring,
 } from "./add"
-import { toast } from "@banda/ui/components/sonner"
-import { problem as problemOf } from "@banda/ui/lib/words"
-import { keyFor, restoreLine, restorePlaceholder } from "./restore"
+import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { Isolated, Keys, PhraseField, RowKey, RowView } from "./rows"
 import {
   PATH_PLACEHOLDER,
@@ -578,14 +574,6 @@ function Menu({
   // trust: the engine trusts the Person's own, and a Project keeps its own.
   const { busy: adding, problem, act } = useAct()
   const { busy: lookingIn, problem: unseen, act: lookIn } = useAct()
-  // A Project's file opening, and its restore (ADR 0184).
-  const {
-    busy: unsealing,
-    problem: unopened,
-    act: unseal,
-    clear: moveOn,
-  } = useAct()
-  const busy = adding || unsealing || lookingIn
   const field = useRef<HTMLInputElement>(null)
   const add = async (how: Adding) => {
     if (busy) return
@@ -636,84 +624,14 @@ function Menu({
       ])
     onAdded(project, host, restored)
   }
-  // A Project's file chosen opens (ADR 0184): by this device's key, or
-  // else by the phrase its step takes, which goes with the step. What it
-  // holds decides the next: a copy asked first where its Project is
-  // here, then its folder. Its opening and its restore are one act, whose
-  // refusal shows on its steps until the Person moves on; an answer for a
-  // step the Person left is let go.
-  const pathNow = useRef(path)
-  const gone = useRef(false)
-  useEffect(() => {
-    pathNow.current = path
-  }, [path])
-  useEffect(() => {
-    gone.current = false
-    return () => void (gone.current = true)
-  }, [])
-  const open = async (from: string, phrase?: string) => {
+  const file = useRestore(there, path, restart, (project, notYet) =>
+    landed(project, notYet, true)
+  )
+  const busy = adding || file.busy || lookingIn
+  const open = (from: string, phrase?: string) => {
     if (busy) return
-    const phraseStep: Branch = {
-      kind: "phrase",
-      id: "project.add.phrase",
-      from,
-    }
     setNote(undefined)
-    let opening: Restoring["opening"]
-    if (phrase === undefined) {
-      const sealed = await unseal(() => keyFor(there, from))
-      if (!sealed || pathNow.current !== path) return
-      if (sealed.key === undefined) return restart([...path, phraseStep])
-      opening = { key: sealed.key }
-    } else opening = { phrase }
-    const peeked = await unseal(() =>
-      there.call("projects.peek", { from, ...opening })
-    )
-    if (pathNow.current !== path) return
-    // A key that does not open it leaves the phrase, saying why.
-    if (!peeked) {
-      if ("key" in opening) restart([...path, phraseStep])
-      return
-    }
-    const how: Restoring = { from, opening, peeked }
-    if (peeked.here)
-      restart([...path, { kind: "here", id: "project.add.here", how }])
-    else void restore(how)
-  }
-  // Each answer of a restore's steps goes on to the next; the trust said,
-  // it restores. What the engine refuses then, as a folder with files in
-  // it, shows at the folder, to name another.
-  const restore = async (how: Restoring | undefined) => {
-    if (!how) return onCancel()
-    if (busy) return
-    if (how.folder === undefined)
-      return restart([
-        ...path,
-        { kind: "landing", id: "project.add.landing", how },
-      ])
-    if (how.trusted === undefined)
-      return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
-    const { from, opening, peeked, folder, trusted } = how
-    // A refusal after the menu closed is said all the same.
-    const project = await unseal(() =>
-      there
-        .command("projects.restore", {
-          from,
-          ...opening,
-          folder,
-          ...(peeked.here && { copy: true }),
-          trusted,
-        })
-        .catch((error: unknown) => {
-          if (gone.current)
-            toast.error(
-              `${peeked.name} was not restored: ${problemOf(error, "Restore")}`
-            )
-          throw error
-        })
-    )
-    if (project) landed(project, !trusted, true)
-    else if (pathNow.current === path) restart(path.slice(0, -1), folder)
+    void file.open(from, phrase)
   }
   // The system's folder picker: the folder picked is added at once, as
   // T3 Code does; the field takes the keys back when it is cancelled.
@@ -724,7 +642,7 @@ function Menu({
     !folder
       ? field.current?.focus()
       : inside?.kind === "landing"
-        ? void restore({ ...inside.how, folder })
+        ? void file.advance({ ...inside.how, folder })
         : void add(pathAdding(inside, folder)!)
   )
   const picker =
@@ -751,9 +669,11 @@ function Menu({
       case "answer":
         return void add(row.how)
       case "backup":
-        return void open(row.path)
+        return open(row.path)
       case "restore":
-        return void restore(row.how)
+        if (!row.how) return onCancel()
+        if (!busy) void file.advance(row.how)
+        return
     }
   }
   // A branch opens in the menu, and the menu does its own rows; any other
@@ -801,7 +721,7 @@ function Menu({
   }, [escapeRef, acting, taking])
 
   const goBack = () => {
-    moveOn()
+    file.clear()
     const went = back(path)
     restart(went.path, went.words)
   }
@@ -851,25 +771,19 @@ function Menu({
   // The question a folder that looks foreign asks, and why.
   const asked = inside?.kind === "trust" ? askedOf(inside.foreign) : undefined
   // A file's steps say their own refusal, not one of adding.
-  const restoring =
-    inside?.kind === "phrase" ||
-    isRestoreStep(inside) ||
-    endingIn(inside) !== undefined
   const said =
     note ??
-    (restoring ? unopened : (problem ?? unseen)) ??
+    (file.active ? file.problem : (problem ?? unseen)) ??
     picker?.problem ??
     (lookingIn
       ? "Looking at the folder…"
-      : unsealing && inside?.kind === "vouch"
-        ? "Restoring the Project…"
-        : unsealing
-          ? "Opening the file…"
-          : adding
-            ? "Adding the Project…"
-            : refused.length > 0
-              ? refused.join("; ")
-              : restoreLine(inside, onName))
+      : file.busy
+        ? file.progress
+        : adding
+          ? "Adding the Project…"
+          : refused.length > 0
+            ? refused.join("; ")
+            : restoreLine(inside, onName))
   const From = asked?.from ? GitBranchIcon : FileIcon
   return (
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
@@ -887,9 +801,9 @@ function Menu({
         ))}
         {inside?.kind === "phrase" ? (
           <PhraseField
-            onOpen={(phrase) => void open(inside.from, phrase)}
+            onOpen={(phrase) => open(inside.from, phrase)}
             onBack={goBack}
-            onType={moveOn}
+            onType={file.clear}
           />
         ) : (
           <input

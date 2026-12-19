@@ -4,23 +4,109 @@
  * engine says what the file holds and where it may land (`projects.peek`);
  * this device's key is `seal.ts`'s, the window's one cipher.
  */
-import type { Engine } from "@banda/contract"
-import { monthDay } from "@banda/ui/lib/words"
+import { useLayoutEffect, useRef } from "react"
+import type { Engine, ProjectSummary } from "@banda/contract"
+import { useAct } from "@banda/ui/hooks/use-act"
+import { toast } from "@banda/ui/components/sonner"
+import { monthDay, problem as problemOf } from "@banda/ui/lib/words"
 import { fileKey } from "../devices/seal"
-import { endingIn, type Restoring } from "./add"
+import { endingIn, isRestoreStep, type Restoring } from "./add"
 import type { Branch } from "./menu"
 
-/** This device's key for the file `from` on `engine`'s machine; none
- * where the file was not sealed to this device, as one made before it
- * said its key. */
-export async function keyFor(
+/** The steps of Add Project that open a backup and restore it (#4500).
+ * A preview belongs to the step that asked for it. A restore already
+ * sent belongs to the Project, even after the menu closes. */
+export function useRestore(
   engine: Engine,
-  from: string
-): Promise<{ key?: string }> {
-  const { keys } = await engine.call("projects.sealed_to", { from })
-  // This device's part failing leaves the phrase, as no key does.
-  const key = await fileKey(keys).catch(() => undefined)
-  return key === undefined ? {} : { key }
+  path: readonly Branch[],
+  restart: (path: Branch[], words?: string) => void,
+  landed: (project: ProjectSummary, notYet: boolean) => void
+) {
+  const { busy, problem, act, clear } = useAct()
+  const current = useRef<readonly Branch[] | undefined>(path)
+  useLayoutEffect(() => {
+    current.current = path
+    return () => {
+      current.current = undefined
+    }
+  }, [path])
+  const here = () => current.current === path
+
+  // Keep the phrase on its own step if it fails. A device key that
+  // cannot open this file leads to that step too, with the refusal.
+  const open = (from: string, phrase?: string) => {
+    const ask = () =>
+      restart([...path, { kind: "phrase", id: "project.add.phrase", from }])
+    return act(async () => {
+      let opening: Restoring["opening"] | undefined
+      let peeked: Restoring["peeked"]
+      try {
+        if (phrase === undefined) {
+          const { keys } = await engine.call("projects.sealed_to", { from })
+          if (!here()) return
+          // A device lookup that fails leaves the phrase, as no key does.
+          const key = await fileKey(keys).catch(() => undefined)
+          if (!here()) return
+          if (key === undefined) return ask()
+          opening = { key }
+        } else opening = { phrase }
+        peeked = await engine.call("projects.peek", { from, ...opening })
+      } catch (error) {
+        if (!here()) return
+        if (opening && "key" in opening) ask()
+        throw error
+      }
+      if (!here()) return
+      const how = { from, opening, peeked }
+      if (peeked.here)
+        restart([...path, { kind: "here", id: "project.add.here", how }])
+      else await advance(how)
+    })
+  }
+
+  // A copy chosen goes on to the folder. Only the answer to the trust
+  // question sends a command. A refusal lets the Person edit the folder.
+  const advance = async (how: Restoring) => {
+    if (!here()) return
+    const { from, opening, peeked, folder, trusted } = how
+    if (folder === undefined)
+      return restart([
+        ...path,
+        { kind: "landing", id: "project.add.landing", how },
+      ])
+    if (trusted === undefined)
+      return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
+    const project = await act(async () => {
+      try {
+        return await engine.command("projects.restore", {
+          from,
+          ...opening,
+          folder,
+          ...(peeked.here && { copy: true }),
+          trusted,
+        })
+      } catch (error) {
+        if (!here()) {
+          toast.error(
+            `${peeked.name} was not restored: ${problemOf(error, "Restore")}`
+          )
+          return
+        }
+        restart(path.slice(0, -1), folder)
+        throw error
+      }
+    })
+    if (project) landed(project, !trusted)
+  }
+
+  const inside = path.at(-1)
+  const active =
+    inside?.kind === "phrase" ||
+    isRestoreStep(inside) ||
+    endingIn(inside) !== undefined
+  const progress =
+    inside?.kind === "vouch" ? "Restoring the Project…" : "Opening the file…"
+  return { open, advance, busy, active, clear, problem, progress }
 }
 
 /** What a step of a restore says over its rows, on the machine `on`. */
