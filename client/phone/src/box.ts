@@ -49,7 +49,9 @@ const under = (text: string, more: string) =>
 export function boxed(box: Box, did: Does): Box {
   switch (did.does) {
     case "typed":
-      return { ...box, text: did.text }
+      // Why the last one did not go is said until the Person writes on:
+      // the words were about the text as it was.
+      return { text: did.text, going: box.going }
     case "sent":
       // What is sent leaves the box at once, and with it the word of
       // the one before.

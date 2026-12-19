@@ -54,3 +54,13 @@ test("what the page would write goes under what is written, a quotation as one",
     ).text
   ).toBe("mine\n> one\n> two\n\n")
 })
+
+test("why one did not go is said until the Person writes on", () => {
+  let box = boxed({ text: "long" }, { does: "sent" })
+  box = boxed(box, { does: "went", went: { unsent: "too long" } })
+  expect(box).toEqual({ text: "long", unsent: "too long" })
+  expect(boxed(box, { does: "typed", text: "lon" })).toEqual({
+    text: "lon",
+    going: undefined,
+  })
+})
