@@ -1,27 +1,83 @@
 // @vitest-environment happy-dom
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { Button } from "./button"
+import { TIP_REST, Tips } from "./tooltip"
 
-afterEach(() => document.body.replaceChildren())
+afterEach(() => {
+  vi.useRealTimers()
+  document.body.replaceChildren()
+})
 
-test("a Button's title is Banda's tip, not the system's, and names it where nothing else does (#4428)", async () => {
+const draw = async (node: React.ReactNode) => {
   const host = document.body.appendChild(document.createElement("div"))
-  await act(async () =>
-    createRoot(host).render(
-      <>
-        <Button title="Search (Alt+K)">S</Button>
-        <Button title="Close" aria-label="Close the Pane">
-          ×
-        </Button>
-        <Button>Plain</Button>
-      </>
-    )
+  await act(async () => createRoot(host).render(node))
+  return host
+}
+
+test("a Button's title is Banda's tip, not the system's, and names it where it shows no words (#4428)", async () => {
+  const host = await draw(
+    <>
+      <Button title="Search (Alt+K)">
+        <svg />
+      </Button>
+      <Button title="Close" aria-label="Close the Pane">
+        <svg />
+      </Button>
+      <Button title="Saves the draft">
+        <span>Save</span>
+      </Button>
+      <Button>Plain</Button>
+    </>
   )
-  const [search, close, plain] = [...host.querySelectorAll("button")]
+  const [search, close, save, plain] = [...host.querySelectorAll("button")]
   expect(host.querySelector("[title]")).toBeNull()
+  expect(search!.dataset.tip).toBe("Search (Alt+K)")
   expect(search!.getAttribute("aria-label")).toBe("Search (Alt+K)")
   expect(close!.getAttribute("aria-label")).toBe("Close the Pane")
-  expect(plain!.hasAttribute("aria-label")).toBe(false)
+  expect(save!.dataset.tip).toBe("Saves the draft")
+  expect(save!.hasAttribute("aria-label")).toBe(false)
+  expect(plain!.hasAttribute("data-tip")).toBe(false)
+})
+
+test("the one tip shows after the pointer rests, the next along a row at once, and a press takes it away", async () => {
+  vi.useFakeTimers()
+  const host = await draw(
+    <>
+      <Button title="Search (Alt+K)">
+        <svg />
+      </Button>
+      <Button title="Close">
+        <svg />
+      </Button>
+      <Tips />
+    </>
+  )
+  const [search, close] = [...host.querySelectorAll("button")]
+  // What fades out stays a while, closed.
+  const tip = () => document.querySelector('[data-slot="tip"][data-open]')
+  const move = (from: Element | null, to: Element) =>
+    act(async () => {
+      if (from)
+        from.dispatchEvent(
+          new PointerEvent("pointerout", { bubbles: true, relatedTarget: to })
+        )
+      to.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))
+    })
+
+  await move(null, search!)
+  expect(tip()).toBeNull()
+  await act(async () => vi.advanceTimersByTime(TIP_REST))
+  expect(tip()?.textContent).toBe("SearchAlt+K")
+
+  await move(search!, close!)
+  await act(async () => vi.advanceTimersByTime(0))
+  expect(tip()?.textContent).toBe("Close")
+
+  await act(async () => {
+    close!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+    vi.advanceTimersByTime(1000)
+  })
+  expect(tip()).toBeNull()
 })

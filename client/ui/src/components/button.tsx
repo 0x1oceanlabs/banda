@@ -1,7 +1,8 @@
+import { isValidElement, type ReactNode } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
-import { Tip } from "./tooltip"
+import { TIP_ATTRIBUTE } from "./tooltip"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-control border border-transparent bg-clip-padding text-ui font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -45,24 +46,40 @@ const buttonVariants = cva(
   }
 )
 
-/** A button. Its `title`, a string, shows as Banda's tip, not the
- * system's, and names it where nothing else does (#4428). */
+/** Whether `node` shows words of its own, which name a button. */
+function hasWords(node: ReactNode): boolean {
+  if (typeof node === "string" || typeof node === "number")
+    return String(node).trim() !== ""
+  if (Array.isArray(node)) return node.some(hasWords)
+  return (
+    isValidElement<{ children?: ReactNode }>(node) &&
+    hasWords(node.props.children)
+  )
+}
+
+/** A button. Its `title`, a string, shows as Banda's one tip, not the
+ * system's (`Tips`, #4428), and names it where it shows no words. */
 function Button({
   className,
   variant = "default",
   size = "default",
   title,
+  children,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  const button = (
+  return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
-      {...(title && { "aria-label": title })}
+      {...(title && {
+        [TIP_ATTRIBUTE]: title,
+        ...(!hasWords(children) && { "aria-label": title }),
+      })}
       {...props}
-    />
+    >
+      {children}
+    </ButtonPrimitive>
   )
-  return title ? <Tip says={title} trigger={button} /> : button
 }
 
 export { Button, buttonVariants }
