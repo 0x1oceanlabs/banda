@@ -40,8 +40,6 @@ function drawsTrack(tag: string): boolean {
 // list: segments-own-look
 const ALLOWED = [
   "apps/agents/pane/src/composer/HowPicker.tsx", // its track's (#4388)
-  // A Project sign's ways, a tab strip: the tabs' slice moves it (#4386).
-  "client/web/src/settings/SignField.tsx",
   "platform/harnesses/pane/src/parts.tsx", // its track's (#4388)
 ]
 
