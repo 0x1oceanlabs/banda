@@ -44,6 +44,18 @@ import { FileDiff } from "./FileDiff"
 import { ThreadImage, type ImageReader } from "./MessageImages"
 import type { Tool } from "../../thread/state"
 
+/** A command in full, also when the live row already supplies its title. */
+export function Command({ command }: { command: string }) {
+  return (
+    <Console>
+      <ConsoleText className="break-normal wrap-break-word">
+        $ {command}
+      </ConsoleText>
+      <ConsoleCopy text={command} label="Copy command" />
+    </Console>
+  )
+}
+
 /** A tool call's content as the window shows it: a diff with its lines. */
 type Part =
   | Exclude<ToolContent, { kind: "diff" | "image" }>
@@ -153,14 +165,7 @@ export function ToolCall({
       ))}
     </ul>
   )
-  const ran = command !== undefined && (
-    <Console>
-      <ConsoleText className="break-normal wrap-break-word">
-        $ {command}
-      </ConsoleText>
-      <ConsoleCopy text={command} label="Copy command" />
-    </Console>
-  )
+  const ran = command !== undefined && <Command command={command} />
   if (shown.length === 0 && !tool.output && !ran)
     return (
       <Trace>

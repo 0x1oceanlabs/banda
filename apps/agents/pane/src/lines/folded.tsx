@@ -18,10 +18,12 @@ export function Folded({
   found,
   lines,
   facts,
+  children,
 }: {
   icon: React.ReactNode
   title: React.ReactNode
-  did: Did
+  did?: Did
+  children?: React.ReactNode
   found: boolean
   lines: Line[]
   facts: LineFacts
@@ -36,7 +38,7 @@ export function Folded({
         open={open || found}
         onOpenChange={setOpen}
       >
-        <List lines={lines} facts={facts} />
+        {children ?? <List lines={lines} facts={facts} />}
       </WorkFold>
     </Trace>
   )

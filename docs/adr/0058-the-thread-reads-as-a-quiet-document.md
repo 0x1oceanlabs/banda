@@ -71,6 +71,10 @@ change.
    _Amended 2026-12-18 for the Task card (#2743): a single running call
    just above the clock names itself once. The clock still names a call
    inside a group._
+   _Amended 2026-12-19 for the Task card (#2743, Roma): the current
+   step and elapsed turn time share one line. At the end of a run of
+   calls or thoughts, that line opens the run, even for one call.
+   Between steps the clock runs on. Earlier work keeps its summary._
 
 6. **Decisions dock on the composer** (_decided_). This replaces ADR 0010,
    decision 5, first point.
