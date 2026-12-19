@@ -75,6 +75,8 @@ export async function spread(
 
 /** A device as a machine paired it. */
 type On = { machine: Reached; device: PairedDevice }
+/** A machine that refused, with its words. */
+type RefusedOn = { machine: Reached; why: string }
 
 /**
  * Pairs the device of `on`, paired on the machines `on` names, on each
@@ -86,7 +88,7 @@ async function pairOn(
   on: readonly On[],
   into: readonly Reached[],
   doors?: Map<Reached, DoorOf | undefined>
-): Promise<{ added: On[]; refused: { machine: Reached; why: string }[] }> {
+): Promise<{ added: On[]; refused: RefusedOn[] }> {
   const { key, name, kind, origin } = on[0]!.device
   const paired = await Promise.allSettled(
     into.map(({ engine }) =>
@@ -94,13 +96,13 @@ async function pairOn(
     )
   )
   const added: On[] = []
-  const refused: { machine: Reached; why: string }[] = []
+  const refused: RefusedOn[] = []
   for (const [i, one] of paired.entries()) {
     const machine = into[i]!
     if (one.status === "fulfilled") added.push({ machine, device: one.value })
     else refused.push({ machine, why: problem(one.reason) })
   }
-  if (added.length > 0) await hand([...on, ...added], doors)
+  if (added.length > 0) refused.push(...(await hand([...on, ...added], doors)))
   return { added, refused }
 }
 
@@ -143,18 +145,19 @@ async function doorsOf(
  * `doors` is where each machine is reached, asked of `joined` when not
  * given; one that says no door, or does not answer, is handed to none.
  * One that does not take the list, as an engine from before it, keeps
- * none, and the device reaches it alone there.
+ * none, and the device reaches it alone there. Says each that refused it
+ * in its words, as one past the most a device is handed.
  */
 async function hand(
   joined: readonly On[],
   doors?: Map<Reached, DoorOf | undefined>
-): Promise<void> {
+): Promise<RefusedOn[]> {
   const where = doors ?? (await doorsOf(joined.map(({ machine }) => machine)))
   const known = joined.flatMap(({ machine, device }): Machine[] => {
     const at = where.get(machine)
     return at ? [{ ...at, device: device.id }] : []
   })
-  await Promise.allSettled(
+  const handed = await Promise.allSettled(
     joined.map(({ machine, device }) =>
       machine.engine.command("network.hand", {
         device: device.id,
@@ -165,6 +168,15 @@ async function hand(
       })
     )
   )
+  // Past the most a device is handed, the machine says so in its words.
+  return joined.flatMap(({ machine }, i) => {
+    const one = handed[i]!
+    return one.status === "rejected" &&
+      refusedCall(machine.engine, one.reason) &&
+      one.reason.refusal.code === "conflict"
+      ? [{ machine, why: problem(one.reason) }]
+      : []
+  })
 }
 
 /** How long after a machine joined a network its sessions are back, for
@@ -283,7 +295,9 @@ export async function bringIn(
       on.some((one) => one.machine === x) &&
       on.some((one) => one.machine === home)
   )
-  await Promise.all(both.map(([, on]) => hand(on, doors)))
+  for (const handed of await Promise.all(both.map(([, on]) => hand(on, doors))))
+    for (const { machine, why } of handed)
+      done.refused.push(`${machine.name}: ${why}`)
   for (const [key, on] of both)
     if (hadX.has(key) !== hadHome.has(key))
       (hadX.has(key) ? done.sent : done.brought).push(on[0]!.device.name)

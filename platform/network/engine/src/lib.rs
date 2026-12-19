@@ -1710,7 +1710,7 @@ banda_kernel::methods! {
         command uninvite(InvitationId) -> (), Read;
         /// Hands a device other machines it was let in on: a machine
         /// handed again is as handed now, those not handed now stay, and
-        /// past 16 the oldest go. It reads them in its own record
+        /// one past 64 is refused. It reads them in its own record
         /// (`network.list`) and reaches each at its door, and the page
         /// this machine serves may connect there.
         command hand(Hand) -> PairedDevice, Administer;
@@ -3667,21 +3667,43 @@ mod tests {
             ..away
         };
         assert!(hand(&neither).unwrap_err().message.contains("relay"));
-        // Past the most, the oldest go.
+        // Past the most, one more is refused in words, and none it had
+        // is let go of.
+        let had = order().len();
         let many: Vec<Machine> = (0..MACHINES_MOST)
             .map(|at| Machine {
                 host_key: URL_SAFE_NO_PAD.encode([100 + at as u8; 32]),
                 ..machine("m", &format!("https://m{at}.example.ts.net"))
             })
             .collect();
+        let over = paired.hand(crate::invited::Owner::machine(), phone.id, many.clone());
+        assert!(over.unwrap_err().message.contains("remove one"));
+        assert_eq!(order().len(), had);
         let full = paired
-            .hand(crate::invited::Owner::machine(), phone.id, many)
+            .hand(
+                crate::invited::Owner::machine(),
+                phone.id,
+                many[..MACHINES_MOST - had].to_vec(),
+            )
             .unwrap();
         assert_eq!(full.machines.len(), MACHINES_MOST);
-        assert_eq!(
-            full.machines[0].door,
-            Some("https://m0.example.ts.net".to_owned())
+        assert_eq!(order()[0], "M1PRO", "the oldest stays");
+        assert!(hand(&many[MACHINES_MOST - had]).is_err());
+        // Full, one it has is still handed anew beside one refused, and
+        // one it has, handed again, is no more.
+        let moved = Machine {
+            door: Some("https://m0.moved.ts.net".to_owned()),
+            ..many[0].clone()
+        };
+        let beside = paired.hand(
+            crate::invited::Owner::machine(),
+            phone.id,
+            vec![moved.clone(), many[MACHINES_MOST - had].clone()],
         );
+        assert!(beside.unwrap_err().message.contains("remove one"));
+        assert!(paired.listed()[0].machines.contains(&moved));
+        assert_eq!(order().len(), MACHINES_MOST);
+        hand(&many[0]).unwrap();
         // A door that is no plain https address goes into no policy.
         for door in [
             "http://devbox.example.ts.net",
@@ -3700,7 +3722,7 @@ mod tests {
         }
         // Let go of, a machine is reached no more, and kept so; one not
         // handed is let go already.
-        let first = full.machines[0].clone();
+        let first = many[0].clone();
         let kept = paired.0.kept.subscribe();
         let let_go = paired
             .unhand(crate::invited::Owner::machine(), phone.id, &first.host_key)

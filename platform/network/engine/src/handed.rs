@@ -199,12 +199,13 @@ pub(crate) fn keep<'a>(
 }
 
 /// The most other machines a device is handed.
-pub(crate) const MACHINES_MOST: usize = 16;
+pub(crate) const MACHINES_MOST: usize = 64;
 
 impl crate::Paired {
     /// Keeps other machines `device` was let in on, beside those it had
     /// (ADR 0152, decision 6): one handed again by its host key is as
-    /// handed now, and past the most the oldest go.
+    /// handed now, and one past the most is refused in words, those it
+    /// had taken all the same.
     pub(crate) fn hand(
         &self,
         _: Owner,
@@ -253,15 +254,34 @@ impl crate::Paired {
             return Err(Refusal::not_found("This machine has no such device."));
         };
         // A machine handed again is as handed now; one not handed now
-        // stays, as a window hands only the machines it reaches; past the
-        // most, the oldest go.
+        // stays, as a window hands only the machines it reaches. Past the
+        // most, those it had are still taken as handed now, the new ones
+        // are refused in words, and none is let go of unsaid (ADR 0152,
+        // decision 6, as amended 2026-12-16).
+        let had = |now: &Machine| one.machines.iter().any(|was| was.host_key == now.host_key);
+        let new = machines.iter().filter(|now| !had(now)).count();
+        let over = one.machines.len() + new > MACHINES_MOST;
+        let refused = || {
+            Refusal::conflict(format!(
+                "A device reaches {MACHINES_MOST} other machines at most: remove one before you \
+                 add another."
+            ))
+        };
+        if over {
+            machines.retain(had);
+            // Nothing it had changes: nothing is written, nor said.
+            if machines.iter().all(|now| one.machines.contains(now)) {
+                return Err(refused());
+            }
+        }
         one.machines
             .retain(|had| machines.iter().all(|now| now.host_key != had.host_key));
         one.machines.extend(machines);
-        let over = one.machines.len().saturating_sub(MACHINES_MOST);
-        one.machines.drain(..over);
         let handed = one.clone();
         self.keep_handed(known)?;
+        if over {
+            return Err(refused());
+        }
         Ok(handed)
     }
 

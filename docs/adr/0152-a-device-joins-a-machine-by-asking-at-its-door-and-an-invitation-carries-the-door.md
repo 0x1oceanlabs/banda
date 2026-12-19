@@ -136,6 +136,12 @@ status --json` and never runs `tailscale serve`
    - _Amended 2026-12-12 (#3045):_ the machines a desktop is handed are
      its engine's, with their roads (decision 2), and it reads them from
      `network.machines`, as a browser does.
+   - _Amended 2026-12-16 (#3045; Roma, on a Question in the central Task:
+     "64, and one more is refused in words"):_ a device is handed 64
+     other machines at most. One more is refused in words, "remove one
+     before you add another", and none it has is let go of unsaid. Before,
+     past 16 the oldest went, which with main's own record gone would make
+     Banda forget a machine for good with no word.
 
 7. **Not now.**
    - A door on a local network with no tailnet. It needs `direct` TLS in
@@ -325,7 +331,8 @@ invite` prints one.
   doors, by the step Allow and an invitation take too (`pairOn`).
   `devices.hand` now keeps what a device was handed before: a machine
   handed again by its host key is as handed now, one not handed now
-  stays, and past 16 the oldest go, in the engine. Between the other
+  stays, and past 16 the oldest go, in the engine (64 and refused in
+  words since the amendment of 2026-12-16, decision 6). Between the other
   machines nothing changes: a device the Person let in on one alone
   stays so. Add's line says whom it let in, which machines did not
   answer, away ones too, and which refused, in their words. It is the
