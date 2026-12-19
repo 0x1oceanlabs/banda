@@ -47,8 +47,8 @@ export type HostsDevice = {
   engine: (name: string) => Promise<Address>
   /** Starts host `name`'s engine again there; this machine's own, by
    * its key (`HERE`). Settled, where it says so, once the device was
-   * told. */
-  start: (name: string) => void | Promise<void>
+   * told. None on a device that starts no engine, as the phone's app. */
+  start?: (name: string) => void | Promise<void>
   /** Pairs this device on host `name` anew, where its session there was
    * ended as revoked; none on a device that pairs with no machine. */
   pair?: (name: string) => void | Promise<void>
@@ -402,11 +402,15 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * engines say their lists. */
   readonly removed = new RemovedProjects()
   #ourIds: ReadonlySet<ProjectId> = new Set()
-  /** This machine's Projects and Host scope, beside their IDs in `#ourIds`. */
-  #ours: Ours = { projects: NONE }
+  /** This machine's Projects and Host scope, beside their IDs in
+   * `#ourIds`: none where the device has no machine of its own, no engine
+   * (`here`) and no Projects it said (`ours`), as the phone's frame, where
+   * every machine is a host, the one paired at too, and `machines` has no
+   * row for this one (#4532). */
+  #ours: Ours | undefined
   /** Each host's Host scope's ID, as its engine's welcome said it. */
   readonly #scopes = new Map<string, ProjectId>()
-  readonly #machines = new Store<readonly Machine[]>(machinesOf(this.#ours, []))
+  readonly #machines = new Store<readonly Machine[]>([])
   /** The clashes said once in the log, as `host project`. */
   readonly #said = new Set<string>()
   /** Each live host's `machine.power` on its engine, and how to stop
@@ -486,9 +490,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     this.#device = device
     this.#names = names
     this.#here = here
+    if (here) this.#ours = { projects: NONE }
     this.#directory = directory
     this.#shown.subscribe(() => this.#sayMachines())
     this.#hereShown.subscribe(() => this.#sayMachines())
+    this.#sayMachines()
     this.waiting = new Waiting(waiting, {
       // What waits goes to the machine that has its Pane, as an act on
       // it would (`sessionOf`): this one too, where the Window has an
@@ -544,7 +550,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
           : back
             ? { ...entry, state: "connecting" }
             : { ...entry, state: "live", ...none, own: none }
-    const { machine, projects } = this.#ours
+    const { machine, projects } = this.#ours ?? { projects: NONE }
     const shown: Shown = {
       ...shownOf(was, now, Date.now(), undefined, engine.heard),
       named: this.#hereNamed.get() ?? THIS_MACHINE,
@@ -795,8 +801,10 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * one the Person added, is this machine's, not a Project no machine has.
    */
   added(project: ProjectSummary): void {
-    const others = this.#ours.projects.filter((one) => one.id !== project.id)
-    this.ours([...others, project], this.#ours.machine)
+    const others = (this.#ours?.projects ?? NONE).filter(
+      (one) => one.id !== project.id
+    )
+    this.ours([...others, project], this.#ours?.machine)
   }
 
   /**
@@ -808,7 +816,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
   async reread(): Promise<void> {
     try {
       const listed = await this.#here?.call("projects.list", {})
-      if (listed) this.ours(listed, this.#ours.machine)
+      if (listed) this.ours(listed, this.#ours?.machine)
     } catch {
       // The act that asked is refused, in its words.
     }
@@ -920,7 +928,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    */
   #reached({ machine, host }: Placed): string | undefined {
     if (machine !== undefined) {
-      if (machine === this.#ours.machine) return undefined
+      if (machine === this.#ours?.machine) return undefined
       for (const [name, scope] of this.#scopes)
         if (scope === machine && this.get().some((one) => one.name === name))
           return name
@@ -1029,7 +1037,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * (`HERE`), stopped, connects again once the device was told to start
    * it. */
   start(name: string): void {
-    const told = this.#device.start(name)
+    const told = this.#device.start?.(name)
     if (name === HERE) void Promise.resolve(told).then(() => this.#here?.wake())
   }
 
@@ -1160,7 +1168,8 @@ export class KeptHosts implements Readable<readonly Shown[]> {
 }
 
 /**
- * The machines a new Thread starts on (ADR 0095, decision 7): this one
+ * The machines a new Thread starts on (ADR 0095, decision 7): this one,
+ * where the device has one of its own (none on the phone's frame, #4532),
  * first, unnamed, away since `away` while the Window does not reach its
  * engine; then each host whose rows the Window shows, live
  * or away, by its name and icon. Each with its Host scope's ID, once its
@@ -1170,20 +1179,22 @@ export class KeptHosts implements Readable<readonly Shown[]> {
  * before, has shows on that one only, as in the sidebar.
  */
 export function machinesOf(
-  ours: Ours,
+  ours: Ours | undefined,
   hosts: readonly Shown[],
   away?: number
 ): Machine[] {
   const open = (projects: readonly ProjectSummary[]) =>
     openProjects(shownProjects(projects))
-  const machines: Machine[] = [
-    {
-      machine: ours.machine,
-      state: away === undefined ? "live" : "away",
-      ...(away !== undefined && { away }),
-      projects: open(ours.projects),
-    },
-  ]
+  const machines: Machine[] = ours
+    ? [
+        {
+          machine: ours.machine,
+          state: away === undefined ? "live" : "away",
+          ...(away !== undefined && { away }),
+          projects: open(ours.projects),
+        },
+      ]
+    : []
   for (const host of hosts) {
     const { state } = host.state
     if (state !== "live" && state !== "away") continue

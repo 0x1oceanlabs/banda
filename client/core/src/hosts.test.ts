@@ -1075,6 +1075,20 @@ test("a new Thread's machines: this one first and unnamed, then each host live o
   ])
 })
 
+test("with no engine of its own, as the phone's frame, the machines have no row for this one until it says Projects of its own, and a device starts no engine (#4532)", () => {
+  const phone = new KeptHosts(
+    {
+      follow: () => undefined,
+      engine: () => Promise.reject(new Error("none")),
+    },
+    FORGETTING
+  )
+  expect(phone.machines.get()).toEqual([])
+  expect(() => phone.start("arc")).not.toThrow()
+  phone.ours([], "m0" as ProjectId)
+  expect(phone.machines.get()).toMatchObject([{ machine: "m0" }])
+})
+
 test("one clash rule: an ID shows on the first machine that has it, this one with every ID it knows, in the sidebar's rows and a new Thread's machines alike", async () => {
   vi.useFakeTimers()
   vi.stubGlobal("WebSocket", Socket)
@@ -1753,10 +1767,11 @@ test("this machine goes by the name its engine says, and its words name no machi
   expect(
     unreachedWords(HERE, hosts.shown(HERE), "open", hosts.seen)
   ).toBeUndefined()
-  // Outside a Window there is no engine of its own, and no entry.
+  // Outside a Window there is no engine of its own, and no entry: no
+  // machine a new Thread starts on either (#4532).
   const none = new KeptHosts(device, FORGETTING)
   expect(none.shown(HERE)).toBeUndefined()
-  expect(none.machines.get()[0]).toMatchObject({ state: "live" })
+  expect(none.machines.get()).toEqual([])
 })
 
 test("this machine's engine, stopped as the device says, shows stopped until the Person starts it, and then is on its way back", async () => {
