@@ -10,6 +10,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import expo.modules.kotlin.AppContext
@@ -31,14 +32,18 @@ private const val ORIGIN = "https://$HOST"
 private const val LINES = "bandaPhoneLine"
 private const val LOADS = "bandaPhoneLoad"
 
-/** Run at the start of each document of the page's origin: it makes the
- * document's token and the bridge's object, and says the token to the
- * app. A nested document of that origin runs it too, with a token of its
- * own, and is not heard: the WebView says which frame wrote, so a load
- * of the main frame is told in that document itself, and no request a
- * nested one makes can pass for one. */
+/** A token as `BEGINS` makes it: 24 bytes as hex. */
+private val TOKEN = Regex("[0-9a-f]{48}")
+
+/** Run at the start of each document of the page's origin: in the main
+ * one it makes the document's token and the bridge's object, and says
+ * the token to the app. A nested document of that origin gets no bridge,
+ * as on iOS, and what it posts by itself is not heard: the WebView says
+ * which frame wrote, so a load of the main frame is told in that
+ * document itself, and no request a nested one makes can pass for one. */
 private const val BEGINS = """
   (function () {
+    if (window !== window.top) return
     var token = Array.from(crypto.getRandomValues(new Uint8Array(24)), function (byte) {
       return ("0" + byte.toString(16)).slice(-2)
     }).join("")
@@ -128,14 +133,16 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     // a sandboxed document and another origin's have none; a nested
     // document of the page's origin has them and is not heard.
     WebViewCompat.addWebMessageListener(made, LINES, setOf(ORIGIN)) { _, message, _, isMainFrame, _ ->
-      val line = message.data
-      if (isMainFrame && line != null) onSays(mapOf("line" to line))
+      // Only a string is read: `data` throws on a message of bytes.
+      if (isMainFrame && message.type == WebMessageCompat.TYPE_STRING)
+        message.data?.let { onSays(mapOf("line" to it)) }
     }
     // A load of the main document began, with the token it made: it ends
-    // the one before.
+    // the one before. Only a token of `BEGINS`' shape is one, and a
+    // document that says its own again begins nothing.
     WebViewCompat.addWebMessageListener(made, LOADS, setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
-      val began = message.data
-      if (isMainFrame && began != null) {
+      val began = if (message.type == WebMessageCompat.TYPE_STRING) message.data else null
+      if (isMainFrame && began != null && began != token && TOKEN.matches(began)) {
         token = began
         back = reply
         onLoad(mapOf("token" to began))
