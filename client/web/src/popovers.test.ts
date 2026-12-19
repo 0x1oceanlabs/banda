@@ -16,7 +16,7 @@ const ROOT = join(__dirname, "../../..")
 const drawn = () => drawingFiles(ROOT).filter((path) => path.endsWith(".tsx"))
 
 /** Each `<PopoverContent …>`, to its `>`. */
-const popovers = (source: string) => openingTags(source, /<PopoverContent\b/g)
+const popovers = (source: string) => openingTags(source, /^<PopoverContent\b/)
 
 /** A width, a height, a padding or a gap of its own, in a class, under
  * a variant too, or in a style. */

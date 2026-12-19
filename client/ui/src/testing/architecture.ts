@@ -116,8 +116,7 @@ export function openingTags(source: string, at: RegExp): string[] {
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const text = node.getText(file)
-      if (new RegExp(at.source, at.flags.replace("g", "")).test(text))
-        found.push(text)
+      if (at.test(text)) found.push(text)
     }
     ts.forEachChild(node, visit)
   }
