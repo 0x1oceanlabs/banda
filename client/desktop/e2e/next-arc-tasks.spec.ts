@@ -9,6 +9,7 @@
  */
 import { expect, test } from "@playwright/test"
 import {
+  addWork,
   agentCalls,
   call,
   firstThread,
@@ -29,9 +30,9 @@ test.afterEach(async () => {
 })
 
 test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one as a tab of its card; an ordinary Task has no such tab (#3886)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  addWork(window)
   await send(window, "banda arc")
   const arc = { dir: await passOf(window) }
   await send(window, "Lead by hand")
@@ -48,7 +49,6 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
     task: threadNamed(window, "banda arc")!.id,
     arc: true,
   })
-  window.banda("act", "window.next")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
   const tab = card.getByRole("tab", { name: "Tasks", exact: true })
