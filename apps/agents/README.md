@@ -949,11 +949,18 @@ PR.
   asked with `ask` alone, not to a Project held out by name, without what
   the Person typed in a secret field, and says its machine. The card answers by the
   Window's `agents.answer`, a toast's door, which goes to that machine,
-  then reads again (`asking/away.ts`). Nothing tells this machine as it
-  is answered there, so the card reads again itself, in its one reader:
-  as it comes into sight, as the window comes to the front, as it sends
-  an answer, and every 30 s while it waits in sight in a window in
-  front. A read that does not reach that machine keeps the card as last
+  then reads again (`asking/away.ts`). That machine tells this one as the
+  Question is answered or closed there (#4096): `point`, of a Project
+  trusted, asks it `pointer_watch`, which keeps the pointer in
+  `agents_pointer_watches`; its listener `pointed-moves` takes the rows
+  as it hears `question.answered` or `question.closed`, and carries
+  `pointed_moved`, ids alone, back to the pointer's Project, which writes
+  `pointed.moved` with the pointer's entry on its Thread; its card reads
+  again. The rows go as the asking Task leaves, untold. The card reads
+  again itself too, in its one reader, for a machine from before and for
+  a Task gone: as it comes into sight, as the window comes to the front,
+  as it sends an answer, and every 30 s while it waits in sight in a
+  window in front. A read that does not reach that machine keeps the card as last
   read; one out of reach reads again as the window comes to the front.
   The asking engine judges the answer, and refuses one to a
   Question answered, closed or gone in its own words (#4096). A machine from before answers

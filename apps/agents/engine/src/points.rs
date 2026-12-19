@@ -85,7 +85,9 @@ pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     let away = asker.as_ref().is_some_and(|asker| asker.away);
     let (project, task, item) = (point.project.unwrap_or(here), point.task, point.entry);
     let (said, at) = (call.command(move |tx| write(tx, author, here, point, asker))).await?;
-    if away {
+    // Of a Project not trusted no Agent hears another's Questions move,
+    // as none reads them (`away`).
+    if away && call.project().trusted() {
         follow(call, project, PointerWatch { task, item, at }).await;
     }
     Ok(said)
@@ -204,7 +206,15 @@ struct Of {
 /// Queues, for each pointer kept at a Question answered or closed, that it
 /// moved, once: its ack is written with it.
 pub async fn moved(mut heard: Listener) {
-    while let Ok(Some(event)) = heard.next().await {
+    loop {
+        let event = match heard.next().await {
+            Ok(Some(event)) => event,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(%error, "the pointers of other machines stopped hearing their Questions");
+                return;
+            }
+        };
         let Some(project) = heard.project() else {
             return;
         };
@@ -284,9 +294,12 @@ pub async fn carry_moved(project: ModuleProject, effect: &Effect) -> Outcome {
 }
 
 /// Takes that the Question a pointer of this Project points at, on another
-/// machine, moved: its window reads it again. Nothing else is written.
+/// machine, moved: its window reads it again. Nothing else is written,
+/// and nothing of a pointer at another Project's Question than the one it
+/// came from.
 pub async fn pointed_moved(call: Call, moved: PointedMove) -> Result<(), Refusal> {
     let author = crate::elsewhere::from_elsewhere(&call, None)?;
+    let from = call.delivered_from();
     let PointedMove { thread, entry } = moved;
     call.command(move |tx| {
         let pointer = store::item(tx.sql(), entry)?.filter(|(of, item)| {
@@ -294,9 +307,9 @@ pub async fn pointed_moved(call: Call, moved: PointedMove) -> Result<(), Refusal
                 && matches!(
                     &item.body,
                     Body::Message {
-                        points: Some(_),
+                        points: Some(pointer),
                         ..
-                    }
+                    } if Some(pointer.project) == from
                 )
         });
         match pointer {
