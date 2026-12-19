@@ -70,7 +70,7 @@ export function Bell() {
             // Its tip says Quiet's key in force, as the foot's did, and
             // that the key is Quiet's.
             title={
-              !key ? named : `${quieted ? named : `${named} · Quiet`} (${key})`
+              key ? `${named}${quieted ? "" : " · Quiet"} (${key})` : named
             }
             data-quiet={quieted ? "" : undefined}
             className="relative text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
