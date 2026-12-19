@@ -17,7 +17,7 @@
 import { copyFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, withArc } from "./arc"
+import { type Arc, newArc, openTask, put, withArc } from "./arc"
 import { pdfOf } from "./pdf"
 import { PNG_1X1, PNG_3X2, type Window } from "./window"
 
@@ -72,12 +72,12 @@ async function openedHere() {
     )
   )
   copyFileSync(join(import.meta.dirname, "media.webm"), join(here, "clip.webm"))
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   // This machine's engine runs once the window's list is drawn: no Project
-  // of its own yet, the first run (ADR 0098, S11).
-  await expect(sidebar.getByText("Add a project to start")).toBeVisible()
+  // of its own yet, the first run, its first Arc's draft (#3892).
+  await expect(sidebar.locator("[data-new-arc=first]")).toBeVisible()
   const project = JSON.parse(window.banda("project", "add", here)).ok
     .id as string
   window.banda(
@@ -89,8 +89,7 @@ async function openedHere() {
     JSON.stringify({ harness: "fake", text: TITLE, settings: null })
   )
   // A Project added from outside shows as its machine says so (ADR 0127).
-  await sidebar.getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { page, thread, composer }

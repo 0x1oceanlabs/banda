@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process"
 import { rmSync } from "node:fs"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, startWindow, type Window } from "./window"
 
 let window: Window | undefined
 let dir: string | undefined
@@ -47,12 +47,10 @@ test("closing the window leaves the engine and its Agent at work, and Quit Banda
     "no systemd of the user's here, as in CI's containers: the engine stays the window's child"
   )
   const env = { BANDA_ENGINE_AS: "service" }
-  window = await startWindow({ old: true, env })
+  window = await startWindow({ env })
   dir = window.dir
-  const { thread, composer } = await firstThread(window.page)
-  await composer.fill("wait")
-  await composer.press("Enter")
-  await expect(thread.getByText("Waiting.", { exact: true })).toBeVisible()
+  const { card } = await cardTask(window, "wait")
+  await expect(card.getByText("Waiting.", { exact: true })).toBeVisible()
   const started = statusOf(window)
   expect(started.running).toBe(true)
   expect(started.unit).toMatch(/^banda-local-engine-[0-9a-f]{8}$/)
@@ -74,7 +72,7 @@ test("closing the window leaves the engine and its Agent at work, and Quit Banda
   expect(threads[0].latest.state).toBe("running")
 
   // A window opened again attaches to it, and finds the Agent at work.
-  window = await startWindow({ old: true, env, dir })
+  window = await startWindow({ env, dir })
   const page = window.page
   await expect(page.getByText("Waiting.", { exact: true })).toBeVisible()
   expect(statusOf(window).pid).toBe(started.pid)
@@ -93,13 +91,11 @@ test("closing the window leaves the engine and its Agent at work, and Quit Banda
 })
 
 test("main runs the page's Quit Banda, as macOS's Quit does while Agents work, and it asks first (ADR 0086, decision 3)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   dir = window.dir
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("wait")
-  await composer.press("Enter")
-  await expect(thread.getByText("Waiting.", { exact: true })).toBeVisible()
+  const { card } = await cardTask(window, "wait")
+  await expect(card.getByText("Waiting.", { exact: true })).toBeVisible()
 
   // As main does on macOS where `banda stop` refused (closing.ts): it runs
   // the action in the window, on the road it asks the page's actions by

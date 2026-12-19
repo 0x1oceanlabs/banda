@@ -22,7 +22,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { connect } from "node:net"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
 import {
   agentSays,
   bandaMenu,
@@ -47,12 +47,6 @@ test.afterEach(async () => {
 
 /** The title of arc's Thread in "Same". */
 const TITLE = "Bench same path"
-
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
 
 /** arc's dot in the sidebar's foot, which says how it stands: `live`, or
  * `away` (ADR 0098, decision 18). */
@@ -90,10 +84,9 @@ async function opened({
   const project = JSON.parse(arc.banda("project", "add", there)).ok.id as string
   arc.send(project, TITLE)
   await expect.poll(() => arc!.states(project)).toEqual([[TITLE, "done"]])
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   // This machine's engine runs by now.
   window.banda("project", "add", here)
@@ -409,7 +402,9 @@ test("signs: arc's Project shows its own picture, read from arc's engine, in arc
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#2563eb"/></svg>',
     },
   })
-  const picture = arcOf(page).locator('[data-sign="picture"] img')
+  const picture = page
+    .getByRole("complementary", { name: "Sidebar" })
+    .locator('[data-sign="picture"] img')
   await expect(picture).toBeVisible()
   await expect(picture).toHaveAttribute("src", /^data:image\/svg/)
   await shot(page, "arc-sign")

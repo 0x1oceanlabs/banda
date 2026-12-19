@@ -1,6 +1,6 @@
 import type { AppUpdate } from "@banda/contract/updates"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -17,7 +17,7 @@ const tell = (window: Window, app: AppUpdate) => {
 }
 
 test("Banda's update shows on the bar as it downloads, is ready, or cannot install", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const known = { name: "Banda Dev", running: "0.1.0-dev.62" }
   const coming = {
@@ -25,7 +25,7 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
     phase: "downloading" as const,
     version: "0.1.0-dev.66",
   }
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   const downloading = page.getByRole("button", { name: /^Downloading/ })
 
   // A download that is over in two seconds never shows.
@@ -81,10 +81,10 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
 })
 
 test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 0045, ADR 0137)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const known = { name: "Banda Dev", running: "0.1.0-dev.101", always: true }
-  await firstThread(page)
+  await cardTask(window)
 
   // With nothing to say it stands there, quiet.
   tell(window, { ...known, phase: "none" })
@@ -126,10 +126,10 @@ test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 00
 })
 
 test("on macOS the widget says a version is out, with its brew command (ADR 0033, decision 6)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, app } = window
   const command = "brew update && brew upgrade --cask banda-dev"
-  await firstThread(page)
+  await cardTask(window)
   tell(window, {
     name: "Banda Dev",
     running: "0.1.0-dev.62",
@@ -156,7 +156,7 @@ test("on macOS the widget says a version is out, with its brew command (ADR 0033
 })
 
 test("Update is one call: the engine holds it for the Agents its restart would stop, asks the app, and the new window says it updated (ADR 0072, ADR 0137)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   const known = { name: "Banda", running: "0.1751.0" }
   const ready = { ...known, phase: "ready" as const, version: "0.1763.0" }
@@ -166,7 +166,7 @@ test("Update is one call: the engine holds it for the Agents its restart would s
       held?: boolean
       wants_app?: number
     }
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
 
   // A Thread works, on an engine that stops with the window, as a
   // checkout's does and Windows': Update asks first, and waiting is the

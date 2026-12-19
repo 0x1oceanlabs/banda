@@ -23,6 +23,7 @@ import {
   openedFromArc,
   put,
   shot,
+  openTask,
   withArc,
 } from "./arc"
 import { pdfOf } from "./pdf"
@@ -59,12 +60,6 @@ const dotOf = (page: Page) =>
     .getByRole("complementary", { name: "Sidebar" })
     .locator("[data-machines]")
 
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
-
 /**
  * "Same" on arc with its files and a Thread done, open in the window from
  * arc's part of the sidebar; this machine has its own "Same" at the same
@@ -94,10 +89,9 @@ async function onArc(files: Record<string, string | Uint8Array> = {}) {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   // This machine's engine runs by now.
   window.banda("project", "add", here)
@@ -181,11 +175,8 @@ test("files: arc's tree lists arc's folder, its places are arc's, a file opens f
   )
   expect(readFileSync(join(here, "who.txt"), "utf8")).toBe("mac\n")
 
-  // Its Pane only showed it: closed, nothing runs on there (#3936).
-  await who
-    .getByRole("button", { name: /^Close / })
-    .first()
-    .click()
+  // Its tab only showed it: closed, nothing runs on there (#3936).
+  await page.getByRole("button", { name: "Close who.txt" }).click()
   await expect(who).toHaveCount(0)
   await leftNothingRunning(page)
 })
@@ -348,11 +339,15 @@ test("a markdown of arc's is drawn with arc's picture, its links open in this de
     "https://example.com/page",
     `http://localhost:${here}/`,
   ])
-  // JSON's view and the PDF's read arc's bytes, in ranges for the PDF.
+  // JSON's view and the PDF's read arc's bytes, in ranges for the PDF,
+  // each opened from the tree's tab.
+  const files = page.getByRole("tab", { name: "Same", exact: true })
+  await files.click()
   await row("data.json").dblclick()
   const data = page.getByRole("region", { name: "data.json", exact: true })
   await expect(data.getByRole("tree", { name: "data.json" })).toBeVisible()
   await expect(data.getByText("does not parse")).toHaveCount(0)
+  await files.click()
   await row("manual.pdf").dblclick()
   const pdf = page.getByRole("region", { name: "manual.pdf", exact: true })
   await expect(
