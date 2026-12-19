@@ -3,7 +3,7 @@
  * the Bar, under Quiet (ADR 0048, decision 3, as amended; #4436). */
 import type { ProjectId } from "@banda/contract"
 import { defineModule } from "@banda/ui/module"
-import { Recent } from "./Recent"
+import { Recent } from "./BellCard"
 import { startTelling, type Teller } from "./teller"
 import { GO_TO } from "./system"
 import { toldOf } from "./told"

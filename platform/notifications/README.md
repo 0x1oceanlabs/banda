@@ -3,7 +3,7 @@
 `platform/notifications`, a part of the platform. Tells you of what calls,
 by toasts and the desktop's notifications; the last notices fill the
 Bar's bell, under Quiet (the Window's Slot `bar.bell`,
-`pane/src/Recent.tsx`; #4436).
+`pane/src/BellCard.tsx`; #4436).
 
 ## Who is told
 
