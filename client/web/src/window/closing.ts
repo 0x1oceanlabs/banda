@@ -35,7 +35,7 @@ import {
   type Workspaces,
 } from "../tiling/model"
 import type { Change } from "../tiling/arrange"
-import { closing, pickOf, placed, type Placing } from "../tiling/opening"
+import { closing, openingHere, pickOf, type Placing } from "../tiling/opening"
 
 /** The Pane the Person is asked about, what closes it, and what brings
  * it in front as its question shows. */
@@ -247,10 +247,10 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
 
 /**
  * `pane.pick` as the new window runs it with `group`, as an archive's
- * Undo asks it (#4312): it goes to the Task's Agent as ever, and opens
- * again into its Group the Panes its put-away closed, in the order they
- * stood, the one that was in front last, in front. One shown already
- * stays as it is.
+ * Undo asks it (#4312): it goes to the Task's Agent as ever, and once it
+ * is drawn, opens again into its Group the Panes its put-away closed, as
+ * the card's + opens one, the one that was in front last, in front. One
+ * the Group shows already stays as it is.
  */
 export function pickingBack<T extends PutsAway>(action: Action<T>): Action<T> {
   return {
@@ -261,22 +261,26 @@ export function pickingBack<T extends PutsAway>(action: Action<T>): Action<T> {
       const about = picked && showsOf(picked.pane)
       if (args?.group !== true || !on.here.get().next || !about) return
       const { project } = picked
+      const lead = showing(on.drawn(), { project, about }, showsOf)
+      if (!lead) return
       const back = on.closing.take(project, about)
       for (const one of [
         ...back.filter((one) => !one.front),
         ...back.filter((one) => one.front),
       ])
-        on.change((w) => {
-          const lead = showing(w, { project, about }, showsOf)
-          return (
-            lead &&
-            placed(w, one.project, one.pane, on.placing(), {
-              place: "group",
-              from: lead.id,
+        on.change((w) =>
+          openingHere(
+            w,
+            one.project,
+            one.pane,
+            on.placing(),
+            lead.id,
+            "group",
+            {
               focus: one.front,
-            })
+            }
           )
-        })
+        )
     },
   }
 }
