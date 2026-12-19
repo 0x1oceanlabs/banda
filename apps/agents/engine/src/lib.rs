@@ -2726,7 +2726,8 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ANSWER_ON => elsewhere::carry_on(project, &effect).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
-            points::WATCH | points::MOVED => points::carry_pointing(project, &effect).await,
+            points::WATCH => points::carry_pointing(project, &effect, "pointer_watch").await,
+            points::MOVED => points::carry_pointing(project, &effect, "pointed_moved").await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
                 wakes::run(project, &effect, &self.arcs, self.turns_a_day()).await
