@@ -63,15 +63,22 @@ export function MessageBox({
     [takes]
   )
 
+  // One goes at a time: a second press before the box is drawn again
+  // still sees the old box, and would send the same words twice.
+  const going = useRef(false)
   const send = () => {
-    if (!sends(box)) return
+    if (going.current || !sends(box)) return
+    going.current = true
     const text = box.text.trim()
     does({ does: "sent" })
     // With no link the page cannot send either: it is not asked.
     const went: Promise<Went> = away
       ? Promise.resolve({ unsent: boxSaid.noLink(away) })
       : written(text)
-    void went.then((went) => does({ does: "went", went }))
+    void went.then((went) => {
+      going.current = false
+      does({ does: "went", went })
+    })
   }
   const able = sends(box)
   const lost = away ? boxSaid.away(away) : undefined
