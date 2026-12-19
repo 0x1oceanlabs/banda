@@ -153,6 +153,9 @@ export type WritesThere = {
   /** Takes the Pane's send, which sends what the place wrote as the
    * Pane's composer would; it answers the call that lets it go. */
   takes: (send: (text: string) => Promise<Sent>) => () => void
+  /** Whether a Question stands open in the Pane, whose form is the
+   * Pane's: the place gives it its box's room meanwhile (#4513). */
+  asking: (open: boolean) => void
 }
 
 /** What a Pane says it shows now (`PaneProps.label`). */

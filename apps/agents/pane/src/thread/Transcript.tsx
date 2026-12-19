@@ -267,7 +267,9 @@ export function Transcript({
           <MessageScrollerContent
             data-chat
             className={cn(
-              "mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-4 pb-6",
+              // Under a place's own controls, as the phone's bar, it scrolls
+              // under them and its first line clears them (#4512).
+              "mr-auto ml-(--chat-left,auto) w-full max-w-3xl gap-5 px-(--chat-gutter) pt-[calc(--spacing(4)+var(--under-top))] pb-6",
               // The composer has the Thread's whole width. Here the
               // scrollbar already takes part of the right gutter, zero
               // for an overlay scrollbar. Keep both text edges aligned.

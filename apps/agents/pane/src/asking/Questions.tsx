@@ -505,7 +505,9 @@ function Answers({
                 onClick={() => onAnswer(choice.id)}
               >
                 {plain(choice.name)}
-                <DropdownMenuShortcut>{number(choice)}</DropdownMenuShortcut>
+                <DropdownMenuShortcut className="pointer-coarse:hidden">
+                  {number(choice)}
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

@@ -892,6 +892,10 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
 :root {
   /* The room beside prose, for a narrow Pane. */
   --chat-gutter: 1rem;
+  /* What of the page lies under a place's own controls, as the phone's
+     bar and box: its bridge says them (#4512); none elsewhere. */
+  --under-top: 0px;
+  --under-bottom: 0px;
 }
 /* Banda tiles: a Thread is often half a screen or less, beside another.
    Its text follows the Pane's width, not the window's; a wide one reads

@@ -174,8 +174,9 @@ export function bridge(link: Link, paired: Paired, shows: Shows): Bridge {
         case "writes":
         case "sent":
         case "unsent":
-          // The message box's words (#4422): the frame has no box yet,
-          // and tells the page nothing was written.
+        case "asking":
+          // The message box's words (#4422, #4513): the frame has no box
+          // yet, and tells the page nothing was written.
           return
         default: {
           const { id } = said

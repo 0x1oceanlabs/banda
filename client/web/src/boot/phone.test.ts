@@ -295,6 +295,13 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
     { says: "writes", text: "a quote", quote: true },
     { says: "writes", text: "put back" },
   ])
+  // Whether a Question stands open, so the app gives it its box's room.
+  writes.asking(true)
+  writes.asking(false)
+  expect(app.said.filter((line) => line.says === "asking").map(bare)).toEqual([
+    { says: "asking", open: true },
+    { says: "asking", open: false },
+  ])
 })
 
 test("what was written as the page loaded goes once its Thread takes the box, one after another (#4452)", async () => {
@@ -319,4 +326,26 @@ test("what was written as the page loaded goes once its Thread takes the box, on
     expect(app.said.filter((line) => line.says === "sent")).toHaveLength(2)
   )
   expect(send.mock.calls).toEqual([["a"], ["b"]])
+})
+
+test("what lies under the app's controls is the page's to pad by, as it changes (#4512)", async () => {
+  const style = new Map<string, string>()
+  vi.stubGlobal("document", {
+    documentElement: {
+      style: {
+        setProperty: (name: string, value: string) => style.set(name, value),
+      },
+    },
+  })
+  await load()
+  const tell = (top: number, bottom: number) =>
+    app.hears!(JSON.stringify({ says: "under", top, bottom }))
+  tell(59, 88)
+  expect(Object.fromEntries(style)).toEqual({
+    "--under-top": "59px",
+    "--under-bottom": "88px",
+  })
+  // The keyboard up, then the box gone for a Question.
+  tell(59, 336)
+  expect(style.get("--under-bottom")).toBe("336px")
 })

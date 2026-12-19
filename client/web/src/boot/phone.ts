@@ -133,6 +133,15 @@ async function written(id: number, text: string, route: string) {
   )
 }
 
+/** How much of the page's top and bottom lies under the app's own
+ * controls (#4512), for what the page draws: a Thread's messages scroll
+ * under the top, and its foot clears the bottom. */
+function under(top: number, bottom: number) {
+  const root = document.documentElement.style
+  root.setProperty("--under-top", `${top}px`)
+  root.setProperty("--under-bottom", `${bottom}px`)
+}
+
 /** Takes one line of the app's: an answer, what a socket heard, or what
  * the Person wrote in its box. A line that does not read whole is
  * nothing. */
@@ -150,6 +159,7 @@ function heard(line: string) {
   }
   if (said.says === "written")
     return void written(said.id, said.text, said.route)
+  if (said.says === "under") return under(said.top, said.bottom)
   const socket = sockets.get(said.socket)
   if (said.says === "opened") socket?.onopen?.()
   else if (said.says === "text") socket?.onmessage?.({ data: said.text })
@@ -278,6 +288,7 @@ export const phoneSays = app && {
   writes: {
     put: ({ text, quote }: Written) =>
       tell({ says: "writes", text, ...(quote && { quote }) }),
+    asking: (open: boolean) => tell({ says: "asking", open }),
     takes: (send: (text: string) => Promise<Sent>) => {
       sends = send
       // Each in turn, as the Thread sends one at a time: the first now.
