@@ -99,6 +99,16 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
       if (isMainFrame && line != null) onSays(mapOf("line" to line))
     }
     addView(made, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    // React Native lays out the views it made and no other: a WebView
+    // made after the first layout, as one for a renderer that died, takes
+    // the view's size here, or it is there with no size.
+    if (width > 0 && height > 0) {
+      made.measure(
+        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+      )
+      made.layout(0, 0, width, height)
+    }
     web = made
     views.add(this)
   }
