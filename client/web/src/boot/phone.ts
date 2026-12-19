@@ -98,16 +98,21 @@ let sends: ((text: string) => Promise<Sent>) | undefined
 /** Why a message written in the app's box did not go where no Thread
  * took the box in time. */
 const NO_BOX = "This page takes no message yet."
+/** Why one written for another Task than the page shows now did not go:
+ * the app's route changed while it was on its way (#4452). */
+const ANOTHER = "This message was for another Task."
 /** How long a message written before the Thread took the box waits for
  * it, in ms, as the page loads its Thread: under the app's 15 s. */
 export const TAKES_IN = 10_000
 /** What was written before a Thread took the box, sent once one does. */
-const early: (() => void)[] = []
+const early: (() => Promise<void>)[] = []
 
-/** Sends what the Person wrote in the app's box, `id`, by the Pane's
- * send, and says once what became of it. One written before a Thread
- * took the box waits for it a while (`TAKES_IN`). */
-async function written(id: number, text: string) {
+/** Sends what the Person wrote in the app's box, `id`, under `route`,
+ * by the Pane's send, and says once what became of it. One written
+ * before a Thread took the box waits for it a while (`TAKES_IN`); one
+ * written under another route than the page shows goes nowhere. */
+async function written(id: number, text: string, route: string) {
+  if (route !== location.hash) return tell({ says: "unsent", id, why: ANOTHER })
   if (!sends) {
     const late = setTimeout(() => {
       early.splice(early.indexOf(now), 1)
@@ -115,7 +120,7 @@ async function written(id: number, text: string) {
     }, TAKES_IN)
     const now = () => {
       clearTimeout(late)
-      void written(id, text)
+      return written(id, text, route)
     }
     early.push(now)
     return
@@ -143,7 +148,8 @@ function heard(line: string) {
     else asked.no(new Error(`The phone answered ${asked.says} otherwise.`))
     return
   }
-  if (said.says === "written") return void written(said.id, said.text)
+  if (said.says === "written")
+    return void written(said.id, said.text, said.route)
   const socket = sockets.get(said.socket)
   if (said.says === "opened") socket?.onopen?.()
   else if (said.says === "text") socket?.onmessage?.({ data: said.text })
@@ -274,7 +280,9 @@ export const phoneSays = app && {
       tell({ says: "writes", text, ...(quote && { quote }) }),
     takes: (send: (text: string) => Promise<Sent>) => {
       sends = send
-      for (const now of early.splice(0)) now()
+      // Each in turn, as the Thread sends one at a time: the first now.
+      const [first, ...rest] = early.splice(0)
+      if (first) void rest.reduce((last, now) => last.then(now), first())
       return () => {
         if (sends === send) sends = undefined
       }

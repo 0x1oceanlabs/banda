@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import { withHost } from "@banda/core"
 import { HostsContext, useOurs, useReach } from "@banda/core/react"
@@ -8,9 +8,9 @@ import { useMachine, useModules } from "@banda/ui/hooks/use-status"
 import { Previewers } from "@banda/ui/lib/previewers"
 import type { Args } from "@banda/ui/module"
 import type { Label, PaneState, WritesThere } from "@banda/ui/pane"
-import { kindOf, labelOf, previewers } from "../registry"
+import { kindOf, labelOf, previewers, showsOf } from "../registry"
 import { gateOf, type Handle, PaneMount, usePaneHandles } from "../tiling/mount"
-import { oneRoute, type Shown } from "@banda/contract/one"
+import { NEW, oneRoute, type Shown } from "@banda/contract/one"
 
 /** What the one Pane says to the place that shows it: the phone's frame,
  * or a browser's tab. */
@@ -113,12 +113,19 @@ function Shows({
   said: Said
 }) {
   const kind = kindOf(kindName)
+  // A new one where the place writes: its kind's new Pane (#4452).
+  const fresh = shows === NEW
   // Its args as its kind makes them for what it shows (`PaneKind.named`):
-  // a kind that names none is no Pane a link shows, as a terminal.
-  const [named] = useState(() => kind?.named?.(shows))
+  // a kind that names none is no Pane a link shows, as a terminal; a new
+  // one, none where no place writes.
+  const [named] = useState(() =>
+    fresh ? writes && kind?.named && kind.start : kind?.named?.(shows)
+  )
   // What the Pane keeps of itself as it loads, as a Thread its title.
   const [args, setArgs] = useState<Args | undefined>(named)
   const [gone, setGone] = useState(false)
+  // Whether the new one made was said to the place (#4452).
+  const made = useRef(false)
   // What it says it shows, as a Thread its title once loaded.
   const [label, setLabel] = useState<Label>()
   const reach = useReach(project, undefined)
@@ -133,18 +140,32 @@ function Shows({
   const handle = useMemo<Handle>(
     () => ({
       open: (next, _place, into = project) => said.opens(into, next),
-      update: setArgs,
+      update: (next) => {
+        // The new one made by its first send, said once: the place moves
+        // to it.
+        const now = fresh ? showsOf({ kind: kindName, args: next }) : null
+        if (now && !made.current) {
+          made.current = true
+          said.opens(project, { kind: kindName, args: next })
+        }
+        setArgs(next)
+      },
       close: () => setGone(true),
       label: (now) => setLabel(now ?? undefined),
     }),
-    [project, said]
+    [project, said, fresh, kindName]
   )
   const { title } = labelOf(pane, label)
   useEffect(() => said.title(title), [said, title])
   const gate = gateOf(pane, there === undefined ? undefined : runs, modules)
-  // It shows one thing that is there, as a Task by its ID, and makes
-  // none: a link opened is never a Task started or a shell run.
-  if (!named || kind?.shows?.(named) !== shows) return <Words>{NOT_ONE}</Words>
+  // It shows one thing that is there, as a Task by its ID, or a new one
+  // only its place's first send makes: a link opened is never a Task
+  // started or a shell run.
+  if (
+    !named ||
+    showsOf({ kind: kindName, args: named }) !== (fresh ? null : shows)
+  )
+    return <Words>{NOT_ONE}</Words>
   if (gone) return <Words>This Pane is gone.</Words>
   if (reach.host === null && known)
     return <Words>No machine Banda reaches has this Project.</Words>

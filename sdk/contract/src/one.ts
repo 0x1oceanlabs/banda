@@ -30,6 +30,13 @@ export type Shown = {
   writes?: true
 }
 
+/** What a route shows in place of an ID for a new one, where its place
+ * writes the messages (`/writes`): the kind's new Pane, as its menu
+ * opens it, made by the Person's first send there and never by the link
+ * (#4452). Once made, the page says it opens the Pane of what was made,
+ * and the place moves to its route. */
+export const NEW = "new"
+
 /** The page's route that shows `shown` as the only Pane of a place with
  * no window around it (ADR 0202, decision 2): the phone's frame names its
  * Pane so, a Task's Thread with no composer ending in `/writes`. */

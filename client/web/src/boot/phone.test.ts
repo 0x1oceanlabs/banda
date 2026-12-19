@@ -50,6 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   delete (globalThis as { bandaPhone?: Fake }).bandaPhone
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 /** The page's boot for the phone, loaded as the page loads it: after the
@@ -230,6 +231,9 @@ test("what the one Pane says goes to the app", async () => {
   ])
 })
 
+/** The route the app gave the page, as the box's messages name it. */
+const ROUTE = "#one/p1/agents.task/t1/writes"
+
 test("what the Person writes in the app's box goes by the Thread's send, and the page says once what became of it (#4422)", async () => {
   const { phoneSays, TAKES_IN } = await import("./phone")
   const { writes } = phoneSays!
@@ -237,8 +241,9 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
     app.said
       .filter((line) => line.says === "sent" || line.says === "unsent")
       .map(bare)
-  const write = (id: number, text: string) =>
-    app.hears!(JSON.stringify({ says: "written", id, text }))
+  const write = (id: number, text: string, route = ROUTE) =>
+    app.hears!(JSON.stringify({ says: "written", id, text, route }))
+  vi.stubGlobal("location", { hash: ROUTE })
   // Before a Thread took the box, it waits for one a while; then it is
   // said unsent.
   vi.useFakeTimers()
@@ -273,6 +278,16 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
   vi.useRealTimers()
   expect(send).toHaveBeenCalledTimes(2)
   expect(told().at(-1)).toMatchObject({ says: "unsent", id: 4 })
+  // One written for the Task the page showed before goes nowhere (#4452).
+  writes.takes(send as never)
+  write(5, "for the last", "#one/p1/agents.task/t0/writes")
+  await settle()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(told().at(-1)).toEqual({
+    says: "unsent",
+    id: 5,
+    why: "This message was for another Task.",
+  })
   // What the Thread would put in its composer goes to the box.
   writes.put({ text: "a quote", quote: true })
   writes.put({ text: "put back" })
@@ -280,4 +295,28 @@ test("what the Person writes in the app's box goes by the Thread's send, and the
     { says: "writes", text: "a quote", quote: true },
     { says: "writes", text: "put back" },
   ])
+})
+
+test("what was written as the page loaded goes once its Thread takes the box, one after another (#4452)", async () => {
+  const { phoneSays } = await import("./phone")
+  vi.stubGlobal("location", { hash: ROUTE })
+  for (const [id, text] of [
+    [1, "a"],
+    [2, "b"],
+  ] as const)
+    app.hears!(JSON.stringify({ says: "written", id, text, route: ROUTE }))
+  // The Thread sends one at a time, as its Send does.
+  let going = false
+  const send = vi.fn(async () => {
+    if (going) return { unsent: "Your last message is still on its way." }
+    going = true
+    await settle()
+    going = false
+    return { sent: true } as const
+  })
+  phoneSays!.writes.takes(send)
+  await vi.waitFor(() =>
+    expect(app.said.filter((line) => line.says === "sent")).toHaveLength(2)
+  )
+  expect(send.mock.calls).toEqual([["a"], ["b"]])
 })
