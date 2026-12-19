@@ -29,6 +29,7 @@
 //! then kept, in that order: the engine runs no copy it did not take, and
 //! one it refused leaves the App as it ran.
 
+mod fact;
 mod fetched;
 pub use fetched::is_address;
 pub mod folder;
@@ -46,6 +47,7 @@ use banda_kernel::{
     Scope, Stream, TurnedOff, now_ms,
 };
 use banda_system::host::Node;
+use fact::Fact;
 use folder::{Address, Folder};
 use installed::{Given, Install as Kept, Installed, InstalledFrom, Repository};
 use schemars::JsonSchema;
@@ -207,7 +209,7 @@ pub struct Set {
 }
 
 /// A setting of an installed App, and what its Person gave.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct SettingGiven {
     pub name: String,
@@ -354,8 +356,10 @@ impl Found {
     }
 }
 
-/// An installed App to remove.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
+/// An installed App to remove; also what the fact `removed` says
+/// (`fact.rs`): a field changed here changes what the log says, and one
+/// the log kept before must still read.
+#[derive(Debug, Serialize, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct Remove {
     /// Its id, as `clients`.
@@ -390,8 +394,10 @@ pub enum ExportPiece {
     },
 }
 
-/// An App installed on this machine from a folder.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+/// An App installed on this machine from a folder; also what the fact
+/// `installed` says (`fact.rs`): a field changed here changes what the
+/// log says, and one the log kept before must still read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "apps/")]
 pub struct InstalledApp {
     pub id: String,
@@ -413,6 +419,7 @@ pub struct InstalledApp {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
     /// What it asks its Person for, and what they gave.
+    #[serde(default)]
     pub settings: Vec<SettingGiven>,
 }
 
@@ -429,7 +436,7 @@ pub struct Installing {
 }
 
 banda_kernel::methods! {
-    Apps(Call) as "AppsMethods" in "apps/" {
+    Apps(Call) as "AppsMethods" in "apps/" facts Fact {
         /// Each App this engine runs, and each part of the platform: its
         /// id, its version, the major of the App API it is written to, and
         /// the methods its engine part gives, `<id>.<name>`, each with its
@@ -883,7 +890,8 @@ impl Apps {
         // receipt: a resend copies nothing again.
         let (author, said) = (call.participant(), answer.app.clone());
         call.command(move |tx| {
-            tx.emit("installed", 1, Some(&said.id), author, &said)?;
+            let id = said.id.clone();
+            Fact::Installed(said).emit(tx, Some(&id), author)?;
             Ok(())
         })
         .await?;
@@ -933,8 +941,8 @@ impl Apps {
         let _ = tokio::task::spawn_blocking(move || installed.tidy(&id)).await;
         let author = call.participant();
         call.command(move |tx| {
-            let removed = serde_json::json!({ "id": params.id });
-            tx.emit("removed", 1, Some(&params.id), author, &removed)?;
+            let id = params.id.clone();
+            Fact::Removed(params).emit(tx, Some(&id), author)?;
             Ok(())
         })
         .await

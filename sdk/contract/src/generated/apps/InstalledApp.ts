@@ -4,7 +4,9 @@ import type { Repository } from "./Repository";
 import type { SettingGiven } from "./SettingGiven";
 
 /**
- * An App installed on this machine from a folder.
+ * An App installed on this machine from a folder; also what the fact
+ * `installed` says (`fact.rs`): a field changed here changes what the
+ * log says, and one the log kept before must still read.
  */
 export type InstalledApp = { id: string, name: string, 
 /**

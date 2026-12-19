@@ -3,6 +3,7 @@ import type { Fact as agents_facts } from "./agents/Fact"
 import type { Fact as browser_facts } from "./browser/Fact"
 import type { Fact as git_facts } from "./git/Fact"
 import type { Fact as pulls_facts } from "./pulls/Fact"
+import type { Fact as apps_facts } from "./apps/Fact"
 import type { Fact as harnesses_facts } from "./harnesses/Fact"
 import type { Fact as network_facts } from "./network/Fact"
 import type { Fact as problems_facts } from "./problems/Fact"
@@ -16,6 +17,7 @@ export type Facts = {
   browser: browser_facts
   git: git_facts
   pulls: pulls_facts
+  apps: apps_facts
   harnesses: harnesses_facts
   network: network_facts
   problems: problems_facts
