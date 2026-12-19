@@ -191,7 +191,9 @@ test("files: arc's Agent writes the file under unsaved text, and the conflict ba
   // so its write lands before the text rests the 500 ms a save waits.
   await composer.fill("walk the files")
   await composer.press("Enter")
-  await expect(thread.getByText("Read notes.md").last()).toBeVisible()
+  // The read is already complete. The running turn keeps it under its clock.
+  await thread.getByRole("button", { name: /^Working for/ }).click()
+  await expect(thread.getByText("Read notes.md")).toBeVisible()
   await composer.fill("go on")
   await util.locator('[data-line="2"]').first().click()
   await expect.poll(() => inEditor(page)).toBe(true)
