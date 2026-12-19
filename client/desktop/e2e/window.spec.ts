@@ -7514,7 +7514,6 @@ test("a Project's menu opens its settings, where it is pinned, named, archived a
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open folder",
     "Project settings…",
-    "Archive its Tasks",
     "Remove from Banda…",
   ])
   await page.screenshot({ path: "test-results/32-project-menu.png" })

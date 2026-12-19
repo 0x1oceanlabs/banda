@@ -291,6 +291,11 @@ From the audit (`2-code.md`):
     Remove); one not trusted is said over the composer of its own Tasks
     (Trust… / Not now), and found again in the mode's menu._
 
+    _Amended 2026-12-19 by Roma ("Убрать и его", after "убрать вот эту
+    вот массовую архивацию… человек будет архивировать по одному каждый
+    чат"): the menu has no Archive its Threads. A Task is archived one
+    at a time, from its card._
+
 ### Search
 
 17. **Search filters the list where it is** (`Alt+Space` or a click; the
