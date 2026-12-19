@@ -36,8 +36,9 @@ pub(crate) fn key(file: &Path) -> std::io::Result<(Ed25519KeyPair, Option<[u8; 3
 
 /// The private seed of `pkcs8`, an Ed25519 key as ring writes it: PKCS#8
 /// v2, 83 bytes, the seed after a prefix of 16 and the public key after
-/// it. None for another layout ring reads too, as an older ring's.
-fn seed_of(pkcs8: &[u8]) -> Option<[u8; 32]> {
+/// it. None for another layout ring reads too, as an older ring's. A
+/// `banda` CLI reads its own key's so (#3380).
+pub fn seed_of(pkcs8: &[u8]) -> Option<[u8; 32]> {
     const PREFIX: [u8; 16] = [
         0x30, 0x51, 0x02, 0x01, 0x01, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
         0x20,

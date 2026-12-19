@@ -189,7 +189,7 @@ impl Ways for Quieting<'_> {
         let coming = Coming {
             device: door.device,
             sign,
-            page: true,
+            comes: crate::ComesAs::Page,
         };
         let mut there = (self.doors.hello(pipe, &door.host_key, coming)).await?;
         there.ask("network.quiet", self.params.clone()).await
@@ -334,7 +334,7 @@ mod tests {
             _: &str,
             coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
-            assert!(!(coming.sign)(b"hello").is_empty() && coming.page);
+            assert!(!(coming.sign)(b"hello").is_empty() && coming.comes == crate::ComesAs::Page);
             Ok(Box::new(Takes))
         }
     }

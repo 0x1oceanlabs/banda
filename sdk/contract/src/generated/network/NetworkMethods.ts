@@ -188,8 +188,9 @@ hold: StreamMethod<Hold, Held>,
  * keeps a line to its door while no other road answers. An engine
  * that stopped there as asked is started only with `start`. Where
  * ssh goes is the row's, never the call's. For the Person's
- * gesture at this machine's window alone: a program on the machine
- * with no pass (`here`), and only by the window's own key.
+ * gesture at this machine: a program on the machine with no pass
+ * (`here`), by the key of this machine's window or of the
+ * Person's `banda` CLI, which is paired there as a CLI.
  */
 bring: StreamMethod<Bring, Held>, 
 /**

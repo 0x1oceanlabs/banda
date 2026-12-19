@@ -177,8 +177,18 @@ pub async fn status(places: &Places, follow: bool, with_parent: bool) -> Result<
 /// and the system it runs, where it is this machine (no `--host`).
 async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
     let (line, named) = if pass {
-        match tokio::time::timeout(ANSWERS_WITHIN, Client::connect(places)).await {
-            Ok(Ok(client)) => {
+        // Another machine's is reached within the CLI's own bound there
+        // (`there.rs`), and one not reached says why.
+        let reached = match crate::there::named() {
+            Some(_) => Some(Client::connect(places).await?),
+            None => match tokio::time::timeout(ANSWERS_WITHIN, Client::connect(places)).await {
+                Ok(Ok(client)) => Some(client),
+                Ok(Err(refused @ Failure::Refused(_))) => return Err(refused),
+                _ => None,
+            },
+        };
+        match reached {
+            Some(client) => {
                 let line = Status {
                     running: true,
                     protocol: Some(banda_kernel::devices::PROTOCOLS.max),
@@ -186,8 +196,7 @@ async fn status_line(places: &Places, pass: bool) -> Result<Status, Failure> {
                 };
                 (welcomed(line, &client), client.named().cloned())
             }
-            Ok(Err(refused @ Failure::Refused(_))) => return Err(refused),
-            _ => (Status::default(), None),
+            None => (Status::default(), None),
         }
     } else {
         match answering(places).await {

@@ -9,7 +9,7 @@
 use crate::Failure;
 use crate::client::Client;
 use crate::places::Places;
-use banda_kernel::CommandId;
+use banda_kernel::{CommandId, Refusal};
 use banda_network::DeviceKind;
 use clap::Subcommand;
 use serde_json::{Value, json};
@@ -112,6 +112,42 @@ pub async fn devices(places: &Places, what: DevicesCommand) -> Result<(), Failur
         DevicesCommand::Invite => ask(&mut client, "network.invite", json!({})).await?,
     };
     crate::say!("{}", json!({ "ok": answer }));
+    Ok(())
+}
+
+/// Pairs this machine's `banda` here by its public key, as a device of
+/// kind `cli` named `name`, asked only then, where no live one has that
+/// key yet: once, so each run asks nothing that keeps a receipt (#3380).
+/// It is the device the
+/// engine brings a machine for, of kind `cli` and from no page; a live one
+/// of another kind or origin that holds the key is refused here. Whose it
+/// is, `network.list` does not tell apart: it names the owner on the
+/// network's own too (#2869), and the engine refuses a member's at
+/// `network.bring`.
+pub(crate) async fn pair_cli(
+    client: &mut Client,
+    key: &str,
+    name: impl Future<Output = String>,
+) -> Result<(), Failure> {
+    let listed = ask(client, "network.list", json!({})).await?;
+    let devices = listed["devices"].as_array().into_iter().flatten();
+    let live: Vec<&Value> = devices
+        .filter(|one| one["key"] == key && one["removed_at"].is_null())
+        .collect();
+    if live
+        .iter()
+        .any(|one| one["kind"] == "cli" && one["origin"].is_null())
+    {
+        return Ok(());
+    }
+    if !live.is_empty() {
+        return Err(Failure::Refused(Refusal::conflict(
+            "This banda's key is paired on this machine as another kind of device: remove that \
+             one in Settings → Devices first.",
+        )));
+    }
+    let add = json!({ "key": key, "name": name.await, "kind": "cli" });
+    ask(client, "network.add", add).await?;
     Ok(())
 }
 

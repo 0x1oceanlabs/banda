@@ -323,13 +323,32 @@ impl Paired {
         self.paired_as(&key, Some(&origin))
     }
 
+    /// The device of `seed`'s key that brings a machine by this machine's
+    /// ssh (`network.bring`): the owner's, this machine's window, from
+    /// Banda's own origin, or a `banda` CLI of the Person's, of kind `cli`
+    /// from no page (#3380). A program on this machine holds that seed, as
+    /// only the method's `here` lets one ask: a phone's, a tab's or a
+    /// member's device brings none.
+    pub(crate) fn bringer(&self, seed: &crate::dialled::Seed) -> Option<PairedDevice> {
+        let key = seed.public_text();
+        self.find(|one| {
+            paired_by(one, &key)
+                && one.person.is_none()
+                && match one.kind {
+                    crate::DeviceKind::Cli => one.origin.is_none(),
+                    crate::DeviceKind::Desktop => {
+                        one.origin.as_deref() == Some(banda_kernel::api::APP_ORIGIN)
+                    }
+                    _ => false,
+                }
+        })
+    }
+
     /// The device paired now by `key`, the network's or a member's, from
     /// `origin` where it names one.
     pub(super) fn paired_as(&self, key: &str, origin: Option<&Option<String>>) -> Option<DeviceId> {
         let it = |one: &PairedDevice| {
-            one.removed_at.is_none()
-                && one.key == key
-                && origin.is_none_or(|origin| one.origin == *origin)
+            paired_by(one, key) && origin.is_none_or(|origin| one.origin == *origin)
         };
         self.find(it).map(|one| one.id)
     }
@@ -734,6 +753,11 @@ fn member_name(role: Option<Role>, name: Option<String>) -> Result<Option<String
 /// where it does not read, which is put aside ([`read_or_set_aside`]).
 pub(super) fn read_apart(file: &Path) -> std::io::Result<Vec<PairedDevice>> {
     Ok(read_or_set_aside(file, "the members' devices file")?.unwrap_or_default())
+}
+
+/// Whether `one` is paired now by `key`.
+fn paired_by(one: &PairedDevice, key: &str) -> bool {
+    one.removed_at.is_none() && one.key == key
 }
 
 #[cfg(test)]

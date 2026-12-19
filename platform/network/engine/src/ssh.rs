@@ -565,6 +565,16 @@ pub fn name_there(name: &str, most: usize) -> String {
     name.trim().to_owned()
 }
 
+/// What a `banda` CLI is called at a machine it is paired at, of the name
+/// of the machine it runs on: `arc CLI`, or `banda CLI` where none is left
+/// of that name.
+pub fn cli_name(name: &str) -> String {
+    match name_there(name, 48) {
+        none if none.is_empty() => "banda CLI".to_owned(),
+        name => format!("{name} CLI"),
+    }
+}
+
 /// What this machine starts an ssh of its own with, lent once by the
 /// engine's program ([`crate::Paired::by_ssh`]).
 #[derive(Clone)]

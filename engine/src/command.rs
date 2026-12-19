@@ -434,7 +434,7 @@ mod tests {
         ("problems.rs", 3),
         ("reach.rs", 17),
         ("status.rs", 2),
-        ("there.rs", 2),
+        ("there.rs", 3),
     ];
 
     #[test]
