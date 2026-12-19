@@ -96,6 +96,8 @@ which (`Page.told`, "Agent is told"), where a Task links it.
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
   says what it does and why, and its `methods!` table there is its contract.
+  Every fact it writes is declared once, in `engine/src/fact.rs`'s
+  `facts!`, with what each says, which the contract carries.
 - **`pane/`**, its part in the page: one `defineModule` in
   `pane/src/index.ts`, with its Panes, actions and widgets.
 - **`app.toml`**, what no code says ([how a module declares

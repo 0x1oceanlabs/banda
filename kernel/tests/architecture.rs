@@ -306,10 +306,6 @@ fn no_module_touches_the_kernels_tables() {
 const EMIT_UNDECLARED: &[(&str, usize)] = &[
     ("apps/browser/engine/src/asks.rs", 5),
     ("apps/browser/engine/src/lib.rs", 1),
-    ("apps/pulls/engine/src/posts.rs", 1),
-    ("apps/pulls/engine/src/reader.rs", 1),
-    ("apps/pulls/engine/src/store.rs", 2),
-    ("apps/pulls/engine/src/watch.rs", 1),
     ("platform/apps/engine/src/lib.rs", 2),
     ("platform/apps/engine/src/served.rs", 1),
 ];

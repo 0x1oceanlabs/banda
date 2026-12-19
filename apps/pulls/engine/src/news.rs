@@ -7,8 +7,8 @@
 //! read is its baseline, and says nothing: what was red before it was
 //! watched wakes no one. A new head starts its checks again.
 
+use crate::fact::{Changed, Fact};
 use crate::model::{Checks, How, PullRef, Snapshot, Spoke, State};
-use serde::Serialize;
 
 /// How far this machine's clock may be ahead of GitHub's, in ms.
 const SKEW: i64 = 60_000;
@@ -35,23 +35,31 @@ pub enum News {
 }
 
 impl News {
-    /// The kind of its fact: `pulls.<kind>@1`.
-    pub fn kind(&self) -> &'static str {
+    /// Its fact about `pull` at `url`, as `now` read it: its kind, with
+    /// what it says in a line.
+    pub fn fact(self, pull: &PullRef, url: &str, now: &Snapshot) -> Fact {
+        let changed = Changed {
+            pull: pull.clone(),
+            url: url.to_owned(),
+            commit: now.commit.clone(),
+            notice: self.says(pull, now),
+            failed: Vec::new(),
+        };
         match self {
-            News::Failed(_) => "checks.failed",
-            News::Passed => "checks.passed",
-            News::Missing => "checks.missing",
-            News::Conflict => "conflict.found",
-            News::Spoke(spoke) if spoke.how == How::Commented => "comment.added",
-            News::Spoke(_) => "review.added",
-            News::Merged => "pull.merged",
-            News::Closed => "pull.closed",
+            News::Failed(failed) => Fact::ChecksFailed(Changed { failed, ..changed }),
+            News::Passed => Fact::ChecksPassed(changed),
+            News::Missing => Fact::ChecksMissing(changed),
+            News::Conflict => Fact::ConflictFound(changed),
+            News::Spoke(spoke) if spoke.how == How::Commented => Fact::CommentAdded(changed),
+            News::Spoke(_) => Fact::ReviewAdded(changed),
+            News::Merged => Fact::PullMerged(changed),
+            News::Closed => Fact::PullClosed(changed),
         }
     }
 
     /// What it says, in a line: "Update on #2245: 1 check failed on
     /// 4fb04e1: check (window)."
-    pub fn says(&self, pull: &PullRef, read: &Snapshot) -> String {
+    fn says(&self, pull: &PullRef, read: &Snapshot) -> String {
         let at = format!("#{}", pull.number);
         let on = match read.commit.get(..7) {
             Some(short) => format!(" on {short}"),
@@ -152,22 +160,6 @@ pub fn due(was: Option<&Snapshot>, now: &Snapshot) -> Option<i64> {
         return had.then_some(now.synced_at + DUE);
     }
     was.checks_due.filter(|&due| now.synced_at < due)
-}
-
-/// A change's fact about the pull request, its subject by its URL, as
-/// others hear it: the Tasks tell each that waits on it.
-#[derive(Serialize)]
-pub struct Changed<'a> {
-    pub pull: &'a PullRef,
-    pub url: String,
-    /// Its head's commit.
-    pub commit: &'a str,
-    /// The checks that failed, for `checks.failed`.
-    #[serde(skip_serializing_if = "<[String]>::is_empty")]
-    pub failed: &'a [String],
-    /// What it says, in a line: the notice its Task's Agent is told
-    /// (`apps/agents/engine/src/notices.rs`).
-    pub notice: String,
 }
 
 #[cfg(test)]
@@ -292,12 +284,15 @@ mod tests {
         assert!(news(Some(&first), &first).is_empty());
         let asked = said(spoke("octo", How::ChangesRequested, quiet.synced_at + 9));
         let told = news(Some(&first), &asked);
-        assert_eq!(told[0].kind(), "review.added");
         let pull = PullRef {
             host: "github.com".into(),
             repo: "o/r".into(),
             number: 7,
         };
+        assert!(matches!(
+            told[0].clone().fact(&pull, &pull.url(), &asked),
+            Fact::ReviewAdded(_)
+        ));
         assert_eq!(
             told[0].says(&pull, &asked),
             "Update on #7: octo asked for changes."

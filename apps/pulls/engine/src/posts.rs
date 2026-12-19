@@ -13,13 +13,12 @@
 //! open, a read holding ten minutes. One it cannot read, or heard before
 //! the engine stopped, it says nothing of, and the card shows no mark.
 
+use crate::fact::{AnswerPosted, AnswerUnposted, Fact, PageRead};
 use crate::github::{self, Missed};
 use crate::model::PullRef;
 use crate::steps::{self, quoted};
-use crate::store::VERSION;
 use banda_kernel::{Event, Listener, ModuleProject, Participant, WeakModuleProject};
 use serde::Deserialize;
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -99,8 +98,8 @@ pub async fn follow(mut heard: Listener, gh: PathBuf) {
             }
             continue;
         }
-        if let Some((kind, said)) = posted(&gh, &event).await {
-            say(&project, subject, author, kind, said).await;
+        if let Some(fact) = posted(&gh, &event).await {
+            say(&project, subject, author, fact).await;
         }
     }
 }
@@ -131,8 +130,11 @@ async fn reads(mut wanted: mpsc::Receiver<ToRead>, gh: PathBuf) {
                 is
             }
         };
-        let said = json!({ "item": read.item, "private": is });
-        say(&project, read.subject, read.author, "page.read", said).await;
+        let said = Fact::PageRead(PageRead {
+            item: read.item,
+            private: is,
+        });
+        say(&project, read.subject, read.author, said).await;
     }
 }
 
@@ -145,16 +147,10 @@ async fn private(gh: &Path, page: &PullRef) -> Option<bool> {
     answer["data"]["repository"]["isPrivate"].as_bool()
 }
 
-/// Says `kind` with `said` of the Task `subject`, as `author` asked it.
-async fn say(
-    project: &ModuleProject,
-    subject: Option<String>,
-    author: Participant,
-    kind: &'static str,
-    said: Value,
-) {
+/// Says `fact` of the Task `subject`, as `author` asked it.
+async fn say(project: &ModuleProject, subject: Option<String>, author: Participant, fact: Fact) {
     let told = project.write(move |tx| {
-        tx.emit(kind, VERSION, subject.as_deref(), author, &said)?;
+        fact.emit(tx, subject.as_deref(), author)?;
         Ok(())
     });
     if let Err(error) = told.await {
@@ -163,7 +159,7 @@ async fn say(
 }
 
 /// How the post `event` asks for went: nothing for one not the Person's.
-async fn posted(gh: &Path, event: &Event) -> Option<(&'static str, Value)> {
+async fn posted(gh: &Path, event: &Event) -> Option<Fact> {
     // Only the Person's own gesture posts as them (ADR 0083).
     let Participant::Person(_) = event.author else {
         return None;
@@ -176,11 +172,14 @@ async fn posted(gh: &Path, event: &Event) -> Option<(&'static str, Value)> {
         )),
     };
     Some(match posted {
-        Ok(url) => ("answer.posted", json!({ "item": posting.item, "url": url })),
-        Err(missed) => (
-            "answer.unposted",
-            json!({ "item": posting.item, "why": why(&missed) }),
-        ),
+        Ok(url) => Fact::AnswerPosted(AnswerPosted {
+            item: posting.item,
+            url,
+        }),
+        Err(missed) => Fact::AnswerUnposted(AnswerUnposted {
+            item: posting.item,
+            why: why(&missed),
+        }),
     })
 }
 

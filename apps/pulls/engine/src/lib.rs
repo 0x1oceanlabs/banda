@@ -17,6 +17,7 @@
 //! this asks for the wait of a Task that made one, and one a Task waits
 //! on is read while it is open with no window open too.
 
+mod fact;
 mod github;
 mod heard;
 mod issues;
@@ -34,6 +35,7 @@ use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Refusal, Right,
     Stream,
 };
+use fact::Fact;
 use model::{
     ActAsk, By, IssueActAsk, IssueAsk, IssuePage, LinkAsk, Listed, NamedAsk, Page, PageAsk, Pull,
     PullRef, TellAsk, ThreadAsk,
@@ -87,7 +89,7 @@ impl Pulls {
 }
 
 banda_kernel::methods! {
-    Pulls(Call) as "PullsMethods" in "pulls/" {
+    Pulls(Call) as "PullsMethods" in "pulls/" facts Fact {
         /// The Project's pull requests, the most urgent first: what GitHub
         /// last said of each, what it needs and whose turn it is, and the
         /// Threads that link it. One not read yet is read first.
