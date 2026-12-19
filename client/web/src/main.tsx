@@ -65,21 +65,20 @@ const root = createRoot(document.getElementById("root")!, {
   },
 })
 
+// The page's one tip (#4428), beside whatever the root draws, a door's
+// card or a broken start's.
+createRoot(document.body.appendChild(document.createElement("div"))).render(
+  <Tips />
+)
+
 /** A card of the door shown once the window opened, as of a machine with
  * another key: it stands in the window's place at once, for good, and
  * nothing `draw` draws comes over it, its code late or never (#4118). Its
  * Try again loads the page again. */
 let standing = false
-/** What the page draws, with the one tip its buttons show (#4428). */
-const tipped = (node: ReactNode) => (
-  <>
-    {node}
-    <Tips />
-  </>
-)
 /** Draws what the window's start draws, where no card stands. */
 const draw = (node: ReactNode) => {
-  if (!standing) root.render(<StrictMode>{tipped(node)}</StrictMode>)
+  if (!standing) root.render(<StrictMode>{node}</StrictMode>)
 }
 
 /** Waits for what draws the page next. Where its code does not arrive, as
@@ -155,9 +154,7 @@ function open(engine: Engine) {
   // The main window counts its starts; after two that broke, it asks.
   if (!popped && !one && starting() >= OFFER_AFTER)
     root.render(
-      tipped(
-        <BrokeCard engine={engine} broke={{ what: "starts" }} onOpen={show} />
-      )
+      <BrokeCard engine={engine} broke={{ what: "starts" }} onOpen={show} />
     )
   else show()
 }
@@ -175,7 +172,7 @@ else
     import("./door").then(({ atDoor }) =>
       atDoor(open, (card) => {
         standing = reached !== undefined
-        root.render(<StrictMode>{tipped(card)}</StrictMode>)
+        root.render(<StrictMode>{card}</StrictMode>)
       })
     )
   )
@@ -213,13 +210,7 @@ function broke(what: Broke) {
   if (!engine) return
   setTimeout(() =>
     root.render(
-      tipped(
-        <BrokeCard
-          engine={engine}
-          broke={what}
-          onOpen={device.problems.reopen}
-        />
-      )
+      <BrokeCard engine={engine} broke={what} onOpen={device.problems.reopen} />
     )
   )
 }
