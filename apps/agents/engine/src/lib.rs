@@ -537,11 +537,18 @@ impl Agents {
     }
 
     /// Where a message goes, or who writes (`agents.write`): a Thread,
-    /// else a new one on `harness`, with what its entry starts it with.
-    fn target(&self, thread: Option<ThreadId>, harness: Option<String>) -> Result<Target, Refusal> {
+    /// else a new one on `harness`, with what its entry starts it with,
+    /// where it may run for `call`.
+    async fn target(
+        &self,
+        call: &Call,
+        thread: Option<ThreadId>,
+        harness: Option<String>,
+    ) -> Result<Target, Refusal> {
         match (thread, harness) {
             (Some(thread), _) => Ok(Target::Thread(thread)),
             (None, Some(harness)) => {
+                switching::may_start(call, &self.harness(&harness)?).await?;
                 let start = self.new_start(&harness)?;
                 Ok(Target::New(harness, Box::new(start), None))
             }
@@ -1845,7 +1852,7 @@ impl Agents {
     ) -> Result<banda_kernel::Stream, Refusal> {
         // A Task's run works where its Task does, in a Copy or not: the
         // Copy it names, or none, as `Some`.
-        let (harness, settings, task) = match self.target(thread, harness)? {
+        let (harness, settings, task) = match self.target(&call, thread, harness).await? {
             Target::Thread(thread) => {
                 let found = call
                     .project()
@@ -1980,7 +1987,7 @@ impl Agents {
             let named = self.machine_named();
             return talk::write(&call, agent, to, message, Opener::Asked, named).await;
         }
-        let mut target = self.target(thread, harness)?;
+        let mut target = self.target(&call, thread, harness).await?;
         let author = call.participant();
         if settings.is_some() {
             rules::message::may_choose(author)?;

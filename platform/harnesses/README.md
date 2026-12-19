@@ -99,10 +99,10 @@ PR.
   it for them, in a folder Banda makes in `data/accounts/`: a folder
   already on the machine, or a login held elsewhere, is the admin's to
   connect. It is never the machine's default nor its fallback, named or
-  as the first one on. A Task moves to it (`agents.switch`, `go_on`, an
-  Agent's asked move) and opens a turn on it only when the Task acts for
-  that Person (`switching::may_run` in the agents App); a removed one's
-  Tasks move to the machine's default. Signing in to it, and a member's
+  as the first one on. A Task starts on it, moves to it (`agents.switch`,
+  `go_on`, an Agent's asked move) and opens a turn on it only when the
+  Task acts for that Person (`switching::serves` in the agents App); a
+  removed one's Tasks move to the machine's default. Signing in to it, and a member's
   own default, come next.
 - **A gateway's key goes with its Account** (#3817;
   `src/accounts/secrets.rs`). It is in the machine's keyring, else in a

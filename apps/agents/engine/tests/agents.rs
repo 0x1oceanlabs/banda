@@ -14119,8 +14119,8 @@ async fn a_thread_moves_to_another_account_and_keeps_its_session() {
 }
 
 /// A member's own account runs their Tasks alone (ADR 0179, decision
-/// 18): a Task of another Person is not moved onto it, nor opens a turn
-/// on it, and one of its own Person's moves there and works.
+/// 18): a Task of another Person is not moved onto it nor started there,
+/// and one of its own Person's moves there and works.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_members_own_account_runs_their_tasks_alone() {
@@ -14130,7 +14130,7 @@ async fn a_members_own_account_runs_their_tasks_alone() {
     let mut entries = claude_entries(&cli, &["claude-a", "anns", "mine"], Some("claude"));
     (entries[1].person, entries[2].person) = (Some(PersonId::new()), Some(owner));
     let kernel = World::open_with(root.path(), owner, Agents::new(Harnesses::new(entries))).await;
-    let world = World::in_a_project(kernel.clone(), owner, "claude-a").await;
+    let world = World::in_a_project(kernel, owner, "claude-a").await;
     let (thread, _) = ask_session(&world, None).await;
     let switch = |harness: &str| {
         let params = json!({ "thread": thread, "harness": harness });
@@ -14145,21 +14145,13 @@ async fn a_members_own_account_runs_their_tasks_alone() {
     ask_session(&world, Some(&thread)).await;
     assert_eq!(world.thread(&thread).await.thread.harness, "mine");
 
-    // A Task on another Person's own, as new ones start there, opens no
-    // turn on it.
-    let theirs = World {
-        kernel,
-        owner,
-        project: world.project,
-        harness: "anns".to_owned(),
-    };
-    let sent = theirs.send(None, "hello").await;
-    let view = (theirs.until(&sent["task"], |v| {
-        state(v, &sent["turn"]) == Some(TurnState::Failed)
-    }))
-    .await;
-    let reason = view.turns[0].reason.as_deref().unwrap_or_default();
-    assert!(reason.contains("another Person's own account"), "{reason}");
+    // Nor does a new Task start on it, nor a run aside.
+    let send = json!({ "harness": "anns", "text": "hello" });
+    let refused = world.call(world.person(), "agents.send", send).await;
+    assert_eq!(refused.unwrap_err().code, Code::Forbidden);
+    let write = json!({ "harness": "anns", "prompt": "hello" });
+    let refused = world.writing(write).await.err().unwrap();
+    assert_eq!(refused.code, Code::Forbidden);
 }
 
 /// An Agent asks its Person to move Tasks to another account (#2866):

@@ -732,8 +732,10 @@ PR.
 - **A member's own account runs their Tasks alone** (ADR 0179, decision
   18): `switching::may_run` refuses a Task on an entry kept for another
   Person than the one it acts for (`starters::acts_for`), or for none.
-  Every move to an account asks it, `switching::switch`, and so does each
-  turn as it opens; an Agent's asked move leaves such a Task where it is.
+  Every move to an account asks it, `switching::switch`, so does a new
+  Task or a run aside on it (`may_start`, for the Person who calls or an
+  Agent's own Task's), and each turn as it opens; an Agent's asked move,
+  and a removed account's, leave such a Task where it is.
 - **The Harness's notices**, such as warnings, join the Thread as lines of
   their own.
 - **A notice for the Agent** says what another module did for the
