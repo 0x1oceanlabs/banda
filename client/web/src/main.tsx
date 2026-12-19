@@ -1,5 +1,5 @@
 import "./renamed"
-import { TooltipProvider } from "@banda/ui/components/tooltip"
+import { Tips } from "@banda/ui/components/tooltip"
 import { bytesBy, relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import {
   followNamed,
@@ -70,15 +70,16 @@ const root = createRoot(document.getElementById("root")!, {
  * nothing `draw` draws comes over it, its code late or never (#4118). Its
  * Try again loads the page again. */
 let standing = false
-/** Draws what the window's start draws, where no card stands; its tips
- * as one (#4428). */
+/** What the page draws, with the one tip its buttons show (#4428). */
+const tipped = (node: ReactNode) => (
+  <>
+    {node}
+    <Tips />
+  </>
+)
+/** Draws what the window's start draws, where no card stands. */
 const draw = (node: ReactNode) => {
-  if (!standing)
-    root.render(
-      <StrictMode>
-        <TooltipProvider>{node}</TooltipProvider>
-      </StrictMode>
-    )
+  if (!standing) root.render(<StrictMode>{tipped(node)}</StrictMode>)
 }
 
 /** Waits for what draws the page next. Where its code does not arrive, as
@@ -154,7 +155,9 @@ function open(engine: Engine) {
   // The main window counts its starts; after two that broke, it asks.
   if (!popped && !one && starting() >= OFFER_AFTER)
     root.render(
-      <BrokeCard engine={engine} broke={{ what: "starts" }} onOpen={show} />
+      tipped(
+        <BrokeCard engine={engine} broke={{ what: "starts" }} onOpen={show} />
+      )
     )
   else show()
 }
@@ -172,7 +175,7 @@ else
     import("./door").then(({ atDoor }) =>
       atDoor(open, (card) => {
         standing = reached !== undefined
-        root.render(<StrictMode>{card}</StrictMode>)
+        root.render(<StrictMode>{tipped(card)}</StrictMode>)
       })
     )
   )
@@ -210,7 +213,13 @@ function broke(what: Broke) {
   if (!engine) return
   setTimeout(() =>
     root.render(
-      <BrokeCard engine={engine} broke={what} onOpen={device.problems.reopen} />
+      tipped(
+        <BrokeCard
+          engine={engine}
+          broke={what}
+          onOpen={device.problems.reopen}
+        />
+      )
     )
   )
 }
