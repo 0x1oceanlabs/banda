@@ -99,6 +99,8 @@ import { WaitsAlone, WaitsFor } from "./WhenBack"
 import { useWriters } from "./writers"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
 
+const COMPOSER_SCOPE = `[data-scope="${COMPOSER}"]`
+
 export function Thread(props: PaneProps<ThreadArgs>) {
   const {
     engine,
@@ -258,7 +260,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // A Thread that woke by itself is seen as its Person looks at it.
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
   const moving = useMoving(engine, project, thread)
-  const find = useThreadFind(root, area, state)
+  const find = useThreadFind(area, state, (from) => {
+    if (!root.current?.contains(from)) return
+    // The editor restores its selection before the next key. DOM focus
+    // alone can leave the caret at the start of the draft.
+    if (from.closest(COMPOSER_SCOPE)) composer.current?.focus()
+    else from.focus({ preventScroll: true })
+  })
   // By its own page or the Project's list, the first to come: until then it
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
@@ -361,8 +369,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         ? pressed.target.closest("input, textarea, [contenteditable]")
         : null
     const theirs =
-      field !== null &&
-      (!field.closest(`[data-scope="${COMPOSER}"]`) || !!field.textContent)
+      field !== null && (!field.closest(COMPOSER_SCOPE) || !!field.textContent)
     if (covered || theirs) return false
     const view = root.current?.querySelector(
       "[data-slot=message-scroller-viewport]"

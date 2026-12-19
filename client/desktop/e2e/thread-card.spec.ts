@@ -315,9 +315,11 @@ test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502
     "Сверь **план** релиза и `build.42` сейчас.\n\nИ buildX42 сейчас.\n\nLast part\n\nFirst part"
   )
   await expect(card.getByText(/You said: Сверь/)).toBeVisible()
-  await composer.fill("A draft")
-  await composer.press("Home")
-  await composer.press("ArrowRight")
+  await composer.pressSequentially("A.")
+  await composer.press("ArrowLeft")
+  expect(
+    await composer.evaluate(() => document.getSelection()?.anchorOffset)
+  ).toBe(1)
   await composer.press("ControlOrMeta+f")
   const marks = () =>
     card.evaluate(() => Array.from(CSS.highlights.get("find") ?? [], String))
@@ -327,9 +329,16 @@ test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502
   await expect.poll(marks).toEqual(["и build.42 сей", "и build.42 сей"])
   await find.fill("partFirst")
   await expect(card.getByText("No results")).toBeVisible()
-  await find.press("Escape")
-  await window.page.keyboard.type(" new")
-  await expect(composer).toHaveText("A new draft")
+  // The next key can arrive before the browser restores the caret.
+  const returned = await find.evaluate((field) => {
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    )
+    return document.getSelection()?.anchorOffset
+  })
+  expect(returned).toBe(1)
+  await window.page.keyboard.type(" draft")
+  await expect(composer).toHaveText("A draft.")
 })
 
 test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {

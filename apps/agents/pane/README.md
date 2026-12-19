@@ -60,6 +60,7 @@ Find sits above the transcript so the first result stays in sight.
 A phrase can cross inline formatting within a paragraph. The message
 with the current match opens until the Person moves on or closes Find.
 After the Find shortcut, Escape returns focus to the control it left.
+In the Message box the editor restores the selection before the next key.
 
 The Thread decides whether Escape stops the turn. The composer marks
 its editor with `data-esc-stops` while a suggestion list leaves the key
