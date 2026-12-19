@@ -14528,6 +14528,68 @@ async fn a_pointed_question_of_another_machine_is_read_where_it_is() {
     assert_eq!(untrusted.code, Code::Forbidden, "{untrusted:?}");
 }
 
+/// A Question of another machine's Task an Arc points at says there when
+/// it moves (#4096): answered, or taken back, the pointer's Thread hears
+/// `pointed.moved` with that pointer's entry alone, once.
+#[tokio::test]
+async fn a_pointed_question_of_another_machine_says_when_it_moves() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+    let (far, view) = on_mac.finish(None, "hi there").await;
+    let asker = agent_of(&view);
+    let ask = |title: &str| {
+        let asked = json!({ "title": title, "about": "All green.", "choices": [{ "name": "Yes" }, { "name": "Not yet" }] });
+        on_mac.call(asker, "agents.ask", asked)
+    };
+    let (arc_task, agent) = on_arc.at_work().await;
+    let point = |question: ItemId| async move {
+        let there = json!({ "task": far, "entry": question, "project": on_mac.project });
+        (on_arc.call(agent, "agents.point", there).await).unwrap();
+        on_arc.thread(&arc_task).await.items.pop().unwrap().id
+    };
+    let moved = |count: usize| async move {
+        let heard = async {
+            loop {
+                let moved = on_arc.events_of(&arc_task, "pointed.moved").await;
+                if moved.len() >= count {
+                    return moved;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), heard)
+            .await
+            .expect("the pointer heard its Question moved")
+    };
+
+    ask("Ship it?").await.unwrap();
+    let view = on_mac.until(&far, |v| own_asked(v).is_some()).await;
+    let (first, ..) = own_asked(&view).unwrap();
+    let entry = point(first).await;
+    assert!(
+        on_arc
+            .events_of(&arc_task, "pointed.moved")
+            .await
+            .is_empty()
+    );
+    let answer = json!({ "item": first, "choice": "accept", "values": { "answer": "1" } });
+    (on_mac.call(on_mac.person(), "agents.answer", answer).await).unwrap();
+    assert_eq!(moved(1).await, vec![json!({ "entry": entry })]);
+
+    ask("Tag it?").await.unwrap();
+    let open = |v: &ThreadView| own_asked(v).filter(|(question, ..)| *question != first);
+    let view = on_mac.until(&far, |v| open(v).is_some()).await;
+    let (second, ..) = open(&view).unwrap();
+    let again = point(second).await;
+    let named = json!({ "question": second, "why": "Tagged by hand." });
+    (on_mac.call(asker, "agents.unask", named).await).unwrap();
+    let moved = moved(2).await;
+    assert_eq!(moved[1], json!({ "entry": again }), "{moved:?}");
+    // Each was told once.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(on_arc.events_of(&arc_task, "pointed.moved").await.len(), 2);
+}
+
 /// The first reply of `view`'s Agent, by its entry.
 fn view_of_reply(view: &ThreadView) -> ItemId {
     let agent = agent_of(view);
