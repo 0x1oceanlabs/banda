@@ -240,3 +240,44 @@ test("in a window of its own a terminal that runs a program asks before it close
   await expect(tab).toHaveCount(0)
   await expect(task.getByText("You said: hello")).toBeVisible()
 })
+
+test("in a narrow window of its own Files' own buttons fold into one ⋯, whose rows run them, and come back as icons with room (#4524)", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files" }).click()
+  await expect(card.getByRole("tab", { name: "Work" })).toBeVisible()
+  await card.getByText("You said: hello").click()
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await popped.setViewportSize({ width: 1100, height: 760 })
+  await popped.getByRole("tab", { name: "Work" }).click()
+  // Folded, it is out of sight and of the accessibility tree.
+  const hidden = popped.locator('button[aria-label="Hidden files"]')
+  const more = popped.getByRole("button", { name: "More of this Pane" })
+  await expect(hidden).toBeVisible()
+  await expect(more).toHaveCount(0)
+  // As narrow as a window of its own may be: they fold, and ⋯ has each.
+  await popped.setViewportSize({ width: 420, height: 760 })
+  await expect(more).toBeVisible()
+  await expect(hidden).toBeHidden()
+  await shoot("header-folded", popped)
+  const was = await hidden.getAttribute("aria-pressed")
+  await more.click()
+  const row = popped.getByRole("menuitem", { name: /^Hidden files/ })
+  await expect(row).toBeVisible()
+  // Each row says its key, as its button's tip does.
+  await expect(row).toContainText("Ctrl+Shift+")
+  await expect(popped.getByRole("menuitem", { name: /^Info/ })).toBeVisible()
+  await shoot("header-more", popped)
+  await row.click()
+  await expect(hidden).not.toHaveAttribute("aria-pressed", was ?? "false")
+  // Wide again, they are icons again.
+  await popped.setViewportSize({ width: 1100, height: 760 })
+  await expect(hidden).toBeVisible()
+  await expect(more).toHaveCount(0)
+})

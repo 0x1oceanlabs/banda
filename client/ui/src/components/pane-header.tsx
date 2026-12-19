@@ -2,6 +2,7 @@ import {
   createContext,
   type MouseEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useMemo,
   useState,
@@ -16,6 +17,7 @@ import {
   ContextMenuTrigger,
 } from "./context-menu"
 import { useKeyLabel } from "../hooks/use-key-of"
+import { HeaderMore, useHeaderFold } from "./header-more"
 
 /**
  * What the window gives every Pane's header, its own or the frame's (ADR
@@ -150,8 +152,22 @@ function PaneHeader({
   const tile = useContext(TileHeader)
   const slot = useContext(Slot)
   const { form } = tile
+  // The Pane's own buttons, which fold into one ⋯ where the header has no
+  // room for them (#4524).
+  const [head, setHead] = useState<HTMLElement | null>(null)
+  const [own, setOwn] = useState<HTMLSpanElement | null>(null)
+  const setSlot = slot?.set
+  const ownRef = useCallback(
+    (element: HTMLSpanElement | null) => {
+      setOwn(element)
+      setSlot?.(element)
+    },
+    [setSlot]
+  )
+  const folded = useHeaderFold(head, own)
   const header = (
     <header
+      ref={setHead}
       data-handle=""
       data-form={form}
       className={cn(
@@ -181,12 +197,14 @@ function PaneHeader({
       {children}
       <div
         data-slot="pane-buttons"
-        className="ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground group-data-[selected=true]/tile:text-muted-foreground"
+        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground group-data-[selected=true]/tile:text-muted-foreground"
       >
+        {folded && own && <HeaderMore own={own} />}
         <span
-          ref={slot?.set}
+          ref={ownRef}
           data-own=""
-          className="flex items-center gap-px empty:hidden"
+          data-folded={folded || undefined}
+          className="flex items-center gap-px empty:hidden data-folded:pointer-events-none data-folded:invisible data-folded:absolute data-folded:top-0 data-folded:right-0"
         />
         <span
           aria-hidden
