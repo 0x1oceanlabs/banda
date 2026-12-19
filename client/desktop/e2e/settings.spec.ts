@@ -394,10 +394,10 @@ test("Agents show each account as a card, its page who is signed in, and write h
   )
 })
 
-test("General, how the sidebar groups and a card's lines, and hearing a sound", async () => {
-  window = await startWindow({ old: true })
+test("General, the sidebar's card lines, and hearing a sound", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   await toSection(settings, "General")
@@ -421,30 +421,16 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
   await expect(settings.getByRole("group", { name: "Fake AI" })).toBeVisible()
 
   await toSection(settings, "Sidebar")
-  // No preset row: Group by is one key, None or Project (ADR 0098,
-  // decision 7, as amended).
+  // No preset row, and no Group by: the new window's list reads it not,
+  // so its row is the old window's (#4228, #4241; #4495).
   await expect(settings.locator('[data-key="preset"]')).toHaveCount(0)
-  const group = settings.locator('[data-key="group"]')
-  await expect(group.getByRole("radio", { name: "One list" })).toHaveAttribute(
-    "aria-checked",
-    "true"
-  )
-  await expect(group.getByRole("radio")).toHaveCount(2)
-  await group.getByRole("radio", { name: "project" }).click()
-  await expect
-    .poll(() => textOf(join(dir, "config/sidebar.toml")))
-    .toContain('group = "project"')
+  await expect(settings.locator('[data-key="group"]')).toHaveCount(0)
   // Each key says what it does.
-  await expect(group).toContainText("How the list is grouped")
-  // A card's lines: by its section, 3, 2 or 1, by section by default,
-  // which this window draws as 3 (decision 9, as amended again; #4241).
-  const card = settings.locator('[data-key="card"]')
-  await expect(card.getByRole("radio")).toHaveText([
-    "By section",
-    "3",
-    "2",
-    "1",
-  ])
+  await expect(settings).toContainText("How many lines a card has")
+  // A card's lines: by its section, 1 or 2, by section by default (decision
+  // 9, as amended again; #4241).
+  const card = settings.getByRole("radiogroup", { name: "Card lines" })
+  await expect(card.getByRole("radio")).toHaveText(["By section", "1", "2"])
   await expect(card.getByRole("radio", { name: "By section" })).toHaveAttribute(
     "aria-checked",
     "true"
@@ -541,7 +527,6 @@ test("Settings files lists every settings file and whether it reads, apart from 
 
 test("Keys: the lines of keys.toml, a key changed and taken out, and the reset chord (ADR 0005, decision 11)", async () => {
   window = await startWindow({
-    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n# mine\n"Alt+J" = "pane.close"\n"Alt+W" = "none"\n',
@@ -549,7 +534,7 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   })
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   await toSection(settings, "Keys")
@@ -610,8 +595,15 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   await expect(composer).toBeFocused()
   await page.keyboard.press("Alt+KeyQ")
   await expect(composer).toBeVisible()
+  // Alt+W closes a Pane again: in the new window one beside the Task's
+  // Agent, which has no × and stays (row 56; #4248, #4495).
+  const upper = page.locator("[data-next-card] [data-tabs='0']")
+  const work = upper.getByRole("tab", { name: "Work", exact: true })
+  await page.keyboard.press("Alt+KeyE")
+  await work.click()
   await page.keyboard.press("Alt+KeyW")
-  await expect(composer).toBeHidden()
+  await expect(work).toHaveCount(0)
+  await expect(composer).toBeVisible()
   await page.keyboard.press("Control+Alt+Shift+KeyK")
 
   // ↶ takes a line out.
