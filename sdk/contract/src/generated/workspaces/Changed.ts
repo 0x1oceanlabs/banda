@@ -7,7 +7,7 @@ import type { PaneId } from "./PaneId";
 import type { Workspace } from "./Workspace";
 
 /**
- * What the module's events hold: the arrangement after it, or, for
+ * What a change of an arrangement says: the arrangement after it, or, for
  * `updated`, a Pane's new args, and for `named`, what it said it shows;
  * and the device whose arrangement
  * changed, left out for this machine's own window's.
