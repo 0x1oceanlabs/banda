@@ -13,6 +13,10 @@
 //! (`sdk/contract`), which runs above it: `tests/words.rs` holds that this
 //! crate names no method and no message of the contract.
 //!
+//! Beside the link, it makes the device's keys for pushes and opens a
+//! push sealed to them ([`push_opened`]): the one thing it reads, and
+//! none of it a frame.
+//!
 //! The dial's settings are written here once, and the engine's crate of
 //! the network module reads them ([`ALPN`], [`endpoint`]): a door and
 //! what dials it cannot differ.
@@ -36,6 +40,9 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 
 pub mod process;
+mod push;
+
+pub use push::{push_keys, push_opened, push_says};
 
 /// The one protocol the door speaks to a device that dials its key.
 pub const ALPN: &[u8] = b"banda/door/1";

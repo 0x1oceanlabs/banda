@@ -2,7 +2,8 @@
 //! each function here is one call of `banda-link` and nothing more. The
 //! TypeScript client runs above it and takes these as its ports: a socket
 //! of text frames, the device key's signature, a check of a signature, an
-//! invitation's proof, random bytes and the origin.
+//! invitation's proof, random bytes and the origin. Beside them, the
+//! device's keys for pushes and the opening of one.
 //!
 //! This crate is the one place of the link that `unsafe` is allowed in,
 //! since what UniFFI generates crosses to another language by pointers.
@@ -120,6 +121,24 @@ pub fn link_hmac(secret: String, message: String) -> Result<String, LinkError> {
 #[uniffi::export]
 pub fn link_random(length: u32) -> Result<String, LinkError> {
     Ok(banda_link::random(length as usize)?)
+}
+
+/// `banda_link::push_keys`.
+#[uniffi::export]
+pub fn link_push_keys() -> Result<String, LinkError> {
+    Ok(banda_link::push_keys()?)
+}
+
+/// `banda_link::push_says`.
+#[uniffi::export]
+pub fn link_push_says(keys: String) -> Result<String, LinkError> {
+    Ok(banda_link::push_says(&keys)?)
+}
+
+/// `banda_link::push_opened`.
+#[uniffi::export]
+pub fn link_push_opened(keys: String, sealed: String) -> Result<String, LinkError> {
+    Ok(banda_link::push_opened(&keys, &sealed)?)
 }
 
 /// `banda_link::process::pause`.

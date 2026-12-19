@@ -85,6 +85,9 @@ nucleo-matcher = "0.3.1"
 # both there already.
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString"] }
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "pwr_mgt"] }
+# The device's own P-256 key a push is opened with (RFC 8291), in the
+# lock already by age: ring agrees a key only with one made for the call.
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh"] }
 percent-encoding = "2.3"
 # A freedesktop thumbnail is a PNG that says its file's URI and time.
 png = "0.18.1"
