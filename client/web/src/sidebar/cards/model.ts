@@ -56,7 +56,7 @@ export type Tone = CallColor
  * said (#3446). */
 export type Word = CallWord | "Waits on" | "Waits:"
 
-/** How quiet a card is (decision 3): grey at work, asleep put off or
+/** How quiet a card is: grey at work outside sections, asleep put off or
  * archived. */
 export type Quiet = Exclude<Stand, "turn" | "open">
 
@@ -288,7 +288,13 @@ export function cardOf(input: CardOf): CardModel {
       ],
     },
   ]
-  const quiet = stand === "turn" || stand === "open" ? undefined : stand
+  // Working has Open's contrast in sections. Its blue Mark says it works.
+  const quiet =
+    stand === "turn" ||
+    stand === "open" ||
+    (view.sections && stand === "working")
+      ? undefined
+      : stand
   // In sections its place says how many lines it has, where the Person
   // left it to (`"section"`), and its time is grey: the call's colour is
   // its mark's alone. By section, one that waits with its Agent's words
