@@ -190,10 +190,12 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // The Copy a call and a stream act in; and a subscription's tokio
     // task, no Task.
     ("kernel/src/api.rs", 14),
-    // A Project's Copies, left out of a bundle and carried with it.
-    ("kernel/src/backup.rs", 14),
-    // A Task's Copy (ADR 0145): made, named and found.
-    ("kernel/src/copies.rs", 17),
+    // A Project's Copies, carried in its file and placed where it lands
+    // (ADR 0184, decision 2).
+    ("kernel/src/backup.rs", 43),
+    // A Task's Copy (ADR 0145): made, named and found, and laid from a
+    // Project's file (ADR 0184, decision 2).
+    ("kernel/src/copies.rs", 24),
     // A Task a machine brings, in a refusal.
     ("kernel/src/devices.rs", 1),
     // Whose a process is: a Harness's, its probe's or a terminal's.
@@ -219,9 +221,9 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/old.rs", 3),
     // The Thread and the Copy a pass is for.
     ("kernel/src/passes.rs", 24),
-    // A Project's Copies: made, kept, removed and their work counted; and
-    // the Thread that starts in one.
-    ("kernel/src/project.rs", 111),
+    // A Project's Copies: made, kept, landed from its file, removed and
+    // their work counted; and the Thread that starts in one.
+    ("kernel/src/project.rs", 117),
     // A Project's Copies and a Task in No Project, in its refusals; a Pane
     // in another Project's.
     ("kernel/src/projects.rs", 53),

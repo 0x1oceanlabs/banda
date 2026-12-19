@@ -793,6 +793,28 @@ impl Project {
         Ok(copy)
     }
 
+    /// The Copies its file `carried` as it landed here, each made in its
+    /// folder with the work it held. One not made keeps that work on a
+    /// branch, as the Copier says, and its Task's next turn makes it again
+    /// from its own.
+    pub(crate) async fn copies_landed(&self, carried: &[(String, crate::Bundled)]) {
+        let Ok(copier) = self.copier() else {
+            return;
+        };
+        let _one = self.copying.lock().await;
+        for (name, held) in carried {
+            let Ok(copy) = self.copy_named(name) else {
+                continue;
+            };
+            // git makes the folders that lead to it.
+            let (of, environment) = (self.folder(), self.environment.clone());
+            let made = copier.unbundle_copy(&of, environment, &copy, held).await;
+            if let Err(refused) = made {
+                tracing::warn!(copy = name, refused = %refused.message, "not made from its file");
+            }
+        }
+    }
+
     /// What removing its Copy `name` would lose.
     pub async fn copy_lost(&self, name: &str) -> Result<crate::Lost, Refusal> {
         let copy = self.copy_named(name)?;

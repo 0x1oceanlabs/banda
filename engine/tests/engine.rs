@@ -3827,6 +3827,17 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let send = json!({ "harness": "fake", "text": "hello" });
     let sent = here.ok("agents.send", Some(&project), send);
     replied(&here, &project, &sent["task"], "hello");
+    // And a Task in a Copy, with work of its own not committed.
+    let copies = |places: &Places| {
+        let listed = places.ok("projects.copies", None, json!({ "project": project }));
+        let all = listed.as_array().or(listed["copies"].as_array()).cloned();
+        all.expect("its Copies")
+    };
+    let fed = json!({ "harness": "fake", "text": "feed", "copy": true });
+    let fed = here.ok("agents.send", Some(&project), fed);
+    replied(&here, &project, &fed["task"], "feed");
+    let copy = PathBuf::from(text(&copies(&here)[0]["folder"]));
+    std::fs::write(copy.join("README"), "fed in the Copy").unwrap();
     // The network says when its recovery phrase was made, never its words.
     let recovery = || here.ok("network.list", None, json!({}))["recovery"].clone();
     assert_eq!(recovery(), Value::Null, "none made yet");
@@ -3846,8 +3857,12 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let backup = json!({ "project": project, "to": file });
     let before = as_it_is();
     let backed = here.ok("projects.backup", None, backup);
+    // What the Copy left of its own is said by its path there.
+    let ours: Vec<&Value> = (backed["left_out"].as_array().unwrap().iter())
+        .filter(|left| !Path::new(text(&left["path"])).starts_with(&copy))
+        .collect();
     assert_eq!(
-        backed["left_out"],
+        json!(ours),
         json!([
             { "path": "node_modules/", "why": "ignored_folder" },
             { "path": "vendor/lib", "why": "submodule" }
@@ -3882,4 +3897,28 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let items = replied(&there, &project, &sent["task"], "again");
     let said: Vec<&Value> = items.iter().map(|item| &item["body"]["text"]).collect();
     assert!(said.contains(&&json!("You said: hello")), "{said:?}");
+
+    // Its Copy is back in this machine's Copies' folder, with its work, and
+    // the Task in it goes on there (#3052).
+    let landed = copies(&there);
+    assert_eq!(landed.len(), 1, "{landed:?}");
+    let landed = PathBuf::from(text(&landed[0]["folder"]));
+    assert!(landed.starts_with(&there.root), "{landed:?}");
+    assert_eq!(
+        std::fs::read_to_string(landed.join("README")).unwrap(),
+        "fed in the Copy"
+    );
+    let cat = json!({ "thread": fed["task"], "text": "cat README" });
+    there.ok("agents.send", Some(&project), cat);
+    let read = wait_for(Duration::from_secs(30), || {
+        let view = there.ok(
+            "agents.task",
+            Some(&project),
+            json!({ "thread": fed["task"] }),
+        );
+        let items = view["items"].as_array().unwrap().clone();
+        let last = &items.last()?["body"]["text"];
+        (last == &json!("README holds fed in the Copy.")).then_some(())
+    });
+    assert!(read.is_some(), "its turn reads the Copy's work there");
 }

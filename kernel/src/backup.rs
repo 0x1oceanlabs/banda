@@ -19,9 +19,12 @@
 //!   no name that leaves the folder it lands in.
 //! - Its folder goes as `folder.bundle`, which the `Copier` port writes and
 //!   reads (git's, `apps/git`), made in a folder of the backup's own in
-//!   the data's [`BUNDLING`]. Not here yet: its Copies' folders, a folder that is no
-//!   repository, and making the paths its messages name this machine's,
-//!   which [`Held::data`] says the old of.
+//!   the data's [`BUNDLING`]. Each of its Copies goes in it too, its work
+//!   not committed as a snapshot of its own ([`Held::copies`]), and lands in
+//!   this machine's Copies' folder; one that cannot be made there keeps
+//!   its work on a branch, and its Task's next turn makes it again. Not
+//!   here yet: a folder that is no repository, and making the paths its
+//!   messages name this machine's, which [`Held::data`] says the old of.
 
 use crate::kernel::Kernel;
 use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
@@ -35,9 +38,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use ts_rs::TS;
+
+mod said;
+pub(crate) use said::contents;
+use said::{kept_out, next, said, within};
 
 /// The major version of the format this Banda writes, and the newest it
 /// reads (ADR 0184, decision 4): 2 since a file holds its folder.
@@ -48,22 +55,33 @@ const CONTENTS: &str = "manifest.json";
 /// The store, in the file.
 const STORE: &str = "store.sqlite3";
 /// What stayed out of a Project's file: its folder whole, where it went
-/// unbundled (`folder` none), or what its bundle left of it; and each of
-/// its Copies. `folder` is unknown where the file is not made yet: a
-/// check says then only whether its folder goes.
-pub(crate) fn left_out(project: &Project, folder: Option<Option<Bundled>>) -> Vec<LeftOut> {
-    let mut left_out = match folder {
-        Some(Some(folder)) => folder.left_out,
+/// unbundled (`held` none), or what its bundle left of it; each Copy that
+/// did not go, and what each that went left of it, by its path there.
+/// `held` is unknown where the file is not made yet: a check says then
+/// whether its folder goes, and its Copies with it.
+pub(crate) fn left_out(project: &Project, held: Option<Option<&Held>>) -> Vec<LeftOut> {
+    let mut left_out = match held.map(|held| held.and_then(|held| held.folder.as_ref())) {
+        Some(Some(folder)) => folder.left_out.clone(),
         Some(None) => vec![LeftOut {
             path: project.folder().display().to_string(),
             why: crate::Left::Folder,
         }],
         None => Vec::new(),
     };
-    left_out.extend(project.copies().into_iter().map(|copy| LeftOut {
-        path: copy.name,
-        why: crate::Left::Copy,
-    }));
+    let carried = held.flatten().map_or(&[][..], |held| &held.copies[..]);
+    for copy in project.copies() {
+        match carried.iter().find(|(name, _)| *name == copy.name) {
+            Some((_, bundled)) => left_out.extend(bundled.left_out.iter().map(|left| LeftOut {
+                path: copy.folder.join(&left.path).display().to_string(),
+                why: left.why,
+            })),
+            None if held.is_some() || !copy.folder.is_dir() => left_out.push(LeftOut {
+                path: copy.name,
+                why: crate::Left::Copy,
+            }),
+            None => {}
+        }
+    }
     left_out
 }
 
@@ -128,6 +146,10 @@ pub struct Held {
     /// file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<Bundled>,
+    /// Its Copies [`BUNDLE`] holds, each by its name, at the commit it was
+    /// on with a snapshot of its work not committed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copies: Vec<(String, Bundled)>,
 }
 
 /// Where a Project from a file lands.
@@ -275,9 +297,16 @@ impl Kernel {
         let bundling = Bundling::made(&data)?;
         let bundle = bundling.0.join(BUNDLE);
         let (of, environment) = (project.folder(), project.environment.clone());
-        let folder = match (&self.copier, self.bundles(&project).await) {
-            (Some(copier), true) => Some(copier.bundle(&of, environment, &bundle).await?),
-            _ => None,
+        // A Copy whose folder is gone goes as its branch alone.
+        let copies: Vec<_> = (project.copies().into_iter())
+            .filter(|copy| copy.folder.is_dir())
+            .collect();
+        let (folder, copies) = match (&self.copier, self.bundles(&project).await) {
+            (Some(copier), true) => {
+                let (folder, copies) = copier.bundle(&of, environment, &bundle, &copies).await?;
+                (Some(folder), copies)
+            }
+            _ => (None, Vec::new()),
         };
         let bundled = folder.is_some().then(|| bundle.clone());
         let packed = tokio::task::spawn_blocking(move || {
@@ -306,6 +335,7 @@ impl Kernel {
                     head,
                     data: data.clone(),
                     folder,
+                    copies,
                 }],
             };
             let bundle = bundled.as_deref();
@@ -451,8 +481,6 @@ impl Kernel {
                     manifest.id = ProjectId::new();
                 }
                 manifest.folder = into;
-                // Its Copies come with its folder, which is not in it yet.
-                manifest.copies.clear();
                 // Trusted here only as the Person says here (ADR 0083,
                 // decision 5).
                 if manifest.scratch && !landing.trusted {
@@ -515,17 +543,43 @@ impl Kernel {
         // the Project's own id, its data staying where it landed.
         if let Some((id, _)) = met {
             manifest.id = id;
-            let forgot = self
-                .forget(id)
-                .await
-                .and_then(|()| Ok(manifest.write(&data)?));
-            if let Err(refused) = forgot {
+            if let Err(refused) = self.forget(id).await {
                 let _ = crate::host::remove_all(&data);
                 return Err(refused);
             }
         }
+        self.copies_placed(&mut manifest, held.is_some());
+        if let Err(error) = manifest.write(&data) {
+            let _ = crate::host::remove_all(&data);
+            return Err(error.into());
+        }
         let summary = self.open_placed(data, manifest).await?;
+        // Made once the Project stands, so a landing that fails leaves none.
+        let carried = (contents.projects.first()).map_or(&[][..], |held| &held.copies[..]);
+        if let Ok(project) = self.project(summary.id).await {
+            project.copies_landed(carried).await;
+        }
         Ok((contents, summary))
+    }
+}
+
+impl Kernel {
+    /// The Copies of a Project landed in its folder, each placed in this
+    /// machine's Copies' folder under its own id; none where its folder did
+    /// not come, nor one whose name no Copy may have.
+    fn copies_placed(&self, manifest: &mut Manifest, folder_came: bool) {
+        if !folder_came {
+            manifest.copies.clear();
+            return;
+        }
+        let root = self.root.join(crate::copies::COPIES);
+        let home = crate::copies::home(&root, &manifest.folder, &manifest.id.to_string());
+        manifest
+            .copies
+            .retain(|copy| crate::copies::checked(&copy.name).is_ok());
+        for copy in &mut manifest.copies {
+            copy.folder = home.join(&copy.name);
+        }
     }
 }
 
@@ -635,7 +689,7 @@ impl Kernel {
             })?;
         let project = self.project(backup.project).await?;
         let held = contents.projects.into_iter().next();
-        let left_out = left_out(&project, held.map(|held| held.folder));
+        let left_out = left_out(&project, Some(held.as_ref()));
         Ok(Backed { left_out, size })
     }
 
@@ -830,55 +884,6 @@ fn not_one<E>(_: E) -> Refusal {
     Refusal::invalid("This is not a Project's file from Banda, or not whole.")
 }
 
-/// The version a file's manifest says, read before the rest of it: a
-/// newer format may say the rest otherwise.
-#[derive(Deserialize)]
-struct Version {
-    format: u32,
-    #[serde(default)]
-    made_by: Option<String>,
-}
-
-/// When an opened file `from` was made, and its Project, as its first
-/// entry alone says: the rest of it is not read.
-pub(crate) fn contents(from: impl Read) -> Result<(i64, Held), Refusal> {
-    let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
-    let mut entries = tar.entries().map_err(not_one)?;
-    let contents = said(&next(&mut entries, CONTENTS)?)?;
-    let held = contents
-        .projects
-        .into_iter()
-        .next()
-        .ok_or_else(|| not_one(()))?;
-    Ok((contents.made_at, held))
-}
-
-/// The next entry of a file, which is `name`, read whole.
-fn next<R: Read>(entries: &mut tar::Entries<'_, R>, name: &str) -> Result<Vec<u8>, Refusal> {
-    let entry = entries.next().transpose().map_err(not_one)?;
-    let mut entry = entry.ok_or_else(|| not_one(()))?;
-    if entry.path().map_err(not_one)? != Path::new(name) {
-        return Err(not_one(()));
-    }
-    let mut bytes = Vec::new();
-    entry.read_to_end(&mut bytes).map_err(not_one)?;
-    Ok(bytes)
-}
-
-/// A file's first entry, `said`, as what it holds; refused where a newer
-/// Banda wrote it.
-fn said(said: &[u8]) -> Result<Contents, Refusal> {
-    let version: Version = serde_json::from_slice(said).map_err(not_one)?;
-    if version.format > FORMAT {
-        return Err(Refusal::invalid(format!(
-            "This file was made by Banda {}, newer than this Banda's {}: update Banda here to read it.",
-            version.made_by.as_deref().unwrap_or("?"),
-            crate::version()
-        )));
-    }
-    serde_json::from_slice(said).map_err(not_one)
-}
-
 /// Reads a file from `from` into `projects/`: its Project's manifest as
 /// `land` makes it this machine's, its store and its data, placed whole or
 /// not at all. Answers what it held, the manifest and where it went. What
@@ -949,20 +954,6 @@ fn read(
         Err(_) if wrong => Err(not_one(()).into()),
         Err(error) => Err(error),
     }
-}
-
-/// Whether the first name of `inside`, a path in the data folder, stays
-/// out of a Project's file.
-fn kept_out(inside: &Path, stays: &[String]) -> bool {
-    let first = inside.components().next();
-    first.is_some_and(|first| stays_out(&first.as_os_str().to_string_lossy(), stays))
-}
-
-/// Whether `path` names something inside the folder it is joined to, and
-/// is not that folder.
-fn within(path: &Path) -> bool {
-    let mut parts = path.components().peekable();
-    parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_)))
 }
 
 #[cfg(test)]
@@ -1063,6 +1054,7 @@ mod tests {
             head: 0,
             data: PathBuf::new(),
             folder: None,
+            copies: Vec::new(),
         };
         let contents = Contents {
             format: FORMAT,

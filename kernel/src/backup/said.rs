@@ -1,0 +1,74 @@
+//! What a Project's file says it holds, read from its first entry, and
+//! which of its names may land.
+
+use super::{CONTENTS, Contents, FORMAT, Held, not_one, stays_out};
+use crate::Refusal;
+use serde::Deserialize;
+use std::io::Read;
+use std::path::{Component, Path};
+
+/// The version a file's manifest says, read before the rest of it: a
+/// newer format may say the rest otherwise.
+#[derive(Deserialize)]
+struct Version {
+    format: u32,
+    #[serde(default)]
+    made_by: Option<String>,
+}
+
+/// When an opened file `from` was made, and its Project, as its first
+/// entry alone says: the rest of it is not read.
+pub(crate) fn contents(from: impl Read) -> Result<(i64, Held), Refusal> {
+    let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
+    let mut entries = tar.entries().map_err(not_one)?;
+    let contents = said(&next(&mut entries, CONTENTS)?)?;
+    let held = contents
+        .projects
+        .into_iter()
+        .next()
+        .ok_or_else(|| not_one(()))?;
+    Ok((contents.made_at, held))
+}
+
+/// The next entry of a file, which is `name`, read whole.
+pub(super) fn next<R: Read>(
+    entries: &mut tar::Entries<'_, R>,
+    name: &str,
+) -> Result<Vec<u8>, Refusal> {
+    let entry = entries.next().transpose().map_err(not_one)?;
+    let mut entry = entry.ok_or_else(|| not_one(()))?;
+    if entry.path().map_err(not_one)? != Path::new(name) {
+        return Err(not_one(()));
+    }
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes).map_err(not_one)?;
+    Ok(bytes)
+}
+
+/// A file's first entry, `said`, as what it holds; refused where a newer
+/// Banda wrote it.
+pub(super) fn said(said: &[u8]) -> Result<Contents, Refusal> {
+    let version: Version = serde_json::from_slice(said).map_err(not_one)?;
+    if version.format > FORMAT {
+        return Err(Refusal::invalid(format!(
+            "This file was made by Banda {}, newer than this Banda's {}: update Banda here to read it.",
+            version.made_by.as_deref().unwrap_or("?"),
+            crate::version()
+        )));
+    }
+    serde_json::from_slice(said).map_err(not_one)
+}
+
+/// Whether the first name of `inside`, a path in the data folder, stays
+/// out of a Project's file.
+pub(super) fn kept_out(inside: &Path, stays: &[String]) -> bool {
+    let first = inside.components().next();
+    first.is_some_and(|first| stays_out(&first.as_os_str().to_string_lossy(), stays))
+}
+
+/// Whether `path` names something inside the folder it is joined to, and
+/// is not that folder.
+pub(super) fn within(path: &Path) -> bool {
+    let mut parts = path.components().peekable();
+    parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_)))
+}

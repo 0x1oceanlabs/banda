@@ -65,8 +65,8 @@ pub(crate) struct Moved {
     /// Why it may not move now, each App's words; empty where it may.
     held: Vec<String>,
     /// What its file leaves here: its folder, where no Copier bundles it,
-    /// or what its bundle left of it; and its Copies. A check knows only
-    /// whether its folder goes.
+    /// or what its bundle left of it, and of each of its Copies. A check
+    /// knows only whether its folder goes, and its Copies with it.
     left_out: Vec<LeftOut>,
     /// Whether it lands trusted there: as it is here, where a Person
     /// moves it; never where an Agent does, which says so.
@@ -191,7 +191,7 @@ impl Kernel {
     }
 
     /// What a move of `project` would leave here, before its file is
-    /// made: only whether its folder goes.
+    /// made: whether its folder goes, and its Copies with it.
     async fn would_leave(&self, project: &Project) -> Vec<LeftOut> {
         let folder = match self.bundles(project).await {
             true => None,
@@ -213,12 +213,8 @@ impl Kernel {
         let made = new.writer().map_err(Error::from)?;
         let sealed = SealedFor::Machine(to.seal.clone());
         let contents = self.pack(to.project, sealed, made).await?;
-        let folder = contents
-            .projects
-            .into_iter()
-            .next()
-            .and_then(|held| held.folder);
-        let left_out = crate::backup::left_out(project, Some(folder));
+        let held = contents.projects.into_iter().next();
+        let left_out = crate::backup::left_out(project, Some(held.as_ref()));
         let path = file.to_owned();
         let sha256 = tokio::task::spawn_blocking(move || {
             new.keep()?;

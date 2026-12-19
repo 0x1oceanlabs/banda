@@ -94,12 +94,15 @@ The kernel holds only what every module needs, and it names no module.
   past its wall. Its folder goes as `folder.bundle`, which the `Copier`
   port writes and reads (`bundle`, `unbundle`; git's, `apps/git`): every
   ref, and the work not committed, new and ignored files as a snapshot
-  commit, the folder left as it was; what stays out (an ignored folder,
-  a file too big, a submodule, LFS, a Copy for now) is said in
+  commit, the folder left as it was, and each Copy's branch, `HEAD` and
+  work so; what stays out (an ignored folder, a file too big, a
+  submodule, LFS, a Copy whose folder is not there) is said in
   `projects.backup`'s answer, with the file's `size`. Each backup bundles in a folder of its own
   in the data's `bundling/`, gone as it ends; one an engine that died
   left goes as the next starts. A restore makes the folder it names, empty or not made yet, and
-  takes it away again where the file does not land whole. The format is
+  takes it away again where the file does not land whole; then each
+  Copy in this machine's Copies' folder (`unbundle_copy`), where one not
+  made never fails it and its Task's next turn makes it again. The format is
   2 since a file holds its folder. A Project handed to another machine
   (`Kernel::hand_off`, `kernel/src/handed.rs`) says so as the last event
   of its log, `project.handed_off {to, name, epoch}`; from then on its
@@ -814,7 +817,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `access.rs` | The one place that decides whether a Participant may do something, by the right a method names |
 | `api.rs` | The engine's API: JSON frames over one WebSocket, `hello` and identity, and a file's bytes served by token; `api/origin.rs`, where a connection may come from, and `api/hearing.rs`, what a session hears |
 | `apps.rs` | The Apps this engine runs, as the engine's scan of their manifests found them |
-| `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184) |
+| `backup.rs` | A Project's file: its backup and its move, one sealed tar stream (ADR 0184); `backup/said.rs` reads what one says it holds |
 | `copies.rs` | A Project's Copies, folders for a Task to work in apart (ADR 0145) |
 | `cursors.rs` | How the log is heard: in order, with no gap or repeat, by a subscription or a durable listener |
 | `devices.rs` | The door: where the Person's devices come in by their own keys (ADR 0124) |
