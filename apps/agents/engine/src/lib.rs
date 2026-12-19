@@ -1672,11 +1672,16 @@ impl Agents {
                     edits: paged.edits,
                     told: store::told(sql, thread)?,
                     thread: summary,
+                    reader: None,
                 }))
             })
             .await?;
         let view = found.ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-        Ok(ThreadView { at, ..view })
+        let reader = match call.participant() {
+            Participant::Person(person) => Some(person),
+            Participant::Agent(_) | Participant::Machine(_) => None,
+        };
+        Ok(ThreadView { at, reader, ..view })
     }
 
     async fn told(&self, call: Call, OneThread { thread }: OneThread) -> Result<String, Refusal> {
