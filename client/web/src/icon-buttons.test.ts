@@ -21,7 +21,7 @@ const drawn = (folder: string) =>
   )
 
 /** Each opening tag that takes an icon size. */
-const iconTags = (source: string) => openingTags(source, /size="icon[^"]*"/g)
+const iconTags = (source: string) => openingTags(source, /size="icon[^"]*"/)
 
 /** A size of its own: the button's, or its icon's through `[&_svg]:`. */
 const OWN_SIZE = /(?:^|[\s"'`:])size-\d/
