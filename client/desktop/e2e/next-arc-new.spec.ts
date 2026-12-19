@@ -32,7 +32,7 @@ test.afterEach(async () => {
 test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back; a line has its own menu (#3842, #3924)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "chief")
   await send(window, "read one")
   const sidebar = sidebarOf(page)
@@ -224,7 +224,7 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
 test("with Tasks and no Arc, the first Arc is the folder's one line, and its draft opens from it, not by itself (#3892)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "read one")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")

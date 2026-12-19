@@ -33,7 +33,7 @@ async function sides(at: Locator) {
 test("an Arc's chat has its messages in bubbles beside its orb, what it did one line over them, and a long answer as wide as the chat; a Task's has none of it (#3881)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "banda arc")
   await send(window, "read one")
   call(window, "agents.make_arc", {
@@ -45,6 +45,9 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   const orbs = card.locator("[data-chat] [data-slot=arc-orb]")
   const bubbles = card.locator("[data-chat] [data-slot=bubble-content]")
+  // Its line comes before the pointer is on the list, which then takes
+  // no new line.
+  await expect(sidebar.locator("[data-arc]")).toBeVisible()
 
   // A Task's: the Person's bubble alone, and no orb.
   await sidebar.getByRole("option", { name: /^read one,/ }).click()
@@ -91,7 +94,7 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
 test("a message in an Arc's chat answers one it names: a line over the composer says which, its bubble quotes it, and the Agent reads it first (#2742, row 68)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "banda arc")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,
@@ -131,7 +134,7 @@ test("a message in an Arc's chat answers one it names: a line over the composer 
 test("a Person reacts to a message in an Arc's chat: React under the pointer opens the six, and a chip with its count stands under the message until taken back (#2742, rows 68 and 81)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "banda arc")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "banda arc")!.id,

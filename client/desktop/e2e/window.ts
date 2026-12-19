@@ -977,12 +977,18 @@ export async function firstTask(
 /** The Project "Work", which `call` and `send` reach, added from outside
  * the window as `banda project add` adds a folder, where `firstThread`
  * makes it in the old window's menu: a spec in the new window starts so
- * (#4373). Its folder is the one the menu makes, in `BANDA_ROOT`. */
-export function addWork(window: Window): void {
+ * (#4373). Its folder is the one the menu makes, in `BANDA_ROOT`. A page
+ * with no Project is a first run, which opens the first Arc's draft
+ * (#3892), and keeps it: Work comes once it is open, and it is closed. */
+export async function addWork(window: Window): Promise<void> {
+  const first = sidebarOf(window.page).locator("[data-new-arc=first]")
+  await expect(first).toHaveAttribute("data-current", "true")
   const folder = join(window.dir, "root", "Work")
   mkdirSync(folder, { recursive: true })
   const added = JSON.parse(window.banda("project", "add", folder))
   works.set(window, added.ok.id as string)
+  window.banda("act", "pane.close")
+  await expect(first).not.toHaveAttribute("data-current", "true")
 }
 
 /** Starts a New Thread with `text` in the Project in front, as the Person
