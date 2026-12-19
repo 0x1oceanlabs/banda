@@ -27,9 +27,9 @@ export const TIP =
 export const TIP_ATTRIBUTE = "data-tip"
 
 /** A key as `keyFor` writes it after a title, "Search (Alt+K)", "Later
- * (Z)": quieter in the tip. */
+ * (Z)": quieter in the tip. A bare count, "Tasks (3)", is no key. */
 const KEYED =
-  /^(.+) \(((?:(?:Alt|Ctrl|Shift|Cmd|Super|Meta|Win)\+)*(?:[A-Z0-9]|F\d{1,2}|Esc|Enter|Tab|Space|Delete|Backspace|Home|End|PageUp|PageDown|[←→↑↓,./;'[\]\\`=+-])|[⌘⌥⇧⌃]+\S+)\)$/
+  /^(.+) \(((?:(?:Alt|Ctrl|Shift|Cmd|Super|Meta|Win)\+)+\d|(?:(?:Alt|Ctrl|Shift|Cmd|Super|Meta|Win)\+)*(?:[A-Z]|F\d{1,2}|Esc|Enter|Tab|Space|Delete|Backspace|Home|End|PageUp|PageDown|[←→↑↓,./;'[\]\\`=+-])|[⌘⌥⇧⌃]+\S+)\)$/
 
 function Words({ says }: { says: string }) {
   const keyed = KEYED.exec(says)
@@ -48,6 +48,9 @@ const tipped = (target: EventTarget | null) =>
     ? (target.closest(`[${TIP_ATTRIBUTE}]`) ?? undefined)
     : undefined
 
+/** What takes a tip away, and keeps its element quiet until left. */
+const LEAVES = ["pointerdown", "keydown", "wheel"] as const
+
 /** The page's one tip, drawn once at its root. */
 function Tips() {
   // What it is on and says, kept while it fades.
@@ -55,37 +58,55 @@ function Tips() {
   useEffect(() => {
     let rest: ReturnType<typeof setTimeout> | undefined
     let went = -Infinity
+    // What shows now, and what was pressed: quiet until the pointer leaves.
+    let showing: Element | undefined
+    let held: Element | undefined
+    // A tip whose element leaves the page goes with it.
+    const gone = new MutationObserver(() => {
+      if (showing && !showing.isConnected) hide()
+    })
     const hide = () => {
       clearTimeout(rest)
-      setTip((was) => {
-        if (!was?.open) return was
-        went = performance.now()
-        return { ...was, open: false }
-      })
+      gone.disconnect()
+      if (!showing) return
+      showing = undefined
+      went = performance.now()
+      setTip((was) => was && { ...was, open: false })
+    }
+    const press = (event: Event) => {
+      held = event.type === "pointerdown" ? tipped(event.target) : showing
+      hide()
     }
     const over = (event: PointerEvent) => {
       const on = tipped(event.target)
-      if (!on) return hide()
+      if (!on || on === held) return hide()
+      if (on === showing) return
       clearTimeout(rest)
-      const show = () =>
+      const show = () => {
+        showing = on
+        gone.observe(document.body, { childList: true, subtree: true })
         setTip({ on, says: on.getAttribute(TIP_ATTRIBUTE) ?? "", open: true })
+      }
       if (performance.now() - went < WARM) show()
       else rest = setTimeout(show, TIP_REST)
     }
     const out = (event: PointerEvent) => {
-      if (tipped(event.relatedTarget) !== tipped(event.target)) hide()
+      const from = tipped(event.target)
+      if (tipped(event.relatedTarget) === from) return
+      if (from === held) held = undefined
+      hide()
     }
     document.addEventListener("pointerover", over)
     document.addEventListener("pointerout", out)
     // A press, a key or a scroll takes it away, as the system's did.
-    for (const leave of ["pointerdown", "keydown", "wheel"] as const)
-      document.addEventListener(leave, hide, true)
+    for (const leave of LEAVES) document.addEventListener(leave, press, true)
     return () => {
       clearTimeout(rest)
+      gone.disconnect()
       document.removeEventListener("pointerover", over)
       document.removeEventListener("pointerout", out)
-      for (const leave of ["pointerdown", "keydown", "wheel"] as const)
-        document.removeEventListener(leave, hide, true)
+      for (const leave of LEAVES)
+        document.removeEventListener(leave, press, true)
     }
   }, [])
   return (
