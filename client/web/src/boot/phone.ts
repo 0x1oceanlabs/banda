@@ -9,10 +9,13 @@
  * The app paired with the machine, and holds the device's secret: the
  * page asks where its engine is (`place`), signs its `hello` by asking
  * the app (`sign`), and opens its sockets through the app's link. It
- * pairs never. A file's bytes have no address on the phone yet: the
- * page shows what it shows with none.
+ * pairs never. What the Person writes in the app's box the page sends as
+ * the Thread's composer would, and says what became of it (#4422). A
+ * file's bytes have no address on the phone yet: the page shows what it
+ * shows with none.
  */
 import type { Address, DoorKey, ProjectId, Socket } from "@banda/contract"
+import { NOT_SENT, type Sent, type Written } from "@banda/ui/pane"
 import { base64url, runsOn } from "@banda/contract"
 import {
   type Asks,
@@ -88,8 +91,46 @@ function ask<A extends keyof Asks>(
   })
 }
 
-/** Takes one line of the app's: an answer, or what a socket heard. A
- * line that does not read whole is nothing. */
+/** The one Pane's send, once its Thread took the app's box: what the
+ * Person wrote there goes to it. */
+let sends: ((text: string) => Promise<Sent>) | undefined
+
+/** Why a message written in the app's box did not go where no Thread
+ * took the box in time. */
+const NO_BOX = "This page takes no message yet."
+/** How long a message written before the Thread took the box waits for
+ * it, in ms, as the page loads its Thread: under the app's 15 s. */
+export const TAKES_IN = 10_000
+/** What was written before a Thread took the box, sent once one does. */
+const early: (() => void)[] = []
+
+/** Sends what the Person wrote in the app's box, `id`, by the Pane's
+ * send, and says once what became of it. One written before a Thread
+ * took the box waits for it a while (`TAKES_IN`). */
+async function written(id: number, text: string) {
+  if (!sends) {
+    const late = setTimeout(() => {
+      early.splice(early.indexOf(now), 1)
+      tell({ says: "unsent", id, why: NO_BOX })
+    }, TAKES_IN)
+    const now = () => {
+      clearTimeout(late)
+      void written(id, text)
+    }
+    early.push(now)
+    return
+  }
+  const sent: Sent = await sends(text).catch(() => NOT_SENT)
+  tell(
+    "sent" in sent
+      ? { says: "sent", id }
+      : { says: "unsent", id, why: sent.unsent }
+  )
+}
+
+/** Takes one line of the app's: an answer, what a socket heard, or what
+ * the Person wrote in its box. A line that does not read whole is
+ * nothing. */
 function heard(line: string) {
   const said = phoneSaid(line)
   if (!said) return
@@ -102,6 +143,7 @@ function heard(line: string) {
     else asked.no(new Error(`The phone answered ${asked.says} otherwise.`))
     return
   }
+  if (said.says === "written") return void written(said.id, said.text)
   const socket = sockets.get(said.socket)
   if (said.says === "opened") socket?.onopen?.()
   else if (said.says === "text") socket?.onmessage?.({ data: said.text })
@@ -219,13 +261,25 @@ export const phoneParts = app && {
   },
 }
 
-/** What the one Pane says to the app, in the phone's app: its title, and
- * a Pane it would open. What it would write waits for the phone's
- * message box. None elsewhere. */
+/** What the one Pane says to the app, in the phone's app: its title, a
+ * Pane it would open, and what it would put in its composer, which is
+ * the app's box; the box's messages it sends by the send its Thread
+ * hands. None elsewhere. */
 export const phoneSays = app && {
   title: (title: string) => tell({ says: "title", title }),
   opens: (project: ProjectId, pane: Opened) =>
     tell({ says: "opens", project, pane }),
+  writes: {
+    put: ({ text, quote }: Written) =>
+      tell({ says: "writes", text, ...(quote && { quote }) }),
+    takes: (send: (text: string) => Promise<Sent>) => {
+      sends = send
+      for (const now of early.splice(0)) now()
+      return () => {
+        if (sends === send) sends = undefined
+      }
+    },
+  },
 }
 
 // The app's lines come to the page from its first script on.

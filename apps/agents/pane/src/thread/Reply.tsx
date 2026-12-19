@@ -71,12 +71,14 @@ export function ReplyQuote({
   )
 }
 
-/** Sends a message, answering the one `replies` names, if one. */
+/** Sends a message, answering the one `replies` names, if one; why one
+ * did not go it says to `told` alone, if given (#4422). */
 type Send = (
   text: string,
   images: Image[],
   steer: boolean,
-  replies?: string
+  replies?: string,
+  told?: (why: string) => void
 ) => Promise<boolean>
 
 /** The message the next one answers in an Arc's chat; none where the
@@ -109,8 +111,13 @@ export function useReplying(
     line: to && arc !== undefined && (
       <ReplyLine item={to} agent={arc} onDrop={() => setReplying(undefined)} />
     ),
-    send: (text: string, images: Image[], steer: boolean) =>
-      send(text, images, steer, to?.id).then((sent) => {
+    send: (
+      text: string,
+      images: Image[],
+      steer: boolean,
+      told?: (why: string) => void
+    ) =>
+      send(text, images, steer, to?.id, told).then((sent) => {
         if (sent) setReplying((now) => (now?.item === to?.id ? undefined : now))
         return sent
       }),

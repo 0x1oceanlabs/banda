@@ -7,7 +7,7 @@ import { useProjects } from "@banda/ui/hooks/use-projects"
 import { useMachine, useModules } from "@banda/ui/hooks/use-status"
 import { Previewers } from "@banda/ui/lib/previewers"
 import type { Args } from "@banda/ui/module"
-import type { Label, PaneState, Written } from "@banda/ui/pane"
+import type { Label, PaneState, WritesThere } from "@banda/ui/pane"
 import { kindOf, labelOf, previewers } from "../registry"
 import { gateOf, type Handle, PaneMount, usePaneHandles } from "../tiling/mount"
 import { oneRoute, type Shown } from "@banda/contract/one"
@@ -20,9 +20,10 @@ export type Said = {
   /** A Pane it opens, as a file or another Task: the place draws none
    * beside it, and says what it does with it. */
   opens: (project: ProjectId, pane: PaneState) => void
-  /** What the Pane would put in its composer, where the place writes the
-   * messages: a message put back, a quote. */
-  writes: (written: Written) => void
+  /** Where the place writes the messages: what the Pane would put in its
+   * composer, as a message put back or a quote, and the Pane's send,
+   * which sends what the place wrote. */
+  writes: WritesThere
 }
 
 /** What it says in a browser's tab: its title is the tab's, and what it
@@ -32,7 +33,11 @@ export const IN_TAB: Said = {
     document.title = title ? `${title} — Banda` : "Banda"
   },
   opens: () => toast("This opens in Banda's window."),
-  writes: () => toast("This is written in Banda's window."),
+  writes: {
+    put: () => toast("This is written in Banda's window."),
+    // A tab writes no message of its own: it has no box.
+    takes: () => () => {},
+  },
 }
 
 /**

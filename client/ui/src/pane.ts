@@ -137,6 +137,24 @@ export type Runs = { runs: true } | { runs: false; why: string }
  * words to send or change, or a quote to answer. */
 export type Written = { text: string; quote?: true }
 
+/** What became of what the place wrote, as the Pane sent it: sent, or
+ * why not, in words for a Person, which the place says. */
+export type Sent = { sent: true } | { unsent: string }
+
+/** What the place says of a message that did not go, where nothing said
+ * more. */
+export const NOT_SENT = { unsent: "Your message was not sent." } as const
+
+/** The place that writes a Pane's messages (`PaneProps.writes`), both
+ * ways: what the Pane hands it, and the Pane's own send it takes. */
+export type WritesThere = {
+  /** What the Pane would put in its composer: words put back, a quote. */
+  put: (written: Written) => void
+  /** Takes the Pane's send, which sends what the place wrote as the
+   * Pane's composer would; it answers the call that lets it go. */
+  takes: (send: (text: string) => Promise<Sent>) => () => void
+}
+
 /** What a Pane says it shows now (`PaneProps.label`). */
 export type Label = {
   title: string
@@ -244,10 +262,10 @@ export type PaneProps<A> = {
    * The place that shows this Pane writes the messages, as the phone's
    * frame does (ADR 0202, decision 2): the Pane draws no field of its own
    * to write in, so nothing of it takes the focus, and what it would put
-   * in one, as a message rewound or a quote, it hands here. None where
-   * the Pane writes its own.
+   * in one, as a message rewound or a quote, it hands here, and it hands
+   * the place its send. None where the Pane writes its own.
    */
-  writes?: (written: Written) => void
+  writes?: WritesThere
   /**
    * What the Window offers in this Pane's place while it shows its kind's
    * start and is the Pane a new tile opens as (ADR 0143, decision 2): the

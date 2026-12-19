@@ -61,6 +61,10 @@ PR.
   document, `bandaPhone`, which only that adapter names: the page asks it where its engine is and to sign
   its `hello`, as the app holds the device's key, and opens its sockets
   through the app's link, all by `@banda/contract/phone`'s lines. The
+  app's own box writes the one Thread's messages (#4422): what the
+  Person wrote there (`written`) the page sends by the Thread's send, as
+  its composer would, and says `sent` or `unsent` with why; what the
+  Thread would put in its composer goes to the box (`writes`). The
   page pairs never there, and a file's bytes have no address yet. A
   browser tab and the phone have no look of their own:
   at the door they follow that of the machine that served the page

@@ -156,6 +156,9 @@ export function turnDiffPane(
 
 /** What Implement asks the Agent, once plan mode is off. */
 const IMPLEMENT = "Implement the plan."
+/** Why the place's message did not go where the open Question it
+ * declines was not answered (#4422). */
+const UNANSWERED = "Its Question was not answered: your message was not sent."
 
 /**
  * Marks `turn` of `thread` seen once its Person is at the window, as
@@ -534,48 +537,56 @@ export function useThreadSession({
   }
   /** Sends `text`, as the act `what` names; an existing Thread changes to
    * `next` first, if given. It answers the message `replies` names, if one
-   * (#2742, row 68). */
+   * (#2742, row 68). Where `told` is given, as the place that writes the
+   * messages gives it (#4422), why it did not go is said to it alone, and
+   * not drawn here. */
   const go = async (
     text: string,
     images: Image[],
     steer: boolean,
     next?: Settings,
     what = "your message",
-    replies?: string
+    replies?: string,
+    told?: (why: string) => void
   ) => {
     const no = state && declined(state)
-    if (no && text && (await answer(no.item, no.choice)) === undefined)
+    if (no && text && (await answer(no.item, no.choice)) === undefined) {
+      told?.(UNANSWERED)
       return false
+    }
     let target = project
-    const sent = await sending.act(
-      named(what, async () => {
-        target = await ensureProject()
-        return engine.command(
-          "agents.send",
-          // A new Thread starts as its composer shows; an existing one runs
-          // with its own settings, which the bar changes as it goes.
-          {
-            ...(thread === null ? { harness } : { thread }),
-            text,
-            images: images.map(({ id }) => id),
-            settings:
-              thread === null
-                ? unplaced
-                  ? await drafted(target)
-                  : (settings ?? null)
-                : (next ?? null),
-            steer,
-            from,
-            // Said only as its Person chose: else its engine starts it
-            // as its Project's settings say.
-            ...(copy !== undefined && { copy }),
-            ...(newArc && { arc: newArc }),
-            ...(replies && { replies }),
-          },
-          target
-        )
-      })
-    )
+    const run = async () => {
+      target = await ensureProject()
+      return engine.command(
+        "agents.send",
+        // A new Thread starts as its composer shows; an existing one runs
+        // with its own settings, which the bar changes as it goes.
+        {
+          ...(thread === null ? { harness } : { thread }),
+          text,
+          images: images.map(({ id }) => id),
+          settings:
+            thread === null
+              ? unplaced
+                ? await drafted(target)
+                : (settings ?? null)
+              : (next ?? null),
+          steer,
+          from,
+          // Said only as its Person chose: else its engine starts it
+          // as its Project's settings say.
+          ...(copy !== undefined && { copy }),
+          ...(newArc && { arc: newArc }),
+          ...(replies && { replies }),
+        },
+        target
+      )
+    }
+    // A send clears the last one's problem line, as `useAct` does.
+    if (told) sending.clear()
+    const sent = told
+      ? await run().catch((error: unknown) => void told(problem(error, what)))
+      : await sending.act(named(what, run))
     if (sent && thread === null) {
       // Its words keep the size they were given before it was made.
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
@@ -800,16 +811,26 @@ export function useThreadSession({
     keep,
     asking,
     planned,
-    /** It answers the message `replies` names, if one (#2742, row 68). */
+    /** It answers the message `replies` names, if one (#2742, row 68).
+     * Why one did not go it says to `told` alone, if given: the place
+     * that writes the messages says it (#4422), and keeps none for a
+     * machine that is away, where no queue of this page's, which a
+     * reload loses, holds it. */
     send: async (
       text: string,
       images: Image[],
       steer: boolean,
-      replies?: string
-    ) =>
-      whenBack === undefined
-        ? go(text, images, steer, undefined, undefined, replies)
-        : sendWhenBack(text, images, replies),
+      replies?: string,
+      told?: (why: string) => void
+    ) => {
+      if (told && on !== undefined && whenBack !== undefined) {
+        told(`Your message was not sent: it would wait until ${on} is back.`)
+        return false
+      }
+      return whenBack === undefined
+        ? go(text, images, steer, undefined, undefined, replies, told)
+        : sendWhenBack(text, images, replies)
+    },
     /** Send's tooltip at `now` while a message waits for the machine, as
      * Send then does: "Sends once arc is back, until 14:42 ↵"; none while
      * it goes. */

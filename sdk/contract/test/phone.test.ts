@@ -40,6 +40,10 @@ test("the phone reads a message of the page that carries its token, and gives it
       project: "p" as ProjectId,
       pane: { kind: "file", args: { path: "a" } },
     },
+    { token: TOKEN, says: "writes", text: "a line" },
+    { token: TOKEN, says: "writes", text: "a line", quote: true },
+    { token: TOKEN, says: "sent", id: 0 },
+    { token: TOKEN, says: "unsent", id: 1, why: "The machine is away." },
   ]
   for (const { token, ...said } of says) {
     // With a key the message does not name, which is not given on.
@@ -89,7 +93,12 @@ test("the phone takes no line that does not read whole", () => {
     // What does not cross: `Runs`' `random` and `hmac`.
     line({ token: TOKEN, says: "random", id: 1, length: 32 }),
     line({ token: TOKEN, says: "hmac", id: 1, secret: "s", message: "m" }),
+    line({ token: TOKEN, says: "writes" }),
+    line({ token: TOKEN, says: "writes", text: "t", quote: false }),
+    line({ token: TOKEN, says: "sent" }),
+    line({ token: TOKEN, says: "unsent", id: 1 }),
     // What only the phone says.
+    line({ token: TOKEN, says: "written", id: 1, text: "t" }),
     line({ token: TOKEN, says: "answer", id: 1, ok: true }),
     line({ token: TOKEN, says: "text", socket: 0, text: "{}" }),
   ]
@@ -114,6 +123,7 @@ test("the page reads the phone's answers and what a socket heard", () => {
     { says: "opened", socket: 0 },
     { says: "text", socket: 0, text: "{}" },
     { says: "closed", socket: 0 },
+    { says: "written", id: 0, text: "a line\nand another" },
   ]
   for (const said of says)
     expect(phoneSaid(line(said)), said.says).toEqual(said)
@@ -132,7 +142,10 @@ test("the page takes no line of the phone's that does not read whole", () => {
     line({ says: "answer", ok: 1 }),
     line({ says: "text", socket: 0 }),
     line({ says: "opened" }),
+    line({ says: "written", id: 1 }),
+    line({ says: "written", text: "t" }),
     // What only the page says.
+    line({ says: "sent", id: 1 }),
     line({ says: "sign", id: 1, message: "m" }),
   ]
   for (const text of not) expect(phoneSaid(text), text).toBeUndefined()
