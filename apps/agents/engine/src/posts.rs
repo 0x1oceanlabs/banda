@@ -254,7 +254,7 @@ mod tests {
     use serde_json::{Value, json};
 
     /// Each answer as it reads, which the card shows before it goes, and
-    /// the words it goes out in: written for the pane's `posting.test.ts`,
+    /// the words it goes out in: written for the pane's `post-answer.test.ts`,
     /// which makes the answer too and is held equal to it (#4297).
     #[test]
     fn the_cards_words_are_the_engines() {
@@ -287,7 +287,7 @@ mod tests {
         .collect();
         let written = serde_json::to_string_pretty(&cases).unwrap() + "\n";
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../pane/src/asking/posting.cases.json");
+            .join("../pane/src/asking/post-answer.cases.json");
         if std::fs::read_to_string(&path).ok().as_deref() != Some(written.as_str()) {
             std::fs::write(&path, written).unwrap();
             panic!(

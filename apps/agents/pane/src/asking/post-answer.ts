@@ -2,8 +2,8 @@
  * A Person's answer to their Agent's Question as it goes out on the page
  * it decides (#3445, #4297), which the card shows before it goes: the
  * engine posts it (`posts.rs`), and this reads the same, held equal by
- * `posting.test.ts`, which reads the cases the engine's test writes in
- * `posting.cases.json`.
+ * `post-answer.test.ts`, which reads the cases the engine's test writes in
+ * `post-answer.cases.json`.
  */
 import type { Field } from "@banda/contract/agents"
 import type { Values } from "./form"

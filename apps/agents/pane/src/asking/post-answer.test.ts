@@ -1,8 +1,8 @@
 import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import type { Values } from "./form"
-import { pageName, postAnswer } from "./posting"
-import cases from "./posting.cases.json"
+import { pageName, postAnswer } from "./post-answer"
+import cases from "./post-answer.cases.json"
 
 /** The card shows the answer the engine posts, case by case: the
  * engine's test writes it (`posts.rs`), and this makes it again (#4297). */
