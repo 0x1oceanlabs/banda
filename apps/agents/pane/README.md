@@ -34,6 +34,10 @@ line to read the whole message in place, or the Task name to visit it
 when available. The delivery state and any reason stay visible. Find
 opens messages with matching text while searching, keeping manually
 opened ones. A match in the destination alone leaves the message folded.
+Find sits above the transcript so the first result stays in sight.
+A phrase can cross inline formatting within a paragraph. The message
+with the current match opens until the Person moves on or closes Find.
+After the Find shortcut, Escape returns focus to the control it left.
 
 ## A new entry
 

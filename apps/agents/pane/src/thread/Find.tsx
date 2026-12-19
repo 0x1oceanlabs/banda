@@ -1,39 +1,103 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { type Found, round } from "@banda/ui/components/find-bar"
+import { FindBar, type Found, round } from "@banda/ui/components/find-bar"
+import { useRevealMatch } from "../entries/parts/clamp"
+
+/** Find in the Thread's messages, from its shortcut or a selection in
+ * its menu. The bar takes the focus itself the first time it opens. */
+export function useThreadFind(
+  pane: React.RefObject<HTMLElement | null>,
+  area: React.RefObject<HTMLElement | null>,
+  version: unknown
+) {
+  const [find, setFind] = useState<{
+    query: string
+    at: number
+    from?: Element | null
+  }>()
+  const field = useRef<HTMLInputElement>(null)
+  const query = find?.query ?? ""
+  const found = useFound(area, query, find?.at ?? 0, version)
+  return {
+    query,
+    open: (words?: string) => {
+      const from = document.activeElement
+      if (words !== undefined) setFind({ query: words, at: 0 })
+      else setFind((now) => now ?? { query: "", at: 0, from })
+      field.current?.select()
+    },
+    bar: find && (
+      <FindBar
+        field={field}
+        query={query}
+        found={found}
+        onQuery={(query) => setFind({ ...find, query, at: 0 })}
+        onStep={(by) => setFind({ ...find, at: found.current + by })}
+        onClose={() => {
+          setFind(undefined)
+          // Resume typing without scrolling away from the result.
+          const { from } = find
+          if (from instanceof HTMLElement && pane.current?.contains(from))
+            from.focus({ preventScroll: true })
+        }}
+        label="Find in thread"
+      />
+    ),
+  }
+}
 
 /** The names the window's CSS marks found words by. */
 const FOUND = "find"
 const CURRENT = "find-current"
 
-/** Where `query` shows as text under `root`, in any case, in order. Words
- * only a screen reader hears, and the find bar's own, are not found. */
+/** Adjacent words of one paragraph can have different markup. Anything
+ * else (a button, a break, a new message) ends the stretch on both sides. */
+const INLINE = "a,b,code,del,em,i,kbd,mark,s,samp,small,span,strong,sub,sup,u"
+
+/** Where `query` shows as text under `root`, in any case, in order. */
 function rangesOf(root: HTMLElement, query: string): Range[] {
-  const wanted = query.toLocaleLowerCase()
   const ranges: Range[] = []
-  const walker = document.createTreeWalker(
-    root,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) =>
-        node instanceof Element && node.matches(".sr-only, [data-find-skip]")
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT,
+  // A literal match in the original text keeps DOM offsets even where
+  // changing case changes the number of characters.
+  const word = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu")
+  const parts: { node: Text; start: number }[] = []
+  let text = ""
+  const flush = () => {
+    if (!text) return
+    // Matches never overlap. Walk the text nodes just once, in order.
+    let i = 0
+    const partAt = (at: number) => {
+      while (i + 1 < parts.length && parts[i + 1].start <= at) i++
+      return parts[i]
     }
-  )
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.nodeType !== Node.TEXT_NODE) continue
-    const text = node.textContent?.toLocaleLowerCase() ?? ""
-    for (
-      let at = text.indexOf(wanted);
-      at >= 0;
-      at = text.indexOf(wanted, at + wanted.length)
-    ) {
+    for (const match of text.matchAll(word)) {
+      const after = match.index + match[0].length
+      const first = partAt(match.index)
+      const last = partAt(after - 1)
       const range = document.createRange()
-      range.setStart(node, at)
-      range.setEnd(node, at + wanted.length)
+      range.setStart(first.node, match.index - first.start)
+      range.setEnd(last.node, after - last.start)
       ranges.push(range)
     }
+    parts.length = 0
+    text = ""
   }
+  const visit = (node: Node) => {
+    if (node instanceof Text) {
+      if (node.length) {
+        parts.push({ node, start: text.length })
+        text += node.data
+      }
+      return
+    }
+    if (!(node instanceof Element)) return
+    if (node.matches(".sr-only, [data-find-skip]")) return flush()
+    const block = !node.matches(INLINE)
+    if (block) flush()
+    for (const child of node.childNodes) visit(child)
+    if (block) flush()
+  }
+  visit(root)
+  flush()
   return ranges
 }
 
@@ -88,7 +152,7 @@ function unmark() {
  * round, as the one found now, which it scrolls to. Marked again as the
  * Thread changes (`version`), once a frame at most.
  */
-export function useFound(
+function useFound(
   root: React.RefObject<HTMLElement | null>,
   query: string,
   at: number,
@@ -98,11 +162,13 @@ export function useFound(
   // keeps.
   const [counted] = useState(countStore)
   const shown = useRef<string>(undefined)
+  const show = useRevealMatch()
   useEffect(() => {
     const element = root.current
     if (!element || !query) {
       counted.set(0)
       shown.current = undefined
+      show()
       return unmark()
     }
     // It scrolls when the Person looks for something new, not as the
@@ -114,8 +180,9 @@ export function useFound(
       counted.set(ranges.length)
       CSS.highlights.set(FOUND, new Highlight(...ranges))
       shown.current = looking
-      if (ranges.length === 0) return CSS.highlights.delete(CURRENT)
       const current = ranges[round(at, ranges.length)]
+      show(current)
+      if (!current) return CSS.highlights.delete(CURRENT)
       CSS.highlights.set(CURRENT, new Highlight(current))
       if (fresh) reveal(element, current)
     }
@@ -126,7 +193,7 @@ export function useFound(
       cancelAnimationFrame(frame)
       clearTimeout(opened)
     }
-  }, [counted, root, query, at, version])
+  }, [counted, root, query, at, version, show])
   useEffect(() => unmark, [])
   const count = useSyncExternalStore(counted.listen, counted.get)
   return { count, current: round(at, count) }

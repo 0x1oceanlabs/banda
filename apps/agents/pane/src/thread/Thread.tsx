@@ -56,8 +56,7 @@ import { useGoing } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
 import { PlanReady } from "../entries/parts/ProposedPlan"
 import { planTitle } from "../entries/parts/messageText"
-import { FindBar } from "@banda/ui/components/find-bar"
-import { useFound } from "./Find"
+import { useThreadFind } from "./Find"
 import { visualOpener } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
@@ -210,8 +209,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const learn = () => run?.("settings.open", { link: FENCE_LINK })
   useHeardSupervised(thread, machine, state?.supervised, run)
   const [dropping, setDropping] = useState(false)
-  // What the Person looks for in the Thread, while the find bar is open.
-  const [find, setFind] = useState<{ query: string; at: number }>()
   const area = useRef<HTMLDivElement>(null)
   const onGo = useGoing(area, state, live.readEarlier)
   // What a right click found, for the Thread's menu (ADR 0063, decision 3).
@@ -235,7 +232,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     [subagents]
   )
   useTakeAskedAbout(project, thread, state !== undefined, composer)
-  const findField = useRef<HTMLInputElement>(null)
   const dock = useRef<HTMLDivElement>(null)
   const writers = useWriters(engine, project, thread)
   // The Questions that wait, in the chat or docked; Esc and Enter answer
@@ -262,7 +258,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // A Thread that woke by itself is seen as its Person looks at it.
   useSeeWoke(engine, project, thread, writers.own?.later, looking)
   const moving = useMoving(engine, project, thread)
-  const found = useFound(area, find?.query ?? "", find?.at ?? 0, state)
+  const find = useThreadFind(root, area, state)
   // By its own page or the Project's list, the first to come: until then it
   // is drawn as a Task (#3888).
   const own = state ?? writers.own
@@ -413,8 +409,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       "agents.task.find": () => {
         // Under a screen, nothing of it shows to find.
         if (covered) return false
-        setFind((now) => now ?? { query: "", at: 0 })
-        findField.current?.select()
+        find.open()
         return true
       },
       // Ctrl+↑ and ↓ (⌘↑ and ↓): the message of its Person's before, and
@@ -606,7 +601,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             <div
               ref={area}
               inert={covered}
-              className={cn("relative min-h-0 flex-1", covered && "invisible")}
+              className={cn(
+                "relative min-h-0 flex-1",
+                // The first hit cannot scroll out from under the Find bar.
+                find.bar && "pt-12",
+                covered && "invisible"
+              )}
             />
           }
           // A reply copies as Markdown and HTML (ADR 0063, decision 4).
@@ -635,17 +635,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               scope={scope}
             />
           )}
-          {find && (
-            <FindBar
-              field={findField}
-              query={find.query}
-              found={found}
-              onQuery={(query) => setFind({ ...find, query, at: 0 })}
-              onStep={(by) => setFind({ ...find, at: found.current + by })}
-              onClose={() => setFind(undefined)}
-              label="Find in thread"
-            />
-          )}
+          {find.bar}
           {thread === null ? (
             <Start
               instead={props.instead}
@@ -739,7 +729,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     key={thread}
                     // The line over the composer says a Question waits.
                     forYou={Boolean((asking && !asks.line) || planned)}
-                    finding={find?.query ?? ""}
+                    finding={find.query}
                     state={live.view}
                     waits={waits}
                     name={name}
@@ -772,11 +762,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           at={menu}
           acts={{
             quote: (text) => composer.current?.quote(text),
-            find: (words) => {
-              // A bar not yet open takes the focus itself.
-              setFind({ query: words, at: 0 })
-              findField.current?.select()
-            },
+            find: find.open,
             search:
               here && run
                 ? (words) => run("browser.open", { words, project })
