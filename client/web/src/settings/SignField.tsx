@@ -162,7 +162,7 @@ export function SignField({
               role="tab"
               aria-selected={way === one}
               onClick={() => setWay(one)}
-              className={cn(TAB, "flex-1")}
+              className={cn(TAB, "min-w-0 flex-1 shrink px-1")}
             >
               {title}
             </button>

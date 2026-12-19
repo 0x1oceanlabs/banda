@@ -9,7 +9,7 @@ import { cn } from "../lib/utils"
  * drawn by hand, with keys of its own, takes it as `TAB`.
  */
 const TAB =
-  "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-ui whitespace-nowrap text-muted-foreground/70 outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-selected:bg-foreground/8 aria-selected:text-foreground"
+  "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-control px-2 text-ui whitespace-nowrap text-muted-foreground/70 outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-selected:bg-foreground/8 aria-selected:text-foreground"
 
 /** Sections one at a time, chosen by their titles in a row. */
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
