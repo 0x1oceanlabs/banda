@@ -5,7 +5,12 @@
  * App takes a look of its own.
  */
 import { join, relative } from "node:path"
-import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
+import {
+  code,
+  drawingFiles,
+  openingTags,
+  tagStrings,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const ROOT = join(__dirname, "../../..")
@@ -26,9 +31,7 @@ function ownTab(source: string): boolean {
     const trigger = /^<TabsTrigger\b/.test(tag)
     if (!trigger && !/\brole="tab"/.test(tag)) return false
     if (!trigger && !(kit && /\bTAB\b/.test(tag))) return true
-    return [...tag.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)].some(
-      ([, double, single, back]) => LOOK.test(double ?? single ?? back ?? "")
-    )
+    return tagStrings(tag).some((words) => LOOK.test(words))
   })
 }
 

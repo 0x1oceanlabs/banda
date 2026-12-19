@@ -7,7 +7,12 @@
  * constant apart from its tag is not read.
  */
 import { join, relative } from "node:path"
-import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
+import {
+  code,
+  drawingFiles,
+  openingTags,
+  tagStrings,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const ROOT = join(__dirname, "../../..")
@@ -24,9 +29,7 @@ const tags = (source: string) =>
  * round corner, a fill, the meta or small type; and not a square, which
  * is a mark. */
 function drawsChip(tag: string): boolean {
-  const classes = [...tag.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)]
-    .map(([, double, single, back]) => double ?? single ?? back)
-    .join(" ")
+  const classes = tagStrings(tag).join(" ")
   const has = (word: RegExp) =>
     new RegExp(`(?:^|\\s)${word.source}(?=\\s|$)`).test(classes)
   return (
