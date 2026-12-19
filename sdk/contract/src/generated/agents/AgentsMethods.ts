@@ -603,9 +603,11 @@ ask_switch: CommandMethod<AskSwitch, string>,
  */
 ask: CommandMethod<AskPerson, string>, 
 /**
- * Shows your Person another Task's Question, asked with `ask`,
- * where you are in your reply, by its entry: they answer it there
- * or in its Task. Point at it; never retell it.
+ * Shows your Person another Task's Question, asked with `ask`, of
+ * any Project or machine, where you are in your reply: they answer
+ * it there or in its Task. Its entry is the `stands.by` of that
+ * Task's card, where it `calls: asking`. Point at it; never retell
+ * or relay it.
  */
 point: CommandMethod<Point, string>, 
 /**
