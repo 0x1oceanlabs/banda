@@ -192,7 +192,7 @@ const WHOSE: [(&str, &str, usize, &str); 11] = [
         "platform/harnesses/engine/src/accounts/mod.rs",
         "terminal",
         1,
-        "Codex's fixed device-code sign-in, initiated through the bounded Account contract and completed by the Person (ADR 0104)",
+        "Codex's and Grok's fixed device-code sign-in, initiated through the bounded Account contract and completed by the Person (ADR 0104)",
     ),
     (
         "platform/harnesses/engine/src/accounts/mod.rs",

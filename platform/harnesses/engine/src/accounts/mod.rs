@@ -1164,6 +1164,15 @@ fn addressed(harness: &Harness, mut way: crate::model::SignInWay) -> crate::mode
     way
 }
 
+/// The CLI's own device login, without its ACP server arguments. Codex
+/// offers this alongside browser login, Grok uses it for its own way.
+pub(crate) fn device_login(harness: &Harness, cli: &str) -> banda_kernel::Program {
+    let args = vec!["login".to_owned(), "--device-auth".to_owned()];
+    let mut program = banda_kernel::Program::terminal(cli, args);
+    program.env = harness.env.clone();
+    program
+}
+
 /// The way `harness` signs in with a code shown on another computer, its
 /// CLI's `login --device-auth` at `cli`, which needs no port of this
 /// machine's (ADR 0120, decision 3; ADR 0186, decision 1). None for a
@@ -1173,14 +1182,11 @@ fn device_code(harness: &Harness, cli: &str) -> Option<crate::model::SignInWay> 
     if !codes || harness.kind != AccountKind::Subscription {
         return None;
     }
-    let args = vec!["login".to_owned(), "--device-auth".to_owned()];
-    let mut program = banda_kernel::Program::terminal(cli, args);
-    program.env = harness.env.clone();
     Some(crate::model::SignInWay {
         id: DEVICE_CODE.into(),
         name: "ChatGPT (device code)".into(),
         description: Some("For an account with device codes turned on.".into()),
-        terminal: Some(program),
+        terminal: Some(device_login(harness, cli)),
         elsewhere: false,
     })
 }
