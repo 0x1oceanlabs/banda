@@ -7,8 +7,7 @@
  * keeps only its areas (`web-window-lines`).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import { useEffect } from "react"
-import { Overview as Tasks } from "../next/Overview"
+import { type ComponentType, useEffect } from "react"
 import { across, focusEntry, type Gone } from "../tiling/model"
 import { Overview as Strips } from "../tiling/Overview"
 import type { Frame } from "../tiling/PaneFrame"
@@ -21,6 +20,7 @@ type Tiling = ReturnType<typeof useTiling>
 export function Overviews({
   ready,
   next,
+  tasks: Tasks,
   shown,
   workspaces,
   change,
@@ -35,6 +35,15 @@ export function Overviews({
   ready: boolean
   /** The new window's, or the old one's. */
   next: boolean
+  /** The new window's overview, which only the Window's root takes
+   * (`architecture.test.ts`). */
+  tasks: ComponentType<{
+    workspaces: Tiling["workspaces"]
+    shows: Shows
+    projectOf: (project: ProjectId) => ProjectSummary | undefined
+    frame: Frame
+    onClose: () => void
+  }>
   shown: OverviewShown
   workspaces: Tiling["workspaces"]
   change: Tiling["change"]

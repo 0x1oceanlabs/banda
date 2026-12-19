@@ -55,7 +55,7 @@ import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
 import { device } from "../boot"
 import { bare, PhoneForm } from "../phone"
-import { type BarEdit, Card, NextBar, Side, sidesOf } from "../next"
+import { type BarEdit, Card, NextBar, Overview, Side, sidesOf } from "../next"
 import { useWhich } from "./which"
 import { PushTap } from "../devices/PushTap"
 import { useKeyRouter, useKeys } from "./keys"
@@ -375,6 +375,7 @@ export function Shell({
                   <Overviews
                     ready={ready}
                     next={next}
+                    tasks={Overview}
                     shown={shown}
                     workspaces={workspaces}
                     change={change}
