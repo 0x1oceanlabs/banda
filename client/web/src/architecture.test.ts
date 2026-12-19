@@ -3192,3 +3192,18 @@ test("the page names neither step of a unite", () => {
     .map((file) => relative(root, file).split(sep).join("/"))
   expect(driving).toEqual(PAGE_DRIVES_UNITE)
 })
+
+test("a check that reads every drawing file says how long it may take, as READS_EVERY_FILE does (#4426)", () => {
+  // Each test file is a process of its own and reads them all again: past
+  // vitest's 5 s on a busy machine, as #4426's and #4425's checks went.
+  const repo = join(import.meta.dirname, "../../..")
+  const short = ["client/web/src", "client/ui/src"]
+    .flatMap((folder) => sources(join(repo, folder)))
+    .filter((file) => file.includes(".test."))
+    .filter((file) => {
+      const text = readFileSync(file, "utf8")
+      return text.includes("drawingFiles(") && !text.includes("testTimeout")
+    })
+    .map((file) => relative(repo, file).split(sep).join("/"))
+  expect(short).toEqual([])
+})
