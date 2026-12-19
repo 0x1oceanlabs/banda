@@ -286,7 +286,6 @@ const LISTED: Listed[] = [
       "client/web/src/tiling/PaneFrame.tsx: z-10",
       "client/web/src/tiling/PaneFrame.tsx: z-10",
       "client/web/src/tiling/Strip.tsx: z-10",
-      "client/web/src/tiling/Workspaces.tsx: z-1",
       "client/web/src/tiling/Workspaces.tsx: z-2",
       'client/web/src/tiling/layout.ts: zIndex: "1"',
     ],

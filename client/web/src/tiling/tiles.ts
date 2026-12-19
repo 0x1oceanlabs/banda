@@ -175,15 +175,17 @@ export function drawnStrip(strip: HTMLElement, drawn: Strip): void {
 
 /**
  * The new window's `card` was drawn (ADR 0188): each of its Tiles shows,
- * but one kept drawn behind another tab, which is hidden as a Deck's is.
+ * but one kept drawn behind another tab, which is hidden as a Deck's is,
+ * and all of them while the card is not `shown`, as the list lies across
+ * it: a page in the window's layer then waits out of sight (#4402).
  * Nothing slides there, so none is moving.
  */
-export function drawnCard(card: HTMLElement): void {
+export function drawnCard(card: HTMLElement, shown: boolean): void {
   // Each Tile is its place's one child: nothing inside a Pane is looked at.
   for (const place of card.children) {
     const tile = place.firstElementChild
     if (tile instanceof HTMLElement && tile.matches("section[data-tile]"))
-      boxOf(tile)?.configure(tile.hidden ? "hidden" : "shown")
+      boxOf(tile)?.configure(shown && !tile.hidden ? "shown" : "hidden")
   }
 }
 

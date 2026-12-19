@@ -32,6 +32,7 @@ import { Previewers } from "@banda/ui/lib/previewers"
 import { Slots } from "@banda/ui/slots"
 import { Toaster } from "@banda/ui/components/sonner"
 import { Asks } from "./Asks"
+import { PageLayer } from "./PageLayer"
 import { askingFirst, Closing } from "./closing"
 
 /**
@@ -150,7 +151,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   return (
     <KeysInForce.Provider value={keys}>
       <RunContext value={clicked}>
-        <div className="flex h-svh bg-desk text-foreground">
+        <div className="relative flex h-svh bg-desk text-foreground">
           {entry ? (
             // Its Pane draws a file with the modules' previewers, what the
             // modules fill the Slots with, a new Thread's picker the
@@ -203,6 +204,7 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
                 : "Banda's engine is starting…"}
             </p>
           )}
+          <PageLayer />
           {asked && <Asks asked={asked} closing={closing} />}
           {/* What its Pane says, as a message to its Thread that came back
             (ADR 0105), it says here. */}
