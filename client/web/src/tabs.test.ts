@@ -10,8 +10,8 @@ import {
   drawingFiles,
   openingTags,
   tagStrings,
-  READS_EVERY_FILE,
 } from "@banda/ui/testing/architecture"
+import { READS_EVERY_FILE } from "@banda/ui/testing/reads-every-file"
 import { expect, test, vi } from "vitest"
 
 vi.setConfig({ testTimeout: READS_EVERY_FILE })

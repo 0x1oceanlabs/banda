@@ -6,12 +6,8 @@
  * width, a padding or a gap of its own.
  */
 import { join, relative } from "node:path"
-import {
-  code,
-  drawingFiles,
-  openingTags,
-  READS_EVERY_FILE,
-} from "@banda/ui/testing/architecture"
+import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
+import { READS_EVERY_FILE } from "@banda/ui/testing/reads-every-file"
 import { expect, test, vi } from "vitest"
 
 vi.setConfig({ testTimeout: READS_EVERY_FILE })
