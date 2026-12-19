@@ -550,7 +550,6 @@ const OLD_WINDOW_SPECS: [string, number][] = [
   ["motion.spec.ts", 1],
   ["next-arc-tasks.spec.ts", 1],
   ["next-sidebar.spec.ts", 10],
-  ["next-tiles.spec.ts", 9],
   ["overview.spec.ts", 5],
   ["phone.spec.ts", 4],
   ["placing.spec.ts", 6],
