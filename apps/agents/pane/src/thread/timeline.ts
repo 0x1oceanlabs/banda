@@ -53,10 +53,13 @@ import {
   type Tool,
 } from "./state"
 
+/** At the live edge of a Task card the work itself carries the clock. */
+export type Live = { turn: TurnView; doing?: Doing }
+
 export type Line =
   | Row
-  /** Two or more tool calls and thoughts in a row, from one turn. */
-  | { kind: "work"; id: string; turn?: string; items: Item[] }
+  /** Calls and thoughts in a row. At the live edge even one opens. */
+  | { kind: "work"; id: string; turn?: string; items: Item[]; live?: Live }
   /** Two or more sub-agents in a row, started in one turn, with nothing
    * between them: their anchors (ADR 0103, decision 14). */
   | { kind: "subagents"; id: string; turn?: string; items: Item[] }
@@ -74,7 +77,7 @@ export type Line =
       stopped: boolean
     }
   /** The turn that runs, after what it has done: what it does now. */
-  | { kind: "working"; turn: TurnView; doing?: Doing }
+  | ({ kind: "working" } & Live)
   /** No turn runs and sub-agents still work: the live line, with no
    * clock, at the Thread's end (ADR 0103, decision 19). `then` is muted
    * after `words`. */
@@ -514,20 +517,23 @@ function working(
   )
   const after = Math.max(last, message)
   const at = after >= 0 ? after + 1 : lines.length
-  // A single call already says what is running just above the clock.
-  // Keep the detail on the clock when the call is inside a closed group.
+  const live: Live = { turn, ...(now && { doing: now }) }
   const above = lines[at - 1]
-  const repeats =
-    inChat &&
-    now?.kind === "calling" &&
-    above?.kind === "item" &&
-    above.item.turn === turn.id &&
-    above.item.body.kind === "tool"
-  const row: Line = {
-    kind: "working",
-    turn,
-    ...(now && !repeats && { doing: now }),
+  // Keep the first call's key as more arrive, so an open list stays open.
+  // Never take a picture, Question, message or another turn into the clock.
+  if (inChat && above && turnOf(above) === turn.id) {
+    if (above.kind === "work")
+      return lines.toSpliced(at - 1, 1, { ...above, live })
+    if (above.kind === "item" && runOf(above.item) === "work")
+      return lines.toSpliced(at - 1, 1, {
+        kind: "work",
+        id: `work-${above.item.id}`,
+        turn: turn.id,
+        items: [above.item],
+        live,
+      })
   }
+  const row: Line = { kind: "working", ...live }
   return [...lines.slice(0, at), row, ...lines.slice(at)]
 }
 

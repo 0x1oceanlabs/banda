@@ -1,7 +1,10 @@
 import { LayersIcon } from "lucide-react"
 import { holds } from "../thread/findIn"
 import { did } from "../thread/timeline"
+import { outcome } from "../entries/parts/calls"
+import { Command } from "../entries/parts/ToolCall"
 import { Kinds } from "../entries/parts/WorkFold"
+import { LiveTitle, WorkingIcon } from "./working"
 import { Folded } from "./folded"
 import type { LineProps } from "./types"
 
@@ -12,12 +15,30 @@ import type { LineProps } from "./types"
  */
 export function WorkLine({ line, facts }: LineProps<"work">) {
   const turn = facts.turnState(line.turn)
-  const done = did(line.items, turn)
+  const { live } = line
+  const done = live ? undefined : did(line.items, turn)
+  const last = line.items.at(-1)?.body
+  const failed = last?.kind === "tool" && outcome(last, turn) === "failed"
+  // A single command with no output has nothing to open inside the
+  // list. Reveal the whole command directly under its live title.
+  const call = live?.doing
+  const command =
+    line.items.length === 1 &&
+    call?.kind === "calling" &&
+    last?.kind === "tool" &&
+    last.tool === "execute" &&
+    !last.output &&
+    !last.more &&
+    last.content.length === 0
+      ? (call.said.command ?? call.said.subject)
+      : undefined
   return (
     <Folded
-      icon={<LayersIcon />}
+      icon={live ? <WorkingIcon /> : <LayersIcon />}
       title={
-        done.kinds.length > 0 ? (
+        live ? (
+          <LiveTitle live={live} facts={facts} failed={failed} />
+        ) : done && done.kinds.length > 0 ? (
           <Kinds did={done} capital />
         ) : turn === "running" ? (
           "Working"
@@ -29,6 +50,8 @@ export function WorkLine({ line, facts }: LineProps<"work">) {
       found={holds(line, facts.finding)}
       lines={line.items.map((item) => ({ kind: "item", item }))}
       facts={facts}
-    />
+    >
+      {command ? <Command command={command} /> : null}
+    </Folded>
   )
 }

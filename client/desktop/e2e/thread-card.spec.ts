@@ -96,7 +96,7 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
   await expect(work).toHaveAttribute("aria-expanded", "true")
 })
 
-test("the clock follows a running command and the short path opens to the whole command", async () => {
+test("the clock shares one row with a running command and its history opens", async () => {
   window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
@@ -109,7 +109,8 @@ test("the clock follows a running command and the short path opens to the whole 
   await page.setViewportSize({ width: 390, height: 800 })
   const card = page.locator("[data-next-card]")
   const call = card.getByText(/^Running unzip/)
-  const clock = card.getByText(/^Working for/)
+  const clock = card.getByText(/^· \d+.*s$/)
+  await expect(card.getByText(/^Working for/)).toHaveCount(0)
   await expect(clock).toBeVisible()
   await expect(call).toHaveCount(1)
   // The shimmer and the overflow fade compete for the same CSS animation.
@@ -125,13 +126,21 @@ test("the clock follows a running command and the short path opens to the whole 
     .toBe(true)
   const step = (await call.boundingBox())!
   const time = (await clock.boundingBox())!
-  expect(step.x).toBe(time.x)
-  expect(time.y - step.y).toBe(28)
+  expect(time.y).toBe(step.y)
+  expect(time.x).toBeGreaterThanOrEqual(step.x + step.width)
+  const history = card.getByRole("button", { name: /Running unzip/ }).first()
+  await history.press("Enter")
+  await expect(history).toHaveAttribute("aria-expanded", "true")
+  await expect(call).toHaveCount(1)
+  const full = card.getByText("$ " + command, { exact: true })
+  await expect(full).toBeVisible()
+  await history.press("Enter")
+  await expect(full).toBeHidden()
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("answered README.md")
   await box.press("Enter")
   await card.getByRole("button", { name: "Ran unzip -l …/review.zip" }).click()
-  await expect(card.getByText("$ " + command, { exact: true })).toBeVisible()
+  await expect(full).toBeVisible()
   await expect(card.getByRole("button", { name: "Copy command" })).toBeVisible()
 })
 

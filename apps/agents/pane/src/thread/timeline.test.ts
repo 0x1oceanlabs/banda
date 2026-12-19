@@ -99,14 +99,40 @@ test("tool calls and thoughts in a row are one line of work", () => {
   ])
 })
 
-test("a Task card names the running call once, beside the clock only when grouped", () => {
+test("the Task card keeps one live row as calls arrive and releases it on a reply", () => {
   const single = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
-  expect(shape(timeline(single, "Claude", true))).toEqual(["m", "a", "working"])
-  expect(shape(timeline(apply(single, tool("b")), "Claude", true))).toEqual([
-    "m",
-    { work: ["a", "b"] },
-    "working, calling",
-  ])
+  const pair = apply(single, tool("b"))
+  for (const [state, items, subject] of [
+    [single, ["a"], "Tool a"],
+    [pair, ["a", "b"], "Tool b"],
+  ] as const) {
+    const lines = timeline(state, "Claude", true)
+    expect(shape(lines)).toEqual(["m", { work: items }])
+    expect(lines.at(-1)).toMatchObject({
+      kind: "work",
+      id: "work-a",
+      live: {
+        turn: { id: "u" },
+        doing: { kind: "calling", said: { subject } },
+      },
+    })
+  }
+  const after = timeline(apply(pair, reply("r")), "Claude", true)
+  expect(shape(after)).toEqual(["m", { work: ["a", "b"] }, "r", "working"])
+  expect(after[1]).not.toHaveProperty("live")
+})
+
+test("between calls the Task clock keeps the history without naming an idle call", () => {
+  const state = play(
+    asked(),
+    event("turn.started", { turn: "u" }),
+    tool("a"),
+    event("tool.changed", { item: "a", status: "done" })
+  )
+  const lines = timeline(state, "Claude", true)
+  expect(shape(lines)).toEqual(["m", { work: ["a"] }])
+  expect(lines.at(-1)).toMatchObject({ live: { turn: { id: "u" } } })
+  expect(lines.at(-1)).not.toHaveProperty("live.doing")
 })
 
 test("the turn that runs says so at its live edge, after what it did", () => {

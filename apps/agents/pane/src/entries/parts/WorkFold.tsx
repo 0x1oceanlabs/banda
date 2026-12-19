@@ -2,6 +2,7 @@
  * changed, opening to its list (ADR 0058, decision 4): a Thread's line of
  * work and fold, and a sub-agent's work opened in its row. */
 import { Fragment } from "react"
+import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { DiffCounts } from "@banda/ui/components/diff"
 import {
   TraceCollapsible,
@@ -26,7 +27,7 @@ export function WorkFold({
 }: {
   icon: React.ReactNode
   title: React.ReactNode
-  did: Did
+  did?: Did
   children: React.ReactNode
 } & (
   | { open?: undefined }
@@ -35,7 +36,11 @@ export function WorkFold({
   const { card } = useThreadAround()
   return (
     <TraceCollapsible {...open}>
-      <TraceCollapsibleTrigger>
+      <TraceCollapsibleTrigger
+        onClick={(event) => {
+          if (!did && !open.open) stopFollowing(event.currentTarget)
+        }}
+      >
         <TraceLine className={card ? "min-h-6" : undefined}>
           <TraceIcon>{icon}</TraceIcon>
           <TraceTitle
@@ -45,7 +50,7 @@ export function WorkFold({
           >
             {title}
           </TraceTitle>
-          <Counts did={did} />
+          {did && <Counts did={did} />}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>{children}</TraceCollapsibleContent>
