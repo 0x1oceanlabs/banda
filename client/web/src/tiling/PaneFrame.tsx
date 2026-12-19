@@ -567,19 +567,18 @@ export const PaneFrame = memo(function PaneFrame({
             ) : machine && !reach.shown ? (
               <Elsewhere machine={machine}>{words}</Elsewhere>
             ) : "why" in gate ? (
-              machine ? (
-                <Elsewhere
-                  machine={machine}
-                  /* An App that machine's build lacks comes with its
-                     update, which the Window offers in the Slot; a kind
-                     this window opens on no other machine does not. */
-                  action={kind?.elsewhere && <PaneSlot {...slot} at="absent" />}
-                >
-                  {gate.why}
-                </Elsewhere>
-              ) : (
-                <Elsewhere machine={undefined}>{gate.why}</Elsewhere>
-              )
+              <Elsewhere
+                machine={machine}
+                /* An App that machine's build lacks comes with its update,
+                   which the Window offers in the Slot; a kind this window
+                   opens on no other machine does not. */
+                action={
+                  machine &&
+                  kind?.elsewhere && <PaneSlot {...slot} at="absent" />
+                }
+              >
+                {gate.why}
+              </Elsewhere>
             ) : !reach.engine ? (
               <Elsewhere machine={machine}>{words}</Elsewhere>
             ) : (
