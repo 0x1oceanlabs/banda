@@ -95,6 +95,19 @@ function onPages<M extends "sendInputEvent" | "setZoomFactor">(
 
 /** The page held in `slot` lies over it, in place and size. Both are
  * read each time: the tile may still be moving, as when it opens. */
+/** The page `slot` holds waits out of sight, parked off the window. */
+const outOfSight = (slot: Locator) =>
+  expect
+    .poll(async () => {
+      const id = await slot.getAttribute("data-holds")
+      const box = await slot
+        .page()
+        .locator(`[data-held-by="${id}"]`)
+        .boundingBox()
+      return box !== null && box.x + box.width > 0
+    })
+    .toBe(false)
+
 const liesOver = (slot: Locator) =>
   expect
     .poll(async () => {
@@ -334,12 +347,7 @@ test("in the new window a Person's page loads in the card, waits under the overv
   await expect(
     page.getByRole("textbox", { name: "Find a Task or a Pane" })
   ).toBeFocused()
-  await expect
-    .poll(async () => {
-      const box = await held.boundingBox()
-      return box !== null && box.x + box.width > 0
-    })
-    .toBe(false)
+  await outOfSight(slot)
   await page.screenshot({ path: "test-results/browser-new-overview.png" })
   await page.keyboard.press("Escape")
   await liesOver(slot)
@@ -380,6 +388,111 @@ test("in the new window a Person's page loads in the card, waits under the overv
   )
   expect(await inPages(app, "document.title")).toContain("Notes site")
   await page.screenshot({ path: "test-results/browser-new-site.png" })
+})
+
+test("in the new window a Person's page keeps over its place as the card moves its Pane: along its row, behind another tab and below, the tiles' line, the side panel over the card and hidden, the zoom, the Agent's width and the window's size (#4378)", async () => {
+  const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window, "start")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Files and a browser beside the Agent: two tabs.
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: "Files", exact: true }).click()
+  const bar = await openBrowser(page)
+  await bar.fill(address.replace("http://", ""))
+  await bar.press("Enter")
+  const alpha = page.getByRole("region", { name: "Alpha" })
+  await expect(alpha).toBeVisible()
+  // Its slot by the page it holds: a Pane behind another has no region
+  // to find it by.
+  const holds = await alpha.locator("[data-holds]").getAttribute("data-holds")
+  const slot = page.locator(`[data-holds="${holds}"]`)
+  await liesOver(slot)
+  const tabs = card.locator("[data-tabs='0'] [data-carries]")
+  await expect(tabs).toHaveCount(2)
+  /** Takes `from` by its middle to `to`, lets go, and waits for what flew
+   * to land. */
+  const carry = async (from: Locator, to: { x: number; y: number }) => {
+    const box = (await from.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+    await expect(page.locator("[data-carried]")).toHaveCount(0)
+  }
+
+  // Its tab carried along the row, before Files: the page goes with it.
+  const first = (await tabs.first().boundingBox())!
+  await carry(tabs.last(), { x: first.x + 4, y: first.y + first.height / 2 })
+  await expect(tabs.first()).toContainText("Alpha")
+  await liesOver(slot)
+  // Files in front in the tile, the page waits out of sight; Alpha in
+  // front again, it is back.
+  await tabs.last().click()
+  await outOfSight(slot)
+  await tabs.first().click()
+  await liesOver(slot)
+
+  // Below: a tile of its own, the page in it.
+  const floor = (await card.boundingBox())!
+  await carry(tabs.first(), {
+    x: floor.x + floor.width - 200,
+    y: floor.y + 700,
+  })
+  await expect(card.locator("[data-tabs='1'] [data-carries]")).toHaveCount(1)
+  await liesOver(slot)
+  await page.screenshot({ path: "test-results/browser-moves-below.png" })
+  // The line between the tiles dragged up: the page grows with its tile.
+  const tall = (await slot.boundingBox())!.height
+  const rows = card.getByRole("separator", { name: "The upper tile's height" })
+  const between = (await rows.boundingBox())!
+  await carry(rows, {
+    x: between.x + between.width / 2,
+    y: between.y + between.height / 2 - 120,
+  })
+  await expect
+    .poll(async () => (await slot.boundingBox())!.height)
+    .toBeGreaterThan(tall + 50)
+  await liesOver(slot)
+
+  // The side panel over the card, and back beside the Agent.
+  await card
+    .getByRole("button", { name: "The side panel over the card" })
+    .click()
+  await liesOver(slot)
+  await page.screenshot({ path: "test-results/browser-moves-whole.png" })
+  await card.getByRole("button", { name: "Back beside the Agent" }).click()
+  await liesOver(slot)
+
+  // Hidden, the page waits out of sight; shown, it is back.
+  await card.getByRole("button", { name: "Hide the side panel" }).click()
+  await outOfSight(slot)
+  await page.getByRole("button", { name: "Show the side panel" }).click()
+  await liesOver(slot)
+
+  // Over the whole window by its door, and back in the card.
+  await alpha.getByRole("button", { name: /^Over the whole window/ }).click()
+  await liesOver(slot)
+  await page.screenshot({ path: "test-results/browser-moves-zoom.png" })
+  await alpha.getByRole("button", { name: /^Back in the card/ }).click()
+  await liesOver(slot)
+
+  // The Agent's width dragged narrower: the page widens with the panel.
+  // Then the window made smaller.
+  const wide = (await slot.boundingBox())!.width
+  const agent = card.getByRole("separator", { name: "The Agent's width" })
+  const line = (await agent.boundingBox())!
+  await carry(agent, {
+    x: line.x + line.width / 2 - 150,
+    y: line.y + line.height / 2,
+  })
+  await expect
+    .poll(async () => (await slot.boundingBox())!.width)
+    .toBeGreaterThan(wide + 50)
+  await liesOver(slot)
+  await page.setViewportSize({ width: 1100, height: 760 })
+  await liesOver(slot)
 })
 
 test("a link to an address this device cannot open says why in plain words, and names that address (#2023)", async () => {
