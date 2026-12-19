@@ -22,9 +22,9 @@ test("a link that does not read is said to be cut short or mistyped, never one o
   )
 })
 
-test("a text that is no door\x27s link is said to be no invitation\x27s link", () => {
+test("a text that is no door's link is said to be no invitation's link", () => {
   for (const text of ["hello", `#${KEY}.${SECRET}`, "https://relay.example/"])
-    expect(said(text)).toBe("This is not an invitation\x27s link.")
+    expect(said(text)).toBe("This is not an invitation's link.")
   // A whole link that reads is asked, and nothing is said of it.
   expect(said(`https://relay.example/#${KEY}.${SECRET}`)).toBeUndefined()
 })

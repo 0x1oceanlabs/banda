@@ -105,16 +105,25 @@ test("a text that is no invitation asks no door", async () => {
   expect(native.opened.size).toBe(0)
 })
 
-test("a link the link's crate refuses is said mistyped, and asks no door", async () => {
+test("a link the link's crate refuses is said mistyped, and asks no door", () => {
   const native = fakeNative()
   native.machine = () => {
-    throw new Error("not a key")
+    throw Object.assign(new Error("not a key"), { code: "ERR_LINK_FAILED" })
   }
-  const host = keyPair()
-  const text = `https://relay.example/#${host.key}.${SECRET}`
-  expect(await asked(native, text)).toEqual([])
-  expect(native.opened.size).toBe(0)
+  const text = `https://relay.example/#${keyPair().key}.${SECRET}`
   expect(pair(native, link(native), text, "Phone", () => {})).toBe("cut")
+  expect(native.opened.size).toBe(0)
+})
+
+test("what fails for another reason than the link's text is not called its fault", () => {
+  const native = fakeNative()
+  native.machine = () => {
+    throw new Error("the link's module is not in this build")
+  }
+  const text = `https://relay.example/#${keyPair().key}.${SECRET}`
+  expect(() => pair(native, link(native), text, "Phone", () => {})).toThrow(
+    "not in this build"
+  )
 })
 
 test("what was kept is read only when it is whole", () => {
