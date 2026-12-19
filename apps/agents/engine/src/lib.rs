@@ -980,8 +980,8 @@ banda_kernel::methods! {
         /// Shows your Person another Task's Question, asked with `ask`, of
         /// any Project or machine, where you are in your reply: they answer
         /// it there or in its Task. A card that `calls: asking` names its
-        /// first Question as `stands.by`; give its `project` where it is
-        /// another's. Point at it; never retell or relay it.
+        /// first Question as `stands.by`. Point at it; never retell or
+        /// relay it.
         command point(points::Point) -> String, Write, tool "point", seldom;
         /// What a pointer shows: its Question, read where it is (#4091).
         call pointed(points::PointedAsk) -> points::Pointed, Read;
