@@ -1,6 +1,6 @@
 [
   {
-    "title": "Merge the *sidebar*'s lists?",
+    "title": "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`",
     "form": [
       {
         "id": "answer",
@@ -16,7 +16,7 @@
             },
             {
               "value": "2",
-              "name": "Two lists?"
+              "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>"
             }
           ],
           "default": "1"
@@ -27,10 +27,10 @@
     "values": {
       "answer": "1"
     },
-    "words": "**Merge the \\*sidebar\\*'s lists?**\nOne list.\n\n<sub>Answered in Banda.</sub>"
+    "words": "**Merge the \\*sidebar\\*\\'s lists\\, \\@<!-- -->org\\/team\\? \\[See\\]\\(https\\:\\/\\/x\\.y\\) \\`\\#<!-- -->4\\`**\nOne list\\.\n\n<sub>Answered in Banda.</sub>"
   },
   {
-    "title": "Merge the *sidebar*'s lists?",
+    "title": "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`",
     "form": [
       {
         "id": "answer",
@@ -46,7 +46,7 @@
             },
             {
               "value": "2",
-              "name": "Two lists?"
+              "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>"
             }
           ],
           "default": "1"
@@ -57,10 +57,10 @@
     "values": {
       "answer": "2"
     },
-    "words": "**Merge the \\*sidebar\\*'s lists?**\nTwo lists?\n\n<sub>Answered in Banda.</sub>"
+    "words": "**Merge the \\*sidebar\\*\\'s lists\\, \\@<!-- -->org\\/team\\? \\[See\\]\\(https\\:\\/\\/x\\.y\\) \\`\\#<!-- -->4\\`**\nTwo lists\\? Ask \\@<!-- -->octocat\\, see \\#<!-- -->12 and \\<b\\>o\\/r\\#<!-- -->3\\<\\/b\\>\\.\n\n<sub>Answered in Banda.</sub>"
   },
   {
-    "title": "Merge the *sidebar*'s lists?",
+    "title": "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`",
     "form": [
       {
         "id": "answer",
@@ -76,7 +76,7 @@
             },
             {
               "value": "2",
-              "name": "Two lists?"
+              "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>"
             }
           ],
           "default": "1"
@@ -88,10 +88,10 @@
       "answer": "1",
       "answer_custom": "  Keep two till the phone lands. "
     },
-    "words": "**Merge the \\*sidebar\\*'s lists?**\nOne list. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>"
+    "words": "**Merge the \\*sidebar\\*\\'s lists\\, \\@<!-- -->org\\/team\\? \\[See\\]\\(https\\:\\/\\/x\\.y\\) \\`\\#<!-- -->4\\`**\nOne list\\. Keep two till the phone lands.\n\n<sub>Answered in Banda.</sub>"
   },
   {
-    "title": "Merge the *sidebar*'s lists?",
+    "title": "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`",
     "form": [
       {
         "id": "answer",
@@ -107,7 +107,7 @@
             },
             {
               "value": "2",
-              "name": "Two lists?"
+              "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>"
             }
           ],
           "default": "1"
@@ -116,12 +116,12 @@
       }
     ],
     "values": {
-      "answer_custom": "Neither."
+      "answer_custom": "Neither, @octocat: *mine* as written."
     },
-    "words": "**Merge the \\*sidebar\\*'s lists?**\nNeither.\n\n<sub>Answered in Banda.</sub>"
+    "words": "**Merge the \\*sidebar\\*\\'s lists\\, \\@<!-- -->org\\/team\\? \\[See\\]\\(https\\:\\/\\/x\\.y\\) \\`\\#<!-- -->4\\`**\nNeither, @octocat: *mine* as written.\n\n<sub>Answered in Banda.</sub>"
   },
   {
-    "title": "Merge the *sidebar*'s lists?",
+    "title": "Merge the *sidebar*'s lists, @org/team? [See](https://x.y) `#4`",
     "form": [
       {
         "id": "answer",
@@ -137,7 +137,7 @@
             },
             {
               "value": "2",
-              "name": "Two lists?"
+              "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>"
             }
           ],
           "default": "1"
