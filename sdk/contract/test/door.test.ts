@@ -10,6 +10,7 @@ import {
   challengeMessage,
   goodbyeMessage,
   helloMessage,
+  helloTo,
   signed,
   welcomeMessage,
   type Hello,
@@ -482,4 +483,24 @@ test("an invitation a client cannot prove where it runs is refused as no invitat
   } finally {
     back()
   }
+})
+
+test("a hello is the door's hello to one host key from one origin, and nothing more (helloTo)", () => {
+  const hello = (hostKey: string, origin: string) =>
+    `banda-door/hello/1\ndoor-nonce\n${hostKey}\n${origin}\nmine`
+  const own = "app://banda"
+  expect(helloTo(hello("H0ST", own), "H0ST", own)).toBe(true)
+  // Another machine's door, another origin or none, another message, or
+  // one with more to it: none.
+  const not = [
+    hello("0THER", own),
+    hello("H0ST", "https://elsewhere.example"),
+    hello("H0ST", ""),
+    "banda-door/welcome/1\nmine\ndevice",
+    "banda-door/ask/1\na\nb\nc\nd\nphone\ne",
+    `${hello("H0ST", own)}\nmore`,
+    "pay Bob",
+  ]
+  for (const message of not)
+    expect(helloTo(message, "H0ST", own), message).toBe(false)
 })
