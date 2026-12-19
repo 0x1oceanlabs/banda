@@ -62,4 +62,10 @@ sessions: string,
  * or Codex's, not a gateway (ADR 0186, decision 1). An older engine
  * says nothing, and its window signs in by its ways.
  */
-signs_in: boolean, };
+signs_in: boolean, 
+/**
+ * The Person it is kept for, a member's own sign-in whose Tasks alone
+ * run on it (ADR 0179, decision 18). None for the machine's, as an
+ * older engine says of every entry.
+ */
+person?: string, };

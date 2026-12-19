@@ -625,6 +625,7 @@ async fn work(
     let harness_id = project
         .write(move |tx| {
             crate::retirements::one(tx, &choices, thread)?;
+            crate::switching::may_open(tx, &choices, thread)?;
             store::thread(tx.sql(), thread)
         })
         .await

@@ -251,7 +251,7 @@ What an Agent does seldom, each a command by its name, `banda <name> --help`, an
 - `account_sign_ins`: Who each Account is signed in as and when its sign-in ends, read from its Harness's own files: no Harness starts, no network is asked and no credential is returned.
 - `account_keep_login`: Keeps the login an Account's folder holds now as the one it was signed in as, after another login was said there. An Agent keeps it when its Person says so: what it kept is said in the answer, and another sign-in changes it.
 - `account_profiles`: Profile folders on this machine. A discovered folder is not proof of sign-in; no credentials are returned.
-- `connect_account`: Connects a profile or creates an empty Account folder, without changing what the registered Harness runs.
+- `connect_account`: Connects a profile or creates an empty Account folder, without changing what the registered Harness runs. An admin's is the machine's; a member's is kept for them, in a folder Banda makes, and runs their Tasks alone.
 - `account_status`: Who is signed in, as the Harness says. No sign-in program, environment or credentials are returned.
 - `login_account`: Starts the Harness's own sign-in, or answers the one that runs for the Account already. The Person completes its browser or terminal step; poll login_status for its output.
 - `login_status`: Reads a sign-in's bounded terminal output and whether it ended.

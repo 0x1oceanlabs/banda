@@ -149,16 +149,17 @@ pub(super) fn answer(
 }
 
 /// The default and the fallback among `accounts`, as `[start]` names
-/// them: an account that is off takes no role, the default is the first
-/// one on when `account` names none on, and the fallback is never the
-/// default.
+/// them: an account that is off, or a member's own, takes no role, the
+/// default is the first one that may when `account` names none, and the
+/// fallback is never the default.
 pub(super) fn roles(
     accounts: &[HarnessView],
     account: Option<&str>,
     fallback: Option<&str>,
 ) -> (Option<String>, Option<String>) {
-    let on = |id: Option<&str>| (accounts.iter()).find(|one| one.enabled && Some(&*one.id) == id);
-    let default = on(account).or_else(|| accounts.iter().find(|one| one.enabled));
+    let may = |one: &&HarnessView| one.enabled && one.person.is_none();
+    let on = |id: Option<&str>| (accounts.iter()).find(|one| may(one) && Some(&*one.id) == id);
+    let default = on(account).or_else(|| accounts.iter().find(may));
     let fallback = on(fallback).filter(|one| Some(*one) != default);
     let id = |one: Option<&HarnessView>| one.map(|one| one.id.clone());
     (id(default), id(fallback))
@@ -219,6 +220,7 @@ mod tests {
             colour,
             sessions: harness.into(),
             signs_in: false,
+            person: None,
         }
     }
 
@@ -273,6 +275,18 @@ mod tests {
             BTreeMap::new(),
         );
         assert_eq!((said.default, said.fallback), (None, None));
+    }
+
+    /// A member's own account takes no role, named or as the first one on
+    /// (ADR 0179, decision 18).
+    #[test]
+    fn a_members_own_account_is_never_the_default_nor_the_fallback() {
+        let mut accounts = list();
+        accounts[0].person = Some(banda_kernel::PersonId::new());
+        let some = |id: &str| Some(id.to_owned());
+        assert_eq!(roles(&accounts, None, None), (some("codex"), None));
+        let named = roles(&accounts, Some("claude"), Some("claude"));
+        assert_eq!(named, (some("codex"), None));
     }
 
     #[test]

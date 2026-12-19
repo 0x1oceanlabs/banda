@@ -119,6 +119,9 @@ impl dyn AccountStore {
         if let Some(url) = &account.url {
             entry.insert("url", Value::from(url.as_str()));
         }
+        if let Some(person) = account.person {
+            entry.insert("person", Value::from(person.to_string()));
+        }
         entry.insert("env", Value::InlineTable(env));
         written(
             self.set(

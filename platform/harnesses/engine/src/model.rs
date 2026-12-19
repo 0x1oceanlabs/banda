@@ -50,6 +50,12 @@ pub struct HarnessView {
     /// says nothing, and its window signs in by its ways.
     #[serde(default)]
     pub signs_in: bool,
+    /// The Person it is kept for, a member's own sign-in whose Tasks alone
+    /// run on it (ADR 0179, decision 18). None for the machine's, as an
+    /// older engine says of every entry.
+    #[ts(optional, type = "string")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<banda_kernel::PersonId>,
 }
 
 /// How an account pays.
@@ -178,6 +184,7 @@ impl HarnessView {
             colour,
             sessions: harness.sessions().to_owned(),
             signs_in: harness.engine_signs_in(),
+            person: harness.person,
         }
     }
 }

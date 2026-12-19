@@ -177,9 +177,11 @@ banda_kernel::methods! {
         // ADR 0104. `Write`: the folders are for who works here.
         call account_profiles(Nothing) -> Vec<AccountProfile>, Write, read, tool "account_profiles", seldom;
         /// Connects a profile or creates an empty Account folder, without
-        /// changing what the registered Harness runs.
-        // ADR 0104.
-        command connect_account(ConnectAccount) -> HarnessView, Administer, tool "connect_account", seldom;
+        /// changing what the registered Harness runs. An admin's is the
+        /// machine's; a member's is kept for them, in a folder Banda makes,
+        /// and runs their Tasks alone.
+        // ADR 0104; ADR 0179, decision 18.
+        command connect_account(ConnectAccount) -> HarnessView, Write, tool "connect_account", seldom;
         /// Changes an entry's name, emblem, or whether it is offered; what
         /// it runs stays the Person's (ADR 0108, decision 1). The machine's
         /// settings: an owner's or an admin's, and their Agent's by its pass,
@@ -456,9 +458,19 @@ impl HarnessesModule {
     }
     async fn connect_account(
         &self,
-        _: Call,
-        account: ConnectAccount,
+        call: Call,
+        mut account: ConnectAccount,
     ) -> Result<HarnessView, Refusal> {
+        // One who is no admin connects an Account of their own, and only
+        // a Person does: an Agent's pass still asks the admin's right.
+        if let Err(refused) = call.allowed(Right::Administer).await {
+            account.person = Some(call.person().ok_or(refused)?);
+            if account.folder.is_some() || account.login.is_some() {
+                return Err(Refusal::forbidden(
+                    "Your own Account starts in a folder Banda makes: a folder already on this machine is its admin's to connect.",
+                ));
+            }
+        }
         self.accounts.connect(account)
     }
     async fn update_account(&self, _: Call, change: UpdateAccount) -> Result<HarnessView, Refusal> {

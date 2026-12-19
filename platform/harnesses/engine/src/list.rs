@@ -11,7 +11,7 @@ use crate::hosts::{Activity, Held};
 use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
 use crate::model::{AccountKind, Icon, LimitsLook};
 use crate::shadow;
-use banda_kernel::{Holes, Program, ProjectId, SSH_AGENT, project_env};
+use banda_kernel::{Holes, PersonId, Program, ProjectId, SSH_AGENT, project_env};
 use banda_look::Problem;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -88,6 +88,9 @@ pub struct Harness {
     pub of: Option<String>,
     /// How the account pays.
     pub kind: AccountKind,
+    /// The Person it is kept for, whose Tasks alone run on it; none for
+    /// the machine's (ADR 0179, decision 18).
+    pub person: Option<PersonId>,
     /// A gateway account's address, where its Harness sends its requests,
     /// when Banda keeps its key ([`HarnessEntry::url`]).
     pub url: Option<String>,
@@ -766,6 +769,9 @@ struct HarnessEntry {
     /// How the account pays: `subscription`, `api` or `gateway`.
     #[schemars(extend("default" = "subscription"))]
     kind: Option<AccountKind>,
+    /// The Person it is kept for, a member's own sign-in whose Tasks alone
+    /// run on it. None, as every entry before it: the machine's.
+    person: Option<PersonId>,
     /// A gateway's address, where its Harness sends its requests: Anthropic's
     /// API for Claude Code, such as `https://openrouter.ai/api`; OpenAI's
     /// Responses API for Codex, such as `https://openrouter.ai/api/v1`. Only
@@ -891,6 +897,7 @@ impl HarnessEntry {
             cli: self.cli.or(cli),
             of: self.of,
             kind,
+            person: self.person,
             url: self.url,
             login: self.login,
             named_at: self.named_at,
@@ -1173,6 +1180,7 @@ fn built_in(id: &str, name: &str, short: &str, command: &str, args: Vec<String>)
         cli: None,
         of: None,
         kind: AccountKind::default(),
+        person: None,
         url: None,
         login: None,
         named_at: None,

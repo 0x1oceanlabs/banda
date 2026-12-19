@@ -2386,13 +2386,11 @@ impl Agents {
             .harness;
         // What it takes on there, from the entry's start, which refuses
         // one that is not on.
-        let start = self.new_start(&harness)?;
+        let (start, to) = (self.new_start(&harness)?, self.harness(&harness)?);
         let fence = call.project().environment().fence();
         let arriving = switching::Arriving::of(&self.harnesses, &was, &harness, start, fence);
-        call.command(move |tx| {
-            switching::switch(tx, author, thread, was, harness, arriving.as_ref())
-        })
-        .await
+        call.command(move |tx| switching::switch(tx, author, thread, was, &to, arriving.as_ref()))
+            .await
     }
 
     async fn ask_switch(&self, call: Call, ask: switch_asks::AskSwitch) -> Result<String, Refusal> {
@@ -2440,7 +2438,7 @@ impl Agents {
     ) -> Result<Option<Sent>, Refusal> {
         let (author, by) = marks::caller(&call);
         let author = switching::by_person(author)?;
-        let start = self.new_start(&harness)?;
+        let (start, to) = (self.new_start(&harness)?, self.harness(&harness)?);
         let fence = call.project().environment().fence();
         let harnesses = self.harnesses.clone();
         call.command(move |tx| {
@@ -2458,7 +2456,7 @@ impl Agents {
                 .harness;
             laters::wake(tx, (author, by), Some(thread))?;
             let arriving = switching::Arriving::of(&harnesses, &was, &harness, start, fence);
-            switching::switch(tx, author, thread, was, harness, arriving.as_ref())?;
+            switching::switch(tx, author, thread, was, &to, arriving.as_ref())?;
             retry(tx, author, turn)
         })
         .await

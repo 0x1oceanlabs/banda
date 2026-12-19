@@ -81,7 +81,9 @@ word_ahead: CommandMethod<Nothing, Array<Ending>>,
 account_profiles: CallMethod<Nothing, Array<AccountProfile>>, 
 /**
  * Connects a profile or creates an empty Account folder, without
- * changing what the registered Harness runs.
+ * changing what the registered Harness runs. An admin's is the
+ * machine's; a member's is kept for them, in a folder Banda makes,
+ * and runs their Tasks alone.
  */
 connect_account: CommandMethod<ConnectAccount, HarnessView>, 
 /**

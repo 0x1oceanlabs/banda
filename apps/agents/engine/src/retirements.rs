@@ -19,8 +19,9 @@ pub fn one(tx: &mut Tx<'_>, harnesses: &Harnesses, thread: ThreadId) -> Result<(
     if let Some((to, by)) = harnesses
         .replacement(&now.harness)
         .map_err(Refusal::conflict)?
+        && let Some(to) = harnesses.find(&to)
     {
-        switching::switch(tx, by, thread, now.harness, to, None)?;
+        switching::switch(tx, by, thread, now.harness, &to, None)?;
     }
     Ok(())
 }
@@ -38,8 +39,11 @@ pub fn quiet(tx: &mut Tx<'_>, harnesses: &Harnesses) -> Result<(), Error> {
         }) else {
             continue;
         };
+        let Some(to) = harnesses.find(&to) else {
+            continue;
+        };
         for thread in store::idle_on(tx.sql(), &old.id)? {
-            switching::switch(tx, by, thread, old.id.clone(), to.clone(), None)?;
+            switching::switch(tx, by, thread, old.id.clone(), &to, None)?;
         }
     }
     Ok(())

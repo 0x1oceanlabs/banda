@@ -12,9 +12,10 @@
 //! and stay.
 
 use crate::model::{Fact, Offer, Settings, ThreadId};
-use crate::{emit, sending, store};
-use banda_harnesses::Harnesses;
+use crate::{emit, sending, starters, store};
+use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Error, Fence, Participant, Refusal, Tx};
+use rusqlite::Connection;
 
 /// What a Thread takes on as it moves to another Harness: what a new
 /// Thread on its entry starts with, and the fence as it stands.
@@ -83,8 +84,30 @@ pub fn by_person(author: Participant) -> Result<Participant, Refusal> {
     }
 }
 
+/// Refuses `thread` on `to` where `to` is a member's own account and the
+/// Task acts for another Person, or for none: a member's sign-in runs
+/// their Tasks alone (ADR 0179, decision 18).
+pub fn may_run(sql: &Connection, thread: ThreadId, to: &Harness) -> Result<(), Error> {
+    match to.person {
+        Some(kept) if starters::acts_for(sql, thread)? != Some(kept) => {
+            Err(Refusal::forbidden(format!(
+                "{} is another Person's own account: a Task runs on the machine's accounts or on its own Person's.",
+                to.name
+            ))
+            .into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// [`may_run`] of `thread` on the entry it is on, as its turn opens.
+pub fn may_open(tx: &mut Tx<'_>, harnesses: &Harnesses, thread: ThreadId) -> Result<(), Error> {
+    let on = store::thread(tx.sql(), thread)?.and_then(|now| harnesses.find(&now.harness));
+    on.map_or(Ok(()), |on| may_run(tx.sql(), thread, &on))
+}
+
 /// Moves `thread` from the entry `was`, as the caller found it, to
-/// `harness`, taking on what `arriving` says. A Thread already there
+/// `to`, taking on what `arriving` says. A Thread already there
 /// writes nothing; one that moved meanwhile is refused, so two windows do
 /// not cross.
 pub fn switch(
@@ -92,9 +115,10 @@ pub fn switch(
     author: Participant,
     thread: ThreadId,
     was: String,
-    harness: String,
+    to: &Harness,
     arriving: Option<&Arriving>,
 ) -> Result<(), Error> {
+    let harness = to.id.clone();
     let now = store::thread(tx.sql(), thread)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?
         .harness;
@@ -104,6 +128,7 @@ pub fn switch(
     if now != was {
         return Err(Refusal::conflict("The Task moved to another account meanwhile.").into());
     }
+    may_run(tx.sql(), thread, to)?;
     let fresh = arriving.map(|a| a.read(tx, &harness)).transpose()?;
     store::switch(tx.sql(), thread, &harness)?;
     let fact = Fact::ThreadSwitched {

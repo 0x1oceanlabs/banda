@@ -101,6 +101,13 @@ impl Profiles {
                     account.name
                 )));
             }
+            // Every Person's Task may start on the machine's (ADR 0179, decision 18).
+            if account.person.is_some() {
+                return Err(Refusal::invalid(format!(
+                    "{} is a member's own: the machine's start is one of its own accounts.",
+                    account.name
+                )));
+            }
             if start.role == StartRole::Fallback && self.default().as_deref() == Some(id.as_str()) {
                 return Err(Refusal::invalid(format!(
                     "{} is the default: a fallback is another account.",
@@ -521,6 +528,7 @@ impl Profiles {
             folder: folder.clone(),
             kind: account.kind.unwrap_or_default(),
             url,
+            person: account.person,
         });
         if let Err(error) = result {
             undo();
@@ -631,6 +639,7 @@ pub(super) mod tests {
             kind: None,
             folder: folder.map(|p| p.to_string_lossy().into_owned()),
             login: None,
+            person: None,
         }
     }
 
@@ -679,6 +688,34 @@ pub(super) mod tests {
         accounts.connect(add("home", None)).unwrap();
         assert!(!accounts.take_name("home", "mine", None, ahead).unwrap());
         assert!(accounts.take_name("home", "Home", None, ahead).unwrap());
+    }
+
+    /// A member's own Account is kept for them in its entry, and the
+    /// machine's start never names it (ADR 0179, decision 18). An entry
+    /// that names no one is the machine's.
+    #[test]
+    fn a_members_own_account_is_kept_for_them_and_is_no_machines_start() {
+        let root = tempfile::tempdir().unwrap();
+        let accounts = accounts(root.path());
+        let ann = banda_kernel::PersonId::new();
+        let hers = ConnectAccount {
+            person: Some(ann),
+            ..add("anns", None)
+        };
+        assert_eq!(accounts.connect(hers).unwrap().person, Some(ann));
+        let file = std::fs::read_to_string(root.path().join("config/harnesses.toml")).unwrap();
+        assert!(file.contains(&format!("person = \"{ann}\"")), "{file}");
+        assert_eq!(accounts.harnesses.find("anns").unwrap().person, Some(ann));
+        let start = |role, id: &str| SetStart {
+            role,
+            harness: Some(id.into()),
+        };
+        for role in [StartRole::Account, StartRole::Fallback] {
+            let refused = accounts.set_start(start(role, "anns")).unwrap_err();
+            assert!(refused.message.contains("a member's own"), "{refused:?}");
+        }
+        accounts.connect(add("work", None)).unwrap();
+        assert_eq!(accounts.listed("work").unwrap().person, None);
     }
 
     #[test]
