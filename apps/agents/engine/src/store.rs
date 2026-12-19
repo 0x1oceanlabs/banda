@@ -5103,6 +5103,8 @@ mod tests {
                 "agents_held (thread, item, held, at) VALUES (?1, ?2, '{}', 1)",
                 "agents_answers (thread, turn) VALUES (?1, ?2)",
                 "agents_views (thread, person) VALUES (?1, ?2)",
+                "agents_pointer_watches (item, thread, project, pointer, entry)
+                 VALUES (?2, ?1, ?1, ?1, ?2)",
                 "agents_crews (thread, turn, id, item, task, title, phases, agents, state, started_at)
                  VALUES (?1, ?2, ?1, '', '', '', '[]', '[]', 'done', 1)",
                 "agents_askers (turn, asker) VALUES (?2, ?1)",
@@ -5280,7 +5282,9 @@ mod tests {
         // Project's outbox carries it, wherever its Task went.
         // And the ask of its move (#3700): it ends as the Task leaves. And
         // how it came by one (#3938): where it goes, it comes by another.
-        const APART: [&str; 13] = [
+        // And the pointers of another machine at its Questions (#4096): they
+        // go as it leaves, and their cards read it anew where it lands.
+        const APART: [&str; 14] = [
             "agents_landed",
             "agents_moves",
             "agents_queued",
@@ -5294,6 +5298,7 @@ mod tests {
             "agents_copies",
             "agents_left",
             "agents_watchers",
+            "agents_pointer_watches",
         ];
         let sql = migrated();
         let mut statement = sql
