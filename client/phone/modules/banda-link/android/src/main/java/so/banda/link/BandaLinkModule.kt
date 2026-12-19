@@ -84,6 +84,9 @@ class BandaLinkModule : Module() {
 
     Function("close") { socket: Int -> linkClose(socket.toULong()) }
 
+    // Off the JavaScript thread: it waits on the network a second at most.
+    AsyncFunction("pause") { -> linkPause() }
+
     Function("sign") { message: String -> linked { linkSign(message) } }
 
     Function("verify") { key: String, message: String, sig: String -> linkVerify(key, message, sig) }

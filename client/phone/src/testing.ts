@@ -59,6 +59,7 @@ export function fakeNative(): Fake {
       fake.opened.get(socket)?.sent.push(text)
       queueMicrotask(() => fake.door(socket, text))
     },
+    pause: () => Promise.resolve(),
     close: (socket) => {
       const open = fake.opened.get(socket)
       if (open) open.closed = true
