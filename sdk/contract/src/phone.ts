@@ -6,7 +6,8 @@
  * by its `says`.
  *
  * The page asks and the phone answers, by the ask's `id`. A socket's
- * text and what the page says of its Pane are told and not answered.
+ * text, what the page says of its Pane and what the Person wrote in the
+ * phone's message box are told and not answered.
  * Bytes go as base64url, as at the door. The bridge carries a socket's
  * text and reads none of it: it names no message and no method of the
  * protocol, and a test holds that (`test/phone.test.ts`).
@@ -88,10 +89,19 @@ export type PageSocket =
 
 /**
  * What the one Pane says to the place that shows it, as `Said` of
- * `client/web/src/one` has it: its title, and a Pane it would open,
- * which the phone does what it will with. Told, not answered. What the
- * Pane would write (`Said.writes`) is not here yet: it comes with the
- * phone's message box.
+ * `client/web/src/one` has it. Told, not answered.
+ *
+ * - `title`: its title.
+ * - `opens`: a Pane it would open, which the phone does what it will
+ *   with.
+ * - `writes`: what it would put in its composer (`Said.writes`), which
+ *   on the phone is the app's message box: `text`, as a quotation where
+ *   `quote` is there.
+ * - `sent`, `unsent`: what became of what the Person wrote in that box,
+ *   by the `id` the phone told it with (`PhoneTells`). The page sends
+ *   it as its own composer would, and says `unsent` with `why`, in
+ *   words for a Person, for one it cannot send: the phone's box says
+ *   them, and the page draws them nowhere else.
  */
 export type PageTells =
   | { says: "title"; title: string }
@@ -100,6 +110,9 @@ export type PageTells =
       project: ProjectId
       pane: { kind: string; args: { [key: string]: JsonValue } }
     }
+  | { says: "writes"; text: string; quote?: true }
+  | { says: "sent"; id: number }
+  | { says: "unsent"; id: number; why: string }
 
 /** A message of the page. */
 export type PageSays = PageAsks | PageSocket | PageTells
@@ -123,8 +136,18 @@ export type PhoneHeard =
   | { says: "text"; socket: number; text: string }
   | { says: "closed"; socket: number }
 
+/**
+ * What the phone tells the page unasked: `written`, what the Person
+ * wrote in the phone's message box and sent, by an `id` the phone
+ * counts in the document it tells. It goes to the main document that
+ * is there now and no other, and that page says once what became of it
+ * (`sent` or `unsent` of `PageTells`); the phone takes one that is
+ * never told of as unsent.
+ */
+export type PhoneTells = { says: "written"; id: number; text: string }
+
 /** A message of the phone. */
-export type PhoneSays = PhoneAnswers | PhoneHeard
+export type PhoneSays = PhoneAnswers | PhoneHeard | PhoneTells
 
 type Read = { [key: string]: unknown }
 
@@ -153,7 +176,7 @@ function only(said: Read, fields: Fields): Read | undefined {
   const whole: Read = {}
   for (const [field, reads] of Object.entries(fields)) {
     if (!reads(said[field])) return undefined
-    whole[field] = said[field]
+    if (said[field] !== undefined) whole[field] = said[field]
   }
   return whole
 }
@@ -175,13 +198,18 @@ const PAGE: { [Says in PageSays["says"]]: Fields } = {
     // What `JSON.parse` gave is JSON's, so a Pane's `args` are.
     pane: (pane) => table(pane) && isKind(pane.kind) && table(pane.args),
   },
+  writes: { text, quote: (quote) => quote === undefined || quote === true },
+  sent: { id: count },
+  unsent: { id: count, why: text },
 }
 
-/** What reads as what the phone heard on a socket, by its `says`. */
-const HEARD: { [Says in PhoneHeard["says"]]: Fields } = {
+/** What reads as what the phone heard on a socket or tells unasked, by
+ * its `says`. */
+const PHONE: { [Says in (PhoneHeard | PhoneTells)["says"]]: Fields } = {
   opened: { socket: count },
   text: { socket: count, text },
   closed: { socket: count },
+  written: { id: count, text },
 }
 
 /** `said` as the message `messages` has by its `says`, or nothing. */
@@ -217,7 +245,7 @@ export function pageSaid(line: string, token: string): PageSays | undefined {
 export function phoneSaid(line: string): PhoneSays | undefined {
   const said = read(line)
   if (!said) return undefined
-  if (said.says !== "answer") return told(said, HEARD) as PhoneSays | undefined
+  if (said.says !== "answer") return told(said, PHONE) as PhoneSays | undefined
   const { id, ok, refused } = said
   if (!count(id) || ("ok" in said && "refused" in said)) return undefined
   if (text(refused)) return { says: "answer", id, refused }
