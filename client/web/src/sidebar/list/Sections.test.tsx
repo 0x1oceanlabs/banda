@@ -164,12 +164,22 @@ const cards = () =>
 test("the list in sections draws every place under its head, with no tabs and no groups, Later folded; a head folds and unfolds its section", async () => {
   await draw("Seen")
   expect(document.querySelector("[role=tablist]")).toBeNull()
-  expect(heads()).toEqual(["Your turn1", "Open1", "Working1", "Later1, folded"])
+  expect(heads()).toEqual([
+    "Your turn · 1",
+    "Open · 1",
+    "Working · 1",
+    "Later · 1, folded",
+  ])
   expect(cards()).toEqual(["Asks", "Seen", "Works"])
 
   await act(async () => head("turn").click())
   await act(async () => head("later").click())
-  expect(heads()).toEqual(["Your turn1, folded", "Open1", "Working1", "Later1"])
+  expect(heads()).toEqual([
+    "Your turn · 1, folded",
+    "Open · 1",
+    "Working · 1",
+    "Later · 1",
+  ])
   expect(cards()).toEqual(["Seen", "Works", "Sleeps"])
 })
 
@@ -197,10 +207,10 @@ test("what is folded stays so as its place takes the list away and draws it agai
   act(() => unmount?.())
   await draw("Seen", undefined, lists, undefined, kept)
   expect(heads()).toEqual([
-    "Your turn1, folded",
-    "Open1",
-    "Working1",
-    "Later1, folded",
+    "Your turn · 1, folded",
+    "Open · 1",
+    "Working · 1",
+    "Later · 1, folded",
   ])
 })
 

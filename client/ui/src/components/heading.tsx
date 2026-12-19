@@ -8,7 +8,8 @@
 export const HEADING =
   "flex items-baseline gap-1 px-2 pt-2.5 pb-1 text-meta font-medium text-muted-foreground"
 
-/** How many a heading holds, after its word: "· 3", at 400. */
+/** How many a heading holds, after its word: "· 3", at 400. Its space
+ * is the gap on screen, and a word apart to a screen reader. */
 export function HeadingCount({ count }: { count: number }) {
-  return <span className="font-normal tabular-nums">· {count}</span>
+  return <span className="font-normal tabular-nums"> · {count}</span>
 }

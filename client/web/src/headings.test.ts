@@ -24,8 +24,9 @@ function sources(folder: string): string[] {
 /** The lists that head their sections. */
 const LISTS = ["sidebar/list", "sidebar/cards", "next/Overview.tsx"]
 
-/** A count written after a heading's word by hand. */
-const COUNT = /·\s*\{/
+/** A count written after a heading's word by hand, in JSX: "· {n}" or
+ * {" · "}{n}. A title's words, `${named} · ${note}`, are no heading's. */
+const COUNT = /(?:^|[>}])\s*·\s*\{|["'`]\s*·\s*["'`]\}\s*\{/m
 
 /** A menu's label with a text size of its own. */
 const LABEL_SIZE =
@@ -35,7 +36,8 @@ const LABEL_SIZE =
 const ALLOWED: string[] = []
 
 test("a list's heading counts as the one heading does, and a menu's label is the kit's (#4358)", () => {
-  expect(COUNT.test("<span>· {block.count}</span>")).toBe(true)
+  for (const hand of ["<span>· {n}</span>", '{" · "}{n}', "{label}\n  · {n}"])
+    expect(COUNT.test(hand)).toBe(true)
   expect(
     LABEL_SIZE.test('<DropdownMenuLabel className="flex text-meta">')
   ).toBe(true)
