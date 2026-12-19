@@ -34,7 +34,6 @@ test.afterEach(async () => {
  * a Task an ordinary Task started, in the new window. */
 async function led(): Promise<Window> {
   window = await startWindow()
-  const { page } = window
   addWork(window)
   await send(window, "banda arc")
   const arc = { dir: await passOf(window) }
