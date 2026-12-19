@@ -1,6 +1,6 @@
 /**
  * A Task an Arc leads, in the new window's list (#3188; #2742, row 4): a
- * Project Sign names the Arc in its tip (ADR 0204). A Task
+ * Project Sign names the Arc in its tip (ADR 0206). A Task
  * an ordinary Task started has no orb, and the Arc's own Tasks tab, which
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light. With "Show Arc's Tasks in the

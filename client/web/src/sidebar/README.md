@@ -103,7 +103,7 @@ of tabs has no folder, and an Arc stands there as the Task it is.
 By section the list draws two lines in Your turn and for a wait with
 the Agent's words, one elsewhere. An explicit size applies everywhere,
 with three drawn as two. In both sizes the Mark and title share the
-first line with the Project Sign and time (ADR 0204). Working uses
+first line with the Project Sign and time (ADR 0206). Working uses
 Open's title and time contrast. The Mark stays blue, and Tasks waiting
 on a fact stay dimmer. Line two gives
 the question, result, work or wait directly. It ends with Plan mode or

@@ -27,7 +27,7 @@ import type { WaitsOn } from "./WaitsOn";
  */
 export type ListedThread = { 
 /**
- * Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+ * Whether the Task is in Plan mode, independent of its steps (ADR 0206).
  */
 plan_mode?: boolean, 
 /**

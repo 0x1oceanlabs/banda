@@ -494,7 +494,7 @@ export type Listed = {
    * which its card shows as "+38 −9" (ADR 0098, decision 8). None when
    * that work changed no line. */
   changedLines?: ChangedLines
-  /** The Task is set to plan before making changes (ADR 0204). */
+  /** The Task is set to plan before making changes (ADR 0206). */
   planMode?: boolean
   /** How far its Plan is (ADR 0163). None while it has no Plan. */
   plan?: PlanProgress
