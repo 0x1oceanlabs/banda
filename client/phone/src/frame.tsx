@@ -20,6 +20,8 @@ import {
   AppState,
   Keyboard,
   KeyboardAvoidingView,
+  type Permission,
+  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
@@ -41,6 +43,14 @@ import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark, Sign } from "./icons"
 import { dim, sheet, size, tone, type, useLook, weight } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
+import {
+  type Ports,
+  type Pushes,
+  pushes,
+  type PushNative,
+  type Stand,
+  tapped,
+} from "./push"
 import { start } from "./start"
 import {
   type Chose,
@@ -56,6 +66,7 @@ import { type Shown, Task } from "./task"
 import { followTasks, type Named, type Row } from "./tasks"
 import {
   agoSaid,
+  joinedSaid,
   linkSaid,
   notAsked,
   listSaid,
@@ -72,7 +83,24 @@ type Section = { group: Group; data: Row[] }
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
 
-export function Frame({ native, shown }: { native: Native; shown: Shown }) {
+/** The system's leave to show a notice. Android asks for it by name from
+ * its version 13 on, and before that an app has it; on an iPhone this
+ * build has no push service to show one for. */
+const NOTICES = "android.permission.POST_NOTIFICATIONS" as Permission
+const asked = Platform.OS === "android" && Number(Platform.Version) >= 33
+const leave: Ports["leave"] = {
+  has: async () =>
+    Platform.OS === "android" &&
+    (!asked || (await PermissionsAndroid.check(NOTICES))),
+  ask: async () =>
+    Platform.OS === "android" &&
+    (!asked || (await PermissionsAndroid.request(NOTICES)) === "granted"),
+}
+
+/** The link's native module, with what it has for pushes. */
+type Phone = Native & PushNative
+
+export function Frame({ native, shown }: { native: Phone; shown: Shown }) {
   // Once a process: the link, and the client on its ports. One that did
   // not start is said, and started when the Person asks again.
   const [started, setStarted] = useState(() => start(native))
@@ -98,7 +126,15 @@ export function Frame({ native, shown }: { native: Native; shown: Shown }) {
 
 /** The screen that greets: Banda's Mark and name, and what the phone is
  * for, over what the Person is to do. */
-function Hello({ children }: { children: ReactNode }) {
+function Hello({
+  children,
+  title = pairSaid.title,
+  what = pairSaid.what,
+}: {
+  children: ReactNode
+  title?: string
+  what?: string
+}) {
   const styles = useStyles()
   const look = useLook()
   const insets = useSafeAreaInsets()
@@ -118,8 +154,8 @@ function Hello({ children }: { children: ReactNode }) {
         keyboardShouldPersistTaps="handled"
       >
         <Mark shows="open" color={look.foreground} at={size.face} />
-        <Text style={styles.name}>{pairSaid.title}</Text>
-        <Text style={styles.what}>{pairSaid.what}</Text>
+        <Text style={styles.name}>{title}</Text>
+        <Text style={styles.what}>{what}</Text>
         {children}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -159,7 +195,7 @@ function Linked({
   link,
   shown,
 }: {
-  native: Native
+  native: Phone
   link: Link
   shown: Shown
 }) {
@@ -170,8 +206,11 @@ function Linked({
   useEffect(() => {
     if (!paired) written.clear()
   }, [paired, written])
+  const told = useMemo(() => pushes({ native, leave }), [native])
   return paired ? (
     <Tasks
+      native={native}
+      pushes={told}
       link={link}
       paired={paired}
       shown={shown}
@@ -269,12 +308,16 @@ function Pair({
 }
 
 function Tasks({
+  native,
+  pushes,
   link,
   paired,
   shown,
   drafts,
   onForget,
 }: {
+  native: Phone
+  pushes: Pushes
   link: Link
   paired: Paired
   shown: Shown
@@ -356,6 +399,18 @@ function Tasks({
     return () => state.remove()
   }, [engine, link])
 
+  // Pushes (#4462): a phone that can take them asks its Person once,
+  // on the screen below, and one that has them on says where a push
+  // finds it as the link to the machine opens.
+  const [stand, setStand] = useState<Stand>()
+  useEffect(() => {
+    void pushes.stand().then(setStand)
+  }, [pushes])
+  const open = status.state === "open"
+  useEffect(() => {
+    if (open) void pushes.keep(engine).catch(() => undefined)
+  }, [open, engine, pushes])
+
   const lost = status.state === "lost" || status.state === "away"
   const said = linkSaid(status, link.why()) ?? failed
   // The name the machine last gave stays while the link is away.
@@ -392,16 +447,30 @@ function Tasks({
   // One that started here is a Task as any other once the list has it:
   // gone from the list later, it gives its place to the next.
   if (asListed(chose, beside) !== chose) setChose(asListed(chose, beside))
-  const open = useCallback(({ project, task }: Row) => {
+  const pick = useCallback(({ project, task }: Row) => {
     setChose({ project, task: task.id })
     setFront(1)
   }, [])
+  // A push's tap goes to its Task, on the second screen: the one that
+  // brought the app up, and each while it runs.
+  useEffect(() => {
+    const go = (to: unknown) => {
+      const at = tapped(to)
+      if (!at) return
+      setChose({ ...at, started: true })
+      setFront(1)
+    }
+    if (!native.pushTapped) return
+    go(native.pushTapped())
+    const heard = native.addListener("onPushTapped", ({ to }) => go(to))
+    return () => heard.remove()
+  }, [native])
   const sections = useMemo(() => grouped(rows ?? []), [rows])
   const renderRow = useCallback(
     ({ item, section }: { item: Row; section: Section }) => (
-      <TaskRow row={item} group={section.group} now={read} onOpen={open} />
+      <TaskRow row={item} group={section.group} now={read} onOpen={pick} />
     ),
-    [open, read]
+    [pick, read]
   )
   const styles = useStyles()
   const look = useLook()
@@ -420,6 +489,31 @@ function Tasks({
   // Only a link that is down: one still dialing, or refused, is said by
   // the list in its own words.
   const away = lost ? (machine ?? listSaid.yours) : undefined
+  if (stand === "ask")
+    return (
+      <Hello title={joinedSaid.title} what={joinedSaid.sees(machine)}>
+        {machine ? (
+          <View style={styles.machine}>
+            <Text style={styles.rowTitle}>{machine}</Text>
+            <Text style={styles.rowSaid}>{joinedSaid.link(open)}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.how}>{joinedSaid.asks}</Text>
+        <Main onPress={() => void pushes.turnOn(engine).then(setStand)}>
+          {joinedSaid.on}
+        </Main>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            pushes.later()
+            setStand("later")
+          }}
+          style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
+        >
+          <Text style={styles.quietText}>{joinedSaid.later}</Text>
+        </Pressable>
+      </Hello>
+    )
   return (
     // The screens side by side, paged by the system's own scroll: a swipe
     // left anywhere goes to the next, as the window's columns lie.
@@ -675,6 +769,27 @@ const useStyles = sheet((look) => ({
   mainText: {
     ...type.ui,
     color: look.background,
+    fontWeight: weight.medium,
+  },
+  machine: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    backgroundColor: look.block,
+    borderRadius: size.control,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    minHeight: size.capsule,
+    paddingHorizontal: size.s4,
+  },
+  quiet: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    justifyContent: "center",
+    minHeight: size.touch,
+  },
+  quietText: {
+    ...type.ui,
+    color: look.muted,
     fontWeight: weight.medium,
   },
   off: { opacity: dim.off },

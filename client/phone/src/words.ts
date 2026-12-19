@@ -132,6 +132,19 @@ export const boxSaid = {
   again: "Try again",
 }
 
+/** The screen a phone just paired shows once, where it can take pushes
+ * (#4462): the system asks the Person only from its button. */
+export const joinedSaid = {
+  title: "This phone is in",
+  sees: (machine: string | undefined) =>
+    `It sees the work on ${machine ?? "your machine"}.`,
+  /** Beside the machine's name: whether the link to it is open. */
+  link: (open: boolean) => (open ? "on" : "connecting"),
+  asks: "Let it tell you when an Agent asks you something or is done. Nothing else rings.",
+  on: "Turn on notifications",
+  later: "Not now",
+}
+
 /** The list's own way to try the link at once, while it is lost. */
 export const TRY_NOW = "Try now"
 
