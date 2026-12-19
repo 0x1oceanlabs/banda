@@ -17,6 +17,10 @@ PR.
   `update`, and `close` for its own tile. `open` opens a Pane of the same
   Project unless it names another. A Pane's args are all its state; the
   workspaces keep them, each Pane with its Project.
+- **Add Project from a backup** (`menu/restore.ts`, ADR 0184, #4500).
+  One place takes the file through opening, a copy if needed, the folder
+  and trust. A preview is for its own step only. A restore already sent
+  still reports its result after the menu closes.
 - **A Project removed takes its Panes with it** (`window/removed.ts`,
   #3970), whoever removed it: a machine's engine said it and then no more
   (`KeptHosts.removed`). A Pane that alone holds words its Person typed
