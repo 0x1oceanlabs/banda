@@ -8,11 +8,10 @@
  */
 import { expect, test } from "@playwright/test"
 import {
-  firstThread,
+  cardTask,
   pictures,
   projectId,
   startWindow,
-  threadNamed,
   type Window,
 } from "./window"
 
@@ -26,14 +25,9 @@ const SAID =
 
 test("a Task of a Project not trusted says so over its composer: Trust… opens the trust card by it, Not now leaves a dot on the mode, whose menu says it first and trusts it (#4008)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("Price the table")
-  await composer.press("Enter")
-  await expect
-    .poll(() => threadNamed(window, "Price the table")?.id)
-    .toBeTruthy()
+  const { card } = await cardTask(window, "Price the table")
   const project = projectId(window, "Work")
   const trust = (trusted: boolean) =>
     window.banda(
@@ -50,12 +44,6 @@ test("a Task of a Project not trusted says so over its composer: Trust… opens 
     ).ok.find((one) => one.id === project)?.trusted
   trust(false)
   await expect.poll(trusted).toBe(false)
-  // The old window has no card of it in Your turn, and no line.
-  await expect(page.locator("[data-project-card]")).toHaveCount(0)
-  await expect(page.getByRole("group", { name: "Trust" })).toHaveCount(0)
-
-  window.banda("act", "window.next")
-  const card = page.locator("[data-next-card]")
   const line = card.getByRole("group", { name: "Trust" })
   await expect(line).toHaveText(SAID)
   await expect(line).toContainText("Trust…Not now")

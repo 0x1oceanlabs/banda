@@ -6,25 +6,22 @@
  * `next-modes-*.png`, wide and narrow, in the dark and the light.
  */
 import { expect, test } from "@playwright/test"
-import { firstThread, pictures, startWindow, type Window } from "./window"
+import { addWork, cardTask, pictures, startWindow, type Window } from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
 
 test("the mode menu of a Task is the Agent's own modes, by its names and lines, with Banda's word on Full access under them and Plan beside them (ADR 0200)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const card = page.locator("[data-next-card]")
-  const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
   const mode = (name: string) =>
     card.getByRole("button", { name: `Mode: ${name}` })
-  // Before the Agent said its modes, Banda's.
+  // Before an Agent said its modes, Banda's: the first Arc's draft.
   await expect(mode("Supervised")).toBeVisible()
-  await composer.fill("which settings")
-  await composer.press("Enter")
+  const { composer } = await cardTask(window, "which settings")
   await expect(card.getByText("Mode default, model fast")).toBeVisible()
 
   await mode("Manual").click()

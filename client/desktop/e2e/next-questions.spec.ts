@@ -7,7 +7,7 @@
 import { expect, type Locator, test } from "@playwright/test"
 import {
   call,
-  firstThread,
+  cardTask,
   pictures,
   startWindow,
   threadNamed,
@@ -19,14 +19,8 @@ test.afterEach(async () => window?.close())
 
 /** The new window with one Task, its first message `text`. */
 async function nextWindow(text: string) {
-  window = await startWindow({ old: true })
-  const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill(text)
-  await composer.press("Enter")
-  await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
-  window.banda("act", "window.next")
-  const card = page.locator("[data-next-card]")
+  window = await startWindow()
+  const { card } = await cardTask(window, text)
   const chat = card.locator("[data-slot=message-scroller-viewport]")
   return {
     task: threadNamed(window, text)!.id,

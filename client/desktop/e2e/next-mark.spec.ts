@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { firstThread, pictures, startWindow, type Window } from "./window"
+import { addWork, pictures, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -22,14 +22,12 @@ const manifest = {
 
 test("the bar's Mark calls for a Project whose folder is missing in the new window, and no more once it is removed; one not trusted calls no one, as its Tasks say it (#3898, #4008)", async () => {
   window = await startWindow({
-    old: true,
     files: {
       [`data/projects/${MISSING}/project.json`]: JSON.stringify(manifest),
     },
   })
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   await expect(page.locator("[data-next-card]")).toBeVisible()
   const logo = page.getByRole("banner").locator("[data-logo]")
   await expect(logo).toHaveAccessibleName("Banda: Failed")
