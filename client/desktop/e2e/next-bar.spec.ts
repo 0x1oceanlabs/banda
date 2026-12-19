@@ -10,7 +10,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { firstThread, pictures, read, startWindow, type Window } from "./window"
+import { addWork, pictures, read, startWindow, type Window } from "./window"
 
 let window: Window | undefined
 test.afterEach(async () => {
@@ -41,16 +41,13 @@ async function carry(page: Page, thing: Locator, to: Locator) {
 }
 
 test("by default the clock waits in Edit bar's tray, off the Bar, and put on it stands where it was dropped, written once (#2742, row 57)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
+  addWork(window)
   const bar = page.getByRole("banner")
   const lists = () => read(join(dir, "config/look.toml")) ?? ""
   const cup = bar.locator("[data-widget='machines.awake']")
   const clock = bar.locator("[data-widget='clock.now']")
-  // The old window, which has no tray, draws it from the same lists.
-  await expect(clock).toBeVisible()
-  window.banda("act", "window.next")
   const right = bar.locator("[data-zone='right']")
   await expect(cup).toBeVisible()
   await expect(clock).toHaveCount(0)
@@ -79,10 +76,9 @@ test("by default the clock waits in Edit bar's tray, off the Bar, and put on it 
 })
 
 test("a right-click on the Bar starts Edit bar, a widget goes to the tray and back, one dragged starts it by itself, and Esc ends it (#3920)", async () => {
-  window = await startWindow({ old: true, look: CLOCKED })
+  window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const bar = page.getByRole("banner")
   const clock = bar.locator("[data-widget='clock.now']")
   const problems = bar.locator("[data-widget='window.problems']")
@@ -206,12 +202,10 @@ async function editing(page: Page) {
 
 test("Banda's own stand on a right of the Person's own that names none of them, and are off only where the Person took them off: after a restart too, and given back, `off` names none (#3920)", async () => {
   window = await startWindow({
-    old: true,
     look: '[bar]\nright = ["clock.now"]\n',
   })
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const file = () => read(join(dir, "config/look.toml")) ?? ""
   const first = await editing(page)
   for (const id of OWN) await expect(at(first.right, id)).toHaveCount(1)
@@ -224,12 +218,10 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
   // Started again, it is still off, and the other two still on.
   // The app alone: its folder stays, as the Person's does.
   await window.app.close()
-  window = await startWindow({ old: true, dir })
+  window = await startWindow({ dir })
   const again = window.page
   const banner = again.getByRole("banner")
   await expect(banner.locator("[data-widget='clock.now']")).toBeVisible()
-  if ((await banner.locator("[data-zone]").count()) === 0)
-    window.banda("act", "window.next")
   const { right, off } = await editing(again)
   await expect(at(off, "window.update")).toBeVisible()
   await expect(at(right, "window.problems")).toHaveCount(1)
@@ -243,10 +235,9 @@ test("Banda's own stand on a right of the Person's own that names none of them, 
 })
 
 test("a click on a widget in Edit bar opens its card: its own settings, written to their file, and where it goes (#3926)", async () => {
-  window = await startWindow({ old: true, look: CLOCKED })
+  window = await startWindow({ look: CLOCKED })
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const bar = page.getByRole("banner")
   const tray = bar.getByRole("group", { name: "Edit bar" })
   const agents = bar.locator("[data-widget='sidebar.counts']")
@@ -344,10 +335,9 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
 })
 
 test("the cup keeps this machine awake by hand, for how long, and turns the two rules of its machine.toml, as Settings does (#3074)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const bar = page.getByRole("banner")
   const cup = bar.locator("[data-widget='machines.awake'] button")
   const card = page.getByRole("dialog", { name: /^Keep .* awake$/ })
@@ -408,10 +398,9 @@ test("the cup keeps this machine awake by hand, for how long, and turns the two 
 })
 
 test("Done ends Edit bar, and where Banda draws the frame, as on macOS, the tray takes none of the Bar's drag, so a click reaches Done", async () => {
-  window = await startWindow({ old: true, look: CLOCKED })
+  window = await startWindow({ look: CLOCKED })
   const { page } = window
-  await firstThread(page)
-  window.banda("act", "window.next")
+  addWork(window)
   const bar = page.getByRole("banner")
   const tray = bar.getByRole("group", { name: "Edit bar" })
   const done = tray.getByRole("button", { name: "Done" })
