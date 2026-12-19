@@ -7,45 +7,34 @@
  * sets its own size, and nothing of the window's or an App's draws a
  * pressed look by hand.
  */
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join, relative } from "node:path"
+import {
+  code,
+  openingTags,
+  parts,
+  sources,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const SRC = __dirname
-const APPS = join(__dirname, "../../../apps")
+const ROOT = join(__dirname, "../../..")
 
-/** The sources under `folder`, but tests and what is built or fetched. */
-function sources(folder: string): string[] {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(folder, entry.name)
-    if (entry.isDirectory())
-      return /^(node_modules|dist|target)$/.test(entry.name)
-        ? []
-        : sources(path)
-    return /\.tsx$/.test(entry.name) && !entry.name.includes(".test.")
-      ? [path]
-      : []
-  })
-}
+/** The `.tsx` files under `folder`, but tests. */
+const drawn = (folder: string) =>
+  sources(folder, { tests: false }).filter((path) => path.endsWith(".tsx"))
 
-/** Each opening tag that takes an icon size, from its `<` to its `>`:
- * the first outside an attribute's "…" or a `{…}`. */
-function iconTags(text: string): string[] {
-  return [...text.matchAll(/size="icon[^"]*"/g)].map(({ index }) => {
-    const from = text.lastIndexOf("<", index)
-    let depth = 0
-    let quote = ""
-    for (let at = from + 1; at < text.length; at++) {
-      const char = text[at]
-      if (quote) quote = char === quote ? "" : quote
-      else if (char === '"' && depth === 0) quote = char
-      else if (char === "{") depth++
-      else if (char === "}") depth--
-      else if (char === ">" && depth === 0) return text.slice(from, at + 1)
-    }
-    return text.slice(from)
-  })
-}
+/** The Apps' panes. The platform parts' pressed looks are "pick one",
+ * the inventory's sixth (#4085, 6). */
+const panes = () =>
+  [...parts(ROOT).values()]
+    .filter((folder) => folder.startsWith(join(ROOT, "apps")))
+    .map((folder) => join(folder, "pane/src"))
+    .filter((folder) => existsSync(folder))
+    .flatMap(drawn)
+
+/** Each opening tag that takes an icon size. */
+const iconTags = (source: string) => openingTags(source, /size="icon[^"]*"/g)
 
 /** A size of its own: the button's, or its icon's through `[&_svg]:`. */
 const OWN_SIZE = /(?:^|[\s"'`:])size-\d/
@@ -66,17 +55,15 @@ test("the one icon Button: no icon size of its own, no pressed look by hand (#43
     )
   ).toEqual(['<Button size="icon-xs" onClick={() => a > b}>'])
   const own = [
-    ...sources(SRC).filter((path) => {
-      const text = readFileSync(path, "utf8")
+    ...drawn(SRC).filter((path) => {
+      const source = code(path)
       return (
-        OWN_PRESSED.test(text) ||
-        iconTags(text).some((tag) => OWN_SIZE.test(tag))
+        OWN_PRESSED.test(source) ||
+        iconTags(source).some((tag) => OWN_SIZE.test(tag))
       )
     }),
     // The Apps draw their own sizes, yet press as the window does.
-    ...sources(APPS).filter((path) =>
-      OWN_PRESSED.test(readFileSync(path, "utf8"))
-    ),
+    ...panes().filter((path) => OWN_PRESSED.test(code(path))),
   ]
   expect(own.map((path) => relative(SRC, path)).sort()).toEqual(ALLOWED)
 })
