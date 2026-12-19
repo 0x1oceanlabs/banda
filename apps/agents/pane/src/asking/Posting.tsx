@@ -153,12 +153,17 @@ export function PostedLine({
           </Button>
         </span>
       ) : (
-        <span className="flex flex-wrap items-center gap-2">
-          <CircleXIcon aria-hidden className="size-3.5 text-destructive" />
-          <span className="min-w-0 text-muted-foreground">
-            {`Not posted on ${name}: ${posted.why}`}
+        <span className="flex items-start gap-2">
+          <CircleXIcon
+            aria-hidden
+            className="mt-0.5 size-3.5 shrink-0 text-destructive"
+          />
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-muted-foreground">
+              {`Not posted on ${name}: ${posted.why}`}
+            </span>
+            {again}
           </span>
-          {again}
         </span>
       )}
       {problem && (
