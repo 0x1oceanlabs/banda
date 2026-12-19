@@ -5,6 +5,8 @@
 import type { Status } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 
+import { PAUSED } from "./losses"
+
 /** Where a Task stands, in a word; none for one at rest with nothing to
  * say. Where several are true at once the order is the window's
  * (`MARK_ORDER` in `client/ui/src/lib/mark-state.ts`, ADR 0099, decision
@@ -71,10 +73,16 @@ export const boxSaid = {
   again: "Try again",
 }
 
+/** The list's own way to try the link at once, while it is lost. */
+export const TRY_NOW = "Try now"
+
 /** What the frame says while the list cannot be current; none while the
- * link is open. A refusal is said in the machine's words, and a refusal of
- * versions (ADR 0183) says which side to update as the machine wrote it. */
-export function linkSaid(status: Status): string | undefined {
+ * link is open. A link lost is said with the link's own reason (`why`)
+ * where it gave one, as a relay that refuses or a machine that did not
+ * answer, but not that the app was behind, which the Person knows. A
+ * refusal is said in the machine's words, and a refusal of versions (ADR
+ * 0183) says which side to update as the machine wrote it. */
+export function linkSaid(status: Status, why?: string): string | undefined {
   switch (status.state) {
     case "open":
       return undefined
@@ -82,7 +90,9 @@ export function linkSaid(status: Status): string | undefined {
       return "Connecting to your machine…"
     case "lost":
     case "away":
-      return "No link to your machine. Trying again…"
+      return why && why !== PAUSED
+        ? `No link to your machine: ${why}. Trying again…`
+        : "No link to your machine. Trying again…"
     case "refused":
       return status.refusal.code === "protocol"
         ? `This app and your machine's Banda do not match: ${status.refusal.message}`

@@ -29,6 +29,7 @@ import {
 
 import type { ProjectId } from "@banda/contract"
 
+import type { Drafts } from "./drafts"
 import type { Link } from "./link"
 import { look } from "./look"
 import { MessageBox, type Writes } from "./message"
@@ -73,6 +74,7 @@ export const Task = memo(function Task({
   machine,
   waiting,
   shown,
+  drafts,
   away,
   onBack,
   onStarted,
@@ -91,6 +93,8 @@ export const Task = memo(function Task({
   /** How many other Tasks wait for the Person. */
   waiting: number
   shown: Shown
+  /** What was written and not sent, by the Task. */
+  drafts: Drafts
   /** The machine there is no link to now, by its name. */
   away: string | undefined
   onBack: () => void
@@ -310,6 +314,7 @@ export const Task = memo(function Task({
           // another's.
           key={route}
           task={route}
+          drafts={drafts}
           asks={starts ? startSaid.box : undefined}
           away={away}
           written={written}

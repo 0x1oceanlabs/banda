@@ -21,6 +21,7 @@ Task as the page under a bar of its own.
 | `src/screens.ts` | What the second screen holds (the Task chosen, else the first that waits, else the latest; or a Task being started), the count beside its back, and the page's route to it |
 | `src/task.tsx` | The second screen: the frame's bar, with the title the page says, over the page, over the message box. One view of the page serves every Task: its route changes |
 | `src/message.tsx`, `src/box.ts` | The message box and its rule: what is written, what is on its way, what did not go. The page sends it (`Bridge.written`): the frame asks the machine to send nothing, and a test holds that |
+| `src/losses.ts`, `src/drafts.ts` | Behind, the phone has no link (ADR 0202, decision 7): the app's state pauses the link, which then closes each socket asked of it, the frame's and the page's alike, and in front the frame's session dials at once. What is written and not sent is kept by Task in a file of the app's own, so it outlives the app; the phone sends none of it later by itself (#4457) |
 | `src/page.ts` | The app's side of the bridge to the page (`@banda/contract/phone`): its place, its hello's signature, its sockets on the link, and what the Person wrote, told to the page |
 | `modules/banda-link` | The native module over `platform/link/ffi`: one call of the crate each, and where the device's seed is kept |
 | `modules/banda-page` | The page's native view: a WebView of the app's own, which serves the page's files from the app and hears its main document alone |

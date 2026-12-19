@@ -4,9 +4,18 @@
  * which sends it as its composer would (`Bridge.written`).
  */
 import { useEffect, useReducer, useRef } from "react"
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import {
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native"
 
 import { type Box, boxed, EMPTY, sends } from "./box"
+import type { Drafts } from "./drafts"
+import { behind } from "./losses"
 import { look } from "./look"
 import type { Told, Went } from "./page"
 import { boxSaid } from "./words"
@@ -14,16 +23,13 @@ import { boxSaid } from "./words"
 /** What the page would put in the box (`PageTells`' `writes`). */
 export type Writes = Extract<Told, { says: "writes" }>
 
-/** What was written in a Task's box and not sent, by the Task: it is
- * there again when its screen opens, while the app lives. */
-const kept = new Map<string, string>()
-
 /** What a box leaves behind: what is written, after what was on its way
  * and has no word. */
 const left = ({ going, text }: Box) => [going, text].filter(Boolean).join("\n")
 
 export function MessageBox({
   task,
+  drafts,
   asks = boxSaid.asks,
   away,
   written,
@@ -31,6 +37,9 @@ export function MessageBox({
 }: {
   /** The Task it writes to, by a name of its own: its page's route. */
   task: string
+  /** What was written and not sent, by the Task (`drafts.ts`): there
+   * again when its screen opens, and after the app was ended. */
+  drafts: Drafts
   /** What the empty box asks for, where it is not a message. */
   asks?: string
   /** The machine there is no link to now, by its name; none while the
@@ -43,21 +52,25 @@ export function MessageBox({
   takes: (put: (tells: Writes) => void) => () => void
 }) {
   const [box, does] = useReducer(boxed, task, (task): Box => {
-    const text = kept.get(task)
+    const text = drafts.of(task)
     return text ? { text } : EMPTY
   })
   const last = useRef(box)
   useEffect(() => {
     last.current = box
   })
-  useEffect(
-    () => () => {
-      const text = left(last.current)
-      if (text) kept.set(task, text)
-      else kept.delete(task)
-    },
-    [task]
-  )
+  // Kept as the box closes, and as the app goes behind: the system ends
+  // an app there with no word.
+  useEffect(() => {
+    const keep = () => drafts.keep(task, left(last.current))
+    const state = AppState.addEventListener("change", (now) => {
+      if (behind(now)) keep()
+    })
+    return () => {
+      state.remove()
+      keep()
+    }
+  }, [task, drafts])
   useEffect(
     () =>
       takes(({ text, quote }) =>

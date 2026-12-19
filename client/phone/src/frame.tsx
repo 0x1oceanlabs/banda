@@ -16,6 +16,7 @@ import {
   useState,
 } from "react"
 import {
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -29,14 +30,16 @@ import {
 } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 
+import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
+import { behind } from "./losses"
 import { look } from "./look"
 import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
 import { type Chose, second, startsIn, waiting } from "./screens"
 import { type Shown, Task } from "./task"
 import { followTasks, type Named, type Row } from "./tasks"
-import { linkSaid, standSaid, startSaid, titleSaid } from "./words"
+import { linkSaid, standSaid, startSaid, titleSaid, TRY_NOW } from "./words"
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -81,11 +84,13 @@ function Linked({
   shown: Shown
 }) {
   const [paired, setPaired] = useState(() => kept(native))
+  const written = useMemo(() => drafts(native), [native])
   return paired ? (
     <Tasks
       link={link}
       paired={paired}
       shown={shown}
+      drafts={written}
       onForget={() => {
         forget(native)
         setPaired(undefined)
@@ -192,11 +197,13 @@ function Tasks({
   link,
   paired,
   shown,
+  drafts,
   onForget,
 }: {
   link: Link
   paired: Paired
   shown: Shown
+  drafts: Drafts
   onForget: () => void
 }) {
   const engine = useMemo(
@@ -236,7 +243,24 @@ function Tasks({
     }
   }, [engine])
 
-  const said = linkSaid(status) ?? failed
+  // Behind, the phone has no link (ADR 0202, decision 7): the link
+  // pauses, and with it the page's sockets, which are the link's too. In
+  // front again, the frame's session dials at once and does not wait out
+  // its try; its list goes on from where it stood.
+  useEffect(() => {
+    const state = AppState.addEventListener("change", (now) => {
+      const is = behind(now)
+      if (is) void link.pause()
+      else if (is === false) {
+        link.resume()
+        engine.wake()
+      }
+    })
+    return () => state.remove()
+  }, [engine, link])
+
+  const lost = status.state === "lost" || status.state === "away"
+  const said = linkSaid(status, lost ? link.why() : undefined) ?? failed
   // The name the machine last gave stays while the link is away.
   const named = status.state === "open" ? status.named?.name : undefined
   const [machine, setMachine] = useState<string>()
@@ -304,6 +328,15 @@ function Tasks({
                 <Text style={styles.link}>Pair again</Text>
               </Pressable>
             ) : null}
+            {lost ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={look.gap}
+                onPress={() => engine.wake()}
+              >
+                <Text style={styles.link}>{TRY_NOW}</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
         <FlatList
@@ -345,6 +378,7 @@ function Tasks({
               "task" in beside ? beside.task : undefined
             )}
             shown={shown}
+            drafts={drafts}
             away={away}
             onBack={back}
             onStarted={started}

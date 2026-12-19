@@ -1,0 +1,65 @@
+/**
+ * What the Person wrote in a Task's message box and did not send (#4457):
+ * kept by the Task in a file of the app's own, so it is there again after
+ * the system ended the app behind, which it does with no word. A draft
+ * only: the phone sends nothing later by itself (#3569).
+ */
+import type { Native } from "./link"
+
+/** The file's name in the app's folder. */
+const KEPT = "drafts.json"
+/** The most Tasks a draft is kept for: the oldest written goes first. */
+export const MOST = 50
+/** The longest draft kept, in characters: more is cut at its end. */
+export const LONGEST = 20_000
+
+/** The drafts, by a Task's own name: its page's route. */
+export type Drafts = {
+  of: (task: string) => string
+  /** Keeps `text` for `task`, and none where it is empty. */
+  keep: (task: string, text: string) => void
+}
+
+/** What the file holds, if it reads: the drafts, the oldest first. */
+function read(native: Pick<Native, "read">): Map<string, string> {
+  try {
+    const held: unknown = JSON.parse(native.read(KEPT) ?? "[]")
+    if (!Array.isArray(held)) return new Map()
+    return new Map(
+      held.flatMap((one: unknown) =>
+        Array.isArray(one) &&
+        typeof one[0] === "string" &&
+        typeof one[1] === "string"
+          ? [[one[0], one[1]] as [string, string]]
+          : []
+      )
+    )
+  } catch {
+    // A file that does not read holds no draft.
+    return new Map()
+  }
+}
+
+/** The drafts kept through `native`, read once and written at each change. */
+export function drafts(native: Pick<Native, "read" | "write">): Drafts {
+  const kept = read(native)
+  return {
+    of: (task) => kept.get(task) ?? "",
+    keep: (task, text) => {
+      const next = text.slice(0, LONGEST)
+      if ((kept.get(task) ?? "") === next) return
+      // Written again, a draft is the latest.
+      kept.delete(task)
+      if (next) kept.set(task, next)
+      for (const oldest of kept.keys()) {
+        if (kept.size <= MOST) break
+        kept.delete(oldest)
+      }
+      try {
+        native.write(KEPT, JSON.stringify([...kept]))
+      } catch {
+        // A phone that cannot write keeps the draft while the app lives.
+      }
+    },
+  }
+}
