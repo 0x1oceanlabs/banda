@@ -6,6 +6,7 @@
  * Watch puts them for the sidebar (`items.ts`), and asks GitHub nothing.
  * The old window has none.
  */
+import type { Pull } from "@banda/contract/pulls"
 import { useStore } from "@banda/core/react"
 import {
   type DetailsProps,
@@ -13,12 +14,7 @@ import {
   DetailsSection,
   SectionFold,
 } from "@banda/ui/components/thread-details"
-import {
-  PULL_COLOUR,
-  PULL_SAID,
-  type PullState,
-  pullStateOf,
-} from "@banda/ui/lib/pulls"
+import { PULL_COLOUR, type PullState } from "@banda/ui/lib/pulls"
 import { cn } from "@banda/ui/lib/utils"
 import { paneOf } from "@banda/ui/pane"
 import type { Filler } from "@banda/ui/slots"
@@ -32,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useContext } from "react"
-import { nextStep, noVerdict, sumOf } from "./items"
+import { headOf, rowOf } from "./details"
 import { pullPane } from "./PullPane"
 import { items } from "./threads"
 
@@ -51,69 +47,59 @@ function PullsDetails({ project, thread, open }: DetailsProps) {
   )
   const fold = useContext(SectionFold)
   if (!fold || !pulls?.length) return null
-  const folded = !fold.open || !!fold.arranged
-  const first = pulls[0]!
-  const stateOfFirst = pullStateOf(first)
+  const { name, sum, spoken } = headOf(pulls, !fold.open || !!fold.arranged)
   return (
     <DetailsSection
-      name={pulls.length > 1 ? "Pull requests" : "Pull request"}
+      name={name}
       sum={
         <span className="truncate">
-          {sumOf(pulls, folded)}
-          {/* Keep the most urgent open PR audible even while folded. */}
-          {folded &&
-            pulls.length > 1 &&
-            first.snapshot?.state === "open" &&
-            stateOfFirst && (
-              <span className="sr-only">
-                , #{first.number} {PULL_SAID[stateOfFirst]}
-              </span>
-            )}
+          {sum}
+          {spoken && <span className="sr-only">{spoken}</span>}
         </span>
       }
     >
-      {pulls.map((pull) => {
-        const state = pullStateOf(pull)
-        const Icon = state ? ICON[state] : GitPullRequestIcon
-        const title = pull.snapshot?.title
-        const step = nextStep(pull)
-        const words = [
-          title,
-          `#${pull.number}`,
-          state ? PULL_SAID[state] : noVerdict(pull),
-          step,
-          "Open beside the Task",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-        return (
-          <DetailsRow
-            key={pull.url}
-            icon={
-              <Icon
-                aria-hidden
-                className={cn(
-                  state && PULL_COLOUR[state],
-                  state === "running" && "motion-safe:animate-spin"
-                )}
-              />
-            }
-            title={words}
-            aria-label={words}
-            end={
-              <span className="flex items-center gap-1.5 text-meta whitespace-nowrap text-muted-foreground">
-                {step && <span>{step}</span>}
-                <span>#{pull.number}</span>
-              </span>
-            }
-            onClick={() => open(paneOf(pullPane, { pull: pull.url }))}
-          >
-            {title}
-          </DetailsRow>
-        )
-      })}
+      <PullRows pulls={pulls} open={open} />
     </DetailsSection>
   )
+}
+
+/** DetailsSection mounts its children only while open. */
+function PullRows({
+  pulls,
+  open,
+}: {
+  pulls: readonly Pull[]
+  open: DetailsProps["open"]
+}) {
+  return pulls.map((pull) => {
+    const { state, title, step, number, words } = rowOf(pull)
+    const Icon = state ? ICON[state] : GitPullRequestIcon
+    return (
+      <DetailsRow
+        key={pull.url}
+        icon={
+          <Icon
+            aria-hidden
+            className={cn(
+              state && PULL_COLOUR[state],
+              state === "running" && "motion-safe:animate-spin"
+            )}
+          />
+        }
+        title={words}
+        aria-label={words}
+        end={
+          <span className="flex items-center gap-1.5 text-meta whitespace-nowrap text-muted-foreground">
+            {step && <span>{step}</span>}
+            <span>{number}</span>
+          </span>
+        }
+        onClick={() => open(paneOf(pullPane, { pull: pull.url }))}
+      >
+        {title}
+      </DetailsRow>
+    )
+  })
 }
 
 /** The pull requests in Threads' Slot `thread.details`. */
