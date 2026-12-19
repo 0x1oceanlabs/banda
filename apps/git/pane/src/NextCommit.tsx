@@ -21,8 +21,8 @@ import { filesOf } from "./status"
 import { More, useFiles, type Files } from "./files"
 import { GitAlert, RunFailure } from "./GitAlert"
 import { STAGED } from "./read"
-import { selectionOf, type Part } from "./selection"
-import type { Act } from "./stage"
+import { selectionOf, type HunkPreview } from "./selection"
+import { NAMES, type Act } from "./stage"
 
 /** Keep the draft in the Pane while the input is away, as when reviewing
  * Staged. Only a change of whether it is empty redraws the list. */
@@ -134,9 +134,9 @@ export function NextCommit({
             <RefreshCwIcon />
           </Button>
         </div>
-        {rows.slice(0, limit).map(({ path, parts, stage, unstage }) => {
-          const all = stage ?? unstage!
-          const label = (stage ? "Stage " : "Unstage ") + path
+        {rows.slice(0, limit).map((row) => {
+          const { path, parts, mixed } = row
+          const label = NAMES[row.action] + " " + path
           return (
             <Diff
               key={path}
@@ -144,12 +144,12 @@ export function NextCommit({
             >
               <DiffHeader className="border-0 pl-1 font-sans text-ui font-medium">
                 <Checkbox
-                  indeterminate={!!(stage && unstage)}
-                  title={stage && unstage ? "Stage remaining changes" : label}
-                  checked={!stage}
+                  indeterminate={mixed}
+                  title={mixed ? "Stage remaining changes" : label}
+                  checked={row.staged}
                   aria-label={label}
                   disabled={locked}
-                  onCheckedChange={() => act(stage ? "stage" : "unstage", all)}
+                  onCheckedChange={() => act(row.action, row.ask)}
                 />
                 <DiffPath path={path} />
                 {run && (
@@ -166,7 +166,7 @@ export function NextCommit({
                 )}
               </DiffHeader>
               {parts.map((part, i) => {
-                const { staged: checked, ask } = part
+                const { staged: checked, action, ask } = part
                 const source = checked ? staged : files
                 return (
                   <div key={i} className="border-t py-1">
@@ -175,15 +175,8 @@ export function NextCommit({
                         <Checkbox
                           checked={checked}
                           disabled={locked}
-                          aria-label={
-                            (checked ? "Unstage " : "Stage ") +
-                            path +
-                            " change " +
-                            (i + 1)
-                          }
-                          onCheckedChange={() =>
-                            act(checked ? "unstage" : "stage", ask)
-                          }
+                          aria-label={`${NAMES[action]} ${path} change ${i + 1}`}
+                          onCheckedChange={() => act(action, ask)}
                         />
                         {checked ? "Staged" : "Stage"}
                       </label>
@@ -203,7 +196,7 @@ export function NextCommit({
                         </Button>
                       )}
                     </div>
-                    <Preview part={part} />
+                    {part.preview && <Preview {...part.preview} />}
                   </div>
                 )
               })}
@@ -278,10 +271,7 @@ export function NextCommit({
 }
 
 /** Show changed lines in place. The full diff with context stays in the scope menu. */
-const Preview = memo(function Preview({ part }: { part: Part }) {
-  const { file, hunk } = part
-  if (!file || hunk === undefined) return null
-  const patch = file.hunks[hunk]!
+const Preview = memo(function Preview({ file, hunk: patch }: HunkPreview) {
   const lines = []
   const limit = 100
   for (const block of patch.hunkContent) {
