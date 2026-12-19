@@ -215,7 +215,9 @@ test("the Mac's app is signed with a Developer ID where the pack is given one, e
     entitlementsInherit: "entitlements.mac.plist",
     notarize: false,
   })
-  expect(await mac({ APPLE_API_KEY: "key.p8" })).toMatchObject({
+  expect(
+    await mac({ CSC_LINK: "developer-id.p12", APPLE_API_KEY: "key.p8" })
+  ).toMatchObject({
     notarize: true,
   })
   // What the hardened runtime lets V8 and an App's native modules do.

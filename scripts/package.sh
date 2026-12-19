@@ -7,10 +7,20 @@
 #
 # BANDA_VERSION names the version, a release's MAJOR.N.0 (ADR 0092,
 # decision 5); unset, it is Banda Local's, 0.0.0-local, below every release. On Linux, an AppImage; on macOS, a zip of the
-# app for Apple silicon, signed ad hoc; on Windows, under Git Bash, a
+# app for Apple silicon, signed ad hoc, or with the Developer ID and
+# notarized where release.yml gives them (#3095); on Windows, under Git Bash, a
 # per-user installer for x64, unsigned (ADR 0090, step 5).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# The Developer ID's certificate and the notary's key reach electron-builder
+# alone, which signs: no build script or test the pack runs sees them. The
+# notary's key is its .p8's text, which electron-builder reads from a file.
+signing=()
+for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+  [[ -n ${!name:-} ]] && signing+=("$name=${!name}")
+  unset "$name"
+done
 
 export BANDA_CHANNEL=${1:-local}
 export BANDA_VERSION=${BANDA_VERSION:-0.0.0-local}
@@ -70,7 +80,16 @@ else
 fi
 node scripts/licenses.mjs "${licenses[@]}"
 pnpm --filter @banda/desktop build
-pnpm --filter @banda/desktop exec electron-builder --config electron-builder.config.mjs --publish never
+notary=
+for given in ${signing[@]+"${signing[@]}"}; do
+  [[ $given == APPLE_API_KEY=* ]] || continue
+  notary=$(mktemp -d)/notary.p8
+  printf '%s' "${given#APPLE_API_KEY=}" >"$notary"
+  signing+=("APPLE_API_KEY=$notary")
+done
+env ${signing[@]+"${signing[@]}"} \
+  pnpm --filter @banda/desktop exec electron-builder --config electron-builder.config.mjs --publish never
+[[ -z $notary ]] || rm -rf "$(dirname "$notary")"
 
 # electron-builder only warns when a resource it was told to pack is
 # missing: an app without the adapters it carries (ADR 0059), without the
