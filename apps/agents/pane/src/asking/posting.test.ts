@@ -1,16 +1,16 @@
 import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import type { Values } from "./form"
-import { pageName, postWords } from "./posting"
+import { pageName, postAnswer } from "./posting"
 import cases from "./posting.cases.json"
 
-/** The card shows the words the engine posts, case by case: the engine's
- * test writes them (`posts.rs`), and these make them again (#4297). */
-test("the card's words are the engine's", () => {
+/** The card shows the answer the engine posts, case by case: the
+ * engine's test writes it (`posts.rs`), and this makes it again (#4297). */
+test("the card's answer is the engine's", () => {
   expect(cases.length).toBeGreaterThan(0)
-  for (const { title, form, values, words } of cases) {
-    const made = postWords(title, form as Field[], values as Values)
-    expect(made ?? null).toBe(words)
+  for (const { form, values, answer } of cases) {
+    const made = postAnswer(form as Field[], values as Values)
+    expect(made ?? null).toBe(answer)
   }
 })
 

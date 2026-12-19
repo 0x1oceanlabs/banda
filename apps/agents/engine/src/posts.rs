@@ -72,18 +72,24 @@ fn answer_of(body: &Body) -> Option<String> {
     else {
         return None;
     };
-    answer_in(form, answer, values.as_ref())
+    answer_in(form, answer, values.as_ref(), plain)
 }
 
-/// The answer `answer` with `values` to such a Question's `form`, as it
-/// is posted: the choice's name is the Agent's, and goes as `plain`; the
-/// Person's own words go as they wrote them.
-fn answer_in(form: &[Field], answer: &str, values: Option<&Values>) -> Option<String> {
-    match own_asks::chosen(form, answer, values) {
-        (Some(chosen), Some(own)) => Some(format!("{} {own}", plain(&ended(chosen)))),
-        (Some(chosen), None) => Some(plain(&ended(chosen))),
+/// The answer `answer` with `values` to such a Question's `form`, the
+/// choice's name as `named` writes it: the name is the Agent's, and is
+/// posted as `plain`; the Person's own words go as they wrote them.
+fn answer_in(
+    form: &[Field],
+    answer: &str,
+    values: Option<&Values>,
+    named: fn(&str) -> String,
+) -> Option<String> {
+    let (chosen, own) = own_asks::chosen(form, answer, values);
+    let chosen = chosen.map(|chosen| named(&ended(chosen)));
+    match (chosen, own) {
+        (Some(chosen), Some(own)) => Some(format!("{chosen} {own}")),
+        (chosen, None) => chosen,
         (None, Some(own)) => Some(own.to_owned()),
-        (None, None) => None,
     }
 }
 
@@ -247,9 +253,9 @@ mod tests {
     use super::{Field, Values, answer_in, words};
     use serde_json::{Value, json};
 
-    /// The words each answer goes out in, which the card shows before it
-    /// goes: written for the pane's `posting.test.ts`, which makes them
-    /// too and is held equal to these (#4297).
+    /// Each answer as it reads, which the card shows before it goes, and
+    /// the words it goes out in: written for the pane's `posting.test.ts`,
+    /// which makes the answer too and is held equal to it (#4297).
     #[test]
     fn the_cards_words_are_the_engines() {
         let choices = json!([
@@ -273,9 +279,10 @@ mod tests {
         .into_iter()
         .map(|values| {
             let read: Values = serde_json::from_value(values.clone()).unwrap();
-            let answer = answer_in(&form, "accept", Some(&read));
-            let words = answer.map(|answer| words(title, &answer));
-            json!({ "title": title, "form": form, "values": values, "words": words })
+            let answer = answer_in(&form, "accept", Some(&read), str::to_owned);
+            let posted = answer_in(&form, "accept", Some(&read), plain);
+            let words = posted.map(|posted| words(title, &posted));
+            json!({ "title": title, "form": form, "values": values, "answer": answer, "words": words })
         })
         .collect();
         let written = serde_json::to_string_pretty(&cases).unwrap() + "\n";

@@ -1,9 +1,9 @@
 /**
- * The words a Person's answer to their Agent's Question goes out in on
- * the page it decides (#3445, #4297), as the card shows them before it
- * goes: the engine makes them (`posts.rs`), and these are the same, held
- * equal by `posting.test.ts`, which reads the cases the engine's test
- * writes in `posting.cases.json`.
+ * A Person's answer to their Agent's Question as it goes out on the page
+ * it decides (#3445, #4297), which the card shows before it goes: the
+ * engine posts it (`posts.rs`), and this reads the same, held equal by
+ * `posting.test.ts`, which reads the cases the engine's test writes in
+ * `posting.cases.json`.
  */
 import type { Field } from "@banda/contract/agents"
 import type { Values } from "./form"
@@ -11,42 +11,10 @@ import type { Values } from "./form"
 /** Where the words say they were given. */
 export const ANSWERED_IN = "Answered in Banda."
 
-/** The words that go, as GitHub is given them: the question in bold,
- * the answer as given, and where it was given; none for no answer. The
- * title and the choice's name are the Agent's, and go as `plain`. */
-export function postWords(
-  title: string,
-  form: Field[],
-  values: Values
-): string | undefined {
-  const answer = answered(form, values, plain)
-  return answer === undefined
-    ? undefined
-    : `**${plain(title)}**\n${answer}\n\n<sub>${ANSWERED_IN}</sub>`
-}
-
 /** The answer of `values` to such a Question's `form`, as it reads: the
- * answer chosen, the Person's own words, or both; none for neither. */
+ * answer chosen, the Person's own words, or both; none for neither. The
+ * engine posts it so, the Agent's words as plain text (`posts.rs`). */
 export function postAnswer(form: Field[], values: Values): string | undefined {
-  return answered(form, values, (name) => name)
-}
-
-/** The Agent's `text` as it reads, with nothing in it that acts in the
- * Person's name (#4355): each ASCII mark is escaped, and an empty comment
- * follows each of `@#/-`, which GitHub would still take into a mention or
- * a reference, as `#12`, `GH-12` or a page's address. */
-function plain(text: string): string {
-  return text.replace(/[!-/:-@[-`{-~]/g, (mark) =>
-    "@#/-".includes(mark) ? `\\${mark}<!-- -->` : `\\${mark}`
-  )
-}
-
-/** The answer, the chosen name as `named` writes it. */
-function answered(
-  form: Field[],
-  values: Values,
-  named: (name: string) => string
-): string | undefined {
   const answer = form.find((field) => field.id === "answer")
   const value = text(values, "answer")
   const chosen =
@@ -58,8 +26,7 @@ function answered(
         : value
   const own = ownWords(values)
   if (chosen === undefined) return own
-  const name = named(ended(chosen))
-  return own === undefined ? name : `${name} ${own}`
+  return own === undefined ? ended(chosen) : `${ended(chosen)} ${own}`
 }
 
 /** `name`, ended as a sentence: its own mark where it has one. */
