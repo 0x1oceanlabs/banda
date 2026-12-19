@@ -14,7 +14,6 @@ import {
 } from "@banda/ui/testing/architecture"
 import { expect, test, vi } from "vitest"
 
-// It parses every drawing file, as a process of its own.
 vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const ROOT = join(__dirname, "../../..")
