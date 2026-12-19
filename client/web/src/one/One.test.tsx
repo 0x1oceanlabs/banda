@@ -11,7 +11,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { One, type Said } from "./One"
-import { oneOf, oneRoute, type Shown } from "@banda/contract/one"
+import { NEW, oneOf, oneRoute, type Shown } from "@banda/contract/one"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -165,5 +165,31 @@ test("a Project no machine has is said to be so, not waited for (#4283)", async 
   expect(document.body.textContent).toContain(
     "No machine Banda reaches has this Project."
   )
+  act(() => root.unmount())
+})
+
+test("a new Task where the place writes is the Thread its first send makes, and a link makes none (#4452)", async () => {
+  const told = said()
+  const fresh = { ...THREAD, shows: NEW }
+  expect(oneOf(oneRoute(fresh))).toEqual(fresh)
+  const { asked, root } = await drawn(told, fresh)
+  expect(document.querySelector("[data-one]")).not.toBeNull()
+  expect(told.title).toHaveBeenCalledWith("New Task")
+  expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
+  expect(asked).not.toContain("agents.send")
+  expect(told.opens).not.toHaveBeenCalled()
+  act(() => root.unmount())
+})
+
+test.each([
+  ["with no place that writes", { shows: NEW, writes: undefined }],
+  ["of a kind a link names none of", { shows: NEW, kind: "terminal.terminal" }],
+])("a new one %s is drawn as nothing (#4452)", async (_, shown) => {
+  const { asked, root } = await drawn(said(), { ...THREAD, ...shown })
+  expect(document.querySelector("[data-one]")).toBeNull()
+  expect(document.body.textContent).toContain(
+    "This place shows one thing that is there"
+  )
+  expect(asked).toEqual([])
   act(() => root.unmount())
 })

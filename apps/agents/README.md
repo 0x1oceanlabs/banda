@@ -24,6 +24,12 @@ PR.
   of a New Task, and its Pane opens. Nothing is sent: the Person reads and
   sends, as for pulls' "Fix with the Agent" (ADR 0154, decision 5).
 
+- **A place that writes a Thread's messages** (the phone's box, #4422)
+  takes the Thread's Send from `PaneProps.writes` (`thread/placed.ts`):
+  what was written there goes as the composer's Send does, one at a
+  time, and its refusal's words go back to the place, drawn nowhere in
+  the Thread. A new Task there is made by its first send (#4452).
+
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
   `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only `arcs.rs`

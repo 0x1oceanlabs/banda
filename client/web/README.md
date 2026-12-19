@@ -64,7 +64,11 @@ PR.
   app's own box writes the one Thread's messages (#4422): what the
   Person wrote there (`written`) the page sends by the Thread's send, as
   its composer would, and says `sent` or `unsent` with why; what the
-  Thread would put in its composer goes to the box (`writes`). The
+  Thread would put in its composer goes to the box (`writes`). One
+  written under another route than the page shows goes nowhere. A new
+  Task is the route's `new` (`NEW` of `@banda/contract/one`), only
+  where the place writes: its first send makes it, and the page says it
+  `opens` the made Task's Pane, whose route the app moves to (#4452). The
   page pairs never there, and a file's bytes have no address yet. A
   browser tab and the phone have no look of their own:
   at the door they follow that of the machine that served the page
