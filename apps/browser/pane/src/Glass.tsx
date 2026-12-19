@@ -6,11 +6,7 @@
  */
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-} from "@banda/ui/components/empty"
+import { Empty, EmptyContent, EmptyTitle } from "@banda/ui/components/empty"
 import { cn } from "@banda/ui/lib/utils"
 import { MousePointer2Icon } from "lucide-react"
 import type { Driver, Point, SiteAnswer } from "./desktop"
@@ -328,7 +324,7 @@ export function Words({
 }) {
   return (
     <Empty className="h-full bg-tile">
-      <EmptyDescription>{children}</EmptyDescription>
+      <EmptyTitle>{children}</EmptyTitle>
       {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>
   )

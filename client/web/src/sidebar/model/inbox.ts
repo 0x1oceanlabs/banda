@@ -384,7 +384,8 @@ export function inboxOf(
   const shown = view.open === false && !view.sections ? [] : open
   const asks = heard.calls ?? []
   const yours = turn.length + asks.length
-  const zeroed = yours + shown.length + away === 0
+  // Only the tabs say inbox zero: sections draw none (#4393).
+  const zeroed = !view.sections && yours + shown.length + away === 0
   // Later and the Archive are put in order only where they are read: the
   // Archive has no bound (ADR 0088, decision 7), and the tabs count them
   // by how many each holds.

@@ -13,9 +13,9 @@ import { Button } from "./button"
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
+  EmptyTitle,
 } from "./empty"
 
 /** What Set up runs from a Pane of `project`: the verb `setup.agent@1`
@@ -60,9 +60,9 @@ export function NoHistory({
       <Empty className={className}>
         <EmptyHeader>
           <EmptyMedia>
-            <HistoryIcon className="size-5 text-muted-foreground" />
+            <HistoryIcon />
           </EmptyMedia>
-          <EmptyDescription>{says}</EmptyDescription>
+          <EmptyTitle>{says}</EmptyTitle>
         </EmptyHeader>
         {setUp && <EmptyContent>{setUp}</EmptyContent>}
       </Empty>

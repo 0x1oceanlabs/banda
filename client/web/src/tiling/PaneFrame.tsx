@@ -568,12 +568,14 @@ export const PaneFrame = memo(function PaneFrame({
               <Elsewhere machine={machine}>{words}</Elsewhere>
             ) : "why" in gate ? (
               machine ? (
-                <Elsewhere machine={machine}>
+                <Elsewhere
+                  machine={machine}
+                  /* An App that machine's build lacks comes with its
+                     update, which the Window offers in the Slot; a kind
+                     this window opens on no other machine does not. */
+                  action={kind?.elsewhere && <PaneSlot {...slot} at="absent" />}
+                >
                   {gate.why}
-                  {/* An App that machine's build lacks comes with its
-                      update, which the Window offers in the Slot; a kind
-                      this window opens on no other machine does not. */}
-                  {kind?.elsewhere && <PaneSlot {...slot} at="absent" />}
                 </Elsewhere>
               ) : (
                 <Elsewhere machine={undefined}>{gate.why}</Elsewhere>
@@ -634,9 +636,12 @@ function Said({ entry }: { entry: string }) {
  * yet, that host is not known yet, or it opens nowhere here. */
 export function Elsewhere({
   machine,
+  action,
   children,
 }: {
   machine: Named | undefined
+  /** What to do about it, under the words. */
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -649,6 +654,7 @@ export function Elsewhere({
         )}
         <EmptyTitle>{children}</EmptyTitle>
       </EmptyHeader>
+      {action && <EmptyContent className="empty:hidden">{action}</EmptyContent>}
     </Empty>
   )
 }
