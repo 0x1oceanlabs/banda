@@ -23,7 +23,9 @@ it, has not gone: its ID before is said as the device goes. That its ID
 changed is the part's other fact, `id_changed` {now}, with the ID before
 for its subject, said once for each change. The workspaces hear it, and
 take the device's arrangement to the new ID. Both facts are this
-machine's own: no other machine hears them.
+machine's own: no other machine hears them. They and `met` (below) are
+declared once, as `Fact` in `engine/src/lib.rs`: their kinds, version
+and payloads, which the contract's `network/Fact.ts` is written from.
 
 Who is paired is the network's log (ADR 0164; `engine/src/log.rs`),
 `network.json` in the state: entries this machine signs with its host

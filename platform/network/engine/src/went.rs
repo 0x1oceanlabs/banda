@@ -1,17 +1,16 @@
-//! Who went from here: the fact [`REMOVED`], said once for each device and
+//! Who went from here: the fact [`Fact::Removed`], said once for each device and
 //! each other machine of the network that is here no more, whichever road
 //! it went by. A removal on another machine, which the network's log
 //! brings, is said as one made here is. A device known by another ID now
-//! has not gone: that is the fact [`ID_CHANGED`], said once too.
+//! has not gone: that is the fact [`Fact::IdChanged`], said once too.
 //!
 //! Who was here is kept in the machine's store and compared with who is at
 //! each change: the fact and what it is read from change in one
 //! transaction, so a stop between the two neither loses it nor says it
 //! twice. `network.remove` says it itself, in its own change, by its caller.
 
-use crate::{ID_CHANGED, Paired, REMOVED, VERSION};
+use crate::{Fact, Paired};
 use banda_kernel::{DeviceId, Error, Participant, Tx, WeakModuleProject};
-use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -69,7 +68,7 @@ impl Paired {
 pub(crate) fn say(tx: &mut Tx<'_>, id: &str, by: Participant) -> Result<(), Error> {
     tx.sql()
         .execute("DELETE FROM network_here WHERE id = ?1", [id])?;
-    tx.emit(REMOVED, VERSION, Some(id), by, &Value::Null)?;
+    Fact::Removed.emit(tx, Some(id), by)?;
     Ok(())
 }
 
@@ -96,8 +95,7 @@ fn look(tx: &mut Tx<'_>, paired: &Paired) -> Result<(), Error> {
                 // Each ID the device had before keeps its row: only the
                 // one it stood by itself says that it changed.
                 if id == stood {
-                    let now = json!({ "now": now });
-                    tx.emit(ID_CHANGED, VERSION, Some(id), owner, &now)?;
+                    Fact::IdChanged { now }.emit(tx, Some(id), owner)?;
                 }
             }
             None => say(tx, id, owner)?,
@@ -141,6 +139,7 @@ pub(crate) mod tests {
     use crate::tests::{add, kernel};
     use banda_kernel::{Kernel, PersonId};
     use base64::Engine as _;
+    use serde_json::{Value, json};
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -181,7 +180,7 @@ pub(crate) mod tests {
 
     /// Who the machine's log says went, and by whom, once it says `many`.
     async fn went(kernel: &Kernel, paired: &Paired, many: usize) -> Vec<(String, Participant)> {
-        let said = said(kernel, paired, REMOVED, many).await;
+        let said = said(kernel, paired, "removed", many).await;
         (said.into_iter().map(|(id, by, _)| (id, by))).collect()
     }
 
@@ -300,7 +299,7 @@ pub(crate) mod tests {
         let owner = Participant::Person(mac.0.owner);
         let now = json!({ "now": on_arc });
         assert_eq!(
-            said(&there, &mac, ID_CHANGED, 1).await,
+            said(&there, &mac, "id_changed", 1).await,
             [(on_mac.to_string(), owner, now)]
         );
 
@@ -338,10 +337,10 @@ pub(crate) mod tests {
         let owner = Participant::Person(mac.0.owner);
         let mut changes = vec![(on_mac.clone(), owner, json!({ "now": on_arc }))];
         shares(&arc, &mac);
-        assert_eq!(said(&there, &mac, ID_CHANGED, 1).await, changes);
+        assert_eq!(said(&there, &mac, "id_changed", 1).await, changes);
         changes.push((on_arc.clone(), owner, json!({ "now": on_tab })));
         shares(&tab, &mac);
-        assert_eq!(said(&there, &mac, ID_CHANGED, 2).await, changes);
+        assert_eq!(said(&there, &mac, "id_changed", 2).await, changes);
         assert_eq!(went(&there, &mac, 0).await, []);
 
         // It goes by every ID it had here, and none of them changes again.
@@ -354,7 +353,7 @@ pub(crate) mod tests {
             .map(|(id, _)| id)
             .collect();
         assert_eq!(gone, ids.iter().cloned().collect());
-        assert_eq!(said(&there, &mac, ID_CHANGED, 2).await, changes);
+        assert_eq!(said(&there, &mac, "id_changed", 2).await, changes);
     }
 
     #[tokio::test]

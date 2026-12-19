@@ -12,7 +12,7 @@
 //!
 //! [`DeviceId::of_machine`]: banda_kernel::DeviceId::of_machine
 
-use crate::{Entry, Member, Paired, VERSION, now_ms, written};
+use crate::{Entry, Fact, Member, Paired, now_ms, written};
 use async_trait::async_trait;
 use banda_kernel::{Code, DeviceId, Participant, Refusal, WeakModuleProject};
 use schemars::JsonSchema;
@@ -39,19 +39,13 @@ pub struct Unmet {
     pub why: String,
 }
 
-/// The fact that another machine of the network and this one, after a try
-/// of either did not reach the other, are met again (#3170): its subject
-/// is the ID that machine is at this machine's door. What did not reach
-/// it meanwhile, as an Arc's wake, is caught up.
-pub const MET: &str = "met";
-
 /// What `network.meet` is said: the log of the machine that says it, and
 /// whether it did not meet this one at a try before.
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
 pub struct Meeting {
     pub(crate) entries: Vec<Entry>,
-    /// It did not meet this machine at a try before: this one says [`MET`]
+    /// It did not meet this machine at a try before: this one says [`Fact::Met`]
     /// of it, as it does of one it did not meet (#3170). A Banda before
     /// it sends none, read as false, and takes it as a field it does not
     /// know, which it lets be: nothing refuses it either way.
@@ -117,7 +111,7 @@ impl Paired {
 
     /// Says `other` not met, as a road to it found it away: what goes to
     /// it meanwhile, as a wake, does not reach it, and as they meet again
-    /// each says [`MET`].
+    /// each says [`Fact::Met`].
     pub fn away(&self, other: &Member) {
         self.not_met(other, self.unreached(other));
     }
@@ -191,7 +185,7 @@ pub fn keep(paired: Paired, doors: Arc<dyn Doors>) {
     });
 }
 
-/// Says [`MET`] of each machine met again, until the machine's store
+/// Says [`Fact::Met`] of each machine met again, until the machine's store
 /// closes. No state is kept: an engine starts with none not met, and its
 /// Projects' own start catches up what came while it was off.
 pub(crate) async fn say_met(paired: Paired, machine: WeakModuleProject) {
@@ -209,7 +203,7 @@ pub(crate) async fn say_met(paired: Paired, machine: WeakModuleProject) {
         let (id, owner) = (DeviceId::of_machine(&key).to_string(), paired.0.owner);
         let said = open.write(move |tx| {
             let by = Participant::Person(owner);
-            tx.emit(MET, VERSION, Some(&id), by, &Value::Null).map(drop)
+            Fact::Met.emit(tx, Some(&id), by).map(drop)
         });
         if let Err(error) = said.await {
             tracing::warn!(%error, "a machine of the network met again is not said");
@@ -638,7 +632,7 @@ mod tests {
         let doors = Fake::default();
         *doors.machines.lock().unwrap() = vec![arc.clone(), mac.clone(), pc.clone()];
         let mut met = Met::new();
-        let said = async || crate::went::tests::said(&here, &arc, MET, 1).await;
+        let said = async || crate::went::tests::said(&here, &arc, "met", 1).await;
 
         // Both asleep: not met, and nothing said.
         *doors.away.lock().unwrap() = true;
@@ -694,11 +688,11 @@ mod tests {
 
         meets(None).await;
         meets(Some(false)).await;
-        let said = crate::went::tests::said(&here, &arc, MET, 1).await;
+        let said = crate::went::tests::said(&here, &arc, "met", 1).await;
         assert!(said.is_empty());
         meets(Some(true)).await;
         meets(None).await;
-        let said = crate::went::tests::said(&here, &arc, MET, 2).await;
+        let said = crate::went::tests::said(&here, &arc, "met", 2).await;
         let ids: Vec<String> = said.into_iter().map(|(id, _, _)| id).collect();
         assert_eq!(ids, [mac_id.to_string()]);
     }
