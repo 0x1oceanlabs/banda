@@ -44,7 +44,10 @@ test.afterEach(async () => {
 })
 
 test("Alt+, opens the settings Pane, which writes the files and follows them (ADR 0016)", async () => {
-  window = await startWindow({ look: "# Mine.\n[gaps]\ninner = 6\n" })
+  window = await startWindow({
+    old: true,
+    look: "# Mine.\n[gaps]\ninner = 6\n",
+  })
   const { app, page, dir } = window
   const file = join(dir, "config/look.toml")
   const { composer } = await firstThread(page)
@@ -143,7 +146,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
 })
 
 test("Appearance: a theme's card, the mode, the glass, the corners and the accent each write their key of look.toml (ADR 0100, decision 6)", async () => {
-  window = await startWindow({ look: "# Mine.\n" })
+  window = await startWindow({ old: true, look: "# Mine.\n" })
   const { page, dir } = window
   const file = join(dir, "config/look.toml")
   const said = () => readFileSync(file, "utf8")
@@ -223,7 +226,7 @@ test("Appearance: a theme's card, the mode, the glass, the corners and the accen
 })
 
 test("Agents show each account as a card, its page who is signed in, and write harnesses.toml", async () => {
-  window = await startWindow({ account: true, oldCli: true })
+  window = await startWindow({ old: true, account: true, oldCli: true })
   const { page, dir } = window
   const file = join(dir, "config/harnesses.toml")
   const { composer } = await firstThread(page)
@@ -392,7 +395,7 @@ test("Agents show each account as a card, its page who is signed in, and write h
 })
 
 test("General, how the sidebar groups and a card's lines, and hearing a sound", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
@@ -469,7 +472,7 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
 })
 
 test("a search brings every key a section draws itself into view, lit (#2431)", async () => {
-  window = await startWindow({})
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const settings = await openSettings(page)
@@ -500,7 +503,7 @@ test("a search brings every key a section draws itself into view, lit (#2431)", 
 })
 
 test("Settings files lists every settings file and whether it reads, apart from the Files App's section (ADR 0016)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
@@ -538,6 +541,7 @@ test("Settings files lists every settings file and whether it reads, apart from 
 
 test("Keys: the lines of keys.toml, a key changed and taken out, and the reset chord (ADR 0005, decision 11)", async () => {
   window = await startWindow({
+    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n# mine\n"Alt+J" = "pane.close"\n"Alt+W" = "none"\n',
@@ -621,7 +625,7 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
 })
 
 test("the Sheet is the one top layer: it has the keys while it shows, Esc and Alt+W take it, and going to a Pane or the overview puts it away (ADR 0102, decision 5)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeFocused()
@@ -758,7 +762,7 @@ test("the Sheet is the one top layer: it has the keys while it shows, Esc and Al
 })
 
 test("Usage never becomes a tile: the launcher and an empty workspace leave it out (ADR 0102, decision 5)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const launcher = await newTile(page)
@@ -778,6 +782,7 @@ test("Usage never becomes a tile: the launcher and an empty workspace leave it o
 
 test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR 0068)", async () => {
   window = await startWindow({
+    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n"Alt+M" = "column.maximize"\n"Alt+F" = "none"\n',
@@ -813,7 +818,7 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
 })
 
 test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, changed and freed", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
   const { composer } = await firstThread(page)
@@ -914,7 +919,7 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
 })
 
 test("Sharing: nothing on and no ID, then an ID as a switch turns on, and a Banda from a checkout never sends (ADR 0039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const file = join(dir, "config/sharing.toml")
   const { composer } = await firstThread(page)
@@ -951,7 +956,7 @@ test("Sharing: nothing on and no ID, then an ID as a switch turns on, and a Band
 })
 
 test("The first run asks to share once, nothing ticked, after the first Project; Continue writes the answer, nothing too (ADR 0039)", async () => {
-  window = await startWindow({ asked: false })
+  window = await startWindow({ old: true, asked: false })
   const { page, dir } = window
   const file = join(dir, "config/sharing.toml")
   await firstThread(page)
@@ -983,6 +988,7 @@ test("The first run asks to share once, nothing ticked, after the first Project;
 
 test("Terminal: terminal.toml's rows write the file, and a terminal open follows it (ADR 0047)", async () => {
   window = await startWindow({
+    old: true,
     files: { "config/terminal.toml": '[cursor]\nstyle = "bar"\n' },
   })
   const { page, dir } = window
@@ -1032,6 +1038,7 @@ test("Terminal: terminal.toml's rows write the file, and a terminal open follows
 
 test("Settings → Tiling shows the Flow, the widths and the rules and writes tiling.toml, and what is the screen's stays look.toml's (ADR 0127, decision 4)", async () => {
   window = await startWindow({
+    old: true,
     files: {
       "config/tiling.toml":
         'flow = "free"\n\n[columns]\nheights = ["1/2"]\nalone = "1/2"\n' +
@@ -1215,7 +1222,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
 })
 
 test("in the new window Layout is the sidebar's alone, and a search for the Agent's steps or the tiles' heights lands on a Tiling page of what the new window reads, the steps, the heights and the rules; the old window's Tiling is as it was (#2742, walk 7)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -1258,7 +1265,7 @@ test("in the new window Layout is the sidebar's alone, and a search for the Agen
 })
 
 test("a dialog whose button is off as it opens leaves Settings open as it closes, with the keys in it (#3240)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   // The message had the keys as a popup opened, so base-ui knows it.
   const { composer } = await firstThread(page)
@@ -1287,7 +1294,7 @@ test("a dialog whose button is off as it opens leaves Settings open as it closes
 })
 
 test("on a machine with other members, a key's field and a sign-in say that their Agents can read it (#3383)", async () => {
-  window = await startWindow({ account: true })
+  window = await startWindow({ old: true, account: true })
   const { page, dir } = window
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
   // A Codex Harness, whose accounts a gateway may pay for.

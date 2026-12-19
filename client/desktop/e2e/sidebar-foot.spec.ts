@@ -77,7 +77,11 @@ async function shots({ dir, page }: Window, name: string) {
 /** A window with a Thread of Work started, and a draft of lab after it,
  * on Fake AI and Other AI. */
 async function withTwoProjects() {
-  window = await startWindow({ other: true, look: `mode = "dark"\n${STILL}` })
+  window = await startWindow({
+    old: true,
+    other: true,
+    look: `mode = "dark"\n${STILL}`,
+  })
   await wide(window)
   const { page } = window
   const { composer } = await firstThread(page)
@@ -241,7 +245,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
 // desktop, and still lands in Your turn. The foot's bell and the logo's
 // small one are crossed. Turned off, nothing is played back.
 test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast and no notice, and still lands in Your turn; both bells are crossed", async () => {
-  window = await startWindow({ look: `mode = "dark"\n${STILL}` })
+  window = await startWindow({ old: true, look: `mode = "dark"\n${STILL}` })
   await wide(window)
   const { app, page, banda } = window
   const html = page.locator("html")

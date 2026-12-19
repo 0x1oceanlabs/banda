@@ -88,7 +88,7 @@ const tabOf = (sidebar: Locator, name: string) =>
 
 test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes on as a card leaves, Enter opens the card in its Pane, and the focus is never on the page (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const titles = [
@@ -193,7 +193,7 @@ test("triage by keys, ↓ S ↓ Z Enter U: Tab goes into the list, the pick goes
 
 test("Esc goes out one layer a press: the picker, the title's field, the sidebar over the Strip, then back to the Pane in focus; a field types the sidebar's letters (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   await firstThread(page)
   for (const text of ["call one", "call two"]) await send(window, text)
@@ -256,7 +256,7 @@ test("Esc goes out one layer a press: the picker, the title's field, the sidebar
 
 test("the sidebar's keys are its own: a terminal and the menu's search type them, and Alt+S, Alt+Z, Alt+U and Alt+A work from anywhere, the list too (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   for (const text of ["call one", "call two", "call three"]) {
@@ -368,7 +368,7 @@ async function look(window: Window, mode: "dark" | "light") {
 
 test("the pick's ring after a key, and none after a click, dark and light (ADR 0098, S7b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -441,7 +441,7 @@ const WORKS =
 
 test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card that asks or works toasts why and the pick stays; the tabs' polite line says the tab in view and its count (ADR 0098, S7c, decision 10 as amended)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await asking(window, "please ask first")
@@ -546,7 +546,7 @@ test("S S, and the toast's Undo, not Ctrl+Z, brings both cards back; S on a card
 
 test("a refusal's toast, and the Archived toast with its Undo, dark and light (ADR 0098, S7c)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)

@@ -17,7 +17,7 @@ const tell = (window: Window, app: AppUpdate) => {
 }
 
 test("Banda's update shows on the bar as it downloads, is ready, or cannot install", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const known = { name: "Banda Dev", running: "0.1.0-dev.62" }
   const coming = {
@@ -81,7 +81,7 @@ test("Banda's update shows on the bar as it downloads, is ready, or cannot insta
 })
 
 test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 0045, ADR 0137)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const known = { name: "Banda Dev", running: "0.1.0-dev.101", always: true }
   await firstThread(page)
@@ -126,7 +126,7 @@ test("Banda Dev's widget stays on the bar, and Check now asks the engine (ADR 00
 })
 
 test("on macOS the widget says a version is out, with its brew command (ADR 0033, decision 6)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, app } = window
   const command = "brew update && brew upgrade --cask banda-dev"
   await firstThread(page)
@@ -156,7 +156,7 @@ test("on macOS the widget says a version is out, with its brew command (ADR 0033
 })
 
 test("Update is one call: the engine holds it for the Agents its restart would stop, asks the app, and the new window says it updated (ADR 0072, ADR 0137)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const known = { name: "Banda", running: "0.1751.0" }
   const ready = { ...known, phase: "ready" as const, version: "0.1763.0" }

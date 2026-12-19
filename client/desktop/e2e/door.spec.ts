@@ -44,7 +44,7 @@ async function doorAt({ page }: Window): Promise<string> {
       }
     ).banda.engine()
   )
-  return doorOf(url)
+  return doorOf(url, { old: true })
 }
 
 /** A browser at the machine's door: a window with no desktop behind its
@@ -81,7 +81,7 @@ async function letIn({ page }: Window, tab: Page): Promise<void> {
 
 test("a browser at this machine's door shows a code; the window asks the Person, and allowed there, the page is the window; removed, it asks again (ADR 0124, decisions 3 and 6; SE5)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
@@ -236,7 +236,7 @@ test("a browser at this machine's door shows a code; the window asks the Person,
 })
 
 test("a code that ended while the page was away, as a phone ends it, is asked anew as the Person comes back, and that one lets it in (#2241)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { composer } = await firstThread(window.page)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
@@ -307,7 +307,7 @@ async function anotherAt(tab: Page, there: () => boolean) {
 
 test("another machine answers at the address of a browser's: the window in use stays and says so, a page that starts shows a card, and only the Person's press forgets the machine it paired with (#2057)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { composer } = await firstThread(window.page)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
@@ -426,7 +426,7 @@ test("another machine answers at the address of a browser's: the window in use s
 
 test("where the window does not come after Allow, the page says what it waits for and goes on: its code that does not load, and a machine that does not answer (#2241)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { composer } = await firstThread(window.page)
   await expect(composer).toBeVisible()
   const { tab } = await atDoor(window)
@@ -663,6 +663,7 @@ test("a browser at a machine's door shows that machine's look and follows its fi
   const write = (more: string) =>
     writeFileSync(join(dir, "config/look.toml"), lookToml(more))
   window = await startWindow({
+    old: true,
     dir,
     look: lookToml('theme = "banda"\nmode = "dark"'),
   })
@@ -726,6 +727,7 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
   mkdirSync(join(dir, "config"), { recursive: true })
   writeFileSync(join(dir, "config/machine.toml"), 'name = "studio"\n')
   window = await startWindow({
+    old: true,
     dir,
     look: 'theme = "macos"\nmode = "dark"\n[motion]\noff = true\n[desk]\nglass = true\n',
   })
@@ -772,7 +774,7 @@ test("Settings → Appearance in a browser at a machine's door says whose look i
 
 test("a browser let in for the first time tells of no Task that was done already, and of the next one that is (#3728)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { composer } = await firstThread(window.page)
   await expect(composer).toBeVisible()
   const done = async (text: string) => {
@@ -814,7 +816,6 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   chmodSync(join(dir, "bin/tailscale"), 0o755)
   window = await startWindow({
     dir,
-    next: true,
     env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
   })
   const call = (method: string, params = {}) =>
@@ -922,7 +923,6 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   chmodSync(join(dir, "bin/tailscale"), 0o755)
   window = await startWindow({
     dir,
-    next: true,
     env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
   })
   const call = (method: string, params = {}) =>
@@ -998,7 +998,7 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
 
 test("a tab at #one shows one Task's Thread and nothing of the window, with no composer where the place says so; a browser not let in sees the door's card, not the Thread (#4283)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   await firstThread(window.page)
   await send(window, "Hello from the phone")
   const task = threadNamed(window, "Hello from the phone")!

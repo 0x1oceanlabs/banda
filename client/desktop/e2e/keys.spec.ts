@@ -3,7 +3,7 @@
  * §8.11): on the Strip motion.spec.ts measures, three terminals and a
  * browser Pane, each kind of tiling key is pressed, with the engine near
  * and with every word it says 150 ms late, as a host far away
- * (`startWindow({ latency })`).
+ * (`startWindow({ old: true, latency })`).
  *
  * For each key the probe takes the time from the key to the Tiling's
  * commit of what it changed, and the frames that began meanwhile
@@ -356,7 +356,12 @@ for (const latency of [0, 150]) {
     test("each tiling key is drawn, and what is drawn is the engine's", async () => {
       test.setTimeout(180_000)
       const address = await pageSite()
-      window = await startWindow({ files: FREE, latency, look: STILL_BAR })
+      window = await startWindow({
+        old: true,
+        files: FREE,
+        latency,
+        look: STILL_BAR,
+      })
       const { page } = window
       await strip(page, address)
       await page.evaluate(install)
@@ -471,7 +476,7 @@ for (const latency of [0, 150]) {
     })
 
     test("ten tiling keys pressed faster than the Window draws land in order, as the engine has them", async () => {
-      window = await startWindow({ files: FREE, latency })
+      window = await startWindow({ old: true, files: FREE, latency })
       const { page } = window
       const { composer: box } = await firstThread(page)
       await expect(box).toBeFocused()
@@ -613,7 +618,7 @@ test.describe("a key drawn before the engine answers", () => {
     // Long enough for a launcher's clicks and typing to land before it.
     const late = 1500
     const address = await pageSite()
-    window = await startWindow({ latency: late })
+    window = await startWindow({ old: true, latency: late })
     const { app, page, dir } = window
     const warnings = warningsOf(page)
     await newTerminal(page)
@@ -693,7 +698,7 @@ test.describe("a key drawn before the engine answers", () => {
 
   test("a change the engine refuses is drawn until its refusal comes, and the changes after it stay", async () => {
     const late = 150
-    window = await startWindow({ latency: late, look: NARROW })
+    window = await startWindow({ old: true, latency: late, look: NARROW })
     const { page } = window
     const warnings = warningsOf(page)
     await twoTerminals(page)
@@ -831,7 +836,7 @@ test.describe("a key drawn before the engine answers", () => {
   })
 
   test("a change from elsewhere while keys wait for their answers is drawn under them", async () => {
-    window = await startWindow({ latency: 150, look: NARROW })
+    window = await startWindow({ old: true, latency: 150, look: NARROW })
     const { page } = window
     await twoTerminals(page)
     const tiles = await page.locator("section[data-tile]").elementHandles()
@@ -860,7 +865,7 @@ test.describe("a key drawn before the engine answers", () => {
 
   test("keys pressed as the connection breaks land in order, drawn as the engine then has them", async () => {
     const late = 1500
-    window = await startWindow({ latency: late, look: NARROW })
+    window = await startWindow({ old: true, latency: late, look: NARROW })
     const { page } = window
     await twoTerminals(page)
     await hearSent(page)

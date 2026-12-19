@@ -23,7 +23,7 @@ async function leave({ app, page }: Window): Promise<void> {
 }
 
 test("a device that never chose draws the new window; one that chose the old or the new keeps it when it starts again (#4057)", async () => {
-  window = await startWindow({ next: true })
+  window = await startWindow()
   const drawn = (shown: Window) => ({
     next: shown.page.locator("[data-next-side]"),
     old: shown.page.locator("[data-strip]").first(),
@@ -42,7 +42,7 @@ test("a device that never chose draws the new window; one that chose the old or 
   await expect(drawn(window).next).toHaveCount(0)
   const { dir } = window
   await leave(window)
-  window = await startWindow({ dir, next: true })
+  window = await startWindow({ dir })
   await expect(drawn(window).old).toBeVisible()
   await expect(drawn(window).next).toHaveCount(0)
   await pictures(window, "next-default-old")
@@ -51,6 +51,6 @@ test("a device that never chose draws the new window; one that chose the old or 
   window.banda("act", "window.next")
   await expect(drawn(window).next).toBeVisible()
   await leave(window)
-  window = await startWindow({ dir, next: true })
+  window = await startWindow({ dir })
   await expect(drawn(window).next).toBeVisible()
 })

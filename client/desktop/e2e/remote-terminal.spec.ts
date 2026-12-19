@@ -65,7 +65,7 @@ async function onArc() {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   await arcOf(page).getByText(TITLE).click()
   const thread = page.getByRole("region", { name: TITLE, exact: true })
@@ -379,7 +379,7 @@ test("a terminal restored while arc is held, then arc back: the same shell, and 
   const { dir } = window!
   await page.evaluate(() => localStorage.removeItem("banda.starts"))
   await window!.app.close()
-  window = await withArc(arc!, { dir })
+  window = await withArc(arc!, { old: true, dir })
   const again = window.page
   const restored = again.getByRole("region", { name: "Terminal screen" })
   await expect(pillOf(again, restored)).toHaveText("arc is away", {

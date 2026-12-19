@@ -11,7 +11,7 @@ test.afterEach(async () => {
 // what came there: the window's first diagram, whose renderer is yet to
 // load, moved it three times.
 test("the window's first diagram keeps its place until it is drawn: a low one moves nothing, a tall one moves the reply once (#3832)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await page.evaluate(() => {

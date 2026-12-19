@@ -25,7 +25,7 @@ test.afterEach(async () => {
 })
 
 test("a Task whose Agent said what it does as its wait ends says Waits: and those words, whole in its tip; one with no words says Waits on (#3446)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const shown = window
   const { page } = shown
   await firstThread(page)

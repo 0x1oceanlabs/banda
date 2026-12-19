@@ -143,6 +143,7 @@ test("the update widget shows every machine in a word, asks before it stops Agen
   arc.send(project, "Port the runner image to 26.04, wait")
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
   window = await withArc(arc, {
+    old: true,
     dir,
     files: {
       "config/machine.toml": 'name = "laptop"\nicon = "laptop"\n',
@@ -275,6 +276,7 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
     .toBe("done")
   const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
   window = await withArc(arc, {
+    old: true,
     dir,
     files: { "config/machine.toml": 'name = "laptop"\nicon = "laptop"\n' },
   })

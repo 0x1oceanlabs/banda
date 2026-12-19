@@ -35,7 +35,7 @@ type Asked = { asked: string[]; yes: boolean }
 
 test("closing the window hides it to the tray, its page hidden and its Agent at work; the door, a second Banda and Open Banda show it; Quit Banda asks first (ADR 0136, decision 2)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ env })
+  window = await startWindow({ old: true, env })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait")
@@ -158,7 +158,7 @@ test("closing the window hides it to the tray, its page hidden and its Agent at 
 })
 
 test("with no tray host known, closing the window closes it and the app quits, as before; and a quit by anything but the tray closes a hidden window at once", async () => {
-  window = await startWindow({ env })
+  window = await startWindow({ old: true, env })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
@@ -176,7 +176,7 @@ test("with no tray host known, closing the window closes it and the app quits, a
   await window.close().catch(() => {})
 
   // The tray host went, as Waybar stopped: the window closes.
-  window = await startWindow({ env })
+  window = await startWindow({ old: true, env })
   await expect((await firstThread(window.page)).composer).toBeVisible()
   gone = window.app.waitForEvent("close")
   await window.app

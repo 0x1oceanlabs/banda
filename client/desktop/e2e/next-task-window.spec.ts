@@ -47,7 +47,7 @@ async function shoot(name: string, ...popped: Page[]) {
 }
 
 test("a Task's Agent in a window of its own takes its tabs along, the card says where it is, Alt+W brings it back and archiving it closes its window (#4263)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -127,7 +127,7 @@ test("a Task's Agent in a window of its own takes its tabs along, the card says 
 })
 
 test("in the new window a Task's Shift+Enter, and its menu's Open in a new window, open it in a window of its own; two Tasks so call in the main window's list and Bar (#4263)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -182,7 +182,7 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
 })
 
 test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W and as a Task's tab by its × (#4277)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")

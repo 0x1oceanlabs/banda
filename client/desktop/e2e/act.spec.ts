@@ -35,7 +35,7 @@ function refused(...args: string[]): { status: number; message: string } {
 }
 
 test("banda act runs an action in the window by its id, as its key does: the Overview and a terminal; and one that does not run says why, and exits by it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
 
@@ -77,7 +77,7 @@ test("banda act runs an action in the window by its id, as its key does: the Ove
 })
 
 test("an Agent runs an action with its act tool, and what acts as its Person stays theirs (ADR 0083, decision 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   // A session of the Thread's opens, whose Agent has Banda's tools.
@@ -122,7 +122,7 @@ for (const next of [true, false])
       "two browsers at a door, with no desktop: the page at a door's alone"
     )
     // Its page is let in at the door already: it needs no Task.
-    window = await startWindow({ next })
+    window = await startWindow({ old: !next })
     const one = window.page
     // A second device: another browser at the same door, let in by its code.
     const context = await one

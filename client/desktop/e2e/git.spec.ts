@@ -29,7 +29,7 @@ test.afterEach(async () => {
 })
 
 test("the Diff shows a Project's changes by scope, as T3 Code's, and reads again as the window comes back", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await expect((await firstThread(page)).composer).toBeVisible()
 
@@ -124,7 +124,7 @@ test("the Diff shows a Project's changes by scope, as T3 Code's, and reads again
 })
 
 test("the Diff scrolls under the wheel, as its own view, not only its file tree", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await expect((await firstThread(page)).composer).toBeVisible()
 
@@ -161,7 +161,7 @@ test("the Diff scrolls under the wheel, as its own view, not only its file tree"
 })
 
 test("a turn's Diff is all the turn changed, its shell's work too, from git's checkpoints", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -232,7 +232,7 @@ async function worksInACopy(page: Page, thread: Locator, composer: Locator) {
 }
 
 test("the name in Edited files opens the Task's Copy even with a namesake in the Project", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -253,7 +253,7 @@ test("the name in Edited files opens the Task's Copy even with a namesake in the
 })
 
 test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in Quick Look (#3349)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -280,7 +280,7 @@ test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in
 })
 
 test("a file opened from a Task in a Copy is the Copy's, and its header names the Copy before the folder (#3903)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -313,7 +313,7 @@ test("a file opened from a Task in a Copy is the Copy's, and its header names th
 })
 
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -360,7 +360,7 @@ test("Edit from here puts a Copy's files back as they were before the message, w
 })
 
 test("a turn's Diff shows what it changed outside the Project's folder, from its tool calls", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -390,7 +390,7 @@ test("a turn's Diff shows what it changed outside the Project's folder, from its
 })
 
 test("Next commit keeps hunks in place and commits just the selection", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -455,7 +455,7 @@ test("Next commit keeps hunks in place and commits just the selection", async ()
 })
 
 test("Next commit drops loaded previews when the staged selection changes beyond the patch limit", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -486,7 +486,7 @@ test("Next commit drops loaded previews when the staged selection changes beyond
 })
 
 test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex app's", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await expect((await firstThread(page)).composer).toBeVisible()
 
@@ -549,7 +549,7 @@ test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex
 })
 
 test("a Thread's details card shows the branch and its changes, as T3 Code's, and opens the Diff on them", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const thread = await firstThread(page)
   await expect(thread.composer).toBeVisible()
@@ -635,7 +635,7 @@ test("a Thread's details card shows the branch and its changes, as T3 Code's, an
 })
 
 test("the git button commits every change with the message the Thread's Harness wrote, and pushes, asking first on main", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -717,7 +717,7 @@ test("the git button commits every change with the message the Thread's Harness 
 })
 
 test("a commit that ends with the card out of sight says so in a toast", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const thread = await firstThread(page)
   await expect(thread.composer).toBeVisible()
@@ -757,7 +757,7 @@ test("a commit that ends with the card out of sight says so in a toast", async (
 })
 
 test("Stop while the Thread's Harness writes the message stops it, and nothing is committed", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -790,7 +790,7 @@ test("Stop while the Thread's Harness writes the message stops it, and nothing i
 })
 
 test("the branch picker makes and switches branches, and ▾ commits chosen files with the Person's message and pushes", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -948,7 +948,7 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
 })
 
 test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens the branch picker, as T3 Code's Mod+D and Mod+Shift+G", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const thread = await firstThread(page)
   await expect(thread.composer).toBeVisible()
@@ -1027,7 +1027,7 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
 })
 
 test("a branch diverged from its upstream neither syncs nor pulls, and says why, as T3 Code's", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()

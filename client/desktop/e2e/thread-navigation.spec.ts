@@ -5,7 +5,7 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the Task card centres the end button on the chat, and reveals each edge separately", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   for (const word of ["earliest", "middle", "latest"]) {

@@ -9,7 +9,7 @@ test.afterEach(async () => {
 })
 
 test("a reply's code block wraps its lines, copies its code, and a shell's line runs in a terminal", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())

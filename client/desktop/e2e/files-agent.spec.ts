@@ -27,7 +27,7 @@ const TURN_DOT =
   'svg[data-icon-name="banda-tree-turn"], svg[data-icon-name="banda-tree-both"]'
 
 test("the file an Agent works on pulses on the tree, Follow takes the tree and the file there, the turn's files keep a dot, and a comment on lines goes to the Thread", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")

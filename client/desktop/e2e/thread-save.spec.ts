@@ -10,7 +10,7 @@ test.afterEach(async () => {
 })
 
 test("Quick Look's Save puts a reply's table, as CSV, and its diagram, as SVG, where the Person picks, none in the Project (#3673)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, app } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")

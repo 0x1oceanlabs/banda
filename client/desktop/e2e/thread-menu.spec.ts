@@ -16,7 +16,7 @@ test.afterEach(async () => {
 })
 
 test("a right click in a Thread offers what is under it: a reply, a selection, a link", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
   const { thread, composer } = await firstThread(page)
@@ -105,7 +105,7 @@ test("a right click in a Thread offers what is under it: a reply, a selection, a
 })
 
 test("the composer's right click cuts, copies and pastes, as plain text too", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
   const { composer } = await firstThread(page)
@@ -160,7 +160,7 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
 
 test("a card's menu in the sidebar: its rows by where it stands, each with its key; Copy as Markdown, Fork and Stop do what they say (ADR 0098, S10a)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
   await firstThread(page)

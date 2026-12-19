@@ -143,7 +143,7 @@ async function toastedOutOfView(
 }
 
 test("the Flow is picked on the bar, after the workspaces: free and the row are kept in tiling.toml, Solo is this window's own and writes nothing, and Alt+Shift+M goes between the row and solo (ADR 0079, ADR 0098, ADR 0127)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const flow = flowOf(page)
@@ -209,7 +209,7 @@ test("the Flow is picked on the bar, after the workspaces: free and the row are 
 })
 
 test("in the row and solo the Flow menu's Arrange by Project takes each Pane to its Project's workspace (ADR 0102, decision 9)", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   await firstThread(page)
   const workspaces = page
@@ -238,7 +238,7 @@ test("in the row and solo the Flow menu's Arrange by Project takes each Pane to 
 })
 
 test("a new Thread asked for on an empty workspace no Project owns opens there, in free as in solo (ADR 0065, ADR 0079; ADR 0134, decision 6)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await agents(window, "hello a")
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
@@ -269,7 +269,7 @@ test("a new Thread asked for on an empty workspace no Project owns opens there, 
 })
 
 test("in solo every Agent is the whole screen wide at once, and the Strip scrolls from one to the next (ADR 0079)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const { page } = window
   const [a, b, c] = await agents(window, "hello a", "hello b", "hello c")
   const shares = () => sharesOf(a, b, c)
@@ -307,7 +307,7 @@ test("in solo every Agent is the whole screen wide at once, and the Strip scroll
 })
 
 test("in solo the focus past a Group's edge shows the next Group whole, from its first column, and Alt+R leaves an Agent alone the screen wide as it is (ADR 0102, decision 8)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const { page } = window
   const [a, b] = await agents(window, "hello a", "hello b")
   // A terminal opened at b by a key opens beside its Group (ADR 0134,
@@ -373,7 +373,7 @@ test("in solo the focus past a Group's edge shows the next Group whole, from its
 })
 
 test("ten Agents of a Project work side by side on its workspace, and a pick brings one to the Strip's left, filled in solo (ADR 0065, ADR 0079)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const { page } = window
   const names = "one two three four five six seven eight nine ten"
     .split(" ")
@@ -440,7 +440,7 @@ test("ten Agents of a Project work side by side on its workspace, and a pick bri
 })
 
 test("with the Sidebar hidden, Alt+U goes down what calls in the sidebar list's order, the counts in the bar's middle say whose turn it is and who works, and the small inbox they open lists the calls in that order (ADR 0079, ADR 0087, ADR 0098 decision 22)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const [a, b, c] = await agents(
     window,
@@ -500,7 +500,7 @@ test("with the Sidebar hidden, Alt+U goes down what calls in the sidebar list's 
 })
 
 test("Alt+Z puts the Thread in front off until the time typed, its Pane closes, Undo wakes it, and so do Wake on its shelf and on its picker (ADR 0074)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const [, b] = await agents(window, "hello a", "hello b")
   const sidebar = sidebarOf(page)
@@ -614,7 +614,7 @@ test("Alt+Z puts the Thread in front off until the time typed, its Pane closes, 
 })
 
 test("a Thread at work put off until it's done comes back as its turn ends, with a toast that opens it (ADR 0074)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const [a] = await agents(window, "wait a")
   const sidebar = sidebarOf(page)
@@ -657,7 +657,7 @@ test("a Thread at work put off until it's done comes back as its turn ends, with
 })
 
 test("ten tiling keys pressed faster than the Window draws land in order, each on what the one before did", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   // The keys go to the Window once the New Thread has the focus.
   const { composer: box } = await firstThread(page)
@@ -684,7 +684,7 @@ test("ten tiling keys pressed faster than the Window draws land in order, each o
 })
 
 test("an Agent that finishes scrolled out of view on its workspace gets its toast (ADR 0087, decision 9)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const [a] = await agents(window, "wait a", "hello b", "hello c", "hello d")
   // In the row the Strip follows the last Agent: the first is out of view,
   // on the workspace on screen.
@@ -693,7 +693,7 @@ test("an Agent that finishes scrolled out of view on its workspace gets its toas
 })
 
 test("an Agent that finishes behind the Group that fills the screen in solo gets its toast (ADR 0087, decision 9)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const { page } = window
   const [a, b] = await agents(window, "wait a", "hello b")
   // In the row both show. In solo each Agent fills the Strip: the one in

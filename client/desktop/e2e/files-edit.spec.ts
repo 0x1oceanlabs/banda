@@ -42,7 +42,7 @@ const inEditor = (page: Page) =>
   page.evaluate(() => document.activeElement?.tagName === "DIFFS-CONTAINER")
 
 test("a file is edited in place: saved as one types and at once with Ctrl+S, a dot until it is, a task's box writes its line, and what may not be written says why", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -133,7 +133,7 @@ test("a file is edited in place: saved as one types and at once with Ctrl+S, a d
 })
 
 test("the Agent writes a file under unsaved text: the text is kept, the bar names the Agent, Compare shows the two, Take theirs takes the disk's and Keep mine writes over it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")

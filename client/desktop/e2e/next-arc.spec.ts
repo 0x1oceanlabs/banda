@@ -31,7 +31,7 @@ async function sides(at: Locator) {
 }
 
 test("an Arc's chat has its messages in bubbles beside its orb, what it did one line over them, and a long answer as wide as the chat; a Task's has none of it (#3881)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "banda arc")
@@ -90,7 +90,7 @@ test("an Arc's chat has its messages in bubbles beside its orb, what it did one 
 })
 
 test("a message in an Arc's chat answers one it names: a line over the composer says which, its bubble quotes it, and the Agent reads it first (#2742, row 68)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "banda arc")
@@ -131,7 +131,7 @@ test("a message in an Arc's chat answers one it names: a line over the composer 
 })
 
 test("a Person reacts to a message in an Arc's chat: React under the pointer opens the six, and a chip with its count stands under the message until taken back (#2742, rows 68 and 81)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "banda arc")

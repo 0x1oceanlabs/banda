@@ -61,7 +61,7 @@ async function shoot(name: string) {
 
 test("the Task's details are sections that fold to their sum, for every Task, beside the messages and in the side panel (#3822)", async () => {
   const shells = test.info().outputPath("shells.json")
-  window = await startWindow({ env: { FAKE_AGENT_SHELLS: shells } })
+  window = await startWindow({ old: true, env: { FAKE_AGENT_SHELLS: shells } })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -186,6 +186,7 @@ test("the pull requests a Task links are a section of its details, and a row ope
     { 42: title }
   )
   window = await startWindow({
+    old: true,
     env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
   })
   const { page } = window
@@ -251,6 +252,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   const bin = fakeGh({ 41: "RUNNING" })
   const shells = test.info().outputPath("shells.json")
   window = await startWindow({
+    old: true,
     env: {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       FAKE_AGENT_SHELLS: shells,

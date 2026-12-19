@@ -29,7 +29,7 @@ test.afterEach(async () => {
 })
 
 test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one as a tab of its card; an ordinary Task has no such tab (#3886)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "banda arc")
@@ -126,6 +126,7 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
 
 test("in the new window a sub-agent's row opens it as a tab of its Task's card, and says so; the old window still says Open beside (#4261)", async () => {
   window = await startWindow({
+    old: true,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
   const { page } = window

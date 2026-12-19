@@ -140,6 +140,7 @@ async function start() {
   // In the Flow free each Pane opens right of the one in front, so the
   // terminals and the browser stand in the order they opened.
   window = current = await startWindow({
+    old: true,
     deviceScaleFactor: scale,
     files: FREE,
     look: STILL_BAR,

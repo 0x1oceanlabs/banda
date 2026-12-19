@@ -119,7 +119,7 @@ const DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
 
 test("Quick Look shows the row picked over the desk on Space, follows ↓ in the same view, fills the desk, closes on Escape, and ↵ opens it as a Pane", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -195,7 +195,7 @@ test("Quick Look shows the row picked over the desk on Space, follows ↓ in the
 })
 
 test("a diagram's Quick Look over a markdown file's says its own title, not the file's (#3641)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -212,7 +212,7 @@ test("a diagram's Quick Look over a markdown file's says its own title, not the 
 })
 
 test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds a word in it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -254,7 +254,7 @@ test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds 
 })
 
 test("a video plays from the file host with its controls, and seeks in ranges", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -288,7 +288,7 @@ test("a video plays from the file host with its controls, and seeks in ranges", 
 })
 
 test("an HTML file runs in the sandbox host, where its script reaches neither Banda nor the file host, and its source is a toggle away", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -344,7 +344,7 @@ fetch(${JSON.stringify(link)}).then((r) => r.text()).then((t) => { document.getE
 })
 
 test("Open with… draws markdown as code, and keeps the pick for the extension", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -381,7 +381,7 @@ test("Open with… draws markdown as code, and keeps the pick for the extension"
 })
 
 test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scrolls to its end in its Pane", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -442,7 +442,7 @@ test("a CSV of 100 000 rows shows in Quick Look, its quoted cells whole, and scr
 })
 
 test("a JSON shows as a tree that folds, and a row copies its path", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -494,7 +494,7 @@ test("a JSON shows as a tree that folds, and a row copies its path", async () =>
 })
 
 test("a notebook shows its markdown, its code and an image it saved, and runs nothing", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -569,7 +569,7 @@ test("a notebook shows its markdown, its code and an image it saved, and runs no
 })
 
 test("a font shows its family name, and words typed in it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -607,7 +607,7 @@ test("a font shows its family name, and words typed in it", async () => {
 })
 
 test("a zip lists what it holds as a tree with sizes, a name that climbs out as only text", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -643,7 +643,7 @@ test("a zip lists what it holds as a tree with sizes, a name that climbs out as 
 })
 
 test("an unknown binary shows its bytes as hex under its facts, and Ctrl+G goes to an offset", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")

@@ -59,7 +59,7 @@ async function shots({ page, dir }: Window, name: string) {
 test("a Thread that asks is put off for a minute, waits with its question, and comes back Woke with it (ADR 0098, decision 11)", async () => {
   // Its Later's minute passes in real time: the host wakes it then.
   test.setTimeout(150_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await wide(window)
   const { thread, composer } = await firstThread(page)
@@ -117,7 +117,7 @@ test("a Thread that asks is put off for a minute, waits with its question, and c
 })
 
 test("a Thread put off Someday sleeps on as its turn ends, until a new question wakes it (ADR 0098, decision 12)", async () => {
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await wide(window)
   const sidebar = sidebarOf(page)

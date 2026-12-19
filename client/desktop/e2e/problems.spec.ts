@@ -36,7 +36,7 @@ const problemsOf = (window: Window) =>
     )
 
 test("what breaks in the page and in main is kept as a Problem, and main's console in window.log (ADR 0039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   await expect((await firstThread(page)).composer).toBeVisible()
 
@@ -69,7 +69,7 @@ test("what breaks in the page and in main is kept as a Problem, and main's conso
 })
 
 test("a new Problem tells once, silently, and opens in Settings → Problems (ADR 0039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   await expect((await firstThread(page)).composer).toBeVisible()
 
@@ -125,7 +125,7 @@ test("a new Problem tells once, silently, and opens in Settings → Problems (AD
 })
 
 test("Look into it asks an Agent in a new Thread, in the Project of Banda's checkout (ADR 0039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await expect((await firstThread(page)).composer).toBeVisible()
   // The engine runs from this checkout; a Project is it.

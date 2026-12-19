@@ -13,7 +13,7 @@ test.afterEach(async () => window?.close())
 
 test("the mode menu of a Task is the Agent's own modes, by its names and lines, with Banda's word on Full access under them and Plan beside them (ADR 0200)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   window.banda("act", "window.next")

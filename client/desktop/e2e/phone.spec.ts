@@ -19,7 +19,7 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
       }
     ).banda.engine()
   )
-  const door = doorOf(url)
+  const door = doorOf(url, { old: true })
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {
@@ -44,7 +44,7 @@ async function phoneAt({ app, page, banda }: Window): Promise<Page> {
 
 test("a browser as narrow as a phone has the phone's form: the list is its home, a Thread is the whole screen, and its header leads back (ADR 0124, SE6)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeVisible()
@@ -77,7 +77,7 @@ test("a browser as narrow as a phone has the phone's form: the list is its home,
 
 test("the new window on a phone: a row's acts stand beside its Project's sign, and the bell, which has no Bar there, is in the list's foot (#3968)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("read one")
@@ -123,7 +123,7 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
 
 test("from a phone, a Task at work is asked to move: its menu opens Move Task, its line says it waits, and Move now moves it (ADR 0125, SE12)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { banda } = window
   // The window's first Task makes the first Project.
   await firstThread(window.page)

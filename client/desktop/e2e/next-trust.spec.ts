@@ -26,7 +26,7 @@ const SAID =
 
 test("a Task of a Project not trusted says so over its composer: Trust… opens the trust card by it, Not now leaves a dot on the mode, whose menu says it first and trusts it (#4008)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("Price the table")

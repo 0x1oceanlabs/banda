@@ -57,7 +57,7 @@ async function filesOn(page: Page, thread: Locator, first: string) {
 }
 
 test("Ctrl+2 shows Columns, where → goes into a folder and the last column previews a file; Ctrl+3 a Gallery with a picture's thumbnail, where → moves; Ctrl+I the info with a picture's size", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -162,7 +162,7 @@ test("Ctrl+2 shows Columns, where → goes into a folder and the last column pre
 })
 
 test("the key sheet lists Files' keys, each an action of its scope", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeFocused()

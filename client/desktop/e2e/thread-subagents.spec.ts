@@ -63,7 +63,7 @@ const placeOf = async (part: Locator) => {
 }
 
 test("sub-agents show as rows where they started, grouped, and settle into one line", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents three asks")
   await composer.press("Enter")
@@ -131,7 +131,7 @@ test("sub-agents show as rows where they started, grouped, and settle into one l
 })
 
 test("a sub-agent's question docks, names who asks, and its answer reaches it; its row turns to a triangle and back", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents three asks")
   await composer.press("Enter")
@@ -160,7 +160,7 @@ test("a sub-agent's question docks, names who asks, and its answer reaches it; i
 })
 
 test("the notice of a sub-agent's question says who asks", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("sub-agents three asks")
@@ -177,7 +177,7 @@ test("the notice of a sub-agent's question says who asks", async () => {
 })
 
 test("a row opens in place and nothing above it moves", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   for (const word of ["one", "two", "three"]) {
@@ -230,7 +230,7 @@ test("a row opens in place and nothing above it moves", async () => {
 })
 
 test("a Pane opened while a sub-agent works goes into its Thread's Group", async () => {
-  window = await startWindow({ files: FREE, look: LOOK })
+  window = await startWindow({ old: true, files: FREE, look: LOOK })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   writeFileSync(join(dir, "root", "Work", "notes.md"), "one\n")
@@ -251,7 +251,7 @@ test("a Pane opened while a sub-agent works goes into its Thread's Group", async
 })
 
 test("a sub-agent that fails stays in its row and the Thread keeps working", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents fails")
   await composer.press("Enter")
@@ -267,7 +267,7 @@ test("a sub-agent that fails stays in its row and the Thread keeps working", asy
 })
 
 test("the live line names the sub-agents at work", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents slow three")
   await composer.press("Enter")
@@ -277,7 +277,7 @@ test("the live line names the sub-agents at work", async () => {
 })
 
 test("the live line says which sub-agent it waits on when one is at work", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents slow")
   await composer.press("Enter")
@@ -289,7 +289,7 @@ test("the live line says which sub-agent it waits on when one is at work", async
 })
 
 test("sub-agents that outlive their turn keep the live line, and the composer stays free", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   await composer.fill("sub-agents outlive slow")
   await composer.press("Enter")
@@ -364,6 +364,7 @@ async function openBeside(scope: Locator, name: string, words = "Open beside") {
 
 test("Open beside shows a sub-agent in its Thread's Group, live to its end", async () => {
   window = await startWindow({
+    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
@@ -418,7 +419,7 @@ test("Open beside shows a sub-agent in its Thread's Group, live to its end", asy
 })
 
 test("a Thread has one sub-agent Pane: another row's Open beside shows that one in it", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("sub-agents three")
@@ -459,7 +460,7 @@ test("a Thread has one sub-agent Pane: another row's Open beside shows that one 
 })
 
 test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc goes back up", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("sub-agents nested")
@@ -514,7 +515,7 @@ test("a nested sub-agent opens deeper in the same Pane, with its crumbs, and Esc
 })
 
 test("a Codex sub-agent with no name opens beside by its number, its answer returned to its Harness", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("sub-agents codex unnamed")
@@ -534,6 +535,7 @@ test("a Codex sub-agent with no name opens beside by its number, its answer retu
 
 test("Ask about it starts the Thread's message with the sub-agent's chip, and its bubble shows it sent", async () => {
   window = await startWindow({
+    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "8000" },
   })
@@ -580,7 +582,7 @@ test("Ask about it starts the Thread's message with the sub-agent's chip, and it
 })
 
 test("what the Agent writes to a sub-agent after its brief is a row in the Thread and a bubble in its Pane", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("sub-agents again")
@@ -607,7 +609,7 @@ test("what the Agent writes to a sub-agent after its brief is a row in the Threa
 })
 
 test("a message queued for a sub-agent at work is a row with no words", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("sub-agents queued")
@@ -644,7 +646,7 @@ async function tileOf(thread: Locator) {
 }
 
 test("in a narrow window a sub-agent opens over its Thread as a screen, and ← and Esc go back to it as it was", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const tile = await tileOf(thread)
@@ -753,7 +755,7 @@ test("in a narrow window a sub-agent opens over its Thread as a screen, and ← 
 })
 
 test("Ask Claude about it from a screen goes back to the Thread, its composer focused with the sub-agent's chip", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const tile = await tileOf(thread)
@@ -778,7 +780,7 @@ test("Ask Claude about it from a screen goes back to the Thread, its composer fo
 })
 
 test("in the Drawer a sub-agent opens over its Thread, and Esc goes back without lifting the Drawer", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { page } = window
   await firstThread(page)
   const drawer = page.getByRole("dialog", { name: "Drawer" })
@@ -820,7 +822,7 @@ async function workingCard(window: Window, title: string) {
 }
 
 test("a failed sub-agent shows red on its Thread's Mark while the Thread works, and line 2 counts those at work (ADR 0103, step 3)", async () => {
-  window = await startWindow({ look: LOOK })
+  window = await startWindow({ old: true, look: LOOK })
   const { thread, composer } = await firstThread(window.page)
   const title = "sub-agents three fails lingers"
   await composer.fill(title)
@@ -836,6 +838,7 @@ test("a failed sub-agent shows red on its Thread's Mark while the Thread works, 
 
 test("a sub-agent that outlives its turn keeps its card in Working, not Done, until it ends (ADR 0103, decision 19)", async () => {
   window = await startWindow({
+    old: true,
     look: LOOK,
     env: { FAKE_AGENT_OUTLIVES_BY: "6000" },
   })

@@ -109,7 +109,7 @@ test.afterEach(async () => {
 })
 
 test("a Person makes a Project, starts a Thread in it, and works with it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   // A checkout is Banda Local (ADR 0033); its profile stays beside the
   // engine's.
@@ -211,7 +211,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
 })
 
 test("a workspace opens Panes side by side, moves the focus by keys, and comes back as it was", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const draft = await byId(page.getByRole("region", { name: "New Task" }))
@@ -233,7 +233,7 @@ test("a workspace opens Panes side by side, moves the focus by keys, and comes b
 })
 
 test("a page whose process is killed loads again, as it was (#343)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   await firstThread(page)
   await newTile(page)
@@ -266,7 +266,7 @@ test("a page whose process is killed loads again, as it was (#343)", async () =>
 })
 
 test("Alt+N and New Thread open a new tile at each press, as a browser's new window", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   await firstThread(page)
   const drafts = page.getByRole("region", { name: "New Task" })
@@ -296,7 +296,7 @@ test("Alt+N and New Thread open a new tile at each press, as a browser's new win
 })
 
 test("a Pane moves to another workspace, and the overview shows them all", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   await firstThread(page)
   const draft = await byId(page.getByRole("region", { name: "New Task" }))
@@ -356,6 +356,7 @@ test("a Pane moves to another workspace, and the overview shows them all", async
 test("the bar's workspaces come and go on the look's motion", async () => {
   const slow = 'easing = { duration-ms = 1500, curve = "linear" }'
   window = await startWindow({
+    old: true,
     files: FREE,
     look: `[motion.workspace]\n${slow}\n`,
   })
@@ -426,7 +427,7 @@ test("the bar's workspaces come and go on the look's motion", async () => {
 })
 
 test("a sideways swipe scrolls the Strip freely and stops where it does; a scroll up and down leaves it be", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -540,7 +541,7 @@ test("a sideways swipe scrolls the Strip freely and stops where it does; a scrol
 })
 
 test("the engine dies mid-work, comes back, and the Thread goes on", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -560,7 +561,7 @@ test("the engine dies mid-work, comes back, and the Thread goes on", async () =>
 })
 
 test("this machine's engine dies: its Pane says so as another machine's does, a message sent meanwhile waits, and goes once the engine is back (ADR 0124)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -601,7 +602,7 @@ test("this machine's engine dies: its Pane says so as another machine's does, a 
 })
 
 test("this machine's engine stopped by anything but Quit Banda leaves the window up: its Pane says it is stopped, and Start starts it (ADR 0124, decision 9)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -628,7 +629,7 @@ test("this machine's engine stopped by anything but Quit Banda leaves the window
 })
 
 test("the window comes in at its engine's door as a device this machine paired by itself, and its page holds no owner secret (ADR 0124, decision 5)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   // What the desktop hands the page: the door, the device and the host
@@ -684,7 +685,7 @@ test("the window comes in at its engine's door as a device this machine paired b
 })
 
 test("this machine joins a network that knows its window by another id, and the window, paired anew, works on as that device (ADR 0164; #2775)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const deviceNow = () =>
@@ -751,7 +752,7 @@ test("this machine joins a network that knows its window by another id, and the 
 })
 
 test("the window removed on its own machine is never shut out of it: its main pairs it again at once, by a new ID, and its Panes work on (ADR 0164, decisions 5 and 7; #3039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const listed = () =>
@@ -783,7 +784,7 @@ test("no process of the window stays in the unit of what started it (ADR 0086, d
     !systemd.stdout?.trim(),
     "no systemd of the user's here, as in CI's containers"
   )
-  window = await startWindow()
+  window = await startWindow({ old: true })
   // The window's main process and every process under it: its helpers,
   // the engine and the engine's own.
   const under = (pid: number): number[] => [
@@ -810,7 +811,7 @@ test("no process of the window stays in the unit of what started it (ADR 0086, d
 })
 
 test("a failed turn says what to do, and Try again sends its message again", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -834,7 +835,7 @@ test("a failed turn says what to do, and Try again sends its message again", asy
 })
 
 test("a Person signs in from the turn that needed it, and it goes again", async () => {
-  window = await startWindow({ account: true })
+  window = await startWindow({ old: true, account: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -859,7 +860,7 @@ test("a Person signs in from the turn that needed it, and it goes again", async 
 })
 
 test("a Person signs in in a terminal below the turn, and it goes again", async () => {
-  window = await startWindow({ account: true })
+  window = await startWindow({ old: true, account: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -900,7 +901,7 @@ test("a Person signs in in a terminal below the turn, and it goes again", async 
 })
 
 test("a Person works in a terminal in the Project, and closing it stops the shell", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page, dir } = window
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
@@ -963,6 +964,7 @@ test("a Person works in a terminal in the Project, and closing it stops the shel
 
 test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (ADR 0068)", async () => {
   window = await startWindow({
+    old: true,
     files: { "config/keys.toml": 'mod = "Ctrl+Alt"\n' },
   })
   const { page, dir } = window
@@ -1003,7 +1005,7 @@ test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (
 })
 
 test("a server started in a terminal shows on the bar, opens in a browser Pane and stops", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
@@ -1071,7 +1073,7 @@ function running(pid: number): boolean {
 }
 
 test("a Person chooses the model and the mode under the message box", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   // A shield beside the send button names the mode, and the model picker
@@ -1175,7 +1177,7 @@ const fenceRow = (page: Page) =>
     .locator('[data-key="fence"]')
 
 test("where the fence does not hold, Full access says the Agent is you, and Learn more leads to why (ADR 0083)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread } = await firstThread(page)
   await thread.getByRole("button", { name: "Mode: Supervised" }).click()
@@ -1205,7 +1207,7 @@ test("where the fence does not hold, Full access says the Agent is you, and Lear
 })
 
 test("where the fence holds whole, a new Thread starts Full access, with the Person's rights and not Banda's (ADR 0083)", async () => {
-  window = await startWindow({ env: { BANDA_FENCE: "on" } })
+  window = await startWindow({ old: true, env: { BANDA_FENCE: "on" } })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const { fence } = JSON.parse(window.banda("status")) as {
@@ -1276,7 +1278,7 @@ test("where the fence holds whole, a new Thread starts Full access, with the Per
 })
 
 test("Threads Banda keeps Supervised: one notice on the machine for those from before the fence, a line in one whose Full access was chosen (ADR 0083)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const toastIn = (region: string) =>
@@ -1394,7 +1396,7 @@ test("Threads Banda keeps Supervised: one notice on the machine for those from b
 })
 
 test("All models stars a model into the menu, through the machine's agents.toml (ADR 0114, decision 6)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -1435,7 +1437,7 @@ test("All models stars a model into the menu, through the machine's agents.toml 
 })
 
 test("a new Thread's account is chosen in its phrase, and its model in the Message box (ADR 0114)", async () => {
-  window = await startWindow({ other: true })
+  window = await startWindow({ old: true, other: true })
   const { page } = window
   await firstThread(page)
   // The tile, by its title: the box is named for the Harness it writes to.
@@ -1469,7 +1471,7 @@ test("a new Thread's account is chosen in its phrase, and its model in the Messa
 })
 
 test("a Person fills in the form an Agent asks with", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -1591,7 +1593,7 @@ async function planning(page: Page) {
 }
 
 test("a plan waits for the Person to implement it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer, planMode } = await planning(page)
   await composer.fill("a plan for the notes")
@@ -1610,7 +1612,7 @@ test("a plan waits for the Person to implement it", async () => {
 })
 
 test("a plan Claude Code asks to carry out shows in its card, answered on the composer", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer, planMode } = await planning(page)
 
@@ -1642,7 +1644,7 @@ test("a plan Claude Code asks to carry out shows in its card, answered on the co
 })
 
 test("a message sent while the Agent asks says no to it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { thread, composer } = await firstThread(window.page)
 
   await composer.fill("please ask first")
@@ -1664,7 +1666,7 @@ test("a message sent while the Agent asks says no to it", async () => {
 })
 
 test("a Question's keys answer it from the composer: Esc says no, Enter allows", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { thread, composer } = await firstThread(window.page)
 
   await composer.fill("please ask first")
@@ -1688,7 +1690,7 @@ test("a Question's keys answer it from the composer: Esc says no, Enter allows",
 })
 
 test("a tool call opens on what it changed and what it printed", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -1741,7 +1743,7 @@ test("a tool call opens on what it changed and what it printed", async () => {
 })
 
 test("an Agent's plan shows its steps, and the context how full it is", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -1766,7 +1768,7 @@ test("an Agent's plan shows its steps, and the context how full it is", async ()
 })
 
 test("a message starts with a slash command its Agent offers", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const commands = thread.getByRole("listbox", { name: "Slash commands" })
@@ -1844,7 +1846,7 @@ test("a message starts with a slash command its Agent offers", async () => {
 })
 
 test("a message names a skill its Agent has with $, anywhere in it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const skills = thread.getByRole("listbox", { name: "Skills" })
@@ -1896,7 +1898,7 @@ test("a message names a skill its Agent has with $, anywhere in it", async () =>
 })
 
 test("a message carries images to its Agent", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const shot = resolve(import.meta.dirname, "shot.png")
@@ -1992,7 +1994,7 @@ test("a message carries images to its Agent", async () => {
 })
 
 test("a message goes into the turn that runs, or waits its turn in the queue", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const waits = thread.getByText("Waiting.")
@@ -2060,7 +2062,7 @@ test("a message goes into the turn that runs, or waits its turn in the queue", a
 })
 
 test("a Mac Control-click on Steer queues one message, an ordinary context menu sends nothing", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait here")
@@ -2092,7 +2094,7 @@ test("a Mac Control-click on Steer queues one message, an ordinary context menu 
 })
 
 test("Esc stops the turn that runs and keeps what is written, after a menu's Esc and never a Question's", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const stopped = thread.getByText("Stopped.", { exact: true })
@@ -2127,7 +2129,7 @@ test("Esc stops the turn that runs and keeps what is written, after a menu's Esc
 })
 
 test("the composer walks earlier messages, keeps a draft and edits what waits", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -2204,7 +2206,7 @@ test("the composer walks earlier messages, keeps a draft and edits what waits", 
 })
 
 test("a draft opens with the caret after it, in sight, and its last word opens no suggestions by itself (#3753)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -2250,7 +2252,7 @@ const topIn = async (view: Locator, of: Locator) =>
   (await of.boundingBox())!.y - (await view.boundingBox())!.y
 
 test("a sent message moves near the top, the end says what waits, and a Thread keeps its place", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   for (const word of ["one", "two", "three", "four", "five", "six"]) {
@@ -2302,7 +2304,7 @@ test("a sent message moves near the top, the end says what waits, and a Thread k
 })
 
 test("scrolled up and back down by hand, the Thread's button to the end goes away", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const long = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n\n")
@@ -2337,7 +2339,7 @@ async function pages(window: Window, composer: Locator, count = 30) {
 }
 
 test("back from another workspace, a Thread opens at the start of what came, and what fits does not jump", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const log = thread.getByRole("log")
@@ -2390,7 +2392,7 @@ test("back from another workspace, a Thread opens at the start of what came, and
 })
 
 test("opened again in its Pane, a Thread left at its end opens at the start of what came", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const log = thread.getByRole("log")
@@ -2418,7 +2420,7 @@ test("opened again in its Pane, a Thread left at its end opens at the start of w
 })
 
 test("Ctrl+F finds in the Thread and opens what folds it, and the minimap goes to a message", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("run it")
@@ -2466,7 +2468,7 @@ test("Ctrl+F finds in the Thread and opens what folds it, and the minimap goes t
 })
 
 test("Ctrl+↑ and ↓ go between the Person's messages and, past the last, to the Thread's end; in a draft they are the text's", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const long = Array.from({ length: 40 }, (_, at) => `Line ${at}.`).join("\n\n")
@@ -2517,7 +2519,7 @@ test("Ctrl+↑ and ↓ go between the Person's messages and, past the last, to t
 })
 
 test("@ names a file in the Project's folder, picked from a list", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -2565,7 +2567,7 @@ test("@ names a file in the Project's folder, picked from a list", async () => {
 })
 
 test("markdown is styled as it is typed, and sent as it was written", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -2598,7 +2600,7 @@ test("markdown is styled as it is typed, and sent as it was written", async () =
 })
 
 test("a line's start makes it a heading, a list, a task, a quote or a rule", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const items = composer.locator("[data-item]")
@@ -2680,7 +2682,7 @@ test("a line's start makes it a heading, a list, a task, a quote or a rule", asy
 })
 
 test("``` and Enter starts code: coloured, its language picked, left by its fence", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const block = composer.locator("[data-code]")
@@ -2716,7 +2718,7 @@ test("``` and Enter starts code: coloured, its language picked, left by its fenc
 })
 
 test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes an item out, then is plan mode's", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work", "src")
@@ -2790,7 +2792,7 @@ test("typed over chosen text, * styles it and ( goes round it; Shift+Tab takes a
 })
 
 test("the box behaves: words typed or pasted in the Thread reach it, a long message waits, an IME's Enter is its own", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await expect(composer).toHaveAttribute(
@@ -2847,7 +2849,7 @@ test("the box behaves: words typed or pasted in the Thread reach it, a long mess
 })
 
 test("a file dropped is kept and named in the message, a long paste is a file, and Mod+Shift+V pastes it as text", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -2893,7 +2895,7 @@ test("a file dropped is kept and named in the message, a long paste is a file, a
 })
 
 test("what the Agent does by itself shows in a turn of its own", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
 
@@ -2919,7 +2921,7 @@ test("what the Agent does by itself shows in a turn of its own", async () => {
 })
 
 test("an Agent starts a Thread, its answer comes back, and each names the other's Thread, which opens it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -2962,7 +2964,7 @@ test("an Agent starts a Thread, its answer comes back, and each names the other'
 })
 
 test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in the look's colours, as tall as it is", async () => {
-  window = await startWindow({ browser: !!CHROMIUM })
+  window = await startWindow({ old: true, browser: !!CHROMIUM })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait")
@@ -3029,7 +3031,7 @@ test("an Agent shows a Visual in its Thread: its page runs apart from Banda, in 
 })
 
 test("a Visual opens over the window, zoomed, or as a Pane of its own beside its Thread", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait")
@@ -3102,7 +3104,7 @@ test("a Visual opens over the window, zoomed, or as a Pane of its own beside its
 
 test("an Agent checks a Visual before it shows: its picture, its height and its console, laid out by the machine's browser in no window", async () => {
   test.skip(!CHROMIUM, "BANDA_CHROMIUM names no Chromium to run")
-  window = await startWindow({ browser: true })
+  window = await startWindow({ old: true, browser: true })
   const { page, app } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -3210,7 +3212,7 @@ test("an Agent checks a Visual before it shows: its picture, its height and its 
 })
 
 test("an Agent opens a Pane beside its Thread without the focus, marked until the Person looks, and closes it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -3296,6 +3298,7 @@ test("an Agent opens a Pane beside its Thread without the focus, marked until th
 test("what an Agent opens with no place goes into its Thread's Group as a Deck, marked, and moves neither the Thread nor the focus (ADR 0065, decision 7)", async () => {
   // A third each, so the three fit in view.
   window = await startWindow({
+    old: true,
     files: widths('default = "1/3"', "free"),
     look: "[columns]\nmin = 10\n",
   })
@@ -3368,7 +3371,7 @@ test("what an Agent opens with no place goes into its Thread's Group as a Deck, 
 })
 
 test("an answer that comes while its Thread works waits in the queue, named by the Thread it comes from", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -3390,7 +3393,10 @@ test("an answer that comes while its Thread works waits in the queue, named by t
 })
 
 test("the sidebar is arranged by sidebar.toml, and its view menu writes the file", async () => {
-  window = await startWindow({ sidebar: '# mine\ngroup = "project"\n' })
+  window = await startWindow({
+    old: true,
+    sidebar: '# mine\ngroup = "project"\n',
+  })
   const { page, dir } = window
   const file = join(dir, "config/sidebar.toml")
   const { composer } = await firstThread(page)
@@ -3456,6 +3462,7 @@ test("the sidebar is arranged by sidebar.toml, and its view menu writes the file
 
 test("keys.toml binds a key, frees one, and the bar names what is wrong", async () => {
   window = await startWindow({
+    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n"Alt+M" = "pane.new"\n"Alt+W" = "none"\n"Alt+J" = "pane.nothing"\n',
@@ -3483,7 +3490,7 @@ test("keys.toml binds a key, frees one, and the bar names what is wrong", async 
 })
 
 test("Alt+K is the key sheet: sections and families, and Tab binds or frees a key in keys.toml", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
   const { composer } = await firstThread(page)
@@ -3541,6 +3548,7 @@ test("Alt+K is the key sheet: sections and families, and Tab binds or frees a ke
 
 test("columns come from tiling.toml and look.toml, and the text size from look.toml", async () => {
   window = await startWindow({
+    old: true,
     files: widths('presets = ["1/4", "3/4"]\ndefault = "1/4"\nalone = "1/4"'),
     look: "[columns]\nmin = 0\n[font]\nsize = 16\n",
   })
@@ -3578,6 +3586,7 @@ test("columns come from tiling.toml and look.toml, and the text size from look.t
 test("no column is narrower than columns.min; Alt+R goes round, Alt+F fills", async () => {
   // 50 rem is more than 2/3 of this window's Strip and less than all of it.
   window = await startWindow({
+    old: true,
     files: widths('alone = "1/2"'),
     look: "[columns]\nmin = 50\n",
   })
@@ -3622,7 +3631,10 @@ test("no column is narrower than columns.min; Alt+R goes round, Alt+F fills", as
 })
 
 test("tiles without the focus darken as dim-inactive says", async () => {
-  window = await startWindow({ look: "[tile]\ndim-inactive = 0.5\n" })
+  window = await startWindow({
+    old: true,
+    look: "[tile]\ndim-inactive = 0.5\n",
+  })
   const { page } = window
   const { thread } = await firstTask(page)
   const veil = (tile: Locator) =>
@@ -3636,7 +3648,7 @@ test("tiles without the focus darken as dim-inactive says", async () => {
 })
 
 test("a column alone fills its workspace, and a second halves it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread } = await firstThread(page)
   const shares = () =>
@@ -3663,7 +3675,11 @@ test("a column alone fills its workspace, and a second halves it", async () => {
 
 test("niri's keys: a new tile's Panes, heights, the Strip's edges, the room left, the middle and the zoom", async () => {
   // Narrow columns, so a third of this window is a third.
-  window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[columns]\nmin = 10\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -3811,7 +3827,11 @@ function heightOf(tile: Locator) {
 
 test("the mouse sizes as niri's: the gaps, Alt and the right button, a double click", async () => {
   // Narrow columns, so a third of this window is a third.
-  window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[columns]\nmin = 10\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -3940,7 +3960,11 @@ async function within(tile: Locator, x: number, y: number) {
 }
 
 test("the mouse moves Panes as niri's: a header, Alt and the left button, the bar's numbers", async () => {
-  window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[columns]\nmin = 10\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4061,7 +4085,7 @@ test("the mouse moves Panes as niri's: a header, Alt and the left button, the ba
 })
 
 test("the overview shows every column of a workspace, and a middle click or a cross closes a Pane", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4133,7 +4157,11 @@ test("the overview shows every column of a workspace, and a middle click or a cr
 
 test("in the overview a workspace's number carries it up or down, Esc puts it back, and a click goes there", async () => {
   // Small enough that every workspace shows at once.
-  window = await startWindow({ files: FREE, look: "[overview]\nzoom = 0.2\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[overview]\nzoom = 0.2\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4209,7 +4237,7 @@ test("in the overview a workspace's number carries it up or down, Esc puts it ba
 })
 
 test("the overview zooms out as far as [overview] zoom says", async () => {
-  window = await startWindow({ look: "[overview]\nzoom = 0.2\n" })
+  window = await startWindow({ old: true, look: "[overview]\nzoom = 0.2\n" })
   const { page } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeFocused()
@@ -4227,7 +4255,11 @@ test("the overview zooms out as far as [overview] zoom says", async () => {
 })
 
 test("the overview: the arrows and Enter, the window's keys, the drag", async () => {
-  window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[columns]\nmin = 10\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4329,7 +4361,7 @@ test("the overview: the arrows and Enter, the window's keys, the drag", async ()
 })
 
 test("Alt+[ takes a Pane into a column, Alt+T shows it as a Deck", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4376,7 +4408,11 @@ test("Alt+[ takes a Pane into a column, Alt+T shows it as a Deck", async () => {
 })
 
 test("Alt+G starts a Group, Alt+Shift+[ takes a column in, and the Group moves whole", async () => {
-  window = await startWindow({ files: FREE, look: "[columns]\nmin = 10\n" })
+  window = await startWindow({
+    old: true,
+    files: FREE,
+    look: "[columns]\nmin = 10\n",
+  })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -4447,7 +4483,7 @@ test("Alt+G starts a Group, Alt+Shift+[ takes a column in, and the Group moves w
 })
 
 test("a Thread is a Group from its opening, and its Agent's Diff joins it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const plates = page.locator("[data-group-plate]")
   // The first start's New Thread, and a Project's Thread, each a Group.
@@ -4481,6 +4517,7 @@ test("an Agent's Group, its plate, takes its state, and its handle says its Thre
   // Half the Strip each, so the Thread and its Diff both show; the
   // handle, off by default.
   window = await startWindow({
+    old: true,
     files: widths('default = "1/2"'),
     look: "[groups]\nhandle = true\n",
   })
@@ -4592,6 +4629,7 @@ async function stillShot(
 test("a Group's handle carries it, and a Pane dropped inside its end joins it", async () => {
   // A third each, so the three fit in view; the handle, off by default.
   window = await startWindow({
+    old: true,
     files: widths('default = "1/3"', "free"),
     look: "[columns]\nmin = 10\n[groups]\nhandle = true\n",
   })
@@ -4651,6 +4689,7 @@ test("a Group's handle carries it, and a Pane dropped inside its end joins it", 
 test("Alt and a grouped Pane's header carry its whole Group, and a note says so", async () => {
   // A third each, so the three fit in view; no handle, as by default.
   window = await startWindow({
+    old: true,
     files: widths('default = "1/3"', "free"),
     look: "[columns]\nmin = 10\n",
   })
@@ -4744,6 +4783,7 @@ test("Alt and a grouped Pane's header carry its whole Group, and a note says so"
 test("a Thread picked in the sidebar comes to the Strip's left, beside it", async () => {
   // A third each, so four columns are wider than the screen.
   window = await startWindow({
+    old: true,
     files: widths('default = "1/3"', "free"),
     look: "[columns]\nmin = 10\n",
   })
@@ -4773,7 +4813,7 @@ test("a Thread picked in the sidebar comes to the Strip's left, beside it", asyn
 })
 
 test("a Project's Agents open in a row on its workspace, from wherever the Person is", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -4862,7 +4902,7 @@ async function freeThenRow(window: Window) {
 }
 
 test("Arrange by Project puts a Project's terminal first on its workspace, in no Group, and its Agents after it (ADR 0102, decision 9; ADR 0134, decision 3)", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { arrange, workspaces } = await freeThenRow(window)
 
   // Arranged from the Banda menu, on Work's workspace as the engine keeps
@@ -4892,7 +4932,7 @@ test("Arrange by Project puts a Project's terminal first on its workspace, in no
 })
 
 test("Arrange by Project's toast undoes it, and so does Ctrl+Z while it shows (ADR 0102, decision 9)", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { arrange, standing } = await freeThenRow(window)
   const toasts = page
@@ -4935,7 +4975,7 @@ test("Arrange by Project's toast undoes it, and so does Ctrl+Z while it shows (A
 })
 
 test("Arrange by Project's Undo is refused once a Pane closed since, in the engine's words, and nothing moves (ADR 0102, decision 9)", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { arrange, unarrange, standing } = await freeThenRow(window)
   const before = standing()
@@ -4983,7 +5023,7 @@ async function pickProject(scope: Locator, from: string, to: string) {
 }
 
 test("Threads of no Project share the first free workspace, which takes a Project's Pane too (ADR 0102, decision 1)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
   const names = () => workspaceNames(page)
@@ -5020,7 +5060,7 @@ test("Threads of no Project share the first free workspace, which takes a Projec
 })
 
 test("a New Thread moved to another Project goes to that Project's workspace, or of no Project to the first free one, and the window follows it (ADR 0102, decision 1)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const names = () => workspaceNames(page)
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
@@ -5081,6 +5121,7 @@ test("a New Thread moved to another Project goes to that Project's workspace, or
 
 test("in solo, a reply's Run in a Thread of no Project opens its terminal in the Thread's Group, and the Thread stays in view (ADR 0102, decision 3)", async () => {
   window = await startWindow({
+    old: true,
     files: { "config/tiling.toml": 'flow = "solo"\n' },
   })
   const { page } = window
@@ -5101,6 +5142,7 @@ test("in solo, a reply's Run in a Thread of no Project opens its terminal in the
 
 test("in solo, a Group fits a narrow screen after Alt+R, and when the window narrows (ADR 0102, decision 8)", async () => {
   window = await startWindow({
+    old: true,
     files: { "config/tiling.toml": 'flow = "solo"\n' },
   })
   const { page } = window
@@ -5168,7 +5210,7 @@ async function twoProjects(page: Page) {
 }
 
 test("in the row, the Pane menu greys out another Project's workspace, and Open beside brings no Thread there: it says whose it is (ADR 0102, decision 6)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { on, play, refused } = await twoProjects(page)
 
@@ -5205,7 +5247,7 @@ test("in the row, the Pane menu greys out another Project's workspace, and Open 
 })
 
 test("in the row, Alt+Shift+N takes a Pane in no Group alone, and onto another Project's workspace the toast and the drag's note say whose it is (ADR 0102, decision 6; ADR 0134, decision 3)", async () => {
-  window = await startWindow({ look: "[columns]\nmin = 10\n" })
+  window = await startWindow({ old: true, look: "[columns]\nmin = 10\n" })
   const { page } = window
   const { on, refused } = await twoProjects(page)
   const terminals = (n: number) =>
@@ -5268,7 +5310,7 @@ test("in the row, Alt+Shift+N takes a Pane in no Group alone, and onto another P
 })
 
 test("a tab in a Deck's bar carries its Pane", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -5299,6 +5341,7 @@ test("a tab in a Deck's bar carries its Pane", async () => {
 test("columns grow and go to their new places on the look's motion", async () => {
   const slow = 'easing = { duration-ms = 1500, curve = "linear" }'
   window = await startWindow({
+    old: true,
     files: widths('alone = "1/2"', "free"),
     look: `[motion.resize]\n${slow}\n[motion.move]\n${slow}\n`,
   })
@@ -5335,7 +5378,7 @@ test("columns grow and go to their new places on the look's motion", async () =>
 
 test("columns slide over as the sidebar comes or goes, and a key after it slides none", async () => {
   const slow = 'easing = { duration-ms = 1500, curve = "linear" }'
-  window = await startWindow({ look: `[motion.move]\n${slow}\n` })
+  window = await startWindow({ old: true, look: `[motion.move]\n${slow}\n` })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -5367,6 +5410,7 @@ test("columns slide over as the sidebar comes or goes, and a key after it slides
 test("a tile fades in as it opens and fades out where it was as it closes", async () => {
   const slow = 'easing = { duration-ms = 1500, curve = "linear" }'
   window = await startWindow({
+    old: true,
     files: FREE,
     look: `[motion.open]\n${slow}\n[motion.close]\n${slow}\n`,
   })
@@ -5469,7 +5513,7 @@ test("a tile fades in as it opens and fades out where it was as it closes", asyn
 })
 
 test("the desk is Banda's own glass, made of the wallpaper", async () => {
-  window = await startWindow({ look: GLASS })
+  window = await startWindow({ old: true, look: GLASS })
   const { page, dir } = window
   const root = page.locator("html")
   // No picture yet: the desk is solid.
@@ -5537,7 +5581,10 @@ test("the desk is Banda's own glass, made of the wallpaper", async () => {
 })
 
 test("the system's glass is its material, with Banda's grain over it", async () => {
-  window = await startWindow({ look: '[desk]\nmaterial = "system"\n' })
+  window = await startWindow({
+    old: true,
+    look: '[desk]\nmaterial = "system"\n',
+  })
   const { page } = window
   const root = page.locator("html")
   // On Linux the window lets the desktop through for the compositor to
@@ -5580,6 +5627,7 @@ test("the system's glass is its material, with Banda's grain over it", async () 
 
 test("the window takes its look from look.toml, and again on each save", async () => {
   window = await startWindow({
+    old: true,
     files: FREE,
     look: '[gaps]\ninner = 12\n[colors]\naccent = "#c2410c"\n',
   })
@@ -5642,7 +5690,7 @@ test("the window takes its look from look.toml, and again on each save", async (
 })
 
 test("a Thread that finishes while the Person is elsewhere calls them with a sound", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const notes = await countNotes(page)
@@ -5668,7 +5716,7 @@ test("a Thread that finishes while the Person is elsewhere calls them with a sou
 })
 
 test("[sound] in look.toml chooses the sounds: off is silence", async () => {
-  window = await startWindow({ look: '[sound]\nfamily = "off"\n' })
+  window = await startWindow({ old: true, look: '[sound]\nfamily = "off"\n' })
   const { page } = window
   const { composer } = await firstThread(page)
   const notes = await countNotes(page)
@@ -5704,7 +5752,7 @@ async function sendAndGoBelow(page: Page, composer: Locator, text: string) {
 }
 
 test("the overview shows how each Thread is, rings the one that calls, and draws an empty workspace slim", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "slow hello")
@@ -5728,7 +5776,7 @@ test("the overview shows how each Thread is, rings the one that calls, and draws
 })
 
 test("a Thread that finishes out of sight shows a toast, and it goes there", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "slow hello")
@@ -5752,7 +5800,7 @@ test("a Thread that finishes out of sight shows a toast, and it goes there", asy
 })
 
 test("a Task at work as this machine's engine dies is told of once it is back, and one done before is not told again (#3728)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "wait here")
@@ -5772,7 +5820,7 @@ test("a Task at work as this machine's engine dies is told of once it is back, a
 })
 
 test("a click anywhere on a toast does what its button does (ADR 0056)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "slow hello")
@@ -5786,7 +5834,7 @@ test("a click anywhere on a toast does what its button does (ADR 0056)", async (
 })
 
 test("a second Question of a Task is told of as it is asked, by a toast of its own, and each goes as it is answered (#3760)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "hello")
@@ -5827,7 +5875,7 @@ test("a second Question of a Task is told of as it is asked, by a toast of its o
 })
 
 test("a Question is answered from its toast, which stays until then (ADR 0056)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   // It ends its turn, and asks later by itself, out of sight.
@@ -5848,7 +5896,7 @@ test("a Question is answered from its toast, which stays until then (ADR 0056)",
 })
 
 test("Threads done while one's toast shows join it in one toast, a line each (ADR 0056)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("slow hello")
@@ -5879,7 +5927,7 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
 })
 
 test("the bell shows the last toasts again, and Esc or a button closes them (ADR 0048)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const bell = page
     .getByRole("banner")
@@ -5912,7 +5960,7 @@ test("the bell shows the last toasts again, and Esc or a button closes them (ADR
 })
 
 test("the bell shows a call told on the desktop too, and a [bar] without it hides it (ADR 0048)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("slow hello")
@@ -5930,7 +5978,10 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
   )
   await window.close()
 
-  window = await startWindow({ look: '[bar]\nright = ["terminal.ports"]\n' })
+  window = await startWindow({
+    old: true,
+    look: '[bar]\nright = ["terminal.ports"]\n',
+  })
   await expect((await firstThread(window.page)).composer).toBeVisible()
   await expect(
     window.page.getByRole("button", { name: "The last notifications" })
@@ -5938,7 +5989,7 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
 })
 
 test("a Thread that finishes on screen makes its sound, and no toast", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   const notes = await countNotes(page)
@@ -5956,7 +6007,7 @@ test("a Thread that finishes on screen makes its sound, and no toast", async () 
 })
 
 test("Alt+U goes to the Thread that calls", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await sendAndGoBelow(page, composer, "slow hello")
@@ -5972,7 +6023,7 @@ test("Alt+U goes to the Thread that calls", async () => {
 })
 
 test("the bar's middle counts who works and who waits while the sidebar is closed, and a card of the small inbox they open opens its Thread", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   const bar = page.getByRole("banner")
@@ -6013,6 +6064,7 @@ test("the bar's middle counts who works and who waits while the sidebar is close
 
 test("the bar's widgets stand where look.toml's [bar] lists them, and an id it has no widget for is named at its line", async () => {
   window = await startWindow({
+    old: true,
     look: '[bar]\ncenter = []\nright = ["sidebar.counts", "git.brnch"]\n',
   })
   const { page } = window
@@ -6035,7 +6087,7 @@ test("the bar's widgets stand where look.toml's [bar] lists them, and an id it h
 })
 
 test("with Alt held, the mouse moves a widget along the bar, the workspaces too, and writes [bar] (ADR 0064)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const file = join(dir, "config/look.toml")
   const written = () => (existsSync(file) ? readFileSync(file, "utf8") : "")
@@ -6090,7 +6142,7 @@ test("with Alt held, the mouse moves a widget along the bar, the workspaces too,
 })
 
 test("a Thread that finishes behind another window sends a system notification, and its click goes there", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("slow hello")
@@ -6143,7 +6195,7 @@ test("a Thread that finishes behind another window sends a system notification, 
 })
 
 test("the desktop's Do Not Disturb leaves only the Marks", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   const notes = await countNotes(page)
@@ -6165,6 +6217,7 @@ test("the desktop's Do Not Disturb leaves only the Marks", async () => {
 
 test("[notify] in look.toml chooses where a call is told: always the desktop, never a toast", async () => {
   window = await startWindow({
+    old: true,
     look: '[notify]\nsystem = "always"\nwindow = "off"\ndetail = false\n',
   })
   const { app, page } = window
@@ -6187,7 +6240,7 @@ test("[notify] in look.toml chooses where a call is told: always the desktop, ne
 })
 
 test("a Thread is archived from its row's menu, its Pane closes, and Alt+S brings it back", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -6286,7 +6339,7 @@ async function followed(
 }
 
 test("a Thread's marks are its host's: unread and read, archived and back, each holds through a reload (ADR 0096)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
@@ -6362,6 +6415,7 @@ test("a Thread's marks are its host's: unread and read, archived and back, each 
 test("a Thread the focus only passes keeps its mark; one looked at for agents.toml's seen-after, or clicked, settles it (ADR 0096, decision 3)", async () => {
   // Long enough that a busy machine passes by in time.
   window = await startWindow({
+    old: true,
     files: { "config/agents.toml": "seen-after = 5\n" },
   })
   const { page } = window
@@ -6426,7 +6480,7 @@ test("from a far host, a mark shows at once and never flips back as its fact com
   test.setTimeout(120_000)
   // What the engine says reaches the page 1.5 s late; what the page asks
   // reaches it at once.
-  window = await startWindow({ latency: 1_500 })
+  window = await startWindow({ old: true, latency: 1_500 })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -6518,7 +6572,7 @@ test("from a far host, a mark shows at once and never flips back as its fact com
 })
 
 test("the marks this window kept move to its host once, and its first list shows them moved (ADR 0096)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -6614,7 +6668,7 @@ test("the marks this window kept move to its host once, and its first list shows
 })
 
 test("what closes over a Pane leaves its keys: typed on a Thread with the Drawer lifted, and in a terminal after the Banda menu", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   // The lifted Drawer keeps a Thread of its own: this is the one in front.
@@ -6670,7 +6724,7 @@ test("what closes over a Pane leaves its keys: typed on a Thread with the Drawer
 })
 
 test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts one with the words", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -6738,7 +6792,7 @@ async function ownTile(page: Page, thread: Locator) {
 }
 
 test("the Person renames a Thread in place: a double click on its title, F2, and Rename… in its row (ADR 0077)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const first = await firstThread(page)
   await first.composer.fill("hello")
@@ -6840,7 +6894,7 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
 })
 
 test("Suggest a title renames in one press with Undo, and Mark as unread calls again (ADR 0077)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const first = await firstThread(page)
   await first.composer.fill("hello")
@@ -6900,7 +6954,7 @@ test("Suggest a title renames in one press with Undo, and Mark as unread calls a
 })
 
 test("the Banda menu goes into a Project and the sidebar's view, and Tab shows what a row can do", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -6974,7 +7028,7 @@ test("the Banda menu goes into a Project and the sidebar's view, and Tab shows w
 })
 
 test("on a Project's empty workspace, a new Thread starts in that Project", async () => {
-  window = await startWindow({ sidebar: 'group = "project"\n' })
+  window = await startWindow({ old: true, sidebar: 'group = "project"\n' })
   const { page } = window
   // Work, the first Project, is home; Play's workspace is the one emptied.
   await firstThread(page)
@@ -7022,7 +7076,7 @@ test("on a Project's empty workspace, a new Thread starts in that Project", asyn
 })
 
 test("a Project's workspace goes once its last Thread is archived and the window has left it", async () => {
-  window = await startWindow({ sidebar: 'group = "project"\n' })
+  window = await startWindow({ old: true, sidebar: 'group = "project"\n' })
   const { page } = window
   const { play: thread } = await twoProjects(page)
   await expect(thread.getByRole("img", { name: "Nothing runs" })).toBeVisible()
@@ -7038,7 +7092,7 @@ test("a Project's workspace goes once its last Thread is archived and the window
 })
 
 test("an emptied Project's workspace says whose it is, its terminals open first on it in no Group, and the Person closes it (ADR 0102; ADR 0134, decision 3)", async () => {
-  window = await startWindow({ sidebar: 'group = "project"\n' })
+  window = await startWindow({ old: true, sidebar: 'group = "project"\n' })
   const { page } = window
   // Work, the first Project, is workspace 1; Play's, 2, is the one emptied.
   await firstThread(page)
@@ -7150,7 +7204,7 @@ test("an emptied Project's workspace says whose it is, its terminals open first 
 })
 
 test("Alt+Enter starts in the Project in front, on its workspace; beside a Thread of no Project, in No Project (ADR 0102)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const numbers = page.getByRole("navigation", { name: "Workspaces" })
   const current = numbers.locator("[aria-current]:not([inert])")
@@ -7190,7 +7244,7 @@ test("Alt+Enter starts in the Project in front, on its workspace; beside a Threa
 })
 
 test("on an empty workspace no Project owns, Alt+Enter opens the new Thread there, as its button does: the screen stays (ADR 0134, decision 6)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   // Work's draft on its workspace, and the empty one at the bottom.
   await firstThread(page)
@@ -7234,7 +7288,7 @@ test("on an empty workspace no Project owns, Alt+Enter opens the new Thread ther
 })
 
 test("banda menu opens the Banda menu at a route, from outside the window", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, banda } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -7271,7 +7325,7 @@ test("banda menu opens the Banda menu at a route, from outside the window", asyn
 })
 
 test("Add Project adds a folder on disk from the Banda menu, and one banda project add made shows at once (ADR 0127)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, banda } = window
   await firstThread(page)
   const work = join(dir, "work")
@@ -7310,7 +7364,7 @@ test("Add Project adds a folder on disk from the Banda menu, and one banda proje
 })
 
 test("Add Project asks in the menu whether to trust a folder that looks foreign, Not yet puts its card off, and its settings change it later", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, banda } = window
   await firstThread(page)
   const widget = join(dir, "work", "widget")
@@ -7460,7 +7514,7 @@ test("Add Project asks in the menu whether to trust a folder that looks foreign,
 })
 
 test("Open in Files adds the folder picked in the system's picker, opened where the path points", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, app } = window
   await firstThread(page)
   const work = join(dir, "work")
@@ -7495,7 +7549,7 @@ test("Open in Files adds the folder picked in the system's picker, opened where 
 })
 
 test("a Project's menu opens its settings, where it is pinned, named, archived and removed, as in T3 Code (ADR 0098, decision 16)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, banda } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -7588,6 +7642,7 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
     created_at: 1,
   }
   window = await startWindow({
+    old: true,
     files: { [`data/projects/${id}/project.json`]: JSON.stringify(manifest) },
   })
   const { page, dir } = window
@@ -7647,7 +7702,7 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
 })
 
 test("text selected in a reply is quoted in the composer, a line apart from what is written after it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("quote me please")
@@ -7688,7 +7743,7 @@ test("text selected in a reply is quoted in the composer, a line apart from what
 })
 
 test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and names the Thread it came from", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("remember apples")
@@ -7733,7 +7788,7 @@ test("a reply forks its Thread, as in T3 Code: the fork opens in its Pane and na
 })
 
 test("Edit from here takes the Thread back to before a message, as in T3 Code, and the message goes back to the composer", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("remember apples")
@@ -7777,7 +7832,7 @@ test("Edit from here takes the Thread back to before a message, as in T3 Code, a
 })
 
 test("an Edit whose answer is lost puts the message back in the composer once the Task went back, and not where it stayed", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   // Each rewind is answered as one cut off on its way; with `reaches`
   // the engine runs it all the same.
@@ -7848,7 +7903,7 @@ test("an Edit whose answer is lost puts the message back in the composer once th
 })
 
 test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -7897,7 +7952,7 @@ test("a narrow window hides the sidebar, and Alt+A shows it over the Strip", asy
 })
 
 test("the sidebar over the Strip goes once it opened a menu, a Thread or the settings", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -7948,7 +8003,7 @@ test("the sidebar over the Strip goes once it opened a menu, a Thread or the set
 })
 
 test("with no Pane in focus, the window's keys work as the Banda menu fades", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   // An empty workspace: no Pane's tile takes the focus as the menu closes.
   await page
@@ -8054,7 +8109,7 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
 })
 
 test("the sidebar marks the row in focus, and after a row's click Alt+Enter starts where it stands", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const focused = page
@@ -8113,7 +8168,7 @@ test("the sidebar marks the row in focus, and after a row's click Alt+Enter star
 })
 
 test("the sidebar's edge drags its width, which the Strip follows and the window keeps", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -8176,7 +8231,7 @@ test("the sidebar's edge drags its width, which the Strip follows and the window
 })
 
 test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, and its pin makes it a column", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -8232,7 +8287,7 @@ test("Alt+` drops the drawer: a Thread over the workspace that stays as it was, 
 })
 
 test("the drawer's New Thread changes Project in the drawer, and the workspace under it stays as it was, its terminal running", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   await newProject(page, "Brand")
@@ -8290,7 +8345,7 @@ test("the drawer's New Thread changes Project in the drawer, and the workspace u
 })
 
 test("a Pane pops out into a window of its own, its place keeps a stand-in, and closing that window brings it back", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, app } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello")
@@ -8367,7 +8422,7 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
 })
 
 test("the Pane menu sizes a column, and the header's right, double and middle clicks work it", async () => {
-  window = await startWindow({ look: "[columns]\nmin = 10\n" })
+  window = await startWindow({ old: true, look: "[columns]\nmin = 10\n" })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await composer.fill("hello")
@@ -8413,7 +8468,7 @@ test("the Pane menu sizes a column, and the header's right, double and middle cl
 })
 
 test("a column moved along the Strip by Alt+Shift+Arrows stays in view", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -8447,7 +8502,7 @@ test("a column moved along the Strip by Alt+Shift+Arrows stays in view", async (
 })
 
 test("Alt+Up and Down go on past a column's end to the workspace there, and with Shift take the Pane along", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -8493,7 +8548,7 @@ test("Alt+Up and Down go on past a column's end to the workspace there, and with
 })
 
 test("Alt+Shift+PageUp and PageDown move the workspace on screen, never under the empty one", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page } = window
   const { thread, composer } = await firstTask(page)
   await expect(composer).toBeFocused()
@@ -8521,7 +8576,7 @@ test("Alt+Shift+PageUp and PageDown move the workspace on screen, never under th
 })
 
 test("markdown shows local images, video and audio, with an image preview and working playback", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -8612,7 +8667,7 @@ test("markdown shows local images, video and audio, with an image preview and wo
 })
 
 test("a Pane gets a URL for any file the Person opens, served as what it is and never as a page; a reply's media stays media", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   await firstThread(page)
   const folder = join(dir, "root", "Work")
@@ -8653,7 +8708,7 @@ test("a Pane gets a URL for any file the Person opens, served as what it is and 
 })
 
 test("markdown renders Mermaid and math in the look's light and dark, keeping code and escaped currency as text", async () => {
-  window = await startWindow({ look: 'mode = "light"\n' })
+  window = await startWindow({ old: true, look: 'mode = "light"\n' })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill(
@@ -8743,7 +8798,7 @@ flowchart LR
 })
 
 test("No Project creates a folder only on the first message", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toBeVisible()
@@ -8767,6 +8822,7 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
   // draft shows its mode as another Project reads it, and none where
   // there is none, as here: the engine gives it.
   window = await startWindow({
+    old: true,
     other: true,
     files: { "config/agents.toml": '[start.other]\nmode = "auto"\n' },
   })
@@ -8786,7 +8842,7 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
 })
 
 test("a mode picked in a No Project draft is the one its Thread starts in", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   // Its mode shows as Work reads it, once there is a Work.
   await firstThread(page)
@@ -8810,7 +8866,7 @@ test("a mode picked in a No Project draft is the one its Thread starts in", asyn
 })
 
 test("No Project keeps its first attachment and message in one folder", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toBeVisible()
@@ -8834,7 +8890,7 @@ test("No Project keeps its first attachment and message in one folder", async ()
 })
 
 test("a No Project Thread becomes a Project and keeps working after its folder moves", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
   await composer.fill("promote this")
@@ -8872,7 +8928,7 @@ test("a No Project Thread becomes a Project and keeps working after its folder m
 })
 
 test("promotion can keep the folder where it is", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
   await composer.fill("keep here")
@@ -8899,7 +8955,7 @@ test("promotion can keep the folder where it is", async () => {
 })
 
 test("moving a No Project folder waits for its Turn and terminals", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const composer = page.getByRole("textbox", { name: "Message to Fake AI" })
   await composer.fill("please ask first")
@@ -8950,7 +9006,7 @@ test("moving a No Project folder waits for its Turn and terminals", async () => 
 })
 
 test("a tool's images show under its line, enlarge on a click, and remain after a reload", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("tool images raw")
@@ -8998,7 +9054,7 @@ test("a tool's images show under its line, enlarge on a click, and remain after 
 })
 
 test("a look at the screen is a line with its picture under it, out of its turn's fold (ADR 0155, decision 5)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("look at the screen")
@@ -9019,7 +9075,7 @@ test("a look at the screen is a line with its picture under it, out of its turn'
 })
 
 test("an Agent binds Banda's keys for its Person: Alt+M fills the column, Ctrl+Alt+H opens an address (ADR 0071)", async () => {
-  window = await startWindow({ files: widths('alone = "1/2"') })
+  window = await startWindow({ old: true, files: widths('alone = "1/2"') })
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
   const { thread, composer } = await firstThread(page)

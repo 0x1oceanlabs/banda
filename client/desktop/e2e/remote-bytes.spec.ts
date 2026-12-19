@@ -72,7 +72,7 @@ async function openedHere() {
     )
   )
   copyFileSync(join(import.meta.dirname, "media.webm"), join(here, "clip.webm"))
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   // This machine's engine runs once the window's list is drawn: no Project

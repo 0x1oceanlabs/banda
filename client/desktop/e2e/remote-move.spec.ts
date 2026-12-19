@@ -75,7 +75,7 @@ async function onBoth() {
   git(here, "commit", "-qam", "Never pushed")
   put(here, { "feed.txt": "one\ntwo\nthree\n", "notes.txt": "new\n" })
   const theirs = JSON.parse(arc.banda("project", "add", there)).ok.id as string
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   const ours = JSON.parse(window.banda("project", "add", here)).ok.id as string
   const notes = join(arc.code.here, "notes")

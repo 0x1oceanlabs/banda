@@ -90,7 +90,7 @@ async function opened({
   const project = JSON.parse(arc.banda("project", "add", there)).ok.id as string
   arc.send(project, TITLE)
   await expect.poll(() => arc!.states(project)).toEqual([[TITLE, "done"]])
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   await arcOf(page).getByText(TITLE).click()
   const thread = page.getByRole("region", { name: TITLE, exact: true })

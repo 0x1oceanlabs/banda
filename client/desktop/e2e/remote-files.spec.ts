@@ -94,7 +94,7 @@ async function onArc(files: Record<string, string | Uint8Array> = {}) {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   await arcOf(page).getByText(TITLE).click()
   const thread = page.getByRole("region", { name: TITLE, exact: true })
