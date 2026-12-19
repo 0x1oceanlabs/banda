@@ -94,11 +94,9 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
   const list = tab.locator("[data-next-side]")
   await expect(list).toBeAttached()
   await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
-  // Quiet is the Bar's bell's (#4436), on a phone too.
+  // The Bar's bell (#4436) is in the list's foot, as a phone has no Bar.
   await expect(
-    tab
-      .getByRole("banner")
-      .getByRole("button", { name: /^(Notifications|Quiet)/ })
+    list.getByRole("button", { name: /^(Notifications|Quiet)/ })
   ).toBeAttached()
 
   // Each act is a thumb wide, at its row's end: no sign is under one, and
