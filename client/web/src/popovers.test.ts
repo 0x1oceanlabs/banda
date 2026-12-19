@@ -6,8 +6,16 @@
  * width, a padding or a gap of its own.
  */
 import { join, relative } from "node:path"
-import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
-import { expect, test } from "vitest"
+import {
+  code,
+  drawingFiles,
+  openingTags,
+  READS_EVERY_FILE,
+} from "@banda/ui/testing/architecture"
+import { expect, test, vi } from "vitest"
+
+// It parses every drawing file, as a process of its own.
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const ROOT = join(__dirname, "../../..")
 
