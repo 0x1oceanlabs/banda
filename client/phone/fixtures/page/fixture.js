@@ -123,6 +123,22 @@
       frames[name](frame)
       document.body.appendChild(frame)
     })
+    // A nested document that asks for this document's own address is no
+    // load of the main document: the phone still answers this one.
+    var own = document.createElement("iframe")
+    own.style.display = "none"
+    own.setAttribute("sandbox", "allow-scripts")
+    own.onload = function () {
+      var late = setTimeout(function () {
+        write("NOT ANSWERED after a nested document asked this address", true)
+      }, 3000)
+      ask({ says: "place" }).then(function () {
+        clearTimeout(late)
+        write("nested, this address: the phone still answers this document")
+      })
+    }
+    own.src = location.href
+    document.body.appendChild(own)
   }
 
   /** A session at the machine's door, by hand: the door's challenge, a
