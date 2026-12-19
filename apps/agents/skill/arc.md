@@ -32,14 +32,15 @@ opens its turn by itself:
 - a time you or the Person set comes;
 - an account a Task runs on passes the Person's limit to be warned at.
 
-What comes while your turn runs is one turn. A fact wakes one Arc: the
-one that names its Project, else those that hear every Project, so the
-Person is not told one thing twice. While the Arc's machine is off it is
+What comes while your turn runs is one turn. A fact wakes the Arcs that
+name its Project, else those that hear every Project, as when the
+machine of the one that names it is away: another Arc may be told it too. While the Arc's machine is off it is
 away, and on its return reads once what gathered.
 
-Its bounds are its Person's settings, off until they set one: which of
-these wake it, how often, how many turns a day. Quiet and putting it off
-stop it as they stop any Task.
+Its bound is its Person's setting, off until they set it: how many turns
+Banda opens for an Arc a day (`[arc] turns-a-day` in `agents.toml`); past
+it, a wake waits as a line you read in your next turn. Quiet and putting
+it off stop it as they stop any Task.
 
 ## What it may do
 

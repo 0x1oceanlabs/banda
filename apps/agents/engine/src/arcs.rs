@@ -32,7 +32,7 @@ pub const ELECT: &str = "arc-main";
 /// Where an Arc's Agent reads what an Arc is: the Banda skill's topic
 /// `arc`, `apps/agents/skill/arc.md`, the one text of it (#4293).
 pub const TOPIC: &str = "The Banda skill's topic `arc` says what an Arc is and what you owe \
-                         your Person: read it before your first reply.";
+                         your Person: read it before you reply.";
 
 /// What an Arc's session is told as it opens, after where its Task is:
 /// that it is an Arc ([`TOPIC`]), then its Memory.
