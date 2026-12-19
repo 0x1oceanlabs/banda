@@ -69,7 +69,7 @@ What an Agent in a Task may call as a tool of `banda mcp`:
 
 What an Agent does seldom, each a command by its name, `banda <name> --help`, and a tool in Codex alone:
 
-- `point`: Shows your Person another Task's Question, asked with `ask`, of any Project or machine, where you are in your reply: they answer it there or in its Task. That Task's card names it as `asks`. Point at it; never retell or relay it.
+- `point`: Shows your Person another Task's Question, asked with `ask`, of any Project or machine, where you are in your reply: they answer it there or in its Task. That Task's card names it as `asks` (`stands.by` from an engine before). Point at it; never retell or relay it.
 - `decisions`: What your Person decided in this Project: the latest 50 Questions its Agents asked with `ask`, open or answered, with its Task, what it is about, the answers offered, what they answered, who and when; with `on`, those on that pull request's or issue's page; with `answered`, only those answered, the latest answered first. Read an answer here, rather than have it typed to you again.
 - `unask`: Takes back a Question you asked with `ask` that needs no answer any more, as when a plan your Person approved answers it: they see it is no longer asked. `why` is kept with it, if you give it. `question` names it, by its entry, when your Task has several open.
 

@@ -979,8 +979,9 @@ banda_kernel::methods! {
         command ask(own_asks::AskPerson) -> String, Write, tool "ask";
         /// Shows your Person another Task's Question, asked with `ask`, of
         /// any Project or machine, where you are in your reply: they answer
-        /// it there or in its Task. That Task's card names it as `asks`.
-        /// Point at it; never retell or relay it.
+        /// it there or in its Task. That Task's card names it as `asks`
+        /// (`stands.by` from an engine before). Point at it; never retell
+        /// or relay it.
         command point(points::Point) -> String, Write, tool "point", seldom;
         /// What a pointer shows: its Question, read where it is (#4091).
         call pointed(points::PointedAsk) -> points::Pointed, Read;

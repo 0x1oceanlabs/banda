@@ -1900,7 +1900,7 @@ pub fn asking_rows(sql: &Connection, thread: ThreadId) -> Result<Vec<AskingRow>,
             choices,
             asker: None,
             held: row.get(5)?,
-            ask: row.get::<_, Option<String>>(7)?.as_deref() == Some(crate::own_asks::APP),
+            ask: crate::own_asks::asked_with_ask(row.get::<_, Option<String>>(7)?.as_deref()),
         };
         let whose = (row.get::<_, Option<SubagentId>>(3)?, row.get(4)?);
         Ok((question, whose))

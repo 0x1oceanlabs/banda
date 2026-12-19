@@ -34,6 +34,12 @@ use ts_rs::TS;
 
 /// Who asks such a Question: this module, which tells the answer.
 pub(crate) const APP: &str = "agents.asks";
+
+/// Whether a Question of `app` was asked with `ask`: the one Banda tells
+/// the answer of, and another Task points at.
+pub(crate) fn asked_with_ask(app: Option<&str>) -> bool {
+    app == Some(APP)
+}
 /// The answers of its form: the Person's, and none.
 const SUBMIT: &str = "accept";
 const SKIP: &str = "decline";
@@ -272,7 +278,8 @@ pub fn unask(tx: &mut Tx<'_>, author: Participant, unask: Unask) -> Result<Strin
 /// Who asked the Question `item` with `ask`; none for any other entry.
 fn who_asked(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Participant>, Error> {
     Ok(store::item(sql, item)?.and_then(|(_, item)| {
-        let ours = matches!(&item.body, Body::Question { app: Some(app), .. } if app == APP);
+        let ours =
+            matches!(&item.body, Body::Question { app, .. } if asked_with_ask(app.as_deref()));
         ours.then_some(item.author)
     }))
 }
@@ -282,15 +289,10 @@ fn who_asked(sql: &rusqlite::Connection, item: ItemId) -> Result<Option<Particip
 /// that the Task takes others while it waits, nor Banda's own for a held
 /// message.
 pub fn asks_otherwise(sql: &rusqlite::Connection, thread: ThreadId) -> Result<bool, Error> {
-    for (asking, _) in store::asking_rows(sql, thread)? {
-        if asking.held.is_some() {
-            continue;
-        }
-        if who_asked(sql, asking.item)?.is_none() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    let rows = store::asking_rows(sql, thread)?;
+    Ok(rows
+        .iter()
+        .any(|(asking, _)| asking.held.is_none() && !asking.ask))
 }
 
 /// `given` as one line, trimmed, or none when it is blank or not given.
