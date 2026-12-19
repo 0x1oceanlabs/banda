@@ -23,7 +23,7 @@ use crate::limits::Reader;
 use crate::model::{HarnessView, Limits, LimitsLook};
 use crate::setup::Setup;
 use crate::usage::UsageNow;
-use crate::{FILE, Harnesses};
+use crate::{FILE, Harnesses, Warned};
 use banda_kernel::{
     Call, Error, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Tool,
 };
@@ -101,8 +101,46 @@ impl HarnessesModule {
     }
 }
 
+banda_kernel::facts! {
+    /// What the harnesses module writes: each about a Harness by its ID,
+    /// but `list_changed` and `usage_changed`, which are the machine's.
+    pub enum Fact in "harnesses/", version 1 {
+        /// A sign-in or a sign-out: every process of the Harness goes.
+        /// An account removed says which one the Harness went to.
+        #[serde(rename = "account_changed")]
+        AccountChanged(Option<Removed>),
+        /// The list reads otherwise, with no subject: a window reads it
+        /// again. A rename is one, and ends no Turn, as an
+        /// `account_changed` would (ADR 0108, decision 4).
+        #[serde(rename = "list_changed")]
+        ListChanged,
+        /// A read of the Harness's limits was kept.
+        #[serde(rename = "limits_changed")]
+        LimitsChanged,
+        /// A window of the Harness's account stands at `[limits] warn` or
+        /// over it.
+        #[serde(rename = "limits.warned")]
+        LimitsWarned(Warned),
+        /// What the Harnesses' journals say they used changed.
+        #[serde(rename = "usage_changed")]
+        UsageChanged,
+    }
+}
+
+/// What `account_changed` says of an account removed: the one its Harness
+/// goes on with.
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export_to = "harnesses/")]
+pub struct Removed {
+    /// Always true: it tells this payload from a sign-in's, which is none.
+    #[ts(type = "true")]
+    pub removed: bool,
+    /// The account the Harness goes on with.
+    pub to: String,
+}
+
 banda_kernel::methods! {
-    HarnessesModule(Call) as "HarnessesMethods" in "harnesses/" {
+    HarnessesModule(Call) as "HarnessesMethods" in "harnesses/" facts Fact {
         /// The Harnesses this computer can start.
         call list(Nothing) -> Vec<HarnessView>, Read, tool "accounts", seldom;
         /// The machine's Accounts in one answer (ADR 0108, decision 4):

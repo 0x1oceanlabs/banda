@@ -18,6 +18,7 @@ use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
 use crate::kinds::Kind;
 use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
+use crate::module::{Fact, Removed};
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
@@ -34,7 +35,6 @@ pub(crate) use omarchy::Omarchy;
 use profiles::Profiles;
 use secrets::{Kept, Secrets};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 pub use sign_ins::{AccountSignIn, Login};
 pub(crate) use sign_ins::{Held as SignInHeld, digest};
 pub use starts::{Out, StartsOn, StartsOnNow};
@@ -49,16 +49,8 @@ use ts_rs::TS;
 pub const BY_ITS_COMMANDS: &str = "An Account is changed with banda account, as anyone changes \
                                    it: rename, enable, disable, default, fallback.";
 
-/// The version of every event this module writes.
-const VERSION: u32 = 1;
-
-/// What a sign-in or sign-out writes; its subject is the Harness's ID.
+/// The kind of [`Fact::AccountChanged`], which its listeners hear by.
 const ACCOUNT_CHANGED: &str = "account_changed";
-
-/// What a list that reads otherwise writes, with no subject: a window
-/// reads the list again. A rename is one, and ends no Turn, as an
-/// `account_changed` would (ADR 0108, decision 4).
-const LIST_CHANGED: &str = "list_changed";
 
 /// How long the module's own process of a Harness may sit with nothing
 /// asked.
@@ -369,7 +361,7 @@ impl Accounts {
                 let owner = Participant::Person(project.owner());
                 let wrote = project
                     .write(move |tx| {
-                        tx.emit(LIST_CHANGED, VERSION, None, owner, &Value::Null)?;
+                        Fact::ListChanged.emit(tx, None, owner)?;
                         Ok(())
                     })
                     .await;
@@ -595,13 +587,11 @@ impl Accounts {
         let author = call.participant();
         let to = call
             .command(move |tx| {
-                tx.emit(
-                    ACCOUNT_CHANGED,
-                    VERSION,
-                    Some(&args.harness),
-                    author,
-                    &serde_json::json!({"removed": true, "to": to}),
-                )?;
+                let removed = Removed {
+                    removed: true,
+                    to: to.clone(),
+                };
+                Fact::AccountChanged(Some(removed)).emit(tx, Some(&args.harness), author)?;
                 Ok(to)
             })
             .await?;
@@ -1110,7 +1100,7 @@ fn tell_changed(
     by: Participant,
     harness: &str,
 ) -> Result<(), banda_kernel::Error> {
-    let changed = tx.emit(ACCOUNT_CHANGED, VERSION, Some(harness), by, &Value::Null);
+    let changed = Fact::AccountChanged(None).emit(tx, Some(harness), by);
     changed.map(|_| ())
 }
 
@@ -1283,6 +1273,13 @@ impl Host for Asker {
 mod tests {
     use super::*;
     use keyring_core::CredentialStore;
+
+    /// The listeners of a sign-in hear the kind its fact is written as.
+    #[test]
+    fn the_listeners_hear_the_kind_account_changed_is_written_as() {
+        let written = serde_json::to_value(Fact::AccountChanged(None)).unwrap();
+        assert_eq!(written["kind"], ACCOUNT_CHANGED);
+    }
 
     #[test]
     fn an_api_key_account_signs_in_to_console_or_with_its_key_alone() {

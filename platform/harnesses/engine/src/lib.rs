@@ -28,7 +28,7 @@ pub use accounts::secrets::{Kept, Secrets};
 pub use limits::Warned;
 pub use list::claude_sessions;
 pub use list::{Cli, Credentials, FILE, Harness, Harnesses, LimitsSettings, Place};
-pub use module::{HarnessesModule, LimitsNow, SETTINGS};
+pub use module::{Fact, HarnessesModule, LimitsNow, Removed, SETTINGS};
 pub use setup::{Setup, SetupStep, StepState};
 
 pub mod usage;

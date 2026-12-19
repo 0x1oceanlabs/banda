@@ -24,6 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, WindowKind};
+use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
 use banda_kernel::{Error, ModuleProject, Participant};
 use rusqlite::{Connection, OptionalExtension};
@@ -34,16 +35,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ts_rs::TS;
-
-/// What a kept read says; its subject is the Harness's ID.
-pub(crate) const LIMITS_CHANGED: &str = "limits_changed";
-
-/// What a read says that finds an account past `[limits] warn`; its
-/// subject is the Harness's ID, its payload a [`Warned`].
-const LIMITS_WARNED: &str = "limits.warned";
-
-/// The version of `limits_changed` and of `limits.warned`.
-const VERSION: u32 = 1;
 
 /// The name of its listener of the accounts, which reads a Harness again
 /// after its account changed: the kernel keeps its place in the log by it.
@@ -397,15 +388,9 @@ async fn keep(
                  ON CONFLICT (harness) DO UPDATE SET kept = excluded.kept",
                 (&id, &text),
             )?;
-            tx.emit(
-                LIMITS_CHANGED,
-                VERSION,
-                Some(&id),
-                owner,
-                &serde_json::Value::Null,
-            )?;
+            Fact::LimitsChanged.emit(tx, Some(&id), owner)?;
             for warned in new {
-                tx.emit(LIMITS_WARNED, VERSION, Some(&id), owner, &warned)?;
+                Fact::LimitsWarned(warned).emit(tx, Some(&id), owner)?;
             }
             Ok(())
         })

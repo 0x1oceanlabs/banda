@@ -31,6 +31,10 @@ PR.
   Each entry says its own; `LimitId` is the same from all that are signed
   in to one account. It is said by the reads there are. A read that failed as
   another account had signed in keeps none of the windows before it.
+- **What it writes is declared once** (#4313): `account_changed`,
+  `list_changed`, `limits_changed`, `limits.warned` and `usage_changed`
+  are `Fact` in `engine/src/module.rs`, which the contract's
+  `harnesses/Fact.ts` is written from.
 - **One who only reads, a viewer, is told an Account by its name**
   (#3418): `sign_ins`, `limits`, `list` and `accounts` answer them no
   address, no program's arguments and no other machine's logins, and
