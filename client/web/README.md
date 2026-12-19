@@ -172,7 +172,8 @@ PR.
   gone, the Bar kept), and in a window of its own (`pane.pop-out`), whose
   place in the card says so and offers "Back here". Alt+O
   (`overview.toggle`) puts the overview over the card
-  (`next/Overview.tsx`, row 99): every open Task a small card, its mark,
+  (`next/Overview.tsx`, row 99), drawn from the Window's root after the
+  pages' layer, as every cover is (`window/Overviews.tsx`, #4418): every open Task a small card, its mark,
   Project and Panes, the Panes of no Task below, as `groupsOf` of
   `tiling/card.ts` reads them; a field finds by name, the arrows pick,
   ↵ goes there by `pane.pick`, the sidebar row's action. A Thread and a Pane stacked
