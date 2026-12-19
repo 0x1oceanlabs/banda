@@ -2806,6 +2806,52 @@ async fn a_viewer_is_told_of_the_machines_log_what_their_own_window_shows() {
     }
 }
 
+/// A member backs up a Project of theirs to their own phrase, kept on
+/// this machine: it opens by their words and not by the owner's (#3049).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_backs_up_a_project_of_theirs_to_their_own_phrase() {
+    let engine = Engine::start_served();
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let made = commanded(
+        &mut session,
+        "projects.create",
+        None,
+        json!({ "name": "Ann's" }),
+    )
+    .await;
+    let project = made["ok"]["id"].clone();
+    assert!(project.is_string(), "{made}");
+    let ask = |method: &str, params: Value| json!({ "type": "call", "id": 1, "method": method, "params": params });
+    let words = |shown: &Value| {
+        let words = shown["words"].as_array().unwrap().iter();
+        words
+            .map(|one| one.as_str().unwrap())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let shown = called(&mut session, ask("network.phrase", json!({}))).await;
+    let keep = json!({ "recipient": shown["ok"]["recipient"] });
+    let kept = commanded(&mut session, "network.keep_phrase", None, keep).await;
+    assert!(kept.get("error").is_none(), "{kept}");
+    let hers = words(&shown["ok"]);
+    let owners = engine.banda(&["call", "network.phrase"]);
+    let keep = json!({ "recipient": owners["ok"]["recipient"] }).to_string();
+    engine.banda(&["call", "network.keep_phrase", "--params", &keep]);
+    let theirs = words(&owners["ok"]);
+
+    let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("ann.banda");
+    let backup = json!({ "project": project, "to": file });
+    let backed = called(&mut session, ask("projects.backup", backup)).await;
+    assert!(backed["ok"]["size"].is_number(), "{backed}");
+    let peek = |words: &str| json!({ "from": file, "phrase": words }).to_string();
+    let read = engine.banda(&["call", "projects.peek", "--params", &peek(&hers)]);
+    assert_eq!(read["ok"]["name"], "Ann's", "{read}");
+    let refused = engine.refused(&["call", "projects.peek", "--params", &peek(&theirs)]);
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+}
+
 /// A gateway account's key is the machine admin's to read, and its own
 /// Harness's: an invited member is refused it (#3371).
 #[cfg(unix)]

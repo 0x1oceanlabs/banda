@@ -275,9 +275,12 @@ recipient as it seals), kept as its `seal` entry in
 the log, the last by `at` holding: written only where it changed, and
 a new one an hour after the last at most, so no device fills the log.
 One this Banda does not read is left out, not a refusal of every file. A device that said none is no
-recipient yet, and one removed is none from then on. It seals the
-owner's file alone: a team member's waits for keys of their own, the
-admins' devices beside them, and is refused in words until then (#3049).
+recipient yet, and one removed is none from then on. That is the
+owner's file. A team member's is sealed to their own phrase and devices
+and to each admin's devices (#3049): a member makes a phrase of their
+own by `network.phrase`. Their devices' seal keys are on their records
+kept apart from the log, and their phrase's public half in
+`members-keys.json`, which this machine alone keeps.
 A device opens a file by that key, which never leaves it: its page
 unwraps the file's key from the stanza `projects.sealed_to` says
 (`client/web/src/devices/seal.ts`, the one place of the window with a

@@ -238,7 +238,7 @@ network.installing	administer	read	stream	-	-	-	yes
 network.invitation	read	read	call	-	-	-	-
 network.invite	read	act	command	-	-	-	-
 network.join	administer	act	command	-	-	-	-
-network.keep_phrase	administer	act	command	-	-	-	-
+network.keep_phrase	write	act	command	-	-	-	-
 network.leave	read	act	command	-	-	yes	-
 network.list	administer	read	call	-	-	-	-
 network.log	administer	read	call	-	-	-	-
@@ -248,7 +248,7 @@ network.members	read	read	stream	-	-	-	-
 network.mine	read	read	call	-	-	-	-
 network.nearby	administer	read	call	-	-	-	-
 network.open_port	administer	read	stream	-	-	-	yes
-network.phrase	administer	act	call	-	-	-	-
+network.phrase	write	act	call	-	-	-	-
 network.ping	administer	read	stream	-	yes	-	-
 network.push_to	read	act	command	-	-	-	-
 network.push_try	read	act	command	-	-	-	-

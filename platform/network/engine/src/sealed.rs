@@ -26,11 +26,19 @@
 //! says the file's X25519 stanzas ([`Sealer::wrapped`]), the device's page
 //! unwraps the file's key from the one sealed to it, as age does
 //! (`client/web/src/devices/seal.ts`), and hands back that key alone
-//! ([`Opening::Key`]), which age checks against the file's header. Not
-//! here yet: a team's admins' devices.
+//! ([`Opening::Key`]), which age checks against the file's header.
+//!
+//! On a team's machine, a member's file is sealed to their own phrase and
+//! devices, and to the admins' devices (#3049). A member's devices are
+//! kept apart from the owner's log (ADR 0179, decision 15), each with its
+//! seal key, and so is their phrase's public half, in
+//! `members-keys.json`, which this machine alone keeps. The owner's file
+//! is sealed as before, to the log's phrase and devices alone.
 #![allow(deprecated)]
 
-use crate::{NetworkModule, Owner, Paired, internal, log};
+use crate::files::{keep_json, read_or_set_aside};
+use crate::invited::person;
+use crate::{NetworkModule, Owner, Paired, PairedDevice, internal, log};
 use age::x25519;
 use age_core::format::{FileKey, Stanza};
 use banda_kernel::{Call, DeviceId, Opening, PersonId, Refusal, Sealer, Sealing, Wrapped, now_ms};
@@ -42,7 +50,10 @@ use ring::rand::{SecureRandom, SystemRandom};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::io::{self, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use ts_rs::TS;
 use zeroize::Zeroizing;
 
@@ -67,6 +78,16 @@ pub struct Phrase {
     /// Its public half, as age writes a recipient: what the network's log
     /// says and the files made from now on are sealed to.
     pub recipient: String,
+}
+
+/// A new phrase of 24 words Banda draws, and its public half.
+fn drawn() -> Result<Phrase, Refusal> {
+    let mut entropy = Zeroizing::new([0u8; 32]);
+    SystemRandom::new().fill(&mut *entropy).map_err(internal)?;
+    let phrase = Mnemonic::from_entropy(&*entropy).map_err(internal)?;
+    let recipient = identity(&phrase).to_public().to_string();
+    let words = phrase.words().map(str::to_owned).collect();
+    Ok(Phrase { words, recipient })
 }
 
 /// The age key the words of a phrase give.
@@ -141,6 +162,50 @@ pub struct Phrasing {
     pub new: bool,
 }
 
+/// Each member's kept recovery phrase, its public half, as their file has
+/// it, apart from the owner's log as their devices are (ADR 0179, decision
+/// 15); and the phrase each was shown last and has not kept yet.
+pub(crate) struct Apart {
+    kept: Mutex<BTreeMap<PersonId, String>>,
+    file: PathBuf,
+    phrased: Mutex<BTreeMap<PersonId, String>>,
+}
+
+/// The file of the members' phrases, in the network's state.
+const MEMBERS_KEYS: &str = "members-keys.json";
+
+impl Apart {
+    pub(crate) fn open(state: &Path) -> io::Result<Apart> {
+        let file = state.join(MEMBERS_KEYS);
+        let kept = read_or_set_aside(&file, "the members' phrases file")?.unwrap_or_default();
+        Ok(Apart {
+            kept: Mutex::new(kept),
+            file,
+            phrased: Mutex::default(),
+        })
+    }
+
+    /// Keeps `recipient` as `person`'s phrase, written before it holds.
+    fn keep(&self, person: PersonId, recipient: String) -> Result<(), Refusal> {
+        let mut kept = self.kept.lock().unwrap();
+        let mut changed = kept.clone();
+        changed.insert(person, recipient);
+        keep_json(&self.file, &changed).map_err(internal)?;
+        *kept = changed;
+        Ok(())
+    }
+}
+
+fn kept_already() -> Refusal {
+    Refusal::conflict(
+        "A recovery phrase is kept already, and seals your files: ask for a new one, `new`, to replace it.",
+    )
+}
+
+fn not_kept() -> Refusal {
+    Refusal::conflict("Those words were not kept and open nothing: ask for a new phrase.")
+}
+
 /// The phrase the Person kept (`network.keep_phrase`).
 #[derive(Debug, Deserialize, JsonSchema, TS)]
 #[ts(export, export_to = "network/")]
@@ -159,18 +224,29 @@ pub struct SealKey {
 }
 
 impl NetworkModule {
-    /// `network.phrase`: the owner's alone.
+    /// `network.phrase`: the owner's, in the network's log; a member's
+    /// own, on this machine alone.
     pub(crate) async fn phrase(&self, call: Call, ask: Phrasing) -> Result<Phrase, Refusal> {
-        let owner = self.owners(&call)?;
         let paired = self.paired.clone();
-        crate::written(move || paired.new_phrase(owner, ask.new)).await
+        match self.owners(&call) {
+            Ok(owner) => crate::written(move || paired.new_phrase(owner, ask.new)).await,
+            Err(_) => {
+                let member = person(&call)?;
+                crate::written(move || paired.member_phrase(member, ask.new)).await
+            }
+        }
     }
 
-    /// `network.keep_phrase`: the owner's alone.
+    /// `network.keep_phrase`: the caller's own, as `phrase` made it.
     pub(crate) async fn keep_phrase(&self, call: Call, kept: KeepPhrase) -> Result<(), Refusal> {
-        let owner = self.owners(&call)?;
         let paired = self.paired.clone();
-        crate::written(move || paired.keep_phrase(owner, kept.recipient)).await
+        match self.owners(&call) {
+            Ok(owner) => crate::written(move || paired.keep_phrase(owner, kept.recipient)).await,
+            Err(_) => {
+                let member = person(&call)?;
+                crate::written(move || paired.member_keeps(member, kept.recipient)).await
+            }
+        }
     }
 
     /// `network.seal_key`: said by a device of the network for itself.
@@ -190,17 +266,36 @@ impl Paired {
         // then holds against this one.
         let follows = self.recovery_made();
         if !new && follows.is_some() {
-            return Err(Refusal::conflict(
-                "A recovery phrase is kept already, and seals your files: ask for a new one, `new`, to replace it.",
-            ));
+            return Err(kept_already());
         }
-        let mut entropy = Zeroizing::new([0u8; 32]);
-        SystemRandom::new().fill(&mut *entropy).map_err(internal)?;
-        let phrase = Mnemonic::from_entropy(&*entropy).map_err(internal)?;
-        let recipient = identity(&phrase).to_public().to_string();
-        *self.0.phrased.lock().unwrap() = Some((recipient.clone(), follows));
-        let words = phrase.words().map(str::to_owned).collect();
-        Ok(Phrase { words, recipient })
+        let phrase = drawn()?;
+        *self.0.phrased.lock().unwrap() = Some((phrase.recipient.clone(), follows));
+        Ok(phrase)
+    }
+
+    /// A new recovery phrase of the member `person`'s own, as
+    /// [`Self::new_phrase`] makes the owner's: it holds once they kept it.
+    fn member_phrase(&self, person: PersonId, new: bool) -> Result<Phrase, Refusal> {
+        let apart = &self.0.apart;
+        if !new && apart.kept.lock().unwrap().contains_key(&person) {
+            return Err(kept_already());
+        }
+        let phrase = drawn()?;
+        (apart.phrased.lock().unwrap()).insert(person, phrase.recipient.clone());
+        Ok(phrase)
+    }
+
+    /// Keeps the phrase the member `person` was shown last, `recipient`:
+    /// their files made from now on are sealed to it.
+    fn member_keeps(&self, person: PersonId, recipient: String) -> Result<(), Refusal> {
+        let apart = &self.0.apart;
+        let mut phrased = apart.phrased.lock().unwrap();
+        if phrased.get(&person) != Some(&recipient) {
+            return Err(not_kept());
+        }
+        apart.keep(person, recipient)?;
+        phrased.remove(&person);
+        Ok(())
     }
 
     /// Says the phrase shown last, `recipient`, in the network's log,
@@ -214,9 +309,7 @@ impl Paired {
         let mut log = self.0.log.lock().unwrap();
         let held = log.read().recovery.as_ref().map(|held| held.at);
         if !matches!(&*phrased, Some((shown, at)) if *shown == recipient && *at == held) {
-            return Err(Refusal::conflict(
-                "Those words were not kept and open nothing: ask for a new phrase.",
-            ));
+            return Err(not_kept());
         }
         let now = now_ms();
         let at = held.map_or(now, |held| now.max(held.saturating_add(1)));
@@ -271,10 +364,22 @@ impl Sealing for Sealed {
 impl Paired {
     /// Says `seal` in the network's log as the seal key of `device`, one
     /// of the network's own, where it is not what the log says already: a
-    /// device's page says it as it first reaches each machine.
+    /// device's page says it as it first reaches each machine. A member's
+    /// device keeps it on its own record, apart, on this machine alone.
     fn say_seal(&self, device: DeviceId, seal: String) -> Result<(), Refusal> {
         recipient_of(&seal)
             .ok_or_else(|| Refusal::invalid("This is no X25519 key: 32 bytes, as base64url."))?;
+        let members = self.listed_apart();
+        if let Some(one) = members.iter().find(|one| one.id == device) {
+            if one.seal.as_ref() != Some(&seal) {
+                let said = |apart: &mut Vec<PairedDevice>| {
+                    let one = apart.iter_mut().filter(|one| one.id == device);
+                    one.for_each(|one| one.seal = Some(seal.clone()));
+                };
+                self.change_apart(|one| one.id == device, said)?;
+            }
+            return Ok(());
+        }
         let _changing = self.0.changing.lock().unwrap();
         let mut log = self.0.log.lock().unwrap();
         let host_key = self.host_key_text();
@@ -323,20 +428,46 @@ impl Paired {
             )
         })?;
         let phrase = recovery.recipient.parse().map_err(internal)?;
-        // A seal key this Banda does not read, as a later one's kind, is
-        // left out, not a refusal of every file.
+        Ok(std::iter::once(phrase).chain(self.sealing(read)).collect())
+    }
+
+    /// The seal keys of the network's devices `read` says, but removed
+    /// ones: the owner's devices.
+    fn sealing(&self, read: &log::Read) -> Vec<x25519::Recipient> {
         let host_key = self.host_key_text();
-        let devices = (read.devices.iter())
+        (read.devices.iter())
             .filter(|one| one.removed_for(&host_key).is_none())
             .filter_map(|one| one.seal.as_ref())
-            .filter_map(|seal| {
-                let recipient = recipient_of(&seal.recipient);
-                if recipient.is_none() {
-                    tracing::warn!("a device's seal key is not read: it is no recipient");
-                }
-                recipient
-            });
-        Ok(std::iter::once(phrase).chain(devices).collect())
+            .filter_map(|seal| read_seal(&seal.recipient))
+            .collect()
+    }
+
+    /// Who the member `whose`'s file is sealed to: their own phrase and
+    /// devices, and each device of `admins`, the owner's in the log and
+    /// another admin's kept apart.
+    fn members_recipients(
+        &self,
+        whose: PersonId,
+        admins: &[PersonId],
+    ) -> Result<Vec<x25519::Recipient>, Refusal> {
+        let recovery = self.0.apart.kept.lock().unwrap().get(&whose).cloned();
+        let recovery = recovery.ok_or_else(|| {
+            Refusal::invalid(
+                "You have no recovery phrase to seal this file to yet: make one with network.phrase and keep it with network.keep_phrase first.",
+            )
+        })?;
+        let mut sealed = vec![recovery.parse().map_err(internal)?];
+        let theirs = |person: Option<PersonId>| {
+            person.is_some_and(|person| person == whose || admins.contains(&person))
+        };
+        let devices = (self.listed_apart().into_iter())
+            .filter(|one| theirs(one.person))
+            .filter_map(|one| read_seal(one.seal.as_deref()?));
+        sealed.extend(devices);
+        if admins.contains(&self.0.owner) {
+            sealed.extend(self.sealing(self.0.log.lock().unwrap().read()));
+        }
+        Ok(sealed)
     }
 
     /// This machine's own seal key, made from its host key's seed.
@@ -351,20 +482,18 @@ impl Paired {
 }
 
 impl Sealer for Paired {
-    /// The owner's file, to their phrase and devices. A member's waits for
-    /// keys of their own: sealed to the owner's, it would be the owner's
-    /// to read and not theirs (#3049).
+    /// The owner's file, to their phrase and devices; a member's, to
+    /// theirs and the admins' devices (#3049).
     fn seal(
         &self,
         whose: PersonId,
+        admins: &[PersonId],
         to: Box<dyn Write + Send>,
     ) -> Result<Box<dyn Sealing>, Refusal> {
-        if whose != self.0.owner {
-            return Err(Refusal::forbidden(
-                "A member's Project is not sealed to their own keys yet: only this machine's owner backs one up for now.",
-            ));
-        }
-        let recipients = self.recipients()?;
+        let recipients = match whose == self.0.owner {
+            true => self.recipients()?,
+            false => self.members_recipients(whose, admins)?,
+        };
         sealed_to(recipients.iter().map(|one| one as &dyn age::Recipient), to)
     }
 
@@ -434,6 +563,17 @@ fn file_key(said: &str) -> Result<Zeroizing<[u8; 16]>, Refusal> {
         .map_err(|_| Refusal::invalid("A file's key is 16 bytes, as base64url."))
 }
 
+/// A device's seal key as a recipient; none, and said, for one this
+/// Banda does not read, as a later one's kind: it is left out, not a
+/// refusal of every file.
+fn read_seal(seal: &str) -> Option<x25519::Recipient> {
+    let recipient = recipient_of(seal);
+    if recipient.is_none() {
+        tracing::warn!("a device's seal key is not read: it is no recipient");
+    }
+    recipient
+}
+
 fn not_whole() -> Refusal {
     Refusal::invalid("This is not a Project's file from Banda, or not whole.")
 }
@@ -493,11 +633,16 @@ mod tests {
         }
     }
 
-    /// `inside`, sealed by `sealer`.
+    /// `inside`, sealed by `sealer` as its owner's.
     fn sealed(sealer: &Paired, inside: &[u8]) -> Vec<u8> {
+        sealed_as(sealer, sealer.0.owner, &[sealer.0.owner], inside)
+    }
+
+    /// `inside`, sealed by `sealer` as `whose` file, `admins` its admins.
+    fn sealed_as(sealer: &Paired, whose: PersonId, admins: &[PersonId], inside: &[u8]) -> Vec<u8> {
         let file = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let mut sealing = sealer
-            .seal(sealer.0.owner, Box::new(To(file.clone())))
+            .seal(whose, admins, Box::new(To(file.clone())))
             .unwrap();
         sealing.write_all(inside).unwrap();
         sealing.finish().unwrap();
@@ -569,7 +714,10 @@ mod tests {
         let (at_arc, at_mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let arc = Paired::open(at_arc.path(), PersonId::new()).unwrap();
         let mac = Paired::open(at_mac.path(), PersonId::new()).unwrap();
-        let none = mac.seal(mac.0.owner, Box::new(io::sink())).err().unwrap();
+        let none = mac
+            .seal(mac.0.owner, &[], Box::new(io::sink()))
+            .err()
+            .unwrap();
         assert!(none.message.contains("network.phrase"), "{none:?}");
         let admit = Admit {
             host_key: mac.host_key_text(),
@@ -623,11 +771,7 @@ mod tests {
     /// Whether the file `paired` seals opens by `key` alone, as a device
     /// holding it opens it.
     fn opens_by(paired: &Paired, key: &x25519::Identity) -> bool {
-        let file = sealed(paired, b"inside");
-        let opening = age::Decryptor::new_buffered(&file[..]).unwrap();
-        opening
-            .decrypt([key as &dyn age::Identity].into_iter())
-            .is_ok()
+        opens(&sealed(paired, b"inside"), key)
     }
 
     /// Each device of the network that says its seal key is sealed to,
@@ -685,6 +829,83 @@ mod tests {
         assert_eq!(wrong.code, Code::Invalid);
         let stranger = paired.say_seal(DeviceId::new(), raw(&laptop_s));
         assert_eq!(stranger.unwrap_err().code, Code::Invalid);
+    }
+
+    /// Whether `file` opens by `key` alone, as a device holding it opens it.
+    fn opens(file: &[u8], key: &x25519::Identity) -> bool {
+        let opening = age::Decryptor::new_buffered(file).unwrap();
+        (opening.decrypt([key as &dyn age::Identity].into_iter())).is_ok()
+    }
+
+    /// A member's file is sealed to their own phrase and devices and to
+    /// each admin's devices: it opens by neither the owner's phrase nor
+    /// another member's device. The owner's is sealed as before (#3049).
+    #[test]
+    fn a_members_file_opens_by_their_own_keys_and_the_admins_devices_alone() {
+        let state = tempfile::tempdir().unwrap();
+        let paired = Paired::open(state.path(), PersonId::new()).unwrap();
+        let owner = paired.0.owner;
+        let owners_words = kept(&paired).words.join(" ");
+        let (laptop, _) = pair(&paired, 1);
+        let (ann, bo, cy) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let device = |person, byte: u8| {
+            let key = URL_SAFE_NO_PAD.encode([byte; 32]);
+            let add = crate::tests::add(&key, &format!("device {byte}"));
+            paired.add_as(add, None, person).unwrap().id
+        };
+        let (phone, bos, tablet) = (device(ann, 2), device(bo, 3), device(cy, 4));
+        let keys: Vec<_> = (0..4).map(|_| x25519::Identity::generate()).collect();
+        for (one, key) in [laptop, phone, bos, tablet].into_iter().zip(&keys) {
+            paired.say_seal(one, raw(key)).unwrap();
+        }
+        let in_log = paired.0.log.lock().unwrap().read().devices.len();
+        assert_eq!(in_log, 1, "a member's seal key is kept apart");
+        // Cy is an admin, as the owner is; Bo a member like Ann.
+        let admins = [owner, cy];
+
+        let none = paired
+            .seal(ann, &admins, Box::new(io::sink()))
+            .err()
+            .unwrap();
+        assert!(none.message.contains("network.phrase"), "{none:?}");
+        let shown = paired.member_phrase(ann, false).unwrap();
+        let wrong = paired
+            .member_keeps(ann, "age1other".to_owned())
+            .unwrap_err();
+        assert_eq!(wrong.code, Code::Conflict);
+        paired.member_keeps(ann, shown.recipient.clone()).unwrap();
+        let again = paired.member_phrase(ann, false).unwrap_err();
+        assert_eq!(again.code, Code::Conflict, "kept, it holds");
+        let held = || paired.0.log.lock().unwrap().read().recovery.clone();
+        assert_ne!(
+            held().unwrap().recipient,
+            shown.recipient,
+            "not the owner's"
+        );
+
+        let file = sealed_as(&paired, ann, &admins, b"Ann's");
+        let [laptop, phone, bos, tablet] = &keys[..] else {
+            unreachable!()
+        };
+        assert!(opens(&file, phone), "her device");
+        assert!(opens(&file, laptop) && opens(&file, tablet), "the admins'");
+        assert!(!opens(&file, bos), "not another member's");
+        let by = |words: &str| opened(&paired, &file, &Opening::Phrase(words.to_owned()));
+        assert_eq!(by(&shown.words.join(" ")).unwrap(), b"Ann's");
+        assert_eq!(by(&owners_words).unwrap_err().code, Code::Forbidden);
+
+        // The owner's file: their phrase and their devices, as before.
+        let owners = sealed(&paired, b"the owner's");
+        assert!(opens(&owners, laptop));
+        assert!(!opens(&owners, phone) && !opens(&owners, tablet));
+        let read = opened(&paired, &owners, &Opening::Phrase(owners_words));
+        assert_eq!(read.unwrap(), b"the owner's");
+
+        // Kept on this machine: read again as it starts.
+        drop(paired);
+        let again = Paired::open(state.path(), owner).unwrap();
+        let file = sealed_as(&again, ann, &admins, b"Ann's");
+        assert!(opens(&file, phone) && !opens(&file, bos));
     }
 
     #[test]

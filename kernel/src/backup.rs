@@ -26,6 +26,7 @@
 //!   here yet: a folder that is no repository, and making the paths its
 //!   messages name this machine's, which [`Held::data`] says the old of.
 
+use crate::access::Role;
 use crate::kernel::Kernel;
 use crate::project::{DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
@@ -174,10 +175,14 @@ pub struct Landing {
 /// kernel names no cipher and no key: it writes and reads what is inside.
 pub trait Sealer: Send + Sync + 'static {
     /// What is written to the answer is sealed into `to`, to the keys the
-    /// Person `whose` has now; refused, in words, where they have none to
-    /// seal to.
-    fn seal(&self, whose: PersonId, to: Box<dyn Write + Send>)
-    -> Result<Box<dyn Sealing>, Refusal>;
+    /// Person `whose` has now, and on a team's machine to those of its
+    /// `admins` too; refused, in words, where they have none to seal to.
+    fn seal(
+        &self,
+        whose: PersonId,
+        admins: &[PersonId],
+        to: Box<dyn Write + Send>,
+    ) -> Result<Box<dyn Sealing>, Refusal>;
 
     /// This machine's public host key, as a file says the machine that
     /// made it.
@@ -309,10 +314,13 @@ impl Kernel {
             _ => (None, Vec::new()),
         };
         let bundled = folder.is_some().then(|| bundle.clone());
+        let admins: Vec<PersonId> = (project.members().every().into_iter())
+            .filter_map(|(person, role)| (role == Role::Admin).then_some(person))
+            .collect();
         let packed = tokio::task::spawn_blocking(move || {
             // Refused before the store is copied, where nothing seals it.
             let mut sealing = match &sealed {
-                SealedFor::Person(whose) => sealer.seal(*whose, Box::new(to))?,
+                SealedFor::Person(whose) => sealer.seal(*whose, &admins, Box::new(to))?,
                 SealedFor::Machine(machine) => sealer.seal_to(machine, Box::new(to))?,
             };
             fits(&data.join(DATABASE))?;

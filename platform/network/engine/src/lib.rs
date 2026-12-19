@@ -297,6 +297,10 @@ pub struct PairedDevice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub person: Option<PersonId>,
+    /// A member's device's seal key (#3049); the owner's is in the log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub seal: Option<String>,
 }
 
 /// Another machine this one expects, to bring a Task (ADR 0125, decision
@@ -450,6 +454,8 @@ struct Kept {
     /// them, removed ones too.
     members_devices: Mutex<Vec<PairedDevice>>,
     members_devices_file: PathBuf,
+    /// Their recovery phrases, kept apart too.
+    apart: sealed::Apart,
     /// Held by one change at a time, across its write.
     changing: Mutex<()>,
     removals: watch::Sender<u64>,
@@ -556,6 +562,7 @@ impl Paired {
             guests_file,
             members_devices: Mutex::new(members_devices),
             members_devices_file,
+            apart: sealed::Apart::open(state)?,
             changing: Mutex::new(()),
             removals: watch::channel(0).0,
             kept: watch::channel(0).0,
@@ -1188,6 +1195,7 @@ fn read_through<'a>(
                     Some(_) => Vec::new(),
                 },
                 person: None,
+                seal: None,
             }
         })
         .collect()
@@ -1750,12 +1758,12 @@ banda_kernel::methods! {
         /// A new recovery phrase (ADR 0184), to show the Person: it holds
         /// once they say they kept it, `keep_phrase`. Where one is kept
         /// already, it is refused unless `new` asks for one to replace it.
-        /// A `call`, so no receipt keeps it.
-        call phrase(sealed::Phrasing) -> sealed::Phrase, Administer;
+        /// A `call`, so no receipt keeps it. A member's is their own.
+        call phrase(sealed::Phrasing) -> sealed::Phrase, Write;
         /// The phrase `phrase` showed last, kept by the Person: files
         /// sealed from now on open by it, those before by the old one
         /// alone.
-        command keep_phrase(sealed::KeepPhrase) -> (), Administer;
+        command keep_phrase(sealed::KeepPhrase) -> (), Write;
         /// Says the X25519 key the device that asks seals a Project's file
         /// with, made for that alone (ADR 0184): each time it comes in.
         command seal_key(sealed::SealKey) -> (), Read;
@@ -2983,6 +2991,7 @@ mod tests {
             removed_at,
             machines: Vec::new(),
             person: None,
+            seal: None,
         };
         let window = PairedDevice {
             here: true,

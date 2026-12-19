@@ -426,6 +426,7 @@ impl Paired {
             removed_at: None,
             machines: Vec::new(),
             person: Some(person),
+            seal: None,
         };
         let mut apart = self.0.members_devices.lock().unwrap().clone();
         apart.push(device.clone());
@@ -445,7 +446,7 @@ impl Paired {
     /// Changes the members' devices by `change`, and keeps them so, where
     /// one of them is as `needs` says: what `change` answers; none where
     /// none is, and nothing is written.
-    fn change_apart<T>(
+    pub(super) fn change_apart<T>(
         &self,
         needs: impl Fn(&PairedDevice) -> bool,
         change: impl FnOnce(&mut Vec<PairedDevice>) -> T,

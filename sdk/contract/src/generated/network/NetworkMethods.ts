@@ -369,7 +369,7 @@ quieted: StreamMethod<Nothing, Quieted>,
  * A new recovery phrase (ADR 0184), to show the Person: it holds
  * once they say they kept it, `keep_phrase`. Where one is kept
  * already, it is refused unless `new` asks for one to replace it.
- * A `call`, so no receipt keeps it.
+ * A `call`, so no receipt keeps it. A member's is their own.
  */
 phrase: CallMethod<Phrasing, Phrase>, 
 /**
