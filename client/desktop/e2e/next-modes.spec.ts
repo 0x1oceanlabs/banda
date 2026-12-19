@@ -15,12 +15,12 @@ test("the mode menu of a Task is the Agent's own modes, by its names and lines, 
   test.setTimeout(180_000)
   window = await startWindow()
   const { page } = window
-  addWork(window)
   const card = page.locator("[data-next-card]")
   const mode = (name: string) =>
     card.getByRole("button", { name: `Mode: ${name}` })
-  // Before an Agent said its modes, Banda's: the first Arc's draft.
+  // Before an Agent said its modes, Banda's: the first run's Arc draft.
   await expect(mode("Supervised")).toBeVisible()
+  await addWork(window)
   const { composer } = await cardTask(window, "which settings")
   await expect(card.getByText("Mode default, model fast")).toBeVisible()
 

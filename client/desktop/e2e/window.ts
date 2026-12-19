@@ -994,31 +994,15 @@ export async function addWork(window: Window): Promise<void> {
 /** The new window's card with a Task of Work open in it, whose first
  * message is `text`, and its Message box: where `firstThread` and a first
  * message were, before a spec in the new window (#4373). Work is added
- * first, if it is not yet; the New Task the window starts with goes, as
- * `firstThread` closes it; the Task is opened from its line, and the
- * pointer leaves the list, which takes no new line under it. */
+ * first, if it is not yet, and the Task is opened from its line; the
+ * pointer then leaves the list, which takes no new line under it. */
 export async function cardTask(
   window: Window,
   text = "hello"
 ): Promise<{ card: Locator; composer: Locator }> {
   const { page } = window
-  if (!works.has(window)) addWork(window)
+  if (!works.has(window)) await addWork(window)
   const sidebar = sidebarOf(page)
-  await expect(sidebar).toBeVisible()
-  type Kept = { id: string; kind: string; args: { thread?: string | null } }
-  // The machine's arrangement, which names no Project.
-  const { workspaces } = JSON.parse(window.banda("call", "workspaces.list"))
-    .ok as { workspaces: { columns: { panes: Kept[] }[] }[] }
-  for (const pane of workspaces.flatMap(({ columns }) =>
-    columns.flatMap(({ panes }) => panes)
-  ))
-    if (pane.kind === "agents.task" && !pane.args.thread)
-      window.banda(
-        "call",
-        "workspaces.close",
-        "--params",
-        JSON.stringify({ pane: pane.id })
-      )
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
   // Its line, by its title, the words as given.

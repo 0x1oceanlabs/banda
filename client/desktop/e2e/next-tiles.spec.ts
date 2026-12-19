@@ -514,7 +514,7 @@ test("Alt+Minus goes to the Task shown before and again forth, from the Agent an
 test("a Task a chat names opens as its own card, with the way back in its head until it is left; one the Agent asked opens as a tab of its card; Alt+Minus goes back after any move (#4264)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "Lead by hand")
   const starter = { dir: await passOf(window) }
   const asked = await agentCalls(starter, "send", {
