@@ -27,7 +27,9 @@ it; `client/web/README.md` says what it shows.
    (`useOpenPanes`).
 2. `sidebarOf` (`model/drawn.ts`), pure, says what is drawn of them as the
    Person's settings and view have it: each tab's rows and counts, and the
-   one order Alt+U walks.
+   one order Alt+U walks. In Your turn the card's age and place both
+   count from the engine's `stands.since` when given. A steer leaves an
+   unanswered Question in place.
 3. `list/` draws that, and keeps of its own only the order under the
    pointer (`model/still.ts`).
 4. A click, a key or a menu's row runs an action by its id (`pane.pick`,
@@ -50,10 +52,11 @@ last three, then "All in the archive", which shows in place as many as
 its tab does, and is cut again once folded. A tab asked for
 (`sidebar.show {tab}`, inbox zero's "N someday ›") is its section
 unfolded, its head at the list's top (`SidebarView.show`). A click on a
-card gives the focus to its chat; Alt+L (`sidebar.focus`, the new
-window's alone) gives it to the list, its pick on the open Task's card,
-the sidebar shown if it was hidden (`askList` in `list/showing.ts`,
-#4225); Esc gives it back.
+card gives the focus to its chat. Alt+L (`sidebar.focus`, the new
+window's alone) shows the sidebar and scrolls the open Task's card
+into view as the list takes focus (`askList` in `list/showing.ts`,
+#4225). Esc and Enter on the current card return to the Pane, closing
+the sidebar if it covered the Pane.
 The frame is handed no verb: which card is the open one it reads from
 Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. The new window's folder only places it.

@@ -103,9 +103,9 @@ export function atOf({
 }): number {
   switch (stand) {
     case "turn":
-      // Whichever came last: one put off while at work may finish, ask or
-      // fail after its time came, and that call is what it waits with.
-      return Math.max(listed.changed, woke ?? -Infinity)
+      // The engine dates the call, including a wake. A steer changes the
+      // Task without starting a new call. Older engines give no date.
+      return listed.stands?.since ?? Math.max(listed.changed, woke ?? -Infinity)
     case "working":
       return listed.began ?? listed.changed
     case "waits_on":

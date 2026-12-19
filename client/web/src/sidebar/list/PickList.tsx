@@ -103,6 +103,8 @@ export function useSidebarKeys(
     run(action, args)
   }
   const keyLabel = useKeyLabel()
+  // Over the Pane, the list gives focus back as it goes away.
+  const backToPane = onDismiss ?? toPane
 
   /**
    * What a key does on the pick. On a group's header, Enter folds or
@@ -133,7 +135,7 @@ export function useSidebarKeys(
         if (does === "menu") return openCardMenu(at)
         // The one in focus takes the keys, as a card's open Pane does.
         if (does !== "open") return
-        if (at.hasAttribute("data-current")) toPane()
+        if (at.hasAttribute("data-current")) backToPane()
         else (at as HTMLElement).click()
         return
       }
@@ -161,7 +163,7 @@ export function useSidebarKeys(
       case "open":
         if (!isCurrent(project, listed.pane))
           return openIt("pane.pick", { project, pane: listed.pane })
-        toPane()
+        backToPane()
         return doing(row, "unseen")
       case "beside":
         // In the new window, a Task opens in a window of its own (#4263).
@@ -271,8 +273,7 @@ export function useSidebarKeys(
       // The list keeps this Esc: the Top layer hears none.
       event.preventDefault()
       event.stopPropagation()
-      if (onDismiss) onDismiss()
-      else toPane()
+      backToPane()
     },
   }
 }

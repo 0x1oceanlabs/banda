@@ -336,7 +336,12 @@ export function usePick({
      * the focus (#4225). */
     toOpen: () => {
       const { open } = now.current
-      if (stopOf(open)) pick(open)
+      const card = stopOf(open)
+      if (card) {
+        pick(open)
+        // The same pick causes no redraw, even if it was scrolled away.
+        card.scrollIntoView({ block: "nearest" })
+      }
       ring()
     },
     ring,

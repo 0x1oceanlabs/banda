@@ -641,6 +641,29 @@ test("inbox zero says how many sleep until Someday once a week, from Monday", ()
   expect(zero(on(-1, 9))).toEqual({ working: 0 })
 })
 
+test("a steer leaves a Question's age and place in Your turn and Alt+U alone (#4444)", () => {
+  const inbox = (since: number) =>
+    of(
+      {
+        p1: [
+          listed("asks", "asking", NOW, {
+            stands: { stand: "turn", calls: "asking", since },
+          }),
+          listed("failed", "failed", ago(MINUTE)),
+        ],
+      },
+      { tab: "inbox" }
+    )
+  const waiting = inbox(ago(2 * MINUTE))
+  expect(times(waiting, "turn")).toEqual([
+    ["asks", ago(2 * MINUTE)],
+    ["failed", ago(MINUTE)],
+  ])
+  expect(waiting.keys).toEqual(["p1:asks", "p1:failed"])
+  // A new call on the same Task has its own time.
+  expect(inbox(NOW).keys).toEqual(["p1:failed", "p1:asks"])
+})
+
 test("Woke counts from when it woke, and a Thread woken by hand goes to the top of Open", () => {
   const lists = {
     p1: [
