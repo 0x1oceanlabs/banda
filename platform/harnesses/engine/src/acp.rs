@@ -39,6 +39,8 @@ struct About {
     signs_out: bool,
     /// It pushes who is signed in (`_auth/status_update`).
     reports_account: bool,
+    /// A native CLI may name its active method in initialize.
+    authenticated: Option<bool>,
 }
 
 /// One Harness process and its ACP connection. Dropping it stops the
@@ -152,6 +154,7 @@ impl Process {
                 version: info.version,
             }),
             signs_out: capabilities.auth.logout.is_some(),
+            authenticated: account::authenticated(&harness, answer.meta.as_ref()),
             reports_account: (capabilities.meta.as_ref())
                 .is_some_and(|meta| meta.contains_key(REPORTS_ACCOUNT_META)),
         };

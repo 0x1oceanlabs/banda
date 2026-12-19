@@ -3,10 +3,12 @@
 //! how. What a Thread on one starts with is the agents module's own, in
 //! `agents.toml` (ADR 0040, decision 6).
 
+mod native;
+
 use crate::accounts::entries;
 use crate::carried::Carried;
 use crate::hosts::{Activity, Held};
-use crate::kinds::{ANTIGRAVITY, CLAUDE, CODEX, Kind};
+use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
 use crate::model::{AccountKind, Icon, LimitsLook};
 use crate::shadow;
 use banda_kernel::{Holes, Program, ProjectId, SSH_AGENT, project_env};
@@ -493,6 +495,8 @@ pub(crate) struct List {
     pub(crate) harnesses: Arc<[Harness]>,
     /// The entries as the file, or the list made in code, names them.
     pub(crate) listed: Vec<Harness>,
+    pub(crate) installed: Vec<Harness>,
+    pub(crate) legacy_gemini: bool,
     limits: LimitsSettings,
     usage: UsageSettings,
     /// The file the list follows, and its text when last read: none when
@@ -523,12 +527,13 @@ impl List {
     pub(crate) fn list(&mut self, listed: Vec<Harness>) {
         let carried = self.carried.as_ref();
         let omarchy = (self.omarchy.as_ref()).filter(|_| self.discover_omarchy);
-        let resolved = entries::resolved(
+        let mut resolved = entries::resolved(
             &listed,
             omarchy,
             &self.excluded_omarchy,
             !self.omarchy_offered,
         );
+        entries::include_installed(&mut resolved, &self.installed);
         self.harnesses = resolved
             .into_iter()
             .map(|harness| {
@@ -1149,16 +1154,14 @@ const ADAPTERS: [Adapter; 2] = [
 /// The name of Banda's own Harness `id`, `Claude Code` for `claude`, as
 /// its program is called whatever its entry is renamed to.
 pub(crate) fn program(id: &str) -> Option<&'static str> {
-    if id == ANTIGRAVITY.id {
-        return Some("Antigravity");
+    if let Some(native) = native::NATIVE.iter().find(|native| native.row.id == id) {
+        return Some(native.name);
     }
     ADAPTERS.iter().find(|a| a.id == id).map(|a| a.name)
 }
 
-/// Each built-in Harness as Banda starts it: the carried ACP adapters for
-/// Claude Code and Codex, and Antigravity's native `agy acp` server.
-pub(crate) fn known() -> Vec<Harness> {
-    let built_in = |id: &str, name: &str, short: &str, command: &str, args: Vec<String>| Harness {
+fn built_in(id: &str, name: &str, short: &str, command: &str, args: Vec<String>) -> Harness {
+    Harness {
         id: id.to_owned(),
         name: name.to_owned(),
         short: Some(short.to_owned()),
@@ -1182,7 +1185,12 @@ pub(crate) fn known() -> Vec<Harness> {
         cwd: None,
         holes: Holes::default(),
         credentials: Credentials::default(),
-    };
+    }
+}
+
+/// Each built-in Harness as Banda starts it: the carried ACP adapters for
+/// Claude Code and Codex, then the CLIs with native ACP support.
+pub(crate) fn known() -> Vec<Harness> {
     let mut list: Vec<Harness> = ADAPTERS
         .iter()
         .map(|adapter| {
@@ -1205,20 +1213,7 @@ pub(crate) fn known() -> Vec<Harness> {
             }
         })
         .collect();
-    list.push(Harness {
-        cli: Some(Cli {
-            program: ANTIGRAVITY.program.to_owned(),
-            variable: String::new(),
-            minimum: Some("1.5.0".to_owned()),
-        }),
-        ..built_in(
-            ANTIGRAVITY.id,
-            "Antigravity",
-            "Antigravity",
-            ANTIGRAVITY.program,
-            vec!["acp".to_owned()],
-        )
-    });
+    list.extend(native::NATIVE.iter().map(native::Native::entry));
     list
 }
 
@@ -1333,7 +1328,20 @@ fn check(path: &Path, text: &str) -> Vec<Problem> {
 fn template() -> String {
     let ids: String = known()
         .iter()
-        .map(|harness| format!("\n[[harness]]\nid = {:?}\n", harness.id))
+        .map(|harness| {
+            let mut entry = format!("\n[[harness]]\nid = {:?}\n", harness.id);
+            // Stable and Dev share this file. Older engines need a complete ACP entry.
+            if harness.id == GROK.id {
+                entry.push_str(&format!(
+                    "name = {:?}\nshort = {:?}\ncommand = {:?}\nargs = {:?}\n",
+                    harness.name,
+                    harness.short.as_deref().unwrap_or(&harness.name),
+                    harness.command,
+                    harness.args
+                ));
+            }
+            entry
+        })
         .collect();
     format!(
         "#:schema ./schemas/harnesses.schema.json\n\
@@ -2098,7 +2106,11 @@ args = [\"acp\"]
             .collect();
         let codex = list.find("codex").unwrap();
         runs.extend([(codex.clone(), false, false), (codex, true, true)]);
-        for (harness, trusted, credentials) in runs {
+        for (mut harness, trusted, credentials) in runs {
+            // The snapshot must never inherit the test runner's shell secrets.
+            if let Some(key) = harness.row().and_then(|row| row.shells) {
+                harness.env.entry(key.into()).or_insert_with(|| "{}".into());
+            }
             let mut started = harness.launch(at(
                 project,
                 data,

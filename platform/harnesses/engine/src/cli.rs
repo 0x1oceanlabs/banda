@@ -277,7 +277,7 @@ fn vendors(program: &str) -> Vec<PathBuf> {
     let local = || dirs::home_dir().map(|home| home.join(".local").join("bin"));
     let data_local = dirs::data_local_dir;
     let folder = match program {
-        "claude" => local(),
+        "claude" | "grok" => local(),
         "codex" if !cfg!(windows) => local(),
         "codex" => data_local().map(|local| {
             local

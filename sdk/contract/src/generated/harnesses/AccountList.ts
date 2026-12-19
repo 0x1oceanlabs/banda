@@ -16,6 +16,14 @@ export type AccountList = { at: number,
  */
 accounts: Array<HarnessView>, 
 /**
+ * Built-ins the Person can add here. They are not Accounts and take no role.
+ */
+available?: Array<HarnessView>, 
+/**
+ * Help when setting up a built-in, by its ID.
+ */
+setup_notes?: { [key in string]: string }, 
+/**
  * The Harnesses they are accounts of, each where its first entry
  * stands.
  */

@@ -65,6 +65,22 @@ impl From<AuthStatus> for SignedInAs {
     }
 }
 
+/// Grok Build 1.0.112 answers null in a fresh home. Older versions that
+/// omit the field give no evidence either way.
+pub(super) fn authenticated(
+    harness: &Harness,
+    meta: Option<&serde_json::Map<String, serde_json::Value>>,
+) -> Option<bool> {
+    if crate::kinds::Kind::of(harness) != Some(crate::kinds::Kind::Grok) {
+        return None;
+    }
+    match meta?.get("defaultAuthMethodId")? {
+        serde_json::Value::Null => Some(false),
+        serde_json::Value::String(method) if !method.is_empty() => Some(true),
+        _ => None,
+    }
+}
+
 /// The ways `harness` offers to sign in, from what it said when it
 /// started. A way in a terminal runs the Harness's own program with the
 /// way's arguments after its own, and the way's environment over its own,
@@ -77,6 +93,21 @@ pub(super) fn ways(harness: &Harness, methods: Vec<acp::AuthMethod>) -> Vec<Sign
                 acp::AuthMethod::Terminal(way) => Some(harness.program(&way.args, &way.env)),
                 acp::AuthMethod::Agent(_) => None,
                 _ => return None,
+            };
+            // The ACP method opens a browser on the CLI's machine. Its device
+            // login works from both the local window and another machine.
+            let terminal = if crate::kinds::Kind::of(harness) == Some(crate::kinds::Kind::Grok)
+                && method.id().0.as_ref() == crate::kinds::GROK.own_way
+                && harness.cli.is_some()
+            {
+                let mut login = banda_kernel::Program::terminal(
+                    &harness.command,
+                    vec!["login".into(), "--device-auth".into()],
+                );
+                login.env.clone_from(&harness.env);
+                Some(login)
+            } else {
+                terminal
             };
             Some(SignInWay {
                 id: method.id().0.to_string(),
@@ -109,7 +140,15 @@ impl Process {
         }
         let reported = account.borrow().clone();
         let mut by_account = reported.as_ref().is_some_and(|s| s.kind == "account");
-        let mut status = reported.map(SignedInAs::from);
+        let mut status = reported.map(SignedInAs::from).or_else(|| {
+            self.about.authenticated.map(|signed_in| SignedInAs {
+                signed_in,
+                label: if signed_in { "Grok" } else { "Not signed in" }.into(),
+                detail: None,
+                email: None,
+                organization: None,
+            })
+        });
         if status.is_none()
             && crate::kinds::Kind::of(harness) == Some(crate::kinds::Kind::Antigravity)
         {
@@ -165,4 +204,17 @@ impl Process {
             Failed::Passing(format!("{name} could not sign in: {}", in_words(&error)))
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_grok_reports_a_default_auth_method() {
+    let list = crate::list::known();
+    let grok = list.iter().find(|h| h.id == "grok").unwrap();
+    let meta = serde_json::json!({"defaultAuthMethodId": null});
+    assert_eq!(authenticated(grok, None), None);
+    assert_eq!(authenticated(grok, meta.as_object()), Some(false));
+    assert_eq!(authenticated(&list[0], meta.as_object()), None);
+    let meta = serde_json::json!({"defaultAuthMethodId": "grok.com"});
+    assert_eq!(authenticated(grok, meta.as_object()), Some(true));
 }

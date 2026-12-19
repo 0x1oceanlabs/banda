@@ -3,6 +3,7 @@ import type { Engine } from "@banda/contract"
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
 import { DAY, HOUR } from "@banda/ui/lib/words"
 import {
+  byAgent,
   cardWindows,
   gatewaysOf,
   groupsOf,
@@ -152,4 +153,47 @@ test("a gateway account offers the gateways its Harness speaks to", () => {
     "gateway",
   ])
   expect(ids("codex")).toEqual(["openrouter", "litellm", "gateway"])
+})
+
+test("one Agent keeps equal IDs, enablement and setup on their own machines", () => {
+  const account = entry("work", "codex")
+  const groups = byAgent([
+    { key: "mac", answer: { accounts: [account], harnesses: [] } },
+    {
+      key: "box",
+      answer: {
+        accounts: [{ ...account, enabled: false }],
+        harnesses: [],
+        available: [entry("grok", "grok")],
+      },
+    },
+    {
+      key: "other",
+      answer: {
+        accounts: [],
+        harnesses: [],
+        available: [entry("codex", "codex")],
+      },
+    },
+  ])
+  expect(
+    groups.map(([id, rows]) => [
+      id,
+      rows.map((row) => [
+        row.target.key,
+        row.available,
+        row.accounts.map((account) => account.enabled),
+      ]),
+    ])
+  ).toEqual([
+    [
+      "codex",
+      [
+        ["mac", false, [true]],
+        ["box", false, [false]],
+        ["other", true, []],
+      ],
+    ],
+    ["grok", [["box", true, []]]],
+  ])
 })

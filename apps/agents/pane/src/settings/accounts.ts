@@ -193,3 +193,29 @@ export function pickStart(
     })
     .then(() => [])
 }
+
+/** Keep each machine as the owner of its Accounts, even for equal IDs. */
+export function byAgent<
+  T extends {
+    answer: Pick<AccountList, "accounts" | "harnesses" | "available">
+  },
+>(machines: readonly T[]) {
+  return groupedByHarness(
+    machines.flatMap((target) => [
+      ...groupsOf(target.answer).map((group) => ({
+        ...group,
+        target,
+        entry: group.accounts[0]!,
+        available: false,
+      })),
+      ...(target.answer.available ?? []).map((entry) => ({
+        harness: entry.harness,
+        name: entry.name,
+        entry,
+        target,
+        accounts: [],
+        available: true,
+      })),
+    ])
+  )
+}

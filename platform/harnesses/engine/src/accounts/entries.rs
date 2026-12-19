@@ -208,7 +208,64 @@ fn holds(harness: &Harness) -> Option<&str> {
     harness.login.as_ref().map(|kept| kept.id.as_str())
 }
 
+/// Append only to a list already using built-ins. An explicit ID (even
+/// retired), a separate profile or an existing native entry takes precedence.
+pub(super) fn missing(list: &[Harness], candidate: &Harness) -> bool {
+    !list.iter().any(|entry| {
+        entry.id == candidate.id
+            || entry.harness() == candidate.id
+            || (candidate.carried.is_none()
+                && entry.command == candidate.command
+                && entry.args == candidate.args)
+    })
+}
+
+pub(crate) fn include_installed(list: &mut Vec<Harness>, installed: &[Harness]) {
+    if !list.iter().any(|entry| {
+        entry.enabled
+            && entry.retired.is_none()
+            && entry.of.is_none()
+            && Kind::named(&entry.id).is_some_and(|kind| {
+                entry
+                    .cli
+                    .as_ref()
+                    .is_some_and(|cli| cli.program == kind.row().program)
+            })
+    }) {
+        return;
+    }
+    for entry in installed {
+        if missing(list, entry) {
+            list.push(entry.clone());
+        }
+    }
+}
+
 impl Harnesses {
+    /// Detect programs only. Running them and checking sign-in stays in setup.
+    pub(super) fn discover(&self) {
+        let installed: Vec<_> = known()
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .cli
+                    .as_ref()
+                    .is_some_and(|cli| crate::cli::located(&cli.program).is_some())
+            })
+            .collect();
+        let legacy = !installed
+            .iter()
+            .any(|entry| entry.id == crate::kinds::ANTIGRAVITY.id)
+            && crate::cli::located("gemini").is_some();
+        let mut list = self.0.lock().unwrap();
+        list.legacy_gemini = legacy;
+        if list.installed != installed {
+            list.installed = installed;
+            let entries = std::mem::take(&mut list.listed);
+            list.list(entries);
+        }
+    }
+
     /// Whether removing this entry would reveal an Omarchy entry underneath.
     /// Built-in primary Accounts retain the normal settings reset behaviour.
     pub fn from_omarchy(&self, id: &str) -> bool {
@@ -278,6 +335,11 @@ impl Harnesses {
         let list = self.0.lock().unwrap();
         if list.listed.iter().any(|h| h.id == id) {
             return None;
+        }
+        // An older Banda sharing the file needs Grok's full launch, even
+        // when the first edit is just turning off an auto-discovered Grok.
+        if Kind::named(id) == Some(Kind::Grok) {
+            return known().into_iter().find(|entry| entry.id == id);
         }
         list.harnesses.iter().find(|h| h.id == id).cloned()
     }
@@ -474,6 +536,25 @@ mod tests {
         // An ID this machine has not: the Harness itself.
         assert_eq!(said("c9", None).as_deref(), Some("claude"));
         assert_eq!(list.matching("gemini", "g", None), None);
+    }
+
+    #[test]
+    fn discovery_respects_entries_and_custom_only_lists() {
+        let all = known();
+        let mut list = vec![all[1].clone(), all[0].clone()];
+        list[1].enabled = false;
+        include_installed(&mut list, &all);
+        include_installed(&mut list, &all);
+        assert_eq!(list.len(), all.len());
+        assert_eq!(list[0].id, "codex");
+        assert!(!list[1].enabled);
+        let mut custom = listed_in(
+            Path::new("h"),
+            "[[harness]]\nid = \"fake\"\nname = \"Fake\"\ncommand = \"fake\"",
+        )
+        .unwrap();
+        include_installed(&mut custom, &all);
+        assert_eq!(custom.len(), 1);
     }
 
     #[test]

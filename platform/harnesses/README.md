@@ -13,10 +13,20 @@ PR.
   before making one. `harnesses.list`, `harnesses.account` (with the
   machine's log position it is current at), `harnesses.sign_in {harness,
   way}` and `harnesses.sign_out`. It owns `harnesses.toml`.
+- **Discovery** (ADR 0203) checks for installed CLIs at startup and
+  every 30 seconds. On a list using active built-ins, missing installed
+  ones follow the explicit entries. Disabled entries, retirements and
+  separate profiles win. On custom-only lists the Person adds built-ins
+  by hand. `harnesses.accounts` offers missing entries in `available`
+  and per-machine help in `setup_notes`. Neither is sent to viewers.
+  Detecting the old `gemini` command alone never registers `agy`.
+  The two native CLIs keep their own sign-ins on each machine. Only the
+  Claude Code and Codex integrations identify logins across machines.
 - **What differs between Harnesses is one table** (ADR 0108, decision
   6): `platform/harnesses/engine/src/kinds.rs` has a row for Claude Code,
-  one for Codex and one for Antigravity (`agy acp`, native ACP binary with
-  `agy usage --json` limits and `agy login --status` sign-in status): its
+  Codex, Antigravity CLI (`agy acp`, with `agy usage --json` limits and
+  `agy login --status` sign-in status) and Grok Build (`grok agent stdio`,
+  device login, no limits reader). The row gives each Harness's
   home variable and default home, its CLI's variable (when an adapter runs
   it), its journals, how an API key account signs in, whether it signs in
   with a device code, whether a gateway asks for its key with a helper and

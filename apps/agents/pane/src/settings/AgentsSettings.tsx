@@ -47,12 +47,13 @@ import {
 } from "../thread/starts-on"
 import { wordsOf } from "../thread/sign-in"
 import { type Open, Problem } from "../thread/SignIn"
-import { AccountCard, HarnessGroup } from "./AccountCards"
+import { AgentDirectory } from "./AgentDirectory"
+import type { SectionProps } from "@banda/ui/settings"
 import { AccountSetup } from "./AccountSetup"
-import { ElsewhereCard, useThisName } from "./Elsewhere"
+import { useThisName } from "./Elsewhere"
 import { EndingStrip, useSignIns } from "./SignInLine"
 import { endingSoon, signInSaid } from "./signins"
-import { SignInHere, elsewhereKey } from "../composer/SignInHere"
+import { SignInHere } from "../composer/SignInHere"
 import { AccountPage, Row, type Roles } from "./AccountPage"
 import { groupsOf, pickStart, useUses } from "./accounts"
 
@@ -74,6 +75,7 @@ export type SettingsFile = {
 
 export type Props = {
   engine: Engine
+  others?: SectionProps["others"]
   /** The machine it shows, by name, when it is another than this
    * window's: a sign-in there shows only its ways that work from this
    * computer (ADR 0186, decision 1). */
@@ -96,8 +98,8 @@ type Adding = { of?: { harness: string; name: string } }
 
 /**
  * The settings Pane's Agents (ADR 0016, decision 7; ADR 0093, decision 9):
- * New Threads on top, where a new Thread starts; then the accounts as
- * cards by Harness, each Harness ending with an Add card. A card opens the
+ * Accounts by Agent across machines, then the defaults on the selected
+ * machine (ADR 0203). A card opens the
  * account's page, and so does a link that names its entry. The Harnesses
  * and their accounts are the machine's module `harnesses` (ADR 0040), so
  * they show with no Project, as that machine says them and as it tells
@@ -126,6 +128,7 @@ export function AgentsSettings({
     omarchy?: boolean
   }>()
   const here = useThisName(engine)
+  const scoped = props.others?.length ? (props.there ?? here) : undefined
   const starts = useStartsOn(engine)
   const { limits, now } = useLimitsNow(engine)
   const uses = useUses(engine)
@@ -166,74 +169,51 @@ export function AgentsSettings({
         now={now}
         onRenew={open}
       />
-      {answer.default !== undefined && (
-        <StartAccounts
-          starts={starts}
-          on={on}
-          chosen={{ ...roles, default: answer.default }}
-          engine={engine}
+      <Keyed
+        around
+        dataKey="harness"
+        className="flex flex-col gap-2 rounded-control"
+      >
+        <AgentDirectory
+          current={{
+            key: "selected",
+            name: props.there ?? here,
+            remote: !!props.there,
+            engine,
+            show: open,
+            add: (id) =>
+              props.harnesses.set("harness." + id + ".enabled", "true"),
+            answer,
+          }}
+          others={props.others}
+          onAdd={(of) => setAdding({ of })}
+          onSign={setSigning}
+          details={(one) => ({
+            limits: limitsOf(one.id),
+            now,
+            use: uses?.get(one.id),
+            machines: answer.machines?.find((m) => m.account === one.id),
+            said: signInSaid(signInOf(one.id), nameOf, now),
+          })}
         />
-      )}
-      {groups.map(({ harness, name, accounts }) => {
-        const info = harnessOf(harness)
-        const canAdd = info?.profiles ?? !info?.signs_in
-        return (
-          <HarnessGroup
-            key={harness}
-            name={name}
-            onAdd={
-              canAdd ? () => setAdding({ of: { harness, name } }) : undefined
-            }
-          >
-            {accounts.map((one) => (
-              <AccountCard
-                key={one.id}
-                engine={engine}
-                harness={one}
-                limits={limitsOf(one.id)}
-                now={now}
-                use={uses?.get(one.id)}
-                roles={roles}
-                machines={answer.machines?.find((m) => m.account === one.id)}
-                said={signInSaid(signInOf(one.id), nameOf, now)}
-                onOpen={() => open(one.id)}
-              />
-            ))}
-            {answer.elsewhere
-              ?.filter((away) => away.harness === harness)
-              .map((away) => (
-                <ElsewhereCard
-                  key={elsewhereKey(away)}
-                  away={away}
-                  here={here}
-                  onSign={() => setSigning({ away })}
-                />
-              ))}
-            {answer.omarchy
-              ?.filter((found) => found.harness === harness)
-              .map((found) => (
-                <ElsewhereCard
-                  key={`omarchy ${elsewhereKey(found)}`}
-                  away={found}
-                  here={here}
-                  line="Found in Omarchy"
-                  action="Sign in to Banda"
-                  onSign={() => setSigning({ away: found, omarchy: true })}
-                />
-              ))}
-          </HarnessGroup>
-        )
-      })}
-      <Keyed around dataKey="harness" className="flex flex-col rounded-control">
         <Button
           variant="outline"
           className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
           onClick={() => setAdding({})}
         >
           <PlusIcon />
-          Add an Agent: any that speaks ACP
+          Add an Agent that speaks ACP{scoped && " on " + scoped}
         </Button>
       </Keyed>
+      {answer.default !== undefined && (
+        <StartAccounts
+          machine={scoped}
+          starts={starts}
+          on={on}
+          chosen={{ ...roles, default: answer.default }}
+          engine={engine}
+        />
+      )}
       {signing && (
         <SignInHere
           engine={engine}
@@ -275,11 +255,13 @@ const NO_FALLBACK = "none"
  * while the default is out.
  */
 function StartAccounts({
+  machine,
   starts,
   on,
   chosen,
   engine,
 }: {
+  machine?: string
   starts: StartsOn | undefined
   /** The entries that are on. */
   on: readonly HarnessView[]
@@ -291,7 +273,7 @@ function StartAccounts({
   return (
     <Card size="sm" role="group" aria-label="New Tasks">
       <CardHeader>
-        <CardTitle>New Tasks</CardTitle>
+        <CardTitle>New Tasks{machine && " on " + machine}</CardTitle>
         <CardDescription>
           Which account a new Task starts on. A Task that runs stays on its
           account: when it is out, its card offers the fallback.
@@ -453,7 +435,7 @@ function AddEntry({
               <Input
                 id="harness-name"
                 value={name}
-                placeholder={of ? "Work" : "Gemini CLI"}
+                placeholder={of ? "Work" : "My Agent"}
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
@@ -475,7 +457,7 @@ function AddEntry({
                 <Input
                   id="harness-command"
                   value={line}
-                  placeholder="npx -y @google/gemini-cli --experimental-acp"
+                  placeholder="my-agent --stdio"
                   onChange={(event) => setLine(event.target.value)}
                   className="font-mono"
                 />

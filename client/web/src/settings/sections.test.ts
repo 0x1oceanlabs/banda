@@ -342,3 +342,12 @@ test("a key a section names is a key of its files, drawn by one section alone", 
     }
   }
 })
+
+test("an Agent's CLI or model name finds setup in Agents", () => {
+  for (const word of ["Gemini", "agy", "Antigravity", "Grok"]) {
+    expect(search(word)[0]).toMatchObject({
+      section: { id: "agents" },
+      row: { key: "harness" },
+    })
+  }
+})

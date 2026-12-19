@@ -419,6 +419,8 @@ impl HarnessesModule {
         let mut list = self.accounts.list(at);
         if only_reads(&call).await {
             without_arguments(&mut list.accounts);
+            list.available.clear();
+            list.setup_notes.clear();
             // The logins of other machines, and Omarchy's, are to sign in
             // with.
             (list.elsewhere, list.machines, list.omarchy) = Default::default();

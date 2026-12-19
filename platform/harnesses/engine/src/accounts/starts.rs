@@ -113,6 +113,8 @@ mod tests {
         AccountList {
             at: 0,
             accounts: vec![],
+            available: vec![],
+            setup_notes: Default::default(),
             harnesses: vec![],
             default: default.map(Into::into),
             fallback: fallback.map(Into::into),

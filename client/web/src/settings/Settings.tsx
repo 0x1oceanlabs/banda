@@ -54,6 +54,7 @@ import { OpenFile, ThereFile } from "./OpenFile"
 import { askFor, More } from "./More"
 import { type Over, PaneOver } from "./PaneOver"
 import { useWrong } from "./wrong"
+import { writerOf } from "./machine-settings"
 import { useShownMachine } from "./use-shown-machine"
 
 const NONE: Problem[] = []
@@ -132,7 +133,33 @@ export function Settings({
   // section and the machine it was opened for.
   const showing = `${section.id} ${on ?? ""}`
   const [over, setOver] = useState<Over & { showing: string }>()
+  const hereNamed = useHereNamed()
   const body: SectionProps = {
+    others: section.across
+      ? [
+          {
+            key: undefined,
+            name: hereNamed?.name ?? "This computer",
+            engine,
+            away: false,
+          },
+          ...hosts.map((host) => ({
+            key: host.name,
+            name: host.named.name,
+            engine: kept.engine(host.name),
+            away: host.state.state !== "live",
+          })),
+        ]
+          .filter((target) => target.key !== on)
+          .map((target) => ({
+            ...target,
+            key: target.key ?? "",
+            remote: target.key !== undefined,
+            writer: writerOf(target.engine),
+            show: (entry) =>
+              update({ on: target.key, link: section.id + "/" + entry }),
+          }))
+      : undefined,
     engine: machineEngine,
     on,
     there,
@@ -152,7 +179,6 @@ export function Settings({
   // a machine's by the name of the machine shown, this one's or the one
   // picked, and where its file is there.
   const folder = useLookConfig()
-  const hereNamed = useHereNamed()
   // Another machine is named by its key until the Window knows its name.
   const named: Whose =
     on === undefined
@@ -367,6 +393,7 @@ export function Settings({
           )}
           {switching && !words && (
             <SettingsFor
+              of={section.across && !at.key ? "Defaults and usage" : undefined}
               hosts={hosts}
               on={on}
               onPick={(picked) => update({ link: args.link, on: picked })}
@@ -426,11 +453,16 @@ export function Settings({
                         <ThereFile path={machine.paths[own]} name={there} />
                       )}
                     </div>
-                    {section.Body && (
-                      // What it kept of one machine does not show as
-                      // another's.
-                      <section.Body key={on ?? ""} {...body} />
-                    )}
+                    {section.Body &&
+                      !(
+                        section.across &&
+                        shownOn &&
+                        shownOn.state.state !== "live"
+                      ) && (
+                        // What it kept of one machine does not show as
+                        // another's.
+                        <section.Body key={on ?? ""} {...body} />
+                      )}
                     {bodyLine && firstLine}
                     {groups}
                     {pointed && (

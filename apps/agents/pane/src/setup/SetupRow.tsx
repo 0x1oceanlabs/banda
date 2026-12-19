@@ -17,6 +17,7 @@ type Shown = {
   engine: Engine
   account: HarnessView
   setup: Setup
+  machine?: string
   /** What its sheet's button says once it is ready. */
   done?: string
   /** Hears its sheet open and close, and go with it open. */
@@ -35,6 +36,7 @@ export function SetupAction({
   onSheet,
   onReady,
   className,
+  machine,
 }: Shown & { className?: string }) {
   const [open, setOpen] = useState(false)
   const words = rowOf(setup)
@@ -64,7 +66,9 @@ export function SetupAction({
         <SetupSheet
           engine={engine}
           account={account}
-          setup={setup}
+          setup={
+            machine ? { ...setup, name: setup.name + " · " + machine } : setup
+          }
           open
           onOpenChange={show}
           done={done}

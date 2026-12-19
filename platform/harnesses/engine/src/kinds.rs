@@ -28,6 +28,7 @@ pub(crate) enum Kind {
     Claude,
     Codex,
     Antigravity,
+    Grok,
 }
 
 /// What a Harness Banda knows does its own way.
@@ -206,9 +207,33 @@ pub(crate) const ANTIGRAVITY: Row = Row {
     },
 };
 
+pub(crate) const GROK: Row = Row {
+    id: "grok",
+    program: "grok",
+    home: None,
+    default_home: ".grok",
+    cli: None,
+    journals: None,
+    own_way: "grok.com",
+    email: None,
+    api_way: None,
+    gateways: false,
+    key_helper: false,
+    device_code: false,
+    sessions: None,
+    shells: None,
+    shadows: false,
+    vendor: "xAI",
+    account: "Grok",
+    install: Install {
+        unix: "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+        windows: "irm https://x.ai/cli/unified/install.ps1 | iex",
+    },
+};
+
 impl Kind {
     /// Every Harness Banda knows.
-    pub(crate) const ALL: [Kind; 3] = [Kind::Claude, Kind::Codex, Kind::Antigravity];
+    pub(crate) const ALL: [Kind; 4] = [Kind::Claude, Kind::Codex, Kind::Antigravity, Kind::Grok];
 
     /// Its row.
     pub(crate) const fn row(self) -> &'static Row {
@@ -216,6 +241,7 @@ impl Kind {
             Kind::Claude => &CLAUDE,
             Kind::Codex => &CODEX,
             Kind::Antigravity => &ANTIGRAVITY,
+            Kind::Grok => &GROK,
         }
     }
 
@@ -297,7 +323,7 @@ impl Kind {
                 // What Codex's adapter starts its sessions with.
                 (harness.env).insert("MODEL_PROVIDER".to_owned(), CODEX_PROVIDER.to_owned());
             }
-            Kind::Antigravity => {
+            Kind::Antigravity | Kind::Grok => {
                 return Err("a gateway is an account of Claude Code or Codex".to_owned());
             }
         }
