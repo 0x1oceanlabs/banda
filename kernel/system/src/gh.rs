@@ -220,8 +220,9 @@ pub async fn token(host: &str) -> std::io::Result<String> {
                 );
             }
             match (missing, last) {
-                // Slow, or the keyring busy a moment: the last one read holds.
-                (Missing::Unread(_), Some((_, Ok(token)))) => Ok(token),
+                // Slow, or the keyring busy a moment: the last token read
+                // holds, and so does a keyring found locked.
+                (Missing::Unread(_), Some((_, held @ (Ok(_) | Err(Missing::Locked))))) => held,
                 (missing, _) => Err(missing),
             }
         }
@@ -261,7 +262,12 @@ async fn read(host: &str) -> Result<String, Missing> {
         return Err(Missing::SignedOut);
     }
     let login = value(&hosts, host, "user");
-    kept(host, login.as_deref()).await
+    match kept(host, login.as_deref()).await {
+        // No keyring answers, and gh's file names no sign-in there: what
+        // the Person can mend is a sign-in (#4396).
+        Err(Missing::Unread(_)) if !names(&hosts, host) => Err(Missing::SignedOut),
+        found => found,
+    }
 }
 
 /// The token a variable of `var`'s names for `host`, as gh takes it.
