@@ -17,9 +17,9 @@
 import { copyFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, openTask, put, withArc } from "./arc"
+import { type Arc, newArc, put, withArc } from "./arc"
 import { pdfOf } from "./pdf"
-import { PNG_1X1, PNG_3X2, type Window } from "./window"
+import { openTask, PNG_1X1, PNG_3X2, type Window } from "./window"
 
 const shots = process.env.BANDA_E2E_SHOTS
 

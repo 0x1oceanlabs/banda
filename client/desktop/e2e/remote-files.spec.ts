@@ -23,11 +23,10 @@ import {
   openedFromArc,
   put,
   shot,
-  openTask,
   withArc,
 } from "./arc"
 import { pdfOf } from "./pdf"
-import { PNG_1X1, PNG_3X2, projectId, type Window } from "./window"
+import { openTask, PNG_1X1, PNG_3X2, projectId, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -62,7 +61,7 @@ const dotOf = (page: Page) =>
 
 /**
  * "Same" on arc with its files and a Thread done, open in the window from
- * arc's part of the sidebar; this machine has its own "Same" at the same
+ * its line; this machine has its own "Same" at the same
  * path where the two share one, whose files never change.
  */
 async function onArc(files: Record<string, string | Uint8Array> = {}) {
@@ -115,7 +114,7 @@ async function filesOf(page: Page, composer: Locator) {
   }
 }
 
-/** The file's Pane, opened from its row, once `first` shows in it. */
+/** The file's tab, opened from its row, once `first` shows in it. */
 async function opened(page: Page, row: Locator, name: string, first: string) {
   await row.dblclick()
   const pane = page.getByRole("region", { name, exact: true })

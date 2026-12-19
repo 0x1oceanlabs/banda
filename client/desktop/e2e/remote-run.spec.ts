@@ -11,8 +11,8 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
-import { read, type Window } from "./window"
+import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { openTask, read, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined

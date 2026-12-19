@@ -1002,14 +1002,13 @@ export async function cardTask(
 ): Promise<{ card: Locator; composer: Locator }> {
   const { page } = window
   if (!works.has(window)) await addWork(window)
-  const sidebar = sidebarOf(page)
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
   const card = page.locator("[data-next-card]")
   const said = card.getByRole("log").getByText(text, { exact: true }).first()
   // Its line, by its title, the words as given: again, where a click came
   // as the list drew anew and only picked it.
-  const line = sidebar.getByRole("option", { name: new RegExp(`^${text},`) })
+  const line = lineOf(page, text)
   await expect(async () => {
     await line.click()
     await expect(said).toBeVisible({ timeout: 3000 })
@@ -1500,6 +1499,17 @@ export function threadNamed(window: Window, title: string) {
 
 export const sidebarOf = (page: Page) =>
   page.getByRole("complementary", { name: "Sidebar" })
+
+/** A Task's line in the new window's list, by its title as given. */
+export const lineOf = (page: Page, title: string) =>
+  sidebarOf(page).getByRole("option", { name: new RegExp(`^${title},`) })
+
+/** The Task `title` opened from its line, and its card by its title: a
+ * Task of another machine's as one of this machine's. */
+export async function openTask(page: Page, title: string): Promise<Locator> {
+  await lineOf(page, title).click()
+  return page.getByRole("region", { name: title, exact: true })
+}
 
 /** The sidebar's view menu, in its foot (ADR 0098, decision 21). */
 export const viewMenuOf = (page: Page) =>
