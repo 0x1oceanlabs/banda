@@ -44,6 +44,8 @@ test("the phone reads a message of the page that carries its token, and gives it
     { token: TOKEN, says: "writes", text: "a line", quote: true },
     { token: TOKEN, says: "sent", id: 0 },
     { token: TOKEN, says: "unsent", id: 1, why: "The machine is away." },
+    { token: TOKEN, says: "asking", open: true },
+    { token: TOKEN, says: "asking", open: false },
   ]
   for (const { token, ...said } of says) {
     // With a key the message does not name, which is not given on.
@@ -97,6 +99,9 @@ test("the phone takes no line that does not read whole", () => {
     line({ token: TOKEN, says: "writes", text: "t", quote: false }),
     line({ token: TOKEN, says: "sent" }),
     line({ token: TOKEN, says: "unsent", id: 1 }),
+    line({ token: TOKEN, says: "asking" }),
+    line({ token: TOKEN, says: "asking", open: 1 }),
+    line({ token: TOKEN, says: "under", top: 0, bottom: 0 }),
     // What only the phone says.
     line({
       token: TOKEN,
@@ -135,6 +140,7 @@ test("the page reads the phone's answers and what a socket heard", () => {
       text: "a line\nand another",
       route: "#one/p/agents.task/t/writes",
     },
+    { says: "under", top: 96, bottom: 0 },
   ]
   for (const said of says)
     expect(phoneSaid(line(said)), said.says).toEqual(said)
@@ -156,8 +162,12 @@ test("the page takes no line of the phone's that does not read whole", () => {
     line({ says: "written", id: 1, route: "#one/p/agents.task/t/writes" }),
     line({ says: "written", id: 1, text: "t" }),
     line({ says: "written", text: "t", route: "#one/p/agents.task/t/writes" }),
+    line({ says: "under", top: 96 }),
+    line({ says: "under", top: -1, bottom: 0 }),
+    line({ says: "under", top: 0.5, bottom: 0 }),
     // What only the page says.
     line({ says: "sent", id: 1 }),
+    line({ says: "asking", open: true }),
     line({ says: "sign", id: 1, message: "m" }),
   ]
   for (const text of not) expect(phoneSaid(text), text).toBeUndefined()
