@@ -1,7 +1,7 @@
 "use client"
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
-import { cva, type VariantProps } from "class-variance-authority"
+import { cva } from "class-variance-authority"
 import type { ComponentProps } from "react"
 import { cn } from "../lib/utils"
 
@@ -54,9 +54,8 @@ function PopoverContent({
   className,
   ...props
 }: PopoverPrimitive.Popup.Props & {
-  [Key in keyof VariantProps<typeof popoverVariants>]?: NonNullable<
-    VariantProps<typeof popoverVariants>[Key]
-  >
+  variant?: "card" | "menu"
+  size?: "default" | "wide"
 } & Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
