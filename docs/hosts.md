@@ -156,9 +156,9 @@ A machine paired with already, by ssh or at its door, may be reached
 through a relay by its host key, where its door on the tailnet does
 not answer (ADR 0177, decision 4): its entry has `relay`, the relay's
 `http` or `https` address with no path. A machine joined at its door
-needs none written: once it is in, the window keeps the relay its
-`machine.toml` names (`network.shown`) in its pairing, in
-`host-doors.json`, and reaches it there when the tailnet is off.
+needs none written: once it is in, this machine's engine keeps the
+relay its `machine.toml` names (`network.shown`) in its record of the
+machine, and reaches it there when the tailnet is off.
 
 ```toml
 [[hosts]]
@@ -227,12 +227,14 @@ reads none of it. A door that says another key than the link's is
 refused, and so is a link the relay refuses this device for, in the
 relay's words, with this device's key in the hex the relay's list
 takes, to copy: once it is on the list, a new invitation is asked for.
-The machine is then written with that `relay` alone, by the name its
-door says, and reached through it. Once it is in, Banda asks it for
-its door on the tailnet (`network.list`) and, where that door answers
-from this device with the key it paired by, keeps it in the pairing
-(`host-doors.json`), as it keeps an ssh host's: each go tries it before
-the relay, and `hosts.toml` stays as it was.
+The machine is then handed to this device on this machine's engine,
+which keeps its pairing, and written with that `relay` alone, by the
+name its door says, and reached through it. Once it is in, the engine
+asks it for its door on the tailnet (`network.shown`) and keeps it in
+its record, as it keeps an ssh host's: each go tries it before the
+relay, and `hosts.toml` stays as it was. A window before 4c-2b of
+#3045 kept pairings in `host-doors.json`; Banda moves them to the
+engine once, as it starts, and writes that file no more.
 
 With no `banda`, Banda looks there for this app's own, in this order,
 written here as Banda Dev's (Banda's are `banda` and `Banda.app`):

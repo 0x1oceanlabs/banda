@@ -518,3 +518,7 @@ list`, its `doors`), and keeps the first address with the host key, the
   decisions 3 and 8, as amended), and main reads them from
   `network.machines`. An ssh host's stays main's until the ssh road
   moves.
+  _As built 2026-12-19 (#3045, 4c-2b):_ `host-doors.json` stays on disk,
+  read once and written no more, and `host-keys.json` keeps the host key
+  a row proved, by which main finds its machine, for a Stable before 4b
+  to go back to; a later slice takes them out.
