@@ -10,8 +10,12 @@ set -euo pipefail
 sdk="${1:?iphonesimulator or iphoneos}"
 shift
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Homebrew keeps rustup's cargo out of the path: the link's build and
+# the page's both ask for it.
+command -v cargo >/dev/null || PATH="$(brew --prefix rustup)/bin:$PATH"
+export PATH
 scripts/link-ios.sh
-scripts/page.sh
+scripts/page.sh ios
 pnpm install --frozen-lockfile
 pnpm exec expo prebuild --platform ios --clean --no-install
 (cd ios && pod install)
