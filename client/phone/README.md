@@ -39,7 +39,7 @@ The page is a second session of the same device (ADR 0202, decisions 3 to
 6). It has no key and no link: across the bridge it asks the app where its
 engine is, for its hello's signature and for its sockets, and the app
 carries a socket's text without reading it. What crosses is written once,
-in `@banda/contract/phone`. The app's side holds four rules, each with a
+in `@banda/contract/phone`. The app's side holds five rules, each with a
 test in `src/page.test.ts`:
 
 - **The device's key signs one thing for the page:** its hello to the door
@@ -69,8 +69,8 @@ In the page, the bridge is `window.bandaPhone`, there before any of its
 scripts: `token`, `say(line)` to write a line to the app, and `hears`,
 which the page sets to take a line from it.
 
-`scripts/page.sh <folder>` copies the page as built into the app; with no
-folder it builds `client/web` and takes its `dist`, the page's one build.
+`scripts/page.sh <android|ios> [folder]` copies the page as built into
+that system's app; with no folder it builds `client/web` and takes its `dist`, the page's one build.
 The sources' maps and the window's release channels stay out of the app.
 
 ## Outside the pnpm workspace
