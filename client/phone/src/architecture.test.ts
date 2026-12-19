@@ -3,6 +3,8 @@
  * - it takes the client from `@banda/contract` and `@banda/core` and
  *   nothing of the page, the window or a module's Pane;
  * - it names no iroh: the link's crate dials;
+ * - the bridge's object in the page is one thing, written by each
+ *   system's native view as the page's boot reads it;
  * - its install has no settings of its own, so the supply-chain policy
  *   and `allowBuilds` it runs under are the repository's
  *   (`pnpm-workspace.yaml` at the root), one text.
@@ -15,13 +17,21 @@ const phone = resolve(__dirname, "..")
 /** What a build leaves, anywhere; and the native projects Expo writes. */
 const BUILT = new Set(["node_modules", "dist", ".expo", "prebuilt", "build"])
 const WRITTEN = new Set(["android", "ios"])
+/** The page as built, which `scripts/page.sh` copies in for the native
+ * view to serve: the page's code, not the frame's. */
+const GIVEN = new Set([
+  "modules/banda-page/android/src/main/assets/page",
+  "modules/banda-page/ios/page",
+])
 
 function sources(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
     const path = join(folder, name)
     if (!statSync(path).isDirectory())
       return /\.(ts|tsx|js)$/.test(name) ? [path] : []
-    return BUILT.has(name) || (folder === phone && WRITTEN.has(name))
+    return BUILT.has(name) ||
+      (folder === phone && WRITTEN.has(name)) ||
+      GIVEN.has(relative(phone, path))
       ? []
       : sources(path)
   })
@@ -80,4 +90,29 @@ test("the phone's install has no settings of its own", () => {
     pnpm?: unknown
   }
   expect(own.pnpm).toBeUndefined()
+})
+
+test("each system's view gives the main document the bridge the page's boot reads", () => {
+  // The page's side, read as text: the frame imports nothing of it.
+  const boot = readFileSync(join(phone, "../web/src/boot/phone.ts"), "utf8")
+  const [, bridge] = /type Bridge = \{([\s\S]*?)\n\}/.exec(boot) ?? []
+  const fields = [...(bridge ?? "").matchAll(/^ {2}(\w+):/gm)].map(
+    ([, field]) => field!
+  )
+  expect(fields.sort()).toEqual(["hears", "say", "token"])
+  expect(boot).toMatch(/\{ bandaPhone\?: Bridge \}/)
+  const page = join(phone, "modules/banda-page")
+  for (const view of [
+    "android/src/main/java/so/banda/page/BandaPageModule.kt",
+    "ios/BandaPageModule.swift",
+  ]) {
+    const native = readFileSync(join(page, view), "utf8")
+    const [, object] =
+      /window\.bandaPhone\s*=\s*\{([\s\S]*?)\n?\s*\}[;\n]/.exec(native) ?? []
+    expect(object, view).toBeDefined()
+    for (const field of fields)
+      expect(object, `${view}: ${field}`).toMatch(
+        new RegExp(`\\b${field}\\s*:`)
+      )
+  }
 })

@@ -40,6 +40,7 @@ import {
   type Answer,
   type Code,
   Engine as Client,
+  helloTo,
   lacks,
   type MethodOf,
   type Params,
@@ -90,7 +91,7 @@ import {
   type ToBring,
 } from "./by-ssh"
 import { command, keepRunning, known, lines } from "./child"
-import { helloTo, type WindowKey } from "./key"
+import { type WindowKey } from "./key"
 import { Program } from "./program"
 
 /** The first line `start --with-parent` prints; `window` is where the
