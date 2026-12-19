@@ -7,9 +7,10 @@
 //! Tasks, for which pull request is read with no window and whose turn
 //! one is.
 
+use crate::fact::{Fact, Watched};
 use crate::model::{PullRef, Snapshot, State};
 use crate::reader::Live;
-use crate::store::{Row, VERSION};
+use crate::store::Row;
 use banda_kernel::{Error, Listener, Participant, Tx};
 use rusqlite::{Connection, params};
 use std::sync::Arc;
@@ -28,11 +29,17 @@ pub fn ask(
     pull: &PullRef,
     waits: bool,
 ) -> Result<(), Error> {
-    let kind = if waits { "watch.asked" } else { "watch.ended" };
-    // What the Task calls the wait where it shows it (ADR 0168).
-    let label = format!("#{}", pull.number);
-    let asked = serde_json::json!({ "thread": thread, "waits": waits, "label": label });
-    tx.emit(kind, VERSION, Some(&pull.url()), author, &asked)?;
+    let watched = Watched {
+        thread: thread.to_owned(),
+        waits,
+        label: format!("#{}", pull.number),
+    };
+    let fact = if waits {
+        Fact::WatchAsked(watched)
+    } else {
+        Fact::WatchEnded(watched)
+    };
+    fact.emit(tx, Some(&pull.url()), author)?;
     Ok(())
 }
 

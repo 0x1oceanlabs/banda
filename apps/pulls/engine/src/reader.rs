@@ -5,7 +5,7 @@
 use crate::github::{self, Missed};
 use crate::judge;
 use crate::model::{By, Listed, Need, Pull, PullRef, Snapshot, State, Turn};
-use crate::news::{self, Changed, News};
+use crate::news;
 use crate::store::{self, Row};
 use banda_kernel::{Error, ModuleProject, Participant, Stream, WeakModuleProject};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -276,23 +276,8 @@ impl Live {
                                 let ended = !open(snapshot)
                                     && was.as_ref().is_none_or(|(was, _)| open(was));
                                 for news in news {
-                                    let changed = Changed {
-                                        pull,
-                                        url: url.clone(),
-                                        commit: &snapshot.commit,
-                                        failed: match &news {
-                                            News::Failed(names) => names,
-                                            _ => &[],
-                                        },
-                                        notice: news.says(pull, snapshot),
-                                    };
-                                    tx.emit(
-                                        news.kind(),
-                                        store::VERSION,
-                                        Some(&url),
-                                        author,
-                                        &changed,
-                                    )?;
+                                    news.fact(pull, &url, snapshot)
+                                        .emit(tx, Some(&url), author)?;
                                 }
                                 // Merged or closed, it is waited on no
                                 // more: after its news, so that is told,

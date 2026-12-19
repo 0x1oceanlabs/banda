@@ -1,6 +1,7 @@
 //! The pulls module's tables: the links, the call that made each, what
 //! GitHub last said, and which Agent is which Thread's.
 
+use crate::fact::Fact;
 use crate::model::{By, Linked, PullRef, Snapshot, State};
 use crate::watch;
 use banda_kernel::{Error, Participant, Tx};
@@ -45,9 +46,6 @@ pub const MIGRATIONS: &[&str] = &[
     // linked again.
     "UPDATE pulls_links SET auto_fix = 0;",
 ];
-
-/// The version of every event this module writes.
-pub const VERSION: u32 = 1;
 
 /// One link as it is kept.
 #[derive(Clone, Debug)]
@@ -113,7 +111,7 @@ pub fn link(
         url: pull.url(),
         by,
     };
-    tx.emit("pull.linked", VERSION, Some(thread), author, &linked)?;
+    Fact::Linked(linked).emit(tx, Some(thread), author)?;
     // One read merged or closed already has no news to wait on.
     let ended = read(tx.sql(), pull)?.is_some_and(|(read, _)| read.state != State::Open);
     if by.made() && !ended {
@@ -150,7 +148,7 @@ pub fn unlink(
         url: pull.url(),
         by: By::from_word(&by),
     };
-    tx.emit("pull.unlinked", VERSION, Some(thread), author, &unlinked)?;
+    Fact::Unlinked(unlinked).emit(tx, Some(thread), author)?;
     watch::ask(tx, author, thread, pull, false)?;
     Ok(true)
 }
