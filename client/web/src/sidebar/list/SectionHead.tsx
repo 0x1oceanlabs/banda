@@ -1,3 +1,4 @@
+import { HEADING, HeadingCount } from "@banda/ui/components/heading"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
@@ -9,10 +10,10 @@ import { ViewContext } from "./view"
  * A section's head, where every place stands in one list (ADR 0188): its
  * word and how many it holds. A click folds or unfolds it in the list's
  * view, which keeps what the Person turned; it is a stop of the pick, as
- * a group's header is, which ← folds and → or Enter unfolds. Its chevron
- * shows under the pointer, or picked by a key, while the section is open,
- * and always while it is folded, so what is hidden is seen (#2742, row
- * 20).
+ * a group's header is, which ← folds and → or Enter unfolds. It is the
+ * list's one heading (#4358), its chevron after its count: it shows under
+ * the pointer, or picked by a key, while the section is open, and always
+ * while it is folded, so what is hidden is seen (#2742, row 20).
  */
 export function SectionHead({
   section,
@@ -35,23 +36,24 @@ export function SectionHead({
       data-block={key}
       {...pickProps(stop, picked)}
       tabIndex={-1}
-      className="group/section mt-2 flex h-6 w-full items-center gap-1 rounded-control px-1 text-left text-meta text-muted-foreground outline-none hover:text-foreground"
+      className={cn(
+        HEADING,
+        "group/section w-full rounded-control text-left outline-none hover:text-foreground"
+      )}
       // The focus stays where it was: on the list, or in a Pane.
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => view?.toggle(key)}
     >
+      {label}
+      {count !== undefined && <HeadingCount count={count} />}
       <ChevronRightIcon
         aria-hidden
         className={cn(
-          "size-3 shrink-0 transition-[rotate,opacity] duration-150 ease-(--ease)",
+          "size-3 shrink-0 self-center transition-[rotate,opacity] duration-150 ease-(--ease)",
           !folded &&
             "rotate-90 opacity-0 group-hover/section:opacity-100 group-data-picked/section:opacity-100"
         )}
       />
-      {label}
-      {count !== undefined && (
-        <span className="tabular-nums opacity-70">{count}</span>
-      )}
     </button>
   )
 }
