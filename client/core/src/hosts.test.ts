@@ -2,13 +2,10 @@ import type { ProjectId, ProjectSummary, Status } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { afterEach, expect, test, vi } from "vitest"
 import type { HostState } from "./device"
+import { agentsWork, awakeWords, batteryWords, cleanPower } from "./power"
 import {
-  agentsWork,
   asOfWords,
-  awakeWords,
   awaySince,
-  batteryWords,
-  cleanPower,
   emptyIn,
   FORGETTING,
   type HereDevice,
@@ -26,6 +23,7 @@ import {
   type Shown,
   shownOf,
   Unreachable,
+  type HostsDevice,
 } from "./hosts"
 import { inWindow, isPlaced } from "./directory"
 import { HERE } from "./pane"
@@ -562,6 +560,46 @@ test("a host live again has its engine try at once, not after its wait", async (
   tell([live])
   await vi.advanceTimersByTimeAsync(0)
   expect(device.engine).toHaveBeenCalledTimes(asked + 1)
+  engine.close()
+})
+
+test("a page shown again has each engine of a live host try at once, not after its wait, and one away stays away (#4457)", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const { device, tell } = desktop()
+  let show: (() => void) | undefined
+  const shown: HostsDevice = {
+    ...device,
+    shown: (take) => {
+      show = take
+      return () => (show = undefined)
+    },
+  }
+  const hosts = new KeptHosts(shown, FORGETTING)
+  const stop = hosts.follow()
+  tell([live])
+  const engine = hosts.engine("arc")
+  await vi.advanceTimersByTimeAsync(0)
+  for (const wait of [250, 500, 1_000]) {
+    Socket.opened.at(-1)!.close()
+    await vi.advanceTimersByTimeAsync(wait)
+  }
+  Socket.opened.at(-1)!.close()
+  expect(engine.status).toEqual({ state: "lost", retryIn: 2_000 })
+  const asked = device.engine.mock.calls.length
+  show!()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(device.engine).toHaveBeenCalledTimes(asked + 1)
+  // One whose host is away stays away: shown, it tries nothing.
+  tell([away])
+  show!()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(engine.status.state).toBe("away")
+  expect(device.engine).toHaveBeenCalledTimes(asked + 1)
+  // Followed no more, it hears the page no more.
+  stop()
+  expect(show).toBeUndefined()
   engine.close()
 })
 

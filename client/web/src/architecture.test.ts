@@ -939,7 +939,7 @@ const LONG_FILES: [string, number][] = [
   ["apps/browser/pane/src/BrowserPane.tsx", 1350],
   ["apps/files/pane/src/TreePane.tsx", 1700],
   ["apps/terminal/pane/src/TerminalPane.tsx", 1250],
-  ["client/core/src/hosts.ts", 1500],
+  ["client/core/src/hosts.ts", 1400],
   ["client/desktop/src/hosts.ts", 1500],
   ["client/desktop/src/routes.ts", 600],
   ["client/ghostty/src/t3/core.ts", 1600],

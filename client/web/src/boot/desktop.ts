@@ -122,6 +122,11 @@ export const device = {
         }
       )
     },
+    /** As the page is shown again, in a browser; none on the desktop,
+     * which says when a host is back. */
+    get shown() {
+      return desktop() ? undefined : browser.hosts.shown
+    },
     /** Hands `take` the hosts now, then each time one changes, until it
      * is stopped. A change told while the first answer was on its way is
      * the newer, so it wins. */

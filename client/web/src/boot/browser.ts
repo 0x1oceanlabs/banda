@@ -398,6 +398,12 @@ export function browserDevice(
      */
     hosts: {
       alone: true,
+      /** As the page is shown again: a tab's `visibilitychange`. */
+      shown: (take: () => void) => {
+        const seen = () => document.visibilityState === "visible" && take()
+        document.addEventListener("visibilitychange", seen)
+        return () => document.removeEventListener("visibilitychange", seen)
+      },
       follow: (take: (hosts: HostState[]) => void) => {
         let on = true
         following.add(take)
