@@ -68,7 +68,9 @@ import type { PlanAsk } from "./PlanAsk";
 import type { Point } from "./Point";
 import type { Pointed } from "./Pointed";
 import type { PointedAsk } from "./PointedAsk";
+import type { PointedMove } from "./PointedMove";
 import type { PointerWaits } from "./PointerWaits";
+import type { PointerWatch } from "./PointerWatch";
 import type { PointingAsk } from "./PointingAsk";
 import type { PostAgain } from "./PostAgain";
 import type { PreviewVisual } from "./PreviewVisual";
@@ -618,6 +620,16 @@ pointed: CallMethod<PointedAsk, Pointed>,
  * (#4102): a window counts those it holds no page of yet.
  */
 pointing: CallMethod<PointingAsk, Array<PointerWaits>>, 
+/**
+ * Keeps that a pointer of another machine's Task points at a
+ * Question here, to tell it as the Question moves (#4096).
+ */
+pointer_watch: CommandMethod<PointerWatch, null>, 
+/**
+ * That a Question a pointer here points at, on another machine,
+ * moved there: its window reads it again (#4096).
+ */
+pointed_moved: CommandMethod<PointedMove, null>, 
 /**
  * What your Person decided in this Project: the latest 50
  * Questions its Agents asked with `ask`, open or answered, with
