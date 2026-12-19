@@ -53,9 +53,9 @@ test in `src/page.test.ts`:
   files from the app at one origin of its own (Android:
   `https://page.banda.invalid` by a request it answers itself; iOS: the
   scheme `banda-page`), never from `file://`. Each load of the main
-  document has a new token, written before its scripts (Android: into
-  the document the main frame asked for; iOS: by a script WebKit runs in
-  the main frame alone). The view hands on what the main frame alone
+  document has a new token, made before its scripts by one the WebView
+  runs as the document begins, and said to the app by the main frame
+  alone. The view hands on what the main frame alone
   wrote, and writes back only to the document whose token a line was
   meant for. A load, or the renderer's death, ends the sockets and asks
   of the document before. No link takes the view to another origin: one

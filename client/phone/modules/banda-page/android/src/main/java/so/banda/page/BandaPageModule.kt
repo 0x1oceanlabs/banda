@@ -18,7 +18,6 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.io.ByteArrayInputStream
 import java.io.IOException
-import java.security.SecureRandom
 import org.json.JSONObject
 
 /** The page's one origin in the app: no host of the network's, so
@@ -27,15 +26,37 @@ import org.json.JSONObject
 private const val HOST = "page.banda.invalid"
 private const val ORIGIN = "https://$HOST"
 
-/** The object the main document writes its lines to. */
+/** The object the main document writes its lines to, and the one it
+ * says its token to as it begins. */
 private const val LINES = "bandaPhoneLine"
+private const val LOADS = "bandaPhoneLoad"
+
+/** Run at the start of each document of the page's origin: it makes the
+ * document's token and the bridge's object, and says the token to the
+ * app. A nested document of that origin runs it too, with a token of its
+ * own, and is not heard: the WebView says which frame wrote, so a load
+ * of the main frame is told in that document itself, and no request a
+ * nested one makes can pass for one. */
+private const val BEGINS = """
+  (function () {
+    var token = Array.from(crypto.getRandomValues(new Uint8Array(24)), function (byte) {
+      return ("0" + byte.toString(16)).slice(-2)
+    }).join("")
+    window.bandaPhone = {
+      token: token,
+      hears: null,
+      say: function (line) { $LINES.postMessage(line) }
+    }
+    $LOADS.postMessage(token)
+  })()
+"""
 
 /**
  * The page's view (ADR 0202, decisions 2 and 6). Its WebView reads the
  * page's files from the app's assets at `ORIGIN` and from nowhere else,
  * leaves that origin for no link, and gives its bridge to the main
- * document alone: a new token is written into each load of it, and only
- * what the main frame writes is handed on.
+ * document alone: each load of it makes a new token, and only what the
+ * main frame writes is handed on.
  */
 @SuppressLint("ViewConstructor", "SetJavaScriptEnabled")
 class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
@@ -54,8 +75,7 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
       // message shows.
       if (request.url.host != HOST) return null
       if (request.url.scheme != "https" || request.method != "GET") return none()
-      val path = request.url.path?.trimStart('/').orEmpty().ifEmpty { "index.html" }
-      return if (path == "index.html" && request.isForMainFrame) document() else file(path)
+      return file(request.url.path?.trimStart('/').orEmpty().ifEmpty { "index.html" })
     }
 
     /** No link leaves the page's origin in this view. */
@@ -82,7 +102,7 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
   }
 
   init {
-    // A WebView too old for the listener gets no page: the frame asks
+    // A WebView too old for the bridge gets no page: the frame asks
     // `able` first, and says so.
     if (able()) make()
   }
@@ -96,13 +116,23 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     made.settings.allowContentAccess = false
     made.setBackgroundColor(0)
     made.webViewClient = client
-    // The object is given to documents of the page's origin alone, so a
-    // sandboxed document and another origin's have none; a nested
-    // document of the page's origin has it and is not heard.
+    // The objects are given to documents of the page's origin alone, so
+    // a sandboxed document and another origin's have none; a nested
+    // document of the page's origin has them and is not heard.
     WebViewCompat.addWebMessageListener(made, LINES, setOf(ORIGIN)) { _, message, _, isMainFrame, _ ->
       val line = message.data
       if (isMainFrame && line != null) onSays(mapOf("line" to line))
     }
+    // A load of the main document began, with the token it made: it ends
+    // the one before.
+    WebViewCompat.addWebMessageListener(made, LOADS, setOf(ORIGIN)) { _, message, _, isMainFrame, _ ->
+      val began = message.data
+      if (isMainFrame && began != null) {
+        token = began
+        onLoad(mapOf("token" to began))
+      }
+    }
+    WebViewCompat.addDocumentStartJavaScript(made, BEGINS, setOf(ORIGIN))
     addView(made, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     web = made
   }
@@ -124,32 +154,6 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     } catch (_: IOException) {
       none()
     }
-  }
-
-  /** The main document, with a new token written before its scripts:
-   * each load of it is told, and ends the one before. */
-  private fun document(): WebResourceResponse {
-    val html = try {
-      context.assets.open("page/index.html").bufferedReader().use { it.readText() }
-    } catch (_: IOException) {
-      return none()
-    }
-    val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
-    val made = bytes.joinToString("") { "%02x".format(it) }
-    // This runs on a thread of the WebView's; the view's own state is the main thread's.
-    post {
-      token = made
-      onLoad(mapOf("token" to made))
-    }
-    val script = "<script>window.bandaPhone={token:\"$made\",hears:null,say:function(line){$LINES.postMessage(line)}};document.currentScript.remove()</script>"
-    val at = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(html)?.range?.last?.plus(1) ?: return none()
-    val whole = html.substring(0, at) + script + html.substring(at)
-    return WebResourceResponse(
-      "text/html", "utf-8", 200, "OK",
-      // Never kept: a document kept would carry an old token.
-      mapOf("Cache-Control" to "no-store"),
-      ByteArrayInputStream(whole.toByteArray())
-    )
   }
 
   fun route(next: String) {
@@ -184,8 +188,10 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
 
   companion object {
     /** Whether this phone's WebView gives a listener to one origin and
-     * says which frame wrote: the bridge's border to the main document. */
-    fun able() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+     * says which frame wrote, and runs a script as a document begins:
+     * the bridge's border to the main document. */
+    fun able() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+      WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
   }
 }
 
