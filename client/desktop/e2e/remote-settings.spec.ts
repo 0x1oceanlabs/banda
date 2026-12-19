@@ -180,8 +180,8 @@ test("General, Projects and Problems switch with Settings for: arc's engine, its
   ).toBeVisible()
   expect(scratch(arc!)).toBe(1)
   expect(scratch(window!)).toBe(before)
-  // The new window leaves Settings over its Task (#4427): closed here.
-  await settings.getByRole("button", { name: "Close Settings" }).click()
+  // Its Task takes the keys, and the Sheet goes (ADR 0102, decision 5;
+  // #4427).
   await expect(settings).toHaveCount(0)
   const kept = window!.banda("problems")
   expect(kept).toContain("this machine's watch broke")

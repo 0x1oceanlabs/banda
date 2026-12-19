@@ -15,6 +15,10 @@ test("the keys going to a Pane take the Sheet away: a tile, the dropped drawer's
   expect(awayTo(element({ inside: ["[data-stack]"] }))).toBe(true)
   expect(awayTo(element({ inside: ["[data-drawer]"] }))).toBe(true)
   expect(awayTo(element({ inside: ["[data-overview-state]"] }))).toBe(true)
+  // The new window's card and its overview, as a Task Settings started
+  // takes the keys (#4427).
+  expect(awayTo(element({ inside: ["[data-next-card]"] }))).toBe(true)
+  expect(awayTo(element({ inside: ["[data-overview]"] }))).toBe(true)
   // The Sheet itself, the sidebar and the bar keep it.
   expect(awayTo(element({ inside: ["[data-sheet]"] }))).toBe(false)
   expect(awayTo(element())).toBe(false)
