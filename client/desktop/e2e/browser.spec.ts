@@ -1166,7 +1166,7 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
   await expect(lend).toHaveCount(0)
   // The tab wears the Thread's mark.
   await expect(page.getByRole("tab", { name: "Signed in" })).toHaveAttribute(
-    "title",
+    "data-tip",
     "Signed in · lent to hello"
   )
 
