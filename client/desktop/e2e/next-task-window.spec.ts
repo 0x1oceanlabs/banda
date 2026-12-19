@@ -174,7 +174,7 @@ test("in the new window a Task's Shift+Enter, and its menu's Open in a new windo
   await shoot("asks", written, said)
 })
 
-test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W and as a Task's tab by its × (#4277)", async () => {
+test("in a window of its own a terminal that runs a program asks before it closes, alone by Alt+W at once and as a Task's tab by its × (#4277, #4311)", async () => {
   window = await startWindow()
   const { app, page } = window
   const { card } = await cardTask(window)
@@ -189,6 +189,14 @@ test("in a window of its own a terminal that runs a program asks before it close
     await page.keyboard.type("sleep 300")
     await page.keyboard.press("Enter")
     await expect(card.getByRole("tab", { name: /sleep/ })).toBeVisible()
+    // The engine keeps what it ends, once its name has stood.
+    await expect
+      .poll(() =>
+        JSON.stringify(
+          JSON.parse(window.banda("call", "workspaces.list")).ok.workspaces
+        )
+      )
+      .toContain('"ends":"sleep 300"')
   }
   const asked = (one: Page) =>
     one.getByRole("dialog", { name: "Close this Pane?" })
@@ -200,8 +208,8 @@ test("in a window of its own a terminal that runs a program asks before it close
   const alone = await going
   await alone.waitForLoadState()
   await alone.setViewportSize({ width: 900, height: 700 })
-  // Its label there says what runs, once its screen has heard it.
-  await expect(alone.getByRole("heading", { name: /sleep/ })).toBeVisible()
+  // At once, before its screen there has heard what runs: as the engine
+  // keeps it.
   await alone.locator("header").first().click()
   await alone.keyboard.press("Alt+KeyW")
   await expect(asked(alone)).toContainText("still runs. Closing ends it.")

@@ -33,8 +33,9 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
     tileInFront()?.focus({ preventScroll: true })
   }
   // What it ends now: a program that ended while the question stood
-  // takes the question with it.
-  const ends = useLabel(asked.entry)?.ends
+  // takes the question with it. Drawn again as the Pane says another.
+  useLabel(asked.entry)
+  const ends = closing.endsOf(asked.entry)
   const gone = useEffectEvent(keep)
   useEffect(() => {
     if (ends === undefined) gone()

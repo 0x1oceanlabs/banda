@@ -49,7 +49,9 @@ network, on any machine of it: it says nothing itself any more.
 What a Pane is called is its own, beside its kind and args (ADR 0143,
 decision 5): a window tells the engine what its Pane says it shows now
 (`name_pane`: a title and a quieter detail, as a terminal's program and
-folder), once that has stood for a second
+folder, and what closing it ends, as the program that terminal runs,
+which a window just drawing the Pane asks about before the Pane said it
+there, #4311), once that has stood for a second
 (`client/web/src/tiling/naming.ts`), so every client calls it the same,
 a Pane no window draws now too. One that said none is named by its
 kind. Its icon is its kind's still, which only the page knows. An

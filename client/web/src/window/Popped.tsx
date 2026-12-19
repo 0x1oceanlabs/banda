@@ -22,7 +22,7 @@ import { groupLed } from "../tiling/card"
 import { loadNext } from "../tiling/store"
 import { type Around, PoppedPane, usePoppedPane } from "./popped-pane"
 import { PoppedTask } from "./PoppedTask"
-import { keptPane, Naming } from "../tiling/naming"
+import { keptNames, keptPane, Naming } from "../tiling/naming"
 import { useArranged } from "../tiling/useArranged"
 import type { Entry } from "../tiling/model"
 import { RoutingContext } from "../tiling/mount"
@@ -81,7 +81,12 @@ export function Popped({ engine, pane }: { engine: Engine; pane: string }) {
   // closing it ends (`closing.ts`, row 56), here, where the Pane is drawn
   // and says it (#4277): a Pane alone by its × and Alt+W, a Task's tabs
   // in `PoppedTask`.
-  const [closing] = useState(() => new Closing())
+  const [closing] = useState(
+    () =>
+      new Closing(
+        keptNames(() => keptNow.get()?.workspaces ?? null, keptNow.subscribe)
+      )
+  )
   const asked = useSelected(closing.subscribe, closing.get)
   const around: Around = useMemo(
     () => ({

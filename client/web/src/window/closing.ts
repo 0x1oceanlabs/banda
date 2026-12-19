@@ -5,10 +5,12 @@
  * ends (`Label.ends`, as the program a shell runs in a terminal): then
  * the card asks once, under its tab (`window/Asks.tsx`), and the Pane
  * closes on the Person's word. It asks from the label alone and looks
- * into no Pane. The hand's closes come here, each as the action
- * `pane.close`: a tab's ×, a head's ×, the key and the sidebar's row; and
- * a Task put away with its Group (`pane.put-away` with `group`, #4249),
- * as an archive or a delete asks it. A Pane that closes itself, an
+ * into no Pane; a Pane drawn here that has said nothing yet, as a
+ * terminal before its screen heard what runs, by what the engine keeps
+ * it said (`Named.ends`, #4311). The hand's closes come here, each as
+ * the action `pane.close`: a tab's ×, a head's ×, the key and the
+ * sidebar's row; and a Task put away with its Group (`pane.put-away`
+ * with `group`, #4249), as an archive or a delete asks it. A Pane that closes itself, an
  * Agent's close and the CLI's `workspaces.close` are not asked, and the
  * engine refuses nothing for it.
  *
@@ -18,11 +20,11 @@
  * `next/`, which only the Window's root takes: the keys' list reads it
  * too.
  */
-import { Store } from "@banda/core"
+import { type Readable, Store } from "@banda/core"
 import type { ProjectId } from "@banda/contract"
 import type { Action } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
-import { GONE_KINDS, leads, saidNow, showsOf } from "../registry"
+import { drawnHere, GONE_KINDS, leads, saidNow, showsOf } from "../registry"
 import {
   type Entry,
   entries,
@@ -35,16 +37,12 @@ import {
   type Workspaces,
 } from "../tiling/model"
 import type { Change } from "../tiling/arrange"
+import type { KeptNames } from "../tiling/naming"
 import { closing, openingHere, pickOf, type Placing } from "../tiling/opening"
 
 /** The Pane the Person is asked about, what closes it, and what brings
  * it in front as its question shows. */
 export type Asked = { entry: string; close: () => void; front?: () => void }
-
-/** What closing the Pane of `entry` ends, as it says now; none where it
- * closes at once. */
-export const endsOf = (entry: string): string | undefined =>
-  saidNow().get(entry)?.ends
 
 /** Closes the Pane of `entry` with `close` at once, or, where it says
  * what its close ends, asks about it first in `closing`: as a Group put
@@ -56,7 +54,7 @@ export function askingFirst(
   close: () => void,
   front?: () => void
 ): void {
-  if (endsOf(entry) === undefined) close()
+  if (closing.endsOf(entry) === undefined) close()
   else closing.ask(entry, close, front)
 }
 
@@ -64,14 +62,33 @@ export function askingFirst(
  * what it showed, and whether it was the one in front. */
 type Back = { project: ProjectId; pane: PaneState; front: boolean }
 
+const NONE: KeptNames = new Map()
+
 /** One per Window: the question, while it stands, and what each Task's
  * last put-away closed of its Group. */
 export class Closing {
   readonly #asked = new Store<Asked | undefined>(undefined)
   readonly #after: Asked[] = []
   readonly #back = new Map<string, readonly Back[]>()
+  readonly #kept: Pick<Readable<KeptNames>, "get">
   readonly get = this.#asked.get
   readonly subscribe = this.#asked.subscribe
+
+  /** `kept`, what the engine keeps of what this Window's Panes said, as
+   * its arrangement has it. */
+  constructor(kept: Pick<Readable<KeptNames>, "get"> = { get: () => NONE }) {
+    this.#kept = kept
+  }
+
+  /** What closing the Pane of `entry` ends, as it says now; where it is
+   * drawn here and has said nothing yet, as a terminal just drawn, as
+   * the engine keeps it (#4311): a Pane this window does not draw is
+   * asked about where it is. None where it closes at once. */
+  readonly endsOf = (entry: string): string | undefined => {
+    const said = saidNow().get(entry)
+    if (said !== undefined) return said?.ends
+    return drawnHere(entry) ? this.#kept.get().get(entry)?.ends : undefined
+  }
 
   /** Keeps what the put-away of `item` closed of its Group, in place of
    * what its last one kept. */
@@ -140,7 +157,7 @@ export function asking<
         return
       }
       const entry = typeof named === "string" ? named : focused(on.drawn())?.id
-      if (entry === undefined || endsOf(entry) === undefined)
+      if (entry === undefined || on.closing.endsOf(entry) === undefined)
         return action.run(on, args)
       if (typeof named !== "string" && on.uncover()) return
       on.closing.ask(
@@ -223,7 +240,8 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
         rest
           .filter(
             ({ id, pane }) =>
-              endsOf(id) === undefined && !GONE_KINDS.includes(pane.kind)
+              on.closing.endsOf(id) === undefined &&
+              !GONE_KINDS.includes(pane.kind)
           )
           .map(({ id, project, pane }) => ({
             project,

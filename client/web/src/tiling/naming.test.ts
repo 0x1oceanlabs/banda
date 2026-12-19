@@ -59,6 +59,15 @@ test("a name goes once it has stood, the last one said alone", () => {
   expect(sent).toEqual([{ pane: "a", named: { title: "zsh", detail: "~" } }])
 })
 
+test("what a Pane says its close ends goes with its name, for a client it said nothing to yet (#4311)", () => {
+  const { say, sent } = naming({ a: {} })
+  say("a", { title: "pnpm dev", detail: "~", ends: "pnpm dev" })
+  vi.advanceTimersByTime(SETTLED)
+  expect(sent).toEqual([
+    { pane: "a", named: { title: "pnpm dev", detail: "~", ends: "pnpm dev" } },
+  ])
+})
+
 test("what the engine keeps already is not sent again", () => {
   const kept = { a: { named: { title: "zsh", detail: null } }, b: {} }
   const { say, sent } = naming(kept)
