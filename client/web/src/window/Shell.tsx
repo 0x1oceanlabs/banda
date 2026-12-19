@@ -26,6 +26,7 @@ import { useDocked } from "./docked"
 import { DockedList } from "./DockedList"
 import { useGoes } from "./goes"
 import { useParts } from "./parts"
+import { useRunsHere } from "./actions"
 import { useLetsGo } from "./let-go"
 import { useMarked } from "./looked"
 import { useChosen, useMenuOpening } from "./menu"
@@ -241,6 +242,7 @@ export function Shell({
   const sideWidth = sides.shown && !sides.across ? sidebarWidth : 0
   // What is asked from outside the window, it does, as for its own.
   useAsked(parts, frame.open, engine)
+  const runs = useRunsHere(parts)
   return (
     <KeysInForce.Provider value={keys}>
       <Kept
@@ -248,6 +250,7 @@ export function Shell({
         here={here}
         tiled={{ store: tiling.store, aside, flow, menus, names: tiling.names }}
         run={parts.run}
+        runs={runs}
       >
         <PhoneForm projects={projects} single={sides.single}>
           <ThreadMenus engine={engine} projects={projects}>

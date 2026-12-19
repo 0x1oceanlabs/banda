@@ -29,7 +29,13 @@ test("without the desktop each part does nothing, and the settings say why they 
   expect(device.popped.follow(() => undefined)).toBeUndefined()
   expect(device.popped.asked(() => undefined)).toBeUndefined()
   expect(() => device.act.answer({ id: 0 })).not.toThrow()
-  expect(device.menu.listen(() => undefined)).toBeUndefined()
+  // The menu opens in the page itself, at the route asked (#4447).
+  const routes: string[] = []
+  const stop = device.menu.listen((route) => routes.push(route))
+  device.menu.open("actions")
+  stop?.()
+  device.menu.open("themes")
+  expect(routes).toEqual(["actions"])
   expect(device.files.exists("/a")).toBeUndefined()
   expect(() => device.quit()).not.toThrow()
   expect(() => device.sidebar.edit()).not.toThrow()
@@ -39,10 +45,11 @@ test("without the desktop each part does nothing, and the settings say why they 
   expect(device.settings.own()).toBe(false)
 })
 
-test("the device says it can save a copy where the desktop does, and in a page of its own it cannot", () => {
+test("the device saves a copy on the desktop and, as a download, in a page of its own, which opens nothing in the system's apps (#4447)", () => {
   vi.stubGlobal("window", {})
-  expect(device.has("save_file")).toBe(false)
+  expect(device.has("save_file")).toBe(true)
   expect(device.has("clipboard")).toBe(true)
+  expect(device.has("open_outside")).toBe(false)
   vi.stubGlobal("window", { banda: {} })
   expect(device.has("save_file")).toBe(true)
 })

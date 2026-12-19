@@ -19,13 +19,11 @@ import {
   routeAct,
   type Store,
 } from "@banda/core"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import type { TopAsked } from "./top"
 import { toast } from "@banda/ui/components/sonner"
-import { fileMint } from "@banda/ui/hooks/use-file-url"
 import { copyHolding } from "@banda/ui/lib/copies"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import { nameAndFolder } from "@banda/ui/lib/paths"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { trustProject, updateProject } from "@banda/ui/lib/projects"
 import { problem } from "@banda/ui/lib/words"
@@ -43,10 +41,11 @@ import { IN_PROGRAM, type PaneState } from "@banda/ui/pane"
 import { RESET_KEY } from "../actions/actions"
 import { askedFrom } from "./asked-from"
 import { chipOf } from "./attach"
+import { notDone, presentHere, saveCopy, unableOf } from "./device-acts"
 import { type Closing, putAwayIn } from "./closing"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
-import { actAs, refused, type Routing } from "../tiling/mount"
+import { actAs, type Routing } from "../tiling/mount"
 import { type At, locateRoute } from "../menu/menu"
 import { modules } from "../modules"
 import { answerOf, moduleAct, windowModule } from "../registry"
@@ -173,12 +172,6 @@ export function useWindowApi(shell: Shell): WindowApi {
 /** What a file action takes. */
 const FILE = "the file's absolute path"
 
-/** A toast of why a file act was not done, in its machine's words. */
-function notDone(failure: unknown) {
-  const said = failure instanceof Error ? failure.message : String(failure)
-  refused({ runs: false, why: said, said })
-}
-
 /**
  * Does `then` with the file `args` name, its Project's ID and the session
  * it is asked on, in its Copy where it is in one (`copyHolding`), if the
@@ -223,26 +216,6 @@ function present(
 }
 
 /**
- * Saves a copy of `file`, of `project`, on this device (`file.save-copy`):
- * the Project's machine gives a token for its bytes, and the device fetches
- * them once the Person picked where. A machine away is said at once.
- */
-function saveCopy(file: string, project: ProjectId, session: Engine) {
-  const { name } = nameAndFolder(file)
-  const mint = fileMint(session, project)
-  void (mint?.(file) ?? Promise.resolve(null))
-    .then((url) => {
-      if (url === null) throw new Error(`${name} was not saved.`)
-      return device.files.save(url, name)
-    })
-    .then((saved) => {
-      if (saved === "saved") toast.success(`Saved a copy of ${name}`)
-      else if (saved === "away")
-        notDone(`${name} was not saved: its machine went away.`)
-    }, notDone)
-}
-
-/**
  * Opens a page in this device's browser through a forward of machine
  * `of`'s `port` (ADR 0120): `at` says the address to open once that port
  * listens here. A `Link` of that machine's own takes the same port or the
@@ -272,19 +245,6 @@ function openFrom(
       { id: `forward ${of} ${port}` }
     )
   }, notDone)
-}
-
-/** Does `then` with the device file `args` name, if it is there still,
- * for what reaches this device's disk alone; a toast
- * says when it has gone since its link was drawn (ADR 0063, decision 2).
- */
-function presentHere(args: Args | undefined, then: (file: string) => void) {
-  const file = args?.file
-  if (typeof file !== "string") return
-  void device.files.exists(file)?.then((there) => {
-    if (there) then(file)
-    else toast.warning(`No such file: ${file}`)
-  })
 }
 
 /** The other machines a stop is on its way to, by their keys: a second
@@ -535,10 +495,9 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     run: (_, args) => {
       const { url, name } = args ?? {}
       if (typeof url !== "string" || typeof name !== "string") return
-      const saving = device.files.save(url, name)
-      if (!saving) return notDone("Nothing saves a file here.")
-      void saving.then((saved) => {
+      void device.files.save(url, name).then((saved) => {
         if (saved === "saved") toast.success("Saved")
+        else if (saved === "downloading") toast(`Downloading ${name}`)
       }, notDone)
     },
   },
@@ -587,7 +546,9 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     unlisted: true,
     run: (_, args) => {
       if (typeof args?.x === "number" && typeof args.y === "number")
-        device.edit.copyImageAt(args.x, args.y)
+        void Promise.resolve(device.edit.copyImageAt(args.x, args.y)).catch(
+          notDone
+        )
     },
   },
   {
@@ -924,9 +885,9 @@ export function actOf(action: Action<Shell>): Act {
   if (owner === ON_FILES)
     return ON_ITS_MACHINE.has(id)
       ? { title, at: "owner", app: "files", here: true }
-      : { title, at: "device", here: true }
+      : { title, at: "device", here: true, unable: unableOf(id) }
   const here = ON_THIS_MACHINE.has(owner) && id !== "project.add"
-  return { title, at: here ? "device" : "window" }
+  return { title, at: here ? "device" : "window", unable: unableOf(id) }
 }
 
 /** The action `name` runs: the one of that id, or the one that answers
@@ -967,6 +928,21 @@ export function fromHere(shell: Pick<Shell, "here">): {
   return {
     here: { project: pane.project, pane: { args: host ? { host } : {} } },
   }
+}
+
+/** Whether an action runs where the Person is, routed as `runAction`
+ * routes it from a key, without running it (#4447): steady while
+ * `shell` is. */
+export function useRunsHere(shell: Shell) {
+  return useCallback(
+    (action: string, args?: Args): Pick<Route, "runs"> => {
+      const known = named(action)
+      if (!known) return { runs: false }
+      const as = askedFrom(shell)
+      return routeAct(as.hosts, actOf(known), fromHere(as), args)
+    },
+    [shell]
+  )
 }
 
 /**

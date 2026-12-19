@@ -28,7 +28,7 @@ export {
   useWrittenFrom,
 } from "./hosts"
 export { MachinesContext, useMachines } from "./machines"
-export { RunContext, useRun } from "./run"
+export { type Runs, RunContext, RunsContext, useRun, useRuns } from "./run"
 export { useSelected, useStore } from "./store"
 export {
   useQueue,

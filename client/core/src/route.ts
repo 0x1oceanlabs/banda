@@ -62,6 +62,9 @@ export type Act = {
     args: Args | undefined,
     machine: string
   ) => Pick<Refused, "why" | "offer"> | undefined
+  /** Why this device does not run it at all, wherever its Project is, as
+   * a browser tab opens no file in the system's app. None where it runs. */
+  unable?: () => string | undefined
 }
 
 /**
@@ -152,6 +155,7 @@ const refused = (
  * - A Pane's values are its owner's: a Project of another machine it
  *   names is refused, as values of two machines are, never sent to that
  *   machine in the Pane's place.
+ * - What this device cannot do runs nowhere (`Act.unable`).
  * - The window's own acts run, whatever their owner.
  * - On this machine, every act runs, as before.
  * - On a host the Window does not know, none runs: it fails closed.
@@ -168,6 +172,8 @@ export function routeAct(
   from: From,
   args?: Args
 ): Route {
+  const cannot = act.unable?.()
+  if (cannot !== undefined) return refused(cannot)
   const pane = "pane" in from ? from.pane : undefined
   const asked =
     typeof args?.project === "string" ? (args.project as ProjectId) : undefined
