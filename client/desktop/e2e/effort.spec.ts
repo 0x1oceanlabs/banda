@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { cardTask, startWindow, type Window } from "./window"
+import { addWork, cardTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -27,6 +27,8 @@ for (const accepted of [true, false]) {
   test(`a clicked effort level waits for the engine to ${accepted ? "confirm" : "refuse"} it`, async () => {
     window = await startWindow()
     const { page } = window
+    // Work first: the held socket below would hold its adding too.
+    await addWork(window)
     let confirm = () => {}
     let calls = 0
     // Hold the actual configure call so the old settings remain visible to

@@ -60,7 +60,7 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   await page.mouse.move(0, 0)
   await expect(rail).toHaveCSS("opacity", "0")
   await expect(
-    view.locator("[data-scroll-anchor=true]").first()
+    view.locator("[data-scroll-anchor=true]").filter({ hasText: "earliest" })
   ).toBeInViewport()
   await first.focus()
   await expect(rail).toHaveCSS("opacity", "1")
