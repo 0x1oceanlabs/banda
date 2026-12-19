@@ -167,6 +167,7 @@ export const LIST_KINDS = [
   "thread.renamed",
   "thread.kind",
   "thread.planned",
+  "thread.configured",
   "thread.stands",
   "question.asked",
   "question.answered",

@@ -1287,6 +1287,10 @@ pub struct ThreadList {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct ListedThread {
+    /// Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plan_mode: bool,
     #[serde(flatten)]
     pub thread: ThreadSummary,
     /// Its Agent: the author of what it writes into other Threads.
@@ -1569,6 +1573,10 @@ pub enum Fact in "agents/", version 1 {
     #[serde(rename = "thread.started")]
     ThreadStarted {
         thread: ThreadId,
+        /// Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+        #[ts(optional, as = "Option<bool>")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        plan_mode: bool,
         title: String,
         /// The Harness it runs on. Older logs leave it out.
         #[ts(optional)]

@@ -3147,6 +3147,7 @@ fn start_thread(
         store::set_copy(tx.sql(), summary.id, copy)?;
     }
     let fact = Fact::ThreadStarted {
+        plan_mode: settings.plan,
         thread: summary.id,
         title: summary.title,
         harness: Some(summary.harness),

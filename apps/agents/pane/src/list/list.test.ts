@@ -30,6 +30,34 @@ import { agent, event, person } from "../testing"
 
 const empty: ThreadList = { at: 0, tasks: [] }
 
+test("Plan mode follows the setting independently of Plan steps", () => {
+  const thread = "t1"
+  const start = event(
+    "thread.started",
+    { thread, title: "Test", plan_mode: true },
+    { subject: thread }
+  )
+  const set = (plan: boolean) =>
+    event(
+      "thread.configured",
+      {
+        thread,
+        settings: { mode: "supervised", options: {}, plan },
+      },
+      { subject: thread }
+    )
+  expect(THREADS_FILTER.kinds).toContain("thread.configured")
+  const on = applyThreads(empty, start)
+  const off = applyThreads(on, set(false))
+  const again = applyThreads(off, set(true))
+  for (const state of [on, again]) {
+    const row = listedOf(state.tasks[0]!, "Claude")
+    expect(row.planMode).toBe(true)
+    expect(row.plan).toBeUndefined()
+  }
+  expect(off.tasks[0]).not.toHaveProperty("plan_mode")
+})
+
 test("a new Thread joins the list once, with its Harness and Agent", () => {
   const started = event(
     "thread.started",

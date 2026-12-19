@@ -113,10 +113,7 @@ export type Slot =
   /** In the Project's place on line 3, a child's parent: ↳ and its
    * title (decision 24). */
   | { kind: "parent"; title: string }
-  /** Before its sign in sections, a small orb: the Arc `name` leads it
-   * (#2742, row 4), which its tip says; dim, as the Arc's own, where its
-   * machine is out of reach. */
-  | { kind: "arc"; name: string; away: boolean }
+  | { kind: "planMode" }
   /** The machine it runs on: its icon, and on line 3 its name unless the
    * Person asked for its icon alone; on line 1 of a card of fewer lines,
    * its icon alone. Another machine's by its `host`. */
@@ -150,6 +147,8 @@ export type CardModel = {
   title: string
   /** Three, two or one, as the list is viewed (decision 9). */
   lines: Line[]
+  /** Details omitted from section rows but still read aloud (ADR 0204). */
+  section?: { hidden: Slot[] }
   /** The colour of its call, on its mark and its time. */
   tone?: Tone
   quiet?: Quiet
@@ -231,12 +230,10 @@ export function cardOf(input: CardOf): CardModel {
   const does = works(look) ? doesOf(listed) : undefined
   const subagents = does && subagentsSaid(does, listed.subagents?.said)
   const tone = callColor(look)
-  // Line 2's right: its pull requests, once it links one (F2); else the
-  // diff of its last work that ended, but at work, where the work since
-  // has none yet. Failed's stays empty (decision 8).
-  const failed = tone === "destructive"
-  const pulls = failed ? undefined : listed.pulls
-  const changed = does || failed ? undefined : listed.changedLines
+  // Only the old list reserves space for a pull or diff (ADR 0098 d8).
+  const changes = !view.sections && tone !== "destructive"
+  const pulls = changes ? listed.pulls : undefined
+  const changed = changes && !does ? listed.changedLines : undefined
   // Line 2's word: what it waits on, before its call's.
   const word =
     stand === "waits_on" ? "Waits on" : callWord(tone, listed.heldMessage)
@@ -255,7 +252,7 @@ export function cardOf(input: CardOf): CardModel {
           : saysOf(
               row,
               word,
-              // The number its right shows: one pull's alone.
+              view.sections,
               pulls?.length === 1 ? `#${pulls[0]!.number}` : undefined
             ),
       ],
@@ -306,14 +303,9 @@ export function cardOf(input: CardOf): CardModel {
     stand,
     place,
     title: listed.title,
-    lines: view.sections
-      ? sectionLines(
-          lines,
-          two,
-          row.project,
-          child?.arc && { kind: "arc", name: child.parent, ...child.arc }
-        )
-      : linesAt(lines, view.lines === "section" ? 3 : view.lines),
+    ...(view.sections
+      ? sectionLines(lines, two, row)
+      : { lines: linesAt(lines, view.lines === "section" ? 3 : view.lines) }),
     ...(tone ? { tone } : {}),
     ...(word ? { word } : {}),
     ...(quiet ? { quiet } : {}),
@@ -321,7 +313,7 @@ export function cardOf(input: CardOf): CardModel {
       row,
       at,
       view.sections ? undefined : tone,
-      two && (words ? "words" : true)
+      view.sections || (two && (words ? "words" : true))
     ),
     ...(does ? { does } : {}),
     ...(subagents ? { subagents } : {}),
@@ -369,41 +361,34 @@ const iconOf = (third: Line): Slot[] =>
     .filter((slot) => slot.kind === "machine")
     .map((slot) => ({ ...slot, named: false }))
 
-/** A card's `lines` in sections (#2742, rows 7 and 8): a card of two,
- * line 2 ending with its Project's sign; or a row of one, which says its
- * machine by its icon, its Plan's count, its Project's sign and, at its
- * right, its time, and no more.
- * Line 3 goes as it does from the old list's card of two lines: who
- * started it and since when its machine is away are said to a screen
- * reader, and seen in the card. Its Group's Panes have no icons on it
- * (row 8): they are its tabs in the card. */
+/** In sections both sizes share the same first line. Only the time
+ * gives way to actions. Line two gives the Agent's words first (ADR 0204). */
 function sectionLines(
   [first, second, third]: readonly [Line, Line, Line],
   two: boolean,
-  project: ProjectSummary,
-  /** The orb of the Arc that leads it, if one does. */
-  arc?: Slot
-): Line[] {
+  { project, listed }: Row
+): Pick<CardModel, "lines" | "section"> {
+  const lines: Line[] = [
+    {
+      left: first.left,
+      stays: [{ kind: "project", project, alone: true }],
+      right: [{ kind: "time" }],
+    },
+  ]
   const machine = iconOf(third)
-  // Its own sign, a child's too, whose line 3 names its parent; an Arc's
-  // orb before it.
-  const sign: Slot = { kind: "project", project, alone: true }
-  const led: Slot[] = arc ? [arc] : []
-  const top = [...machine, ...first.right]
-  return two
-    ? [
-        { left: first.left, right: top },
-        { left: second.left, right: [...second.right, ...led, sign] },
-      ]
-    : // Under the pointer only its time gives way to its acts (#2742, row
-      // 83): the rest of its end stays, the sign last.
-      [
-        {
-          left: first.left,
-          stays: [...top.slice(0, -1), ...led, sign],
-          right: top.slice(-1),
-        },
-      ]
+  const plan = first.right.filter((slot) => slot.kind === "plan")
+  const mode: Slot[] = listed.planMode ? [{ kind: "planMode" }] : []
+  if (!two) {
+    return {
+      lines,
+      section: { hidden: [...second.left, ...mode, ...plan, ...machine] },
+    }
+  }
+  lines.push({
+    left: second.left,
+    right: [...(listed.planMode ? mode : plan), ...machine],
+  })
+  return { lines, section: { hidden: listed.planMode ? plan : [] } }
 }
 
 /** `machine`'s slot on `row`'s card: by its name too, unless it shows by
@@ -452,6 +437,7 @@ export const pullWords = ({ number, of }: PullChip) =>
 function saysOf(
   { listed }: Pick<Row, "listed">,
   word: Word | undefined,
+  sections: boolean | undefined,
   shown?: string
 ): Says {
   const { calls, said, later } = listed
@@ -476,12 +462,8 @@ function saysOf(
           : {}),
         ...(calls ? { text: calls } : {}),
       }
-    // What it waits on (ADR 0168) that line 2's right does not show
-    // already, `shown`; with all there, its Agent's own words, so nothing
-    // is said twice. A card of one line says the first in its time's
-    // place (`timeOf`).
-    // Its Agent's words for what it does as its wait ends, where it said,
-    // after "Waits:", the label on line 2's right still (#3446).
+    // Only the old list can show a wait label beside the words, in
+    // the time or a pull chip. In sections keep it with the words.
     case "Waits:":
     case "Waits on": {
       const words = meant(listed)
@@ -490,7 +472,7 @@ function saysOf(
         return {
           kind: "says",
           word: "Waits:",
-          text: words,
+          text: sections ? `${words} · ${on}` : words,
           tip: [`Waits: ${words}`, on, listed.waitNote]
             .filter(Boolean)
             .join(" · "),
@@ -670,12 +652,11 @@ export function spokenOf(
   for (const line of card.lines)
     for (const slot of [...line.left, ...(line.stays ?? []), ...line.right])
       said.push(...slotSaid(slot, at))
+  for (const slot of card.section?.hidden ?? [])
+    said.push(...slotSaid(slot, at))
   if (card.strayed) said.push(STRAYED)
-  // Led where its orb is drawn, in sections; started elsewhere.
   if (card.child) {
-    const led = card.lines.some((line) =>
-      [...(line.stays ?? []), ...line.right].some((slot) => slot.kind === "arc")
-    )
+    const led = card.section && card.child.arc
     said.push(`${led ? "Led" : "Started"} by ${card.child.parent}`)
   }
   if (unfit) said.push(unfit)
@@ -722,6 +703,8 @@ function slotSaid(slot: Slot, now: number): string[] {
       return [
         `${slot.added} ${slot.added === 1 ? "line" : "lines"} added, ${slot.removed} removed`,
       ]
+    case "planMode":
+      return ["Plan mode"]
     case "plan":
       return [
         `Plan ${slot.done} of ${slot.of}${slot.waits ? ", a step waits for you" : ""}`,
@@ -738,7 +721,6 @@ function slotSaid(slot: Slot, now: number): string[] {
     // lines.
     case "away":
     case "parent":
-    case "arc":
     case "mark":
     case "title":
     case "time":

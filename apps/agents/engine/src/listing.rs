@@ -46,7 +46,7 @@ pub fn listed(
         }
     };
     rows.into_iter()
-        .map(|(thread, (agent, parent), marks)| {
+        .map(|(thread, (agent, parent), plan_mode, marks)| {
             let (later, seen, archived, pinned) = marks;
             let (person, (later, seen, pinned)) = match &mut each {
                 None => (reader, (later, seen, pinned)),
@@ -94,6 +94,7 @@ pub fn listed(
                 _ => seen,
             };
             Ok(ListedThread {
+                plan_mode,
                 agent,
                 parent,
                 subagents: subagents(sql, thread.id, latest.as_ref())?,
