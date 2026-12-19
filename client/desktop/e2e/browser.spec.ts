@@ -16,6 +16,7 @@ import {
   agentSays,
   asItIs,
   bandaMenu,
+  cardTask,
   deadPort,
   firstThread,
   FREE,
@@ -118,13 +119,14 @@ async function browserByArc(page: Page): Promise<Locator> {
     .getByRole("region", { name: "Arc" })
     .getByRole("textbox", { name: "Message to Fake AI" })
     .click()
-  await page.keyboard.press("Alt+Shift+Enter")
-  return addressBar(page)
+  return openBrowser(page)
 }
 
-/** Opens a browser beside the first Thread; returns its address bar. */
+/** Opens a browser beside the Task in focus, in either window; returns its
+ * address bar. */
 async function openBrowser(page: Page): Promise<Locator> {
-  await openNew(page, "Browser")
+  // Alt+Shift+Return, as Omarchy's Super+Shift+Return.
+  await page.keyboard.press("Alt+Shift+Enter")
   return addressBar(page)
 }
 
@@ -614,11 +616,10 @@ test("tabs open, show and close as Chrome's, in a row, on the left or on top", a
     "/linked.bin": "linked",
     "/new.slow.bin": "slow",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
+  await cardTask(window, "start")
+  const bar = await openBrowser(page)
   await bar.fill(address)
   await bar.press("Enter")
   const tabs = page.getByRole("tablist", { name: "Tabs" })
@@ -753,9 +754,9 @@ async function downloadsOf({ app, dir }: Window): Promise<string> {
 async function typeLocalFile({ page, dir }: Window): Promise<void> {
   const file = join(dir, "conf.toml")
   writeFileSync(file, "x = 1\n")
-  await page.keyboard.press("Alt+Shift+Enter")
-  await addressBar(page).fill(`file://${file}`)
-  await addressBar(page).press("Enter")
+  const bar = await openBrowser(page)
+  await bar.fill(`file://${file}`)
+  await bar.press("Enter")
 }
 
 test("half-typed text in the address waits while the Person is in another window, in its tab alone and only while the address keeps the focus (#3623)", async () => {
@@ -763,12 +764,10 @@ test("half-typed text in the address waits while the Person is in another window
     "/": '<title>Alpha</title><a id="beta" href="/beta" target="_blank">Beta</a>',
     "/beta": "<title>Beta</title>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await expect(thread).toBeVisible()
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
+  const { composer } = await cardTask(window, "start")
+  const bar = await openBrowser(page)
   await bar.fill(address)
   await bar.press("Enter")
   const tab = (name: string) =>
@@ -872,9 +871,9 @@ test("half-typed text in the address waits while the Person is in another window
 
 for (const late of [false, true])
   test(`a local file typed in the Person's own tab opens in Files beside it, and is not saved (#2763)${late ? ", in a tab that learns its ID late (#3725)" : ""}`, async () => {
-    window = await startWindow({ old: true })
+    window = await startWindow()
     const downloads = await downloadsOf(window)
-    await firstThread(window.page)
+    await cardTask(window, "start")
     if (late) await attachLate(window.page)
     await typeLocalFile(window)
     await expect(
@@ -909,19 +908,17 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   )
   // Tabs on top, as browser.toml says; the default is a row of their own.
   window = await startWindow({
-    old: true,
     files: { "config/browser.toml": 'tabs = "top"\n' },
   })
   const { app, page } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
+  await cardTask(window, "start")
   // A window of 1440 px: the browser beside the Task is a tile of some
   // 560 px, as the mock drew it.
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900)
   )
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
+  const bar = await openBrowser(page)
   const tabs = page.getByRole("tablist", { name: "Tabs" })
   const tab = (name: string) =>
     tabs.getByRole("tab", { name: `${name} page`, exact: true })
@@ -997,10 +994,9 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
 
 test("the Banda menu opens an address in a browser, and a file of the focused Project in Files", async () => {
   const address = await serve({ "/": "<title>Alpha</title>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread } = await firstThread(page)
-  await expect(thread).toBeVisible()
+  await cardTask(window, "start")
   // A file of the Project's, there before the menu first lists the files:
   // the engine keeps a listing a few seconds.
   const project = join(dir, "root", "Work")
@@ -1046,12 +1042,9 @@ test("the blocker drops what its lists name, and browser.toml turns it off", asy
     "/": '<title>Ads</title><p class="banda-ad">An ad</p><script src="/banda-ad.js"></script>',
     "/banda-ad.js": "document.title = 'Shown'",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
   await bar.press("Enter")
@@ -1075,12 +1068,9 @@ test("an Agent sees no tab of the window's until the Person lends it one, and op
     "/sign-in":
       "<title>Signed in</title><script>document.cookie = 'who=person; path=/'</script>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const tabs = () => agentAnswers(window, "browser_tabs", {})
   expect(await tabs()).toEqual([])
 
@@ -1133,12 +1123,9 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
       "<title>Signed in</title><script>document.cookie = 'who=person; path=/'</script>" +
       "<button onclick=\"document.querySelector('output').value = document.cookie\">Go</button><output></output>",
   })
-  window = await startWindow({ old: true, files: FREE })
+  window = await startWindow({ files: FREE })
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  const { card: task } = await cardTask(window, "hello")
   const tabs = () => agentAnswers(window, "browser_tabs", {})
 
   // The Person's own tab: no Agent sees it.
@@ -1164,16 +1151,18 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
   const chip = page.getByRole("button", { name: "Lent to hello" })
   await expect(chip).toBeVisible()
   await expect(lend).toHaveCount(0)
-  // The tab wears the Thread's mark.
-  await expect(page.getByRole("tab", { name: "Signed in" })).toHaveAttribute(
-    "data-tip",
-    "Signed in · lent to hello"
-  )
+  // The tab wears the Thread's mark, in the browser's own row: the
+  // card's names the Pane too.
+  await expect(
+    page
+      .getByRole("tablist", { name: "Tabs" })
+      .getByRole("tab", { name: "Signed in" })
+  ).toHaveAttribute("data-tip", "Signed in · lent to hello")
 
   // The Thread says so, quoting the page's title, and its Agent sees and
   // drives the tab, signed in as the Person.
   await expect(
-    thread.getByText("You lent this Task a tab · “Signed in”")
+    task.getByText("You lent this Task a tab · “Signed in”")
   ).toBeVisible()
   const [lent] = await tabs()
   expect(lent).toMatchObject({
@@ -1230,7 +1219,7 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
   expect(waited.isError).toBe(true)
   expect(waited.content[0]!.text).toContain(`There is no tab ${lent.id}`)
   await expect(
-    thread.getByText("You took the tab back · “Signed in”")
+    task.getByText("You took the tab back · “Signed in”")
   ).toBeVisible()
   expect(await tabs()).toEqual([])
   const refused = await agentCalls(window, "browser_snapshot", { tab: lent.id })
@@ -1247,7 +1236,7 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
   await pressInPage(app, "L", ["alt", "shift"])
   await expect(chip).toHaveCount(0)
   await expect(
-    thread.getByText("You took the tab back · “Signed in”")
+    task.getByText("You took the tab back · “Signed in”")
   ).toHaveCount(2)
 
   // Lent again, the lend ends as its tab closes.
@@ -1258,19 +1247,16 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
     .getByRole("button", { name: "Close Signed in", description: /^Close tab/ })
     .click()
   await expect(
-    thread.getByText("The tab you lent closed. This Task no longer sees it.")
+    task.getByText("The tab you lent closed. This Task no longer sees it.")
   ).toBeVisible()
   expect(await tabs()).toEqual([])
 })
 
 test("an Agent reads a tab's tree with refs and new errors, until the Person stops it there", async () => {
   const address = await serve({ "/": "<title>Read</title><button>Go</button>" })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const id = await lentTab(window, `${address}/`)
   // The browser's tile by its page's title alone: "Thread with Fake AI"
   // has "read" in it too.
@@ -1332,12 +1318,9 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   const address = await serve({
     "/": "<title>Sign in</title><button>Go</button>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  const { card: task } = await cardTask(window, "hello")
   const tab = await lentTab(window, `${address}/`)
 
   // The tab asks the Person at once, and its Thread's row with it.
@@ -1378,7 +1361,7 @@ test("an Agent hands a tab to the Person, who hands it back, and its Thread carr
   // The Agent reads the lend's line before it, so its echo has the
   // message as a paragraph of its own.
   await expect(
-    thread.locator("[data-slot=markdown] p", {
+    task.locator("[data-slot=markdown] p", {
       hasText: `Done: ${why}. Carry on.`,
     })
   ).toBeVisible()
@@ -1394,12 +1377,9 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   })
   // *.localhost is this computer too, yet not localhost, which never asks.
   const on = (name: string) => address.replace("127.0.0.1", `${name}.localhost`)
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  const { card: task } = await cardTask(window, "hello")
   const row = page
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("option", { name: /hello/ })
@@ -1413,7 +1393,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
     expect(refused.content[0]!.text).toContain(
       `Tab ${tab} is on ${name}.localhost, which you may not use yet: Banda asked your Person in your Task.`
     )
-    const question = thread.getByRole("group", {
+    const question = task.getByRole("group", {
       name: `Let this Task use ${name}.localhost in your tab?`,
     })
     await expect(question).toBeVisible()
@@ -1440,7 +1420,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   // Its echo, the reply, has the message as a paragraph of its own: the
   // Person's message has it too.
   await expect(
-    thread.locator("[data-slot=markdown] p", {
+    task.locator("[data-slot=markdown] p", {
       hasText: "once.localhost: allowed once. Carry on.",
     })
   ).toBeVisible()
@@ -1457,7 +1437,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   await second.question.getByRole("button", { name: "Always" }).click()
   await expect(pill("always")).toHaveCount(0)
   await expect(
-    thread.locator("[data-slot=markdown] p", {
+    task.locator("[data-slot=markdown] p", {
       hasText: "always.localhost: always allowed. Carry on.",
     })
   ).toBeVisible()
@@ -1467,7 +1447,7 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   const third = await asking("deny")
   await third.question.getByRole("button", { name: "Deny" }).click()
   await expect(
-    thread.locator("[data-slot=markdown] p", {
+    task.locator("[data-slot=markdown] p", {
       hasText: "deny.localhost: denied. Carry on without it.",
     })
   ).toBeVisible()
@@ -1505,12 +1485,9 @@ test("an Agent takes a tab to an address, back, forward and again", async () => 
     "/": "<title>First</title>",
     "/second": "<title>Second</title>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const id = await lentTab(window, `${address}/`)
   await expect(page.getByRole("region", { name: "First" })).toBeVisible()
 
@@ -1547,12 +1524,10 @@ test("a Thread's tab glows and its pill says the Thread and its step, until the 
   const address = await serve({
     "/": `<title>Form</title><button onclick="out.textContent = 'Hi'">Greet</button><p id="out"></p>`,
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("wait here")
-  await composer.press("Enter")
-  await expect(thread.getByText("Waiting.")).toBeVisible()
+  const { card: task, composer } = await cardTask(window, "wait here")
+  await expect(task.getByText("Waiting.")).toBeVisible()
 
   // The pill names the Thread and the step it takes.
   const tab = await lentTab(window, `${address}/`, /wait here/)
@@ -1585,7 +1560,7 @@ test("a Thread's tab glows and its pill says the Thread and its step, until the 
   await expect(pill).toBeVisible()
 
   // The turn's end ends it too.
-  await thread.getByRole("button", { name: "Stop" }).click()
+  await task.getByRole("button", { name: "Stop", exact: true }).click()
   await expect(pill).toHaveCount(0)
 })
 
@@ -1805,11 +1780,10 @@ test("an extension's button shows its popup, which opens a tab", async () => {
     "/delta": "<title>Delta</title>",
   })
   const extension = storeExtension()
-  window = await startWindow({ old: true, files: extension.files })
+  window = await startWindow({ files: extension.files })
   const { app, page, dir } = window
-  await expect((await firstThread(page)).thread).toBeVisible()
-  await page.keyboard.press("Alt+Shift+Enter")
-  const bar = addressBar(page)
+  await cardTask(window, "start")
+  const bar = await openBrowser(page)
   await bar.fill(address)
   await bar.press("Enter")
   const tabs = page.getByRole("tablist", { name: "Tabs" })
@@ -1885,9 +1859,9 @@ test("a page that paints no background lies on white, as in a browser, unless it
     "/night":
       '<meta name="color-scheme" content="dark"><title>Night</title><p>Night</p>',
   })
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window, "start")
   await expect(composer).toBeFocused()
   const bar = await openBrowser(page)
   await bar.fill(address.replace("http://", ""))
@@ -1973,11 +1947,11 @@ test("a selected browser page keeps its brightness while the overview takes the 
 
 test("on glass a terminal and a browser's page are as clear as any tile", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>Alpha</p>" })
-  window = await startWindow({ old: true, look: GLASS })
+  window = await startWindow({ look: GLASS })
   const { page, dir } = window
   wallpaper(dir)
   await expect(page.locator("html")).toHaveAttribute("data-glass", "")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window, "start")
   await expect(composer).toBeFocused()
 
   // A terminal's screen is clear where nothing is written: its tile shows.
@@ -2021,16 +1995,13 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
     "/frame": "<title>Child</title>",
     "/onload": "<title>On load</title><script>alert('Hello on load')</script>",
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // The Electron test harness also attaches a CDP client to webviews.
   // Keep that client from auto-dismissing dialogs behind Banda's UI.
   window.app.context().on("page", (entry) => entry.on("dialog", () => {}))
   for (const entry of window.app.context().pages()) entry.on("dialog", () => {})
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const tab = await lentTab(window, address)
   const snapshot = () => agentSays(window, "browser_snapshot", { tab })
   const click = async (name: string) => {
@@ -2084,7 +2055,10 @@ test("page dialogs stay in their tab and the Person and Agent answer the same di
   await card.getByRole("textbox", { name: "Response" }).fill("For Roma")
   await page.getByRole("button", { name: "New tab", exact: true }).click()
   await expect(card).toHaveCount(0)
-  await page.getByRole("tab", { name: "Dialogs", exact: true }).click()
+  await page
+    .getByRole("tablist", { name: "Tabs" })
+    .getByRole("tab", { name: "Dialogs", exact: true })
+    .click()
   await expect(card.getByRole("textbox", { name: "Response" })).toHaveValue(
     "For Roma"
   )
@@ -2151,7 +2125,6 @@ for (const dpr of [1, 2])
       "/": `<title>Zoom corners</title><style>body{margin:0;height:2400px}.corner{position:fixed;width:80px;height:80px;z-index:2}.tl{top:0;left:0;background:red}.tr{top:0;right:0;background:blue}.bl{bottom:0;left:0;background:yellow}.br{bottom:0;right:0;background:lime}input{position:fixed;left:120px;top:100px;width:160px;height:40px}</style><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><input type="password" value="synthetic-secret"><script>window.requestAnimationFrame=()=>{throw new Error('page-owned global')}</script>`,
     })
     window = await startWindow({
-      old: true,
       deviceScaleFactor: dpr,
       files: { "config/browser.toml": "[agents]\nscreenshots = true\n" },
     })
@@ -2159,10 +2132,7 @@ for (const dpr of [1, 2])
     const host = await app.context().newCDPSession(page)
     await host.send("Emulation.clearDeviceMetricsOverride")
     await host.detach()
-    const { thread, composer } = await firstThread(page)
-    await composer.fill("hello")
-    await composer.press("Enter")
-    await expect(thread.getByText("You said: hello")).toBeVisible()
+    await cardTask(window, "hello")
     const tab = await lentTab(window, address)
     await expect(
       page.getByRole("region", { name: "Zoom corners", exact: true })
@@ -2262,7 +2232,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
       '<style>body{margin:0}input{width:200px;height:36px;margin:20px}</style><input autocomplete="cc-csc" value="123">',
     "/dialog": '<title>Dialog</title><script>alert("Answer first")</script>',
   })
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { app, page, dir } = window
   // startWindow's host viewport emulation propagates to webviews without
   // resizing their native surfaces. Capture the native viewport instead.
@@ -2270,10 +2240,7 @@ test("browser screenshots are MCP images with masked fields and live Agent setti
   await hostSession.send("Emulation.clearDeviceMetricsOverride")
   await hostSession.detach()
   app.context().on("page", (entry) => entry.on("dialog", () => {}))
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await cardTask(window, "hello")
   const tab = await lentTab(window, address)
   const shot = () => agentCalls(window, "browser_screenshot", { tab })
   const disabled = await shot()
@@ -2453,12 +2420,9 @@ test("secret fields in frames and shadow roots refuse keys and keep safe snapsho
     "/frame":
       '<input aria-label="Frame card" autocomplete="cc-number" value="112233445"><input aria-label="Frame password" type="password" value="frame-secret">',
   })
-  window = await startWindow({ old: true })
-  const { app, page } = window
-  const { thread, composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  await expect(thread.getByText("You said: hello")).toBeVisible()
+  window = await startWindow()
+  const { app } = window
+  await cardTask(window, "hello")
   const tab = await lentTab(window, address)
   const tree = await agentSays(window, "browser_snapshot", { tab })
   for (const value of [
