@@ -130,9 +130,12 @@ test("each system's app carries its own engine, and Windows' its updater, line t
   expect(linux.extraResources).toContainEqual(engine)
   expect(mac.extraResources).toContainEqual(engine)
   expect(win.extraResources).toEqual([
-    { from: "../../target/release/banda.exe", to: "banda.exe" },
-    { from: "../../target/release/banda-update.exe", to: "banda-update.exe" },
-    { from: "../../target/release/banda.pdb", to: "banda.pdb" },
+    // From their folder, so electron-builder signs the two programs.
+    {
+      from: "../../target/release",
+      to: ".",
+      filter: ["banda.exe", "banda-update.exe", "banda.pdb"],
+    },
     // Where scripts/node.mjs downloads it to, for each arch.
     {
       from: "../../target/node/win-${arch}/node.exe",

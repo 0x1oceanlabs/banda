@@ -10,6 +10,30 @@ if (!channel) throw new Error("BANDA_CHANNEL is stable, dev or local.")
 const version = process.env.BANDA_VERSION
 if (!version) throw new Error("BANDA_VERSION names the version to pack.")
 
+// Windows' files signed where the release environment names their
+// publisher, SIGNING_PUBLISHER, the certificate's CN (#3095): every .exe
+// the app carries and the installer. The road is Artifact Signing's, by
+// its account's three AZURE_SIGNING_* names, with Azure's CLI signed in
+// (release.yml); elsewhere, as a PR's pack, unsigned.
+const publisher = process.env.SIGNING_PUBLISHER
+const azure = [
+  process.env.AZURE_SIGNING_ENDPOINT,
+  process.env.AZURE_SIGNING_ACCOUNT,
+  process.env.AZURE_SIGNING_PROFILE,
+]
+if (publisher && !azure.every(Boolean))
+  throw new Error(
+    "SIGNING_PUBLISHER names a publisher, and no road signs for it: AZURE_SIGNING_ENDPOINT, _ACCOUNT and _PROFILE."
+  )
+const signing = publisher && {
+  endpoint: azure[0],
+  codeSigningAccountName: azure[1],
+  certificateProfileName: azure[2],
+  // Written into app-update.yml for electron-updater, which older Bandas
+  // update by.
+  publisherName: publisher,
+}
+
 /** @type {import("electron-builder").Configuration} */
 export default {
   appId: channel.appId,
@@ -90,18 +114,25 @@ export default {
       { from: "../../target/release/banda.dSYM", to: "banda.dSYM" },
     ],
   },
-  // x64, unsigned until signing comes (ADR 0090, decision 8): a per-user
+  // x64, signed where `signing` is (ADR 0090, decision 8): a per-user
   // installer. The engine comes with its line tables (banda.pdb), and with
   // the Node the adapters run on there (scripts/node.mjs, decision 5): in
   // a folder of its own, as the engine puts its own folder first on every
   // Agent's PATH.
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
+    ...(signing && { azureSignOptions: signing }),
     extraResources: [
-      { from: "../../target/release/banda.exe", to: "banda.exe" },
-      // The updater, which looks for the window's app (ADR 0090, step 6).
-      { from: "../../target/release/banda-update.exe", to: "banda-update.exe" },
-      { from: "../../target/release/banda.pdb", to: "banda.pdb" },
+      // The engine and the updater, which looks for the window's app (ADR
+      // 0090, step 6). Taken from their folder, not each by its name:
+      // electron-builder signs an .exe it copies from a folder, and copies
+      // a file named alone as it is (#3095).
+      {
+        from: "../../target/release",
+        to: ".",
+        filter: ["banda.exe", "banda-update.exe", "banda.pdb"],
+      },
+      // Node's own, signed by its makers (scripts/node.mjs checks it).
       { from: "../../target/node/win-${arch}/node.exe", to: "node/node.exe" },
     ],
   },

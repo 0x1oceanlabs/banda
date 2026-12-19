@@ -8,7 +8,8 @@
 # BANDA_VERSION names the version, a release's MAJOR.N.0 (ADR 0092,
 # decision 5); unset, it is Banda Local's, 0.0.0-local, below every release. On Linux, an AppImage; on macOS, a zip of the
 # app for Apple silicon, signed ad hoc; on Windows, under Git Bash, a
-# per-user installer for x64, unsigned (ADR 0090, step 5).
+# per-user installer for x64, signed where release.yml names an account
+# (ADR 0090, step 5; #3095).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

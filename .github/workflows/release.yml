@@ -304,8 +304,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Banda Dev's installer for Windows x64, per user and unsigned (ADR 0090,
-  # step 6), packed beside the Mac's: added to the release once it is out,
+  # Banda Dev's installer for Windows x64, per user (ADR 0090, step 6),
+  # signed where the environment `release` names Artifact Signing's account
+  # (#3095), packed beside the Mac's: added to the release once it is out,
   # so Linux never waits for Windows either. release-windows.yml installs,
   # reinstalls and uninstalls one, for a PR that changes the installer.
   windows:
@@ -314,6 +315,22 @@ jobs:
     if: needs.which.outputs.build == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
+    # A pack that publishes signs from the environment `release`, which names
+    # Artifact Signing's account and only main reaches (#3095): a PR's has
+    # none, and packs unsigned. It signs in by GitHub's OIDC token, as the
+    # Entra app trusts this repository's environment: no secret is kept.
+    environment: ${{ needs.which.outputs.publish == 'true' && 'release' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    # Read by electron-builder.config.mjs and the check below; empty outside
+    # the environment `release`, so nothing is signed. SIGNING_PUBLISHER is
+    # the one switch, whichever road signs: the certificate's CN.
+    env:
+      SIGNING_PUBLISHER: ${{ vars.SIGNING_PUBLISHER }}
+      AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
     strategy:
       fail-fast: false
       matrix:
@@ -350,6 +367,19 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: electron-windows-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: electron-windows-
+      # Azure's CLI signed in for the hour of the pack, which Artifact
+      # Signing's PowerShell module signs by.
+      - if: env.AZURE_SIGNING_ENDPOINT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      # The token Artifact Signing asks for, taken now and kept in the CLI's
+      # cache for its hour: GitHub's OIDC assertion lasts minutes, and the
+      # pack signs at its end, after the build.
+      - if: env.AZURE_SIGNING_ENDPOINT != ''
+        run: az account get-access-token --scope https://codesigning.azure.net/.default --output none
       - name: pack
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
@@ -362,6 +392,27 @@ jobs:
           dist=client/desktop/dist/${{ matrix.app }}
           [[ -d $dist ]] || dist=client/desktop/dist
           echo "DIST=$dist" >> "$GITHUB_ENV"
+      # A pack that publishes: where it signs, the installer and every .exe
+      # the app carries are signed, validly, by the publisher named, but
+      # Node, by its makers (electron-builder.config.mjs), or the pack fails
+      # (#3095). A commit from before signing came, or a
+      # `release` that names no account, packs unsigned, and says so.
+      - name: signed
+        if: needs.which.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          if (-not $env:SIGNING_PUBLISHER -or -not (Select-String -Quiet SIGNING_PUBLISHER client/desktop/electron-builder.config.mjs)) {
+            Write-Output "::warning::Windows' files are not signed: no SIGNING_PUBLISHER in the environment release, or a commit from before signing"
+            exit 0
+          }
+          $files = @(Get-ChildItem "$env:DIST/*-x64.exe") + @(Get-ChildItem -Recurse "$env:DIST/win-unpacked" -Filter *.exe)
+          $wrong = $files | Where-Object {
+            $signature = Get-AuthenticodeSignature $_.FullName
+            $signature.Status -ne 'Valid' -or ($_.FullName -notlike '*\resources\node\node.exe' -and $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:SIGNING_PUBLISHER)
+          }
+          foreach ($file in $wrong) { Write-Output "::error::$($file.FullName) is not signed by $env:SIGNING_PUBLISHER" }
+          if ($wrong) { exit 1 }
+          Write-Output "$($files.Count) files signed by $env:SIGNING_PUBLISHER"
       # Banda Dev's is dev.yml, Banda's latest.yml (ADR 0092, decision 12),
       # named, as the folder holds electron-builder's builder-debug.yml too.
       - name: the update file is there
