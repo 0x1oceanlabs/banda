@@ -76,7 +76,7 @@ describe.skipIf(!resources)(
       60_000
     )
 
-    it("runs as Node, as the engine runs it, and reads NODE_OPTIONS", () => {
+    it("runs as Node, as the engine runs it, reads NODE_OPTIONS and its own asar", () => {
       // The app's own Electron, beside its resources: on macOS the one
       // program in Contents/MacOS, elsewhere the executable it is named.
       const app = dirname(resources ?? "")
@@ -89,12 +89,17 @@ describe.skipIf(!resources)(
             )
       // The fuses (electron-builder.config.mjs) leave both on: the Agents'
       // adapters, the browser's driver and the Apps' workers run so, and
-      // NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's too.
+      // NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's too. And it reads its
+      // own asar, which the window's code is loaded from.
+      const asar = join(resources ?? "", "app.asar", "package.json")
       const required = join(folder("node-options"), "required.cjs")
       writeFileSync(required, 'process.stdout.write("required ")')
       const out = execFileSync(
         electron,
-        ["-e", "process.stdout.write(process.versions.node)"],
+        [
+          "-e",
+          `process.stdout.write(require(${JSON.stringify(asar)}).name + " " + process.versions.node)`,
+        ],
         {
           env: {
             ...process.env,
@@ -104,7 +109,9 @@ describe.skipIf(!resources)(
           encoding: "utf8",
         }
       )
-      expect(out).toMatch(/^required \d+\.\d+\.\d+$/)
+      expect(out).toMatch(
+        new RegExp(`^required ${channel.folder} \\d+\\.\\d+\\.\\d+$`)
+      )
     })
 
     it.live.skipIf(!bundle)(
