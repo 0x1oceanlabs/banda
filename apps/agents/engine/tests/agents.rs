@@ -14543,10 +14543,33 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
     };
     let (arc_task, agent) = on_arc.at_work().await;
     let (on_arc, on_mac, far, arc_task) = (&on_arc, &on_mac, &far, &arc_task);
+    // The watch is carried from arc's outbox: the Question moves once
+    // mac keeps it.
+    let data = mac
+        .path()
+        .join(".data/projects")
+        .join(on_mac.project.to_string());
+    let kept = move |entry: ItemId| {
+        let sql = rusqlite::Connection::open(data.join("project.sqlite3")).unwrap();
+        sql.busy_timeout(Duration::from_secs(5)).unwrap();
+        let kept = "SELECT COUNT(*) FROM agents_pointer_watches WHERE entry = ?1";
+        sql.query_row(kept, rusqlite::params![entry], |row| row.get::<_, i64>(0))
+            .unwrap()
+            == 1
+    };
+    let kept = &kept;
     let point = |question: ItemId| async move {
         let there = json!({ "task": far, "entry": question, "project": on_mac.project });
         (on_arc.call(agent, "agents.point", there).await).unwrap();
-        on_arc.thread(arc_task).await.items.pop().unwrap().id
+        let entry = on_arc.thread(arc_task).await.items.pop().unwrap().id;
+        let watched = async {
+            while !kept(entry) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        (tokio::time::timeout(Duration::from_secs(30), watched).await)
+            .expect("mac keeps the pointer's watch");
+        entry
     };
     let moved = |count: usize| async move {
         let heard = async {

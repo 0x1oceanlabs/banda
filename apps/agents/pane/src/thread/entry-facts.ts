@@ -87,7 +87,7 @@ export function factsOf(
       item.body.kind === "sent" && item.body.to.project === undefined
         ? threadOf(writers, item.body.to.thread)
         : undefined,
-    moved: item.body.kind === "message" ? moved?.[item.id] : undefined,
+    moved: moved?.[item.id],
   })
 }
 

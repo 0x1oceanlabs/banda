@@ -83,15 +83,10 @@ pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
         Some(project) => Some(asker(call, project, point.task).await),
         None => None,
     };
-    let away = asker.as_ref().is_some_and(|asker| asker.away);
-    let (project, task, item) = (point.project.unwrap_or(here), point.task, point.entry);
-    let (said, at) = (call.command(move |tx| write(tx, author, here, point, asker))).await?;
     // Of a Project not trusted no Agent hears another's Questions move,
     // as none reads them (`away`).
-    if away && call.project().trusted() {
-        follow(call, project, PointerWatch { task, item, at }).await;
-    }
-    Ok(said)
+    let follows = call.project().trusted();
+    (call.command(move |tx| write(tx, author, here, point, asker, follows))).await
 }
 
 /// The doors of pointing, which `methods!` names in `lib.rs`.
@@ -112,74 +107,64 @@ impl crate::Agents {
         pointing(&call, ask).await
     }
 
+    /// Keeps that a pointer of another machine's Task points at a
+    /// Question of this Project that waits, to tell it once as the
+    /// Question moves.
     pub(crate) async fn pointer_watch(
         &self,
         call: Call,
         watch: PointerWatch,
     ) -> Result<(), Refusal> {
-        pointer_watch(call, watch).await
+        let PointerWatch {
+            task,
+            item,
+            at,
+            entry,
+        } = watch;
+        crate::elsewhere::from_elsewhere(&call, Some(at.project))?;
+        crate::elsewhere::reads_cards(&call).await?;
+        call.command(move |tx| {
+            waiting(tx, task, item)?;
+            store::keep_pointer(tx.sql(), item, task, at, entry)
+        })
+        .await
     }
 
+    /// Takes that the Question a pointer of this Project points at, on
+    /// another machine, moved: its window reads it again. Nothing else is
+    /// written, and nothing of a pointer at another Project's Question
+    /// than the one it came from.
     pub(crate) async fn pointed_moved(
         &self,
         call: Call,
         moved: PointedMove,
     ) -> Result<(), Refusal> {
-        pointed_moved(call, moved).await
+        let author = crate::elsewhere::from_elsewhere(&call, None)?;
+        let from = call.delivered_from();
+        let PointedMove { thread, entry } = moved;
+        call.command(move |tx| {
+            let Some((of, item)) = store::item(tx.sql(), entry)? else {
+                return Ok(());
+            };
+            let theirs = pointer_of(&item).is_some_and(|(_, at)| Some(at.project) == from);
+            if of != thread || !theirs {
+                return Ok(());
+            }
+            crate::emit(tx, author, thread, &Fact::PointedMoved { entry })
+        })
+        .await
     }
 }
 
-/// Asks the asking Project, of another machine, to say when the Question
-/// `watch` points at moves (#4096). One that does not keep it, as an
-/// engine from before, leaves the card to read it again by itself.
-async fn follow(call: &Call, project: ProjectId, watch: PointerWatch) {
-    let Ok(params) = serde_json::to_value(&watch) else {
-        return;
-    };
-    let Ok(id) = call.command_id() else {
-        return;
-    };
-    let author = call.participant();
-    let kept = (call.project())
-        .deliver(project, id, "pointer_watch", author, params)
-        .await;
-    if let Err(error) = kept {
-        tracing::info!(
-            ?error,
-            "a pointed Question of another machine is read again by its card alone"
-        );
-    }
-}
-
-/// What `pointer_watch` takes: the pointer `at.entry` of Task `at.at`
-/// points at Question `item` of this Project's Task `task`.
+/// What `pointer_watch` takes: the pointer `entry` of Task `at` points at
+/// Question `item` of this Project's Task `task`.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct PointerWatch {
     task: ThreadId,
     item: ItemId,
-    at: Pointing,
-}
-
-/// A pointer, by its Task and its entry.
-#[derive(Clone, Copy, Deserialize, Serialize, TS, JsonSchema)]
-#[ts(export_to = "agents/")]
-pub struct Pointing {
     at: Place,
     entry: ItemId,
-}
-
-/// Keeps that a pointer of another machine's Task points at a Question of
-/// this Project that waits, to tell it once as the Question moves.
-pub async fn pointer_watch(call: Call, watch: PointerWatch) -> Result<(), Refusal> {
-    let PointerWatch { task, item, at } = watch;
-    crate::elsewhere::from_elsewhere(&call, Some(at.at.project))?;
-    crate::elsewhere::reads_cards(&call).await?;
-    call.command(move |tx| {
-        waiting(tx, task, item)?;
-        store::keep_pointer(tx.sql(), item, task, at.at, at.entry)
-    })
-    .await
 }
 
 /// The listener of the Questions another machine's Task points at.
@@ -188,6 +173,12 @@ pub const LISTENER: &str = "pointed-moves";
 /// The effect that carries to a pointer of another machine that its
 /// Question moved.
 pub const MOVED: &str = "pointed-moved";
+
+/// The effect that asks the asking Project, of another machine, to say
+/// when the Question a pointer points at moves (#4096). One that does not
+/// keep it, as an engine from before, leaves the card to read it again by
+/// itself.
+pub const WATCH: &str = "pointer-watch";
 
 /// The facts [`moves`] hears: a Question answered or closed.
 pub fn moves() -> EventFilter {
@@ -231,14 +222,33 @@ pub async fn moved(mut heard: Listener) {
     }
 }
 
-/// The [`MOVED`] effect: `moved`, for a Task of Project `to`, under `id`,
-/// by `agent`, the asking Task's.
+/// A [`WATCH`] or [`MOVED`] effect: `params` for Project `to`, under `id`,
+/// by `agent`.
 #[derive(Deserialize, Serialize)]
-struct Move {
+struct Carried<P> {
     id: CommandId,
     agent: AgentId,
     to: ProjectId,
-    moved: PointedMove,
+    params: P,
+}
+
+/// Queues `params` as the effect `kind` of pointer `entry`, by `agent`,
+/// for Project `to`.
+fn carry(
+    tx: &mut Tx<'_>,
+    kind: &str,
+    entry: ItemId,
+    (agent, to): (AgentId, ProjectId),
+    params: impl Serialize,
+) -> Result<(), Error> {
+    let id = CommandId::new();
+    let carried = Carried {
+        id,
+        agent,
+        to,
+        params,
+    };
+    tx.enqueue(kind, &format!("{kind}:{entry}"), &carried)
 }
 
 /// What `pointed_moved` takes: the Question `entry`, a pointer of `thread`,
@@ -252,73 +262,39 @@ pub struct PointedMove {
 
 /// Queues for each pointer kept at Question `item` that it moved.
 fn tell(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    let pointers = store::take_pointers(tx.sql(), item)?;
-    if pointers.is_empty() {
-        return Ok(());
-    }
-    let Some((task, _)) = store::item(tx.sql(), item)? else {
-        return Ok(());
-    };
-    let Some(agent) = store::agent_of(tx.sql(), task)? else {
-        return Ok(());
-    };
-    for (at, entry) in pointers {
-        let moved = Move {
-            id: CommandId::new(),
-            agent,
-            to: at.project,
-            moved: PointedMove {
-                thread: at.thread,
-                entry,
-            },
+    for (task, at, entry) in store::take_pointers(tx.sql(), item)? {
+        let Some(agent) = store::agent_of(tx.sql(), task)? else {
+            continue;
         };
-        tx.enqueue(MOVED, &format!("pointed:{entry}"), &moved)?;
+        let thread = at.thread;
+        carry(
+            tx,
+            MOVED,
+            entry,
+            (agent, at.project),
+            PointedMove { thread, entry },
+        )?;
     }
     Ok(())
 }
 
-/// Carries a queued [`MOVED`] to its Project.
-pub async fn carry_moved(project: ModuleProject, effect: &Effect) -> Outcome {
-    let Ok(Move {
+/// Carries a queued [`WATCH`] or [`MOVED`] to its Project.
+pub async fn carry_pointing(project: ModuleProject, effect: &Effect) -> Outcome {
+    let method = if effect.kind == WATCH {
+        "pointer_watch"
+    } else {
+        "pointed_moved"
+    };
+    let Ok(Carried {
         id,
         agent,
         to,
-        moved,
-    }) = serde_json::from_value(effect.payload.clone())
+        params,
+    }) = serde_json::from_value::<Carried<serde_json::Value>>(effect.payload.clone())
     else {
-        return Outcome::Fail("a pointed Question's move that reads amiss".into());
+        return Outcome::Fail(format!("a pointer's {method} that reads amiss"));
     };
-    let Ok(params) = serde_json::to_value(&moved) else {
-        return Outcome::Fail("a pointed Question's move that cannot be written".into());
-    };
-    crate::elsewhere::arrive(&project, to, id, "pointed_moved", agent, params, false).await
-}
-
-/// Takes that the Question a pointer of this Project points at, on another
-/// machine, moved: its window reads it again. Nothing else is written,
-/// and nothing of a pointer at another Project's Question than the one it
-/// came from.
-pub async fn pointed_moved(call: Call, moved: PointedMove) -> Result<(), Refusal> {
-    let author = crate::elsewhere::from_elsewhere(&call, None)?;
-    let from = call.delivered_from();
-    let PointedMove { thread, entry } = moved;
-    call.command(move |tx| {
-        let pointer = store::item(tx.sql(), entry)?.filter(|(of, item)| {
-            *of == thread
-                && matches!(
-                    &item.body,
-                    Body::Message {
-                        points: Some(pointer),
-                        ..
-                    } if Some(pointer.project) == from
-                )
-        });
-        match pointer {
-            Some(_) => crate::emit(tx, author, thread, &Fact::PointedMoved { entry }),
-            None => Ok(()),
-        }
-    })
-    .await
+    crate::elsewhere::arrive(&project, to, id, method, agent, params, false).await
 }
 
 /// The asking Task of Project `project`, another than this one.
@@ -345,7 +321,8 @@ fn write(
     here: ProjectId,
     point: Point,
     asker: Option<Asker>,
-) -> Result<(String, Pointing), Error> {
+    follows: bool,
+) -> Result<String, Error> {
     let Point {
         task,
         entry: item,
@@ -362,6 +339,7 @@ fn write(
     if project == here && own == task {
         return Err(Refusal::invalid("Your own Question shows in your Task already.").into());
     }
+    let away = asker.as_ref().is_some_and(|asker| asker.away);
     let (text, said) = match asker {
         None => (asks(&waiting(tx, task, item)?, None), HERE),
         Some(Asker { named, away }) => (
@@ -399,14 +377,20 @@ fn write(
         points,
     };
     crate::emit(tx, Participant::Agent(agent), thread, &fact)?;
-    let at = Pointing {
-        at: Place {
+    if away && follows {
+        let at = Place {
             project: here,
             thread,
-        },
-        entry: entry.id,
-    };
-    Ok((said.to_owned(), at))
+        };
+        let watch = PointerWatch {
+            task,
+            item,
+            at,
+            entry: entry.id,
+        };
+        carry(tx, WATCH, entry.id, (agent, project), watch)?;
+    }
+    Ok(said.to_owned())
 }
 
 /// What the tool answers where the window draws the Question in place.

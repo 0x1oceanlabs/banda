@@ -253,13 +253,14 @@ pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTE
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart, and tried for [`WAITS_FOR`].
-pub const CARRIED: [&str; 6] = [
+pub const CARRIED: [&str; 7] = [
     ANSWER,
     ANSWER_ON,
     ENDED,
     sent::SAID,
     queued::ASK,
     crate::points::MOVED,
+    crate::points::WATCH,
 ];
 
 /// What a Project does with a message from an Agent of a Project its
