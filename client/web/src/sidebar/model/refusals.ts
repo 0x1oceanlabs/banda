@@ -1,14 +1,14 @@
 /**
  * Why an act leaves a card where it is (spec §2.6, "Refusals"): the
- * words of the toast `S` shows on a card that asks or works, and what
- * "Archive N done" left. Pure but for the one toast.
+ * words of the toast `S` shows on a card that asks or works. Pure but
+ * for the one toast.
  */
 import { toast } from "@banda/ui/components/sonner"
 import type { Listed } from "@banda/ui/pane"
 import type { Stand } from "@banda/ui/status"
 
 /** The toast a refusal shows in: one at a time. */
-export const REFUSED = "sidebar-refused"
+const REFUSED = "sidebar-refused"
 
 /**
  * Why the sidebar's `S` leaves a card where it is (spec §2.6, "Refusals"):
@@ -50,16 +50,4 @@ export function refused(
   const why = refusalOf(card, later)
   if (why) toast(why.title, { id: REFUSED, description: why.description })
   return why !== undefined
-}
-
-/**
- * What "Archive N done" left, its cards' machines not reached, each why
- * in the words its Panes' pill says, as "mac is away": "2 not reached
- * (mac is away)"; none where it left none.
- */
-export function leftSaid(away: readonly string[]): string | undefined {
-  if (away.length === 0) return undefined
-  const counted = new Map<string, number>()
-  for (const why of away) counted.set(why, (counted.get(why) ?? 0) + 1)
-  return [...counted].map(([why, n]) => `${n} not reached (${why})`).join(", ")
 }

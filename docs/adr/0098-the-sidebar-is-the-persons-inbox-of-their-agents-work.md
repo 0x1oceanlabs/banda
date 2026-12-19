@@ -258,6 +258,12 @@ From the audit (`2-code.md`):
     foot, and `Esc` clears nothing. **Archive N done** on Your turn's
     header stays, one act that its toast undoes._
 
+    _Amended 2026-12-19 by Roma ("убрать вот эту вот массовую
+    архивацию… человек будет архивировать по одному каждый чат"): there
+    is no **Archive N done** either. A Task is archived one at a time,
+    from its card; Archived's toast still adds up the ones archived
+    while it shows, and its one Undo takes them all back._
+
 ### Projects
 
 16. **A Project has no list of its own in the sidebar.** What one does

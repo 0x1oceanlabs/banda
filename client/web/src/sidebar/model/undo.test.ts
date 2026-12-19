@@ -122,22 +122,6 @@ test("a toast that went tells of no archive: the next one starts again at one", 
   expect(toasts.shown).toHaveBeenLastCalledWith("Archived", expect.anything())
 })
 
-test("Archive N done is one act: one Undo takes it all back, and its toast says what it left (ADR 0098, decision 15)", () => {
-  const run = vi.fn()
-  const set = ["t1", "t2", "t3"].map(archived)
-  toldArchived(run, set, "1 not reached (mac is away)")
-  expect(toasts.shown).toHaveBeenLastCalledWith(
-    "Archived 3 · 1 not reached (mac is away)",
-    expect.objectContaining({ id: UNDO_TOAST })
-  )
-  lastToast().action.onClick()
-  expect(run.mock.calls.map(([, args]) => args.item)).toEqual([
-    "t1",
-    "t2",
-    "t3",
-  ])
-})
-
 test("in the new window the Undo of the Task whose card was in front opens its card again, after its marks, as its row's click does (#4281)", () => {
   const run = vi.fn()
   toldArchived(run, [

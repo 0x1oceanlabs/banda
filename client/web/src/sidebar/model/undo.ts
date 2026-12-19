@@ -3,8 +3,7 @@
  * amended): told in the one toast, `sidebar-undo`, as "Archived · Undo",
  * and more while it shows add to it, "Archived 3", its time starting
  * again; its Undo takes all of them back. That button is the one Undo: no
- * key takes an act back. "Archive N done" is one act (decision 15), and
- * its toast says what it left.
+ * key takes an act back.
  * What is put back is the Thread's mark, its Later and its pin; and in
  * the new window its card, where it was the one in front, as the archive
  * closed it with its Group (#4281): its Agent's Pane, not the Group's
@@ -80,17 +79,12 @@ const forget = () => {
 }
 
 /** Tells of archives in the toast, whose Undo then takes them back with
- * the others it tells of, by their Threads' Apps' item actions, and of
- * what the act left, `left`, as "1 not reached (mac is away)". */
-export function toldArchived(
-  run: Run,
-  done: readonly Archived[],
-  left?: string
-): void {
+ * the others it tells of, by their Threads' Apps' item actions. */
+export function toldArchived(run: Run, done: readonly Archived[]): void {
   told = [...told, ...done]
   if (told.length === 0) return
   const count = told.length > 1 ? ` ${told.length}` : ""
-  toast([`Archived${count}`, left].filter(Boolean).join(" · "), {
+  toast(`Archived${count}`, {
     id: UNDO_TOAST,
     duration: LASTS,
     action: {

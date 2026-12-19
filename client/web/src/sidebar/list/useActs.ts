@@ -1,10 +1,8 @@
 import { useEngineOf, useHere, useRun } from "@banda/core/react"
-import { toast } from "@banda/ui/components/sonner"
 import type { ItemAction } from "@banda/ui/module"
-import { type Act, actsOf } from "../model/acts"
+import { type Act } from "../model/acts"
 import type { Row } from "../model/rows"
 import { itemActionOf } from "../../window/items"
-import { leftSaid, REFUSED } from "../model/refusals"
 import { pickLater } from "./LaterPicker"
 import { archivedOf, toldArchived } from "../model/undo"
 import { useInFront } from "../sources"
@@ -96,39 +94,5 @@ function useAway(): (row: Row) => string | undefined {
     } catch (error) {
       return error instanceof Error ? error.message : String(error)
     }
-  }
-}
-
-/**
- * Archives every card of `rows` at once, as Your turn's "Archive N done"
- * does (ADR 0098, decision 15): one act, which one Undo takes all back,
- * told in the Archived toast. A card whose machine the Window does not
- * reach stays, and the toast says so, in the words of its Panes' pill.
- */
-export function useArchiveAll(): (rows: readonly Row[]) => void {
-  const run = useRun()
-  const doing = useDoing()
-  const away = useAway()
-  const front = useFront()
-  return (rows) => {
-    const acted: Row[] = []
-    const left: string[] = []
-    for (const row of rows) {
-      const why = away(row)
-      if (why !== undefined) left.push(why)
-      else if (actsOf(row.stand, row.listed).includes("archive"))
-        acted.push(row)
-    }
-    const said = leftSaid(left)
-    if (acted.length === 0) {
-      if (said) toast(said, { id: REFUSED })
-      return
-    }
-    const now = Date.now()
-    const undos = acted.map((row) =>
-      archivedOf(row.project.id, row.listed, now, front(row))
-    )
-    for (const row of acted) doing(row, "archive", { archived: true })
-    toldArchived(run, undos, said)
   }
 }
