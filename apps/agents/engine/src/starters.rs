@@ -343,11 +343,11 @@ fn read_hears(kept: Option<String>) -> Option<Hears> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use banda_kernel::AgentId;
 
-    fn migrated() -> Connection {
+    pub(crate) fn migrated() -> Connection {
         let sql = Connection::open_in_memory().unwrap();
         for migration in store::MIGRATIONS {
             sql.execute_batch(migration).unwrap();
@@ -356,7 +356,7 @@ mod tests {
     }
 
     /// A new Task in `sql`, that `author` started, of `agent`.
-    fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
+    pub(crate) fn task(sql: &Connection, author: Participant, agent: AgentId) -> ThreadId {
         let summary = ThreadSummary {
             kind: Default::default(),
             main: false,
