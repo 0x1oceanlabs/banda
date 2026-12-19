@@ -12,7 +12,9 @@ export type Point = {
  */
 task: ThreadId, 
 /**
- * Its Question, by its entry, as `tasks` or `read` names it.
+ * Its Question, by its entry: on the card `tasks` gives of a Task
+ * that `calls: asking`, its `stands.by`, the Question asked first; or
+ * as `read` names it in your Project.
  */
 entry: ItemId, 
 /**
