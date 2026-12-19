@@ -10,6 +10,6 @@ import type { Shown } from "../../src/task"
 
 const BandaPage: Shown = {
   View: requireNativeView("BandaPage"),
-  say: requireNativeModule<Pick<Shown, "say">>("BandaPage").say,
+  ...requireNativeModule<Pick<Shown, "say" | "able">>("BandaPage"),
 }
 export default BandaPage

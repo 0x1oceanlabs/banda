@@ -52,12 +52,18 @@ test in `src/page.test.ts`:
 - **Only the main document is heard.** The native view serves the page's
   files from the app at one origin of its own (Android:
   `https://page.banda.invalid` by a request it answers itself; iOS: the
-  scheme `banda-page`), never from `file://`. It writes a new token into
-  each load of the main document, hands on what the main frame alone
+  scheme `banda-page`), never from `file://`. Each load of the main
+  document has a new token, written before its scripts (Android: into
+  the document the main frame asked for; iOS: by a script WebKit runs in
+  the main frame alone). The view hands on what the main frame alone
   wrote, and writes back only to the document whose token a line was
   meant for. A load, or the renderer's death, ends the sockets and asks
   of the document before. No link takes the view to another origin: one
   that would is refused, in this slice with no word.
+- **A renderer that died is the frame's to bring back.** The view says
+  so and shows nothing more; the Task's screen makes a new view, when the
+  app is in front, and after three deaths in a row says so and asks
+  (`deaths` in `src/page.ts`).
 
 In the page, the bridge is `window.bandaPhone`, there before any of its
 scripts: `token`, `say(line)` to write a line to the app, and `hears`,
@@ -65,6 +71,7 @@ which the page sets to take a line from it.
 
 `scripts/page.sh <folder>` copies the page as built into the app; with no
 folder it builds `client/web` and takes its `dist`, the page's one build.
+The sources' maps and the window's release channels stay out of the app.
 
 ## Outside the pnpm workspace
 
