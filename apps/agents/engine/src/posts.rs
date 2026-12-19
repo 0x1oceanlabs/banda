@@ -250,7 +250,7 @@ fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Field, Values, answer_in, words};
+    use super::{Field, Values, answer_in, plain, words};
     use serde_json::{Value, json};
 
     /// Each answer as it reads, which the card shows before it goes, and
