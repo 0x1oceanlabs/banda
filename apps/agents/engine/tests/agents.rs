@@ -14542,15 +14542,16 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
         on_mac.call(asker, "agents.ask", asked)
     };
     let (arc_task, agent) = on_arc.at_work().await;
+    let (on_arc, on_mac, far, arc_task) = (&on_arc, &on_mac, &far, &arc_task);
     let point = |question: ItemId| async move {
         let there = json!({ "task": far, "entry": question, "project": on_mac.project });
         (on_arc.call(agent, "agents.point", there).await).unwrap();
-        on_arc.thread(&arc_task).await.items.pop().unwrap().id
+        on_arc.thread(arc_task).await.items.pop().unwrap().id
     };
     let moved = |count: usize| async move {
         let heard = async {
             loop {
-                let moved = on_arc.events_of(&arc_task, "pointed.moved").await;
+                let moved = on_arc.events_of(arc_task, "pointed.moved").await;
                 if moved.len() >= count {
                     return moved;
                 }
@@ -14563,7 +14564,7 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
     };
 
     ask("Ship it?").await.unwrap();
-    let view = on_mac.until(&far, |v| own_asked(v).is_some()).await;
+    let view = on_mac.until(far, |v| own_asked(v).is_some()).await;
     let (first, ..) = own_asked(&view).unwrap();
     let entry = point(first).await;
     assert!(
@@ -14578,7 +14579,7 @@ async fn a_pointed_question_of_another_machine_says_when_it_moves() {
 
     ask("Tag it?").await.unwrap();
     let open = |v: &ThreadView| own_asked(v).filter(|(question, ..)| *question != first);
-    let view = on_mac.until(&far, |v| open(v).is_some()).await;
+    let view = on_mac.until(far, |v| open(v).is_some()).await;
     let (second, ..) = open(&view).unwrap();
     let again = point(second).await;
     let named = json!({ "question": second, "why": "Tagged by hand." });
