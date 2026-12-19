@@ -40,11 +40,11 @@ const ANSWER =
  * an error says so by its icon, in `failed`'s colour, a warning in
  * `asking`'s, as the Mark's colours do. Its × stands on its corner while
  * the pointer is on it or the × has focus, and always on a screen with
- * no pointer to rest. It floats, as the Top layer
- * does (ADR 0113, decision 4), its focus a ring over it. Its row wraps:
- * short buttons stay beside the words, a long one goes below and wraps
- * inside the toast (#1385). Its font is said, as Sonner's list has the
- * system's. Sonner's own rules outrank a class, hence the `!`. */
+ * no pointer to rest. It floats, as the Top layer does (ADR 0113,
+ * decision 4), its focus a ring over it. Its row wraps: short buttons
+ * stay beside the words, a long one goes below and wraps inside the
+ * toast (#1385). Its font is said, as Sonner's list has the system's.
+ * Sonner's own rules outrank a class, hence the `!`. */
 const OPTIONS: ToasterProps["toastOptions"] = {
   classNames: {
     toast:
