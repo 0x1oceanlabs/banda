@@ -90,7 +90,9 @@ export type Bridge = {
    * message box, and answers what became of it. The page sends it, as
    * its own composer would: the app asks the machine nothing itself.
    * Unsent where no document is there, where it goes before it says,
-   * and where it says nothing in time. */
+   * and where it says nothing in time. `route` is the one the box was
+   * under, as the view has it: a page that shows another by then says
+   * it unsent, so nothing goes to a Task it was not written for. */
   written: (text: string, route: string) => Promise<Went>
 }
 
