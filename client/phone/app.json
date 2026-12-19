@@ -8,7 +8,8 @@
     "newArchEnabled": true,
     "android": {
       "package": "so.banda.phone",
-      "allowBackup": false
+      "allowBackup": false,
+      "edgeToEdgeEnabled": true
     },
     "ios": {
       "bundleIdentifier": "so.banda.phone",

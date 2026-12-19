@@ -53,7 +53,9 @@ export function invitation(link: string) {
  * this phone by. `heard` hears how it stands, last `paired`, `refused` or
  * `lost`; a pairing is kept before it is told. Returns how to stop the
  * asking, which the door hears; where none was asked, `"cut"` for a link
- * cut short and nothing for a text that is no invitation.
+ * that does not read, cut short or mistyped, and nothing for a text that
+ * is no invitation. What fails for another reason than the link's text
+ * is thrown, for the screen to say as it is.
  */
 export function pair(
   native: Native,
@@ -67,9 +69,11 @@ export function pair(
   let address: string
   try {
     address = native.machine(read.invited.hostKey, read.relay)
-  } catch {
-    // A key that is no key, or a relay's address that does not read: a
-    // link of an invitation's shape with a wrong character in it (#4345).
+  } catch (error) {
+    // The crate's refusal is a key that is no key, or a relay's address
+    // that does not read: a link of an invitation's shape with a wrong
+    // character in it (#4345). Anything else is not the link's fault.
+    if ((error as { code?: unknown }).code !== "ERR_LINK_FAILED") throw error
     return "cut"
   }
   return askAtDoor(

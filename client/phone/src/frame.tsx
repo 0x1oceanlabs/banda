@@ -109,13 +109,18 @@ function Pair({
 
   const ask = () => {
     if (asking) return
-    const asked = pair(native, link, text, NAME, (now, paired) => {
-      if (now.state === "asked") return
-      stop.current = undefined
-      if (paired) return onPaired(paired)
-      setAsking(false)
-      setSaid(notPaired(now, link.why()))
-    })
+    let asked: ReturnType<typeof pair>
+    try {
+      asked = pair(native, link, text, NAME, (now, paired) => {
+        if (now.state === "asked") return
+        stop.current = undefined
+        if (paired) return onPaired(paired)
+        setAsking(false)
+        setSaid(notPaired(now, link.why()))
+      })
+    } catch (error) {
+      return setSaid(error instanceof Error ? error.message : String(error))
+    }
     if (typeof asked !== "function") return setSaid(notAsked(asked))
     stop.current = asked
     setSaid(undefined)
@@ -124,7 +129,8 @@ function Pair({
 
   return (
     // Neither system lays the screen out again for its keyboard: Android
-    // draws edge to edge, so its window is not resized either. The padding
+    // draws edge to edge, as `app.json` asks, so its window is not resized
+    // either. The padding
     // is the keyboard's height over this view, none where it covers none.
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <View style={styles.pair}>
