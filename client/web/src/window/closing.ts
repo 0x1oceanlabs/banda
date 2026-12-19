@@ -214,13 +214,11 @@ export function puttingAway<T extends PutsAway>(action: Action<T>): Action<T> {
       )
         return action.run(on, args)
       const drawn = on.drawn()
-      const rest = groupOf(drawn, {
-        project: project as ProjectId,
-        about: item,
-      })
+      const thing = { project: project as ProjectId, about: item }
+      const rest = groupOf(drawn, thing)
       const front = focused(drawn)
       on.closing.keep(
-        project as ProjectId,
+        thing.project,
         item,
         rest
           .filter(
@@ -264,10 +262,8 @@ export function pickingBack<T extends PutsAway>(action: Action<T>): Action<T> {
       const lead = showing(on.drawn(), { project, about }, showsOf)
       if (!lead) return
       const back = on.closing.take(project, about)
-      for (const one of [
-        ...back.filter((one) => !one.front),
-        ...back.filter((one) => one.front),
-      ])
+      // The one that was in front last, in front.
+      for (const one of back.toSorted((a, b) => +a.front - +b.front))
         on.change((w) =>
           openingHere(
             w,
