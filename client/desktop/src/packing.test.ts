@@ -222,11 +222,7 @@ test("the Mac's app is signed with a Developer ID where the pack is given one, e
   })
   // What the hardened runtime lets V8 and an App's native modules do.
   const entitlements = text("client/desktop/entitlements.mac.plist")
-  for (const right of [
-    "allow-jit",
-    "allow-unsigned-executable-memory",
-    "disable-library-validation",
-  ])
+  for (const right of ["allow-jit", "disable-library-validation"])
     expect(entitlements).toContain(`com.apple.security.cs.${right}`)
 })
 

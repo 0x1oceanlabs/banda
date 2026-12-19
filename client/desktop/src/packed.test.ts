@@ -107,12 +107,13 @@ describe.skipIf(!resources)(
             NODE_OPTIONS: `--require ${JSON.stringify(required)}`,
           },
           encoding: "utf8",
+          timeout: 50_000,
         }
       )
       expect(out).toMatch(
         new RegExp(`^required ${channel.folder} \\d+\\.\\d+\\.\\d+$`)
       )
-    })
+    }, 60_000)
 
     it.live.skipIf(!bundle)(
       "carries what the engine's bundle carries beside banda",

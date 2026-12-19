@@ -236,7 +236,8 @@ jobs:
     needs: which
     if: needs.which.outputs.build == 'true'
     runs-on: macos-15
-    timeout-minutes: 45
+    # Apple's notary may keep a publishing pack waiting for many minutes.
+    timeout-minutes: ${{ needs.which.outputs.publish == 'true' && 90 || 45 }}
     # A pack that publishes signs from the environment `release`, which
     # keeps the Developer ID's certificate and the App Store Connect key
     # (#3095); a PR's and a run by hand sign ad hoc, with no secret.
@@ -287,7 +288,7 @@ jobs:
           CSC_FOR_PULL_REQUEST: true
           CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          BANDA_NOTARY_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       # Each app is packed into a folder of its own (scripts/package.sh). A
