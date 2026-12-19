@@ -6,7 +6,7 @@
  */
 import { askAtDoor, type Asking, doorIn } from "@banda/contract"
 
-import type { Link, Native } from "./link"
+import { type Link, type Native, refused } from "./link"
 
 export type { Asking }
 
@@ -73,7 +73,7 @@ export function pair(
     // The crate's refusal is a key that is no key, or a relay's address
     // that does not read: a link of an invitation's shape with a wrong
     // character in it (#4345). Anything else is not the link's fault.
-    if ((error as { code?: unknown }).code !== "ERR_LINK_FAILED") throw error
+    if (!refused(error)) throw error
     return "cut"
   }
   return askAtDoor(

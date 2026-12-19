@@ -148,3 +148,9 @@ export function link(native: Native, origin = ORIGIN): Link {
     },
   }
 }
+
+/** Whether `error` is the link's own refusal of what it was given, as a
+ * key that is no key or an address that does not read: the code the
+ * native module gives the crate's failure, on both systems. */
+export const refused = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === "ERR_LINK_FAILED"
