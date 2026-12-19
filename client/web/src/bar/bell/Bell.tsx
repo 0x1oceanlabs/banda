@@ -13,7 +13,7 @@
  *
  * Its id is the one `[bar]` named the notifications' bell by, so no bar
  * changes. Taken off the bar, Quiet stays on its key and in the Banda
- * menu.
+ * menu. A phone has no Bar: there it stands in the list's foot (#3968).
  */
 import { Button } from "@banda/ui/components/button"
 import {
@@ -43,7 +43,7 @@ import { BELL } from "../widget-ids"
 /** The bell and the crossed bell crossfade (spec §2.1). */
 const FADES = "transition-opacity duration-(--dur-fast) ease-(--ease)"
 
-function Bell() {
+export function Bell() {
   const on = useQuiet()
   const keyFor = useKeyLabel()
   const [open, setOpen] = useState(false)
@@ -79,11 +79,7 @@ function Bell() {
           className={cn("absolute", FADES, !quieted && "opacity-0")}
         />
       </PopoverTrigger>
-      <PopoverContent
-        aria-label="Notifications"
-        variant="menu"
-        className="w-72"
-      >
+      <PopoverContent aria-label="Notifications" variant="menu">
         <Quiet words={words} quieted={quieted} keyed={key} now={now} />
         <Notices close={() => setOpen(false)} />
       </PopoverContent>
