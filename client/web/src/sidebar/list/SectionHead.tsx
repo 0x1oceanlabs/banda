@@ -45,7 +45,7 @@ export function SectionHead({
       onClick={() => view?.toggle(key)}
     >
       {label}
-      {count !== undefined && <HeadingCount count={count} />}
+      <HeadingCount count={count} />
       <ChevronRightIcon
         aria-hidden
         className={cn(

@@ -245,7 +245,7 @@ export function SectionView({
         return (
           <div data-block={block.key} className={HEADING}>
             {block.label}
-            {block.count !== undefined && <HeadingCount count={block.count} />}
+            <HeadingCount count={block.count} />
             {turn && (
               <button
                 type="button"
