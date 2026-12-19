@@ -13,7 +13,7 @@
  * answer stands either way. A post nothing came back of in three minutes,
  * as when the engine stopped while it went, may go again too.
  */
-import type { ProjectId } from "@banda/contract"
+import type { Participant, ProjectId } from "@banda/contract"
 import type { Field, ItemId, Posted } from "@banda/contract/agents"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
@@ -24,7 +24,13 @@ import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useThreadAround } from "../thread/context"
 import type { Values } from "./form"
-import { ANSWERED_IN, ownWords, pageName, postAnswer } from "./post-answer"
+import {
+  ANSWERED_IN,
+  ownWords,
+  pageName,
+  postAnswer,
+  postsAgain,
+} from "./post-answer"
 
 export function PostBlock({
   page,
@@ -97,14 +103,17 @@ export function PostedLine({
   project: its,
   page,
   posted,
+  answeredBy,
 }: {
   item: ItemId
   /** Its Project, where it is not the Thread's. */
   project?: ProjectId
   page: string
   posted: Posted
+  /** Who answered: only they may post it again (#4366). */
+  answeredBy?: Participant
 }) {
-  const { engine, acts, project: thread } = useThreadAround()
+  const { engine, acts, project: thread, person } = useThreadAround()
   const project = its ?? thread
   const { busy, problem, act } = useAct()
   const name = pageName(page)
@@ -118,7 +127,8 @@ export function PostedLine({
     return () => clearTimeout(timer)
   }, [posting, tries])
   const late = posting && lateTry === tries
-  const again = (
+  // Another Person of a shared Task sees how it went, and no button.
+  const again = postsAgain(answeredBy, person) && (
     <Button
       size="xs"
       variant="outline"

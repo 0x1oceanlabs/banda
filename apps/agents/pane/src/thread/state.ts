@@ -2,7 +2,7 @@
  * A Thread as a Pane holds it: the view it loaded, then each fact applied in
  * the log's order (ADR 0002, decision 5). Pure, so plain tests cover it.
  */
-import type { Event } from "@banda/contract"
+import type { Event, PersonId } from "@banda/contract"
 import {
   decodeFact,
   knownItem,
@@ -87,6 +87,9 @@ export type ThreadState = {
   /** Read in pages (P4-1), the entry the page before its first ends
    * before; none once its start is read, or it was read whole. */
   earlier?: ItemId
+  /** The Person who reads it, as the engine said (#4366); none from an
+   * engine from before. */
+  reader?: PersonId
 }
 
 /** `state` with what `agents.task` read before its first entry (P4-1)
@@ -217,6 +220,7 @@ export function fromView(view: ThreadView): ThreadState {
     crews: view.crews ?? [],
     edits: (view.edits ?? []).filter(knownItem),
     ...(view.earlier !== undefined && { earlier: view.earlier }),
+    ...(view.reader !== undefined && { reader: view.reader }),
   }
 }
 

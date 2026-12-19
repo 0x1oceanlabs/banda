@@ -1,7 +1,8 @@
+import type { Participant, PersonId } from "@banda/contract"
 import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import type { Values } from "./form"
-import { pageName, postAnswer } from "./post-answer"
+import { pageName, postAnswer, postsAgain } from "./post-answer"
 import cases from "./post-answer.cases.json"
 
 /** The card shows the answer the engine posts, case by case: the
@@ -19,4 +20,16 @@ test("a page is named by its repository and number", () => {
   expect(pageName(pull)).toBe("o/r#8")
   expect(pageName("https://github.com/o/r/issues/12")).toBe("o/r#12")
   expect(pageName("https://example.com/x")).toBe("https://example.com/x")
+})
+
+test("only the Person who answered is offered to post again", () => {
+  const roma = "p-roma" as PersonId
+  const answered: Participant = { kind: "person", id: roma }
+  expect(postsAgain(answered, roma)).toBe(true)
+  expect(postsAgain(answered, "p-other" as PersonId)).toBe(false)
+  const agent = { kind: "agent", id: "a-1" } as Participant
+  expect(postsAgain(agent, roma)).toBe(false)
+  expect(postsAgain(undefined, roma)).toBe(false)
+  // An engine from before names no reader: it decides alone.
+  expect(postsAgain(answered, undefined)).toBe(true)
 })
