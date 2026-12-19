@@ -8,13 +8,7 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
-import {
-  firstThread,
-  GLASS,
-  startWindow,
-  wallpaper,
-  type Window,
-} from "./window"
+import { cardTask, GLASS, startWindow, wallpaper, type Window } from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -51,14 +45,10 @@ async function hold(edge: Locator) {
 }
 
 test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of the card, shows them while it is dragged, Alt+R steps round them (#3860) and Alt+Ctrl+→ and ← step it wider and narrower (#4222)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await page.getByRole("menuitem", { name: "Files" }).click()
   const border = card.getByRole("separator", { name: "The Agent's width" })
@@ -157,12 +147,9 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
 })
 
 test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it is dragged, and past its least still hides (#3860)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
   const edge = page.getByRole("separator", { name: "Sidebar width" })
   await expect(edge).toBeVisible()
@@ -193,14 +180,10 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
 })
 
 test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of the panel, shows them while it is dragged, and Ctrl+Alt+Up and Down step the tile in focus (#4201)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { composer } = await firstThread(page)
-  await composer.fill("hello")
-  await composer.press("Enter")
-  window.banda("act", "window.next")
+  const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const card = page.locator("[data-next-card]")
   const plus = card.getByRole("button", { name: "Open beside the Agent" })
   for (const name of ["Files", "Browser"]) {
     await plus.click()
