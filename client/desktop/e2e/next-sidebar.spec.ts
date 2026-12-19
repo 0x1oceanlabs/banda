@@ -309,7 +309,7 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
 test("the view button in the new sidebar's foot, before the bell, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
   window = await startWindow()
   const { page, dir } = window
-  await addWork(window)
+  await cardTask(window)
   for (const text of ["read one", "wait one"]) await send(window, text)
   await page.setViewportSize({ width: 1440, height: 900 })
   const sidebar = sidebarOf(page)

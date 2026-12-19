@@ -6,7 +6,14 @@
  * `next-modes-*.png`, wide and narrow, in the dark and the light.
  */
 import { expect, test } from "@playwright/test"
-import { addWork, cardTask, pictures, startWindow, type Window } from "./window"
+import {
+  addWork,
+  cardTask,
+  pictures,
+  sidebarOf,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -18,9 +25,10 @@ test("the mode menu of a Task is the Agent's own modes, by its names and lines, 
   const card = page.locator("[data-next-card]")
   const mode = (name: string) =>
     card.getByRole("button", { name: `Mode: ${name}` })
-  // Before an Agent said its modes, Banda's: the first run's Arc draft.
-  await expect(mode("Supervised")).toBeVisible()
+  // Before an Agent said its modes, Banda's: a New Task's.
   await addWork(window)
+  await sidebarOf(page).getByRole("button", { name: /^New/ }).click()
+  await expect(mode("Supervised")).toBeVisible()
   const { composer } = await cardTask(window, "which settings")
   await expect(card.getByText("Mode default, model fast")).toBeVisible()
 
