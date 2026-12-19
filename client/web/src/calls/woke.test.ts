@@ -1,4 +1,5 @@
 import type { ProjectId } from "@banda/contract"
+import type { Wake } from "@banda/contract/agents"
 import { MINUTE } from "@banda/ui/lib/words"
 import type { Args } from "@banda/ui/module"
 import type { Listed, ListedLater } from "@banda/ui/pane"
@@ -23,10 +24,11 @@ const thread = (id: string, more: Partial<Listed> = {}): Listed => ({
 
 /** A Later put off at 0 till 2 000, which its host says woke at `at` by
  * `by`. */
-const woke = (
-  at: number,
-  by: NonNullable<ListedLater["woke"]>["by"] = "time"
-): ListedLater => ({ at: 0, until: 2_000, woke: { at, by } })
+const woke = (at: number, by: Wake = "time"): ListedLater => ({
+  at: 0,
+  until: 2_000,
+  woke: { at, by },
+})
 
 /** What `tellWoke` told, with the calls following the lists, from `now`. */
 function telling(now: number) {
