@@ -127,7 +127,7 @@ async function asks(window: Window, card: Locator, text: string) {
 
 test("grouped by Project, each header has its sign, name and chevron, by name; its rollup says 2 waiting in the asking orange and 1 working in grey, and folded the loudest mark too (ADR 0098, S8b)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -234,7 +234,7 @@ test("the view menu in the sidebar's foot writes group = none into sidebar.toml:
   await expect
     .poll(() => arc!.states(site).find(([one]) => one === "tidy the site")?.[1])
     .toBe("done")
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   // This machine by a name of its own, as this box may be named arc too.
   writeFileSync(
     join(window.dir, "config/machine.toml"),
@@ -343,6 +343,7 @@ test("a Project whose folder is missing is a card in Your turn: Enter opens Loca
     created_at: 1,
   }
   window = await startWindow({
+    old: true,
     files: { [`data/projects/${id}/project.json`]: JSON.stringify(manifest) },
   })
   const { page } = window
@@ -387,7 +388,7 @@ test("a Project whose folder is missing is a card in Your turn: Enter opens Loca
 
 test("a group's header is a stop of the pick: picked, it shows ⋯, and Shift+F10 or the Menu key opens the Project's menu, with no New Thread here (ADR 0098, S11; Roma 2026-11-12)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -455,7 +456,7 @@ test("a group's header is a stop of the pick: picked, it shows ⋯, and Shift+F1
 
 test("with no Project and no Thread, the Inbox is the first run: Add Project… opens the Banda menu at Add Project (ADR 0098, S11)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await wide(window)
   await leaveSidebar(page)

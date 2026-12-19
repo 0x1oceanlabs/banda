@@ -51,7 +51,7 @@ async function hold(edge: Locator) {
 }
 
 test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of the card, shows them while it is dragged, Alt+R steps round them (#3860) and Alt+Ctrl+→ and ← step it wider and narrower (#4222)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -157,7 +157,7 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
 })
 
 test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it is dragged, and past its least still hides (#3860)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -193,7 +193,7 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
 })
 
 test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of the panel, shows them while it is dragged, and Ctrl+Alt+Up and Down step the tile in focus (#4201)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")

@@ -95,7 +95,7 @@ const png = (buffer: Buffer) =>
 
 for (const scale of [1, 1.6, 2]) {
   test(`a terminal's pixels as it prints, scrolls, selects and resizes, at a scale of ${scale} (ADR 0088)`, async () => {
-    window = await startWindow({ deviceScaleFactor: scale })
+    window = await startWindow({ old: true, deviceScaleFactor: scale })
     const { app, page, dir } = window
     const project = join(dir, "root", "Work")
     const screen = await newTerminal(page)

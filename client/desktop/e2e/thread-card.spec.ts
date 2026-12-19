@@ -5,7 +5,7 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the Task card reveals actions on hover or focus and keeps each writer with their message", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -97,7 +97,7 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
 })
 
 test("the clock follows a running command and the short path opens to the whole command", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   const command =
@@ -136,7 +136,7 @@ test("the clock follows a running command and the short path opens to the whole 
 })
 
 test("the Task card previews an exchange and Find opens both sides without losing a manual expansion", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("poster")
@@ -209,7 +209,7 @@ test("the Task card previews an exchange and Find opens both sides without losin
 })
 
 test("the Task card keeps the whole reply selectable and Quote in the Pane as it narrows", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill(
@@ -249,7 +249,7 @@ test("the Task card keeps the whole reply selectable and Quote in the Pane as it
 })
 
 test("Quote fits beside a finished line and clears a selection with text after it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill(

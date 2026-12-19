@@ -231,7 +231,7 @@ function colorsOf(mark: Locator) {
 }
 
 test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on the bar, and only the Agent's tile takes their colour (ADR 0099, step 1)", async () => {
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { app, page } = window
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
@@ -353,7 +353,7 @@ test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on th
 })
 
 test("the Mark lives: its loops play as CSS, news plays on the clock and hands them back, and woke arrives asleep, stretches, then rings (ADR 0099, step 1)", async () => {
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { app, page, dir } = window
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
@@ -560,6 +560,7 @@ test("the Mark lives: its loops play as CSS, news plays on the clock and hands t
 // (ADR 0169, decision 3): here after eight seconds, as the test asks it.
 test("a working Mark shows what its Agent does, and stuck once it says nothing for three minutes (ADR 0099, step 3)", async () => {
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     stuck: 8_000,
   })
@@ -633,7 +634,7 @@ test("a working Mark shows what its Agent does, and stuck once it says nothing f
 test("the looks the window draws live, recorded beside the approved mock's (ADR 0099, step 1)", async () => {
   test.setTimeout(120_000)
   const size = { width: 1440, height: 900 }
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { app, page } = window
   await app.evaluate(
     ({ BrowserWindow }, { width, height }) =>
@@ -773,6 +774,7 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 75 s of nothing said, once the doings were recorded.
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     stuck: 75_000,
   })
@@ -994,7 +996,7 @@ async function calmDay(page: Page) {
 // clock, and turns back 2.5 s after it stops; one asleep does not
 // (decision 6).
 test("the open Thread's asking mark does not hop, a card under the pointer turns its eyes, and an asleep one does not (ADR 0099, step 4)", async () => {
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   const { open, other } = await calmDay(page)
   await leaveSidebar(page)
@@ -1067,7 +1069,7 @@ test("the open Thread's asking mark does not hop, a card under the pointer turns
 test("the calm of step 4, recorded in dark and light (ADR 0099, step 4)", async () => {
   test.setTimeout(150_000)
   const size = { width: 1440, height: 900 }
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { app, page, dir } = window
   await app.evaluate(
     ({ BrowserWindow }, { width, height }) =>

@@ -152,7 +152,7 @@ async function shots(window: Window, name: string) {
 
 test("the Inbox: Your turn oldest first, Open newest first under a hairline, the Working shelf's first six with + N more; 1–4, the arrows and a click show the tabs (ADR 0098, S5b)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -320,7 +320,7 @@ test("the Inbox: Your turn oldest first, Open newest first under a hairline, the
 
 test("inbox zero says how many work and when the next wakes, once a week how many sleep until Someday, and each empty tab says what goes there (ADR 0098, S5b)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -404,7 +404,7 @@ test("inbox zero says how many work and when the next wakes, once a week how man
 
 test("under the pointer the list keeps its order: a call that comes waits, a card that left goes at once, and off the list the new order shows; no pill counts it (ADR 0098, decision 6)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -487,7 +487,7 @@ const actOf = (scope: Locator, title: string, name: string) =>
 
 test("a card's acts: Archive acts at once, the card goes, and Archived · Undo brings it back where it was; Later opens the picker at the card, which goes once a time is picked; an asking card offers Later alone (ADR 0098, S7a)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -563,7 +563,7 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
 
 test("each place's card at rest and under the pointer, and the toast, dark and light (ADR 0098, S7a)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -688,7 +688,7 @@ async function escAsShown(page: Page, key: string): Promise<boolean> {
 
 test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Menu key at the card picked; Delete is the Archive's alone, asks first with Cancel in focus, and deletes (ADR 0098, S10a)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -799,7 +799,7 @@ test("a card's menu: a right click opens it at the pointer, Shift+F10 and the Me
 
 test("the card's menu on a done, a working and an archived card, and Delete's question, dark and light (ADR 0098, S10a)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -876,7 +876,7 @@ async function s14bShots({ page, dir }: Window, name: string) {
 
 test("a Thread an Agent started sits under its parent with ↳, past three a parent shows how many more at work, and when it asks it goes to Your turn by itself, naming its parent (ADR 0098, S14b)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   await wide(window)
@@ -976,7 +976,7 @@ test("a Thread an Agent started sits under its parent with ↳, past three a par
 })
 
 test("a dialog that closes gives the focus back to what had it, not to the button of a popup shown before (#3240)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)

@@ -122,7 +122,7 @@ async function watching() {
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("running")
 
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page: shown } = window
   await shown
     .getByRole("complementary", { name: "Sidebar" })
@@ -999,7 +999,7 @@ test("beside an open window on its own machine an Agent's tab is the machine's: 
   )
   const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
 
-  window = await startWindow({ browser: true })
+  window = await startWindow({ old: true, browser: true })
   const { app, page: shown } = window
   const { thread, composer } = await firstThread(shown)
   await composer.fill("wait here")

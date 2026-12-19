@@ -197,7 +197,7 @@ async function focusShots(window: Window, name: string, card: Locator) {
 
 test("a card's three lines: Asks orange on its mark and time with its question, Failed red with why and nothing on its right, Done green with its note, Woke yellow; three lines for the rest too, grouped by Project as well (ADR 0098, S6a)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -355,7 +355,7 @@ test("a card's three lines: Asks orange on its mark and time with its question, 
 
 test("a Thread away from its Project's workspace bears a small diamond at the start of line 3's right, which the card's acts never cover: the Later clock, or Wake in Later (ADR 0102, decision 6; S6b)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -484,6 +484,7 @@ test("another machine's card is an ordinary card, its icon on line 3; a long tit
       .toBe("done")
   }
   window = await withArc(arc, {
+    old: true,
     sidebar: INBOX,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
@@ -656,7 +657,7 @@ const GOES_ON = String.raw`([A-Z][a-z]{2} )?\d{1,2}:\d\d`
 // again.
 test("a Done card shows on line 2's right how many lines its last work added and removed, in grey; a Failed card nothing there (ADR 0098, decision 8; F1b)", async () => {
   test.setTimeout(180_000)
-  window = await startWindow({ look: 'mode = "dark"\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
   const { page } = window
   await firstThread(page)
   await wide(window)
@@ -697,6 +698,7 @@ process.exit(1)
   for (const name of GITHUB) process.env[name] = "ghp_the_shell_s"
   try {
     window = await startWindow({
+      old: true,
       env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
     })
   } finally {
@@ -739,6 +741,7 @@ test("a Thread that links pull requests shows them on line 2's right, its glyph 
     1068: "FAILURE",
   })
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
   })
@@ -819,6 +822,7 @@ test("a working card says what its Agent does as its Mark shows it: the command 
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 15 s of nothing said.
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     stuck: 15_000,
   })
@@ -911,6 +915,7 @@ test("the Working tab: ten Agents each at something else, one stuck and one at i
   // Stuck comes by the engine's clock (ADR 0169, decision 3): here after
   // 90 s of nothing said.
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     stuck: 90_000,
   })

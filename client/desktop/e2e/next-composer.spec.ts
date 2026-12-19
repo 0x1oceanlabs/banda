@@ -39,7 +39,7 @@ function composerOf(card: Locator) {
 }
 
 test("one round button sends, steers, queues and stops; the field and the chat's last line say the rest (#3808)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -130,7 +130,7 @@ test("while the Task's machine is away the field says so and the message waits f
   await expect
     .poll(() => arc!.states(project))
     .toEqual([["Bench window tests", "done"]])
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   const task = sidebarOf(page).getByRole("option", {
     name: /^Bench window tests,/,

@@ -43,7 +43,7 @@ async function litAt(pane: Locator, line: number) {
 }
 
 test("a file opens in Files: code at a line, markdown and its source, an image through the file host, and a reply's path", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -127,7 +127,7 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
 })
 
 test("a file reads again as it changes on disk, and says when it is gone", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")

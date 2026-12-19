@@ -20,7 +20,7 @@ test.afterEach(async () => {
 })
 
 test("the open Panes that are no Task's close the Inbox, each stands once, and a row goes to its Pane (ADR 0143, decision 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   const sidebar = sidebarOf(page)
@@ -83,7 +83,7 @@ async function keptName(window: Window, id: string) {
 }
 
 test("what a Pane says it shows is its own by the engine, and names it where it says nothing (ADR 0143, decision 5)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const sidebar = sidebarOf(page)
@@ -120,7 +120,7 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
 })
 
 test("a Group's Panes stand with its Task: rows under its card while it is in focus, icons on it else (ADR 0143, decision 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer, thread } = await firstThread(page)
   const sidebar = sidebarOf(page)
@@ -174,7 +174,7 @@ test("a Group's Panes stand with its Task: rows under its card while it is in fo
 })
 
 test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its header's own menu (ADR 0143, decision 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const sidebar = sidebarOf(page)

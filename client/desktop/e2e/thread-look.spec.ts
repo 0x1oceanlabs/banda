@@ -14,7 +14,7 @@ const DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
 
 test("Quick Look steps through a reply's picture, table and diagram on ← →, keeps one as a Pane on ↵, and Space opens and closes it on a block (#3654)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -134,7 +134,7 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
 })
 
 test("in the new window, a block kept from Quick Look, by its button or ↵, is a tab beside its Agent (#2742)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill(

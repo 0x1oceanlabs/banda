@@ -8,7 +8,7 @@ test.afterEach(async () => {
 })
 
 test("Ctrl with + − 0 sizes a Thread's words, not its controls", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   const badge = page.getByRole("status", { name: "Zoom" })

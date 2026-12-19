@@ -78,7 +78,7 @@ async function onArc(titles = [TITLE], before?: (arc: Arc) => void) {
       .poll(() => arc!.states(project).find(([one]) => one === title)?.[1])
       .toBe("done")
   }
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   await arcOf(page).getByText(titles[0]!).click()
   const thread = page.getByRole("region", { name: titles[0], exact: true })
@@ -237,7 +237,7 @@ async function again(): Promise<Page> {
   const { dir, page } = window!
   await page.evaluate(() => localStorage.removeItem("banda.starts"))
   await window!.app.close()
-  window = await withArc(arc!, { dir })
+  window = await withArc(arc!, { old: true, dir })
   return window.page
 }
 

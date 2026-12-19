@@ -67,7 +67,7 @@ function percentile(values: number[], p: number): number {
 
 test("the window starts fast, stays small and answers keys at once", async () => {
   const launched = Date.now()
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
   const startup = Date.now() - launched

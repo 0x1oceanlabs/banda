@@ -30,7 +30,7 @@ async function settingsFromMenu(page: Page) {
 }
 
 test("the keys go back to the message the Person wrote in, whichever part of the Top layer goes: the Sheet from its key, the gear or the Banda menu, and the menu itself", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   const settings = settingsIn(page)
@@ -73,7 +73,7 @@ test("the keys go back to the message the Person wrote in, whichever part of the
 })
 
 test("Esc takes away one part for each press: the Banda menu over the Sheet over the Drawer, then the Sheet, then the Drawer, and the keys go one level down each time", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -125,7 +125,7 @@ test("Esc takes away one part for each press: the Banda menu over the Sheet over
 })
 
 test("the Sheet over Quick Look goes first, the keys go back to the file tree, and the next Esc closes Quick Look", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread } = await firstThread(page)
   const project = join(dir, "root", "Work")

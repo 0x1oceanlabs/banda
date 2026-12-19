@@ -58,7 +58,7 @@ function put(folder: string, path: string, text = "") {
 }
 
 test("Files shows a folder as a tree: it opens folders, greys what git ignores, shows hidden files, filters, opens a file beside, follows the disk, goes up and to a path typed, and pins", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -164,7 +164,7 @@ test("Files shows a folder as a tree: it opens folders, greys what git ignores, 
 })
 
 test("a row goes into a Thread's message by its menu or a drag, opens in an editor, and shows in its folder; so does a file's header", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { thread, composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -302,7 +302,7 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
 })
 
 test("Add to chat with no Thread in the Project says so", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   put(join(dir, "root", "Work"), "README.md", "# Work\n")
@@ -335,6 +335,7 @@ test("Files says its Project's folder is not there, and lists it once it is loca
     created_at: 1,
   }
   window = await startWindow({
+    old: true,
     files: {
       [`data/projects/${project}/project.json`]: JSON.stringify(manifest),
     },

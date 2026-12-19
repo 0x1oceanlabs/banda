@@ -22,6 +22,7 @@ const manifest = {
 
 test("the bar's Mark calls for a Project whose folder is missing in the new window, and no more once it is removed; one not trusted calls no one, as its Tasks say it (#3898, #4008)", async () => {
   window = await startWindow({
+    old: true,
     files: {
       [`data/projects/${MISSING}/project.json`]: JSON.stringify(manifest),
     },

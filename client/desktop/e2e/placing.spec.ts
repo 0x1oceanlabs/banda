@@ -59,6 +59,7 @@ function filesAt(window: Window) {
 for (const flow of ["free", "row", "solo"] as const)
   test(`in the Flow ${flow}, Files lands in the same place opened by its key, by a program that names no place and by banda files (ADR 0110)`, async () => {
     window = await startWindow({
+      old: true,
       files: { "config/tiling.toml": `flow = "${flow}"\n` },
     })
     const { page, dir } = window
@@ -119,6 +120,7 @@ test("a rule of tiling.toml holds from a key, a program and banda: how wide a ki
   const rules =
     '[rule.terminal.terminal]\nwidth = "1/3"\n\n[rule.files.tree]\nwidth = "2/3"\n'
   window = await startWindow({
+    old: true,
     files: { "config/tiling.toml": `flow = "free"\n\n${rules}` },
   })
   const { page, dir } = window
@@ -254,6 +256,7 @@ function refusedBy(window: Window, ...args: string[]) {
 
 test("in the row, banda moves no Pane onto another Project's workspace: the engine refuses it as it does the window's key, and in the Flow free it goes (ADR 0110, decision 8)", async () => {
   window = await startWindow({
+    old: true,
     files: { "config/tiling.toml": 'flow = "row"\n' },
   })
   const { page, dir } = window
@@ -338,6 +341,7 @@ test("in the row, banda moves no Pane onto another Project's workspace: the engi
 for (const flow of ["free", "row"] as const)
   test(`in the Flow ${flow}, a path clicked in a Thread opens in its Group, and Alt+E and Alt+D open right of the Group (ADR 0134)`, async () => {
     window = await startWindow({
+      old: true,
       files: { "config/tiling.toml": `flow = "${flow}"\n` },
     })
     const { page, dir } = window
@@ -391,6 +395,7 @@ for (const flow of ["free", "row"] as const)
 for (const flow of ["free"] as const)
   test(`in the Flow ${flow}, banda files typed in a terminal beside a Thread's Group lands where Alt+E in that terminal does (ADR 0134, decision 4)`, async () => {
     window = await startWindow({
+      old: true,
       files: { "config/tiling.toml": `flow = "${flow}"\n` },
     })
     const { page } = window
@@ -462,6 +467,7 @@ for (const ruled of [false, true])
   test(`an App from elsewhere opens by the first rule, right of the Pane in front and in focus${ruled ? "; a line of tiling.toml for its kind moves it and says how wide" : ""} (ADR 0135, decision 1, step 5)`, async () => {
     const rule = '[rule.apps.view]\nopens = "here"\nwidth = "1/3"\n'
     window = await startWindow({
+      old: true,
       files: {
         "config/tiling.toml": `flow = "free"\n${ruled ? `\n${rule}` : ""}`,
       },

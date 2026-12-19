@@ -14,7 +14,10 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the open overview follows the theme and keeps the desk's glass tinted once", async () => {
-  window = await startWindow({ look: 'mode = "light"\n[motion]\noff = true\n' })
+  window = await startWindow({
+    old: true,
+    look: 'mode = "light"\n[motion]\noff = true\n',
+  })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   await expect(composer).toBeFocused()
@@ -131,6 +134,7 @@ const scaleOf = (stack: Locator) =>
 for (const ring of [0, 3]) {
   test(`the selected Pane keeps one steady frame and its brightness through the overview zoom (ring ${ring})`, async () => {
     window = await startWindow({
+      old: true,
       look: `[overview]\nzoom = ${ring ? 0.2 : 0.35}\n[tile]\ndim-inactive = 0.55\n[focus]\nring = ${ring}\nborder = "#3fa0e0"\n[motion.overview]\neasing = { duration-ms = 600, curve = "linear" }\n`,
     })
     const { page } = window
@@ -268,6 +272,7 @@ for (const ring of [0, 3]) {
 
 test("the overview zooms live workspaces, reverses halfway, and returns focus after closing", async () => {
   window = await startWindow({
+    old: true,
     look: '[motion.overview]\neasing = { duration-ms = 600, curve = "linear" }\n',
   })
   const { page } = window
@@ -331,7 +336,7 @@ test("the overview zooms live workspaces, reverses halfway, and returns focus af
 })
 
 test("overview frames stay aligned on resize, and reduced motion and motion off land immediately", async () => {
-  window = await startWindow({ look: 'mode = "dark"\nradius = 0\n' })
+  window = await startWindow({ old: true, look: 'mode = "dark"\nradius = 0\n' })
   const { page, app, dir } = window
   const { thread, composer } = await firstThread(page)
   await expect(composer).toBeFocused()
@@ -399,6 +404,7 @@ test("overview frames stay aligned on resize, and reduced motion and motion off 
 
 test("an underdamped overview spring never flips or enlarges the miniatures", async () => {
   window = await startWindow({
+    old: true,
     look: "[motion.overview]\nspring = { damping-ratio = 0.1 }\n",
   })
   const { page } = window

@@ -25,7 +25,7 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("an App an Agent wrote has a screen: the window draws its Tree, its form adds a row, and it follows what an Agent adds", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
 
@@ -80,7 +80,7 @@ test("an App an Agent wrote has a screen: the window draws its Tree, its form ad
 })
 
 test("an App's screen of every node: numbers, tabs, a table found and ordered, a row's actions with a form and a question, a chart, a form in a dialog", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const shot = async (name: string) => {

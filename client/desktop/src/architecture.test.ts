@@ -15,7 +15,7 @@
  * a handler runs it on a runner of its own scope
  * (`FiberSet.makeRuntimePromise`), which is no run of this kind.
  */
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 import { mapTable } from "@banda/contract/bridge"
 import { beyond, parts, sources } from "@banda/ui/testing/architecture"
@@ -513,4 +513,123 @@ test("the lint finds a judge made, imported or named, and none in a comment or o
       at("client/desktop/src/hosts.ts")
     )
   ).toEqual(["doorsKept"])
+})
+
+/**
+ * The window's end-to-end specs that still start the old window, each
+ * with how often it names it (`old: true`, `old: !…`, `OLD_WINDOW`): the
+ * new window is their default, as it is the Person's (#4082), and a spec
+ * names the old one only where it is about it (#4373). Most set up in the
+ * old window and switch, or test what only it has; each track takes its
+ * own off, and the list follows them down. A new spec starts the new
+ * window, and never comes in here.
+ */
+// list: e2e-old-window
+const OLD_WINDOW_SPECS: [string, number][] = [
+  ["act.spec.ts", 3],
+  ["app-site.spec.ts", 3],
+  ["app-view.spec.ts", 2],
+  ["browser-watch.spec.ts", 4],
+  ["browser.spec.ts", 29],
+  ["crew-pane.spec.ts", 3],
+  ["door-origin.spec.ts", 2],
+  ["door.spec.ts", 10],
+  ["effort.spec.ts", 2],
+  ["files-agent.spec.ts", 1],
+  ["files-edit.spec.ts", 2],
+  ["files-ops.spec.ts", 5],
+  ["files-preview.spec.ts", 12],
+  ["files-tree.spec.ts", 4],
+  ["files-views.spec.ts", 2],
+  ["files.spec.ts", 2],
+  ["git.spec.ts", 18],
+  ["hosts.spec.ts", 4],
+  ["keys.spec.ts", 7],
+  ["limits.spec.ts", 1],
+  ["links.spec.ts", 3],
+  ["marks.spec.ts", 7],
+  ["motion.spec.ts", 1],
+  ["next-arc-away.spec.ts", 1],
+  ["next-arc-new.spec.ts", 3],
+  ["next-arc-orb.spec.ts", 1],
+  ["next-arc-tasks.spec.ts", 2],
+  ["next-arc.spec.ts", 3],
+  ["next-bar.spec.ts", 7],
+  ["next-composer.spec.ts", 2],
+  ["next-details.spec.ts", 3],
+  ["next-machines.spec.ts", 1],
+  ["next-mark.spec.ts", 1],
+  ["next-modes.spec.ts", 1],
+  ["next-questions.spec.ts", 1],
+  ["next-sidebar.spec.ts", 10],
+  ["next-task-window.spec.ts", 3],
+  ["next-tiles.spec.ts", 9],
+  ["next-trust.spec.ts", 1],
+  ["next-waits-words.spec.ts", 1],
+  ["next-widths.spec.ts", 3],
+  ["overview.spec.ts", 5],
+  ["phone.spec.ts", 4],
+  ["placing.spec.ts", 6],
+  ["problems.spec.ts", 3],
+  ["projects.spec.ts", 2],
+  ["remote-bytes.spec.ts", 1],
+  ["remote-files.spec.ts", 1],
+  ["remote-git.spec.ts", 1],
+  ["remote-move.spec.ts", 1],
+  ["remote-panes.spec.ts", 2],
+  ["remote-run.spec.ts", 1],
+  ["remote-settings.spec.ts", 1],
+  ["remote-terminal.spec.ts", 2],
+  ["roma-day.spec.ts", 12],
+  ["safe.spec.ts", 1],
+  ["same-path.spec.ts", 1],
+  ["service.spec.ts", 3],
+  ["settings.spec.ts", 18],
+  ["sidebar-card.spec.ts", 8],
+  ["sidebar-foot.spec.ts", 2],
+  ["sidebar-group.spec.ts", 5],
+  ["sidebar-hidden.spec.ts", 4],
+  ["sidebar-inbox.spec.ts", 9],
+  ["sidebar-keys.spec.ts", 8],
+  ["sidebar-later.spec.ts", 2],
+  ["sidebar-machines.spec.ts", 3],
+  ["sidebar-panes.spec.ts", 4],
+  ["speed.spec.ts", 1],
+  ["terminal-pixels.spec.ts", 1],
+  ["terminal.spec.ts", 3],
+  ["themes.spec.ts", 1],
+  ["thread-card.spec.ts", 5],
+  ["thread-code.spec.ts", 1],
+  ["thread-copy.spec.ts", 2],
+  ["thread-crew.spec.ts", 5],
+  ["thread-diagram.spec.ts", 1],
+  ["thread-look.spec.ts", 2],
+  ["thread-menu.spec.ts", 3],
+  ["thread-navigation.spec.ts", 1],
+  ["thread-open.spec.ts", 1],
+  ["thread-paths.spec.ts", 2],
+  ["thread-save.spec.ts", 1],
+  ["thread-size.spec.ts", 1],
+  ["thread-subagents.spec.ts", 21],
+  ["tiles.spec.ts", 2],
+  ["top-layer.spec.ts", 3],
+  ["tray.spec.ts", 3],
+  ["update.spec.ts", 4],
+  ["updates-widget.spec.ts", 2],
+  ["view.spec.ts", 6],
+  ["window.spec.ts", 170],
+]
+
+test("the specs that start the old window are these, as often as this", () => {
+  const e2e = join(root, "client/desktop/e2e")
+  const names = /\bold: (?:true|!)|OLD_WINDOW/g
+  const found = readdirSync(e2e)
+    .filter((name) => name.endsWith(".spec.ts"))
+    .sort()
+    .map((name): [string, number] => [
+      name,
+      (readFileSync(join(e2e, name), "utf8").match(names) ?? []).length,
+    ])
+    .filter(([, count]) => count > 0)
+  expect(found).toEqual(OLD_WINDOW_SPECS)
 })

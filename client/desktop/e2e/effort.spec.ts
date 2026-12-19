@@ -8,7 +8,7 @@ test.afterEach(async () => {
 })
 
 test("all seven effort levels fit inside the picker", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("which effort")
@@ -25,7 +25,7 @@ test("all seven effort levels fit inside the picker", async () => {
 
 for (const accepted of [true, false]) {
   test(`a clicked effort level waits for the engine to ${accepted ? "confirm" : "refuse"} it`, async () => {
-    window = await startWindow()
+    window = await startWindow({ old: true })
     const { page } = window
     let confirm = () => {}
     let calls = 0
