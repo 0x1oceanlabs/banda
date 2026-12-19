@@ -32,7 +32,7 @@ test.afterEach(async () => {
 test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click opens one as a tab of its card; an ordinary Task has no such tab (#3886)", async () => {
   window = await startWindow()
   const { page } = window
-  addWork(window)
+  await addWork(window)
   await send(window, "banda arc")
   const arc = { dir: await passOf(window) }
   await send(window, "Lead by hand")
@@ -53,6 +53,9 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   const card = page.locator("[data-next-card]")
   const tab = card.getByRole("tab", { name: "Tasks", exact: true })
   const opens = card.getByRole("button", { name: "The Tasks it leads" })
+  // Its line comes before the pointer is on the list, which then takes
+  // no new line.
+  await expect(sidebar.locator("[data-arc]")).toBeVisible()
 
   // An ordinary Task leads one, and has no tab and no button for it.
   await sidebar.getByRole("option", { name: /^Lead by hand,/ }).click()
