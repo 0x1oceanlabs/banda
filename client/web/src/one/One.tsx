@@ -37,6 +37,7 @@ export const IN_TAB: Said = {
     put: () => toast("This is written in Banda's window."),
     // A tab writes no message of its own: it has no box.
     takes: () => () => {},
+    asking: () => {},
   },
 }
 

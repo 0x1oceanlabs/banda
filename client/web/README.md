@@ -76,7 +76,12 @@ PR.
   written under another route than the page shows goes nowhere. A new
   Task is the route's `new` (`NEW` of `@banda/contract/one`), only
   where the place writes: its first send makes it, and the page says it
-  `opens` the made Task's Pane, whose route the app moves to (#4452). The
+  `opens` the made Task's Pane, whose route the app moves to (#4452).
+  What of the page lies under the app's own controls (`under`) the page
+  takes as `--under-top` and `--under-bottom`, which a Thread pads by, so
+  its messages scroll under the bar and its foot clears the box (#4512);
+  and it tells whether a Question stands open (`asking`), so the app
+  gives the Question its box's room (#4513). The
   page pairs never there, and a file's bytes have no address yet. A
   browser tab and the phone have no look of their own:
   at the door they follow that of the machine that served the page

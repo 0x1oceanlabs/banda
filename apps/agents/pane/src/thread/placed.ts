@@ -56,8 +56,16 @@ export function useWrittenThere(
   place: WritesThere | undefined,
   send: Send,
   held: string | undefined,
-  steering: boolean
+  steering: boolean,
+  /** Whether a Question stands open whose form the Thread draws: the
+   * place gives it its box's room, until the Thread goes. */
+  asking: boolean
 ) {
+  useLayoutEffect(() => {
+    if (!asking || !place) return
+    place.asking(true)
+    return () => place.asking(false)
+  }, [place, asking])
   const now = useRef({ send, held, steering })
   // One message at a time, as the composer's Send waits for the last.
   const going = useRef(false)

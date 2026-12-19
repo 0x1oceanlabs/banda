@@ -28,7 +28,10 @@ PR.
   takes the Thread's Send from `PaneProps.writes` (`thread/placed.ts`):
   what was written there goes as the composer's Send does, one at a
   time, and its refusal's words go back to the place, drawn nowhere in
-  the Thread. A new Task there is made by its first send (#4452).
+  the Thread. A new Task there is made by its first send (#4452). The
+  place is told whether a Question stands open (`asking`, #4513), and
+  the Thread pads by what of it lies under the place's own controls
+  (`--under-top`, `--under-bottom`, #4512).
 
 - **A Task is of a kind** (ADR 0185): an ordinary one, or an Arc, which
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on

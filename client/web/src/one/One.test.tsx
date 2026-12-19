@@ -100,7 +100,7 @@ const THREAD: Shown = {
 const said = () => ({
   title: vi.fn(),
   opens: vi.fn(),
-  writes: { put: vi.fn(), takes: vi.fn(() => () => {}) },
+  writes: { put: vi.fn(), takes: vi.fn(() => () => {}), asking: vi.fn() },
 })
 
 test("the route names a Pane by its Project, its kind and the ID of what it shows, and nothing else", () => {
@@ -130,6 +130,8 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
   expect(document.querySelector("[contenteditable]")).toBeNull()
   // Its Thread hands the place its send, for what the place writes (#4422).
   expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
+  // No Question stands open: the place keeps its box (#4513).
+  expect(told.writes.asking).not.toHaveBeenCalled()
   // What the place wrote goes as the composer's Send does, and is held
   // as it is: this test's machine is away, and no queue keeps it.
   const [[send]] = told.writes.takes.mock.calls as unknown as [

@@ -273,7 +273,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const ofArc = own?.kind === "arc"
   // Reply only in the new window's card (#4146).
   const replies = useReplying(thread, next ? state : undefined, send, composer)
-  useWrittenThere(composer, place, replies.send, holds, steering)
+  useWrittenThere(composer, place, replies.send, holds, steering, asks.open)
   // The details card: kept open on a wide Thread until hidden, popped
   // open for a moment on a narrow one; in its frame's place where it
   // gives one, which then says whether it shows (`useDetailsSwitch`).
@@ -789,7 +789,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         data-dock={next ? "tile" : undefined}
         inert={covered}
         className={cn(
-          "mr-auto ml-(--chat-left,auto) flex min-h-0 w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-4",
+          "mr-auto ml-(--chat-left,auto) flex min-h-0 w-full max-w-3xl flex-col gap-1.5 px-(--chat-gutter) pb-[calc(--spacing(4)+var(--under-bottom))]",
           covered && "invisible"
         )}
       >

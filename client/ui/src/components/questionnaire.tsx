@@ -135,7 +135,7 @@ function QuestionnaireChoice({
       <QuestionnairePrimitive.ChoiceShortcut
         data-slot="questionnaire-choice-shortcut"
         render={
-          <Kbd className="ms-auto hidden group-data-[shortcut]/questionnaire-choice:inline-flex" />
+          <Kbd className="ms-auto hidden group-data-[shortcut]/questionnaire-choice:inline-flex pointer-coarse:hidden" />
         }
       />
     </QuestionnairePrimitive.Choice>
@@ -178,7 +178,7 @@ function QuestionnaireInput({
         data-slot="questionnaire-input"
         className={cn(
           "h-9 w-full min-w-0 rounded-control border border-border bg-transparent px-2.5 text-ui transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-filled:border-ring/45 data-filled:bg-ring/12",
-          shortcut && "pr-9",
+          shortcut && "pr-9 pointer-coarse:pr-2.5",
           className
         )}
         {...props}
@@ -186,7 +186,7 @@ function QuestionnaireInput({
       {shortcut && (
         <Kbd
           aria-hidden="true"
-          className="absolute top-2 right-2.5 group-focus-within/questionnaire-input:hidden"
+          className="absolute top-2 right-2.5 group-focus-within/questionnaire-input:hidden pointer-coarse:hidden"
         >
           {shortcut}
         </Kbd>
