@@ -23,8 +23,13 @@ pub enum Missed {
     NoGh,
     /// No sign-in to GitHub, or one it refused, which the Person mends
     /// too: each use says it in its own words, a read as `words`, a post
-    /// as its own.
+    /// as its own, and so for the two below (#4396).
     SignedOut,
+    /// The keyring that holds gh's sign-in is locked: unlocking it is
+    /// enough.
+    Locked,
+    /// gh's sign-in could not be read: why, the engine's log says.
+    Unread,
     /// GitHub asks Banda to wait.
     RateLimited,
     /// Anything else: the network, GitHub. It reads again later.
@@ -42,7 +47,25 @@ impl Missed {
             Missed::SignedOut => {
                 "Sign in to GitHub with `gh auth login` to see pull requests.".into()
             }
+            Missed::Locked => "Your keyring is locked, and holds your GitHub sign-in: \
+                               unlock it to see pull requests."
+                .into(),
+            Missed::Unread => {
+                "Banda could not read your GitHub sign-in on this machine: pull requests wait for \
+                 it."
+                .into()
+            }
         }
+    }
+}
+
+/// Why `banda_system::gh::token` read no token, by its error's kind: what
+/// it said besides is the engine's log's, not the Person's.
+pub(crate) fn unsigned(error: std::io::Error) -> Missed {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => Missed::SignedOut,
+        std::io::ErrorKind::PermissionDenied => Missed::Locked,
+        _ => Missed::Unread,
     }
 }
 
@@ -87,7 +110,10 @@ async fn asked(
     at: impl Fn(&str) -> String,
 ) -> Result<Value, Missed> {
     match guarded {
-        true => asked_api(&at(host), banda_system::gh::token(host).await, query).await,
+        true => {
+            let token = banda_system::gh::token(host).await.map_err(unsigned)?;
+            asked_api(&at(host), token, query).await
+        }
         false => asked_gh(gh, host, query).await,
     }
 }
@@ -287,8 +313,7 @@ fn api(host: &str) -> String {
 }
 
 /// What the GraphQL API at `url` answers `query` with, asked with `token`.
-async fn asked_api(url: &str, token: Option<String>, query: &str) -> Result<Value, Missed> {
-    let token = token.ok_or(Missed::SignedOut)?;
+async fn asked_api(url: &str, token: String, query: &str) -> Result<Value, Missed> {
     let client = banda_system::https::client().map_err(Missed::Failed)?;
     let body = serde_json::json!({ "query": query }).to_string();
     let asked = client
@@ -986,13 +1011,13 @@ mod tests {
     #[tokio::test]
     async fn the_api_s_refusals_are_told_apart() {
         let (url, _) = api_answering(401, r#"{"message":"Bad credentials"}"#).await;
-        let asked = asked_api(&url, Some("t".to_owned()), "query { viewer { login } }").await;
+        let asked = asked_api(&url, "t".to_owned(), "query { viewer { login } }").await;
         assert!(matches!(asked, Err(Missed::SignedOut)));
         let (url, _) = api_answering(403, r#"{"message":"API rate limit exceeded"}"#).await;
-        let asked = asked_api(&url, Some("t".to_owned()), "query { viewer { login } }").await;
+        let asked = asked_api(&url, "t".to_owned(), "query { viewer { login } }").await;
         assert_eq!(asked, Err(Missed::RateLimited));
         let (url, _) = api_answering(502, "{}").await;
-        let asked = asked_api(&url, Some("t".to_owned()), "query { viewer { login } }").await;
+        let asked = asked_api(&url, "t".to_owned(), "query { viewer { login } }").await;
         assert!(matches!(asked, Err(Missed::Failed(_))));
     }
 }

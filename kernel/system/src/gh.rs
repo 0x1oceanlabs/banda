@@ -22,8 +22,9 @@
 //! On macOS and Windows, which have no fence yet, `gh auth token` says it,
 //! as it did. The account is read from `hosts.yml` everywhere.
 //!
-//! A token read is kept ten minutes, and that there is none half a
-//! minute, as the Person may sign in; why there is none the log says once.
+//! A token read is kept ten minutes, and why there is none half a minute,
+//! as the Person may sign in or unlock the keyring: the caller says it in
+//! its own words, by the kind of [`token`]'s error, and the log once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -46,14 +47,18 @@ const HOSTS_MOST: u64 = 1024 * 1024;
 /// How long the keyring, or `gh`, may take to say it.
 const ASKED_WITHIN: Duration = Duration::from_secs(2);
 
-/// Each host's token as last read, and when.
-static KEPT: Mutex<BTreeMap<String, (Instant, Option<String>)>> = Mutex::new(BTreeMap::new());
+/// A token read, or why there was none.
+type Found = Result<String, Missing>;
+
+/// Each host's token as last read, or why there was none, and when.
+static KEPT: Mutex<BTreeMap<String, (Instant, Found)>> = Mutex::new(BTreeMap::new());
 
 /// Each host and why it had no token, said in the log once.
-static SAID: Mutex<BTreeSet<(String, &'static str)>> = Mutex::new(BTreeSet::new());
+static SAID: Mutex<BTreeSet<(String, std::io::ErrorKind)>> = Mutex::new(BTreeSet::new());
 
-/// Why there is no token.
-#[derive(Debug, PartialEq, Eq)]
+/// Why there is no token: each a Person mends otherwise (#4396), and
+/// [`token`] says which by its error's kind ([`Missing::error`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Missing {
     /// gh is signed out of the host, or never signed in there.
     SignedOut,
@@ -65,11 +70,17 @@ enum Missing {
 }
 
 impl Missing {
-    fn kind(&self) -> &'static str {
+    /// It as [`token`] says it: `NotFound` signed out, `PermissionDenied`
+    /// the keyring locked, and any other kind not read now, with why.
+    fn error(&self) -> std::io::Error {
+        use std::io::{Error, ErrorKind};
         match self {
-            Missing::SignedOut => "signed out",
-            Missing::Locked => "locked",
-            Missing::Unread(_) => "unread",
+            Missing::SignedOut => Error::new(ErrorKind::NotFound, "gh is not signed in there"),
+            Missing::Locked => Error::new(
+                ErrorKind::PermissionDenied,
+                "the keyring that holds gh's token is locked",
+            ),
+            Missing::Unread(words) => Error::other(words.clone()),
         }
     }
 }
@@ -180,56 +191,55 @@ fn names(hosts: &str, host: &str) -> bool {
         .any(|name| name.eq_ignore_ascii_case(host))
 }
 
-/// The token gh is signed in with on `host`: none when it is signed out
-/// there, or it could not be read. Kept a while ([`KEPT_FOR`]).
-pub async fn token(host: &str) -> Option<String> {
+/// The token gh is signed in with on `host`, or why there is none, by the
+/// error's kind: `NotFound` signed out, `PermissionDenied` its keyring
+/// locked, and any other not read now (#4396). Kept a while
+/// ([`KEPT_FOR`]).
+pub async fn token(host: &str) -> std::io::Result<String> {
     let host = host.to_ascii_lowercase();
     let last = KEPT.lock().unwrap().get(&host).cloned();
-    if let Some((at, token)) = &last {
-        let kept_for = match token {
-            Some(_) => KEPT_FOR,
-            None => NONE_KEPT_FOR,
+    if let Some((at, found)) = &last {
+        let kept_for = match found {
+            Ok(_) => KEPT_FOR,
+            Err(_) => NONE_KEPT_FOR,
         };
         if at.elapsed() < kept_for {
-            return token.clone();
+            return found.clone().map_err(|missing| missing.error());
         }
     }
-    let token = match read(&host).await {
-        Ok(token) => Some(token),
+    let found = match read(&host).await {
         Err(missing) => {
-            let kind = missing.kind();
-            if SAID.lock().unwrap().insert((host.clone(), kind)) {
-                let why = match &missing {
-                    Missing::SignedOut => "gh is not signed in there".to_owned(),
-                    Missing::Locked => "the keyring that holds gh's token is locked".to_owned(),
-                    Missing::Unread(words) => words.clone(),
-                };
+            let why = missing.error();
+            if SAID.lock().unwrap().insert((host.clone(), why.kind())) {
                 tracing::warn!(
                     host,
-                    why,
+                    why = %why,
                     "Banda has no GitHub token of the Person's for this host: Agents in a \
                      Project they trust get none, and Banda's own fetch and pull requests go \
                      without it"
                 );
             }
-            match missing {
+            match (missing, last) {
                 // Slow, or the keyring busy a moment: the last one read holds.
-                Missing::Unread(_) => last.and_then(|(_, token)| token),
-                _ => None,
+                (Missing::Unread(_), Some((_, Ok(token)))) => Ok(token),
+                (missing, _) => Err(missing),
             }
         }
+        found => found,
     };
     KEPT.lock()
         .unwrap()
-        .insert(host, (Instant::now(), token.clone()));
-    token
+        .insert(host, (Instant::now(), found.clone()));
+    found.map_err(|missing| missing.error())
 }
 
-/// Keeps `token` for `host` as if it had just been read: for a test, on a
-/// machine whose gh holds what it holds.
+/// Keeps `token` for `host` as if it had just been read, none as signed
+/// out: for a test, on a machine whose gh holds what it holds, and to
+/// forget one GitHub refused.
 pub fn keep(host: &str, token: Option<String>) {
     let host = host.to_ascii_lowercase();
-    KEPT.lock().unwrap().insert(host, (Instant::now(), token));
+    let found = token.ok_or(Missing::SignedOut);
+    KEPT.lock().unwrap().insert(host, (Instant::now(), found));
 }
 
 /// The token gh would use on `host`, read where gh keeps it.
@@ -411,6 +421,19 @@ mod keyring {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A caller tells the three cases apart by the error's kind alone
+    /// (#4396): what pulls says to the Person rests on it.
+    #[test]
+    fn token_says_each_case_by_its_error_s_kind() {
+        use std::io::ErrorKind;
+        assert_eq!(Missing::SignedOut.error().kind(), ErrorKind::NotFound);
+        #[cfg(target_os = "linux")]
+        assert_eq!(Missing::Locked.error().kind(), ErrorKind::PermissionDenied);
+        let slow = Missing::Unread("gh did not answer in time".to_owned()).error();
+        assert_eq!(slow.kind(), ErrorKind::Other);
+        assert_eq!(slow.to_string(), "gh did not answer in time");
+    }
 
     /// gh's `hosts.yml` with two hosts, the first signed in with no
     /// keyring, as gh 2.40 and later write it.

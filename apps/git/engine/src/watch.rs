@@ -263,7 +263,7 @@ async fn sign_in(repo: &Repo, branch: &str, remote: &str, shadow: &Path) -> Opti
     let ran = git(&repo.top, args, Opts::default()).await.ok()?;
     let objects = PathBuf::from(ran.success.then(|| ran.text())?).join("objects");
     let github = banda_system::gh::GITHUB;
-    let token = banda_system::gh::token(github).await?;
+    let token = banda_system::gh::token(github).await.ok()?;
     let user = tokio::task::spawn_blocking(move || banda_system::gh::login(github));
     let user = user.await.ok().flatten();
     Some(Signing {

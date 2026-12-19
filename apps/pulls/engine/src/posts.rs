@@ -191,6 +191,10 @@ fn why(missed: &Missed) -> String {
         Missed::SignedOut => {
             "GitHub took no sign-in from Banda on this machine: none, or one expired.".into()
         }
+        Missed::Locked => "Your keyring is locked, and holds your GitHub sign-in: \
+                           unlock it, then post again."
+            .into(),
+        Missed::Unread => "Banda could not read your GitHub sign-in on this machine.".into(),
         Missed::RateLimited => "GitHub asks Banda to wait before posting again.".into(),
         Missed::Failed(words) => words.clone(),
     }
@@ -214,4 +218,35 @@ async fn post(gh: &Path, page: &PullRef, words: &str) -> Result<String, Missed> 
     github::took(&answer)?;
     let url = answer["data"]["addComment"]["commentEdge"]["node"]["url"].as_str();
     Ok(url.map_or_else(|| page.url(), str::to_owned))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::why;
+    use crate::github::unsigned;
+    use std::collections::BTreeSet;
+    use std::io::{Error, ErrorKind};
+
+    /// Each case gh's sign-in gives no token in, by the kind of
+    /// `banda_system::gh::token`'s error, reaches the Person in words of its
+    /// own, a read's and a post's, none the same: a locked keyring is
+    /// unlocked, not signed in to again (#4396).
+    #[test]
+    fn each_case_of_no_sign_in_has_words_of_its_own() {
+        let said = [
+            Error::from(ErrorKind::NotFound),
+            Error::from(ErrorKind::PermissionDenied),
+            Error::other("the keyring took too long to answer"),
+        ]
+        .map(unsigned)
+        .map(|missed| (missed.words(), why(&missed)));
+        let all: BTreeSet<&String> = said.iter().flat_map(|(read, post)| [read, post]).collect();
+        assert_eq!(all.len(), 6, "{said:#?}");
+        let [out, locked, _] = &said;
+        assert!(out.0.contains("gh auth login"));
+        for words in [&locked.0, &locked.1] {
+            assert!(words.contains("keyring is locked") && words.contains("unlock it"));
+            assert!(!words.contains("gh auth login"));
+        }
+    }
 }
