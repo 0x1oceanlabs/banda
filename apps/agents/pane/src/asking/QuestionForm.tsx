@@ -65,6 +65,7 @@ export function QuestionForm({
   form,
   choices,
   pickLabel,
+  escStops,
   answering,
   onAnswer,
   enter,
@@ -75,6 +76,8 @@ export function QuestionForm({
   choices: Choice[]
   /** What marks the choice that comes picked: "Claude's pick". */
   pickLabel?: string
+  /** Skip stays clickable while Esc belongs to the running turn. */
+  escStops?: boolean
   answering: boolean
   onAnswer: (choice: string, values?: Values) => void
   /** Gets what Enter does from outside the form: whether it did. */
@@ -233,13 +236,13 @@ export function QuestionForm({
               type="button"
               size="sm"
               variant="outline"
-              className="pr-1.5"
-              aria-keyshortcuts={keyOf("Escape")}
+              className={escStops ? undefined : "pr-1.5"}
+              aria-keyshortcuts={escStops ? undefined : keyOf("Escape")}
               disabled={answering}
               onClick={() => onAnswer(decline.id)}
             >
               {decline.name}
-              <KeyHint>Esc</KeyHint>
+              {!escStops && <KeyHint>Esc</KeyHint>}
             </Button>
           )}
           <span className="flex-1" />

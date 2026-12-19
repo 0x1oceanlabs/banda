@@ -67,10 +67,11 @@ export function goTo(
       const edge = view.getBoundingClientRect()
       const box = (ask ?? row).getBoundingClientRect()
       const under = box.top - edge.top - PEEK
-      return (
-        view.scrollTop +
-        (ask ? Math.max(under, box.bottom - edge.bottom + FOOT) : under)
-      )
+      if (!ask) return view.scrollTop + under
+      // When it just fits, give up the margin before hiding its title.
+      const room = edge.height - box.height
+      const foot = room < 0 ? FOOT : Math.min(FOOT, room)
+      return view.scrollTop + Math.max(under, box.bottom - edge.bottom + foot)
     }
     // Else a reply that grows takes it back to what it followed.
     stopFollowing(view, true)

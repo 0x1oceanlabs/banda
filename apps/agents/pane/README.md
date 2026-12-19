@@ -27,6 +27,13 @@ to the end paint their floating surface through the border. Quote follows
 the selection as the Pane resizes. It sits beside a paragraph’s last words
 if there is room, otherwise above the selection or, at the top, below it.
 
+A Question that fits in the chat takes the Pane's answer keys only
+when the whole card is in view. For one taller than the chat its foot
+and at least half the view suffice. Enter in an empty Message box with
+none in sight shows the first. Answering takes a separate press.
+While a turn runs beside a Question asked through Banda, Esc stops the
+turn and the card leaves Esc off Skip.
+
 Under a reply, the name in Edited files opens the current file on the
 Project's machine, in the Task's Copy when it has one. Changes opens
 that file in the turn's Diff, even when the file has since gone.
