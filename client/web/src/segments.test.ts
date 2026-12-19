@@ -39,12 +39,10 @@ function drawsTrack(tag: string): boolean {
 
 // list: segments-own-look
 const ALLOWED = [
-  // The Apps' and the platform parts' own, each its track's to move
-  // (#4388).
-  "apps/agents/pane/src/composer/HowPicker.tsx",
+  "apps/agents/pane/src/composer/HowPicker.tsx", // its track's (#4388)
   // A Project sign's ways, a tab strip: the tabs' slice moves it (#4386).
   "client/web/src/settings/SignField.tsx",
-  "platform/harnesses/pane/src/parts.tsx",
+  "platform/harnesses/pane/src/parts.tsx", // its track's (#4388)
 ]
 
 test("a pick-one is Segments, with no track of its own (#4386)", () => {
