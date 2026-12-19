@@ -46,7 +46,7 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   await expect(
     page.locator(`section[data-tile="${terminal}"]`)
   ).toHaveAccessibleName(await panes.nth(0).locator("span").first().innerText())
-  await expect(sidebar.getByText("Panes· 2")).toBeVisible()
+  await expect(sidebar.getByText("Panes · 2")).toBeVisible()
   await expect(panes.nth(1)).toHaveAttribute("data-current", "true")
 
   // A row goes to its Pane where it stands, and opens no other.
