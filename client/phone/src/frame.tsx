@@ -130,8 +130,7 @@ function Pair({
   return (
     // Neither system lays the screen out again for its keyboard: Android
     // draws edge to edge, as `app.json` asks, so its window is not resized
-    // either. The padding
-    // is the keyboard's height over this view, none where it covers none.
+    // either. The padding is the keyboard's height over this view.
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <View style={styles.pair}>
         <Text style={styles.title}>Pair with your machine</Text>
