@@ -994,6 +994,12 @@ banda_kernel::methods! {
         /// The pointers of a Task whose Question waits, of its latest
         /// (#4102): a window counts those it holds no page of yet.
         call pointing(points::PointingAsk) -> Vec<points::PointerWaits>, Read;
+        /// Keeps that a pointer of another machine's Task points at a
+        /// Question here, to tell it as the Question moves (#4096).
+        command pointer_watch(points::PointerWatch) -> (), Write;
+        /// That a Question a pointer here points at, on another machine,
+        /// moved there: its window reads it again (#4096).
+        command pointed_moved(points::Moved) -> (), Write;
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
@@ -2424,6 +2430,14 @@ impl Agents {
         points::pointed(&call, ask, self.machine_named()).await
     }
 
+    async fn pointer_watch(&self, call: Call, watch: points::PointerWatch) -> Result<(), Refusal> {
+        points::pointer_watch(call, watch).await
+    }
+
+    async fn pointed_moved(&self, call: Call, moved: points::Moved) -> Result<(), Refusal> {
+        points::pointed_moved(call, moved).await
+    }
+
     async fn pointing(
         &self,
         call: Call,
@@ -2744,6 +2758,7 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ANSWER_ON => elsewhere::carry_on(project, &effect).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
+            points::MOVED => points::carry_moved(project, &effect).await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
                 wakes::run(project, &effect, &self.arcs, self.turns_a_day()).await
@@ -2814,6 +2829,9 @@ impl Module for Agents {
         let heard = project.listen(standing::LISTENER, standing::moves());
         tokio::spawn(standing::watch(heard.await?, self.config.clone()));
         wakes::start(&project, self.arcs.clone()).await?;
+        // A pointer of another machine hears as its Question moves (#4096).
+        let heard = project.listen(points::LISTENER, points::moves());
+        tokio::spawn(points::moved(heard.await?));
         // A Person's main Arc is elected (ADR 0187).
         if project.trusted() {
             project.write(|tx| arcs::elect_later(tx, true)).await?;

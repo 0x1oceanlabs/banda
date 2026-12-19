@@ -2084,6 +2084,11 @@ pub enum Fact in "agents/", version 1 {
     /// Whether the page of `item` is private, as `pulls` read it (#4297).
     #[serde(rename = "question.private")]
     QuestionPrivate { item: ItemId, private: bool },
+    /// The Question `entry` points at, a pointer of this Thread at a Task
+    /// of another machine, was answered or closed there: a window reads it
+    /// again (#4096). Ids alone cross.
+    #[serde(rename = "pointed.moved")]
+    PointedMoved { entry: ItemId },
     /// It can no longer be answered, closed by the event's author, who
     /// said `why`, if they did (#4001).
     #[serde(rename = "question.closed")]

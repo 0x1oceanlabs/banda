@@ -49,9 +49,20 @@ use ts_rs::TS;
 /// The methods another Project's engine carries here. Each word one of
 /// them takes is listed with the door it goes through, by the check
 /// `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [&str; 11] = [
-    "asked", "answered", "cards", "watched", "ended", "said", "wake_arc", "warn_arc", "arcs",
-    "at_turn", "pointed",
+pub const FROM_PROJECTS: [&str; 13] = [
+    "asked",
+    "answered",
+    "cards",
+    "watched",
+    "ended",
+    "said",
+    "wake_arc",
+    "warn_arc",
+    "arcs",
+    "at_turn",
+    "pointed",
+    "pointer_watch",
+    "pointed_moved",
 ];
 
 /// Whether `call` is of an Agent of a Project its Person has not trusted:
@@ -242,7 +253,14 @@ pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTE
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart, and tried for [`WAITS_FOR`].
-pub const CARRIED: [&str; 5] = [ANSWER, ANSWER_ON, ENDED, sent::SAID, queued::ASK];
+pub const CARRIED: [&str; 6] = [
+    ANSWER,
+    ANSWER_ON,
+    ENDED,
+    sent::SAID,
+    queued::ASK,
+    crate::points::MOVED,
+];
 
 /// What a Project does with a message from an Agent of a Project its
 /// Person has not trusted (ADR 0166, decision 3).
