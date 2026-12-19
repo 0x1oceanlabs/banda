@@ -291,7 +291,7 @@ test("a row goes into a Thread's message by its menu or a drag, opens in an edit
   const file = page.getByRole("region", { name: "main.ts", exact: true })
   await expect(file).toBeVisible()
   const open = file.getByRole("button", { name: "Open in Zed" })
-  await expect(open).toHaveAttribute("title", "Open in Zed at line 2")
+  await expect(open).toHaveAttribute("data-tip", "Open in Zed at line 2")
   await open.click()
   await expect
     .poll(async () => (await openedIn(app))?.at(-1))

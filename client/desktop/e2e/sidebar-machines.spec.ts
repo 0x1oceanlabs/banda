@@ -243,7 +243,7 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
   expect(await topsOf(cards)).toEqual(tops)
 
   // The foot says it: arc's dot is grey, and its popover says since when.
-  await expect(dotOf(page)).toHaveAttribute("title", /^arc · away \d+m$/)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", /^arc · away \d+m$/)
   await machinesOf(page).click()
   const popover = popoverOf(page)
   const arcRow = popover.getByRole("group", { name: "arc", exact: true })
@@ -326,7 +326,7 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
   // each is in the button's name, this one first.
   await expect(machines.locator("i")).toHaveCount(1)
   await expect(machines.locator("svg")).toHaveCount(0)
-  await expect(dotOf(page)).toHaveAttribute("title", "arc · live", {
+  await expect(dotOf(page)).toHaveAttribute("data-tip", "arc · live", {
     timeout: 60_000,
   })
   await expect(machines).toHaveAccessibleName("Machines: mac, this; arc, live")

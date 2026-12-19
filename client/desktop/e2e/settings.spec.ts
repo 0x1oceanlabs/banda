@@ -71,7 +71,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
   await find(settings, "gaps.inner")
   const inner = settings.locator('[data-key="gaps.inner"]')
   await expect(inner.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "title",
+    "data-tip",
     /look\.toml:3$/
   )
   await expect(inner.getByRole("spinbutton", { name: "Inner" })).toHaveValue(
@@ -89,7 +89,7 @@ test("Alt+, opens the settings Pane, which writes the files and follows them (AD
     .toBe("# Mine.\n[gaps]\ninner = 6\n\n[tile]\nborder = 3\n")
   await expect(page.locator("html")).toHaveCSS("--tile-border", "3px")
   await expect(border.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "title",
+    "data-tip",
     /look\.toml:6$/
   )
   await page.screenshot({ path: "test-results/settings-appearance.png" })
@@ -558,7 +558,7 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
   const close = settings.locator('[data-key="Alt+J"]')
   await expect(close).toContainText("pane.close")
   await expect(close.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "title",
+    "data-tip",
     /keys\.toml:3$/
   )
   await expect(settings.locator('[data-key="Alt+W"]')).toContainText(
@@ -579,7 +579,7 @@ test("Keys: the lines of keys.toml, a key changed and taken out, and the reset c
     settings
       .locator('[data-key="Alt+Q"]')
       .getByRole("button", { name: /^Reset / })
-  ).toHaveAttribute("title", /keys\.toml:3$/)
+  ).toHaveAttribute("data-tip", /keys\.toml:3$/)
 
   // The reset chord brings the window's own keys back, and goes to Keys:
   // Alt+Q is nothing again, and Alt+W closes the Pane. Esc takes the
@@ -1069,7 +1069,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   const menu = width.getByRole("combobox", { name: "New column" })
   await expect(menu).toContainText("1/3")
   await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "title",
+    "data-tip",
     /tiling\.toml:6$/
   )
   // The Steps and the Heights are chips; the last one is not taken out.
@@ -1118,7 +1118,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
   await expect.poll(written).toContain('default = "2/3"\n')
   expect(readFileSync(look, "utf8")).toBe("[columns]\nmin = 10\n")
   await expect(width.getByRole("button", { name: /^Reset / })).toHaveAttribute(
-    "title",
+    "data-tip",
     /tiling\.toml:\d+$/
   )
   // Another share is written through Other…, which is a field in the
@@ -1198,7 +1198,7 @@ test("Settings → Tiling shows the Flow, the widths and the rules and writes ti
     settings
       .locator('[data-key="columns.min"]')
       .getByRole("button", { name: /^Reset / })
-  ).toHaveAttribute("title", /look\.toml:2$/)
+  ).toHaveAttribute("data-tip", /look\.toml:2$/)
   await find(settings, "columns.center")
   await find(settings, "columns.snap")
   await expect(settings.locator('[data-key="columns.default"]')).toHaveCount(0)

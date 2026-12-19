@@ -133,7 +133,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
   // its key in force. The key sheet, the theme and Add Project left it.
   await expect(
     sidebar.getByRole("button", { name: "Settings" })
-  ).toHaveAttribute("title", "Settings (Alt+,)")
+  ).toHaveAttribute("data-tip", "Settings (Alt+,)")
   await expect(
     sidebar.getByRole("button", { name: "View", exact: true })
   ).toBeVisible()
@@ -148,7 +148,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
   const logo = page
     .getByRole("banner")
     .getByRole("button", { name: /^Banda(:|$)/ })
-  await expect(logo).toHaveAttribute("title", /^Sidebar \(Alt\+A\)/)
+  await expect(logo).toHaveAttribute("data-tip", /^Sidebar \(Alt\+A\)/)
   await logo.click()
   await expect(sidebar).toBeHidden()
   await logo.click()
@@ -259,7 +259,7 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   // The bell, uncrossed, its tooltip with its key in force.
   const bell = sidebar.getByRole("button", { name: /^Quiet/ })
   await expect(bell).toHaveAccessibleName("Quiet")
-  await expect(bell).toHaveAttribute("title", "Quiet · Alt+Q")
+  await expect(bell).toHaveAttribute("data-tip", "Quiet · Alt+Q")
   await expect(bell.locator("svg").first()).toHaveCSS("opacity", "1")
   await expect(bell.locator("svg").last()).toHaveCSS("opacity", "0")
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
@@ -286,7 +286,7 @@ test("with Quiet on for 30 minutes, a finished Thread makes no sound, no toast a
   // Past midnight in half an hour, the time has its day: "Sat 0:01".
   await expect(bell).toHaveAccessibleName(/^Quiet until (\w{3} )?\d{1,2}:\d\d$/)
   await expect(bell).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Quiet until (\w{3} )?\d{1,2}:\d\d · Alt\+Q$/
   )
   await expect(bell.locator("svg").first()).toHaveCSS("opacity", "0")

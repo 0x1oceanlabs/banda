@@ -1000,8 +1000,8 @@ test("with Ctrl+Alt the mod, Banda's keys hold it and Alt keys are the shell's (
   await page.keyboard.press("Control+Alt+KeyR")
   await expect.poll(width).not.toBe(before)
   await expect(
-    terminal.locator('header button[title^="Close"]')
-  ).toHaveAttribute("title", "Close (Ctrl+Alt+W)")
+    terminal.locator('header button[data-tip^="Close"]')
+  ).toHaveAttribute("data-tip", "Close (Ctrl+Alt+W)")
 })
 
 test("a server started in a terminal shows on the bar, opens in a browser Pane and stops", async () => {

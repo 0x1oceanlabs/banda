@@ -43,10 +43,10 @@ test("its icon is the Flow in force, named with Alt+Shift+M, and its menu is shu
   }
   const html = drawn("solo", key)
   expect(html).toContain('aria-label="Flow: Solo"')
-  expect(html).toContain(`title="Flow: Solo (${keyLabel(key)})"`)
+  expect(html).toContain(`data-tip="Flow: Solo (${keyLabel(key)})"`)
   expect(html).toContain('aria-haspopup="menu"')
   expect(html).toContain('aria-expanded="false"')
   expect(html).not.toContain('role="menu"')
   // Unbound, it names no key.
-  expect(drawn("row")).toContain('title="Flow: Row"')
+  expect(drawn("row")).toContain('data-tip="Flow: Row"')
 })
