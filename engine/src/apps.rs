@@ -1213,9 +1213,12 @@ mod tests {
         }
         // The machine's members are the kernel's own (`members.rs`).
         let members = ["members.name", "members.remove", "members.role"];
-        // The recovery phrase opens every Project's file (ADR 0184): the
-        // owner's, so an admin's at least.
-        let sealing = ["network.phrase", "network.keep_phrase"];
+        // A recovery phrase is its Person's own (ADR 0184): a member makes
+        // theirs, kept on this machine, and the owner's, in the network's
+        // log, is the owner's alone, as its handler holds (#3049).
+        for name in ["network.phrase", "network.keep_phrase"] {
+            assert_eq!(methods[name].right, Right::Write, "{name}");
+        }
         // A ping is a go to another machine of the network, as `dial`'s
         // (#3043): an admin's, and their Agent's where they trust its
         // Project, which proves the network as they do (Roma's word on
@@ -1247,7 +1250,6 @@ mod tests {
             .map(|(name, _)| *name)
             .chain(accounts)
             .chain(members)
-            .chain(sealing)
             .chain(moving)
             .chain(settings)
             .chain([pinged, signing])

@@ -581,6 +581,7 @@ impl Sealer for Phrased {
     fn seal(
         &self,
         _: banda_kernel::PersonId,
+        _: &[banda_kernel::PersonId],
         mut to: Box<dyn std::io::Write + Send>,
     ) -> Result<Box<dyn Sealing>, Refusal> {
         to.write_all(SEALED).unwrap();
@@ -634,7 +635,7 @@ impl Sealer for Phrased {
         if machine != "machine-key" {
             return Err(Refusal::invalid("That is no machine's seal key."));
         }
-        self.seal(banda_kernel::PersonId::new(), to)
+        self.seal(banda_kernel::PersonId::new(), &[], to)
     }
 }
 

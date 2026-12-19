@@ -55,4 +55,8 @@ machines?: Array<Machine>,
  * network's log. None for a device of the owner's as kept;
  * `network.list` names the owner there too (#2869).
  */
-person?: PersonId, };
+person?: PersonId, 
+/**
+ * A member's device's seal key (#3049); the owner's is in the log.
+ */
+seal?: string, };

@@ -227,6 +227,7 @@ impl banda_kernel::Sealer for NoFiles {
     fn seal(
         &self,
         _: PersonId,
+        _: &[PersonId],
         _: Box<dyn std::io::Write + Send>,
     ) -> Result<Box<dyn banda_kernel::Sealing>, Refusal> {
         Err(Refusal::invalid("No files here."))
