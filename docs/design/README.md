@@ -515,6 +515,11 @@ it the composer):
   turned over. A chip that acts renders a button (`render`), its hover a
   step of fill and its focus the ring. None draws a corner, a fill and
   the type of its own.
+- **A pick one** of a few, side by side, is `Segments` (Roma,
+  2026-12-19, #4386): one track at 6% of the text, 2 px inside, the
+  control radius; each choice 24 high, meta, muted, the one picked on
+  the background with a 1 px line and no shadow. It sets a value; a strip
+  that shows one of several views is a tab. None draws a track of its own.
 - **A toast** is Sonner's, at the window's top right: one line and one
   action: "Archived · Undo" ([0048], [0098] d10).
 - **A tooltip** is the text's colour as its ground, the meta size, the
