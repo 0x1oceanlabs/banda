@@ -13,15 +13,20 @@ import {
   View,
 } from "react-native"
 
-import { type Box, boxed, type Does, EMPTY, sends, under } from "./box"
+import { type Box, boxed, type Does, sends, under } from "./box"
 import type { Drafts } from "./drafts"
-import { behind } from "./losses"
+import { behind, goes } from "./losses"
 import { look } from "./look"
 import type { Told, Went } from "./page"
 import { boxSaid } from "./words"
 
 /** What the page would put in the box (`PageTells`' `writes`). */
 export type Writes = Extract<Told, { says: "writes" }>
+
+/** What is on its way, by the box's name, and the box that hears its
+ * word: a box that opens meanwhile holds it as going and hears it; with
+ * none open, what did not go is the Task's draft. */
+const onWay = new Map<string, { text: string; hears?: (went: Went) => void }>()
 
 export function MessageBox({
   task,
@@ -48,8 +53,8 @@ export function MessageBox({
   takes: (put: (tells: Writes) => void) => () => void
 }) {
   const [box, set] = useState<Box>(() => {
-    const text = drafts.of(task)
-    return text ? { text } : EMPTY
+    const going = onWay.get(task)?.text
+    return { text: drafts.of(task), ...(going !== undefined && { going }) }
   })
   // The box as it is now, ahead of its drawing: a press, or the page's
   // `writes`, before the box is drawn again goes by this one, so what is
@@ -59,9 +64,17 @@ export function MessageBox({
     now.current = boxed(now.current, did)
     set(now.current)
   }, [])
-  const here = useRef(true)
+  const hears = useCallback(
+    (went: Went) => {
+      does({ does: "went", went })
+      // What was kept behind held what was on its way: it has its word.
+      drafts.keep(task, now.current.text)
+    },
+    [does, drafts, task]
+  )
   useEffect(() => {
-    here.current = true
+    const way = onWay.get(task)
+    if (way) way.hears = hears
     // Kept as the app goes behind, where the system ends an app with no
     // word: with what is on its way, whose word may never come.
     const state = AppState.addEventListener("change", (state) => {
@@ -70,12 +83,13 @@ export function MessageBox({
     })
     return () => {
       state.remove()
-      here.current = false
+      const way = onWay.get(task)
+      if (way?.hears === hears) way.hears = undefined
       // As the box closes what is on its way is not kept: the page was
       // told, and its word comes below.
       drafts.keep(task, now.current.text)
     }
-  }, [task, drafts])
+  }, [task, drafts, hears])
   useEffect(
     () =>
       takes(({ text, quote }) =>
@@ -92,16 +106,15 @@ export function MessageBox({
     const went: Promise<Went> = away
       ? Promise.resolve({ unsent: boxSaid.noLink(away) })
       : written(text)
+    goes(went)
+    const way: { text: string; hears?: (went: Went) => void } = { text, hears }
+    onWay.set(task, way)
     void went.then((went) => {
-      // The screen went first: what did not go is before the Task's
-      // draft, as it would be in the box.
-      if (!here.current) {
-        if ("unsent" in went) drafts.keep(task, under(text, drafts.of(task)))
-        return
-      }
-      does({ does: "went", went })
-      // What was kept behind held what was on its way: it has its word.
-      drafts.keep(task, now.current.text)
+      onWay.delete(task)
+      if (way.hears) way.hears(went)
+      // No box of the Task is open: what did not go is before its draft,
+      // as it would be in the box.
+      else if ("unsent" in went) drafts.keep(task, under(text, drafts.of(task)))
     })
   }
   const able = sends(box)

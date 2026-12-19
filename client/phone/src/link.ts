@@ -89,6 +89,8 @@ export function link(native: Native, origin = ORIGIN): Link {
   const text = new TextDecoder()
   let why: string | undefined
   let paused = false
+  /** The crate's pause while it is on its way. */
+  let pausing: Promise<void> | undefined
 
   const socket = (address: string): Socket => {
     const id = ++count
@@ -123,21 +125,30 @@ export function link(native: Native, origin = ORIGIN): Link {
         made.onopen?.()
       } else if (heard.ev === "text") made.onmessage?.({ data: heard.text })
       else {
-        if (!opened) why = heard.why
+        // What the pause closed mid-dial ended for the pause, whatever
+        // the crate says of it.
+        if (!opened) why = paused ? PAUSED : heard.why
         end()
       }
     })
-    try {
-      // Behind, nothing is dialled: the socket closed, as one whose
-      // address the link refuses.
-      if (paused) throw new Error(PAUSED)
-      native.open(id, address)
-      asked = true
-    } catch (error) {
-      // Its client hears so once it has set its handlers.
-      why = error instanceof Error ? error.message : String(error)
-      queueMicrotask(end)
+    const dial = () => {
+      if (over) return
+      try {
+        // Behind, nothing is dialled: the socket closed, as one whose
+        // address the link refuses.
+        if (paused) throw new Error(PAUSED)
+        native.open(id, address)
+        asked = true
+      } catch (error) {
+        // Its client hears so once it has set its handlers.
+        why = error instanceof Error ? error.message : String(error)
+        queueMicrotask(end)
+      }
     }
+    // A pause still on its way closes what the crate has: a dial waits
+    // it out, so it is not taken by it.
+    if (pausing) void pausing.then(dial)
+    else dial()
     return made
   }
 
@@ -148,12 +159,12 @@ export function link(native: Native, origin = ORIGIN): Link {
     pause: async () => {
       if (paused) return
       paused = true
-      try {
-        await native.pause()
-      } catch {
+      const mine = (pausing = native.pause().catch(() => {
         // What the crate did not close ends with its idle time; nothing
         // new is dialled either way.
-      }
+      }))
+      await mine
+      if (pausing === mine) pausing = undefined
     },
     resume: () => {
       paused = false

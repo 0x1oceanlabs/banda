@@ -1,7 +1,7 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 
 import { link } from "./link"
-import { behind, PAUSED } from "./losses"
+import { behind, goes, LINGERS, PAUSED, settled } from "./losses"
 import { fakeNative } from "./testing"
 import { linkSaid } from "./words"
 
@@ -87,4 +87,51 @@ test("a link lost is said with the link's own reason, but not that the app was b
   expect(linkSaid({ state: "connecting" }, PAUSED)).toBe(
     "Connecting to your machine…"
   )
+})
+
+test("a dial made while a pause is on its way waits it out, and a dial the pause cut says so", async () => {
+  const native = fakeNative()
+  let paused!: () => void
+  native.pause = () => new Promise<void>((done) => (paused = done))
+  const made = link(native)
+  // A dial the pause closes ended for the pause, whatever the crate says.
+  const cut = made.runs.socket("machine:k@r")
+  const pausing = made.pause()
+  native.heard({ socket: 1, ev: "closed", why: "endpoint closed" })
+  expect(made.why()).toBe(PAUSED)
+  // In front again before the crate is done: nothing is dialled yet.
+  made.resume()
+  const socket = made.runs.socket("machine:k@r")
+  await later()
+  expect(native.opened.size).toBe(1)
+  paused()
+  await pausing
+  await later()
+  expect(native.opened.size).toBe(2)
+  cut.close()
+  socket.close()
+})
+
+test("what is on its way has its word before the link pauses, a moment at most", async () => {
+  vi.useFakeTimers()
+  try {
+    // Nothing on its way: at once.
+    let done = false
+    void settled().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(done).toBe(true)
+    // A word that comes settles it; one that never does, the bound.
+    let went!: () => void
+    goes(new Promise<void>((resolve) => (went = resolve)))
+    goes(new Promise<void>(() => {}))
+    done = false
+    void settled().then(() => (done = true))
+    went()
+    await vi.advanceTimersByTimeAsync(LINGERS - 1)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(done).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })
