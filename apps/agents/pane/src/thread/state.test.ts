@@ -597,6 +597,16 @@ test("an Agent's plan is one item its steps change, and the context follows", ()
   expect(state.usage).toEqual({ used: 500, size: 1000 })
 })
 
+test("a pointer hears where in the log its Question last moved on another machine", () => {
+  const state = play(
+    event("pointed.moved", { entry: "p" }),
+    event("pointed.moved", { entry: "q" }),
+    event("pointed.moved", { entry: "p" })
+  )
+  expect(Object.keys(state.moved ?? {}).sort()).toEqual(["p", "q"])
+  expect(state.moved?.p).toBeGreaterThan(state.moved?.q ?? Infinity)
+})
+
 const ids = (state: ReturnType<typeof play>) =>
   rows(state).map((row) => (row.kind === "item" ? row.item.id : row.turn.id))
 

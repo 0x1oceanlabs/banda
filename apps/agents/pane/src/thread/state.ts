@@ -90,6 +90,9 @@ export type ThreadState = {
   /** The Person who reads it, as the engine said (#4366); none from an
    * engine from before. */
   person?: PersonId
+  /** Its pointers whose Question, on another machine, moved since it was
+   * read, by their entries: where in the log each last heard so (#4096). */
+  moved?: Readonly<Record<string, number>>
 }
 
 /** `state` with what `agents.task` read before its first entry (P4-1)
@@ -589,6 +592,11 @@ function project(state: ThreadState, event: Event): ThreadState {
         : { ...next, items: started() }
     case "thread.used":
       return { ...next, usage: fact.payload.usage }
+    case "pointed.moved":
+      return {
+        ...next,
+        moved: { ...state.moved, [fact.payload.entry]: event.seq },
+      }
     case "thread.moved": {
       const { item: id, turn, from, to, how, changed } = fact.payload
       const body = {
