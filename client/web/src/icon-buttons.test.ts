@@ -7,31 +7,18 @@
  * sets its own size, and nothing of the window's or an App's draws a
  * pressed look by hand.
  */
-import { existsSync } from "node:fs"
 import { join, relative } from "node:path"
-import {
-  code,
-  openingTags,
-  parts,
-  sources,
-} from "@banda/ui/testing/architecture"
+import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const SRC = __dirname
 const ROOT = join(__dirname, "../../..")
 
-/** The `.tsx` files under `folder`, but tests. */
+/** The `.tsx` files that draw under `folder`, but tests. */
 const drawn = (folder: string) =>
-  sources(folder, { tests: false }).filter((path) => path.endsWith(".tsx"))
-
-/** The Apps' panes. The platform parts' pressed looks are "pick one",
- * the inventory's sixth (#4085, 6). */
-const panes = () =>
-  [...parts(ROOT).values()]
-    .filter((folder) => folder.startsWith(join(ROOT, "apps")))
-    .map((folder) => join(folder, "pane/src"))
-    .filter((folder) => existsSync(folder))
-    .flatMap(drawn)
+  drawingFiles(ROOT).filter(
+    (path) => path.startsWith(folder) && path.endsWith(".tsx")
+  )
 
 /** Each opening tag that takes an icon size. */
 const iconTags = (source: string) => openingTags(source, /size="icon[^"]*"/g)
@@ -51,9 +38,9 @@ const ALLOWED = [
 test("the one icon Button: no icon size of its own, no pressed look by hand (#4341)", () => {
   expect(
     iconTags(
-      '<Button size="icon-xs" onClick={() => a > b}>\n<X className="size-4" />'
+      '<Button size="icon-xs" onClick={() => a < b}><X className="size-4" /></Button>'
     )
-  ).toEqual(['<Button size="icon-xs" onClick={() => a > b}>'])
+  ).toEqual(['<Button size="icon-xs" onClick={() => a < b}>'])
   const own = [
     ...drawn(SRC).filter((path) => {
       const source = code(path)
@@ -63,7 +50,9 @@ test("the one icon Button: no icon size of its own, no pressed look by hand (#43
       )
     }),
     // The Apps draw their own sizes, yet press as the window does.
-    ...panes().filter((path) => OWN_PRESSED.test(code(path))),
+    // The platform parts' pressed looks are "pick one", the inventory's
+    // sixth (#4085, 6).
+    ...drawn(join(ROOT, "apps")).filter((path) => OWN_PRESSED.test(code(path))),
   ]
   expect(own.map((path) => relative(SRC, path)).sort()).toEqual(ALLOWED)
 })
