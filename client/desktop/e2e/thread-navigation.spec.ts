@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import {
+  cardTask,
+  firstThread,
+  lineOf,
+  startWindow,
+  type Window,
+} from "./window"
 
 let window: Window
 test.afterEach(async () => window?.close())
@@ -69,4 +75,49 @@ test("the Task card centres the end button on the chat, and reveals each edge se
   await expect.poll(centre).toBeLessThan(1)
   await end.click()
   await expect(end).toHaveAttribute("data-active", "false")
+})
+
+test("finishing work keeps the reader's place and a draft belongs to its Task", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card, composer } = await cardTask(window, "toil 5")
+  const view = card.locator("[data-slot=message-scroller-viewport]")
+  const history = view.getByRole("button", { name: /^Worked for/ }).first()
+  await expect(history).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 540 })
+  await composer.fill("toil 32 paced")
+  await composer.press("Enter")
+  await expect(view.getByText(/^Call 7 is done/)).toBeVisible()
+  await view.hover()
+  await page.mouse.wheel(0, -4000)
+  await expect(history).toBeInViewport({ ratio: 1 })
+  await history.press("Enter")
+  await expect(history).toHaveAttribute("aria-expanded", "true")
+  const end = card.getByRole("button", { name: "Scroll to end" })
+  await expect(end).toHaveAttribute("data-active", "true")
+  await expect(
+    card.getByRole("button", { name: "Stop", exact: true })
+  ).toBeVisible()
+  const top = (await history.boundingBox())!.y
+
+  // Let the turn finish without touching the keyboard or the scroller.
+  await expect(view.getByText("The work of 32 calls is done.")).toBeVisible()
+  await expect(
+    card.getByRole("button", { name: "Send", exact: true })
+  ).toBeVisible()
+  await expect(history).toBeFocused()
+  await expect(history).toHaveAttribute("aria-expanded", "true")
+  expect(Math.abs((await history.boundingBox())!.y - top)).toBeLessThan(1)
+  await end.click()
+  await expect
+    .poll(() =>
+      view.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+    )
+    .toBeLessThan(1)
+
+  await composer.fill("Check the last change")
+  const other = await cardTask(window, "A different Task")
+  await expect(other.composer).toHaveText("")
+  await lineOf(page, "toil 5").click()
+  await expect(composer).toHaveText("Check the last change")
 })
