@@ -48,10 +48,28 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
   await expect(actions).toHaveCount(2)
   await expect(actions.first()).toHaveCSS("opacity", "0")
   await expect(actions.last()).toHaveCSS("opacity", "0")
+  // Two turns. The actions fill the space after the words. A summary
+  // sits close to its reply, with more room before the next request.
+  const gaps = () =>
+    card.getByRole("log").evaluate((log) => {
+      const rects = Array.from(
+        log.querySelectorAll(
+          "[data-slot=bubble-content], [data-slot=message-meta], [data-slot=trace-line], [data-quotable]"
+        ),
+        (el) => el.getBoundingClientRect()
+      )
+      return rects.slice(1).map((rect, i) => rect.top - rects[i].bottom)
+    })
+  // Bubble → actions → summary → reply → actions. The touch buttons
+  // are taller, so measure from the edges of the actions themselves.
+  const turn = [0, 0, 12, 0]
+  const expected = [...turn, 8, ...turn]
+  await expect.poll(gaps).toEqual(expected)
   const copy = actions.first().getByRole("button", { name: "Copy the message" })
   await copy.focus()
   await expect(actions.first()).toHaveCSS("opacity", "1")
   await expect(actions.first().locator("time")).toHaveCSS("opacity", "1")
+  expect(await gaps()).toEqual(expected)
   // The button hangs over the text edge. Its outer edge stays clickable.
   await copy.hover({ position: { x: 2, y: 12 } })
   await page.mouse.move(0, 0)
@@ -59,6 +77,9 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
   await expect(actions.first()).toHaveCSS("opacity", "0")
   await replies.first().hover()
   await expect(actions.first()).toHaveCSS("opacity", "1")
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect.poll(gaps).toEqual(expected)
+  await page.setViewportSize({ width: 1440, height: 815 })
 
   await agentSays(window, "send", { harness: "fake", text: "look around" })
   const other = card.locator("[data-slot=bubble-content]").filter({

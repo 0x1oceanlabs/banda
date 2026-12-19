@@ -18,6 +18,9 @@ is ADR 0058.
 | `list/` | The Threads as the sidebar and the bar see them: rows, marks, seen. |
 | `settings/` | The module's settings and a Thread's own. A Thread's mode menu draws the Agent's own modes where its engine sends them, each by its shield's icon (ADR 0200); "Starts with" in Settings keeps Banda's, which the defaults hold. |
 
+On a Task card, `roomAfter` in `thread/Transcript.tsx` adjusts the gap
+between two rows on the earlier row alone. The actions under a message
+occupy their own height, including the larger buttons on a phone.
 The transcript lets a row paint into the chat gutter so its rounded Plan
 highlight cannot cut off a letter or a focus ring. Quote and the button
 to the end paint their floating surface through the border. Quote follows
