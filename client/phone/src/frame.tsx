@@ -24,7 +24,7 @@ import { type Asking, forget, kept, pair, type Paired } from "./pairing"
 import { start } from "./start"
 import { type Shown, Task } from "./task"
 import { followTasks, type Row } from "./tasks"
-import { linkSaid, notAsked, standSaid } from "./words"
+import { linkSaid, notAsked, standSaid, titleSaid } from "./words"
 
 /** What the machine shows this phone by until the Person names it. */
 const NAME = Platform.OS === "ios" ? "iPhone" : "Android phone"
@@ -297,7 +297,7 @@ function TaskLine({ row, onOpen }: { row: Row; onOpen: (row: Row) => void }) {
       style={styles.row}
     >
       <Text numberOfLines={1} style={styles.rowTitle}>
-        {row.task.title || "New Task"}
+        {titleSaid(row.task)}
       </Text>
       <Text numberOfLines={1} style={styles.muted}>
         {[stand, row.in].filter(Boolean).join(" · ")}

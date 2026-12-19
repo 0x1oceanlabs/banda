@@ -12,15 +12,12 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import expo.modules.kotlin.AppContext
-import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.io.ByteArrayInputStream
 import java.io.IOException
-import java.util.Collections
-import java.util.WeakHashMap
 import java.security.SecureRandom
 import org.json.JSONObject
 
@@ -108,7 +105,6 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     }
     addView(made, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     web = made
-    views.add(this)
   }
 
   private fun none() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", mapOf(), ByteArrayInputStream(ByteArray(0)))
@@ -184,15 +180,9 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
     web = null
   }
 
-  fun close() {
-    views.remove(this)
-    forget()
-  }
+  fun close() = forget()
 
   companion object {
-    /** The views there are: a line finds its document by its token. */
-    val views: MutableSet<BandaPageView> = Collections.newSetFromMap(WeakHashMap())
-
     /** Whether this phone's WebView gives a listener to one origin and
      * says which frame wrote: the bridge's border to the main document. */
     fun able() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
@@ -203,16 +193,16 @@ class BandaPageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BandaPage")
 
-    // A line for the document of `token`, in whichever view it is.
-    AsyncFunction("say") { token: String, line: String ->
-      BandaPageView.views.forEach { it.say(token, line) }
-    }.runOnQueue(Queues.MAIN)
-
     Function("able") { BandaPageView.able() }
 
     View(BandaPageView::class) {
       Events("onLoad", "onSays", "onGone")
       Prop("route") { view: BandaPageView, route: String -> view.route(route) }
+      // A line for the view's main document, if it still carries `token`:
+      // a view's function runs on the main thread.
+      AsyncFunction("say") { view: BandaPageView, token: String, line: String ->
+        view.say(token, line)
+      }
       OnViewDestroys { view: BandaPageView -> view.close() }
     }
   }

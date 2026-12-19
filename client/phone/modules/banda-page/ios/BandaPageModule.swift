@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import UniformTypeIdentifiers
 import WebKit
 
 /// The page's one origin in the app: the scheme is the app's own, so
@@ -64,12 +65,8 @@ final class BandaPageView: ExpoView, WKNavigationDelegate {
 
   private let hears = Hears()
   private var web: WKWebView!
-  private var route = ""
   /// The token of the main document now.
   private var token = ""
-
-  /// The views there are: a line finds its document by its token.
-  static let views = NSHashTable<BandaPageView>.weakObjects()
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -88,7 +85,6 @@ final class BandaPageView: ExpoView, WKNavigationDelegate {
     web.scrollView.contentInsetAdjustmentBehavior = .never
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(web)
-    BandaPageView.views.add(self)
   }
 
   private static let folder: URL? = {
@@ -97,7 +93,7 @@ final class BandaPageView: ExpoView, WKNavigationDelegate {
   }()
 
   private func answer(_ task: WKURLSchemeTask, _ url: URL, _ status: Int, _ type: String, _ body: Data) {
-    let headers = ["Content-Type": type, "Content-Length": "\(body.count)", "Cache-Control": "no-store"]
+    let headers = ["Content-Type": type, "Content-Length": "\(body.count)"]
     guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) else {
       return task.didFailWithError(URLError(.badServerResponse))
     }
@@ -117,59 +113,45 @@ final class BandaPageView: ExpoView, WKNavigationDelegate {
   fileprivate func serve(_ url: URL, to task: WKURLSchemeTask) {
     let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     let name = path.isEmpty ? "index.html" : path
-    guard url.host == "app", task.request.httpMethod == "GET", let folder = BandaPageView.folder else {
-      return answer(task, url, 404, "text/plain", Data())
-    }
-    let file = folder.appendingPathComponent(name).standardizedFileURL
-    guard file.path.hasPrefix(folder.path + "/"), let data = try? Data(contentsOf: file) else {
+    guard url.host == "app", task.request.httpMethod == "GET", let folder = BandaPageView.folder,
+      case let file = folder.appendingPathComponent(name).standardizedFileURL,
+      file.path.hasPrefix(folder.path + "/"),
+      // Mapped, not copied: a file of the page's is megabytes.
+      let data = try? Data(contentsOf: file, options: .mappedIfSafe)
+    else {
       return answer(task, url, 404, "text/plain", Data())
     }
     answer(task, url, 200, BandaPageView.type(of: file.pathExtension), data)
   }
 
+  /// A file's type as the system knows it, and the few the page has that
+  /// it may not.
   private static func type(of ext: String) -> String {
+    let known = UTType(filenameExtension: ext)?.preferredMIMEType
+    let type: String
     switch ext.lowercased() {
-    case "html": return "text/html; charset=utf-8"
-    case "js", "mjs": return "text/javascript; charset=utf-8"
-    case "css": return "text/css; charset=utf-8"
-    case "json", "map": return "application/json"
-    case "webmanifest": return "application/manifest+json"
-    case "svg": return "image/svg+xml"
-    case "png": return "image/png"
-    case "jpg", "jpeg": return "image/jpeg"
-    case "webp": return "image/webp"
-    case "ico": return "image/x-icon"
-    case "woff2": return "font/woff2"
-    case "woff": return "font/woff"
-    case "ttf": return "font/ttf"
-    case "wasm": return "application/wasm"
-    case "mp3": return "audio/mpeg"
-    case "ogg": return "audio/ogg"
-    case "wav": return "audio/wav"
-    default: return "application/octet-stream"
+    case _ where known != nil: type = known!
+    case "js", "mjs": type = "text/javascript"
+    case "wasm": type = "application/wasm"
+    case "webmanifest": type = "application/manifest+json"
+    default: type = "application/octet-stream"
     }
+    return type.hasPrefix("text/") ? "\(type); charset=utf-8" : type
   }
 
-  func show(_ next: String) {
-    if next == route { return }
-    route = next
-    load()
-  }
-
-  private func load() {
-    guard let url = URL(string: "\(origin)/index.html#\(route)") else { return }
+  /// Shows `route`, the fragment of the page's address.
+  func route(_ next: String) {
+    guard let url = URL(string: "\(origin)/index.html#\(next)") else { return }
     web.load(URLRequest(url: url))
   }
 
   /// Writes `line` to the main document, if it is still the one of `of`.
+  /// The line goes as a value, never as a script's text.
   func say(_ of: String, _ line: String) {
-    guard !of.isEmpty, of == token,
-      let quoted = try? JSONSerialization.data(withJSONObject: [line]),
-      let list = String(data: quoted, encoding: .utf8)
-    else { return }
-    web.evaluateJavaScript(
-      "(function(p,l){p&&p.token===\"\(of)\"&&p.hears&&p.hears(l[0])})(window.bandaPhone,\(list))",
-      completionHandler: nil)
+    guard !of.isEmpty, of == token else { return }
+    web.callAsyncJavaScript(
+      "var p = window.bandaPhone; if (p && p.token === token && p.hears) p.hears(line)",
+      arguments: ["token": of, "line": line], in: nil, in: .page, completionHandler: nil)
   }
 
   /// No link leaves the page's origin in this view.
@@ -195,17 +177,16 @@ public class BandaPageModule: Module {
   public func definition() -> ModuleDefinition {
     Name("BandaPage")
 
-    // A line for the document of `token`, in whichever view it is.
-    AsyncFunction("say") { (token: String, line: String) in
-      for view in BandaPageView.views.allObjects { view.say(token, line) }
-    }.runOnQueue(.main)
-
     // Every WKWebView the app runs on keeps the bridge to the main frame.
     Function("able") { true }
 
     View(BandaPageView.self) {
       Events("onLoad", "onSays", "onGone")
-      Prop("route") { (view: BandaPageView, route: String) in view.show(route) }
+      Prop("route") { (view: BandaPageView, route: String) in view.route(route) }
+      // A line for the view's main document, if it still carries `token`.
+      AsyncFunction("say") { (view: BandaPageView, token: String, line: String) in
+        view.say(token, line)
+      }.runOnQueue(.main)
     }
   }
 }
