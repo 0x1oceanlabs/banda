@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useContext } from "react"
+import { TAB } from "@banda/ui/components/tabs"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import { STAND_WORDS } from "@banda/ui/status"
@@ -97,11 +98,9 @@ export function Tabs({
               title={keyFor(`sidebar.tab-${one}`, words)}
               onClick={() => view?.show(one)}
               className={cn(
-                "flex h-7 items-center gap-1 rounded-control px-1.5 text-ui whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                archive ? "ml-auto shrink-0" : "min-w-0",
-                one === tab
-                  ? "bg-foreground/8 text-foreground"
-                  : "text-muted-foreground/70 hover:text-foreground"
+                TAB,
+                "gap-1",
+                archive ? "ml-auto px-1.5" : "min-w-0 shrink"
               )}
             >
               {archive ? (

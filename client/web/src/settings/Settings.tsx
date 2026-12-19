@@ -4,6 +4,7 @@
  * (docs/adr/0016-settings-window.html). It keeps no setting of its own:
  * every value is the look's, as `banda look --follow` read the files.
  */
+import { TAB } from "@banda/ui/components/tabs"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Problem } from "@banda/contract/look"
 import type { Here } from "@banda/core"
@@ -348,7 +349,7 @@ export function Settings({
             <div
               role="tablist"
               aria-label={current.title}
-              className="flex gap-1 border-b px-4 py-2"
+              className="flex gap-0.5 border-b px-4 py-2"
             >
               {current.sections.map((part) => (
                 <button
@@ -357,10 +358,7 @@ export function Settings({
                   role="tab"
                   aria-selected={part.id === section.id}
                   onClick={() => go(part)}
-                  className={cn(
-                    "rounded-control px-2.5 py-1 text-ui text-muted-foreground hover:bg-accent/60",
-                    part.id === section.id && "bg-accent text-foreground"
-                  )}
+                  className={TAB}
                 >
                   {part.title}
                 </button>
