@@ -111,7 +111,7 @@ function Tips() {
   }, [])
   return (
     <TooltipPrimitive.Root
-      open={!!tip?.open && tip.on.isConnected}
+      open={!!tip?.open}
       onOpenChange={(open) => !open && setTip((was) => was && { ...was, open })}
       disableHoverablePopup
     >
