@@ -318,6 +318,7 @@ Shipping, updates, the licence, and banda.so.
 | [0194](0194-banda-is-promoted-by-itself-each-morning-from-the-newest-dev-that-held.md) | Banda is promoted by itself each morning, from the newest Dev that held | **standing** | amends 0141 decision 2, replaces its 3; amends 0092 decision 9 |
 | [0119](0119-each-machine-updates-its-own-banda-in-one-updates-module.md) | Each machine updates its own Banda, in one `updates` module | **standing** | decisions 2, 3, 7 amended by 0131; 2, 3, 4 by 0137; Mac app part built by 0121 |
 | [0121](0121-a-mac-s-banda-updates-its-app-through-brew-until-it-is-signed.md) | A Mac's Banda updates its app through brew, until it is signed | done | temporary: goes once the Mac app is signed with a Developer ID |
+| [0205](0205-a-mac-s-banda-signed-with-a-developer-id-updates-itself.md) | A Mac's Banda signed with a Developer ID updates itself | proposed | replaces 0121 and settles 0033 (6) once a signed Stable has updated a Mac; the signing wiring built (#4442), no account yet; #3095 |
 | [0128](0128-banda-so-is-a-static-astro-site-on-vercel-drawn-with-banda-ui.md) | banda.so is a static Astro site on Vercel, drawn with Banda UI | **standing** | decision 4 replaced by 0130; 1 amended by 0133; 3 set aside for home by 0129 |
 | [0129](0129-banda-so-s-home-is-a-gallery-wall-and-a-night-desk.md) | banda.so's home is a gallery wall and a night desk | done |  |
 | [0130](0130-vercel-builds-banda-so-from-the-repository-root.md) | Vercel builds banda.so from the repository's root | done | decision 2 narrowed by 0133 |
