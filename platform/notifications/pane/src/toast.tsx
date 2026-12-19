@@ -12,7 +12,7 @@ export const LIFE: Record<Chime, number> = {
   asking: Infinity,
 }
 
-/** Sonner's kind of each call's toast, which colours its edge. */
+/** Sonner's kind of each call's toast. */
 const KIND = { done: toast, asking: toast.warning, failed: toast.error }
 
 /** The Mark in a call's state, as a toast's icon: the call is news, so
@@ -41,7 +41,6 @@ export function toastTold(
     id,
     testId: String(id),
     duration: LIFE[told.kind],
-    closeButton: told.close === true,
     className: opens ? "cursor-pointer" : "",
     classNames: {
       description: "line-clamp-3 whitespace-pre-line wrap-anywhere",
