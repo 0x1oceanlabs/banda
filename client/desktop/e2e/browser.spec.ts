@@ -706,7 +706,7 @@ test("with Alt held in a browser's page, the mouse moves its Pane from the page"
   await expect(alpha).toHaveAttribute("data-focused", "true")
 })
 
-test("with Alt held in a browser's page, the mouse carries its Pane from the page, as by its tab (#4415)", async () => {
+test("with Alt held in a browser's page, the mouse carries its Pane from the page, as by its tab, the tab under the pointer (#4415, #4505)", async () => {
   const address = await serve({ "/": "<title>Alpha</title><p>A page</p>" })
   window = await startWindow()
   const { page } = window
@@ -730,10 +730,18 @@ test("with Alt held in a browser's page, the mouse carries its Pane from the pag
   // tab does: below, a tile of its own.
   const floor = (await card.boundingBox())!
   await altPress(window, held)
-  await page.mouse.move(floor.x + floor.width - 200, floor.y + 700, {
-    steps: 10,
-  })
+  const hand = { x: floor.x + floor.width - 200, y: floor.y + 700 }
+  await page.mouse.move(hand.x, hand.y, { steps: 10 })
   await expect(card.locator("[data-splits=over]")).toBeVisible()
+  // Pressed outside the tab, its copy rides with its middle under the
+  // pointer, not as far from it as the tab was (#4505).
+  await expect
+    .poll(async () => {
+      const box = (await page.locator("[data-carried]").boundingBox())!
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      return Math.round(Math.hypot(x - hand.x, y - hand.y))
+    })
+    .toBeLessThan(4)
   await page.screenshot({ path: "test-results/browser-alt-carry.png" })
   await page.mouse.up()
   await page.keyboard.up("Alt")

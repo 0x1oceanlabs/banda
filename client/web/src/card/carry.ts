@@ -127,11 +127,11 @@ export function useCarry(
           `[data-carries="${CSS.escape(entry)}"]`
         )
       if (event.button !== 0 || event.pointerType === "touch") return false
-      if (!tab || !root) return false
-      const box = tab.getBoundingClientRect()
+      // A tab not drawn has no place to be lifted from.
+      if (!tab || !root || tab.offsetWidth === 0) return false
       const rows = rowsIn(root)
-      const x0 = event.clientX
       let held: Carry
+      let off: { x: number; y: number }
       const spotAt = (x: number, y: number): TabSpot | undefined => {
         const panel = root.getBoundingClientRect()
         const tops = rows.map((row) => row.getBoundingClientRect())
@@ -139,7 +139,7 @@ export function useCarry(
         if (x < first.left - PAST || x > panel.right + PAST) return undefined
         if (held.splits && y > (first.bottom + panel.bottom) / 2) return "below"
         const tile = tops[1] && y >= tops[1].top ? 1 : 0
-        const middle = box.left + x - x0 + box.width / 2
+        const middle = x + off.x
         const within = middle - tops[tile].left + rows[tile].scrollLeft
         return { tile, at: placeIn(held.rows[tile], entry, within) }
       }
@@ -167,7 +167,8 @@ export function useCarry(
       // would not hear it.
       event.currentTarget.setPointerCapture(event.pointerId)
       stop.current = carried(event, tab, event.currentTarget, {
-        lifted: () => {
+        lifted: (middle) => {
+          off = middle
           held = {
             entry,
             spot: undefined,
