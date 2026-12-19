@@ -977,9 +977,11 @@ banda_kernel::methods! {
         /// in your Task and stays open past your turn: end the turn, and
         /// their answer comes as a message.
         command ask(own_asks::AskPerson) -> String, Write, tool "ask";
-        /// Shows your Person another Task's Question, asked with `ask`,
-        /// where you are in your reply, by its entry: they answer it there
-        /// or in its Task. Point at it; never retell it.
+        /// Shows your Person another Task's Question, asked with `ask`, of
+        /// any Project or machine, where you are in your reply: they answer
+        /// it there or in its Task. Its entry is the `stands.by` of that
+        /// Task's card, where it `calls: asking`. Point at it; never retell
+        /// or relay it.
         command point(points::Point) -> String, Write, tool "point", seldom;
         /// What a pointer shows: its Question, read where it is (#4091).
         call pointed(points::PointedAsk) -> points::Pointed, Read;
