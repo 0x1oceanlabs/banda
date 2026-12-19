@@ -237,6 +237,10 @@ jobs:
     if: needs.which.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
+    # A pack that publishes signs from the environment `release`, which
+    # keeps the Developer ID's certificate and the App Store Connect key
+    # (#3095); a PR's and a run by hand sign ad hoc, with no secret.
+    environment: ${{ needs.which.outputs.publish == 'true' && 'release' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -270,13 +274,29 @@ jobs:
             ~/Library/Caches/electron-builder
           key: electron-macos-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: electron-macos-
-      # Signed ad hoc in a PR too, which electron-builder otherwise leaves
-      # unsigned: Apple silicon runs nothing unsigned.
+      # The App Store Connect key notarizes, as a file electron-builder
+      # reads: where the environment has none, the app is not notarized.
+      - name: the notary's key
+        env:
+          KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          [[ -n $KEY ]] || exit 0
+          key=$RUNNER_TEMP/notary.p8
+          printf '%s' "$KEY" > "$key"
+          echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
+      # Signed with the Developer ID where the environment gives its
+      # certificate (electron-builder.config.mjs), else ad hoc, in a PR too,
+      # which electron-builder otherwise leaves unsigned: Apple silicon runs
+      # nothing unsigned.
       - name: pack
         run: scripts/package.sh ${{ matrix.app }}
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
           CSC_FOR_PULL_REQUEST: true
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       # Each app is packed into a folder of its own (scripts/package.sh). A
       # Dev runs main's copy of this file on the commit whose `ci` passed,
       # which may be from before that: its pack is in dist/ itself.
@@ -285,8 +305,23 @@ jobs:
           dist=client/desktop/dist/${{ matrix.app }}
           [[ -d $dist ]] || dist=client/desktop/dist
           echo "DIST=$dist" >> "$GITHUB_ENV"
+      # With the Developer ID, by its team with the hardened runtime, and
+      # where it was notarized, with the ticket stapled and let through by
+      # Gatekeeper, as a Mac that downloaded it lets it.
       - name: the app is signed
-        run: codesign --verify --deep --strict --verbose=2 "$DIST"/mac-arm64/*.app
+        env:
+          SIGNED: ${{ secrets.MAC_CERTIFICATE != '' }}
+        run: |
+          app=$(echo "$DIST"/mac-arm64/*.app)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          [[ $SIGNED == true ]] || exit 0
+          about=$(codesign --display --verbose=2 "$app" 2>&1)
+          echo "$about"
+          grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$' <<<"$about"
+          grep -q 'flags=.*runtime' <<<"$about"
+          [[ -n ${APPLE_API_KEY:-} ]] || exit 0
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
       - name: the update file is there
         env:
           APP: ${{ matrix.app }}

@@ -5,12 +5,14 @@ import {
   readdirSync,
   realpathSync,
   statSync,
+  writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { CHANNELS } from "./channel"
 import { ownCopy, PROGRAM, Program } from "./program"
 
 /**
@@ -26,6 +28,9 @@ import { ownCopy, PROGRAM, Program } from "./program"
  */
 const resources = process.env.BANDA_PACKED
 const bundle = process.env.BANDA_PACKED_BUNDLE
+/** The channel scripts/package.sh packed. */
+const channel =
+  CHANNELS[(process.env.BANDA_CHANNEL ?? "local") as keyof typeof CHANNELS]
 
 /** What the bundle carries that the window's copy does not need: the
  * licenses the app carries itself, and the Node the adapters run on with
@@ -70,6 +75,37 @@ describe.skipIf(!resources)(
         }).pipe(Effect.provide(NodeServices.layer)),
       60_000
     )
+
+    it("runs as Node, as the engine runs it, and reads NODE_OPTIONS", () => {
+      // The app's own Electron, beside its resources: on macOS the one
+      // program in Contents/MacOS, elsewhere the executable it is named.
+      const app = dirname(resources ?? "")
+      const electron =
+        process.platform === "darwin"
+          ? join(app, "MacOS", readdirSync(join(app, "MacOS"))[0] ?? "")
+          : join(
+              app,
+              `${channel.folder}${process.platform === "win32" ? ".exe" : ""}`
+            )
+      // The fuses (electron-builder.config.mjs) leave both on: the Agents'
+      // adapters, the browser's driver and the Apps' workers run so, and
+      // NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's too.
+      const required = join(folder("node-options"), "required.cjs")
+      writeFileSync(required, 'process.stdout.write("required ")')
+      const out = execFileSync(
+        electron,
+        ["-e", "process.stdout.write(process.versions.node)"],
+        {
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: "1",
+            NODE_OPTIONS: `--require ${JSON.stringify(required)}`,
+          },
+          encoding: "utf8",
+        }
+      )
+      expect(out).toMatch(/^required \d+\.\d+\.\d+$/)
+    })
 
     it.live.skipIf(!bundle)(
       "carries what the engine's bundle carries beside banda",

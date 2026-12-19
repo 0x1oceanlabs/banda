@@ -27,7 +27,8 @@ type Config = {
   files: string[]
   extraResources: Resource[]
   linux: { extraResources: Resource[] }
-  mac: { extraResources: Resource[] }
+  mac: { extraResources: Resource[] } & Record<string, unknown>
+  electronFuses: Record<string, boolean>
   win: {
     target: { target: string; arch: string[] }[]
     extraResources: Resource[]
@@ -193,4 +194,50 @@ test("each app's update file has a name of its own, which the release workflow p
   expect(text("scripts/engine.mjs")).toContain(
     "const dist = `client/desktop/dist/${which}`"
   )
+})
+
+test("the Mac's app is signed with a Developer ID where the pack is given one, else ad hoc (#3095)", async () => {
+  const mac = async (env: Record<string, string>) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+    vi.resetModules()
+    return (await config()).mac
+  }
+  expect(await mac({ CSC_LINK: "", APPLE_API_KEY: "" })).toMatchObject({
+    identity: "-",
+    hardenedRuntime: false,
+    notarize: false,
+  })
+  const signed = await mac({ CSC_LINK: "developer-id.p12" })
+  expect(signed).not.toHaveProperty("identity")
+  expect(signed).toMatchObject({
+    hardenedRuntime: true,
+    entitlements: "entitlements.mac.plist",
+    entitlementsInherit: "entitlements.mac.plist",
+    notarize: false,
+  })
+  expect(await mac({ APPLE_API_KEY: "key.p8" })).toMatchObject({
+    notarize: true,
+  })
+  // What the hardened runtime lets V8 and an App's native modules do.
+  const entitlements = text("client/desktop/entitlements.mac.plist")
+  for (const right of [
+    "allow-jit",
+    "allow-unsigned-executable-memory",
+    "disable-library-validation",
+  ])
+    expect(entitlements).toContain(`com.apple.security.cs.${right}`)
+})
+
+test("the packed Electron still runs as Node and reads NODE_OPTIONS, and refuses a debugger and code outside its asar (#348)", async () => {
+  // The engine runs the adapters, the browser's driver and the Apps'
+  // workers on it as Node; NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's
+  // too, by which they trust a company's own authority. packed.test.ts
+  // tries both on what was packed.
+  expect((await config()).electronFuses).toEqual({
+    runAsNode: true,
+    enableNodeOptionsEnvironmentVariable: true,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  })
 })
