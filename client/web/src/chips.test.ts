@@ -3,7 +3,8 @@
  * kit's variants (#4361; the inventory's fifth item, #2742): `chip`,
  * `quiet`, `pill`, `tag` or `count`. Here no element of the window, the
  * kit or an App draws one of its own: a round or small corner, a fill and
- * the meta or small type, in one class string.
+ * the meta or small type, in the strings of one tag. A class kept in a
+ * constant apart from its tag is not read.
  */
 import { join, relative } from "node:path"
 import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
@@ -19,9 +20,13 @@ const drawn = () => drawingFiles(ROOT).filter((path) => path.endsWith(".tsx"))
 const tags = (source: string) =>
   openingTags(source, /^<(?!Badge\b|input\b|pre\b|kbd\b)\w/)
 
-/** A class string that draws a chip: a small or round corner, a fill,
- * the meta or small type; and not a square, which is a mark. */
-function chip(classes: string): boolean {
+/** A tag whose strings, read as one class list, draw a chip: a small or
+ * round corner, a fill, the meta or small type; and not a square, which
+ * is a mark. */
+function drawsChip(tag: string): boolean {
+  const classes = [...tag.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)]
+    .map(([, double, single, back]) => double ?? single ?? back)
+    .join(" ")
   const has = (word: RegExp) =>
     new RegExp(`(?:^|\\s)${word.source}(?=\\s|$)`).test(classes)
   return (
@@ -40,6 +45,8 @@ const ALLOWED = [
   "client/web/src/sidebar/list/Edge.tsx",
   // The Group's handle, which is dragged, not read.
   "client/web/src/tiling/Strip.tsx",
+  // An App's steps to pick from: the "pick one" item (#2742, 6th).
+  "apps/agents/pane/src/asking/QuestionForm.tsx",
   // The Apps' own, each its track's to move (#4368).
   "apps/agents/pane/src/list/MoveThread.tsx",
   "apps/agents/pane/src/thread/CrewPane.tsx",
@@ -52,15 +59,16 @@ const ALLOWED = [
 ].sort()
 
 test("a chip is a Badge, with no corner, fill and type of its own (#4361)", () => {
-  expect(chip("shrink-0 rounded-small bg-muted px-1.5 text-meta")).toBe(true)
-  expect(chip("rounded-full bg-muted text-meta size-6")).toBe(false)
-  expect(chip("rounded-small hover:bg-muted text-meta")).toBe(false)
-  const own = drawn().filter((path) =>
-    tags(code(path)).some((tag) =>
-      [...tag.matchAll(/"([^"]*)"|`([^`]*)`/g)].some(([, plain, quoted]) =>
-        chip(plain ?? quoted ?? "")
-      )
-    )
-  )
+  for (const [tag, is] of [
+    [
+      '<span className="shrink-0 rounded-small bg-muted px-1.5 text-meta">',
+      true,
+    ],
+    [`<span className={cn("rounded-small bg-muted", 'text-meta')}>`, true],
+    ['<span className="rounded-full bg-muted text-meta size-6">', false],
+    ['<span className="rounded-small hover:bg-muted text-meta">', false],
+  ] as const)
+    expect(drawsChip(tag), tag).toBe(is)
+  const own = drawn().filter((path) => tags(code(path)).some(drawsChip))
   expect(own.map((path) => relative(ROOT, path)).sort()).toEqual(ALLOWED)
 })
