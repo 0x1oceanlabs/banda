@@ -10,6 +10,7 @@ import so.banda.link.uniffi.linkClose
 import so.banda.link.uniffi.linkHmac
 import so.banda.link.uniffi.linkMachine
 import so.banda.link.uniffi.linkOpen
+import so.banda.link.uniffi.linkPause
 import so.banda.link.uniffi.linkRandom
 import so.banda.link.uniffi.linkSend
 import so.banda.link.uniffi.linkSign
