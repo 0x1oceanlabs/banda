@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import ts from "typescript"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
+import { READS_EVERY_FILE } from "./reads-every-file"
 import {
   MANIFEST_NAMES,
   code,
@@ -20,6 +21,8 @@ import {
   valuesTaken,
   workspaceResolver,
 } from "./architecture"
+
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 test("the check sees every kind of import", () => {
   expect(

@@ -5,7 +5,10 @@
  */
 import { join, relative } from "node:path"
 import { code, drawingFiles } from "@banda/ui/testing/architecture"
-import { expect, test } from "vitest"
+import { READS_EVERY_FILE } from "@banda/ui/testing/reads-every-file"
+import { expect, test, vi } from "vitest"
+
+vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const ROOT = join(__dirname, "../../..")
 const OWNER = "client/ui/src/components/surface.tsx"
