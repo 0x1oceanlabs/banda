@@ -10,9 +10,7 @@
  * back what it tells of; S on a card that asks or works says why in a
  * toast, and the pick stays; the tabs' polite line says the tab in view
  * and its count (S7c, as amended), and the refusal and the Undo, dark and
- * light, as `sidebar-s7c-*.png`. "Archive N done" on Your turn's head (S10b) leaves
- * what asks, failed or woke, one act that one Undo takes back; the head,
- * dark and light, as `sidebar-s10b-*.png`.
+ * light, as `sidebar-s7c-*.png`.
  *
  * Threads start from outside the Window, as `banda call` starts them: one
  * whose first message says "wait" works until the test ends, any other is
@@ -31,7 +29,6 @@ import {
   send,
   sidebarOf,
   startWindow,
-  threadNamed,
   toastsOf,
   wallpaper,
   type Window,
@@ -590,105 +587,6 @@ test("a refusal's toast, and the Archived toast with its Undo, dark and light (A
     await expect(tab("Archive")).toHaveAccessibleName("Archive")
     await expect(toastOf(page, /^Archived/)).toHaveCount(0)
     // Off the toasts, which hold while the pointer is on them.
-    await leaveSidebar(page)
-  }
-})
-
-test("Archive 3 done, on Your turn's head under the pointer, archives the cards that are done and leaves what asks, failed and woke; its toast's Undo brings them back (ADR 0098, S10b)", async () => {
-  test.setTimeout(240_000)
-  window = await startWindow()
-  const { page } = window
-  await firstThread(page)
-  const sidebar = sidebarOf(page)
-  const list = sidebar.getByRole("listbox")
-  const tab = (name: string) => tabOf(sidebar, name)
-  await leaveSidebar(page)
-  // Woke: put off for two seconds, its time wakes it into Your turn.
-  await send(window, "nap one")
-  call(window, "agents.later", {
-    thread: threadNamed(window, "nap one")!.id,
-    until: Date.now() + 2000,
-  })
-  await expect(
-    cardOf(list, "nap one").getByRole("img", { name: "Woke" })
-  ).toBeVisible()
-  call(window, "agents.send", {
-    harness: "fake",
-    text: "fail now",
-    settings: null,
-  })
-  await expect
-    .poll(() => threadNamed(window, "fail now")?.latest?.state)
-    .toBe("failed")
-  await asking(window, "please ask first")
-  const done = ["call one", "call two", "call three"]
-  for (const text of done) await send(window, text)
-  await expect(list.locator("[data-card]")).toHaveCount(6)
-  // The engine says each is done before the list draws it so: on a busy
-  // machine the head counted one short (#1619).
-  for (const text of done)
-    await expect(
-      cardOf(list, text).getByRole("img", { name: "Done" })
-    ).toBeVisible()
-
-  // Hidden till the pointer is on the head; there it counts the done.
-  const head = list.locator('[data-block="turn:head"]')
-  const button = head.locator("[data-done-all]")
-  await expect(button).toBeHidden()
-  await head.hover()
-  await expect(button).toBeVisible()
-  await expect(button).toHaveText("Archive 3 done")
-  await button.click()
-  await expect(tab("Archive")).toHaveAccessibleName("Archive, 3")
-  await expect(toastOf(page, "Archived 3")).toBeVisible()
-  // What asks, failed and woke stays in Your turn.
-  await leaveSidebar(page)
-  for (const title of done) await expect(cardOf(list, title)).toHaveCount(0)
-  for (const title of ["nap one", "fail now", "please ask first"])
-    await expect(cardOf(list, title)).toBeVisible()
-  // None done is left: the head offers nothing.
-  await head.hover()
-  await expect(button).toHaveCount(0)
-
-  // The toast's Undo brings all three back.
-  await toastOf(page, "Archived 3")
-    .getByRole("button", { name: "Undo" })
-    .click()
-  await expect(tab("Archive")).toHaveAccessibleName("Archive")
-  await leaveSidebar(page)
-  for (const title of done) await expect(cardOf(list, title)).toBeVisible()
-})
-
-test("Archive 3 done under the pointer, dark and light (ADR 0098, S10b)", async () => {
-  test.setTimeout(300_000)
-  window = await startWindow()
-  const { page } = window
-  await firstThread(page)
-  await wide(window)
-  await asking(window, "please ask first")
-  for (const text of [
-    "Bench the window tests",
-    "Review the sidebar spec",
-    "Fix blank window on reload",
-  ])
-    await send(window, text)
-  await send(window, "wait for the build")
-  const sidebar = sidebarOf(page)
-  const list = sidebar.getByRole("listbox")
-  await expect(list.locator("[data-card]")).toHaveCount(5)
-  await leaveSidebar(page)
-  // The calls' toast of the three done goes first, out of the shots.
-  await expect(toastOf(page, /done/)).toHaveCount(0, { timeout: 15_000 })
-
-  for (const mode of ["dark", "light"] as const) {
-    await look(window, mode)
-    // Archive 3 done, under the pointer on Your turn's head.
-    const head = list.locator('[data-block="turn:head"]')
-    await head.hover()
-    await expect(head.locator("[data-done-all]")).toBeVisible()
-    await sidebar.screenshot({
-      path: `test-results/sidebar-s10b-done-${mode}.png`,
-    })
     await leaveSidebar(page)
   }
 })

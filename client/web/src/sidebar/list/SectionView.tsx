@@ -7,9 +7,7 @@ import { Separator } from "@banda/ui/components/separator"
 import { sameData, useThisNamed } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { PaneState } from "@banda/ui/pane"
-import { CheckIcon } from "lucide-react"
 import { actsOf } from "../model/acts"
-import { callWordOf } from "@banda/ui/lib/stand-words"
 import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow } from "../cards/parts"
@@ -31,13 +29,12 @@ import { Dismiss } from "./open"
 import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
-import { useActs, useArchiveAll } from "./useActs"
+import { useActs } from "./useActs"
 import { Expand, pickProps, pieceKey } from "./usePick"
 import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 
 /** Your turn's head's key (`inbox.ts`). */
-const TURN_HEAD = "turn:head"
 
 /** A card's Project sign in its Project's menu, as the list hands it:
  * with its name it fills line 3's left; alone, in sections, it is a
@@ -208,16 +205,6 @@ export function SectionView({
     !named && view.group === "project" && !items.every(closes)
       ? here
       : undefined
-  const archiveAll = useArchiveAll()
-  // Your turn's cards that are done, as drawn: not one that asks, failed
-  // or woke.
-  const done = items.flatMap((item) =>
-    item.kind === "card" &&
-    item.stand === "turn" &&
-    callWordOf(item.entry.row.listed, now) === "Done"
-      ? [item.entry.row]
-      : []
-  )
   const card = (item: CardItem) => {
     const { row } = item.entry
     return (
@@ -239,27 +226,10 @@ export function SectionView({
     const block = item.piece
     switch (block.kind) {
       case "head": {
-        // Under the pointer, Your turn's head archives what is done there,
-        // in one act; it has no key, and is hidden as the cards' acts are.
-        const turn = block.key === TURN_HEAD && done.length > 0
         return (
           <div data-block={block.key} className={HEADING}>
             {block.label}
             <HeadingCount count={block.count} />
-            {turn && (
-              <button
-                type="button"
-                aria-hidden
-                tabIndex={-1}
-                data-done-all=""
-                className="ml-auto flex items-center gap-1 self-center rounded-small bg-foreground/7 px-1.5 text-meta font-normal text-muted-foreground outline-none hover:text-foreground"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => archiveAll(done)}
-              >
-                <CheckIcon className="size-3" />
-                Archive {done.length} done
-              </button>
-            )}
           </div>
         )
       }

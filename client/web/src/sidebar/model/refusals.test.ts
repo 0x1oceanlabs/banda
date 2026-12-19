@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Listed } from "@banda/ui/pane"
-import { leftSaid, refusalOf } from "./refusals"
+import { refusalOf } from "./refusals"
 
 const thread = (more: Partial<Listed> = {}): Listed => ({
   id: "t1",
@@ -35,11 +35,4 @@ test("S on a card that asks or works says why, with the key in force that puts i
   expect(
     refusalOf({ stand: "turn", listed: thread({ mark: "done" }) }, "Z")
   ).toBeUndefined()
-})
-
-test("what Archive N done left: the cards whose machine is not reached, by why", () => {
-  expect(leftSaid([])).toBeUndefined()
-  expect(leftSaid(["mac is away", "mac is away", "pi is off"])).toBe(
-    "2 not reached (mac is away), 1 not reached (pi is off)"
-  )
 })
