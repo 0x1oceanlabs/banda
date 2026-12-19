@@ -47,8 +47,9 @@ is open (ADR 0180), and whoever has them pushes as the app.
    machines and devices.
 
 3. **The phone opens the message itself.** It makes its push keys and
-   keeps them as it keeps its secret, gets its address from the gateway,
-   and hands the subscription to each machine it reaches by
+   keeps them as it keeps its secret, gets its address from the gateway
+   and gives it back when it wants no more notices, and hands the
+   subscription to each machine it reaches by
    `network.push_to`, as a browser does. A notice shows the machine's own
    words; where the phone cannot open a message it says "A Task needs
    you". Opening a sealed message is the link crate's (`platform/link`),
@@ -67,9 +68,11 @@ is open (ADR 0180), and whoever has them pushes as the app.
    app has no push entitlement to try it with.
 
 6. **The gateway's code is the cloud's, in the private repository** (ADR
-   0180), and Banda runs one. A company that builds the app under its own
-   keys runs a gateway of its own: the address is a setting of the
-   build, as the relay's is.
+   0180), and Banda's own gateway is not offered for others to run. What
+   the app asks of a gateway is public: it is Web Push, and the calls by
+   which a phone gets its address and gives it back. Any push service
+   that speaks them serves a build of the app that names it: the address
+   is a setting of the build, as the relay's is.
 
 7. **With no gateway, a phone is told nothing while its app is behind.**
    A build with no gateway's address, or a phone whose Person did not
@@ -95,7 +98,10 @@ is open (ADR 0180), and whoever has them pushes as the app.
   needs none.
 - A gateway that is down delays a notice and loses nothing else: the
   Task's call stays in the list.
-- The gateway learns when a device is told, and how large the message
-  is. It does not learn by whom, of what, or in which words.
+- The gateway learns when a device is told, how large the message is,
+  and the network address the push came from. It does not learn of
+  what, or in which words.
+- An address no push or phone has used for a long time is let go: a
+  phone that comes back after it subscribes again.
 - A phone whose id changes stops being told until it subscribes again
   (#3712).
