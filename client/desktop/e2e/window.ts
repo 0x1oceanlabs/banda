@@ -999,10 +999,10 @@ export async function workTask(
     .getByRole("option", { name: new RegExp(`^${text},`) })
     .click()
   const card = page.locator("[data-next-card]")
-  const composer = card.getByRole("textbox", { name: "Message to Fake AI" })
-  const thread = card.locator("[data-tile]").filter({ has: composer })
+  const message = page.getByRole("textbox", { name: "Message to Fake AI" })
+  const thread = card.locator("[data-tile]").filter({ has: message })
   await expect(thread).toBeVisible()
-  return { card, thread, composer }
+  return { card, thread, composer: thread.locator(message) }
 }
 
 /** Starts a New Thread with `text` in the Project in front, as the Person
