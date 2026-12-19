@@ -326,7 +326,7 @@ impl Repo {
 
     /// Takes back what a `worktree add` that failed left: its folder, what
     /// git kept of it, and the branch made for it, when one was.
-    async fn take_back(&self, folder: &Path, branch: Option<&str>) {
+    pub(crate) async fn take_back(&self, folder: &Path, branch: Option<&str>) {
         let removed = [
             "worktree".as_ref(),
             "remove".as_ref(),
@@ -541,8 +541,17 @@ impl banda_kernel::Copier for Worktrees {
         of: &Path,
         environment: Arc<dyn Environment>,
         to: &Path,
-    ) -> Result<banda_kernel::Bundled, Refusal> {
-        crate::backup::bundle(&top_at(of, environment).await?, to).await
+        copies: &[banda_kernel::ProjectCopy],
+    ) -> Result<(banda_kernel::Bundled, Vec<(String, banda_kernel::Bundled)>), Refusal> {
+        let repo = top_at(of, environment.clone()).await?;
+        // A Copy no repository reads any more stays out, said by the kernel.
+        let mut taken = Vec::new();
+        for copy in copies {
+            if let Ok(at) = top_at(&copy.folder, environment.clone()).await {
+                taken.push((copy.name.clone(), at));
+            }
+        }
+        crate::backup::bundle(&repo, to, taken).await
     }
 
     async fn unbundle(
@@ -553,6 +562,17 @@ impl banda_kernel::Copier for Worktrees {
         held: &banda_kernel::Bundled,
     ) -> Result<(), Refusal> {
         crate::backup::unbundle(from, into, environment, held).await
+    }
+
+    async fn unbundle_copy(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &banda_kernel::ProjectCopy,
+        held: &banda_kernel::Bundled,
+    ) -> Result<(), Refusal> {
+        let repo = top_at(of, environment.clone()).await?;
+        crate::backup::unbundle_copy(&repo, &copy.folder, environment, &copy.name, held).await
     }
 
     async fn remove(

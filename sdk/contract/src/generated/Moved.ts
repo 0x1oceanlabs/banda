@@ -16,8 +16,8 @@ stays: Array<string>,
 held: Array<string>, 
 /**
  * What its file leaves here: its folder, where no Copier bundles it,
- * or what its bundle left of it; and its Copies. A check knows only
- * whether its folder goes.
+ * or what its bundle left of it, and of each of its Copies. A check
+ * knows only whether its folder goes, and its Copies with it.
  */
 left_out: Array<LeftOut>, 
 /**

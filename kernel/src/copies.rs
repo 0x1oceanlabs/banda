@@ -134,8 +134,9 @@ pub enum Left {
     /// The Project's folder, said by its path: it is no repository with a
     /// commit, whose files this Banda does not carry yet (#2949).
     Folder,
-    /// A Copy of the Project's folder, said by its name: its branch is in
-    /// the file, its folder and its work not committed not yet (#2949).
+    /// A Copy of the Project's folder, said by its name, whose folder was
+    /// not there or no repository: its branch is in the file, its work not
+    /// committed is not (#3052).
     Copy,
     /// A folder git ignores, as `node_modules/`: a build makes it again.
     IgnoredFolder,
@@ -202,15 +203,18 @@ pub trait Copier: Send + Sync + 'static {
     ) -> Result<(), Refusal>;
 
     /// Writes the repository `of` is the top of to `to`, one bundle of
-    /// every ref, its work not committed too, and says what stayed out.
-    /// The folder, its index and its refs are left as they were.
+    /// every ref, its work not committed too, and that of each of `copies`
+    /// it takes, and says what stayed out: the folder's, then each Copy's
+    /// by its name. The folders, their indexes and their refs are left as
+    /// they were.
     async fn bundle(
         &self,
         of: &Path,
         environment: Arc<dyn Environment>,
         to: &Path,
-    ) -> Result<Bundled, Refusal> {
-        let _ = (of, environment, to);
+        copies: &[ProjectCopy],
+    ) -> Result<(Bundled, Vec<(String, Bundled)>), Refusal> {
+        let _ = (of, environment, to, copies);
         Err(Refusal::invalid(
             "This machine bundles no Project's folder.",
         ))
@@ -227,6 +231,21 @@ pub trait Copier: Send + Sync + 'static {
         held: &Bundled,
     ) -> Result<(), Refusal> {
         let _ = (from, into, environment, held);
+        Err(Refusal::invalid(UNBUNDLES_NONE))
+    }
+
+    /// Makes `copy` of the repository `of` is the top of, unbundled from a
+    /// Project's file, in its folder, which is not there: at the commit
+    /// `held` says, its work not committed on top. One it cannot make keeps
+    /// its work on a branch of its own, which the refusal names.
+    async fn unbundle_copy(
+        &self,
+        of: &Path,
+        environment: Arc<dyn Environment>,
+        copy: &ProjectCopy,
+        held: &Bundled,
+    ) -> Result<(), Refusal> {
+        let _ = (of, environment, copy, held);
         Err(Refusal::invalid(UNBUNDLES_NONE))
     }
 }
