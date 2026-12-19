@@ -16,7 +16,7 @@ export type Told = {
    * several at once, each has the thing's and a name after it, `:` between
    * (`callsOf`). */
   key: string
-  /** Its kind, which colours its edge and picks its Mark. */
+  /** Its kind, which picks its Mark. */
   kind: Chime
   title: string
   /** The Project it is of, by name, when the window has more than one;
@@ -40,8 +40,6 @@ export type Told = {
   open?: Button
   /** It plays no sound. */
   silent?: boolean
-  /** Its toast has a button that closes it. */
-  close?: boolean
 }
 
 const KINDS = new Set<string>(["done", "asking", "failed"])
@@ -65,7 +63,6 @@ export function toldOf(args: Args | undefined): Told | null {
     buttons,
     open,
     silent,
-    close,
   } = args
   if (!text(key) || !text(kind) || !KINDS.has(kind) || !text(title)) return null
   if (!Array.isArray(buttons)) return null
@@ -84,7 +81,6 @@ export function toldOf(args: Args | undefined): Told | null {
     buttons: said.slice(0, 2),
     ...(opens ? { open: opens } : {}),
     ...(silent === true ? { silent } : {}),
-    ...(close === true ? { close } : {}),
   }
 }
 

@@ -82,7 +82,6 @@ export function toldOf(project: ProjectId, ended: Ended, about?: string): Args {
         ...(ended.check
           ? { title: ended.message }
           : { title: "Git failed", body: ended.message }),
-        close: true,
       }
 }
 

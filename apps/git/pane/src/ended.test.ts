@@ -42,7 +42,6 @@ test("a run says how it ended in a toast of its Project, a failure with why", ()
     title: "Git failed",
     body: "Git could not push.",
     buttons: [],
-    close: true,
   })
 })
 
@@ -59,7 +58,6 @@ test("a run that may have gone through says so, not that git failed", () => {
     kind: "failed",
     title: "arc went away; Push may have gone through.",
     buttons: [],
-    close: true,
   })
 })
 
