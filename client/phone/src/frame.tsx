@@ -276,7 +276,7 @@ function Tasks({
       }
     }
     // A link that starts while the app is behind already is paused too.
-    if (behind(AppState.currentState)) heard(AppState.currentState)
+    if (AppState.currentState === "background") heard("background")
     const state = AppState.addEventListener("change", heard)
     return () => state.remove()
   }, [engine, link])
