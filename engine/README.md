@@ -486,8 +486,8 @@ same PR.
   its reason.
   `banda start`, `status`, `stop` and `devices` end as they always did,
   the refusal on stdout with exit 1 and 2 for no engine: another
-  machine's window, and its `banda pair`, run them over ssh and read the
-  line and the code (`client/desktop/src/routes.ts`,
-  `platform/network/engine/src/ssh.rs`), and may be of an older build. 69 is for an engine that does not run or
+  machine's engine runs them over ssh as it brings this one for its window
+  or its CLI, and reads the line and the code
+  (`platform/network/engine/src/ssh.rs`), and may be of an older build. 69 is for an engine that does not run or
   answer here; one that could not be started, and another machine out of
   reach, are 2.

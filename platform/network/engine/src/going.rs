@@ -147,10 +147,21 @@ pub struct Coming {
     pub device: DeviceId,
     /// Signs its hello by that device's key.
     pub sign: Signer,
-    /// As the window's page: with the app's origin, which the door holds
-    /// a device paired from a page to, and a parameter a method does not
-    /// take refused. Else as this machine: with no origin.
-    pub page: bool,
+    /// Who says hello there, and so how.
+    pub comes: ComesAs,
+}
+
+/// Who comes to a door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComesAs {
+    /// The window's page: with the app's origin, which the door holds a
+    /// device paired from a page to, and a parameter a method does not
+    /// take refused.
+    Page,
+    /// The Person's `banda` CLI: as the page, from no origin (#3380).
+    Cli,
+    /// This machine, by its host key, to the machines of its network.
+    Machine,
 }
 
 /// A door that said welcome: what its methods answer there. The engine
@@ -300,6 +311,7 @@ impl crate::NetworkModule {
                 host_key: &machine.host_key,
                 device,
                 seed: &seed,
+                comes: ComesAs::Page,
                 told: pinged,
             };
             let went = first_road(&Where::of(&machine).roads(), &mut by).await;
@@ -372,6 +384,34 @@ impl Paired {
             .ok_or_else(|| Refusal::app_unavailable("This engine goes to no machine yet."))
     }
 
+    /// The go by `seed`'s key to `machine`, as the device it knows there:
+    /// from Banda's own page, but a `banda` CLI of the Person's from none.
+    fn as_device<'a>(
+        &'a self,
+        doors: &'a dyn Hello,
+        machine: &'a Machine,
+        seed: &'a Seed,
+    ) -> AsDevice<'a> {
+        AsDevice {
+            doors,
+            dialler: &self.0.dialler,
+            host_key: &machine.host_key,
+            device: machine.device,
+            seed,
+            comes: self.comes_as(seed),
+            told: None,
+        }
+    }
+
+    /// How the device of `seed`'s key comes to a door: the Person's
+    /// `banda` CLI from no page, any other as the window's page.
+    pub(crate) fn comes_as(&self, seed: &Seed) -> ComesAs {
+        match self.bringer(seed) {
+            Some(one) if one.origin.is_none() => ComesAs::Cli,
+            _ => ComesAs::Page,
+        }
+    }
+
     /// The machine of `host_key` the device of `seed`'s key reaches, the
     /// calling one where a device calls: what its go starts from, or why
     /// it may not go.
@@ -408,14 +448,7 @@ impl Paired {
         let dialler = &self.0.dialler;
         let mut there = Where::of(machine);
         there.door = there.door.filter(|_| door);
-        let by = AsDevice {
-            doors,
-            dialler,
-            host_key: &machine.host_key,
-            device: machine.device,
-            seed,
-            told: None,
-        };
+        let by = self.as_device(doors, machine, seed);
         let went = self::go(by, &dialler.reaches, there, seed, retry).await?;
         if let Reach::Refused { .. } = went.0 {
             let host = crate::dialled::host_of(&machine.host_key)?;
@@ -437,14 +470,7 @@ impl Paired {
             why: "it has no door on the tailnet".to_owned(),
             last: None,
         })?;
-        let mut by = AsDevice {
-            doors,
-            dialler: &self.0.dialler,
-            host_key: &machine.host_key,
-            device: machine.device,
-            seed,
-            told: None,
-        };
+        let mut by = self.as_device(doors, machine, seed);
         let (_, welcomed) = first_road(&[(Road::Door, door)], &mut by).await?;
         Ok(welcomed)
     }
@@ -459,14 +485,7 @@ impl Paired {
         seed: &Seed,
         port: u16,
     ) -> Result<Box<dyn Welcomed>, Gone> {
-        let mut by = AsDevice {
-            doors,
-            dialler: &self.0.dialler,
-            host_key: &machine.host_key,
-            device: machine.device,
-            seed,
-            told: None,
-        };
+        let mut by = self.as_device(doors, machine, seed);
         let at = format!("127.0.0.1:{port}");
         let roads = [(Road::Ssh, at.as_str())];
         let went = first_road(&roads, &mut by);
@@ -722,6 +741,9 @@ struct AsDevice<'a> {
     host_key: &'a str,
     device: DeviceId,
     seed: &'a Seed,
+    /// As the window's page, from Banda's own origin, or as the `banda`
+    /// CLI, from none, as `banda --host` comes after it.
+    comes: ComesAs,
     /// Where a ping hears its steps: its go keeps nothing.
     told: Option<Told>,
 }
@@ -764,7 +786,7 @@ impl Ways for AsDevice<'_> {
         let coming = Coming {
             device: self.device,
             sign: self.seed.signer(),
-            page: true,
+            comes: self.comes,
         };
         self.doors.hello(pipe, self.host_key, coming).await
     }
@@ -813,7 +835,7 @@ impl Ways for AsMachine<'_> {
         let coming = Coming {
             device: self.device,
             sign: self.paired.signer(),
-            page: false,
+            comes: ComesAs::Machine,
         };
         let welcomed = self.hello.hello(pipe, self.host_key, coming).await;
         if let Err(Some(refusal)) = &welcomed {
@@ -1416,7 +1438,7 @@ mod tests {
             _: &str,
             coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
-            Ok(Box::new(Welcome(coming.page)))
+            Ok(Box::new(Welcome(coming.comes == ComesAs::Page)))
         }
     }
 
@@ -1508,9 +1530,9 @@ mod tests {
             coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
             // This machine signs by its host key, as no page.
-            assert!(!coming.page && (coming.sign)(b"hello").len() == 64);
+            assert!(coming.comes == ComesAs::Machine && (coming.sign)(b"hello").len() == 64);
             self.said.lock().unwrap().remove(0)?;
-            Ok(Box::new(Welcome(coming.page)))
+            Ok(Box::new(Welcome(false)))
         }
     }
 

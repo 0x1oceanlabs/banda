@@ -2912,16 +2912,21 @@ fn ssh_to_this_machine(dir: &Path) -> String {
 }
 
 /// An `ssh`, in `dir`, that reaches `there` as its own login: a forward
-/// to its door, or a command run as `there`'s `banda`.
+/// to its door, on its stdin and stdout (`-W`) or from a port here (`-L`,
+/// as this machine's engine brings `there` for its CLI, #3380), a config
+/// that forwards nothing (`-G`), or a command run as `there`'s `banda`.
 #[cfg(unix)]
 fn ssh_as(there: &Places, dir: &Path) -> String {
     let at = |path: &Path| path.display().to_string();
     let script = format!(
-        "#!/bin/bash\nfor arg; do last=$arg; done\nwhile [ $# -gt 0 ]; do\n  \
+        "#!/bin/bash\nfor arg; do last=$arg; done\n[ \"$1\" = -G ] && exit 0\n\
+         while [ $# -gt 0 ]; do\n  \
+         if [ \"$1\" = -L ]; then exec perl -e '{}' \"$2\"; fi\n  \
          if [ \"$1\" = -W ]; then\n    exec 3<>\"/dev/tcp/127.0.0.1/${{2#127.0.0.1:}}\" || exit 255\n    \
          cat <&3 &\n    cat >&3\n    kill $! 2>/dev/null\n    exit 0\n  fi\n  shift\ndone\n\
          export BANDA_CONFIG='{}' BANDA_ROOT='{}' BANDA_DATA='{}' BANDA_STATE='{}' BANDA_CACHE='{}'\n\
          exec sh -c \"$last\"\n",
+        common::CARRIES,
         at(&there.config),
         at(&there.root),
         at(&there._dir.path().join("data")),
@@ -2963,7 +2968,16 @@ fn an_agent_has_the_engine_go_to_no_machine_by_ssh() {
         serde_json::from_slice::<Value>(&std::fs::read(&places.shells).ok()?).ok()
     });
     let shells = shells.expect("the session told what its shells get");
+    // The key of a `banda` CLI of the Person's here, which brings a
+    // machine for them (#3380): an Agent's pass brings none by it.
     let seed = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
+    let cli = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+    let cli = base64::Engine::encode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        ring::signature::KeyPair::public_key(&cli).as_ref(),
+    );
+    let add = json!({ "key": cli, "name": "arc CLI", "kind": "cli" });
+    places.ok("network.add", None, add);
     for (method, ask) in [
         ("bring", json!({ "name": "devbox", "seed": seed })),
         ("try_ssh", json!({ "ssh": "devbox" })),
@@ -3372,6 +3386,9 @@ fn a_task_a_paired_device_started_stands_as_the_machines_admin() {
 
     let path = ssh_as(&devbox, here._dir.path());
     hosts_name(&here, "devbox");
+    // This machine's engine pairs its CLI there, by its own ssh (#3380).
+    let (here_engine, _here_stdin, _) = here.serve_with(&[("PATH", &path)]);
+    let _here_ends = Ends(here_engine);
     let mine = |args: &[&str]| here.banda(args).env("PATH", &path).output().unwrap();
 
     let paired = mine(&["pair", "devbox"]);

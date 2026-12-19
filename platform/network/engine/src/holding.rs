@@ -1018,7 +1018,11 @@ mod tests {
             _: &str,
             coming: Coming,
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
-            assert!(coming.page, "a device comes as the page");
+            assert_eq!(
+                coming.comes,
+                crate::ComesAs::Page,
+                "a device comes as the page"
+            );
             self.comers.lock().unwrap().push(coming.device);
             self.hellos.lock().unwrap().pop_front().unwrap_or(Ok(()))?;
             let pongs = self.sessions.lock().unwrap().pop_front();

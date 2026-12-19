@@ -13,7 +13,7 @@ use crate::client::{Client, Comes, Pipe};
 use crate::there::Kept;
 use banda_kernel::{CommandId, DeviceId, Refusal};
 use banda_network::ssh::BySsh;
-use banda_network::{Coming, Gone, Paired, Pinged, Welcomed};
+use banda_network::{ComesAs, Coming, Gone, Paired, Pinged, Welcomed};
 use serde_json::Value;
 
 /// The hello this engine lends at other machines' doors.
@@ -40,16 +40,16 @@ impl banda_network::Hello for Lent {
         let kept = Kept {
             host_key: host_key.to_owned(),
             device: coming.device,
-            door: 0,
         };
-        // A device paired from the window's page comes as it; this
-        // machine, by its host key, as an engine. An engine before
-        // 7c43bd48e, as Stable 0.2697's, signs no goodbye: this machine's
-        // go, which keeps none, takes its words as they are (#3045).
-        let comes = if coming.page {
-            Comes::Device
-        } else {
-            Comes::Engine
+        // A device paired from the window's page comes as it, and the
+        // Person's `banda` CLI as it from no page; this machine, by its
+        // host key, as an engine. An engine before 7c43bd48e, as Stable
+        // 0.2697's, signs no goodbye: this machine's go, which keeps none,
+        // takes its words as they are (#3045).
+        let comes = match coming.comes {
+            ComesAs::Page => Comes::Device { page: true },
+            ComesAs::Cli => Comes::Device { page: false },
+            ComesAs::Machine => Comes::Engine,
         };
         let at = Client::at_door(pipe, &kept, &*coming.sign, "No door answers there.", comes);
         match at.await {

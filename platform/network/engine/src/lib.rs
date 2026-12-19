@@ -68,7 +68,7 @@ mod joining;
 mod keys;
 mod listens;
 pub use handed::{Hand, Machine, Reaching, Unhand};
-mod host;
+pub mod host;
 mod invited;
 mod log;
 pub mod meeting;
@@ -94,7 +94,8 @@ pub use bringing::{Bring, Was};
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
 pub use going::{
-    Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Step, WAITS_FIRST, WAITS_MOST, Welcomed,
+    ComesAs, Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Step, WAITS_FIRST, WAITS_MOST,
+    Welcomed,
 };
 use handed::reaching;
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
@@ -1624,8 +1625,9 @@ banda_kernel::methods! {
         /// keeps a line to its door while no other road answers. An engine
         /// that stopped there as asked is started only with `start`. Where
         /// ssh goes is the row's, never the call's. For the Person's
-        /// gesture at this machine's window alone: a program on the machine
-        /// with no pass (`here`), and only by the window's own key.
+        /// gesture at this machine: a program on the machine with no pass
+        /// (`here`), by the key of this machine's window or of the
+        /// Person's `banda` CLI, which is paired there as a CLI.
         stream bring(Bring) -> Held, Administer, here;
         /// Test: what is at the address the Person typed, or a row has, asked
         /// by this machine's own ssh, starting nothing there (#837): its

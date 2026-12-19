@@ -2222,6 +2222,32 @@ fn only_the_forge_crate_names_a_pull_request_s_or_an_issue_s_path() {
     );
 }
 
+/// Where the engine's Rust names `cli-hosts.json`, by file and how often
+/// (#3380, E): what a `banda` from before kept of each machine it paired
+/// at, which this machine's engine keeps now, as it keeps the window's. It
+/// is read once, to hand it to the engine, and by `--host` on an engine
+/// from before E, and written no more. A list that only falls, to none
+/// once no Banda from before E is gone back to.
+// list: cli-hosts-named
+const CLI_HOSTS_NAMED: &[(&str, usize)] = &[
+    // The move to the engine, and the door through ssh an engine from
+    // before E leaves the CLI.
+    ("engine/src/there.rs", 1),
+];
+
+#[test]
+fn only_the_cli_s_move_names_cli_hosts_json() {
+    let roots = (["apps", "platform", "engine/src"]
+        .iter()
+        .chain(&KERNEL_SOURCES))
+    .map(|root| repository().join(root))
+    .collect::<Vec<_>>();
+    let found = counted(&roots, |_, _, code| {
+        holds(&cut::spoken(code), &["cli-hosts.json"])
+    });
+    falls(found, CLI_HOSTS_NAMED, "what names cli-hosts.json");
+}
+
 /// Where the network module's crate names iroh outside its relay's
 /// adapter (`dialled.rs`, `relayed.rs`), by file and how often (#3045,
 /// 3b-2): what crosses the relay is a pipe, and a key is the kernel's

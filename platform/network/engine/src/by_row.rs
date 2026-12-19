@@ -432,11 +432,11 @@ impl Go {
 }
 
 impl Paired {
-    /// Hands the window of `seed` the machine `brought` with the roads
-    /// `said` there, and each it says none of as it had it, as the device
-    /// it is there now.
+    /// Hands the window, or the `banda` CLI, of `seed` the machine
+    /// `brought` with the roads `said` there, and each it says none of as
+    /// it had it, as the device it is there now.
     fn keeps_roads(&self, seed: &Seed, brought: &Brought, said: Said) {
-        let Some(window) = self.window_device(seed) else {
+        let Some(window) = self.bringer(seed).map(|one| one.id) else {
             return;
         };
         let had = (self.reached(Some(window)).into_iter())
@@ -624,6 +624,7 @@ mod tests {
         let kept = |relays: bool, said: &[Said]| {
             let (_dir, paired, seed) = crate::bringing::tests::here("", relays);
             let window = crate::Add {
+                kind: crate::DeviceKind::Desktop,
                 origin: Some(banda_kernel::api::APP_ORIGIN.to_owned()),
                 ..crate::tests::add(&seed.public_text(), "window")
             };

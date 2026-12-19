@@ -389,14 +389,27 @@ impl Row {
         }
     }
 
-    /// Pairs the window of the public key `key` there, by the ssh login:
-    /// the device it is there.
-    async fn pairs(&self, here: &Here, key: &str, signs: &Signs) -> Result<DeviceId, Not> {
-        let words = format!(
-            "devices add --key {key} --name \"{}\" --kind desktop --origin {}",
-            own_name(&here.name),
-            banda_kernel::api::APP_ORIGIN
-        );
+    /// Pairs the window of the public key `key` there, by the ssh login,
+    /// or the `banda` CLI where `cli`, from no page, as `banda --host`
+    /// comes: the device it is there.
+    async fn pairs(
+        &self,
+        here: &Here,
+        key: &str,
+        cli: bool,
+        signs: &Signs,
+    ) -> Result<DeviceId, Not> {
+        let words = match cli {
+            true => format!(
+                "devices add --key {key} --name \"{}\" --kind cli",
+                crate::ssh::cli_name(&here.name)
+            ),
+            false => format!(
+                "devices add --key {key} --name \"{}\" --kind desktop --origin {}",
+                own_name(&here.name),
+                banda_kernel::api::APP_ORIGIN
+            ),
+        };
         let added: Result<Added, Not> = self.says(here, &words, signs).await;
         added.map(|added| added.ok.id).map_err(|not| {
             tracing::warn!(machine = self.name(), ?not, "it did not pair this device");
@@ -479,7 +492,14 @@ impl Paired {
         let brought = Brought {
             name: row.name().to_owned(),
             ssh: row.ssh().to_owned(),
-            device: row.pairs(here, &key, signs).await?,
+            device: row
+                .pairs(
+                    here,
+                    &key,
+                    self.comes_as(seed) == crate::ComesAs::Cli,
+                    signs,
+                )
+                .await?,
             key,
             host_key,
         };
@@ -592,12 +612,15 @@ impl Paired {
         self.keep_brought(here, &brought)
     }
 
-    /// Brings the machine of `ask`'s row and holds the window there while
-    /// it is heard (`network.bring`): the hold's word as it changes, with
-    /// the host key of the machine held.
+    /// Brings the machine of `ask`'s row and holds the window, or the
+    /// `banda` CLI, there while it is heard (`network.bring`): the hold's
+    /// word as it changes, with the host key of the machine held.
     pub fn bring(&self, mut ask: Bring) -> Result<Stream, Refusal> {
-        self.window_device(&ask.seed).ok_or_else(|| {
-            Refusal::forbidden("Only this machine's own window brings a machine by ssh.")
+        self.bringer(&ask.seed).ok_or_else(|| {
+            Refusal::forbidden(
+                "Only this machine's own window, or a banda CLI of yours, connects a machine by \
+                 ssh.",
+            )
         })?;
         let doors = self.doors()?;
         if let Some(was) = ask.was.take() {
@@ -708,9 +731,10 @@ impl Paired {
 
 impl crate::NetworkModule {
     /// Brings a row of `hosts.toml` (`network.bring`): for this machine's
-    /// own window alone, as the Person's gesture there. An Agent's pass
-    /// does not reach the method, and a device at the door is refused by
-    /// `here`; one that came this far is refused here too.
+    /// own window, or a `banda` CLI of the Person's, as the Person's
+    /// gesture there. An Agent's pass does not reach the method, and a
+    /// device at the door is refused by `here`; one that came this far is
+    /// refused here too.
     pub(crate) async fn bring(&self, call: Call, ask: Bring) -> Result<Stream, Refusal> {
         if call.device().is_some() {
             return Err(Refusal::forbidden(
@@ -793,6 +817,48 @@ pub(crate) mod tests {
         );
     }
 
+    /// #3380, E: a row is brought by the key of this machine's window, or
+    /// of a `banda` CLI the Person paired here, which is paired there as a
+    /// CLI; a phone's, a tab's, a CLI's paired from a page and a key paired
+    /// nowhere bring none. An Agent's pass and a device at the door do not
+    /// reach the method (`engine/tests`).
+    #[test]
+    fn the_window_and_the_person_s_cli_bring_a_row_and_no_other_device_does() {
+        let (_dir, paired, window) = here(ARC, true);
+        let pair = |seed: u8, kind: &str, origin: Option<&str>, here: bool| {
+            let add = json!({
+                "key": key(seed), "name": "it", "kind": kind, "origin": origin, "here": here,
+            });
+            let add: Add = serde_json::from_value(add).unwrap();
+            paired.add_as(add, None, paired.0.owner).unwrap();
+            Seed([seed; 32])
+        };
+        let window = pair(window.0[0], "desktop", None, true);
+        let cli = pair(1, "cli", None, false);
+        let bringer = |seed: &Seed| paired.bringer(seed).map(|one| (one.kind, one.origin));
+        let window_origin = Some(banda_kernel::api::APP_ORIGIN.to_owned());
+        assert_eq!(bringer(&window), Some((DeviceKind::Desktop, window_origin)));
+        assert_eq!(bringer(&cli), Some((DeviceKind::Cli, None)));
+        let others = [
+            pair(2, "phone", Some("https://arc.example"), false),
+            pair(3, "browser", Some("https://arc.example"), false),
+            pair(4, "cli", Some("https://arc.example"), false),
+            pair(5, "desktop", None, false),
+            Seed([6; 32]),
+        ];
+        for seed in others {
+            assert!(paired.bringer(&seed).is_none(), "{}", seed.public_text());
+            let ask = Bring {
+                name: "arc".to_owned(),
+                seed,
+                start: false,
+                was: None,
+            };
+            let refused = paired.bring(ask).err().unwrap();
+            assert_eq!(refused.code, Code::Forbidden, "{refused}");
+        }
+    }
+
     #[test]
     fn this_device_s_name_goes_there_with_nothing_a_shell_reads() {
         assert_eq!(own_name("Roma's MacBook"), "Romas MacBook");
@@ -803,6 +869,8 @@ pub(crate) mod tests {
         );
         assert_eq!(own_name(" $() "), "This device");
         assert_eq!(own_name(&"x".repeat(200)).len(), 64);
+        assert_eq!(crate::ssh::cli_name("Roma's MacBook"), "Romas MacBook CLI");
+        assert_eq!(crate::ssh::cli_name(" $() "), "banda CLI");
     }
 
     #[test]

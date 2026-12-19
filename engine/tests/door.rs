@@ -2,6 +2,9 @@
 //! device that comes in over a WebSocket by its own key.
 
 mod common;
+
+#[cfg(unix)]
+use common::CARRIES;
 // A client's socket and its frames, as the kernel's tests of the door
 // have them.
 #[path = "../../kernel/tests/common/mod.rs"]
@@ -690,28 +693,6 @@ async fn a_device_with_an_invitation_is_paired_with_no_one_asked_and_no_second_o
     assert_eq!(goodbye["reason"]["code"], "forbidden", "{goodbye}");
 }
 
-/// `ssh -L 127.0.0.1:<here>:127.0.0.1:<there>`, for [`fake_ssh`]: one
-/// process that listens, as the engine asks which one does, and one for
-/// each connection, which ends with it.
-#[cfg(unix)]
-const CARRIES: &str = r#"use IO::Socket::INET; use IO::Select;
-my (undef, $from, undef, $to) = split /:/, $ARGV[0]; $SIG{CHLD} = "IGNORE";
-my $at = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $from,
-  Listen => 9, ReuseAddr => 1) or exit 255;
-my $up = getppid();
-while (my $one = $at->accept) {
-  next if fork; close $at; my $parent = getppid();
-  my $two = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $to) or exit;
-  my $both = IO::Select->new($one, $two);
-  while (getppid() == $parent) {
-    for my $read ($both->can_read(0.2)) {
-      sysread($read, my $got, 65536) or exit;
-      syswrite($read == $one ? $two : $one, $got);
-    }
-  }
-  exit;
-}"#;
-
 /// An `ssh` for the test, in `bin` of `here`: the machine it reaches is
 /// `there`'s engine, on this one. With `-W` it carries its stdin and
 /// stdout to the port named, as ssh does; with `-L` it listens here and
@@ -751,23 +732,20 @@ fn fake_ssh(here: &tempfile::TempDir, there: &tempfile::TempDir) -> String {
     )
 }
 
+/// #3380, E: the CLI is a device of this machine, the Person's `banda`
+/// CLI, and this machine's engine brings another for it as it brings one
+/// for the window: `banda pair` and `banda --host` go by that engine, which
+/// keeps the one record of the machine, and no `cli-hosts.json` is written.
+/// A CLI paired before is taken as it was, with no ssh asked to pair it;
+/// one kept by a host key that door does not prove is paired again by the
+/// login.
 #[cfg(unix)]
 #[test]
 fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its_own() {
     let arc = Engine::start();
-    let here = tempfile::tempdir().unwrap();
-    let path = fake_ssh(&here, &arc.dir);
-    std::fs::create_dir_all(here.path().join("config")).unwrap();
-    std::fs::write(
-        here.path().join("config/hosts.toml"),
-        format!(
-            "[[hosts]]\nname = \"arc\"\nssh = \"roma@arc\"\nbanda = \"{}\"\n",
-            env!("CARGO_BIN_EXE_banda")
-        ),
-    )
-    .unwrap();
+    let (here, _) = an_engine_beside(&arc);
     let mine = |args: &[&str]| {
-        let output = banda(&here, args).env("PATH", &path).output().unwrap();
+        let output = banda(&here.dir, args).output().unwrap();
         let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         let erred = String::from_utf8_lossy(&output.stderr).into_owned();
         // `status` says its refusal on stdout, as another machine's window
@@ -779,19 +757,8 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
         (output.status.success(), value, erred)
     };
 
-    // Not paired yet: it says how, and nothing went there.
-    let (ok, refused, _) = mine(&["--host", "arc", "status"]);
-    assert!(!ok);
-    assert_eq!(refused["error"]["code"], "invalid", "{refused}");
-    assert!(
-        refused["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("banda pair arc"),
-        "{refused}"
-    );
-
-    // Paired by the login: arc lists it as a CLI, with no origin.
+    // Paired by the login: arc lists it as a CLI, with no origin, and so
+    // does this machine, as the Person's.
     let (ok, paired, erred) = mine(&["pair", "arc"]);
     assert!(ok, "{paired} {erred}");
     assert_eq!(paired["ok"]["host_key"], arc.host_key());
@@ -804,11 +771,17 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
         "{device}"
     );
     assert!(device.get("origin").is_none_or(Value::is_null), "{device}");
+    let ours = here.banda(&["devices", "list"]);
+    let cli = (ours["ok"]["devices"].as_array().unwrap().iter())
+        .find(|one| one["kind"] == "cli")
+        .cloned()
+        .unwrap_or_else(|| panic!("{ours}"));
+    assert!(cli.get("origin").is_none_or(Value::is_null), "{cli}");
+    assert_eq!(cli["key"], device["key"], "one key, here and there");
     // Its key is its owner's alone.
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(here.path().join("state/cli.key"))
+        let mode = std::fs::metadata(here.dir.path().join("state/cli.key"))
             .unwrap()
             .permissions()
             .mode();
@@ -825,39 +798,66 @@ fn the_cli_pairs_by_its_ssh_login_and_acts_on_another_machine_as_a_device_of_its
     let (ok, listed, erred) = mine(&["--host", "arc", "call", "network.list"]);
     assert!(ok, "{listed} {erred}");
     assert_eq!(listed["ok"]["host_key"], arc.host_key());
-    // No engine was started here, and what is this machine's alone is
-    // refused there.
-    assert!(!here.path().join("state/engine.json").exists());
+    // What is this machine's alone is refused there, and the engine keeps
+    // the record: none is written beside it.
     let (ok, refused, _) = mine(&["--host", "arc", "stop"]);
     assert!(!ok);
     assert_eq!(refused["error"]["code"], "invalid", "{refused}");
+    assert!(!here.dir.path().join("state/cli-hosts.json").exists());
+    assert_eq!(paired_by_ssh(&here), 1, "{:#?}", ssh_starts(&here));
 
-    // A door that proves another key is told nothing.
-    let kept = here.path().join("state/cli-hosts.json");
-    let was = std::fs::read_to_string(&kept).unwrap();
-    std::fs::write(&kept, was.replace(arc.host_key(), &public(&key()))).unwrap();
-    let (ok, refused, _) = mine(&["--host", "arc", "call", "network.list"]);
-    assert!(!ok);
-    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
-    std::fs::write(&kept, was).unwrap();
+    // What a CLI from before kept is taken once, as it was paired: no ssh
+    // pairs it again, and the file stays as it was.
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let before = public(&Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap());
+    std::fs::write(here.dir.path().join("state/cli.key"), pkcs8.as_ref()).unwrap();
+    let add = [
+        "devices", "add", "--key", &before, "--kind", "cli", "--name", "old CLI",
+    ];
+    let added = arc.banda(&add);
+    let device = added["ok"]["id"].clone();
+    let kept = json!({ "arc": { "host_key": arc.host_key(), "device": device, "door": 1 } });
+    let file = here.dir.path().join("state/cli-hosts.json");
+    std::fs::write(&file, kept.to_string()).unwrap();
+    let (ok, listed, erred) = mine(&["--host", "arc", "call", "network.list"]);
+    assert!(ok, "{listed} {erred}");
+    assert!(here.dir.path().join("state/cli-hosts.moved").exists());
+    assert_eq!(paired_by_ssh(&here), 1, "{:#?}", ssh_starts(&here));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), kept.to_string());
 
-    // Removed there, it is let in no more.
-    arc.banda(&["devices", "remove", device["id"].as_str().unwrap()]);
-    let (ok, refused, erred) = mine(&["--host", "arc", "call", "network.list"]);
-    assert!(!ok);
-    // With what the CLI said beside: this failed with no refusal at all,
-    // and nothing told why (#2461).
-    assert_eq!(refused["error"]["code"], "revoked", "{refused}: {erred:?}");
+    // Where ssh fails, the CLI says why, as the engine says it.
+    let ssh = "#!/bin/sh\n[ \"$1\" = -G ] && exit 0\n\
+               echo 'roma@arc: Permission denied (publickey).' >&2\nexit 255\n";
+    std::fs::write(here.dir.path().join("bin/ssh"), ssh).unwrap();
+    let mut row = std::fs::read_to_string(here.dir.path().join("config/hosts.toml")).unwrap();
+    row = row.replace("name = \"arc\"", "name = \"devbox\"");
+    std::fs::write(here.dir.path().join("config/hosts.toml"), &row).unwrap();
+    let (ok, refused, erred) = mine(&["pair", "devbox"]);
+    assert!(!ok, "{refused}");
+    assert!(erred.contains("ssh could not reach roma@arc"), "{erred}");
 
-    // What ssh says as it pairs reaches the Person: why it was refused, or
-    // a sign-in's link it waits on.
-    let ssh = "#!/bin/sh\necho 'roma@arc: Permission denied (publickey).' >&2\nexit 255\n";
-    std::fs::write(here.path().join("bin/ssh"), ssh).unwrap();
-    let refused = banda(&here, &["pair", "arc"]).env("PATH", &path).output();
-    let refused = refused.unwrap();
-    let erred = String::from_utf8_lossy(&refused.stderr);
-    assert!(!refused.status.success());
-    assert!(erred.contains("Permission denied (publickey)"), "{erred}");
+    // A record of arc whose host key arc's door does not prove: this
+    // machine's engine believes arc about its own key as ssh reaches it, as
+    // for the window, keeps that one, and pairs the CLI there again by the
+    // login; the door the CLI comes to proves it.
+    let dir = here.stop();
+    let path = fake_ssh(&dir, &arc.dir);
+    let hosts = dir.path().join("config/hosts.toml");
+    std::fs::write(&hosts, row.replace("name = \"devbox\"", "name = \"arc\"")).unwrap();
+    let brought = dir.path().join("state/brought.json");
+    let was = std::fs::read_to_string(&brought).unwrap();
+    std::fs::write(&brought, was.replace(arc.host_key(), &public(&key()))).unwrap();
+    let here = Engine::start_on(dir, Some(path));
+    let mut asked = banda(&here.dir, &["--host", "arc", "call", "network.list"]);
+    let output = asked.output().unwrap();
+    let erred = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{erred}");
+    let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listed["ok"]["host_key"], arc.host_key(), "{listed}");
+    let kept: Value = serde_json::from_slice(&std::fs::read(&brought).unwrap()).unwrap();
+    let kept = (kept.as_array().unwrap().iter()).find(|one| one["key"] == before.as_str());
+    assert_eq!(kept.unwrap()["host_key"], arc.host_key(), "{kept:?}");
+    assert_eq!(paired_by_ssh(&here), 2, "{:#?}", ssh_starts(&here));
 }
 
 /// `network.bring` of row `arc`, as main hears it: each word as it comes.
@@ -926,6 +926,14 @@ fn an_engine_beside(there: &Engine) -> (Engine, [u8; 32]) {
     (here, seed)
 }
 
+/// How many times `here`'s ssh paired a device there.
+#[cfg(unix)]
+fn paired_by_ssh(here: &Engine) -> usize {
+    (ssh_starts(here).iter())
+        .filter(|one| one.contains("devices add"))
+        .count()
+}
+
 #[cfg(unix)]
 fn ssh_starts(here: &Engine) -> Vec<String> {
     let starts = std::fs::read_to_string(here.dir.path().join("ssh-starts"));
@@ -975,10 +983,7 @@ async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() 
     assert!(why.starts_with("it stopped answering through ssh"), "{why}");
     let again = brings.until("live");
     assert_eq!(again["device"], live["device"], "{again}");
-    let paired = (ssh_starts(&here).iter())
-        .filter(|one| one.contains("devices add"))
-        .count();
-    assert_eq!(paired, 1);
+    assert_eq!(paired_by_ssh(&here), 1);
 
     // Nobody hears it: its ssh goes with it.
     let line = format!("127.0.0.1:{}:127.0.0.1:{}", port(&again), arc.door());

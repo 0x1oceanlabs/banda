@@ -111,3 +111,24 @@ pub fn wait_for<T>(within: Duration, mut found: impl FnMut() -> Option<T>) -> Op
     }
     None
 }
+
+/// `ssh -L 127.0.0.1:<here>:127.0.0.1:<there>`, for a test's fake `ssh`: one
+/// process that listens, as the engine asks which one does, and one for
+/// each connection, which ends with it.
+pub const CARRIES: &str = r#"use IO::Socket::INET; use IO::Select;
+my (undef, $from, undef, $to) = split /:/, $ARGV[0]; $SIG{CHLD} = "IGNORE";
+my $at = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $from,
+  Listen => 9, ReuseAddr => 1) or exit 255;
+my $up = getppid();
+while (my $one = $at->accept) {
+  next if fork; close $at; my $parent = getppid();
+  my $two = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $to) or exit;
+  my $both = IO::Select->new($one, $two);
+  while (getppid() == $parent) {
+    for my $read ($both->can_read(0.2)) {
+      sysread($read, my $got, 65536) or exit;
+      syswrite($read == $one ? $two : $one, $got);
+    }
+  }
+  exit;
+}"#;

@@ -420,10 +420,8 @@ The engine's program starts `ssh` in one place, `platform/network/engine/src/ssh
 (#3380): for a row of `hosts.toml`, by its name, what a `banda` there
 says, a pipe to its door, and a line: `ssh -N -L` from a loopback port
 here, which that ssh's own process listens on (`listens.rs`), to one
-there. `banda pair`
-and `banda --host` go by it
-with the Person at a terminal, who may be asked; a Task's move and the
-window's machines by one that
+there. A Task's move, the window's machines and the CLI's (`banda pair`,
+`banda --host`) go by one that
 asks nothing, lent the session's ssh agent where the engine has none, and
 that ends with it. Where ssh goes
 is a `Row`, which only that file makes: a call's name finds one or none,
@@ -457,8 +455,18 @@ proved is refused: the window has one key at every door. Its word is
 sign-in, the line's too: once it is live, the hold's own pings, not
 ssh's, end the line of a machine gone silent. Only the Person's gesture on this machine
 brings one: the method is `here`, has no pass and takes the key of this
-machine's own window, so no Agent and no device at the door has this
-machine start an ssh.
+machine's own window, or of a `banda` CLI the Person paired here, so no
+Agent and no device at the door has this machine start an ssh.
+
+The CLI is a device of this machine, kind `cli`, from no page
+(`engine/src/there.rs` of the program, #3380, E): it adds itself once,
+and `banda pair` and `banda --host` are `network.bring` by its key, which
+pairs it there by the login as a CLI and holds it there as the window, its
+hold's session coming from no page. The CLI then says hello at the
+address the hold gives, as that device. What a `banda` from before kept in
+`cli-hosts.json` is handed to the engine once (`was`), and an engine from
+before E, which refuses the CLI's key, leaves `--host` the door through
+ssh that file kept.
 
 What else the Person asks of a machine by ssh is the engine's too
 (`engine/src/trying.rs`, #3380), each a method of the same kind:
