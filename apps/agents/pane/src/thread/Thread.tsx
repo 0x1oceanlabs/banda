@@ -527,7 +527,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // Files dropped anywhere on the Pane join the message.
     <div
       ref={root}
-      className="@container/thread relative flex h-full min-h-0 flex-col"
+      className="@container/thread relative flex h-full min-h-0 flex-col has-[[data-esc-stops]:focus]:[--stop-hint:block]"
       style={
         {
           "--thread-zoom": zoom.zoom,
@@ -745,7 +745,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     name={name}
                     short={short}
                     answering={acting}
-                    escStops={!asks.takesEsc && held === undefined}
+                    escStops={next && asks.escStops && held === undefined}
                     writers={writers}
                     queue={queue}
                     moves={moves}
@@ -917,7 +917,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             keep={keep}
             onSend={replies.send}
             onStop={stop}
-            asked={asks.takesEsc}
+            escStops={asks.escStops}
             paste={
               run && ((plain) => run(plain ? "edit.paste-plain" : "edit.paste"))
             }

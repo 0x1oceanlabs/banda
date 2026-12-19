@@ -66,6 +66,8 @@ export function useSuggestions({
   })
   const menus = [slash, files, skillMenu]
   return {
+    /** Escape closes the list while one is open, including an empty one. */
+    open: menus.some((menu) => menu.open),
     /** The list open, above the box. */
     menu: (
       <>

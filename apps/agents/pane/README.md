@@ -35,6 +35,10 @@ when available. The delivery state and any reason stay visible. Find
 opens messages with matching text while searching, keeping manually
 opened ones. A match in the destination alone leaves the message folded.
 
+The Thread decides whether Escape stops the turn. The composer marks
+its editor with `data-esc-stops` while a suggestion list leaves the key
+free. The working line shows the hint on hover while that editor has focus.
+
 ## A new entry
 
 When a Thread is to show something new:

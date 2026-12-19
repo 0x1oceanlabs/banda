@@ -227,8 +227,7 @@ export function Transcript({
     name,
     harness: state.harness,
     answering,
-    // The old window's composer says it.
-    escStops: overlay && escStops && turn?.state === "running",
+    escStops,
     later,
     moves,
     folder,

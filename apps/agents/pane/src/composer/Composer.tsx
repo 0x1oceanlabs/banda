@@ -87,7 +87,7 @@ export function Composer({
   onEditLast,
   onSend,
   onStop,
-  asked = false,
+  escStops,
   paste,
   children,
   ref,
@@ -155,9 +155,8 @@ export function Composer({
    * resolves whether it went. */
   onSend: (text: string, images: Image[], steer: boolean) => Promise<boolean>
   onStop: (turn: TurnView) => void
-  /** A Question waits in the Thread, whose Esc says no: Esc stops
-   * nothing then. */
-  asked?: boolean
+  /** Escape stops the running turn unless a suggestion list takes it. */
+  escStops: boolean
   /** Pastes what the clipboard holds into the focused field, or its text
    * alone; none where no window does. */
   paste?: (plain: boolean) => void
@@ -221,9 +220,7 @@ export function Composer({
   )
   const ready = sendable({ written, over, busy: busy || images.busy, held })
   const keyFor = useKeyLabel()
-  // The turn Esc stops: one that runs, never a message that waits, and
-  // none while a Question's Esc says no.
-  const runs = working?.state === "running" && !asked ? working : undefined
+  const runs = escStops ? working : undefined
   // The turn Esc stopped, so a held or second Esc asks no more.
   const stopped = useRef<string>(undefined)
   // The new window has one button and no sign beside it: the chat's last
@@ -377,6 +374,7 @@ export function Composer({
                 known={known}
                 attributes={{
                   "aria-label": `Message to ${name}`,
+                  "data-esc-stops": runs && !suggestions.open ? "" : undefined,
                   ...suggestions.field,
                 }}
                 className="max-h-48 px-3.5 pt-3 pb-1.5"

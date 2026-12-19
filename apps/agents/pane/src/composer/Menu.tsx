@@ -135,5 +135,5 @@ export function useMenu<T>({
       }
     : {}
 
-  return { menu, field, onKeyDown }
+  return { open, menu, field, onKeyDown }
 }

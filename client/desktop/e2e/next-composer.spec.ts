@@ -84,6 +84,16 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await expect(esc).toBeVisible()
   await pictures(window, "next-composer-works")
 
+  // The list takes Esc until it closes. Keep the pointer still and
+  // check the hint with the field, before the next tick of the clock.
+  await working.hover()
+  await box.fill("/")
+  await expect(box).toHaveAttribute("aria-haspopup", "listbox")
+  expect(await esc.isVisible()).toBe(false)
+  await box.press("Escape")
+  await expect(box).not.toHaveAttribute("aria-haspopup", "listbox")
+  expect(await esc.isVisible()).toBe(true)
+
   // Written: ↑ again, whichever way Enter sends; nothing beside it.
   await box.fill("keep this")
   await expect(button("Steer")).toHaveAttribute(

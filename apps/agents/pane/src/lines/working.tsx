@@ -1,4 +1,3 @@
-import { useRef, useSyncExternalStore } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
 import {
   Trace,
@@ -111,40 +110,14 @@ export function WorkingLine({ line, facts }: LineProps<"working">) {
   )
 }
 
-/** "· esc to stop", while the focus is in the Thread's message box, whose
- * key it is: from anywhere else Esc stops nothing, nor while a list open in
- * the box takes it, and it says nothing (#2742, row 60). */
+/** The focused editor marks when it owns Escape. Show the key only
+ * under the pointer in that same Thread (#2742, row 60). */
 function EscStops() {
   const key = useKeyLabel()("agents.composer.stop")
-  const at = useRef<HTMLSpanElement>(null)
-  const writing = useSyncExternalStore(onWriting, () => {
-    const focused = document.activeElement
-    return (
-      focused instanceof HTMLElement &&
-      focused.isContentEditable &&
-      !focused.hasAttribute("aria-haspopup") &&
-      focused.closest("[data-chat]") !== null &&
-      at.current?.closest("[data-focused]")?.contains(focused) === true
-    )
-  })
+  if (!key) return null
   return (
-    <span
-      ref={at}
-      hidden={!writing || !key}
-      className="max-w-28 shrink-0 truncate text-meta group-[:not(:hover)]/working:hidden"
-    >
+    <span className="hidden max-w-28 shrink-0 truncate text-meta group-[:hover]/working:[display:var(--stop-hint,none)]">
       · {key} to stop
     </span>
   )
-}
-
-/** What may change it: the focus, and a key, which opens a list or shuts
- * it: read as the key goes up, when the box says so. */
-const WRITING = ["focusin", "focusout", "keyup"] as const
-
-function onWriting(changed: () => void) {
-  for (const type of WRITING) document.addEventListener(type, changed)
-  return () => {
-    for (const type of WRITING) document.removeEventListener(type, changed)
-  }
 }
