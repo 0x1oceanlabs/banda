@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
+import { rootCertificates } from "node:tls"
 import { dirname, join, relative } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
@@ -76,7 +77,7 @@ describe.skipIf(!resources)(
       60_000
     )
 
-    it("runs as Node, as the engine runs it, reads NODE_OPTIONS and its own asar", () => {
+    it("runs as Node, as the engine runs it, trusts NODE_EXTRA_CA_CERTS and reads its own asar", () => {
       // The app's own Electron, beside its resources: on macOS the one
       // program in Contents/MacOS, elsewhere the executable it is named.
       const app = dirname(resources ?? "")
@@ -89,30 +90,31 @@ describe.skipIf(!resources)(
             )
       // The fuses (electron-builder.config.mjs) leave both on: the Agents'
       // adapters, the browser's driver and the Apps' workers run so, and
-      // NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's too. And it reads its
-      // own asar, which the window's code is loaded from.
+      // trust a company's own authority by NODE_EXTRA_CA_CERTS, which
+      // NODE_OPTIONS's fuse turns off too. NODE_OPTIONS itself is not tried:
+      // a signed Mac's Electron drops it where a program of another app, as
+      // this test's Node, starts it. And it reads its own asar, which the
+      // window's code is loaded from.
       const asar = join(resources ?? "", "app.asar", "package.json")
-      const required = join(folder("node-options"), "required.cjs")
-      writeFileSync(required, 'process.stdout.write("required ")')
+      const authority = join(folder("authority"), "authority.pem")
+      writeFileSync(authority, rootCertificates[0] ?? "")
       const out = execFileSync(
         electron,
         [
           "-e",
-          `process.stdout.write(require(${JSON.stringify(asar)}).name + " " + process.versions.node)`,
+          `process.stdout.write([require(${JSON.stringify(asar)}).name, require("node:tls").getCACertificates("extra").length].join(" "))`,
         ],
         {
           env: {
             ...process.env,
             ELECTRON_RUN_AS_NODE: "1",
-            NODE_OPTIONS: `--require ${JSON.stringify(required)}`,
+            NODE_EXTRA_CA_CERTS: authority,
           },
           encoding: "utf8",
           timeout: 50_000,
         }
       )
-      expect(out).toMatch(
-        new RegExp(`^required ${channel.folder} \\d+\\.\\d+\\.\\d+$`)
-      )
+      expect(out).toBe(`${channel.folder} 1`)
     }, 60_000)
 
     it.live.skipIf(!bundle)(

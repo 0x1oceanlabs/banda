@@ -226,11 +226,11 @@ test("the Mac's app is signed with a Developer ID where the pack is given one, e
     expect(entitlements).toContain(`com.apple.security.cs.${right}`)
 })
 
-test("the packed Electron still runs as Node and reads NODE_OPTIONS, and refuses a debugger and code outside its asar (#348)", async () => {
+test("the packed Electron still runs as Node and reads NODE_OPTIONS and NODE_EXTRA_CA_CERTS, and refuses a debugger and code outside its asar (#348)", async () => {
   // The engine runs the adapters, the browser's driver and the Apps'
   // workers on it as Node; NODE_OPTIONS's fuse is NODE_EXTRA_CA_CERTS's
   // too, by which they trust a company's own authority. packed.test.ts
-  // tries both on what was packed.
+  // tries Node and NODE_EXTRA_CA_CERTS on what was packed.
   expect((await config()).electronFuses).toEqual({
     runAsNode: true,
     enableNodeOptionsEnvironmentVariable: true,
