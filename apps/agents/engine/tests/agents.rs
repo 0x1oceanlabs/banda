@@ -3898,8 +3898,10 @@ async fn a_threads_settings_become_its_harnesss_options() {
         "message: Mode plan, model smart, brief true"
     );
 
+    assert!(world.listed(&thread).await.plan_mode);
     let (_, view) = world.finish(Some(&thread), "plan done").await;
     assert_eq!(last_reply(&view), "message: The plan is ready.");
+    assert!(!world.listed(&thread).await.plan_mode);
     assert_eq!(
         (view.settings.mode, view.settings.plan),
         (Mode::AcceptEdits, false),

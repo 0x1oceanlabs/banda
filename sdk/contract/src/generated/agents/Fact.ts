@@ -57,7 +57,11 @@ import type { WokeSeen } from "./WokeSeen";
  * copies no view: the Event around it carries who and when. A Thread's
  * facts have the Thread as their subject, so a Pane follows one Thread.
  */
-export type Fact = { "kind": "thread.started", "payload": { thread: ThreadId, title: string, 
+export type Fact = { "kind": "thread.started", "payload": { thread: ThreadId, 
+/**
+ * Whether the Task is in Plan mode, independent of its steps (ADR 0204).
+ */
+plan_mode?: boolean, title: string, 
 /**
  * The Harness it runs on. Older logs leave it out.
  */

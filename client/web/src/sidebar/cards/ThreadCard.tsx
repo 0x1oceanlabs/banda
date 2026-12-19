@@ -1,4 +1,3 @@
-import { ArcOrb } from "@banda/ui/components/arc-orb"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
 import { MachineMark } from "@banda/ui/components/machine-icon"
@@ -176,7 +175,7 @@ export function ThreadCard({
   const lines = card.lines.map((line, index): CardLine => {
     // #1160's mark: at the start of line 3's right; with fewer lines,
     // right after the title; never at line 1's right, where the acts show.
-    const strayed = card.strayed && index === (three ? 2 : 0)
+    const strayed = !card.section && card.strayed && index === (three ? 2 : 0)
     return {
       left: (
         <>
@@ -297,26 +296,39 @@ function Piece({
       return <Title row={row} card={card} open={open} />
     case "time":
       return <CardTime time={timeShown(card)} now={at} quiet={card.quiet} />
-    case "says":
+    case "says": {
+      const text = saysWords(slot, (when) => short(when, at))
+      if (card.section) {
+        // Keep a verb for a wait and a fallback when no detail came.
+        const wait = slot.word === "Waits on" || slot.word === "Waits:"
+        const words = wait && text ? `${slot.word} ${text}` : text || slot.word
+        return <Says text={words} tip={slot.tip} />
+      }
       return (
         <Says
           word={slot.word}
-          text={saysWords(slot, (when) => short(when, at))}
-          {...(slot.tip ? { tip: slot.tip } : {})}
+          text={text}
+          tip={slot.tip}
           quiet={card.quiet !== undefined}
         />
       )
-    case "works":
-      return <Works words={workSaid(card, at)} />
+    }
+    case "works": {
+      const words = workSaid(card, at)
+      return card.section ? <Says text={words} /> : <Works words={words} />
+    }
     case "diff":
       return <Diff added={slot.added} removed={slot.removed} />
     case "plan":
-      return <PlanCount {...slot} />
+      return <PlanCount {...slot} waits={!card.section && slot.waits} />
     case "pull":
       return <PullChip pull={slot} />
     case "project": {
       const sign = slot.alone ? (
-        <ProjectEnd project={slot.project} />
+        <ProjectEnd
+          project={slot.project}
+          leader={card.child?.arc ? card.child.parent : undefined}
+        />
       ) : (
         <ProjectName project={slot.project} />
       )
@@ -328,12 +340,8 @@ function Piece({
     }
     case "parent":
       return <Parent title={slot.title} />
-    case "arc":
-      return (
-        <span className="flex shrink-0" title={`${slot.name} leads it`}>
-          <ArcOrb dim={slot.away} className="size-3" />
-        </span>
-      )
+    case "planMode":
+      return <Meta>Plan</Meta>
     case "machine": {
       // A machine (ADR 0095, decision 5): its icon and name, small and
       // muted, with no border; its icon alone where room is short or the

@@ -185,7 +185,7 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
     }).lines.length
   expect(placed(waitsOn)).toBe(2)
   // One whose turn still works says what it does there, in one line,
-  // its label on line 1 as any.
+  // with the time still on line 1.
   const busy = card(
     row("waits_on", { mark: "working", pulls: [pull(3698)], waitsOn }),
     {
@@ -194,7 +194,16 @@ test("a card whose Agent said what it does as its wait ends says Waits: and thos
     }
   )
   expect(busy.lines).toHaveLength(1)
-  expect(busy.time).toEqual({ kind: "on", label: "#3698", more: 1 })
+  expect(busy.time.kind).toBe("ago")
+  const waiting = card(
+    row("waits_on", { mark: "rest", pulls: [pull(3698)], waitsOn }),
+    {
+      view: { group: "none", lines: 2, sections: true },
+    }
+  )
+  expect(waiting.lines[1]?.left[0]).toMatchObject({
+    text: "merge it and tell you · #3698, Engine move",
+  })
   // The Agent's own note to its Person stays in the tip.
   expect(
     card(
@@ -242,7 +251,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
 
   const SECTIONS: CardView = { group: "none", lines: "section", sections: true }
 
-  test("in sections its place says its lines, where `card` says by section: two in Your turn, line 2 ending with its Project's sign; one anywhere else, with its machine's icon, its Plan's count, the sign and the time, and no Pane's icon; its time is grey", () => {
+  test("section cards keep the Project and time on line one and details on line two", () => {
     const at = (place: Stand, more: Partial<Listed> = {}) =>
       card(row(place, more, "arc"), {
         machine: arc,
@@ -251,12 +260,12 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       })
     expect(
       kinds(at("turn", { plan: { done: 2, of: 5, waits: false } }))
-    ).toEqual(["mark title | machine plan time", "says | project"])
+    ).toEqual(["mark title | project time", "says | plan machine"])
     for (const place of ["open", "working", "later", "archived"] as const) {
-      expect(kinds(at(place))).toEqual(["mark title | machine project time"])
-      // A step that waits for the Person is seen, and heard, on a row too.
+      expect(kinds(at(place))).toEqual(["mark title | project time"])
+      // A step that waits for the Person is still heard on a row.
       const planned = at(place, { plan: { done: 2, of: 5, waits: true } })
-      expect(kinds(planned)).toEqual(["mark title | machine plan project time"])
+      expect(kinds(planned)).toEqual(["mark title | project time"])
       expect(spokenOf(planned, NOW).description).toContain(
         "Plan 2 of 5, a step waits for you"
       )
@@ -289,7 +298,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     }
   })
 
-  test("in sections line 3 goes: who started a card and since when its machine is away are heard, not drawn; a held message is heard as Held on a card of one line; at work in Your turn line 2 says what it does; one that waits on a fact says it in its time's place", () => {
+  test("in sections line 3 goes: who started a card and since when its machine is away are heard, not drawn; a held message is heard as Held on a card of one line; at work in Your turn line 2 says what it does; a wait is heard without displacing time", () => {
     const away = NOW - 12 * MINUTE
     const started = card(row("turn", { parent: "t0", away: true }, "arc"), {
       child: { parent: "Ship the inbox" },
@@ -298,23 +307,17 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       view: SECTIONS,
     })
     expect(kinds(started)).toEqual([
-      "mark title | machine time",
-      "says | project",
+      "mark title | project time",
+      "says | machine",
     ])
     expect(spokenOf(started, NOW).description).toContain(
       "Started by Ship the inbox"
     )
     expect(spokenOf(started, NOW).description).toContain("arc is away")
-    // One an Arc leads has its orb before its sign, its name in the tip
-    // (#2742, row 4), on a line of one line too, and is heard as led.
+    // The Arc is still heard on both sizes.
     const led = { child: { parent: "Arc", arc: { away: false } } }
     const turn = card(row("turn", { parent: "t0" }), { ...led, view: SECTIONS })
-    expect(kinds(turn)).toEqual(["mark title | time", "says | arc project"])
-    expect(turn.lines[1]?.right[0]).toEqual({
-      kind: "arc",
-      name: "Arc",
-      away: false,
-    })
+    expect(kinds(turn)).toEqual(["mark title | project time", "says | "])
     expect(spokenOf(turn, NOW).description).toContain("Led by Arc")
     // Outside sections no orb is drawn, and it is heard as started.
     expect(
@@ -325,10 +328,8 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       place: "open",
       view: SECTIONS,
     })
-    expect(open.lines[0]?.stays?.map((slot) => slot.kind)).toEqual([
-      "arc",
-      "project",
-    ])
+    expect(kinds(open)).toEqual(["mark title | project time"])
+    expect(spokenOf(open, NOW).description).toContain("Led by Arc")
     // Its word is on the model, so a card of one line says it too.
     const held = card(row("turn", { heldMessage: true }), {
       place: "open",
@@ -343,7 +344,7 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
           view: SECTIONS,
         })
       )
-    ).toEqual(["mark title | time", "works | project"])
+    ).toEqual(["mark title | project time", "works | "])
     const waits = card(
       row("waits_on", {
         mark: "rest",
@@ -352,7 +353,8 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
       { view: SECTIONS }
     )
     expect(kinds(waits)).toEqual(["mark title | project time"])
-    expect(waits.time).toEqual({ kind: "on", label: "#7", more: 0 })
+    expect(waits.time.kind).toBe("ago")
+    expect(spokenOf(waits, NOW).description).toContain("Waits on #7")
     // One that waits on a fact and calls too is heard by what it waits
     // on, as line 2 says it, in sections and out.
     for (const view of [SECTIONS, { group: "none", lines: 3 } as const]) {
