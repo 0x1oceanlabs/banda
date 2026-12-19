@@ -774,3 +774,22 @@ test("a tab saves a copy as a download, and says it began: this door's token and
   )
   expect(links).toHaveLength(3)
 })
+
+test("a tab says it is shown again as its document is, and not as it is hidden (#4457)", () => {
+  const heard = new Set<() => void>()
+  vi.stubGlobal("document", {
+    visibilityState: "hidden",
+    addEventListener: (_: string, listener: () => void) => heard.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      heard.delete(listener),
+  })
+  const take = vi.fn()
+  const stop = browserDevice(kept(), () => "ws://door/ws").hosts.shown(take)
+  for (const listener of heard) listener()
+  expect(take).not.toHaveBeenCalled()
+  ;(document as { visibilityState: string }).visibilityState = "visible"
+  for (const listener of heard) listener()
+  expect(take).toHaveBeenCalledOnce()
+  stop()
+  expect(heard.size).toBe(0)
+})

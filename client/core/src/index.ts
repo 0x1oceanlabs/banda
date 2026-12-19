@@ -35,17 +35,12 @@ export {
 } from "./files"
 export type { Here, HereStore } from "./here"
 export {
-  agentsWork,
   asOfWords,
-  awakeWords,
   awayFor,
   awayIn,
   awaySince,
-  batteryWords,
-  cleanPower,
   emptyIn,
   FORGETTING,
-  hearPower,
   heldWords,
   holds,
   type HereDevice,
@@ -58,7 +53,6 @@ export {
   namedIn,
   type Names,
   notAnswered,
-  onBattery,
   type Build,
   buildName,
   isKnown,
@@ -78,6 +72,14 @@ export {
   unreachedWords,
   Unreachable,
 } from "./hosts"
+export {
+  agentsWork,
+  awakeWords,
+  batteryWords,
+  cleanPower,
+  hearPower,
+  onBattery,
+} from "./power"
 export { KeptHere } from "./kept-here"
 export {
   forwardWords,
