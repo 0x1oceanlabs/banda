@@ -12,10 +12,9 @@ export type Point = {
  */
 task: ThreadId, 
 /**
- * Its Question, by its entry: `stands.by` on the card `tasks` gives
- * of a Task that `calls: asking`; or, in your Project, as `tasks` or
- * `read` names it. One its Harness asked, not `ask`, is none to point
- * at.
+ * Its Question, by its entry: `asks` on the card `tasks` gives of
+ * that Task (`stands.by` from an engine before); or, in your Project,
+ * as `tasks` or `read` names it.
  */
 entry: ItemId, 
 /**
