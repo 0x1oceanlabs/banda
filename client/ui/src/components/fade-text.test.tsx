@@ -5,7 +5,8 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
-import { CutTips, FadeText, isCut, TIP_REST } from "./fade-text"
+import { CutTips, FadeText, isCut } from "./fade-text"
+import { TIP_REST } from "./tooltip"
 
 const css = readFileSync(
   join(import.meta.dirname, "../styles/globals.css"),

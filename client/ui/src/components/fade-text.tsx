@@ -20,10 +20,7 @@ import {
 } from "react"
 import { beside } from "@banda/ui/lib/beside"
 import { cn } from "@banda/ui/lib/utils"
-
-/** How long the pointer rests on cut text before its tooltip shows (ADR
- * 0098, spec §2.5). */
-export const TIP_REST = 500
+import { TIP, TIP_REST } from "./tooltip"
 
 /** The one tooltip of the `FadeText`s inside a `CutTips`. */
 const Tips = createContext<Tooltip.Handle<string> | undefined>(undefined)
@@ -109,7 +106,10 @@ export function CutTips({
             >
               <Tooltip.Popup
                 data-slot="cut-tip"
-                className="line-clamp-3 w-max max-w-80 rounded-small bg-foreground px-2 py-1 text-meta break-words text-background transition-opacity duration-(--dur-fast) ease-(--ease) data-ending-style:opacity-0 data-ending-style:duration-(--dur-out) data-ending-style:ease-(--ease-exit) data-starting-style:opacity-0"
+                className={cn(
+                  TIP,
+                  "line-clamp-3 transition-opacity duration-(--dur-fast) ease-(--ease) data-ending-style:opacity-0 data-ending-style:duration-(--dur-out) data-ending-style:ease-(--ease-exit) data-starting-style:opacity-0"
+                )}
               >
                 {payload}
               </Tooltip.Popup>

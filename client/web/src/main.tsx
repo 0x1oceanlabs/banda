@@ -1,4 +1,5 @@
 import "./renamed"
+import { TooltipProvider } from "@banda/ui/components/tooltip"
 import { bytesBy, relayBytesFrom } from "@banda/ui/hooks/use-file-url"
 import {
   followNamed,
@@ -69,9 +70,15 @@ const root = createRoot(document.getElementById("root")!, {
  * nothing `draw` draws comes over it, its code late or never (#4118). Its
  * Try again loads the page again. */
 let standing = false
-/** Draws what the window's start draws, where no card stands. */
+/** Draws what the window's start draws, where no card stands; its tips
+ * as one (#4428). */
 const draw = (node: ReactNode) => {
-  if (!standing) root.render(<StrictMode>{node}</StrictMode>)
+  if (!standing)
+    root.render(
+      <StrictMode>
+        <TooltipProvider>{node}</TooltipProvider>
+      </StrictMode>
+    )
 }
 
 /** Waits for what draws the page next. Where its code does not arrive, as

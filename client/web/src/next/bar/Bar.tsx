@@ -34,6 +34,7 @@
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { popoverVariants } from "@banda/ui/components/popover"
+import { TIP } from "@banda/ui/components/tooltip"
 import { slideOf } from "@banda/ui/lib/ease"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon } from "lucide-react"
@@ -418,7 +419,8 @@ function Placed({
             {!carded && (
               <span
                 className={cn(
-                  "pointer-events-none absolute top-full z-raised mt-1 hidden gap-1 rounded-control bg-popover px-2 py-1 text-small whitespace-nowrap text-muted-foreground shadow-float ring-1 ring-foreground/10 in-[[data-widget]:hover]:flex peer-not-empty:*:data-when:hidden",
+                  TIP,
+                  "pointer-events-none absolute top-full z-raised mt-1 hidden gap-1 whitespace-nowrap in-[[data-widget]:hover]:flex peer-not-empty:*:data-when:hidden",
                   // At a side it stays in the window.
                   zone === "left"
                     ? "left-0"
@@ -427,7 +429,7 @@ function Placed({
                       : "left-1/2 -translate-x-1/2"
                 )}
               >
-                <span className="font-medium text-foreground">{name}</span>
+                <span className="font-medium">{name}</span>
                 {when && <span data-when="">· {when}</span>}
               </span>
             )}
