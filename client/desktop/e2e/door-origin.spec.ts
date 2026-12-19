@@ -30,7 +30,7 @@ test.beforeEach(() => {
 })
 
 test("at a door an Agent's Visual reads none of the page's storage, and the engine answers it nothing", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("wait")
@@ -73,7 +73,7 @@ test("at a door an Agent's Visual reads none of the page's storage, and the engi
 })
 
 test("at a door a file opened by its address there runs nothing: an HTML file and an SVG", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir, banda } = window
   await firstThread(page)
   const project = join(dir, "root", "Work")

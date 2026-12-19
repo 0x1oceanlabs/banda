@@ -689,9 +689,16 @@ export const withArc = (
     dir,
     sidebar = 'group = "project"\n',
     files = {},
-  }: { dir?: string; sidebar?: string; files?: Record<string, string> } = {}
+    old = false,
+  }: {
+    dir?: string
+    sidebar?: string
+    files?: Record<string, string>
+    old?: boolean
+  } = {}
 ) =>
   startWindow({
+    old,
     look: 'mode = "dark"\n',
     sidebar,
     files: {

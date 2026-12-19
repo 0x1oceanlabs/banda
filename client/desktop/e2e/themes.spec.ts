@@ -58,6 +58,7 @@ test("each built-in theme draws as it did, light and dark, solid and over glass"
     join(dir, "config/wall.png")
   )
   window = await startWindow({
+    old: true,
     dir,
     look: lookToml("banda", "light", false),
     env: { BANDA_OMARCHY: current },

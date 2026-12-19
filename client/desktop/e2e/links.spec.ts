@@ -19,7 +19,7 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
   })
   await new Promise<void>((done) => site.listen(0, "127.0.0.1", done))
   const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/path?q=one#two`
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   // Record the real desktop route without launching another application.
   await app.evaluate(({ shell }) => {
@@ -79,7 +79,7 @@ test("Thread web links open in Banda, Ctrl+click externally, including a popped 
 })
 
 test("a terminal's paths open in Files at their line, and Ctrl+click opens them in their app", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const notes = join(project, "notes.txt")
@@ -129,7 +129,7 @@ test("a terminal's paths open in Files at their line, and Ctrl+click opens them 
 })
 
 test("a reply's note is a click away and back, in its own reply, and says its words on hover", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const { thread, composer } = await firstThread(page)
   const replies = thread.locator("[data-quotable]")

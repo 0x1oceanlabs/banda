@@ -29,7 +29,7 @@ const cardOf = (scope: Locator, title: string) =>
   scope.getByRole("option", { name: new RegExp(`^${title},`) })
 
 test("a Project added, renamed and removed from a terminal shows in the open window at once, with no reload and no focus (ADR 0127, WS9)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   const sidebar = sidebarOf(page)
@@ -100,7 +100,7 @@ test("a Project added, renamed and removed from a terminal shows in the open win
  * Tasks, the first in front in the new window, with a message written in
  * it and not sent; and what its Message box and the Project are. */
 async function labInFront() {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   await composer.fill("Stay here")

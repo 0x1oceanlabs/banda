@@ -164,6 +164,7 @@ test("with arc away, its cards stay where they are, dimmed, saying 'arc · away 
     "Done on arc",
   ])
   window = await withArc(arc, {
+    old: true,
     sidebar: INBOX,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
@@ -301,6 +302,7 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
 
   // With no other machine, the foot shows none.
   const alone = await withArc(arc, {
+    old: true,
     sidebar: INBOX,
     files: { "config/hosts.toml": "" },
   })
@@ -311,6 +313,7 @@ test("the foot shows one dot for the machines, this one first in its name; a cli
   await alone.close()
 
   window = await withArc(arc, {
+    old: true,
     sidebar: INBOX,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })

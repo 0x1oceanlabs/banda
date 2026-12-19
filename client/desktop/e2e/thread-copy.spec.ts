@@ -8,7 +8,7 @@ test.afterEach(async () => {
 })
 
 test("a reply's selection copies as Markdown, and as HTML beside it", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
   const copiedHtml = () =>
@@ -99,7 +99,7 @@ test("a reply's selection copies as Markdown, and as HTML beside it", async () =
 })
 
 test("what a command printed, a change and what a failed turn said each have a Copy", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page } = window
   const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
   const { thread, composer } = await firstThread(page)

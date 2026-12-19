@@ -88,7 +88,7 @@ async function hide(page: Page) {
 }
 
 test("with the sidebar hidden, the counts in the bar's middle say whose turn it is and who works; the logo is the Mark alone, named by what it shows, Quiet too; with the sidebar shown no counts (ADR 0098, decision 22, as amended)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const count = countOf(page)
@@ -133,7 +133,7 @@ test("with the sidebar hidden, the counts in the bar's middle say whose turn it 
 
 test("a click on the counts opens the small inbox under them: Your turn alone in the sidebar's cards and scope, the focus on the first; ↓ and S work as in the sidebar, 1–4 do nothing; Esc gives the focus back where it was; Enter opens the card's Thread in its Pane (ADR 0098, S15)", async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   for (const text of ["call one", "call two", "call three", "wait one"])
@@ -205,7 +205,7 @@ test("a click on the counts opens the small inbox under them: Your turn alone in
 
 test('"N at work ›" opens the sidebar on Working with the focus in its list, by a click or by Tab and Enter; the small inbox never shows with the sidebar (ADR 0098, S15)', async () => {
   test.setTimeout(240_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   for (const text of ["call one", "wait one", "wait two"])
@@ -274,7 +274,7 @@ async function look({ page, dir }: Window, mode: "dark" | "light") {
 
 test("the counts in the bar's middle, and the small inbox under them, dark and light (ADR 0098, decision 22, as amended)", async () => {
   test.setTimeout(300_000)
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await wide(window)

@@ -344,6 +344,7 @@ const withArc = (
   latency = 0
 ) =>
   startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     sidebar,
     files: {
@@ -2757,6 +2758,7 @@ test("hosts.toml applies as it changes: a machine added by hand or through the b
   arc = newArc()
   await seed(arc)
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "project"\n',
     env: { PATH: `${arc.bin}:${process.env.PATH}` },
@@ -2879,6 +2881,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
     { mode: 0o755 }
   )
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "project"\n',
     files: {
@@ -3322,6 +3325,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   arc = newArc()
   const banda = await seed(arc)
   window = await startWindow({
+    old: true,
     look: 'mode = "dark"\n',
     sidebar: 'group = "none"\n',
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },

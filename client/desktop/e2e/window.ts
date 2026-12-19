@@ -168,14 +168,38 @@ export function lendChromium(data: string): void {
   symlinkSync(version, join(data, "browser", PINNED))
 }
 
-/** What a page the tests open asks of a device that never chose: the old
- * window, as every window they start draws (#4057). */
+/** What a page the tests open asks of a device that never chose, where a
+ * spec names the old window (#4057, #4373). */
 export const OLD_WINDOW = "?window=old"
 
-/** The door's page of the engine at `url`, its socket's address, as the
- * tests open it: on the old window. */
-export const doorOf = (url: string) =>
-  `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}${OLD_WINDOW}`
+/** The door's page of the engine at `url`, its socket's address: the new
+ * window, or the old one where a spec names it (#4373). */
+export const doorOf = (url: string, { old = false } = {}) =>
+  `${url.replace(/^ws/, "http").replace(/\/ws$/, "/")}${old ? OLD_WINDOW : ""}`
+
+/** A picture `page` takes while it draws the old window is named
+ * `*-old.png`, so a PR never shows it as the new window's (#4373). Which
+ * window it draws, it reads as the page's `loadNext` does: the device's
+ * choice (`banda.window`), else its address's `window`. */
+function namesOld(page: Page) {
+  const shoot = page.screenshot.bind(page)
+  page.screenshot = async (options) => {
+    const old =
+      options?.path &&
+      (await page
+        .evaluate(
+          () =>
+            (localStorage.getItem("banda.window") ??
+              new URLSearchParams(location.search).get("window")) === "old"
+        )
+        .catch(() => false))
+    return shoot(
+      old
+        ? { ...options, path: options.path!.replace(/\.png$/, "-old.png") }
+        : options
+    )
+  }
+}
 
 /** With `account`, the fake agent has one in the throwaway folders, signed
  * out. With `oldCli`, it runs a CLI that says 1.0.0 where its entry asks for
@@ -188,11 +212,12 @@ export const doorOf = (url: string) =>
  * `stuck` is after how many ms of nothing said the engine says an Agent
  * stuck, instead of three minutes (`BANDA_TEST_STUCK`).
  * `env` is more of the window's environment; `dir`, the throwaway folder
- * of a window before, to open again on what it left. Unless `next`, a
- * device that never chose draws the old window, as before the new one
- * became the default (#4057): the tests name it once, here. */
+ * of a window before, to open again on what it left. It draws the new
+ * window, the default since #4057; with `old`, the old one, which a spec
+ * names only where it is about it (#4373): a falling list counts them
+ * (architecture.test.ts). */
 export async function startWindow({
-  next = false,
+  old = false,
   account = false,
   oldCli = false,
   other = false,
@@ -278,7 +303,7 @@ export async function startWindow({
     // host far away (`Address.latency`).
     ...(latency > 0 && { BANDA_TEST_LATENCY: String(latency) }),
     ...(stuck > 0 && { BANDA_TEST_STUCK: String(stuck) }),
-    ...(!next && { BANDA_WINDOW: "old" }),
+    ...(old && { BANDA_WINDOW: "old" }),
     ...more,
   }
   if (test.info().project.metadata.door === true)
@@ -312,6 +337,7 @@ export async function startWindow({
     })
   }, GONE)
   const page = await app.firstWindow()
+  namesOld(page)
   // The page's own lines at debug level, as the teller's of why it told
   // nothing, which a Person's window keeps nowhere: kept if the test
   // fails (`keepIfFailed`).
@@ -461,6 +487,7 @@ async function atTheDoor(
   })
   await hearSessions(context)
   const page = await context.newPage()
+  namesOld(page)
   type Sessions = { sessions: Set<WebSocket> }
   // Far past the page's own numbers, so neither takes the other's answer.
   let asked = 2 ** 40

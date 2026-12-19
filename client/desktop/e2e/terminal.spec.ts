@@ -15,7 +15,7 @@ test.afterEach(async () => {
 })
 
 test("a terminal's right click copies, pastes, selects all, clears and acts on a link", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const read = (name: string) => readFile(join(project, name))
@@ -100,7 +100,7 @@ test("a terminal's right click copies, pastes, selects all, clears and acts on a
 })
 
 test("Ctrl with + − 0 zooms a terminal, and the shell hears its new size", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const project = join(dir, "root", "Work")
   const screen = await newTerminal(page)
@@ -130,7 +130,7 @@ test("Ctrl with + − 0 zooms a terminal, and the shell hears its new size", asy
 })
 
 test("Ctrl+Shift+F finds in a terminal's scrollback, steps from the newest, and Escape gives the keys back (#1833)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const project = join(dir, "root", "Work")
   const screen = await newTerminal(page)

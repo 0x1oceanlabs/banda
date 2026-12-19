@@ -48,7 +48,7 @@ async function shoot(name: string) {
 }
 
 test("a Task pinned from its menu, or by P on its card, stands in Pinned, above Your turn and in no other section, even while it calls, until it is unpinned (#3773, #3927)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   for (const text of ["read one", "read two", "wait one", "sleep one"])
@@ -126,7 +126,7 @@ test("a Task pinned from its menu, or by P on its card, stands in Pinned, above 
 })
 
 test("the open Task and its Panes are one block: a click on its card goes to its Agent, the next folds its Panes, the next shows them; another Task opened takes the block (#3782)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer, thread } = await firstThread(page)
   // None at work beside the terminal: the window would not close (#3796).
@@ -186,7 +186,7 @@ test("the open Task and its Panes are one block: a click on its card goes to its
 })
 
 test("the Arcs' folder is one card over New, which stays as the list scrolls; its chevron shows the Arcs under the main one (#3793)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const arcs = ["Arc of Work", "Arc of Site", "Arc of Infra"]
@@ -223,7 +223,7 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
 })
 
 test("hidden by the logo, the sidebar slides out over the card from the window's edge and from the logo, its menu keeps it out, and it goes as the pointer leaves; the logo's click shows it for good (#3795)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "read one")
@@ -271,7 +271,7 @@ test("hidden by the logo, the sidebar slides out over the card from the window's
 })
 
 test("Quiet's bell stands in the sidebar's foot before the gear: its popover turns Quiet on, and the bell and the Mark say so (#4192)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   window.banda("act", "window.next")
@@ -310,7 +310,7 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
 })
 
 test("the view button in the new sidebar's foot, before the bell, opens its three rows: Your turn first, Arc's Tasks and Card lines, by section by default, 1 or 2 everywhere, each written in sidebar.toml (#4241)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   for (const text of ["read one", "wait one"]) await send(window, text)
@@ -388,7 +388,7 @@ test("the view button in the new sidebar's foot, before the bell, opens its thre
 })
 
 test("with the sidebar hidden, the counts' small inbox's \"1 at work ›\" shows the list with the pick on Working's card, its ring on (#4252)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   for (const text of ["read one", "wait one"]) await send(window, text)
@@ -417,7 +417,7 @@ test("with the sidebar hidden, the counts' small inbox's \"1 at work ›\" shows
 })
 
 test("a Pane's row in the new sidebar opens a menu of what the card draws alone: Zoom, its own window and Close, and no width, column or workspace (#2742, walk 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -454,7 +454,7 @@ test("a Pane's row in the new sidebar opens a menu of what the card draws alone:
 })
 
 test("the list of every action and its key names what the new window has: no digit of the old sidebar's tabs, no view of its groups, no column (#3957)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "read one")
@@ -474,7 +474,7 @@ test("the list of every action and its key names what the new window has: no dig
 })
 
 test("Alt+L gives the list the focus on the open Task's card, from the chat or with the sidebar hidden; the arrows walk it, Enter opens a card with the focus in its chat, Esc goes back to the chat; a click still goes to the chat (#4225)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   for (const text of ["read one", "read two"]) await send(window, text)

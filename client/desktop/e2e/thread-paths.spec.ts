@@ -11,7 +11,7 @@ test.afterEach(async () => {
 })
 
 test("Edited files opens the current file without Git and keeps Changes after deletion", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { thread, composer } = await firstThread(page)
   const notes = join(dir, "root", "Work", "notes.md")
@@ -39,7 +39,7 @@ test("Edited files opens the current file without Git and keeps Changes after de
 })
 
 test("a reply's paths link to their files, which a click opens and the menu acts on", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const project = join(dir, "root", "Work")
   const notes = join(project, "docs", "notes.md")

@@ -82,7 +82,7 @@ const row = (scope: Locator, key: string) =>
 
 test("a Crew's Pane opens by itself beside its Thread, wide in columns, with no Stop, and stays closed once closed", async () => {
   const cue = cued()
-  window = await startWindow({ look: LOOK, env: cue.env })
+  window = await startWindow({ old: true, look: LOOK, env: cue.env })
   const { page } = window
   await sized(window, 1920, 1000)
   const { thread, card } = await started(page, "crew rich long log")
@@ -160,7 +160,7 @@ test("a Crew's Pane opens by itself beside its Thread, wide in columns, with no 
 
 test("narrow, a Crew of fifty agents is in bands: those at work show, the done fold, the queued wait for a slot", async () => {
   const cue = cued()
-  window = await startWindow({ look: LOOK, env: cue.env })
+  window = await startWindow({ old: true, look: LOOK, env: cue.env })
   const { page } = window
   await sized(window, 1440)
   await started(page, "crew rich big")
@@ -196,7 +196,7 @@ test("narrow, a Crew of fifty agents is in bands: those at work show, the done f
 
 test("in a narrow window the Crew opens over its Thread as a screen on top, and ← and Esc go back", async () => {
   const cue = cued()
-  window = await startWindow({ look: LOOK, env: cue.env })
+  window = await startWindow({ old: true, look: LOOK, env: cue.env })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   // Narrower than the sidebar and a column: nothing can be drawn beside

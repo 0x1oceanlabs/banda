@@ -7,7 +7,7 @@ let window: Window
 test.afterEach(async () => window?.close())
 
 test("the limits widget follows the machine, lists its accounts, changes its look, and hides with reading off", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   await firstThread(page)
   await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()

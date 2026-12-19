@@ -19,7 +19,7 @@ test.afterEach(async () => window?.close())
 
 /** The new window with one Task, its first message `text`. */
 async function nextWindow(text: string) {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { composer } = await firstThread(page)
   await composer.fill(text)

@@ -36,7 +36,7 @@ async function onArc() {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   await page
     .getByRole("complementary", { name: "Sidebar" })

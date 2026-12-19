@@ -8,7 +8,7 @@ test.afterEach(async () => {
 })
 
 test("after two starts that broke, the window opens without the workspaces, which come back (ADR 0039)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread } = await firstThread(page)
   await expect(thread).toBeVisible()

@@ -33,7 +33,7 @@ test.afterEach(async () => {
 /** A window whose Arc leads two Tasks, one at work and one done, beside
  * a Task an ordinary Task started, in the new window. */
 async function led(): Promise<Window> {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   await send(window, "banda arc")

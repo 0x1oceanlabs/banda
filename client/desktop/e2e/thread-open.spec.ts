@@ -14,7 +14,7 @@ test.afterEach(async () => {
 })
 
 test("a Task's Pane opened by its ID alone, as an Agent's open_pane and workspaces.open give it, draws the Task (#3284)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   const { thread, composer } = await firstThread(page)
   await composer.fill("hello there")

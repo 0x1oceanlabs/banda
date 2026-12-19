@@ -102,7 +102,7 @@ function kept(window: Window): string[][] {
 }
 
 test("Solo turned on in one window leaves a second window on the same engine as it was, writes no file and no arrangement, and is there after a restart (ADR 0127, decision 3)", async () => {
-  window = await startWindow({ files: HALVES })
+  window = await startWindow({ old: true, files: HALVES })
   const { app, page, dir } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello a")
@@ -160,7 +160,7 @@ test("Solo turned on in one window leaves a second window on the same engine as 
   // Banda does (ADR 0039).
   await page.evaluate(() => localStorage.removeItem("banda.starts"))
   await app.close()
-  window = await startWindow({ files: HALVES, dir })
+  window = await startWindow({ old: true, files: HALVES, dir })
   await expect(flowOf(window.page)).toHaveAccessibleName("Flow: Solo")
   await expect.poll(() => shares(window.page)).toEqual([100, 100])
   expect(textOf(file)).not.toMatch(/^flow\s*=/m)
@@ -168,6 +168,7 @@ test("Solo turned on in one window leaves a second window on the same engine as 
 
 test('`flow = "solo"` in tiling.toml is the Person\'s default: a window that has not chosen starts in Solo, the row chosen in one leaves the other in Solo, and a window back at the default follows the file again (ADR 0127, decision 3)', async () => {
   window = await startWindow({
+    old: true,
     files: { "config/tiling.toml": 'flow = "solo"\n' },
   })
   const { app, page, dir } = window
@@ -212,7 +213,7 @@ test('`flow = "solo"` in tiling.toml is the Person\'s default: a window that has
 })
 
 test("only the window in front tidies: the empty workspace the Person looks at stays while a window behind shows another, and that window tidies once it comes to the front (ADR 0087, decision 10)", async () => {
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -261,7 +262,7 @@ test("only the window in front tidies: the empty workspace the Person looks at s
 
 test("a browser at the door has an arrangement of its own: what it opens is not in the window's, nor the window's in its, and what an Agent opens shows in each that shows its Task (ADR 0127, decision 3)", async () => {
   test.setTimeout(120_000)
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { app, page } = window
   const { composer } = await firstThread(page)
   await composer.fill("hello")
@@ -278,7 +279,7 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
       }
     ).banda.engine()
   )
-  const door = doorOf(url)
+  const door = doorOf(url, { old: true })
   const [tab] = await Promise.all([
     app.waitForEvent("window"),
     app.evaluate(({ BrowserWindow }, door) => {

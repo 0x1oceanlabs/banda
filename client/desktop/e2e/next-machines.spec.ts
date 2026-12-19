@@ -44,6 +44,7 @@ test("in the new window, with another machine, the sidebar's foot has the machin
   arc = newArc()
   stopArc = await arc.start()
   window = await withArc(arc, {
+    old: true,
     files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
   })
   const { app, page } = window

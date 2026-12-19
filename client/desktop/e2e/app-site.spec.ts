@@ -82,7 +82,7 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
     "/": '<title>Rooms</title><h1>The hub</h1><a href="/elsewhere" target="_blank">Out</a>',
     "/elsewhere": "<title>Elsewhere</title><h1>Out of the App</h1>",
   })
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
 
@@ -147,7 +147,7 @@ test("an App that is a site opens as a Pane of its name with no address line; wh
 })
 
 test("Settings lists the Apps installed with where each came from, and one dialog changes what an App asks for (ADR 0148, decision 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   const app = hubApp()
@@ -191,7 +191,7 @@ test("Settings lists the Apps installed with where each came from, and one dialo
 })
 
 test("Add App looks at a git repository, shows what the App is and asks for, and installs it (ADR 0148, decisions 1 and 3)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page } = window
   await firstThread(page)
   // The App's repository, a folder of this machine's.

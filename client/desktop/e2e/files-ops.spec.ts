@@ -99,7 +99,7 @@ async function hold(page: Page, method: string, end = "") {
 type Holding = { release: () => number }
 
 test("Files makes a file, renames in place, duplicates, pastes with a clash kept both, and moves a row dropped on a folder, each with Undo", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -202,7 +202,7 @@ test("Files makes a file, renames in place, duplicates, pastes with a clash kept
 })
 
 test("a New file and a rename in place keep their row while another open folder is listed first", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -275,7 +275,7 @@ test("a New file and a rename in place keep their row while another open folder 
 })
 
 test("a row goes to the Trash and Undo puts it back; the Trash place puts back too; three names are renamed as text through a diff", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -348,7 +348,7 @@ test("a row goes to the Trash and Undo puts it back; the Trash place puts back t
 })
 
 test("names typed within one frame are drawn at once, and after many are pasted the next letter shows (#2918)", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { app, page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")
@@ -408,7 +408,7 @@ test("names typed within one frame are drawn at once, and after many are pasted 
 })
 
 test("Ctrl+Shift+F finds a word and opens its file at the line; Alt+P opens a file of the Project", async () => {
-  window = await startWindow()
+  window = await startWindow({ old: true })
   const { page, dir } = window
   const { composer } = await firstThread(page)
   const project = join(dir, "root", "Work")

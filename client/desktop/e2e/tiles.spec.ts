@@ -64,7 +64,7 @@ const drewBefore = async (page: Page, n: number) => {
 
 test("a terminal draws nothing while it is hidden, and has drawn what it printed as it shows again", async () => {
   test.setTimeout(150_000)
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { page, dir } = window
   // Every Tile is hidden while the window is away: this one is not.
   expect(await page.evaluate(() => document.visibilityState)).toBe("visible")
@@ -228,7 +228,7 @@ test("a terminal and a browser's page take each size their Tile gives them, and 
   })
   await new Promise<void>((done) => site!.listen(0, "127.0.0.1", done))
   const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
-  window = await startWindow({ files: FREE })
+  window = await startWindow({ old: true, files: FREE })
   const { app, page, dir } = window
   const screen = await newTerminal(page)
   await openNew(page, "Browser")

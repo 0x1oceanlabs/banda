@@ -66,7 +66,7 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
     .toEqual([expect.objectContaining({ task: chief, main: true })])
   call("agents.make_arc", { task: lead, arc: true, hears: [banda, site] })
 
-  window = await withArc(arc)
+  window = await withArc(arc, { old: true })
   const { page } = window
   const sidebar = sidebarOf(page)
   const task = sidebar.getByRole("option", { name: /^read one,/ })
