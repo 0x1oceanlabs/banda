@@ -154,9 +154,13 @@ function PointedAway({
       again()
   })
   useEffect(() => look(), [front, seen])
-  // And as its machine says it moved (#4096).
+  // And as its machine says it moved (#4096), after it was drawn: a move
+  // from before is in the read it was drawn with.
+  const heard = useRef(moved)
   useEffect(() => {
-    if (moved !== undefined) again()
+    if (moved === heard.current) return
+    heard.current = moved
+    again()
   }, [moved, again])
   // And by the clock while it waits in sight.
   const ticks = due(reading, seen && front, sent !== null)
