@@ -1,7 +1,7 @@
 import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import type { Values } from "./form"
-import { pageName, pageNumber, postWords } from "./posting"
+import { pageName, postWords } from "./posting"
 import cases from "./posting.cases.json"
 
 /** The card shows the words the engine posts, case by case: the engine's
@@ -17,6 +17,6 @@ test("the card's words are the engine's", () => {
 test("a page is named by its repository and number", () => {
   const pull = "https://github.com/o/r/pull/8"
   expect(pageName(pull)).toBe("o/r#8")
-  expect(pageNumber("https://github.com/o/r/issues/12")).toBe("#12")
+  expect(pageName("https://github.com/o/r/issues/12")).toBe("o/r#12")
   expect(pageName("https://example.com/x")).toBe("https://example.com/x")
 })

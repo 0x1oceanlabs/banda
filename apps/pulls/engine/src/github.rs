@@ -21,8 +21,9 @@ const LIMIT: Duration = Duration::from_secs(30);
 pub enum Missed {
     /// No `gh`: the Person mends it, and the bar says nothing meanwhile.
     Person(String),
-    /// No sign-in to GitHub, which the Person mends too: each use says
-    /// it in its own words, a read as `words`, a post as its own.
+    /// No sign-in to GitHub, or one it refused, which the Person mends
+    /// too: each use says it in its own words, a read as `words`, a post
+    /// as its own.
     SignedOut,
     /// GitHub asks Banda to wait.
     RateLimited,

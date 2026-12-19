@@ -10,9 +10,10 @@
  *
  * `PostedLine`, under the answered Question's line: posting, posted with
  * its comment a click away, or not posted with why and Post again. The
- * answer stands either way. A post nothing came back of in half a minute,
+ * answer stands either way. A post nothing came back of in three minutes,
  * as when the engine stopped while it went, may go again too.
  */
+import type { ProjectId } from "@banda/contract"
 import type { Field, ItemId, Posted } from "@banda/contract/agents"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
@@ -27,7 +28,6 @@ import {
   ANSWERED_IN,
   ownWords,
   pageName,
-  pageNumber,
   postAnswer,
 } from "./posting"
 
@@ -92,23 +92,30 @@ export function PostBlock({
   )
 }
 
-/** How long a post may go before it is offered again. */
-const STUCK_MS = 30_000
+/** How long a post may go before it is offered again: longer than pulls
+ * takes at most, its two asks of GitHub half a minute each, after the
+ * posts before it. */
+const STUCK_MS = 180_000
 
 export function PostedLine({
   item,
+  project: its,
   page,
   posted,
 }: {
   item: ItemId
+  /** Its Project, where it is not the Thread's. */
+  project?: ProjectId
   page: string
   posted: Posted
 }) {
-  const { engine, project, acts } = useThreadAround()
+  const around = useThreadAround()
+  const { engine, acts } = around
+  const project = its ?? around.project
   const { busy, problem, act } = useAct()
-  const number = pageNumber(page)
+  const name = pageName(page)
   const posting = posted.state === "posting"
-  // Each try waits its half minute anew before it is offered again.
+  // Each try waits its three minutes anew before it is offered again.
   const [tries, setTries] = useState(0)
   const [lateTry, setLateTry] = useState<number>()
   useEffect(() => {
@@ -135,17 +142,17 @@ export function PostedLine({
       {posting ? (
         <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <Spinner className="size-3.5" />
-          {`Posting on ${number}…`}
+          {`Posting on ${name}…`}
           {late && again}
         </span>
       ) : posted.state === "posted" ? (
         <span className="flex items-center gap-2 text-muted-foreground">
           <CircleCheckIcon aria-hidden className="size-3.5 text-added" />
-          {`Posted on ${number}`}
+          {`Posted on ${name}`}
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={`Open the comment on ${number}`}
+            aria-label={`Open the comment on ${name}`}
             onClick={() => acts.openLink(posted.url)}
           >
             <ExternalLinkIcon />
@@ -155,7 +162,7 @@ export function PostedLine({
         <span className="flex flex-wrap items-center gap-2">
           <CircleXIcon aria-hidden className="size-3.5 text-destructive" />
           <span className="min-w-0 text-muted-foreground">
-            {`Not posted on ${number}: ${posted.why}`}
+            {`Not posted on ${name}: ${posted.why}`}
           </span>
           {again}
         </span>

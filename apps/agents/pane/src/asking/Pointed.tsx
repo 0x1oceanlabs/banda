@@ -301,6 +301,8 @@ function PointedCard({
   return (
     <Question
       question={question.body}
+      item={question.id}
+      project={project}
       askedAt={question.at}
       agent={harnessShort(harnesses, harness)}
       task={title}
