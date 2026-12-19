@@ -4,8 +4,9 @@
  * title is what the page says of its Pane; the rest of what crosses is
  * `page.ts`'s.
  */
-import { type ComponentType, useEffect, useMemo, useState } from "react"
+import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 import {
+  AppState,
   BackHandler,
   Pressable,
   StyleSheet,
@@ -18,9 +19,10 @@ import { oneRoute } from "@banda/contract/one"
 
 import type { Link } from "./link"
 import { look } from "./look"
-import { bridge } from "./page"
+import { bridge, deaths } from "./page"
 import type { Paired } from "./pairing"
 import type { Row } from "./tasks"
+import { pageSaid } from "./words"
 
 /** The page's native view (`modules/banda-page`), as the frame uses it. */
 export type Shown = {
@@ -32,9 +34,12 @@ export type Shown = {
     onLoad: (event: { nativeEvent: { token: string } }) => void
     /** A line the main document wrote. */
     onSays: (event: { nativeEvent: { line: string } }) => void
-    /** The page's renderer died: it loads anew. */
+    /** The page's renderer died, and the view shows nothing more: a
+     * new view loads the page anew. */
     onGone: () => void
   }>
+  /** Whether this phone's WebView can show the page at all. */
+  able: () => boolean
   /** Writes `line` to the main document that carries `token`. */
   say: (token: string, line: string) => unknown
 }
@@ -64,6 +69,14 @@ export function Task({
   onBack: () => void
 }) {
   const [title, setTitle] = useState<string>()
+  // The page's view, by its number: a new one loads the page anew.
+  const [view, setView] = useState(0)
+  const [stopped, setStopped] = useState(false)
+  const life = useMemo(() => deaths(), [])
+  /** The renderer died while the app was not in front: the page loads
+   * anew when it is. */
+  const waits = useRef(false)
+  const able = useMemo(() => shown.able(), [shown])
   const page = useMemo(
     () =>
       bridge(link, paired, {
@@ -78,6 +91,20 @@ export function Task({
   )
   // The screen closed: the page's sockets end with it.
   useEffect(() => page.gone, [page])
+  useEffect(() => {
+    const state = AppState.addEventListener("change", (now) => {
+      if (now !== "active" || !waits.current) return
+      waits.current = false
+      setView((was) => was + 1)
+    })
+    return () => state.remove()
+  }, [])
+  const died = () => {
+    page.gone()
+    if (!life.died(Date.now())) setStopped(true)
+    else if (AppState.currentState === "active") setView((was) => was + 1)
+    else waits.current = true
+  }
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack()
@@ -101,13 +128,35 @@ export function Task({
           {title || row.task.title || "New Task"}
         </Text>
       </View>
-      <shown.View
-        route={routeTo(row)}
-        style={styles.page}
-        onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
-        onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
-        onGone={page.gone}
-      />
+      {!able || stopped ? (
+        <View style={styles.said}>
+          <Text style={styles.words}>
+            {able ? pageSaid.stopped : pageSaid.old}
+          </Text>
+          {able && (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={look.gap}
+              onPress={() => {
+                life.again()
+                setStopped(false)
+                setView((was) => was + 1)
+              }}
+            >
+              <Text style={styles.again}>Try again</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : (
+        <shown.View
+          key={view}
+          route={routeTo(row)}
+          style={styles.page}
+          onLoad={({ nativeEvent }) => page.loaded(nativeEvent.token)}
+          onSays={({ nativeEvent }) => page.heard(nativeEvent.line)}
+          onGone={died}
+        />
+      )}
     </View>
   )
 }
@@ -131,4 +180,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   page: { flex: 1 },
+  said: {
+    alignItems: "center",
+    flex: 1,
+    gap: look.pad,
+    justifyContent: "center",
+    padding: look.pad,
+  },
+  words: { color: look.muted, fontSize: look.text, textAlign: "center" },
+  again: { color: look.foreground, fontSize: look.text, fontWeight: "600" },
 })
