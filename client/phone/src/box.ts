@@ -12,7 +12,8 @@ export type Box = {
   text: string
   /** What was sent and has no word yet: nothing else goes meanwhile. */
   going?: string
-  /** Why the last one did not go; its text is back in `text`. */
+  /** What became of the last one that has no `sent`, in words; its text
+   * is back in `text`. */
   unsent?: string
 }
 
@@ -42,7 +43,7 @@ const quoted = (text: string) =>
     .join("\n")}\n\n`
 
 /** `more` under `text`, on a line of its own where both are there. */
-const under = (text: string, more: string) =>
+export const under = (text: string, more: string) =>
   text && more ? `${text}\n${more}` : text || more
 
 /** The box after `did`. */

@@ -38,18 +38,21 @@ export const noPageSaid = {
 export const boxSaid = {
   /** What the empty box says it is for. */
   asks: "Write a message",
-  /** Why what was written did not go, where the page did not say. */
-  noLink: (machine: string) => `no link to ${machine}`,
-  noPage: "the Task is not shown yet",
-  gone: "the Task was loaded again before it went",
-  slow: "the Task did not answer",
+  /** What did not go, with why: the page's words, or the app's where
+   * the page was not asked. */
+  not: (why: string) => `Not sent · ${why}`,
+  noLink: (machine: string) => `Not sent · no link to ${machine}`,
+  noPage: "Not sent · the Task is not shown yet",
+  /** The page was told and said nothing of it: it may be in the Task
+   * all the same, so the words do not say it is not. */
+  gone: "Not sure it went · the Task was loaded again",
+  slow: "Not sure it went · the Task did not answer",
   /** Above the box while there is no link to the machine. */
   away: (machine: string) => ({
     what: `No link to ${machine}.`,
     then: "What you write stays on this phone until it is back.",
   }),
-  /** Under the feed, of what did not go. */
-  unsent: (why: string) => `Not sent · ${why} ·`,
+  /** Beside what did not go, or may not have. */
   again: "Try again",
 }
 

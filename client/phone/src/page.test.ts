@@ -247,7 +247,11 @@ test("what the Person wrote is told to the document there now, and the page says
   // No document yet: nothing is told.
   expect(await page.written("early")).toEqual({ unsent: expect.any(String) })
   page.loaded("t1")
+  // A document that has said nothing may not listen yet: what is written
+  // waits for its first word.
   const first = page.written("hello")
+  expect(says()).toEqual([])
+  heard("t1", { says: "title", title: "A Task" })
   const second = page.written("again")
   expect(says()).toEqual([
     { says: "written", id: 1, text: "hello" },
@@ -259,10 +263,13 @@ test("what the Person wrote is told to the document there now, and the page says
   heard("t1", { says: "unsent", id: 1, why: "late" })
   heard("t1", { says: "sent", id: 9 })
   expect(await first).toEqual({ sent: true })
-  expect(await second).toEqual({ unsent: "The machine is away." })
+  expect(await second).toEqual({ unsent: "Not sent · The machine is away." })
   // What the page would write reaches the place, as its title does.
   heard("t1", { says: "writes", text: "a line", quote: true })
-  expect(told).toEqual([{ says: "writes", text: "a line", quote: true }])
+  expect(told).toEqual([
+    { says: "title", title: "A Task" },
+    { says: "writes", text: "a line", quote: true },
+  ])
 })
 
 test("what waits for the page's word is unsent when the document goes, and a new one counts anew", async () => {
@@ -270,8 +277,10 @@ test("what waits for the page's word is unsent when the document goes, and a new
   page.loaded("t1")
   const lost = page.written("hello")
   page.loaded("t2")
-  expect(await lost).toEqual({ unsent: expect.any(String) })
+  // The page was not heard to say it went, nor that it did not.
+  expect(await lost).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
   // The old document's word of it is no word to the new one.
+  heard("t2", { says: "title", title: "A Task" })
   const anew = page.written("hello")
   heard("t1", { says: "sent", id: 1 })
   expect(said.at(-1)).toEqual({
@@ -289,7 +298,7 @@ test("a page that says nothing of what was written leaves it unsent in time", as
     page.loaded("t1")
     const slow = page.written("hello")
     vi.advanceTimersByTime(15_000)
-    expect(await slow).toEqual({ unsent: expect.any(String) })
+    expect(await slow).toEqual({ unsent: expect.stringMatching(/^Not sure/) })
     // Its late word changes nothing.
     heard("t1", { says: "sent", id: 1 })
   } finally {

@@ -245,8 +245,12 @@ function Tasks({
           paired={paired}
           row={open}
           shown={shown}
+          // Only a link that is down: one still dialing, or refused, is
+          // said by the list in its own words.
           away={
-            status.state === "open" ? undefined : (machine ?? "your machine")
+            status.state === "lost" || status.state === "away"
+              ? (machine ?? "your machine")
+              : undefined
           }
           onBack={back}
         />
