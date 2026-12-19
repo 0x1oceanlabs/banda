@@ -373,6 +373,7 @@ export function Shell({
                   />
                   {/* After the pages' layer, as every cover (#4418). */}
                   <Overviews
+                    ready={ready}
                     next={next}
                     shown={shown}
                     workspaces={workspaces}
