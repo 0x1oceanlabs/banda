@@ -29,7 +29,7 @@ import {
 import { toast } from "@banda/ui/components/sonner"
 import { Input } from "@banda/ui/components/input"
 import { Spinner } from "@banda/ui/components/spinner"
-import { Tabs, TabsList, TabsTrigger } from "@banda/ui/components/tabs"
+import { Segment, Segments } from "@banda/ui/components/segments"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { problem } from "@banda/ui/lib/words"
 import { clock } from "@banda/core/react"
@@ -290,18 +290,17 @@ export function InviteDialog({
         </DialogHeader>
         {stands.state === "choosing" && (
           <div className="flex flex-col gap-3">
-            <Tabs
-              value={role}
-              onValueChange={(value) => setRole(value as Role)}
-            >
-              <TabsList aria-label="Their role">
-                {INVITED_AS.map((one) => (
-                  <TabsTrigger key={one} value={one}>
-                    {ROLE_WORDS[one]}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <Segments aria-label="Their role">
+              {INVITED_AS.map((one) => (
+                <Segment
+                  key={one}
+                  checked={one === role}
+                  onClick={() => setRole(one)}
+                >
+                  {ROLE_WORDS[one]}
+                </Segment>
+              ))}
+            </Segments>
             <p className="text-meta text-muted-foreground">
               {roleAbout(role, at.name)}
             </p>
