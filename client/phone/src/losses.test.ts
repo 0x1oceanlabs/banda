@@ -81,7 +81,10 @@ test("a link lost is said with the link's own reason, but not that the app was b
   )
   expect(linkSaid(lost, PAUSED)).toBe("No link to your machine. Trying again…")
   expect(linkSaid({ state: "away" }, "x")).toContain(": x.")
-  expect(linkSaid({ state: "connecting" }, "x")).toBe(
+  // A try after one that failed keeps the reason; the first says none.
+  expect(linkSaid({ state: "connecting" }, "x")).toContain(": x.")
+  expect(linkSaid({ state: "connecting" })).toBe("Connecting to your machine…")
+  expect(linkSaid({ state: "connecting" }, PAUSED)).toBe(
     "Connecting to your machine…"
   )
 })

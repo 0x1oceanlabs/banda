@@ -93,7 +93,11 @@ export function linkSaid(status: Status, why?: string): string | undefined {
     case "open":
       return undefined
     case "connecting":
-      return "Connecting to your machine…"
+      // A try after one that failed: the reason stays while it dials,
+      // which takes the link up to half a minute.
+      return why && why !== PAUSED
+        ? `No link to your machine: ${why}. Trying again…`
+        : "Connecting to your machine…"
     case "lost":
     case "away":
       return why && why !== PAUSED
