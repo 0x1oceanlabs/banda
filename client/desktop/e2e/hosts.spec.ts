@@ -493,12 +493,13 @@ const wordsOf = (pane: Locator) =>
       own.querySelector("[data-machine-pill] [role=status]")?.textContent ??
       null,
     send:
-      own.querySelector('button[aria-label="Send"]')?.getAttribute("title") ??
-      null,
+      own
+        .querySelector('button[aria-label="Send"]')
+        ?.getAttribute("data-tip") ?? null,
     later:
       [...own.querySelectorAll("button")]
         .find((button) => button.textContent === "Send when back")
-        ?.getAttribute("title") ?? null,
+        ?.getAttribute("data-tip") ?? null,
   }))
 
 /** Watches `pane` for `ms`: whenever its pill and its Send both say why
@@ -679,7 +680,7 @@ test("another machine's Threads show under its name, below this one's; stopped t
   await expect(page.getByRole("menu")).toHaveCount(0)
   await more.blur()
   // The foot's dot says since when: when the window last heard arc.
-  await expect(dotOf(page)).toHaveAttribute("title", AWAY)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   await shot(page, "pr2-3-away")
   arc.down(false)
   await stands(page, "live", 60_000)
@@ -714,7 +715,7 @@ test("another machine's Threads show under its name, below this one's; stopped t
     await page.screenshot({ path: join(shots, "stop-asks.png") })
   }
   await asks.getByRole("button", { name: "Stop anyway" }).click()
-  await expect(dotOf(page)).toHaveAttribute("title", STOPPED)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", STOPPED)
   // Stopped, its ⋯ has no Stop; its rows are still there to fold.
   await more.focus()
   await page.keyboard.press("Enter")
@@ -967,16 +968,16 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
   const pill = page.locator("[data-machine-pill]").filter({ has: away })
   await expect(pill.locator('[data-machine-icon="server"]')).toBeVisible()
   await expect(pill).toHaveText("arc is away")
-  await expect(dotOf(page)).toHaveAttribute("title", AWAY)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   await page.clock.fastForward("02:00")
   await expect(pill).toHaveText("arc is away · 2 min")
   await expect(away).toHaveText("arc is away")
-  await expect(dotOf(page)).toHaveAttribute("title", "arc · away 2m")
+  await expect(dotOf(page)).toHaveAttribute("data-tip", "arc · away 2m")
   await composer.fill("back again")
   const later = thread.getByRole("button", { name: "Send when back" })
   await expect(later).toBeEnabled()
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Sends once arc is back, until /
   )
   await composer.press("Enter")
@@ -994,7 +995,7 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
   })
   await expect(waits).toHaveCount(0)
   const sending = thread.getByRole("button", { name: "Send", exact: true })
-  await expect(sending).not.toHaveAttribute("title")
+  await expect(sending).not.toHaveAttribute("data-tip")
   // arc's Agent answered it there, in the same Thread.
   await expect
     .poll(() => states(arc!, banda))
@@ -1098,7 +1099,7 @@ test("another machine's Thread says on Send what its pill says from the window's
   await expect(later).toBeVisible()
   await sameWords(thread, 4_000)
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Sends once arc is back, until /
   )
   await shot(page, "h5a-1-asleep")
@@ -1131,7 +1132,7 @@ test("another machine's Thread says on Send what its pill says from the window's
   await expect(pill).toHaveText(refused, { timeout: 30_000 })
   await sameWords(thread, 2_000)
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Sends once arc is back, until /
   )
   // Its Harness's name is not known here yet: the box goes by it later.
@@ -1145,7 +1146,7 @@ test("another machine's Thread says on Send what its pill says from the window's
   )
   await expect(pill).toHaveCount(0, { timeout: 60_000 })
   await expect(sending).toBeEnabled({ timeout: SOON })
-  await expect(sending).not.toHaveAttribute("title")
+  await expect(sending).not.toHaveAttribute("data-tip")
   await composer.press("Enter")
   await expect(thread.getByText("You said: back on arc")).toBeVisible()
 })
@@ -1373,7 +1374,7 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   const sending = draft.getByRole("button", { name: "Send", exact: true })
   await expect(sending).toBeDisabled()
   await expect(sending).toHaveAttribute(
-    "title",
+    "data-tip",
     "arc is away. Send once it is back."
   )
   await shot(page, "step4c-3b-picked-away")
@@ -1977,7 +1978,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   // decision 18); its rows dim, each with its own words; this machine's
   // do not. The pill says it as when its link is gone, and Send waits for
   // arc (ADR 0105).
-  await expect(dotOf(page)).toHaveAttribute("title", AWAY)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   const why = await machineWhy(page)
   const around = [before - 16_000, before].map((at) => clockAt(page, at))
   const either = (await Promise.all(around)).map(anyDay).join("|")
@@ -1989,7 +1990,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   const later = thread.getByRole("button", { name: "Send when back" })
   await expect(later).toBeEnabled()
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Sends once arc is back, until /
   )
   // What arc writes meanwhile, the window does not hear yet (#801).
@@ -2001,7 +2002,7 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
   // A while on, the pill and the dot say for how long; why stays.
   await page.clock.fastForward("02:00")
   await expect(pill).toHaveText("arc is away · 2 min")
-  await expect(dotOf(page)).toHaveAttribute("title", "arc · away 2m")
+  await expect(dotOf(page)).toHaveAttribute("data-tip", "arc · away 2m")
   expect(await machineWhy(page)).toBe(why)
   await shot(page, "h5c-1")
   await lightShot(window, "h5c-1-light")
@@ -2051,11 +2052,11 @@ test("arc that answers nothing is away in seconds: Send fails at once, the foot'
       (globalThis as unknown as Paged).banda.hostStop("arc", false)
     )
   ).toBe("stopped")
-  await expect(dotOf(page)).toHaveAttribute("title", STOPPED)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", STOPPED)
   await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
   await expect(pill).toHaveText("Banda is stopped on arc·Start")
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     /^Sends once arc is back, until /
   )
   await shot(page, "h5c-2")
@@ -2165,7 +2166,7 @@ test("with arc away, a message to its Thread waits as Send when back, shown at i
   const at1442 = await clockAt(page, at(14, 42))
   await expect(later).toBeEnabled()
   await expect(later).toHaveAttribute(
-    "title",
+    "data-tip",
     `Sends once arc is back, until ${at1442} ↵`
   )
   await expect(
@@ -2429,7 +2430,7 @@ test("a window that starts while arc is away shows arc's rows as this device kep
   const { page } = window
   const there = arcOf(page)
   await expect(dimmed(there).getByText("Bench window tests")).toBeVisible()
-  await expect(dotOf(page)).toHaveAttribute("title", AWAY)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", AWAY)
   await stands(page, "away")
   await shot(page, "as-of-1-away")
 
@@ -2809,7 +2810,7 @@ test("hosts.toml applies as it changes: a machine added by hand or through the b
       (globalThis as unknown as Paged).banda.hostStop("arc", false)
     )
   ).toBe("stopped")
-  await expect(dotOf(page)).toHaveAttribute("title", STOPPED)
+  await expect(dotOf(page)).toHaveAttribute("data-tip", STOPPED)
 
   // Taken out through the bridge: arc goes, and the file is empty.
   await page.evaluate(() =>

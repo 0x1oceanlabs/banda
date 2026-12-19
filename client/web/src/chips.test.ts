@@ -45,10 +45,6 @@ function drawsChip(tag: string): boolean {
 
 // list: chips-own-look
 const ALLOWED = [
-  // A tip or a measure, solid foreground: the tooltips' item (#2742, 9th).
-  "client/ui/src/components/fade-text.tsx",
-  "client/ui/src/components/width-marks.tsx",
-  "client/web/src/sidebar/list/Edge.tsx",
   // The Group's handle, which is dragged, not read.
   "client/web/src/tiling/Strip.tsx",
   // An App's steps to pick from: the "pick one" item (#2742, 6th).

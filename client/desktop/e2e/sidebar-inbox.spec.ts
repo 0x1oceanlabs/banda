@@ -512,7 +512,7 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
   await rowsNamed(panel, "please ask first").hover()
   const later = actOf(panel, "please ask first", "Later")
   await expect(later).toBeVisible()
-  await expect(later).toHaveAttribute("title", "Later (Z)")
+  await expect(later).toHaveAttribute("data-tip", "Later (Z)")
   await expect(actOf(panel, "please ask first", "Archive")).toHaveCount(0)
 
   // A done one offers Later, then Archive; under the pointer its time
@@ -521,7 +521,7 @@ test("a card's acts: Archive acts at once, the card goes, and Archived · Undo b
   await two.hover()
   const archive = actOf(panel, "call two", "Archive")
   await expect(archive).toBeVisible()
-  await expect(archive).toHaveAttribute("title", "Archive (S)")
+  await expect(archive).toHaveAttribute("data-tip", "Archive (S)")
   await expect(two.locator("[data-acts-time]")).toHaveCSS("opacity", "0")
   const held = await topsOf(rows)
 

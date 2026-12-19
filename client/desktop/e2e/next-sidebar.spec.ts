@@ -279,7 +279,7 @@ test("Quiet's bell stands in the sidebar's foot before the gear: its popover tur
     .getByRole("button", { name: /^Banda(:|$)/ })
   const bell = sidebar.getByRole("button", { name: /^Quiet/ })
   await expect(bell).toHaveAccessibleName("Quiet")
-  await expect(bell).toHaveAttribute("title", "Quiet · Alt+Q")
+  await expect(bell).toHaveAttribute("data-tip", "Quiet · Alt+Q")
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
   await bell.click()
   const popover = page.getByRole("dialog", { name: "Quiet" })

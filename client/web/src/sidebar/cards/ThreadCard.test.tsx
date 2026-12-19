@@ -385,8 +385,8 @@ test("a card's acts: Later's clock first, then Archive's check, Wake's arrow bac
   const archive = html.indexOf('aria-label="Archive"')
   expect(later).toBeGreaterThan(-1)
   expect(archive).toBeGreaterThan(later)
-  expect(html).toContain('title="Later (Alt+Z)"')
-  expect(html).toContain('title="Archive (Alt+S)"')
+  expect(html).toContain('data-tip="Later (Alt+Z)"')
+  expect(html).toContain('data-tip="Archive (Alt+S)"')
   expect(html.slice(later, archive)).toContain("lucide-clock")
   expect(html.slice(archive)).toContain("lucide-check")
   // 20 px, with 14 px icons (§2.5).
@@ -406,7 +406,7 @@ test("a card's acts: Later's clock first, then Archive's check, Wake's arrow bac
     false,
     acts({ act: "wake", note: "Later by its Agent" })
   )
-  expect(sleeping).toContain('title="Wake · Later by its Agent"')
+  expect(sleeping).toContain('data-tip="Wake · Later by its Agent"')
   expect(sleeping).toContain("lucide-undo-2")
   const archived = drawn(
     rowOf("archived", { mark: "rest", archived: true }),
@@ -414,7 +414,7 @@ test("a card's acts: Later's clock first, then Archive's check, Wake's arrow bac
     false,
     acts({ act: "unarchive", key: "Alt+S" })
   )
-  expect(archived).toContain('title="Unarchive (Alt+S)"')
+  expect(archived).toContain('data-tip="Unarchive (Alt+S)"')
   expect(archived).toContain("lucide-archive-restore")
 })
 

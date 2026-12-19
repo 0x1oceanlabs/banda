@@ -265,7 +265,7 @@ test("arc's Thread restored as the window starts again with arc away from the fi
   ).toHaveAttribute("aria-placeholder", /^Write to .+ on arc\./)
   await expect(
     thread.getByRole("button", { name: "Send when back" })
-  ).toHaveAttribute("title", /^Sends once arc is back, until /)
+  ).toHaveAttribute("data-tip", /^Sends once arc is back, until /)
   // Never this machine's in arc's place, nor a Project no machine has.
   await expect(
     page.getByText("This window does not reach that machine")

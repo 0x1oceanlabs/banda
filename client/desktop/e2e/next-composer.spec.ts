@@ -45,7 +45,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   const { box, button, says } = composerOf(card)
   await expect(card.getByText("You said: hello")).toBeVisible()
   await says("Write to Fake AI. @ files, / commands, $ skills")
-  await expect(button("Send")).toHaveAttribute("title", "Send · Return")
+  await expect(button("Send")).toHaveAttribute("data-tip", "Send · Return")
   const arrow = await button("Send").innerHTML()
 
   // Its corner is the card's, and the button stands 6 px from it.
@@ -66,7 +66,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await box.press("Enter")
   await expect(card.getByText("Waiting.")).toBeVisible()
   await says("Steer this thread…")
-  await expect(button("Stop")).toHaveAttribute("title", "Stop · Esc")
+  await expect(button("Stop")).toHaveAttribute("data-tip", "Stop · Esc")
   const esc = card.getByText("Esc to stop")
   const working = card.getByText(/^Working for/)
   await page.mouse.move(0, 0)
@@ -87,7 +87,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   // Written: ↑ again, whichever way Enter sends; nothing beside it.
   await box.fill("keep this")
   await expect(button("Steer")).toHaveAttribute(
-    "title",
+    "data-tip",
     "Steer · Return, Queue · Ctrl+Return"
   )
   expect(await button("Steer").innerHTML()).toBe(arrow)
@@ -95,7 +95,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await pictures(window, "next-composer-written")
   window.banda("settings", "set", "agents.toml", "enter", "queue")
   await expect(button("Queue")).toHaveAttribute(
-    "title",
+    "data-tip",
     "Queue · Return, Steer · Ctrl+Return"
   )
   expect(await button("Queue").innerHTML()).toBe(arrow)
@@ -112,7 +112,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await expect(card.getByRole("group", { name: "Run a check" })).toBeVisible()
   await says("Answer above, or write to say no")
   await expect(esc).toHaveCount(0)
-  await expect(button("Stop")).toHaveAttribute("title", "Stop")
+  await expect(button("Stop")).toHaveAttribute("data-tip", "Stop")
   await pictures(window, "next-composer-asks")
 })
 
@@ -148,7 +148,10 @@ test("while the Task's machine is away the field says so and the message waits f
   await box.fill("back again")
   const send = button("Send when back")
   await expect(send).toHaveText("")
-  await expect(send).toHaveAttribute("title", /^Sends once arc is back, until /)
+  await expect(send).toHaveAttribute(
+    "data-tip",
+    /^Sends once arc is back, until /
+  )
   await send.click()
   await expect(card.getByText("back again")).toBeVisible()
   await expect(box).toHaveText("")
