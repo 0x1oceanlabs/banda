@@ -143,8 +143,19 @@ export type PhoneHeard =
  * is there now and no other, and that page says once what became of it
  * (`sent` or `unsent` of `PageTells`); the phone takes one that is
  * never told of as unsent.
+ *
+ * `route` is the route the phone gave the page for the Pane the box is
+ * under, as `oneRoute` writes it (`@banda/contract/one`). One page shows
+ * one Task after another, so a `written` on its way as the route
+ * changes names the Task it was written for: a page that shows another
+ * route says it `unsent`, and sends it nowhere.
  */
-export type PhoneTells = { says: "written"; id: number; text: string }
+export type PhoneTells = {
+  says: "written"
+  id: number
+  text: string
+  route: string
+}
 
 /** A message of the phone. */
 export type PhoneSays = PhoneAnswers | PhoneHeard | PhoneTells
@@ -209,7 +220,7 @@ const PHONE: { [Says in (PhoneHeard | PhoneTells)["says"]]: Fields } = {
   opened: { socket: count },
   text: { socket: count, text },
   closed: { socket: count },
-  written: { id: count, text },
+  written: { id: count, text, route: text },
 }
 
 /** `said` as the message `messages` has by its `says`, or nothing. */
