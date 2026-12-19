@@ -2,6 +2,7 @@ use super::files::{Batch, Cursor};
 use super::journal::Record;
 use super::model::{UsageRead, UsageRow, UsageTotal};
 use super::{DAY, Source, prices};
+use crate::module::Fact;
 use banda_kernel::{Error, ModuleProject, Participant};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashSet};
@@ -75,7 +76,7 @@ pub(super) async fn keep(
         }
         sql.execute("INSERT INTO harnesses_usage_files(source,path,cursor) VALUES(?1,?2,?3)
             ON CONFLICT(source,path) DO UPDATE SET cursor=excluded.cursor",(&source,&path,serde_json::to_string(&batch.cursor)?))?;
-        if changed>0 { tx.emit("usage_changed",1,None,owner,&serde_json::Value::Null)?; }
+        if changed>0 { Fact::UsageChanged.emit(tx,None,owner)?; }
         Ok(())
     }).await
 }
@@ -97,7 +98,7 @@ pub(super) async fn read_done(
                     serde_json::to_string(&problems)?,
                 ),
             )?;
-            tx.emit("usage_changed", 1, None, owner, &serde_json::Value::Null)?;
+            Fact::UsageChanged.emit(tx, None, owner)?;
             Ok(())
         })
         .await

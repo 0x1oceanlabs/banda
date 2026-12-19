@@ -312,9 +312,6 @@ const EMIT_UNDECLARED: &[(&str, usize)] = &[
     ("apps/pulls/engine/src/watch.rs", 1),
     ("platform/apps/engine/src/lib.rs", 2),
     ("platform/apps/engine/src/served.rs", 1),
-    ("platform/harnesses/engine/src/accounts/mod.rs", 3),
-    ("platform/harnesses/engine/src/limits.rs", 2),
-    ("platform/harnesses/engine/src/usage/store.rs", 2),
 ];
 
 #[test]
