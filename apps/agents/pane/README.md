@@ -4,6 +4,11 @@ The Thread Pane, the sub-agent Pane, the Visual Pane, the Threads' list
 for the sidebar, and the module's settings. How the Thread is built is ADR 0091; how it looks
 is ADR 0058.
 
+`thread/chat-layout.ts` keeps the column of the log, composer and end
+button together. `Meta` in `entries/parts/Messages.tsx` draws both writers'
+reactions and controls. A reply gets its controls when the Agent finishes
+writing it. A long request keeps its toggle available even at rest.
+
 ## Where things live
 
 | Folder | What |
@@ -44,11 +49,6 @@ The answered Question shows the engine's post result (#4397). While it
 posts there is no retry. If GitHub might already have the comment, the
 line warns of a duplicate and links to the page. Post again names the
 attempt the Person saw. An older failure shows its reason too.
-
-`thread/chat-layout.ts` keeps the column of the log, composer and end
-button together. `Meta` in `entries/parts/Messages.tsx` draws both writers'
-reactions and controls. A reply gets its controls when the Agent finishes
-writing it. A long request keeps its toggle available even at rest.
 
 Under a reply, the name in Edited files opens the current file on the
 Project's machine, in the Task's Copy when it has one. Changes opens
