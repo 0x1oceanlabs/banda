@@ -281,7 +281,10 @@ test("Quiet is the Bar's bell's, with the last notices under it: its switch turn
     sidebar.getByRole("button", { name: /^(Notifications|Quiet)/ })
   ).toHaveCount(0)
   await expect(bell).toHaveAccessibleName("Notifications")
-  await expect(bell).toHaveAttribute("data-tip", "Notifications (Alt+Q)")
+  await expect(bell).toHaveAttribute(
+    "data-tip",
+    "Notifications · Quiet (Alt+Q)"
+  )
   await expect(logo.locator("[data-quiet]")).toHaveCount(0)
   await bell.click()
   const card = page.getByRole("dialog", { name: "Notifications" })

@@ -67,8 +67,11 @@ export function Bell() {
             variant="ghost"
             size="icon-sm"
             aria-label={named}
-            // Its tip says Quiet's key in force, as the foot's did.
-            title={key ? `${named} (${key})` : named}
+            // Its tip says Quiet's key in force, as the foot's did, and
+            // that the key is Quiet's.
+            title={
+              !key ? named : `${quieted ? named : `${named} · Quiet`} (${key})`
+            }
             data-quiet={quieted ? "" : undefined}
             className="relative text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
           />

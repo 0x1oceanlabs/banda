@@ -181,7 +181,8 @@ What Apps give never talk to each other.
   what you publish. *After* B7 (`item@1`, `call@1`). *Until* E8,
   first-party Apps give a Watch. *Check:* review.
 - **give.5 To add to another App's thing, put an Item in its Slot**
-  (`thread.details`, `thread.docked`, `pane.header`, `project.settings`). Never draw into another App's Pane.
+  (`thread.details`, `thread.docked`, `pane.header`, `project.settings`,
+  `bar.bell`). Never draw into another App's Pane.
   In `thread.details` draw a `DetailsSection`: its name, its main fact as
   its sum, and rows of `DetailsRow`.
   *After* B4i. *Until* then, add nothing to another App's Pane.

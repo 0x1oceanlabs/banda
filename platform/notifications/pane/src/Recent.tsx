@@ -67,7 +67,7 @@ function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
           className="mt-0.5 size-4"
         />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">
+          <span className="line-clamp-2 font-medium wrap-anywhere">
             {told.title}
             {told.project && (
               <span className="font-normal text-muted-foreground">
@@ -82,7 +82,7 @@ function Notice({ told, go }: { told: Told; go: (button: Button) => void }) {
             </span>
           )}
           {told.body && (
-            <span className="truncate text-meta text-muted-foreground">
+            <span className="line-clamp-3 text-meta wrap-anywhere whitespace-pre-line text-muted-foreground">
               {told.body}
             </span>
           )}
