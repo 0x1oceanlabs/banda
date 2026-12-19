@@ -12,9 +12,10 @@ import type { ListedThread } from "@banda/contract/agents"
 export function standSaid(task: ListedThread): string | undefined {
   const { stand, calls } = task.stands ?? {}
   if (calls === "failed") return "Failed"
-  if (task.asking.length > 0) return "Asks you"
+  if (calls === "asking") return "Asks you"
   if (calls === "woke") return "Woke"
   if (calls === "done") return "Done"
+  if (calls === "held") return "Held"
   if (stand === "working") return "Working"
   if (stand === "waits_on") return "Waits"
   if (stand === "later") return "Later"

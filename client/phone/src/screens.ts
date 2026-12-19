@@ -22,13 +22,10 @@ export type Second =
 export type Chose =
   { project: ProjectId; task: string; started?: true } | { starts: ProjectId }
 
-/** Whether a Task waits for its Person: it asks, it failed, it woke or
- * it is done and unseen, as the window's marks call them (`standSaid`). */
+/** Whether a Task waits for its Person, as the engine says it: its
+ * `calls` (`standSaid` says which). One put off calls no one. */
 export const waits = (task: ListedThread): boolean =>
-  task.asking.length > 0 ||
-  task.stands?.calls === "failed" ||
-  task.stands?.calls === "woke" ||
-  task.stands?.calls === "done"
+  task.stands?.calls !== undefined
 
 /** How many Tasks wait for the Person beside the one on the second
  * screen: the count beside its back. */
@@ -56,14 +53,15 @@ export function second(
 }
 
 /** The Project a new Task starts in until the Person names another: the
- * one of the Task on the second screen, if it is among those shown, else
+ * one of the Task on the second screen, or of the one being started
+ * there, if it is among those shown, else
  * the first, which is No Project where the machine has no other. None
  * while no Project was read. */
 export const startsIn = (
   projects: readonly Named[],
   beside: Second | undefined
 ): ProjectId | undefined => {
-  const of = beside && "project" in beside ? beside.project : undefined
+  const of = beside && ("starts" in beside ? beside.starts : beside.project)
   return (projects.find(({ id }) => id === of) ?? projects[0])?.id
 }
 
@@ -86,6 +84,12 @@ export const routeTo = (second: Second): string =>
     shows: "starts" in second ? NEW : second.task,
     writes: true,
   }).slice(1)
+
+/** The name a box keeps what is written under: a Task's own, and one
+ * name for a Task not started, whatever its Project, so naming another
+ * Project takes nothing the Person wrote. */
+export const boxOf = (second: Second): string =>
+  "starts" in second ? NEW : second.task
 
 /** The Task a Pane the page would open is, if it is one: what the page
  * tells once a Thread it started is a Task. */
