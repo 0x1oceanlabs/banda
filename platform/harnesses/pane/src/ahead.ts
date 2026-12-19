@@ -35,7 +35,6 @@ export function aheadTold(ending: Ending, now: number, machine?: string): Args {
     body: "Sign in again, or its new Tasks cannot start.",
     // Five days ahead there is time: it does not sound.
     ...(ending.word === "ahead" && { silent: true }),
-    close: true,
     buttons: [
       {
         label: "Accounts",

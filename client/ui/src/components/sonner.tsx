@@ -39,7 +39,8 @@ const ANSWER =
 /** A toast is the kit's card, with no coloured edge (#4436, Roma's 2A):
  * an error says so by its icon, in `failed`'s colour, a warning in
  * `asking`'s, as the Mark's colours do. Its × stands on its corner while
- * the pointer is on it or the × has focus. It floats, as the Top layer
+ * the pointer is on it or the × has focus, and always on a screen with
+ * no pointer to rest. It floats, as the Top layer
  * does (ADR 0113, decision 4), its focus a ring over it. Its row wraps:
  * short buttons stay beside the words, a long one goes below and wraps
  * inside the toast (#1385). Its font is said, as Sonner's list has the
@@ -51,7 +52,7 @@ const OPTIONS: ToasterProps["toastOptions"] = {
     actionButton: ANSWER,
     cancelButton: ANSWER,
     closeButton:
-      "opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/toast:opacity-100 focus-visible:opacity-100",
+      "opacity-0 transition-opacity! duration-(--dur-fast)! ease-(--ease)! group-hover/toast:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
     title: "line-clamp-2 text-ui",
     description: "text-meta text-muted-foreground!",
   },
