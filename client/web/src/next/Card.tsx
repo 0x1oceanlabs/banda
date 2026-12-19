@@ -14,12 +14,14 @@
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Machine } from "@banda/core"
 import { HostsContext, useRun, useSelected, useStore } from "@banda/core/react"
+import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
 } from "@banda/ui/components/empty"
 import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
@@ -657,16 +659,19 @@ function Nothing() {
     <section className="row-span-2 flex min-w-0">
       <Empty>
         <EmptyHeader>
+          <EmptyMedia variant="mark">
+            <BandaMark variant="logo" state="rest" playful={0} />
+          </EmptyMedia>
           <EmptyTitle>Nothing open</EmptyTitle>
           <EmptyDescription>
             Pick a Task at the left, or start one.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button onClick={() => run("pane.new")}>
-            New{key && <span className="text-meta opacity-70">{key}</span>}
+          <Button variant="outline" size="sm" onClick={() => run("pane.new")}>
+            New{key && <span className="opacity-60">{key}</span>}
           </Button>
-          <Button variant="link" onClick={() => run("window.next")}>
+          <Button variant="link" size="sm" onClick={() => run("window.next")}>
             Back to the window you know
           </Button>
         </EmptyContent>

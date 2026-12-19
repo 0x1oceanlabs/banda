@@ -15,6 +15,13 @@ import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { Button } from "@banda/ui/components/button"
 import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@banda/ui/components/empty"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
@@ -526,37 +533,35 @@ export const PaneFrame = memo(function PaneFrame({
             </PaneHeader>
           )}
           <div className="relative min-h-0 flex-1 has-[>[data-band]_[data-machine-pill]]:pt-8">
-            {away && card ? (
-              // In the new window's card, the way back too (row 98): it
-              // comes back where it stood, its window closed.
-              <div className="flex size-full flex-col items-center justify-center gap-2 text-ui text-muted-foreground">
-                <button
-                  type="button"
-                  title="Go to its window"
-                  className="flex flex-col items-center gap-2 outline-none hover:text-foreground"
-                  onClick={() => popOut?.(entry.id)}
-                >
-                  <SquareArrowOutUpRightIcon className="size-5" />
-                  In its own window
-                </button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => menu.run("pane.pop-out")}
-                >
-                  Back here
-                </Button>
-              </div>
-            ) : away ? (
-              <button
-                type="button"
-                title="Go to its window"
-                className="flex size-full flex-col items-center justify-center gap-2 text-ui text-muted-foreground outline-none hover:text-foreground"
-                onClick={() => popOut?.(entry.id)}
-              >
-                <SquareArrowOutUpRightIcon className="size-5" />
-                In its own window
-              </button>
+            {away ? (
+              <Empty className="h-full">
+                <EmptyHeader>
+                  <EmptyMedia>
+                    <SquareArrowOutUpRightIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>In its own window</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => popOut?.(entry.id)}
+                  >
+                    Go to it
+                  </Button>
+                  {/* In the new window's card, the way back too (row 98):
+                      it comes back where it stood, its window closed. */}
+                  {card && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => menu.run("pane.pop-out")}
+                    >
+                      Back here
+                    </Button>
+                  )}
+                </EmptyContent>
+              </Empty>
             ) : unknown ? (
               <Elsewhere machine={undefined}>{UNKNOWN}</Elsewhere>
             ) : machine && !reach.shown ? (
@@ -571,7 +576,7 @@ export const PaneFrame = memo(function PaneFrame({
                   {kind?.elsewhere && <PaneSlot {...slot} at="absent" />}
                 </Elsewhere>
               ) : (
-                <p className="p-4 text-ui text-muted-foreground">{gate.why}</p>
+                <Elsewhere machine={undefined}>{gate.why}</Elsewhere>
               )
             ) : !reach.engine ? (
               <Elsewhere machine={machine}>{words}</Elsewhere>
@@ -625,8 +630,8 @@ function Said({ entry }: { entry: string }) {
   return null
 }
 
-/** Why a Pane on another host shows nothing, under that host's icon: it
- * is not there yet, or that host is not known yet. */
+/** Why a Pane shows nothing here, under its host's icon: it is not there
+ * yet, that host is not known yet, or it opens nowhere here. */
 export function Elsewhere({
   machine,
   children,
@@ -635,10 +640,16 @@ export function Elsewhere({
   children: ReactNode
 }) {
   return (
-    <p className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-ui text-muted-foreground">
-      {machine && <MachineIcon icon={machine.icon} size={20} />}
-      {children}
-    </p>
+    <Empty className="h-full">
+      <EmptyHeader>
+        {machine && (
+          <EmptyMedia>
+            <MachineIcon icon={machine.icon} size={20} />
+          </EmptyMedia>
+        )}
+        <EmptyTitle>{children}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
   )
 }
 

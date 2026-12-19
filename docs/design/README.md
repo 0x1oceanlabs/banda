@@ -525,6 +525,12 @@ it the composer):
   8% of the text, in its colour. No track and no shadow: a strip of tabs
   shows one of several views. `TabsTrigger` draws it, or `TAB` on a strip
   drawn by hand with keys of its own; none takes a look of its own.
+- **An empty place** is `Empty`, the kit's `.b-empty` (Roma, 2026-12-19,
+  #4393): Banda's still mark at 40 and 60%, a line at the interface's
+  size in the text's colour, a muted meta line, at most one way on. A
+  stand-in for a Pane that is elsewhere is one too, with its icon at 20
+  and its ways as small buttons. The new window's sidebar draws no inbox
+  zero: a place with nothing in it is not drawn there.
 - **A toast** is Sonner's, at the window's top right: one line and one
   action: "Archived · Undo" ([0048], [0098] d10).
 - **A tooltip** is the text's colour as its ground, the meta size, the
