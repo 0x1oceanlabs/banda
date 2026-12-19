@@ -251,6 +251,21 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
 
   const SECTIONS: CardView = { group: "none", lines: "section", sections: true }
 
+  test("Working uses Open's contrast in sections while waits stay dimmer", () => {
+    for (const lines of [1, 2, "section"] as const) {
+      const view = { ...SECTIONS, lines }
+      const working = card(row("working", { mark: "working" }), { view })
+      expect(working.quiet).toBeUndefined()
+      expect(working.lines[0].left[0]).toMatchObject({
+        kind: "mark",
+        look: "working",
+      })
+      expect(card(row("waits_on", { mark: "rest" }), { view }).quiet).toBe(
+        "waits_on"
+      )
+    }
+  })
+
   test("section cards keep the Project and time on line one and details on line two", () => {
     const at = (place: Stand, more: Partial<Listed> = {}) =>
       card(row(place, more, "arc"), {
