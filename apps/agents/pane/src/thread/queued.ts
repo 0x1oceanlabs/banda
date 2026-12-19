@@ -91,8 +91,8 @@ export type QueueActions = {
   onRemove: (waiting: Waiting) => void
   /** Lets a held queue go on. */
   onContinue: () => void
-  /** The waiting message being edited, if one is. */
-  editing?: ItemId
+  /** The open editor, and where to return if Up opened it. */
+  editing?: { item: ItemId; back?: () => void }
   /** Opens one to edit, or closes the one open. */
   onEditing: (item?: ItemId) => void
 }
@@ -112,7 +112,7 @@ export function useThreadQueue(
   act: Act
 ) {
   // The waiting message open to edit, from its Edit or ↑ in the composer.
-  const [editing, setEditing] = useState<ItemId>()
+  const [editing, setEditing] = useState<QueueActions["editing"]>()
   const waits = state ? waiting(state) : []
   const last = waits.at(-1)
   const queue: QueueActions = {
@@ -135,7 +135,11 @@ export function useThreadQueue(
       )
     },
     editing,
-    onEditing: setEditing,
+    onEditing: (item) => {
+      if (item !== undefined) setEditing({ item })
+      // Saving one must not close another opened while the edit went.
+      else setEditing((now) => (now === editing ? undefined : now))
+    },
   }
   return {
     waits,
@@ -146,6 +150,7 @@ export function useThreadQueue(
     takesOver: state?.now === "takes_over",
     queue,
     /** Opens the last waiting message to edit, from ↑ in the composer. */
-    editLast: last && (() => setEditing(last.item.id)),
+    editLast:
+      last && ((back: () => void) => setEditing({ item: last.item.id, back })),
   }
 }

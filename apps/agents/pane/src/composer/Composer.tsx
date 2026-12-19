@@ -149,8 +149,8 @@ export function Composer({
   /** Keeps a file in the Project for the message to name; resolves its
    * path, or nothing if it could not be kept. */
   keep: (file: File) => Promise<string | undefined>
-  /** Opens the last message that waits to edit; given while one does. */
-  onEditLast?: () => void
+  /** Opens the last message that waits. Up gives the editor a way back. */
+  onEditLast?: (back: () => void) => void
   /** Sends the text and the images, into the turn that runs if `steer`;
    * resolves whether it went. */
   onSend: (text: string, images: Image[], steer: boolean) => Promise<boolean>
@@ -258,7 +258,7 @@ export function Composer({
     if (!(field.current?.atEdge(up) ?? true)) return false
     const step = recall(history(), back, text, up, onEditLast !== undefined)
     if (!step) return false
-    if (step === "edit") onEditLast?.()
+    if (step === "edit") onEditLast?.(() => field.current?.focus())
     else {
       setText(step.text)
       setBack(step.back)
