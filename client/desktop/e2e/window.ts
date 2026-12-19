@@ -1006,14 +1006,19 @@ export async function cardTask(
   const sidebar = sidebarOf(page)
   await expect(sidebar).toBeVisible()
   type Kept = { id: string; kind: string; args: { thread?: string | null } }
-  const { workspaces } = call(window, "workspaces.list") as {
-    workspaces: { columns: { panes: Kept[] }[] }[]
-  }
+  // The machine's arrangement, which names no Project.
+  const { workspaces } = JSON.parse(window.banda("call", "workspaces.list"))
+    .ok as { workspaces: { columns: { panes: Kept[] }[] }[] }
   for (const pane of workspaces.flatMap(({ columns }) =>
     columns.flatMap(({ panes }) => panes)
   ))
     if (pane.kind === "agents.task" && !pane.args.thread)
-      call(window, "workspaces.close", { pane: pane.id })
+      window.banda(
+        "call",
+        "workspaces.close",
+        "--params",
+        JSON.stringify({ pane: pane.id })
+      )
   call(window, "agents.send", { harness: "fake", text, settings: null })
   await expect.poll(() => threadNamed(window, text)?.id).toBeTruthy()
   const name = new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`)
