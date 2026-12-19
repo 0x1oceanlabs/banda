@@ -47,7 +47,12 @@ words as they are with the Person's own sign-in, `addComment` on the
 page's node. It acks the fact before it posts, so a comment in their
 name goes once at most, and says `answer.posted` with the comment's
 address, or `answer.unposted` with why: with no sign-in to GitHub, a
-why of its own, not a read's. A page of another repository
+why of its own, not a read's. gh's sign-in is missing in one of three
+ways, as `banda_system::gh` reads it and says by its error's kind, and
+a read and a post each say each in words of their own (#4396): signed
+out; the keyring that holds it locked, which is unlocked, not signed in
+to again; not read on this machine, why in the engine's log the first
+time. A page of another repository
 than the Project's is posted on too: the Person sees it on the card
 before they answer. The same listener hears `question.asked` with a page,
 reads whether its repository is private once a repository while the

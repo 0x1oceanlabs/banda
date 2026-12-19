@@ -310,7 +310,7 @@ impl Problems {
         _: Call,
         FindIssues { words }: FindIssues,
     ) -> Result<Found, Refusal> {
-        let token = banda_system::gh::token(banda_system::gh::GITHUB).await;
+        let token = banda_system::gh::token(banda_system::gh::GITHUB).await.ok();
         found::find(issue::API, token, &words).await
     }
 

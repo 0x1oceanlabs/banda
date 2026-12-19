@@ -40,9 +40,9 @@ pub async fn credentials(trust_said: bool) -> Credentials {
 }
 
 /// The token `gh` is signed in with for github.com: none without `gh`,
-/// or signed out.
+/// signed out, or its keyring locked or not read.
 pub async fn token() -> Option<String> {
-    banda_system::gh::token(GITHUB).await
+    banda_system::gh::token(GITHUB).await.ok()
 }
 
 /// Keeps `token` as if `gh` had said it now: for a test, on a machine

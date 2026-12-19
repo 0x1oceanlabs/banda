@@ -86,7 +86,7 @@ pub fn may_send(issue: &Issue) -> Result<(), Refusal> {
 pub async fn send(gh: &Path, issue: &Issue) -> Sent {
     let filed = match banda_system::host::guarded() {
         true => {
-            let token = banda_system::gh::token(banda_system::gh::GITHUB).await;
+            let token = banda_system::gh::token(banda_system::gh::GITHUB).await.ok();
             filed_api(API, token, issue).await
         }
         false => filed(gh, issue).await,
