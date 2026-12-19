@@ -67,6 +67,10 @@ enum Missing {
     Locked,
     /// It could not be read now, as the words say: the last read holds.
     Unread(String),
+    /// No keyring answers on the session bus: [`read`] says signed out
+    /// where gh's file names no sign-in either, else not read now.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code))]
+    Absent,
 }
 
 impl Missing {
@@ -81,6 +85,7 @@ impl Missing {
                 "the keyring that holds gh's token is locked",
             ),
             Missing::Unread(words) => Error::other(words.clone()),
+            Missing::Absent => Error::other("no keyring answers: no session bus, or none on it"),
         }
     }
 }
@@ -220,9 +225,8 @@ pub async fn token(host: &str) -> std::io::Result<String> {
                 );
             }
             match (missing, last) {
-                // Slow, or the keyring busy a moment: the last token read
-                // holds, and so does a keyring found locked.
-                (Missing::Unread(_), Some((_, held @ (Ok(_) | Err(Missing::Locked))))) => held,
+                // Slow, or the keyring busy a moment: the last read holds.
+                (Missing::Unread(_) | Missing::Absent, Some((_, held))) => held,
                 (missing, _) => Err(missing),
             }
         }
@@ -254,18 +258,19 @@ async fn read(host: &str) -> Result<String, Missing> {
     if let Some(token) = value(&hosts, host, "oauth_token") {
         return Ok(token);
     }
-    // A gh folder `GH_CONFIG_DIR` names is gh's whole sign-in, as gh's
-    // commands but `auth` take it: a host it does not name is signed out.
-    // gh's own folder is not held to it: the engine, a service, may find
-    // it elsewhere than the Person's gh does, and the keyring still has it.
-    if var("GH_CONFIG_DIR").is_some() && !names(&hosts, host) {
+    // A host gh's file does not name is signed out: in a gh folder
+    // `GH_CONFIG_DIR` names, gh's whole sign-in as gh's commands but `auth`
+    // take it, without asking the keyring; in gh's own folder, which the
+    // engine, a service, may find elsewhere than the Person's gh does, only
+    // where no keyring is there at all, as a sign-in is then what the
+    // Person can mend (#4396). A keyring slow to answer is not read now.
+    let named = names(&hosts, host);
+    if !named && var("GH_CONFIG_DIR").is_some() {
         return Err(Missing::SignedOut);
     }
     let login = value(&hosts, host, "user");
     match kept(host, login.as_deref()).await {
-        // No keyring answers, and gh's file names no sign-in there: what
-        // the Person can mend is a sign-in (#4396).
-        Err(Missing::Unread(_)) if !names(&hosts, host) => Err(Missing::SignedOut),
+        Err(Missing::Absent) if !named => Err(Missing::SignedOut),
         found => found,
     }
 }
@@ -341,7 +346,7 @@ mod keyring {
                 if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
                     || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" =>
             {
-                Missing::Unread("no keyring answers on the session bus".to_owned())
+                Missing::Absent
             }
             _ => Missing::Unread(format!("the keyring could not be read: {error}")),
         }
@@ -349,7 +354,10 @@ mod keyring {
 
     /// The token kept for `host`: its active account's, else `login`'s.
     pub(super) async fn token(host: &str, login: Option<&str>) -> Result<String, Missing> {
-        let bus = zbus::Connection::session().await.map_err(unread)?;
+        // No session bus is no keyring there either.
+        let bus = zbus::Connection::session()
+            .await
+            .map_err(|_| Missing::Absent)?;
         token_on(&bus, host, login).await
     }
 
@@ -436,6 +444,8 @@ mod tests {
         assert_eq!(Missing::SignedOut.error().kind(), ErrorKind::NotFound);
         #[cfg(target_os = "linux")]
         assert_eq!(Missing::Locked.error().kind(), ErrorKind::PermissionDenied);
+        #[cfg(target_os = "linux")]
+        assert_eq!(Missing::Absent.error().kind(), ErrorKind::Other);
         let slow = Missing::Unread("gh did not answer in time".to_owned()).error();
         assert_eq!(slow.kind(), ErrorKind::Other);
         assert_eq!(slow.to_string(), "gh did not answer in time");
