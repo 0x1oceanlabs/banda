@@ -6787,9 +6787,7 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
     )
     .toBe(true)
   expect(
-    await page
-      .locator("[data-slot=dialog-content]")
-      .evaluate((card) => card.scrollWidth - card.clientWidth)
+    await menu.evaluate((card) => card.scrollWidth - card.clientWidth)
   ).toBe(0)
   await page.keyboard.press("Alt+K")
   await expect(menu).toBeHidden()
