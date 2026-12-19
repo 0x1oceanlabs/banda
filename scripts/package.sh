@@ -15,12 +15,15 @@ cd "$(dirname "$0")/.."
 
 # The Developer ID's certificate and the notary's key reach electron-builder
 # alone, which signs: no build script or test the pack runs sees them. The
-# notary's key is its .p8's text, which electron-builder reads from a file.
+# notary's key is its .p8's text, written to a file for electron-builder
+# only as it runs.
 signing=()
-for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER; do
   [[ -n ${!name:-} ]] && signing+=("$name=${!name}")
   unset "$name"
 done
+notary_key=${APPLE_API_KEY:-}
+unset APPLE_API_KEY
 
 export BANDA_CHANNEL=${1:-local}
 export BANDA_VERSION=${BANDA_VERSION:-0.0.0-local}
@@ -81,15 +84,14 @@ fi
 node scripts/licenses.mjs "${licenses[@]}"
 pnpm --filter @banda/desktop build
 notary=
-for given in ${signing[@]+"${signing[@]}"}; do
-  [[ $given == APPLE_API_KEY=* ]] || continue
-  notary=$(mktemp -d)/notary.p8
-  printf '%s' "${given#APPLE_API_KEY=}" >"$notary"
-  signing+=("APPLE_API_KEY=$notary")
-done
+if [[ -n $notary_key ]]; then
+  notary=$(mktemp -d)
+  printf '%s' "$notary_key" >"$notary/key.p8"
+  signing+=("APPLE_API_KEY=$notary/key.p8")
+fi
 env ${signing[@]+"${signing[@]}"} \
   pnpm --filter @banda/desktop exec electron-builder --config electron-builder.config.mjs --publish never
-[[ -z $notary ]] || rm -rf "$(dirname "$notary")"
+[[ -z $notary ]] || rm -rf "$notary"
 
 # electron-builder only warns when a resource it was told to pack is
 # missing: an app without the adapters it carries (ADR 0059), without the
