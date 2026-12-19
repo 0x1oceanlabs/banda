@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Segment, Segments } from "@banda/ui/components/segments"
 import type { JsonValue } from "@banda/contract"
 import type { Sidebar } from "@banda/contract/sidebar"
 import { Button } from "@banda/ui/components/button"
@@ -9,7 +10,6 @@ import {
 } from "@banda/ui/components/popover"
 import { Switch } from "@banda/ui/components/switch"
 import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
-import { cn } from "@banda/ui/lib/utils"
 import { FileCogIcon, ListFilterIcon } from "lucide-react"
 import { device } from "../../boot"
 import { useLookSidebar } from "../../look"
@@ -180,34 +180,22 @@ function ChoiceRow({ choice, sidebar }: { choice: Choice; sidebar: Sidebar }) {
   const { label, key, options, value } = choice
   return (
     <Line label={label}>
-      <div
-        role="radiogroup"
-        aria-label={label}
-        className="inline-flex shrink-0 rounded-control bg-muted p-0.5"
-      >
+      <Segments aria-label={label}>
         {options.map(([option, words]) => {
           const picked = option === value(sidebar)
           return (
-            <button
+            <Segment
               key={words}
-              type="button"
-              role="radio"
-              aria-checked={picked}
-              className={cn(
-                "h-6 rounded-control px-2 text-meta outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                picked
-                  ? "bg-background text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
+              checked={picked}
               onClick={() => {
                 if (!picked) writeSidebar(key, option)
               }}
             >
               {words}
-            </button>
+            </Segment>
           )
         })}
-      </div>
+      </Segments>
     </Line>
   )
 }

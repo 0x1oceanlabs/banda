@@ -3,6 +3,7 @@
  * the Window's and an App's section's own alike: rows in a card under a
  * title, the frame of one row, and a choice among a few options.
  */
+import { Segment, Segments } from "./segments"
 import type { JsonValue } from "@banda/contract"
 import type { From, Option } from "@banda/contract/settings"
 import {
@@ -220,28 +221,18 @@ export function Choice({
 }) {
   if (options.length <= 4) {
     return (
-      <div
-        role="radiogroup"
-        aria-label={label}
-        className="flex rounded-control border p-0.5"
-      >
+      <Segments aria-label={label}>
         {options.map((option) => (
-          <button
+          <Segment
             key={keyOf(option.value)}
-            type="button"
-            role="radio"
-            aria-checked={option.value === value}
+            checked={option.value === value}
             title={option.about}
             onClick={() => onPick(option.value)}
-            className={cn(
-              "rounded-control px-2.5 py-0.5 text-meta text-muted-foreground",
-              option.value === value && "bg-accent text-foreground"
-            )}
           >
             {wordsOf(option)}
-          </button>
+          </Segment>
         ))}
-      </div>
+      </Segments>
     )
   }
   return (
