@@ -11,6 +11,36 @@ version = '0.0.0'
 // this build needs no Rust, and refuses to go on without them.
 def prebuilt = file('prebuilt')
 
+// Pushes (#4462) come through Banda's gateway and the system's push
+// service, and both are named as the app is built, by the env:
+// BANDA_PUSH_GATEWAY, the gateway's origin, and BANDA_GOOGLE_SERVICES, the
+// Firebase project's `google-services.json`. The file is never in the
+// repository: a path inside it is refused. With either unset the app is
+// built all the same, and takes no pushes.
+def gateway = System.getenv('BANDA_PUSH_GATEWAY') ?: ''
+def services = System.getenv('BANDA_GOOGLE_SERVICES')
+def firebase = [:]
+if (services) {
+  def given = file(services).canonicalFile
+  def repository = file('../../../../..').canonicalFile
+  if (given.toPath().startsWith(repository.toPath())) {
+    throw new GradleException("BANDA_GOOGLE_SERVICES names a file inside the repository: keep it outside.")
+  }
+  def read = new groovy.json.JsonSlurper().parse(given)
+  def ours = read.client.find { it.client_info.android_client_info.package_name == 'so.banda.phone' }
+  if (ours == null) {
+    throw new GradleException("BANDA_GOOGLE_SERVICES has no Android app so.banda.phone.")
+  }
+  // What Google's own plugin writes of the file, and Firebase reads as
+  // the app starts.
+  firebase = [
+    google_app_id      : ours.client_info.mobilesdk_app_id,
+    gcm_defaultSenderId: read.project_info.project_number,
+    project_id         : read.project_info.project_id,
+    google_api_key     : ours.api_key[0].current_key,
+  ]
+}
+
 android {
   namespace "so.banda.link"
   defaultConfig {
@@ -18,6 +48,12 @@ android {
     versionName "0.0.0"
     // The keep rules travel with the module into whatever app minifies.
     consumerProguardFiles 'consumer-rules.pro'
+    buildConfigField 'String', 'PUSH_GATEWAY', "\"${gateway}\""
+    firebase.each { name, value -> resValue 'string', name, value.toString() }
+  }
+  buildFeatures {
+    buildConfig true
+    resValues true
   }
   sourceSets {
     main {
@@ -39,4 +75,8 @@ dependencies {
   // UniFFI's Kotlin bindings call the library through JNA. The AAR brings
   // libjnidispatch.so for each ABI; the plain jar does not.
   implementation 'net.java.dev.jna:jna:5.19.1@aar'
+  // The system's push service on Android. With no settings in the app's
+  // resources it starts nothing.
+  implementation 'com.google.firebase:firebase-messaging:24.1.0'
+  implementation 'androidx.core:core:1.13.1'
 }
