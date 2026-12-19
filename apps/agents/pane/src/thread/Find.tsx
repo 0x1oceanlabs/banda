@@ -5,9 +5,9 @@ import { useRevealMatch } from "../entries/parts/clamp"
 /** Find in the Thread's messages, from its shortcut or a selection in
  * its menu. The bar takes the focus itself the first time it opens. */
 export function useThreadFind(
-  pane: React.RefObject<HTMLElement | null>,
   area: React.RefObject<HTMLElement | null>,
-  version: unknown
+  version: unknown,
+  resume: (from: HTMLElement) => void
 ) {
   const [find, setFind] = useState<{
     query: string
@@ -34,10 +34,7 @@ export function useThreadFind(
         onStep={(by) => setFind({ ...find, at: found.current + by })}
         onClose={() => {
           setFind(undefined)
-          // Resume typing without scrolling away from the result.
-          const { from } = find
-          if (from instanceof HTMLElement && pane.current?.contains(from))
-            from.focus({ preventScroll: true })
+          if (find.from instanceof HTMLElement) resume(find.from)
         }}
         label="Find in thread"
       />
