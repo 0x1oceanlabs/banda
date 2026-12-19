@@ -7,7 +7,12 @@
  * is not read.
  */
 import { join, relative } from "node:path"
-import { code, drawingFiles, openingTags } from "@banda/ui/testing/architecture"
+import {
+  code,
+  drawingFiles,
+  openingTags,
+  tagStrings,
+} from "@banda/ui/testing/architecture"
 import { expect, test } from "vitest"
 
 const ROOT = join(__dirname, "../../..")
@@ -28,9 +33,7 @@ const groups = (source: string) =>
 /** A group whose strings, read as one class list, draw a track: 2 px or
  * 1 px inside, on a fill or in a line. */
 function drawsTrack(tag: string): boolean {
-  const classes = [...tag.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)]
-    .map(([, double, single, back]) => double ?? single ?? back)
-    .join(" ")
+  const classes = tagStrings(tag).join(" ")
   return (
     /(?:^|\s)p-(?:0\.5|px)(?=\s|$)/.test(classes) &&
     /(?:^|\s)(?:bg-[\w[]|border(?=\s|$))/.test(classes)

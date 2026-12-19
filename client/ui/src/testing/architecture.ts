@@ -124,6 +124,14 @@ export function openingTags(source: string, at: RegExp): string[] {
   return found
 }
 
+/** The strings of a JSX tag from `openingTags`, in quotes or in back
+ * ticks, as its classes are given: what a check of a look reads as the
+ * tag's class list. A class kept in a constant apart is not among them. */
+export const tagStrings = (tag: string): string[] =>
+  [...tag.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)].map(
+    ([, double, single, back]) => double ?? single ?? back ?? ""
+  )
+
 /** Each file's code that `code` has read, by its path. */
 const read = new Map<string, string>()
 
