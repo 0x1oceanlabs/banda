@@ -20,8 +20,9 @@ export type Press = {
 }
 
 export type Carries = {
-  /** It is past a click: the picture is lifted from it. */
-  lifted: () => void
+  /** It is past a click: the picture is lifted from it. Its middle rides
+   * `middle` from the pointer from now on (`heldAt`). */
+  lifted: (middle: { x: number; y: number }) => void
   /** The pointer is at `to`: first right after `lifted`, before the page
    * drew what that said, and last where it lets go. */
   over: (to: PointerEvent) => void
@@ -34,6 +35,21 @@ export type Carries = {
 type PointerName =
   "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture"
 
+/** The point of a thing in `box` the hand holds from `press` on: the
+ * press while it lies inside the box, as on a tab or a widget; else the
+ * box's middle, so the copy rides under the pointer, as a tab lifted from
+ * its Pane with the mod held does (#4505). */
+export function heldAt(
+  { clientX: x, clientY: y }: Press,
+  box: DOMRect
+): { x: number; y: number } {
+  const inside =
+    x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+  return inside
+    ? { x, y }
+    : { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+}
+
 /**
  * Carries `thing` from `press` on, once it moves past a click; `holder`
  * holds the pointer from there, and stays in the page while `thing` may
@@ -41,12 +57,14 @@ type PointerName =
  * nothing once it ended.
  */
 export function carried(
-  { pointerId, clientX: x0, clientY: y0 }: Press,
+  press: Press,
   thing: HTMLElement,
   holder: HTMLElement,
   does: Carries
 ): () => void {
+  const { pointerId, clientX: x0, clientY: y0 } = press
   const box = thing.getBoundingClientRect()
+  const held = heldAt(press, box)
   const heard = new AbortController()
   let fly: HTMLElement | undefined
   const move = (to: PointerEvent) => {
@@ -56,9 +74,12 @@ export function carried(
       holder.setPointerCapture(pointerId)
       fly = flying(thing, box)
       document.documentElement.dataset.drag = "move"
-      does.lifted()
+      does.lifted({
+        x: box.left + box.width / 2 - held.x,
+        y: box.top + box.height / 2 - held.y,
+      })
     }
-    fly.style.translate = `${dx}px ${dy}px`
+    fly.style.translate = `${to.clientX - held.x}px ${to.clientY - held.y}px`
     does.over(to)
   }
   const finish = (keep: boolean, released = true) => {
@@ -126,6 +147,7 @@ function flying(thing: HTMLElement, box: DOMRect): HTMLElement {
   fly.style.left = `${box.left}px`
   fly.style.top = `${box.top}px`
   fly.style.width = `${box.width}px`
+  fly.style.height = `${box.height}px`
   fly.style.translate = "0px 0px"
   document.body.append(fly)
   return fly
