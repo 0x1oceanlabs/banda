@@ -12,6 +12,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 from="${1:-${BANDA_PAGE:-}}"
 if [ -z "$from" ]; then
+  # The page's build asks cargo for the tiling's model; Homebrew keeps
+  # rustup's cargo out of the path.
+  command -v cargo >/dev/null || PATH="$(brew --prefix rustup)/bin:$PATH"
   (cd ../.. && pnpm --filter @banda/web build)
   from=../web/dist
 fi
