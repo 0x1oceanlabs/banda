@@ -49,9 +49,10 @@ use ts_rs::TS;
 pub struct Point {
     /// The Task that asks, as `tasks` lists it.
     pub task: ThreadId,
-    /// Its Question, by its entry: on the card `tasks` gives of a Task
-    /// that `calls: asking`, its `stands.by`, the Question asked first; or
-    /// as `read` names it in your Project.
+    /// Its Question, by its entry: the `stands.by` of the card `tasks`
+    /// gives of a Task that `calls: asking`, its first Question; or as
+    /// `read` names it in your Project. One its Harness asked, not `ask`,
+    /// is no Question to point at.
     pub entry: ItemId,
     /// That Task's Project, where it is another than yours, as `tasks`
     /// names it.
