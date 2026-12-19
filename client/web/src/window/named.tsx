@@ -33,7 +33,7 @@ import { showsOf } from "../registry"
 import { useLookSidebar } from "../look"
 
 /** A pill over the top of a Pane, and its one button. */
-const PILL = "max-w-full min-w-0 gap-1.5"
+const PILL = "max-w-full min-w-0 shrink gap-1.5"
 const PILL_BUTTON =
   "-mx-1 -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-1 py-0.5 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
 

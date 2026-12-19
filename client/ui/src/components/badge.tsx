@@ -12,7 +12,7 @@ import { cn } from "../lib/utils"
  * 5 from its words. Nothing in it is cut: a truncated word truncates
  * itself, and a sign's corner stands past its edge. */
 const CHIP =
-  "h-5.5 gap-1.25 overflow-visible rounded-small px-2 text-meta font-normal [&>svg]:size-3.25 [&>svg]:text-muted-foreground"
+  "h-5.5 gap-1.25 overflow-visible rounded-small px-2 text-meta font-normal [&>svg]:size-3.25 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
 
 const badgeVariants = cva(
   "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 text-small font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3",

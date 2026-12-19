@@ -45,15 +45,15 @@ export function AsidePill({ engine, aside }: { engine: Engine; aside: Aside }) {
       variant="pill"
       role="status"
       title={problem}
-      className="mr-1 gap-2 border-attention/50 bg-attention/10 pr-0.5 pl-2.5 text-foreground"
+      className="mr-1 min-w-0 shrink gap-2 border-attention/50 bg-attention/10 pr-0.5 pl-2.5 text-foreground"
     >
-      <span>
+      <span className="min-w-0 truncate">
         <span className="font-medium">Workspaces set aside</span>
         <span className="text-muted-foreground"> · {asideWords(aside)}</span>
       </span>
       <Button
         size="xs"
-        className="h-5 rounded-full px-2 text-meta"
+        className="h-5 shrink-0 rounded-full px-2 text-meta"
         disabled={busy}
         onClick={bring}
       >

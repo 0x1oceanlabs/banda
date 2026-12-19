@@ -32,7 +32,7 @@ function drawsChip(tag: string): boolean {
   return (
     has(/rounded-(?:small|full)/) &&
     has(/bg-(?!transparent\b)[\w[/\]()%.,-]+/) &&
-    has(/text-(?:meta|small)/) &&
+    has(/text-(?:meta|small|xs)/) &&
     !has(/size-[\d.]+/)
   )
 }
