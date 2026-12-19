@@ -1,3 +1,4 @@
+import { Badge } from "@banda/ui/components/badge"
 import {
   memo,
   useCallback,
@@ -880,12 +881,9 @@ function Menu({
       >
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
         {chipsOf(path).map((name, at) => (
-          <span
-            key={at}
-            className="shrink-0 rounded-small bg-secondary px-1.5 py-0.5 text-meta text-secondary-foreground"
-          >
+          <Badge key={at} variant="chip">
             {name}
-          </span>
+          </Badge>
         ))}
         {inside?.kind === "phrase" ? (
           <PhraseField

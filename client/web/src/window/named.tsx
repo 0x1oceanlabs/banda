@@ -7,6 +7,7 @@
  * icon. No App owns the machines, so it is the Window's own part of the
  * Slot.
  */
+import { Badge } from "@banda/ui/components/badge"
 import type { ProjectId } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
@@ -32,8 +33,7 @@ import { showsOf } from "../registry"
 import { useLookSidebar } from "../look"
 
 /** A pill over the top of a Pane, and its one button. */
-const PILL =
-  "flex max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-tile px-2.5 py-0.5 text-meta whitespace-nowrap text-muted-foreground"
+const PILL = "max-w-full min-w-0 gap-1.5"
 const PILL_BUTTON =
   "-mx-1 -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-1 py-0.5 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
 
@@ -81,7 +81,9 @@ export function MachinePill({
     )
   const waiting = said ? 0 : waits.length
   return (
-    <p
+    <Badge
+      variant="pill"
+      render={<p />}
       data-machine-pill={shown.name}
       className={cn(PILL, (stopped || away) && "pointer-events-auto")}
     >
@@ -116,7 +118,7 @@ export function MachinePill({
           <RotateCwIcon className="size-3" />
         </button>
       )}
-    </p>
+    </Badge>
   )
 }
 
@@ -135,7 +137,9 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
   if (!shown) return null
   if (update)
     return (
-      <p
+      <Badge
+        variant="pill"
+        render={<p />}
         data-machine-pill={shown.name}
         className={cn(PILL, "pointer-events-auto")}
       >
@@ -147,7 +151,7 @@ function Pill({ project, pane }: { project: ProjectId; pane: PaneState }) {
         <button type="button" className={PILL_BUTTON} onClick={update}>
           Update {shown.named.name}
         </button>
-      </p>
+      </Badge>
     )
   return (
     <MachinePill
