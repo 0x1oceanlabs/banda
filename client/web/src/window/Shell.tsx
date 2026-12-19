@@ -111,7 +111,7 @@ export function Shell({
   // The new window's layout, where this device switched to it (ADR 0188).
   const { next, switchWindow } = useWhich()
   const [edit, editBar] = useState<BarEdit>()
-  const [closing] = useState(() => new Closing())
+  const [closing] = useState(() => new Closing(tiling.names))
   const shown = useOverviewShown()
   const { overviewState, overview } = shown
   const { toggleOverview } = shown

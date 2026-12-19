@@ -2,6 +2,8 @@
 
 /**
  * What a Pane is called where it is listed: its title and a quieter
- * detail, as a terminal's program and folder.
+ * detail, as a terminal's program and folder; and what closing it ends,
+ * as the program that terminal runs, which a client asks about first
+ * where the Pane has said nothing to it yet (#4311).
  */
-export type Named = { title: string, detail: string | null, };
+export type Named = { title: string, detail: string | null, ends?: string, };

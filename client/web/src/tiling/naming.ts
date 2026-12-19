@@ -57,6 +57,7 @@ export class Naming {
       const named: Named | null = label && {
         title: label.title,
         detail: label.detail,
+        ...(label.ends !== undefined && { ends: label.ends }),
       }
       if (sameNamed(kept.named, named ?? undefined)) return
       const stops = this.#stops

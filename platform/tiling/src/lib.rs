@@ -3,7 +3,7 @@
 //! functions of it (`commands`), with the words of `tiling.toml` they read
 //! (`rule`, `columns`), and what a Group closed last, which comes back
 //! (`closed`). And what a device looks at, with what a change
-//! does to it (`view`).
+//! does to it (`view`), and what a Pane is called (`named`).
 //!
 //! It is a leaf: no store, no file, no clock, and no kernel but its IDs
 //! and its refusal (`banda-base`). So the same code runs in the
@@ -17,6 +17,7 @@ pub mod closed;
 pub mod columns;
 pub mod commands;
 pub mod model;
+mod named;
 pub mod placing;
 pub mod rule;
 pub mod view;

@@ -232,7 +232,7 @@ function known(state: Workspaces | undefined) {
 
 /** Whether two Panes said they show the same, or both none. */
 export function sameNamed(a: Named | undefined, b: Named | undefined): boolean {
-  return a?.title === b?.title && a?.detail === b?.detail
+  return a?.title === b?.title && a?.detail === b?.detail && a?.ends === b?.ends
 }
 
 /** `old` when it says what `next` does: what the engine keeps of a

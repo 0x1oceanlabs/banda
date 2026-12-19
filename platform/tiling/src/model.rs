@@ -23,6 +23,8 @@
 
 use crate::closed::{self, Closed};
 use crate::columns::{Display, share};
+pub use crate::named::Named;
+use crate::named::kept_name;
 use banda_base::{AgentId, ProjectId, Refusal};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -222,15 +224,6 @@ pub struct Pane {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub named: Option<Named>,
-}
-
-/// What a Pane is called where it is listed: its title and a quieter
-/// detail, as a terminal's program and folder.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export_to = "workspaces/")]
-pub struct Named {
-    pub title: String,
-    pub detail: Option<String>,
 }
 
 /// What a Pane shows: two Panes are the same when this is, but for a
@@ -685,9 +678,6 @@ pub fn args_of(list: &Arrangement, pane: PaneId) -> Option<&Value> {
     panes(list).find(|p| p.id == pane).map(|p| &p.shows.args)
 }
 
-/// The longest a Pane's title or detail is kept: a line of a list.
-const NAME_CHARS: usize = 200;
-
 /// Keeps what a Pane said it shows now, or with none forgets it: its
 /// kind names it then (`kept_name`).
 pub fn name(list: &mut Arrangement, pane: PaneId, named: Option<Named>) -> Result<(), Refusal> {
@@ -695,19 +685,6 @@ pub fn name(list: &mut Arrangement, pane: PaneId, named: Option<Named>) -> Resul
     let at = spot(list, pane)?;
     list[at.workspace].columns[at.column].panes[at.pane].named = named;
     Ok(())
-}
-
-/// A name as the arrangement keeps it: each word as long as a line of a
-/// list at most. A title of no words says none, so its kind names it:
-/// the one place that says so, for every client.
-fn kept_name(named: Option<Named>) -> Option<Named> {
-    let clip = |word: String| word.chars().take(NAME_CHARS).collect::<String>();
-    named
-        .map(|Named { title, detail }| Named {
-            title: clip(title),
-            detail: detail.map(clip),
-        })
-        .filter(|named| !named.title.trim().is_empty())
 }
 
 /// What a Pane said it shows now, if it said so.
@@ -1450,6 +1427,7 @@ fn check_share(value: Option<&str>, what: &str, of: &str) -> Result<(), Refusal>
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::named::NAME_CHARS;
     use crate::placing::agents_place;
     use serde_json::json;
 
@@ -2695,12 +2673,13 @@ pub(crate) mod tests {
         assert!(take(&mut list, same, &seed()).is_err());
 
         // A name it brings is kept as `name` keeps one: as long as a line
-        // of a list, and of no words none.
+        // of a list, what its close ends too, and of no words none.
         let named = |title: &str| {
             let mut one = pane(1);
             one.named = Some(Named {
                 title: title.to_owned(),
                 detail: None,
+                ends: Some(title.to_owned()),
             });
             vec![workspace(vec![column(vec![one])])]
         };
@@ -2708,6 +2687,7 @@ pub(crate) mod tests {
         take(&mut list, named(&"x".repeat(300)), &seed()).unwrap();
         let kept = panes(&list).next().unwrap().named.as_ref().unwrap();
         assert_eq!(kept.title.chars().count(), NAME_CHARS);
+        assert_eq!(kept.ends.as_ref().unwrap().chars().count(), NAME_CHARS);
         let mut list = start();
         take(&mut list, named(" "), &seed()).unwrap();
         assert_eq!(panes(&list).next().unwrap().named, None);

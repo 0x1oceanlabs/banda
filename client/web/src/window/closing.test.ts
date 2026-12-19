@@ -4,7 +4,7 @@ import type { PaneState } from "@banda/ui/pane"
 import { afterEach, expect, test, vi } from "vitest"
 import { hearLabels, sayLabel } from "../registry"
 import type { Workspaces } from "../tiling/model"
-import { asking, Closing, endsOf, pickingBack, puttingAway } from "./closing"
+import { asking, Closing, pickingBack, puttingAway } from "./closing"
 
 /** A Pane drawn here that says what it shows: a terminal with a program
  * in front says what closing it ends. */
@@ -21,11 +21,12 @@ afterEach(() => {
 
 test("a Pane says what closing it ends, and the question about it closes on the Person's word, once", () => {
   stops.push(drawn("shell"), drawn("dev", "pnpm dev"))
-  expect(endsOf("shell")).toBeUndefined()
-  expect(endsOf("dev")).toBe("pnpm dev")
-  // A Pane that said nothing here ends nothing.
-  expect(endsOf("files")).toBeUndefined()
   const closing = new Closing()
+  expect(closing.endsOf("shell")).toBeUndefined()
+  expect(closing.endsOf("dev")).toBe("pnpm dev")
+  // A Pane that said nothing here, and of which the engine keeps none,
+  // ends nothing.
+  expect(closing.endsOf("files")).toBeUndefined()
   const close = vi.fn()
   closing.ask("dev", close)
   expect(closing.get()?.entry).toBe("dev")
@@ -41,6 +42,43 @@ test("a Pane says what closing it ends, and the question about it closes on the 
   // A Window's question is its own.
   closing.ask("dev", close)
   expect(new Closing().get()).toBeUndefined()
+})
+
+test("a Pane that has said nothing here yet, as a terminal just drawn, ends what the engine keeps it ends; what it says here wins (#4311)", () => {
+  const kept = { title: "pnpm dev", detail: "~/code", ends: "pnpm dev" }
+  const closing = new Closing({
+    get: () =>
+      new Map([
+        ["dev", kept],
+        ["shell", kept],
+      ]),
+  })
+  // Drawn here alone: one another window draws is asked about there.
+  expect(closing.endsOf("dev")).toBeUndefined()
+  stops.push(hearLabels("dev"))
+  expect(closing.endsOf("dev")).toBe("pnpm dev")
+  expect(closing.endsOf("files")).toBeUndefined()
+  // Said here: its words, even that nothing ends now.
+  stops.push(drawn("shell"))
+  expect(closing.endsOf("shell")).toBeUndefined()
+  // And a key's close asks about it at once.
+  const close = vi.fn()
+  asking({ id: "pane.close", run: close } as unknown as Action<{
+    uncover: () => boolean
+    drawn: () => Workspaces
+    change: () => void
+    closing: Closing
+  }>).run(
+    {
+      uncover: () => false,
+      drawn: () => state,
+      change: () => {},
+      closing,
+    },
+    { entry: "dev" }
+  )
+  expect(close).not.toHaveBeenCalled()
+  expect(closing.get()?.entry).toBe("dev")
 })
 
 const pane = (id: string) => ({
