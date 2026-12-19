@@ -24,7 +24,7 @@ import { CircleCheckIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useThreadAround } from "../thread/context"
 import type { Values } from "./form"
-import { ANSWERED_IN, ownWords, pageName, postAnswer } from "./posting"
+import { ANSWERED_IN, ownWords, pageName, postAnswer } from "./post-answer"
 
 export function PostBlock({
   page,
