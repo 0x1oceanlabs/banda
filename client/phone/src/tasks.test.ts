@@ -2,7 +2,7 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { expect, test, vi } from "vitest"
 
-import { followTasks, type Row, TASKS } from "./tasks"
+import { followTasks, type Named, type Row, TASKS } from "./tasks"
 
 const task = (id: string, updated_at: number, more: object = {}) =>
   ({
@@ -90,9 +90,13 @@ const ids = (rows: Row[] | undefined) => rows?.map((row) => row.task.id)
 test("every Project's Tasks are one list, the latest first, with none archived", async () => {
   const { engine } = machine()
   let rows: Row[] | undefined
+  let starts: Named[] | undefined
   followTasks(
     engine,
-    (now) => (rows = now),
+    (now, of) => {
+      rows = now
+      starts = of
+    },
     () => undefined
   )
   await settled()
@@ -102,6 +106,10 @@ test("every Project's Tasks are one list, the latest first, with none archived",
     project: "b" as ProjectId,
     in: "Project b",
   })
+  // A Task starts in a Project by its name, or in none: the machine's
+  // own ID, last.
+  expect(starts?.at(-1)).toEqual({ id: "m", name: "No Project" })
+  expect(starts?.map(({ id }) => id).sort()).toEqual(["a", "b", "m"])
 })
 
 test("a Project's list is read again as its Agents say anything, once for a burst", async () => {

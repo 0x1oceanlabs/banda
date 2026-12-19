@@ -32,6 +32,8 @@ export const startSaid = {
   how: "Say it as you would to a colleague. The Agent asks you when something is unclear.",
   box: "Describe the work…",
   project: "The Project it starts in",
+  /** A Task of no Project, as the window calls where it is. */
+  none: "No Project",
   /** The Agent that takes it: the machine's own choice, on the machine. */
   agent: (machine: string) => `Default Agent · ${machine}`,
   /** The bar's back, for one who hears it. */

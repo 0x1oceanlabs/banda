@@ -13,6 +13,8 @@ import {
 } from "@banda/contract"
 import { LIST_KINDS, type ListedThread } from "@banda/contract/agents"
 
+import { startSaid } from "./words"
+
 /** A Task in the list, with the Project it is in; `in` is empty for a
  * Task with no Project, whose own Project has no name. */
 export type Row = { project: ProjectId; in: string; task: ListedThread }
@@ -88,8 +90,13 @@ export function followTasks(
               .map((task) => ({ project, in: names.get(project) ?? "", task }))
           )
           .sort((a, b) => b.task.updated_at - a.task.updated_at),
-        // A Task's own Project has no name, and is none to start one in.
-        [...names].flatMap(([id, name]) => (name ? [{ id, name }] : []))
+        // A Task's own Project has no name, and is none to start one in:
+        // one with no Project starts in the machine's own ID, which the
+        // page makes a Project of its own for (#4452).
+        [
+          ...[...names].flatMap(([id, name]) => (name ? [{ id, name }] : [])),
+          ...(machine ? [{ id: machine, name: startSaid.none }] : []),
+        ]
       )
     })
   }

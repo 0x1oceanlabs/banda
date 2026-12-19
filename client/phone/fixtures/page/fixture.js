@@ -54,6 +54,14 @@
    * back as what the page would write, and "silence" gets no word. */
   function wrote(heard) {
     write("written " + heard.id + ": " + heard.text)
+    // What was written under another route than the one shown is not
+    // this Task's, as the real page says.
+    if (heard.route !== location.hash)
+      return say({
+        says: "unsent",
+        id: heard.id,
+        why: "This message was for another Task.",
+      })
     if (/silence/.test(heard.text)) return
     if (/quote/.test(heard.text))
       say({ says: "writes", text: heard.text, quote: true })
@@ -63,7 +71,7 @@
       say({ says: "sent", id: heard.id })
       // A Thread not started is a Task once its first message went: the
       // page tells which, as a Pane it would open (#4452).
-      var starts = /^#one\/([\w-]+)\/agents\.new\//.exec(location.hash)
+      var starts = /^#one\/([\w-]+)\/agents\.task\/new\//.exec(location.hash)
       if (starts)
         say({
           says: "opens",
