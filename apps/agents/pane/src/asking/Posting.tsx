@@ -127,8 +127,11 @@ export function PostedLine({
     return () => clearTimeout(timer)
   }, [posting, tries])
   const late = posting && lateTry === tries
-  // Another Person of a shared Task sees how it went, and no button.
-  const again = postsAgain(answeredBy, person) && (
+  // Another Person of a shared Task sees how it went, and no button. A
+  // Question of another Project its own engine named who answered, as
+  // it decides: there it is offered, as before (#4366).
+  const reader = its === undefined ? person : undefined
+  const again = postsAgain(answeredBy, reader) && (
     <Button
       size="xs"
       variant="outline"
