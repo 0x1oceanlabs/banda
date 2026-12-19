@@ -199,7 +199,7 @@ function ProblemRow({
             <Button size="sm" variant="secondary" onClick={() => void copy()}>
               {copied === "copied" ? "Copied" : "Copy report"}
             </Button>
-            {here && (
+            {here && device.has("open_outside") && (
               <Button
                 size="sm"
                 variant="ghost"

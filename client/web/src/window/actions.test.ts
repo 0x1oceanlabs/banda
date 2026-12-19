@@ -5,7 +5,7 @@ import { type Flow, TILING_FILE } from "@banda/contract/workspaces"
 import type { Action, Args } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
 import { sameKey } from "@banda/ui/lib/keys"
-import { expect, test, vi } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 import { actionFor, keysInForce, pressFor, withKeys } from "../actions/actions"
 import { flowHere, Solo } from "../tiling/flow"
 import { quiet } from "../calls/quiet"
@@ -415,6 +415,11 @@ test("Ctrl+Z is Undo Arrange by Project's among every owner's keys, but a Pane's
 })
 
 test("an action from a key goes through the router as one from a Pane: on arc, what arc does not run says so, the same words from each (ADR 0106, law 3)", () => {
+  // The desktop, which opens a file in its app (#4447).
+  vi.stubGlobal("window", { banda: {} })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   // The Person is in arc's Thread, whose machine runs Threads alone.
   const hosts = arcHosts(["agents"])
   const route = vi.fn()
@@ -519,6 +524,11 @@ test("a key in a Pane acts on the machine Here says, an old arrangement's host w
 })
 
 test("a file act checks the file on its Project's machine and carries the Project; what reaches this device's disk stays refused there (ADR 0106, law 1 and law 3)", async () => {
+  // The desktop, which opens a file in its app (#4447).
+  vi.stubGlobal("window", { banda: {} })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   // The file's stat, as arc's engine answers it.
   const stat = vi.fn(async (): Promise<unknown[]> => [{ path: "/r1/a.ts" }])
   // No Copy holds it.

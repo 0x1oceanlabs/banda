@@ -22,3 +22,12 @@ export function copyRich({ text, html }: Copied): void {
     ])
     .catch(() => undefined)
 }
+
+/** Puts a picture on the clipboard as PNG, as a menu's Copy image does:
+ * `png`, which may come after the click, as a canvas gives it. Fails
+ * where the page may not write one. */
+export function copyImage(png: Promise<Blob>): Promise<void> {
+  if (typeof ClipboardItem === "undefined")
+    return Promise.reject(new Error("This browser copies no picture."))
+  return navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+}

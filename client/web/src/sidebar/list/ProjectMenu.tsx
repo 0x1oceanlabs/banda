@@ -11,7 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@banda/ui/components/dropdown-menu"
-import { useRun } from "@banda/core/react"
+import { useRun, useRuns } from "@banda/core/react"
 import {
   FolderOpenIcon,
   FolderSearchIcon,
@@ -69,16 +69,22 @@ const LOOK: Record<ProjectEntry, { icon: LucideIcon; title: string }> = {
 /**
  * A Project's menu in groups a line apart (ADR 0098, decision 16): Locate
  * folder where its folder is gone (`folderGone`), Open folder and Project
- * settings…; then Remove from Banda…. No New
+ * settings…, Open folder where this device opens one (`outside`, which a
+ * browser tab does not); then Remove from Banda…. No New
  * Thread here: the sidebar starts no Thread (Roma, 2026-11-12). Pure, so
  * plain tests cover it.
  */
 export function entriesOf(
-  project: Pick<ProjectSummary, "missing" | "closed">
+  project: Pick<ProjectSummary, "missing" | "closed">,
+  outside = true
 ): ProjectEntry[][] {
   const gone = folderGone(project)
   return [
-    [...(gone ? ["locate" as const] : []), "folder", "settings"],
+    [
+      ...(gone ? ["locate" as const] : []),
+      ...(outside ? ["folder" as const] : []),
+      "settings",
+    ],
     ["remove"],
   ]
 }
@@ -89,6 +95,7 @@ function Entries({ project }: { project: ProjectSummary }) {
   // Settings and Locate open a Pane or a menu; the rest act in place.
   const open = useOpen()
   const run = useRun()
+  const routes = useRuns()
   const later = useAfterMenu()
   const { id } = project
   const runs: Record<ProjectEntry, () => void> = {
@@ -99,7 +106,8 @@ function Entries({ project }: { project: ProjectSummary }) {
     remove: () => later(() => run("projects.remove", { project: id })),
   }
   const off = (entry: ProjectEntry) => entry === "folder" && folderGone(project)
-  return entriesOf(project).map((group, at) => (
+  const outside = routes("file.outside", { file: project.folder }).runs
+  return entriesOf(project, outside).map((group, at) => (
     <Fragment key={group.join()}>
       {at > 0 && <DropdownMenuSeparator />}
       <DropdownMenuGroup>

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react"
-import type { Run } from "../run"
+import type { Args, Run } from "../run"
+import type { Route } from "../route"
 
 /**
  * The Window's run (ADR 0087, decision 11): it acts with the Window's Here
@@ -20,4 +21,17 @@ export const RunContext = createContext<Run>(() => undefined)
  */
 export function useRun(): Run {
   return useContext(RunContext)
+}
+
+/** Whether an action runs where the Person is, as the router says, by its
+ * id and args, without running it (ADR 0106, law 6): what a menu outside
+ * a Pane offers, as a Pane asks its own `runs` (#4447). */
+export type Runs = (action: string, args?: Args) => Pick<Route, "runs">
+
+/** The Window's `Runs`; outside it everything runs, as in a test. */
+export const RunsContext = createContext<Runs>(() => ({ runs: true }))
+
+/** The Window's `Runs`, by which a menu offers only what runs. */
+export function useRuns(): Runs {
+  return useContext(RunsContext)
 }

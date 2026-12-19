@@ -11,6 +11,7 @@ import { ViewRows } from "./ViewMenu"
 
 vi.mock("../../boot", () => ({
   device: {
+    has: () => true,
     sidebar: { edit: vi.fn() },
   },
 }))

@@ -93,9 +93,11 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
               Try now
             </Button>
           )}
-          <Button variant="secondary" onClick={() => device.problems.logs()}>
-            Open the log
-          </Button>
+          {device.has("open_outside") && (
+            <Button variant="secondary" onClick={() => device.problems.logs()}>
+              Open the log
+            </Button>
+          )}
         </div>
         {text.also && (
           <p className="font-mono text-meta text-muted-foreground">

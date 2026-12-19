@@ -41,6 +41,7 @@ import {
   sameData,
   touching,
 } from "@banda/core"
+import { copyImage } from "@banda/ui/lib/clipboard"
 
 /** The route of a door's engine each byte URL is at. */
 const ROUTE: Readonly<Record<BytesUse, string>> = {
@@ -501,6 +502,66 @@ export function browserDevice(
       await Promise.all([kept.remove(DOOR), kept.remove(MACHINES)])
     },
   }
+}
+
+/**
+ * Saves a copy as a browser does, a download named `name` (`save_file`):
+ * the bytes a token's `url` names on this page's door, or a `data:` URL's,
+ * straight to the disk; another door's, fetched whole first, which a
+ * download of another origin needs. The browser shows the download and
+ * where it went, so the page says only that it began.
+ */
+export async function download(
+  url: string,
+  name: string,
+  on: Window = window
+): Promise<"downloading"> {
+  let href = url
+  const here = new URL(url, on.location.href).origin === on.location.origin
+  if (!here && !url.startsWith("data:")) {
+    const bytes = await fetch(url)
+      .then((got) => (got.ok ? got.blob() : Promise.reject(new Error())))
+      .catch(() => Promise.reject(new Error(`${name} was not saved.`)))
+    href = URL.createObjectURL(bytes)
+    on.setTimeout(() => URL.revokeObjectURL(href), 10_000)
+  }
+  const link = on.document.createElement("a")
+  link.href = href
+  link.download = name
+  link.click()
+  return "downloading"
+}
+
+/**
+ * Copies the picture at a point of the page to the clipboard as PNG, as
+ * the desktop's Copy image does: the topmost picture there, under a menu
+ * that may still show. A write, which a tab may do on the Person's click;
+ * one it cannot do, as another site's picture, fails in words.
+ */
+export function copyImageAt(
+  x: number,
+  y: number,
+  on: Window = window
+): Promise<void> {
+  const image = on.document
+    .elementsFromPoint(x, y)
+    .find((one): one is HTMLImageElement => one instanceof HTMLImageElement)
+  if (!image?.naturalWidth)
+    return Promise.reject(new Error("No picture to copy there."))
+  const canvas = on.document.createElement("canvas")
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  canvas.getContext("2d")?.drawImage(image, 0, 0)
+  const png = new Promise<Blob>((done, failed) =>
+    // Another site's picture taints the canvas, and gives no bytes.
+    canvas.toBlob(
+      (blob) => (blob ? done(blob) : failed(new Error())),
+      "image/png"
+    )
+  )
+  return copyImage(png).catch(() =>
+    Promise.reject(new Error("The picture was not copied."))
+  )
 }
 
 /**

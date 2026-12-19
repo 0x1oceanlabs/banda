@@ -11,6 +11,7 @@ import {
   ANSWERS_IN,
   browserAct,
   browserDevice,
+  download,
   keyed as keyedMachines,
   doorOf,
   type Kept,
@@ -731,4 +732,45 @@ test("a tab says the Person touched it at most once in five seconds, the last ne
   } finally {
     vi.useRealTimers()
   }
+})
+
+test("a tab saves a copy as a download, and says it began: this door's token and a data: URL straight to the disk, another door's fetched once, and one refused says so (#4447)", async () => {
+  const links: { href: string; download: string; clicked: number }[] = []
+  const on = {
+    location: { href: "http://door/", origin: "http://door" },
+    document: {
+      createElement: () => {
+        const link = { href: "", download: "", clicked: 0 }
+        links.push(link)
+        return Object.assign(link, { click: () => link.clicked++ })
+      },
+    },
+    setTimeout: vi.fn(),
+  } as unknown as Window
+  const fetching = vi.fn(() => Promise.resolve(new Response("bytes")))
+  vi.stubGlobal("fetch", fetching)
+  for (const [url, name] of [
+    ["data:text/csv;base64,YQ==", "a.csv"],
+    ["http://door/b/t1", "b.txt"],
+  ] as const) {
+    expect(await download(url, name, on)).toBe("downloading")
+    expect(links.at(-1)).toMatchObject({
+      href: url,
+      download: name,
+      clicked: 1,
+    })
+  }
+  expect(fetching).not.toHaveBeenCalled()
+  // Another door's bytes: the browser downloads no other origin's link.
+  expect(await download("http://arc/b/t2", "c.txt", on)).toBe("downloading")
+  expect(fetching).toHaveBeenCalledOnce()
+  expect(links.at(-1)).toMatchObject({ download: "c.txt", clicked: 1 })
+  expect(links.at(-1)!.href).toMatch(/^blob:/)
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response("", { status: 404 }))
+  )
+  await expect(download("http://arc/b/t3", "d.txt", on)).rejects.toThrow(
+    "d.txt was not saved."
+  )
+  expect(links).toHaveLength(3)
 })

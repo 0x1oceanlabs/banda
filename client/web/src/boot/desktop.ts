@@ -32,7 +32,7 @@ import {
 } from "@banda/core"
 import type { Host } from "@banda/desktop/bridge"
 import { servedAgain } from "../safe/starts"
-import { browser, browserAct } from "./browser"
+import { browser, browserAct, copyImageAt, download } from "./browser"
 
 /** The host of `app://` main relays each byte URL by (`relay`). */
 const HOST: Readonly<Record<BytesUse, string>> = {
@@ -311,12 +311,21 @@ export const device = {
   /** The Banda menu, as `banda menu ROUTE` opens it (ADR 0017, decision
    * 7). */
   menu: {
-    /** Opens the Banda menu at `route`, as its key does. */
-    open: (route: string): void => desktop()?.menu.open(route),
+    /** Opens the Banda menu at `route`, as its key does: through main on
+     * the desktop, in the page itself in a page of its own (#4447). */
+    open: (route: string): void => {
+      const host = desktop()
+      if (host) host.menu.open(route)
+      else for (const listener of opening) listener(route)
+    },
     /** Calls `listener` with each route the menu is asked to open at,
      * until it is stopped. */
-    listen: (listener: (route: string) => void) =>
-      desktop()?.menu.listen(listener),
+    listen: (listener: (route: string) => void) => {
+      const host = desktop()
+      if (host) return host.menu.listen(listener)
+      opening.add(listener)
+      return () => void opening.delete(listener)
+    },
   },
   /** The look the desktop reads, as `banda look` resolved it (ADR 0007). */
   look: {
@@ -394,17 +403,23 @@ export const device = {
     show: (file: string): void => desktop()?.files.show(file),
     /** Saves a copy of the file the byte URL `url` names, or of the bytes
      * a `data:` URL holds, where the Person picks, offered as `name`
-     * (`save_file`); none without the desktop. */
-    save: (url: string, name: string) => desktop()?.files.save(url, name),
+     * (`save_file`); a browser downloads it. */
+    save: (url: string, name: string) => {
+      const host = desktop()
+      return host ? host.files.save(url, name) : download(url, name)
+    },
   },
   /** Editing in the page, as the system's menu does (ADR 0063, decision
    * 3): the page never reads the clipboard itself. */
   edit: {
     paste: (): void => desktop()?.edit.paste(),
     pastePlain: (): void => desktop()?.edit.pastePlain(),
-    /** Copies the image at a point of the page. */
-    copyImageAt: (x: number, y: number): void =>
-      desktop()?.edit.copyImageAt(x, y),
+    /** Copies the image at a point of the page; a browser by its own
+     * clipboard. */
+    copyImageAt: (x: number, y: number): void | Promise<void> => {
+      const host = desktop()
+      return host ? host.edit.copyImageAt(x, y) : copyImageAt(x, y)
+    },
   },
   /** Quits Banda: stops the engine and closes the window (ADR 0086,
    * decision 3). */
@@ -412,7 +427,7 @@ export const device = {
   reopen: async () => desktop()?.quit(true),
   /** What this device can do for a Pane (ADR 0082, decision 12): the
    * desktop all of the list; a page of its own what a browser does, the
-   * clipboard, telling and sounds. */
+   * clipboard, telling, sounds and saving a copy as a download. */
   has: (cap: Cap): boolean => desktop() !== undefined || IN_A_BROWSER.has(cap),
   /** Where a file another app dropped is on this computer's disk, as the
    * desktop reads it; none in a browser, which never says. */
@@ -420,5 +435,14 @@ export const device = {
     desktop()?.pathOf(file) || undefined,
 } satisfies Device
 
+/** Who hears the routes a page of its own opens its menu at, with no
+ * main to carry them: the key sheet's button (`menu.open`). */
+const opening = new Set<(route: string) => void>()
+
 /** What a page of its own can do, with no desktop. */
-const IN_A_BROWSER: ReadonlySet<Cap> = new Set(["clipboard", "notify", "sound"])
+const IN_A_BROWSER: ReadonlySet<Cap> = new Set([
+  "clipboard",
+  "notify",
+  "sound",
+  "save_file",
+])

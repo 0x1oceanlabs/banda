@@ -160,15 +160,19 @@ export function ViewRows({
           {CHOICES.map(row)}
           <div role="separator" className={MENU_SEPARATOR} />
           {SWITCHES.map(row)}
-          <div role="separator" className={MENU_SEPARATOR} />
-          <button
-            type="button"
-            className={MENU_BUTTON}
-            onClick={() => device.sidebar.edit()}
-          >
-            <FileCogIcon />
-            Edit sidebar.toml
-          </button>
+          {device.has("open_outside") && (
+            <>
+              <div role="separator" className={MENU_SEPARATOR} />
+              <button
+                type="button"
+                className={MENU_BUTTON}
+                onClick={() => device.sidebar.edit()}
+              >
+                <FileCogIcon />
+                Edit sidebar.toml
+              </button>
+            </>
+          )}
         </>
       )}
     </>

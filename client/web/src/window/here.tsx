@@ -18,6 +18,8 @@ import {
   type KeptHosts,
   type Run,
   RunContext,
+  RunsContext,
+  type Runs,
   type Shown,
 } from "@banda/core/react"
 import { inFront } from "@banda/ui/hooks/use-in-front"
@@ -200,21 +202,27 @@ const namingOf = (stores: Stores): Naming => ({
  * selector: the items and the calls (ADR 0088, decision 7), Here, and
  * the Tiling's workspaces as it draws them, with its port, the aside and
  * the Flow here, and a Pane's menu where a list shows it (`tiling/kept.ts`);
- * and its `run`, steady, by which what it draws runs an action by id.
+ * and its `run`, steady, by which what it draws runs an action by id,
+ * and asks whether one runs (`runs`).
  * The items go to the Apps too, as what fills a Pane's header finds the
  * Item it shows there (`useItem`): the store, not `itemsOf`, as a put-off
  * Thread waking changes no Item and so runs no header's selector. */
+/** What runs where nothing routes, as a test's window: everything. */
+const always: Runs = () => ({ runs: true })
+
 export function Kept({
   stores,
   here,
   tiled,
   run,
+  runs = always,
   children,
 }: {
   stores: Stores
   here: HereStore
   tiled: Tiled
   run: Run
+  runs?: Runs
   children: ReactNode
 }) {
   const naming = useMemo(() => namingOf(stores), [stores])
@@ -228,7 +236,9 @@ export function Kept({
                 <FlowContext value={tiled.flow}>
                   <NamingContext value={naming}>
                     <PaneMenusContext value={tiled.menus}>
-                      <RunContext value={run}>{children}</RunContext>
+                      <RunContext value={run}>
+                        <RunsContext value={runs}>{children}</RunsContext>
+                      </RunContext>
                     </PaneMenusContext>
                   </NamingContext>
                 </FlowContext>

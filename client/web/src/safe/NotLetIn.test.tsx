@@ -8,6 +8,7 @@ import { NotLetInCard } from "./NotLetIn"
 
 vi.mock("../boot", () => ({
   device: {
+    has: () => true,
     hosts: { pair: vi.fn() },
     problems: { logs: vi.fn() },
     reopen: vi.fn(() => Promise.resolve(undefined)),

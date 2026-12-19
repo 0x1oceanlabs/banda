@@ -110,6 +110,25 @@ test("an act goes to the machine its Project is on: this machine's, arc's, or a 
   hosts.engine("arc").close()
 })
 
+test("what this device cannot do runs nowhere, on this machine's Project or arc's, and says why", async () => {
+  const { hosts } = await machines()
+  const outside: Act = {
+    ...folder,
+    unable: () => "Only Banda's app opens a file outside Banda",
+  }
+  for (const from of [onMine, onArc, { here: onArc.pane }])
+    expect(routeAct(hosts, outside, from, { file: "/a" })).toEqual({
+      runs: false,
+      why: "Only Banda's app opens a file outside Banda",
+      said: "Only Banda's app opens a file outside Banda",
+    })
+  // A device that can runs it as before.
+  expect(
+    routeAct(hosts, { ...folder, unable: () => undefined }, onMine)
+  ).toMatchObject({ runs: true })
+  hosts.engine("arc").close()
+})
+
 test("args that name no Project take the Pane's; a key's take the Project its args name, on any machine", async () => {
   const { hosts } = await machines()
   expect(routeAct(hosts, later, onArc, { until: 5 })).toEqual({

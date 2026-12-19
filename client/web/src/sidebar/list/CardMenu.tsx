@@ -51,6 +51,7 @@ import {
   useHere,
   useMachines,
   useRun,
+  useRuns,
 } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
@@ -145,6 +146,7 @@ export function entriesOf(
     arc,
     far,
     windows,
+    outside = true,
   }: {
     moves: boolean
     scratch?: boolean
@@ -154,6 +156,9 @@ export function entriesOf(
     /** Whether a Task opens in a window of its own in place of beside:
      * the new window, on the desktop (#4263). */
     windows?: boolean
+    /** Whether this device opens a folder in the system's app: a browser
+     * tab does not (#4447). */
+    outside?: boolean
   }
 ): Entry[][] {
   const unread: Entry[] =
@@ -189,7 +194,7 @@ export function entriesOf(
     acts,
     pin,
     naming,
-    ["copy", "folder"],
+    ["copy", ...(outside ? ["folder" as const] : [])],
     stand === "archived" && may(listed, "delete") ? ["delete"] : [],
   ]
   const line = isLine(stand, listed, pins)
@@ -364,6 +369,7 @@ function Entries({
   }
   const offer = useArcOffer(listed)
   const windows = useHere((here) => here.windows === true)
+  const routes = useRuns()
   const [asking, setAsking] = useState(false)
   if (asking) return <ArcAsk project={project} listed={listed} />
   const line = isLine(row.stand, listed, sections)
@@ -375,6 +381,7 @@ function Entries({
     pins: sections,
     arc: offer !== undefined,
     windows,
+    outside: routes("file.outside", { file: row.project.folder }).runs,
   })
   return groups.map((group, at) => (
     <Fragment key={group.join()}>

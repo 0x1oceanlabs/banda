@@ -388,14 +388,16 @@ export interface Device extends Pick<PaneDevice, "has"> {
     save: (
       url: string,
       name: string
-    ) => Promise<"saved" | "canceled" | "away"> | undefined
+    ) => Promise<"saved" | "downloading" | "canceled" | "away">
   }
   /** Editing in the page, as the system's menu does (ADR 0063, decision
    * 3). */
   edit: {
     paste: () => void
     pastePlain: () => void
-    copyImageAt: (x: number, y: number) => void
+    /** A browser says why it did not copy (`Promise`); the desktop's
+     * copies as the system's menu does. */
+    copyImageAt: (x: number, y: number) => void | Promise<void>
   }
   /** Quits Banda (ADR 0086, decision 3). */
   quit: () => void

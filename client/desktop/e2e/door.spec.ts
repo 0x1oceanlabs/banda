@@ -987,6 +987,21 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   await toSection(owner.settings, "Appearance")
   await expect(owner.settings.locator("[data-shown-look]")).toBeVisible()
   await shot(owner.tab, "settings-owner-tab-appearance")
+  // Keys opens the key sheet, the page's own menu at its Actions, as the
+  // desktop's does (#4447).
+  await toSection(owner.settings, "Keys")
+  await owner.settings
+    .getByRole("button", { name: "Open the key sheet" })
+    .click()
+  const menu = owner.tab.getByRole("dialog", { name: "Banda menu" })
+  await expect(menu.getByRole("option", { name: /^New Task/ })).toBeVisible()
+  // Its picture once it has slid in.
+  await menu.evaluate((it) =>
+    Promise.all(it.getAnimations({ subtree: true }).map((a) => a.finished))
+  )
+  await shot(owner.tab, "tab-key-sheet")
+  await owner.tab.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
 
   // A member's changes none of the machine's, and says why.
   const lena = await comesIn({ role: "member", name: "Lena" }, "lena")
