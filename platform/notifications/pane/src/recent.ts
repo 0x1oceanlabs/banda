@@ -4,7 +4,6 @@
  * in the window's own storage. A thing's newer notice takes its older's
  * place, but that of a Question which still waits.
  */
-import { Store } from "@banda/core"
 import { type Told, toldOf } from "./told"
 
 /** How many of the last notices the bell shows. */
@@ -38,15 +37,19 @@ function read(): Told[] {
   }
 }
 
-/** The last notices, the oldest first: the bell's card follows them while
- * it is open. */
-export const recent = new Store<readonly Told[]>(read())
+let recent: Told[] | null = null
+
+/** The last notices, the oldest first. */
+export function recentNow(): readonly Told[] {
+  recent ??= read()
+  return recent
+}
 
 /** Keeps `told` as the newest, and those no more that `over` says. */
 export function keep(told: Told, over?: (key: string) => boolean): void {
-  recent.set(withNewest(recent.get(), told, over))
+  recent = withNewest(recentNow(), told, over)
   try {
-    localStorage.setItem(KEPT, JSON.stringify(recent.get()))
+    localStorage.setItem(KEPT, JSON.stringify(recent))
   } catch {
     // A window that keeps nothing shows what it told since it started.
   }
