@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   toSection,
   bandaMenu,
+  cardTask,
   firstThread,
   FREE,
   newTile,
@@ -45,12 +46,11 @@ test.afterEach(async () => {
 
 test("Alt+, opens the settings Pane, which writes the files and follows them (ADR 0016)", async () => {
   window = await startWindow({
-    old: true,
     look: "# Mine.\n[gaps]\ninner = 6\n",
   })
   const { app, page, dir } = window
   const file = join(dir, "config/look.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
 
   const settings = await openSettings(page)
@@ -226,10 +226,10 @@ test("Appearance: a theme's card, the mode, the glass, the corners and the accen
 })
 
 test("Agents show each account as a card, its page who is signed in, and write harnesses.toml", async () => {
-  window = await startWindow({ old: true, account: true, oldCli: true })
+  window = await startWindow({ account: true, oldCli: true })
   const { page, dir } = window
   const file = join(dir, "config/harnesses.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   // Full access written into agents.toml by hand is no one's choice: where
   // the fence does not hold, as here, it counts only as the Person picks
@@ -472,9 +472,9 @@ test("General, how the sidebar groups and a card's lines, and hearing a sound", 
 })
 
 test("a search brings every key a section draws itself into view, lit (#2431)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  await firstThread(page)
+  await cardTask(window)
   const settings = await openSettings(page)
   const schema = join(
     import.meta.dirname,
@@ -503,9 +503,9 @@ test("a search brings every key a section draws itself into view, lit (#2431)", 
 })
 
 test("Settings files lists every settings file and whether it reads, apart from the Files App's section (ADR 0016)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   const sections = settings.getByRole("navigation", {
@@ -782,7 +782,6 @@ test("Usage never becomes a tile: the launcher and an empty workspace leave it o
 
 test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR 0068)", async () => {
   window = await startWindow({
-    old: true,
     files: {
       "config/keys.toml":
         '[binds]\n"Alt+M" = "column.maximize"\n"Alt+F" = "none"\n',
@@ -790,7 +789,7 @@ test("Keys: the main key moves Banda's keys, and the Person's lines with it (ADR
   })
   const { page, dir } = window
   const file = join(dir, "config/keys.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   await toSection(settings, "Keys")
@@ -919,10 +918,10 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
 })
 
 test("Sharing: nothing on and no ID, then an ID as a switch turns on, and a Banda from a checkout never sends (ADR 0039)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page, dir } = window
   const file = join(dir, "config/sharing.toml")
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await expect(composer).toBeVisible()
   const settings = await openSettings(page)
   await toSection(settings, "Sharing")
@@ -1265,10 +1264,10 @@ test("in the new window Layout is the sidebar's alone, and a search for the Agen
 })
 
 test("a dialog whose button is off as it opens leaves Settings open as it closes, with the keys in it (#3240)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
   // The message had the keys as a popup opened, so base-ui knows it.
-  const { composer } = await firstThread(page)
+  const { composer } = await cardTask(window)
   await composer.click()
   await page.keyboard.press("Alt+Space")
   await expect(page.getByRole("dialog", { name: "Banda menu" })).toBeVisible()
