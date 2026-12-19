@@ -295,7 +295,7 @@ function PointedCard({
       onAnswer={onAnswer}
       inChat
       keys={keyed ? points.keys : undefined}
-      keyed={keyed}
+      escStops={points?.escStops}
     />
   )
   return (

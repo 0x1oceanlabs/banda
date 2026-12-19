@@ -123,6 +123,68 @@ test("no key answers a question out of sight: Enter brings it, and a row of the 
   await expect(first).toHaveCount(1)
 })
 
+test("Enter shows a clipped Question that fits before a separate press can answer it (#4499)", async () => {
+  const { task, chat, box, question, line } = await nextWindow("hello")
+  await window.page.setViewportSize({ width: 728, height: 640 })
+  await expect(chat.getByText("You said: hello")).toBeVisible()
+  ask(task, "Which reports?")
+  ask(task, "When?")
+  const reports = question("Which reports?")
+  await expect(line).toContainText("2 questions wait")
+  await box.click()
+  // Leave the answers filling more than half the view, the title above it.
+  const clip = (press: boolean) =>
+    box.evaluate((field, press) => {
+      const view = field
+        .closest("[data-next-card]")!
+        .querySelector("[data-slot=message-scroller-viewport]")!
+      const card = view.querySelector("[data-ask]")!.getBoundingClientRect()
+      view.scrollTop += card.top - view.getBoundingClientRect().top + 72
+      if (press)
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            cancelable: true,
+          })
+        )
+    }, press)
+  await clip(false)
+  await expect.poll(inView(chat, reports)).toBe(false)
+  const enter = reports.getByText("⏎")
+  await expect(enter).toBeHidden()
+  const { keyboard } = window.page
+  await keyboard.down("Enter")
+  await expect.poll(inView(chat, reports)).toBe(true)
+  await expect(enter).toBeVisible()
+  await keyboard.down("Enter") // Auto-repeat of the same press.
+  await keyboard.up("Enter")
+  await expect(line).toContainText("2 questions wait")
+  // Scroll and press together, before IntersectionObserver can update
+  // the hints. The previous frame's shortcut must not send an answer.
+  await clip(true)
+  await expect.poll(inView(chat, reports)).toBe(true)
+  await expect(enter).toBeVisible()
+  await box.press("Enter")
+  await expect(line).toContainText("1 question waits")
+  await expect(reports).toHaveCount(0)
+})
+
+test("a Question beside a running turn leaves Esc to Stop until the turn ends (#4499)", async () => {
+  const { task, card, box, question } = await nextWindow("wait")
+  await expect(card.getByText("Waiting.")).toBeVisible()
+  ask(task, "Which reports?")
+  const reports = question("Which reports?")
+  const skip = reports.getByRole("button", { name: "Skip" })
+  await expect(reports.getByText("⏎")).toBeVisible()
+  await expect(skip.getByText("Esc")).toBeHidden()
+  await expect(skip).not.toHaveAttribute("aria-keyshortcuts")
+  await box.press("Escape")
+  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(skip.getByText("Esc")).toBeVisible()
+  await expect(skip).toHaveAttribute("aria-keyshortcuts", "Escape")
+})
+
 test("a question far up a chat drawn anew is reached at once: the rows on the way take their room as it goes (#4101)", async () => {
   const { task, card, chat, box, question } = await nextWindow("hello")
   ask(task, "Which layout stays?")

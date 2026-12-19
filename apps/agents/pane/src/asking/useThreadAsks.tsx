@@ -80,15 +80,19 @@ export function useThreadAsks({
   // One the Agent asked with `ask` holds no turn (ADR 0191), as each one
   // pointed at was (`points.rs` points at no other): while a turn runs
   // beside it, Esc is that turn's Stop, and not the Question's no.
-  const stops = its !== undefined && (!own || kept(own.body)) && running
+  const stopTakesEsc = (ask: Asked) => running && kept(ask.body)
+  const stops = own ? stopTakesEsc(own) : running
   const keys = useRef<AnswerKeys>(null)
   // The cards pointed at draw again only as the keys reach one of them,
   // any entry that points, or leave: not as they move among the Thread's
   // own.
   const pointedKeyed = own ? undefined : keyed
   const points = useMemo(
-    () => (inChat ? { stands, says, keyed: pointedKeyed, keys } : undefined),
-    [inChat, stands, says, pointedKeyed]
+    () =>
+      inChat
+        ? { stands, says, keyed: pointedKeyed, keys, escStops: running }
+        : undefined,
+    [inChat, stands, says, pointedKeyed, running]
   )
 
   // What names the sub-agent or the Crew's agent that asks.
@@ -111,7 +115,7 @@ export function useThreadAsks({
         onAnswer(ask.id, choice, values, post)
       }
       keys={ask.id === its ? keys : undefined}
-      keyed={ask.id === its}
+      escStops={stopTakesEsc(ask)}
       inChat={inChat}
     />
   )
@@ -157,8 +161,9 @@ export function useThreadAsks({
       const answer = press && keyAnswer(press)
       if (!answer || (answer === "decline" && stops)) return false
       // With none in sight, Enter shows the first, and answers nothing.
-      const first = open[0]?.id ?? pointed[0]?.id
-      if (answer === "main" && !its && first !== undefined) {
+      if (inChat && !asks.stillInSight()) {
+        const first = open[0]?.id ?? pointed[0]?.id
+        if (answer !== "main" || first === undefined) return false
         onGo(first)
         return true
       }

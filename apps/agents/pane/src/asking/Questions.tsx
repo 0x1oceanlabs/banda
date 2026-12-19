@@ -177,7 +177,7 @@ export function QuestionCard({
   onAnswer,
   keys,
   inChat = false,
-  keyed = true,
+  escStops,
 }: {
   /** The engine of its Task's machine, which reads a move's limits and
    * what was decided before. */
@@ -198,8 +198,8 @@ export function QuestionCard({
   keys?: React.Ref<AnswerKeys>
   /** It stands in the chat, not docked on the composer. */
   inChat?: boolean
-  /** Whether the keys answer it, which its buttons then show. */
-  keyed?: boolean
+  /** While a turn runs beside a Question, Stop takes Esc. */
+  escStops?: boolean
 }) {
   // `told`: what it is about, in the asker's words (ADR 0191).
   const {
@@ -360,6 +360,7 @@ export function QuestionCard({
             ) : form ? (
               <QuestionForm
                 form={form}
+                escStops={escStops}
                 choices={choices}
                 pickLabel={kept(item.body) ? `${shortName}'s pick` : undefined}
                 answering={answering}
@@ -395,7 +396,7 @@ export function QuestionCard({
       )}
     </Docked>
   )
-  return <KeysReach value={keyed}>{card}</KeysReach>
+  return <KeysReach value={!!keys}>{card}</KeysReach>
 }
 
 const MINUTE = 60_000
@@ -558,6 +559,8 @@ export function pressOf(
   composer: Element | null,
   written: boolean
 ): Press | undefined {
+  // Holding Enter to reveal a Question must never answer it too.
+  if (event.key === "Enter" && event.repeat) return undefined
   const target = event.target
   if (!(target instanceof Element) || !pane?.contains(target)) return undefined
   const inComposer =

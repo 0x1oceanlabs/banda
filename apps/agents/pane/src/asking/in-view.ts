@@ -17,9 +17,17 @@ const SLIP = 1
  * of it, or, of one too tall for that, its answers at its foot and most
  * of the view above them. */
 export function inSight(card: Span, view: Span): boolean {
-  if (card.bottom <= card.top || card.bottom > view.bottom + SLIP) return false
+  const height = view.bottom - view.top
+  if (
+    height <= 0 ||
+    card.bottom <= card.top ||
+    card.bottom > view.bottom + SLIP
+  )
+    return false
   if (card.top >= view.top - SLIP) return true
-  return card.bottom - view.top >= (view.bottom - view.top) * MOST
+  return (
+    card.bottom - card.top > height && card.bottom - view.top >= height * MOST
+  )
 }
 
 /** The Question of `open` the keys answer: the one that holds the focus,
@@ -27,7 +35,7 @@ export function inSight(card: Span, view: Span): boolean {
  * first in sight. */
 export function keyedOf<Ask extends { id: string }>(
   open: readonly Ask[],
-  sight: ReadonlySet<string>,
+  sight: Pick<ReadonlySet<string>, "has">,
   focused: string | undefined
 ): Ask | undefined {
   const held = open.find(({ id }) => id === focused)
@@ -76,7 +84,7 @@ export function pointedIn(
 export function keyedIn(
   open: readonly { id: string }[],
   pointed: readonly { id: string }[],
-  sight: ReadonlySet<string>,
+  sight: Pick<ReadonlySet<string>, "has">,
   focused: string | undefined
 ): string | undefined {
   return keyedOf([...open, ...pointed], sight, focused)?.id

@@ -21,6 +21,14 @@ test("a card taller than the view is in sight with its answers and most of the v
   expect(inSight({ top: 120, bottom: 900 }, view)).toBe(false)
 })
 
+test("the tall exception never hides the head of a Question that fits (#4499)", () => {
+  const chat = { top: 77, bottom: 413 }
+  // Its last 185 px fill more than half of the chat, but all 290 fit.
+  expect(inSight({ top: -28, bottom: 262 }, chat)).toBe(false)
+  expect(inSight({ top: 75, bottom: 411 }, chat)).toBe(false)
+  expect(inSight({ top: 77, bottom: 413 }, chat)).toBe(true)
+})
+
 test("the keys answer the focused Question in sight, or else the first", () => {
   const open = [{ id: "a" }, { id: "b" }, { id: "c" }]
   const both = new Set(["b", "c"])

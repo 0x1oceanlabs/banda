@@ -39,6 +39,7 @@ export type Points = {
   /** The entry whose card the keys answer, and the keys. */
   keyed: string | undefined
   keys: React.Ref<AnswerKeys>
+  escStops: boolean
 }
 
 const Cards = createContext<Draw | null>(null)
@@ -75,8 +76,8 @@ export function usePointsInChat(): Points | undefined {
 
 /** What a card in the chat says of itself to its Thread. */
 export type Stands = {
-  /** Whether it is in sight. */
-  onSight: (id: string, sees: boolean) => void
+  /** While in sight, how to check it again at the key press. */
+  onSight: (id: string, check: (() => boolean) | undefined) => void
   /** Whether it holds the focus. */
   onFocus: (id: string, has: boolean) => void
 }
@@ -100,6 +101,7 @@ export function useAsksInChat(
   pointed: readonly Pointed[]
   /** The Question, or the entry that points at one, the keys answer. */
   keyed: string | undefined
+  stillInSight: () => boolean
   stands: Stands
   says: Points["says"]
 } {
@@ -117,14 +119,16 @@ export function useAsksInChat(
   useEffect(() => {
     if (unread) void readEarlier()
   }, [unread, before, readEarlier])
-  const [sight, setSight] = useState<ReadonlySet<string>>(new Set())
+  const [sight, setSight] = useState<ReadonlyMap<string, () => boolean>>(
+    new Map()
+  )
   const [focused, setFocused] = useState<string>()
-  const onSight = useCallback(
-    (id: string, sees: boolean) =>
+  const onSight = useCallback<Stands["onSight"]>(
+    (id, check) =>
       setSight((was) => {
-        if (was.has(id) === sees) return was
-        const now = new Set(was)
-        if (sees) now.add(id)
+        if (was.get(id) === check) return was
+        const now = new Map(was)
+        if (check) now.set(id, check)
         else now.delete(id)
         return now
       }),
@@ -156,10 +160,13 @@ export function useAsksInChat(
     [on, state, pointing]
   )
   const once = useMemo(() => onceEach(pointed), [pointed])
+  const keyed = keyedIn(open, pointed, sight, focused)
   return {
     open,
     pointed: once,
-    keyed: keyedIn(open, pointed, sight, focused),
+    keyed,
+    // A scroll and a key can land before the observer's next report.
+    stillInSight: () => keyed !== undefined && !!sight.get(keyed)?.(),
     stands,
     says,
   }
@@ -201,15 +208,14 @@ export function StandsInChat({
     const card = box.current
     const root = card?.closest(VIEW)
     if (!card || !root || !foot.current) return
+    const check = () =>
+      inSight(card.getBoundingClientRect(), root.getBoundingClientRect())
     // Its foot is watched too: one that fills the view shows as much of
     // itself while its answers pass the view's edge.
     const watch = new IntersectionObserver(
       () => {
-        const sees = inSight(
-          card.getBoundingClientRect(),
-          root.getBoundingClientRect()
-        )
-        onSight(id, sees)
+        const sees = check()
+        onSight(id, sees ? check : undefined)
         onSeen?.(sees)
       },
       { root, threshold: STEPS }
@@ -218,7 +224,7 @@ export function StandsInChat({
     watch.observe(foot.current)
     return () => {
       watch.disconnect()
-      onSight(id, false)
+      onSight(id, undefined)
       onSeen?.(false)
       onFocus(id, false)
     }
