@@ -185,10 +185,13 @@ async fn posted(gh: &Path, event: &Event) -> Option<(&'static str, Value)> {
 }
 
 /// Why an answer was not posted, in the Person's words: a post says its
-/// own of a sign-in, which reads say of pull requests.
+/// own of the sign-in and of gh, which reads say of pull requests.
 fn why(missed: &Missed) -> String {
     match missed {
-        Missed::SignedOut => "Banda has no GitHub sign-in on this machine to post it with.".into(),
+        Missed::SignedOut => {
+            "GitHub took no sign-in from Banda on this machine: none, or one expired.".into()
+        }
+        Missed::Person(_) => "Banda posts with the GitHub CLI, gh, which is not installed.".into(),
         missed => missed.words(),
     }
 }

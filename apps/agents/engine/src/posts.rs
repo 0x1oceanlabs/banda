@@ -33,8 +33,9 @@ pub fn words(title: &str, answer: &str) -> String {
 
 /// The Agent's `text` as it reads, with nothing in it that acts in the
 /// Person's name (#4355): each ASCII mark is escaped, so no markup or
-/// HTML works, and an empty comment follows each `@` and `#`, which
-/// GitHub would take for a mention or a reference past the escape.
+/// HTML works, and an empty comment follows each of `@#/-`, which GitHub
+/// would still take into a mention or a reference past the escape, as
+/// `#12`, `GH-12` or a page's address.
 fn plain(text: &str) -> String {
     let mut plain = String::with_capacity(text.len() * 2);
     for mark in text.chars() {
@@ -42,7 +43,7 @@ fn plain(text: &str) -> String {
             plain.push('\\');
         }
         plain.push(mark);
-        if matches!(mark, '@' | '#') {
+        if matches!(mark, '@' | '#' | '/' | '-') {
             plain.push_str("<!-- -->");
         }
     }
@@ -253,7 +254,7 @@ mod tests {
     fn the_cards_words_are_the_engines() {
         let choices = json!([
             { "value": "1", "name": "One list" },
-            { "value": "2", "name": "Two lists? Ask @octocat, see #12 and <b>o/r#3</b>" },
+            { "value": "2", "name": "Two lists? Ask @octocat, see #12, GH-12, https://github.com/o/r/issues/4 and <b>o/r#3</b>" },
         ]);
         let form: Vec<Field> = serde_json::from_value(json!([{
             "id": "answer", "title": "Answer", "required": false, "secret": false,

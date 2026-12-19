@@ -83,6 +83,7 @@ export type AnswerKeys = (answer: "decline" | "main") => boolean
 export function Question({
   question,
   item,
+  project,
   card,
   askedAt,
   agent,
@@ -91,6 +92,8 @@ export function Question({
   question: QuestionBody
   /** Its entry, where its answer's post says how it went (#4297). */
   item?: ItemId
+  /** Its Project, where it is not the Thread's: a pointed Question's. */
+  project?: ProjectId
   card?: React.ReactNode
   /** When it was asked, which its line says opened. */
   askedAt?: number
@@ -115,7 +118,12 @@ export function Question({
         task={task}
       />
       {item && posted && on && (
-        <PostedLine item={item} page={on} posted={posted} />
+        <PostedLine
+          item={item}
+          project={project}
+          page={on}
+          posted={posted}
+        />
       )}
     </div>
   )

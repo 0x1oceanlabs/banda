@@ -33,11 +33,11 @@ export function postAnswer(form: Field[], values: Values): string | undefined {
 
 /** The Agent's `text` as it reads, with nothing in it that acts in the
  * Person's name (#4355): each ASCII mark is escaped, and an empty comment
- * follows each `@` and `#`, which GitHub would still take for a mention
- * or a reference. */
+ * follows each of `@#/-`, which GitHub would still take into a mention or
+ * a reference, as `#12`, `GH-12` or a page's address. */
 function plain(text: string): string {
   return text.replace(/[!-/:-@[-`{-~]/g, (mark) =>
-    mark === "@" || mark === "#" ? `\\${mark}<!-- -->` : `\\${mark}`
+    "@#/-".includes(mark) ? `\\${mark}<!-- -->` : `\\${mark}`
   )
 }
 
@@ -86,10 +86,4 @@ export function pageName(page: string): string {
   const match =
     /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)/.exec(page)
   return match ? `${match[1]}#${match[2]}` : page
-}
-
-/** Its number, `#12`, as the line after names it. */
-export function pageNumber(page: string): string {
-  const match = /\/(?:pull|issues)\/(\d+)/.exec(page)
-  return match ? `#${match[1]}` : pageName(page)
 }
