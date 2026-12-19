@@ -3,4 +3,4 @@
 /**
  * `answer.posted`: the Question, and its comment's address.
  */
-export type AnswerPosted = { item: string, url: string, };
+export type AnswerPosted = { item: string, url: string, attempt?: string, };

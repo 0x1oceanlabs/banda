@@ -328,6 +328,8 @@ impl Heard {
 pub struct Listener {
     heard: Heard,
     cursor: Cursor,
+    /// The lower edge of the backlog, fixed as the cursor moves.
+    resumed_after: i64,
 }
 
 impl Listener {
@@ -354,7 +356,11 @@ impl Listener {
             from,
             ..Heard::new(source, after, filter)
         };
-        Ok(Listener { heard, cursor })
+        Ok(Listener {
+            heard,
+            cursor,
+            resumed_after: after,
+        })
     }
 
     /// The next event, in the log's order; none once the Project whose
@@ -379,10 +385,11 @@ impl Listener {
         }
     }
 
-    /// Whether `event` was committed before this listener began: its
-    /// module was not there as it came, and hears it late, catching up.
+    /// Whether a matching `event` from this log was waiting for this
+    /// listener at startup. Recovery can ask about history too: a fact
+    /// at or before the saved cursor will never be delivered again.
     pub fn late(&self, event: &Event) -> bool {
-        event.seq <= self.heard.began
+        self.resumed_after < event.seq && event.seq <= self.heard.began
     }
 
     /// What acks `event` in the transaction that writes the reaction to

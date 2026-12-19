@@ -12,6 +12,7 @@ mod opener;
 mod reactions;
 mod steps;
 mod turn_state;
+pub use crate::posts::Posted;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
 use banda_kernel::ProjectId;
@@ -460,20 +461,6 @@ pub struct Choice {
     /// The Harness keeps this answer for next time.
     #[serde(default)]
     pub always: bool,
-}
-
-/// The Person's answer, posted as their comment on the page its Question
-/// decides (#4297): `pulls` posts it, and says how it went.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "state", rename_all = "snake_case")]
-#[ts(export, export_to = "agents/")]
-pub enum Posted {
-    /// Asked, and not said yet.
-    Posting,
-    /// Posted, at `url`.
-    Posted { url: String },
-    /// Not posted: why, in GitHub's or Banda's words.
-    NotPosted { why: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -2077,6 +2064,9 @@ pub enum Fact in "agents/", version 1 {
         item: ItemId,
         page: String,
         words: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        attempt: Option<String>,
     },
     /// How the post of the answer to `item` stands now (#4297).
     #[serde(rename = "question.posted")]

@@ -4,4 +4,16 @@
  * The Person's answer, posted as their comment on the page its Question
  * decides (#4297): `pulls` posts it, and says how it went.
  */
-export type Posted = { "state": "posting" } | { "state": "posted", url: string, } | { "state": "not_posted", why: string, };
+export type Posted = { "state": "posting", 
+/**
+ * The command that asked to post. Absent on an older Question.
+ */
+attempt?: string, } | { "state": "posted", url: string, } | { "state": "not_posted", why: string, 
+/**
+ * Pass this back to `agents.post` to retry this attempt alone.
+ */
+attempt?: string, 
+/**
+ * Older records kept words alone and cannot rule out a post.
+ */
+uncertain?: boolean, };

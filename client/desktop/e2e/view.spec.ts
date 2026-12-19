@@ -9,6 +9,7 @@
  * first one's storage and arrangement. A browser at the door is another
  * device, and its arrangement is its own (part b).
  */
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   type ElectronApplication,
@@ -16,8 +17,11 @@ import {
   type Page,
   test,
 } from "@playwright/test"
+import { standInGh } from "./gh"
 import {
   agentAnswers,
+  call,
+  cardTask,
   firstThread,
   FREE,
   openTerminal,
@@ -26,6 +30,7 @@ import {
   startAgent,
   startWindow,
   textOf,
+  threadNamed,
   type Window,
   workspaceNames,
   widths,
@@ -46,8 +51,7 @@ const HALVES = widths('default = "1/2"')
 const flowOf = (page: Page) =>
   page.getByRole("banner").getByRole("button", { name: /^Flow: / })
 
-/** A second window on the same engine: the same page, opened as the first
- * was, once it drew its bar. */
+/** A second window on the same engine, opened as the first was. */
 async function another(app: ElectronApplication): Promise<Page> {
   const opened = app.waitForEvent("window")
   await app.evaluate(({ app, BrowserWindow }) => {
@@ -69,7 +73,6 @@ async function another(app: ElectronApplication): Promise<Page> {
   })
   const page = await opened
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(flowOf(page)).toBeVisible()
   return page
 }
 
@@ -335,4 +338,71 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
   await agentAnswers(window, "close_pane", { pane: file })
   await expect(shown(page, file)).toHaveCount(0)
   await expect(shown(tab, file)).toHaveCount(0)
+})
+
+test("two windows see the same warning after a lost reply and one retry posts once (#4397)", async () => {
+  const bin = standInGh(`
+const fs = require("node:fs")
+const sent = __dirname + "/comments"
+const query = process.argv.find(arg => arg.startsWith("query=")) ?? ""
+const data = { repository: { isPrivate: true, issueOrPullRequest: { id: "I_8" } } }
+if (query.includes("addComment(")) {
+  fs.appendFileSync(sent, "x")
+  if (fs.statSync(sent).size === 1) process.exit(1)
+  const url = "https://github.com/o/r/issues/8#issuecomment-1"
+  data.addComment = { commentEdge: { node: { url } } }
+}
+console.log(JSON.stringify({ data }))
+`)
+  window = await startWindow({ env: { PATH: `${bin}:${process.env.PATH}` } })
+  const { page, app } = window
+  const { card } = await cardTask(window, "Release")
+  call(window, "agents.ask", {
+    task: threadNamed(window, "Release")!.id,
+    title: "Ship today?",
+    about: "All checks passed.",
+    on: "https://github.com/o/r/issues/8",
+    choices: [{ name: "Ship", pick: true }, { name: "Wait" }],
+  })
+  await card.getByRole("button", { name: /^Answer and post/ }).click()
+  const warning = (page: Page) =>
+    page.getByText(
+      "Your comment may already be on GitHub. Posting again could create a duplicate."
+    )
+  await expect(warning(page)).toBeVisible()
+  const other = await another(app)
+  await expect(warning(other)).toBeVisible()
+  // Catch both links at the page, without launching a browser.
+  const links = await page.evaluateHandle(() => {
+    const urls: string[] = []
+    globalThis.open = (url) => {
+      urls.push(String(url))
+      return null
+    }
+    return urls
+  })
+  await page.getByRole("button", { name: "Check o/r#8" }).click()
+  await expect
+    .poll(() => links.jsonValue())
+    .toEqual(["https://github.com/o/r/pull/8"])
+  const comments = () => readFileSync(join(bin, "comments"), "utf8")
+  expect(comments()).toBe("x")
+  await other.getByRole("button", { name: "Post again" }).click()
+  for (const view of [page, other]) {
+    await expect(
+      view.getByRole("button", { name: "Open the comment on o/r#8" })
+    ).toBeVisible()
+    await expect(warning(view)).toHaveCount(0)
+    await expect(view.getByRole("button", { name: "Post again" })).toHaveCount(
+      0
+    )
+  }
+  await page.getByRole("button", { name: "Open the comment on o/r#8" }).click()
+  await expect
+    .poll(() => links.jsonValue())
+    .toEqual([
+      "https://github.com/o/r/pull/8",
+      "https://github.com/o/r/issues/8#issuecomment-1",
+    ])
+  expect(comments()).toBe("xx")
 })

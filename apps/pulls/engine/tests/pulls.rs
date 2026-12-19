@@ -189,6 +189,11 @@ impl World {
     /// Project open again: nothing pulls held of it kept it open.
     #[cfg(unix)]
     async fn restart(self) -> World {
+        self.restart_with(|| {}).await
+    }
+
+    #[cfg(unix)]
+    async fn restart_with(self, stopped: impl FnOnce()) -> World {
         let data = self._root.path().join(".data");
         let locks = [
             data.join(format!("projects/{}/project.lock", self.project)),
@@ -206,6 +211,7 @@ impl World {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(free(), "the engine stopped, and its Project stayed open");
+        stopped();
         let kernel = engine(self._root.path(), self.owner, self.gh.clone()).await;
         assert!(kernel.project(self.project).await.is_ok());
         World { kernel, ..self }
@@ -867,4 +873,230 @@ async fn a_questions_page_is_read_private_once_a_repository() {
     let asked = world.asked();
     assert_eq!(asked.len(), 2, "o/r once, o/s once: {asked:?}");
     assert!(asked.iter().all(|a| a.contains("isPrivate")), "{asked:?}");
+}
+
+#[cfg(unix)]
+mod posting {
+    use super::*;
+    use rusqlite::Connection;
+
+    impl World {
+        /// Only the test Project's disposable database. Triggers below
+        /// fail a real transaction at either side of the GitHub request.
+        fn post_store(&self) -> Connection {
+            let path = self
+                ._root
+                .path()
+                .join(".data/projects")
+                .join(self.project.to_string())
+                .join("project.sqlite3");
+            let sql = Connection::open(path).unwrap();
+            sql.busy_timeout(Duration::from_secs(5)).unwrap();
+            sql
+        }
+
+        async fn post(&self, item: &str, attempt: Option<&str>) {
+            let mut payload = json!({"page":"https://github.com/o/r/issues/8",
+                "words":format!("Answer {item}"),"item":item});
+            if let Some(id) = attempt {
+                payload["attempt"] = json!(id);
+            }
+            let fact = json!({"kind":"question.posting","thread":"t1","payload":payload});
+            self.call(self.person(), "agents.say", fact).await.unwrap();
+        }
+
+        fn comments(&self) -> Vec<String> {
+            std::fs::read_to_string(self._root.path().join("asked"))
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| line.contains("addComment("))
+                .map(str::to_owned)
+                .collect()
+        }
+
+        async fn sent(&self, n: usize) {
+            for _ in 0..200 {
+                if self.comments().len() >= n {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            panic!("expected {n} mutations, saw {:?}", self.comments());
+        }
+
+        async fn outcomes(&self, count: usize) -> Vec<banda_kernel::Event> {
+            let events = self
+                .told(&["answer.posted", "answer.unposted"], count)
+                .await;
+            assert_eq!(events.len(), count);
+            events
+        }
+    }
+
+    fn fail_result(sql: &Connection) {
+        sql.execute_batch(
+            "CREATE TRIGGER fail_result BEFORE UPDATE ON pulls_posts
+            WHEN NEW.sending IS NULL
+            BEGIN SELECT RAISE(ABORT,'no space for the result'); END;",
+        )
+        .unwrap();
+    }
+
+    fn sending(sql: &Connection) -> Option<i64> {
+        sql.query_row("SELECT sending FROM pulls_posts", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_failed_result_write_retries_the_write_alone() {
+        let world = World::new(gh_that_posts).await;
+        let sql = world.post_store();
+        fail_result(&sql);
+        world.post("q", Some("first")).await;
+        world.sent(1).await;
+        // Hold the failure through at least one local retry.
+        tokio::time::sleep(Duration::from_millis(1150)).await;
+        assert!(sending(&sql).is_some());
+        assert_eq!(world.comments().len(), 1);
+        sql.execute_batch("DROP TRIGGER fail_result").unwrap();
+        let outcomes = world.outcomes(1).await;
+        assert_eq!(outcomes[0].kind, "answer.posted");
+        assert_eq!(outcomes[0].payload["attempt"], "first");
+        assert_eq!(sending(&sql), None);
+        assert_eq!(world.comments().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn no_ack_no_marker_no_send_until_restart() {
+        let world = World::new(gh_that_posts).await;
+        let sql = world.post_store();
+        sql.execute_batch(
+            "CREATE TRIGGER fail_start BEFORE UPDATE ON pulls_posts
+            WHEN NEW.sending IS NOT NULL
+            BEGIN SELECT RAISE(ABORT,'no space for the marker'); END;",
+        )
+        .unwrap();
+        world.post("queued", Some("new")).await;
+        let world = world
+            .restart_with(|| {
+                assert!(sending(&sql).is_none());
+                sql.execute_batch("DROP TRIGGER fail_start").unwrap();
+            })
+            .await;
+        let outcomes = world.outcomes(1).await;
+        assert_eq!(outcomes[0].kind, "answer.posted");
+        assert_eq!(outcomes[0].payload["attempt"], "new");
+        assert_eq!(world.comments().len(), 1);
+    }
+
+    /// The interrupted request was acked, the next is still in the queue.
+    /// The same log with the slot missing is a pre-upgrade Project.
+    async fn stopped(older: bool) {
+        let world = World::new(gh_that_posts).await;
+        let sql = world.post_store();
+        world.post("done", None).await;
+        assert_eq!(world.outcomes(1).await[0].kind, "answer.posted");
+        fail_result(&sql);
+        world.post("lost", (!older).then_some("one")).await;
+        world.sent(2).await;
+        world.post("queued", (!older).then_some("two")).await;
+        let world = world
+            .restart_with(|| {
+                assert!(sending(&sql).is_some());
+                sql.execute_batch("DROP TRIGGER fail_result").unwrap();
+                if older {
+                    sql.execute("DELETE FROM pulls_posts", []).unwrap();
+                }
+            })
+            .await;
+        // A live request without an attempt can arrive while recovery
+        // reads the log. It belongs to the listener alone.
+        world.post("live", None).await;
+        let outcomes = world.outcomes(4).await;
+        let lost = &outcomes[1];
+        assert_eq!(lost.kind, "answer.unposted");
+        assert_eq!(lost.payload["item"], "lost");
+        assert_eq!(lost.payload["uncertain"], true);
+        assert_eq!(lost.payload["attempt"], json!((!older).then_some("one")));
+        assert_eq!(outcomes[2].kind, "answer.posted");
+        assert_eq!(outcomes[2].payload["item"], "queued");
+        assert_eq!(outcomes[3].kind, "answer.posted");
+        assert_eq!(outcomes[3].payload["item"], "live");
+        assert_eq!(sending(&sql), None);
+        let world = world.restart().await;
+        world.post("barrier", Some("three")).await;
+        let outcomes = world.outcomes(5).await;
+        assert_eq!(outcomes[4].payload["item"], "barrier");
+        let comments = world.comments();
+        let expected = ["done", "lost", "queued", "live", "barrier"];
+        assert_eq!(comments.len(), expected.len());
+        for (request, item) in comments.iter().zip(expected) {
+            assert!(request.contains(&format!("Answer {item}")));
+        }
+    }
+
+    #[tokio::test]
+    async fn interruption_is_uncertain_and_the_queue_runs_once() {
+        stopped(false).await
+    }
+
+    #[tokio::test]
+    async fn a_pre_upgrade_project_restores_only_acknowledged_unfinished_posts_as_uncertain() {
+        stopped(true).await
+    }
+
+    fn gh_by_answer(root: &Path) -> PathBuf {
+        let path = gh_that_posts(root);
+        let script = format!(
+            r#"#!/bin/sh
+cd '{}' || exit 1
+printf '%s\n---\n' "$*" >> asked
+case "$*" in
+    *"Answer slow"*) sleep 1; cat answer.json ;;
+    *"Answer lost"*) echo 'connection closed' >&2; exit 1 ;;
+    *"Answer empty"*) echo '{{"data":null}}' ;;
+    *"Answer refused"*) echo '{{"errors":[{{"message":"Comments are locked."}}]}}'; exit 1 ;;
+    *"Answer partial"*) echo '{{"data":{{"addComment":{{"commentEdge":null}}}},"errors":[{{"message":"Could not read the comment."}}]}}'; exit 1 ;;
+    *"Answer null"*) echo '{{"data":null,"errors":[{{"message":"Rate limit reading the result."}}]}}'; exit 1 ;;
+    *) cat answer.json ;;
+esac
+"#,
+            root.display()
+        );
+        std::fs::write(&path, script).unwrap();
+        path
+    }
+
+    /// Closing a Project cannot let another engine recover a request
+    /// that this sender is still making.
+    #[tokio::test]
+    async fn the_project_stays_open_until_the_reply_is_kept() {
+        let world = World::new(gh_by_answer).await;
+        world.post("slow", Some("one")).await;
+        world.sent(1).await;
+        let world = world.restart().await;
+        assert_eq!(world.outcomes(1).await[0].kind, "answer.posted");
+        assert_eq!(world.comments().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_losing_the_mutations_reply_is_uncertain() {
+        let world = World::new(gh_by_answer).await;
+        for item in ["lost", "empty", "refused", "partial", "null"] {
+            world.post(item, Some(item)).await;
+        }
+        let outcomes = world.outcomes(5).await;
+        for (outcome, uncertain) in outcomes.iter().zip([true, true, false, true, true]) {
+            assert_eq!(outcome.kind, "answer.unposted");
+            assert_eq!(outcome.payload["uncertain"], uncertain);
+            assert_eq!(outcome.payload["attempt"], outcome.payload["item"]);
+        }
+        assert_eq!(outcomes[2].payload["why"], "Comments are locked.");
+        // Lose the *lookup* reply: no mutation was even attempted.
+        std::fs::write(world._root.path().join("answer.json"), "not JSON").unwrap();
+        world.post("lookup", Some("lookup")).await;
+        let outcomes = world.outcomes(6).await;
+        assert_eq!(outcomes[5].payload["uncertain"], false);
+        assert_eq!(world.comments().len(), 5);
+    }
 }

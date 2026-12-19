@@ -238,7 +238,10 @@ function changedBody(body: Body, fact: Fact, event: Event): Body {
     // How the post of its answer on its page stands (#4297).
     case "question.posting":
       return body.kind === "question"
-        ? { ...body, posted: { state: "posting" } }
+        ? {
+            ...body,
+            posted: { state: "posting", attempt: fact.payload.attempt },
+          }
         : body
     case "question.posted":
       return body.kind === "question"

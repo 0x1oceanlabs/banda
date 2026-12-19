@@ -5,22 +5,60 @@
 //! is private. `pulls` hears `question.posting`, posts them as the Person
 //! and says how it went, which the Question keeps.
 
-use crate::model::{Body, Fact, Field, ItemId, Posted, ThreadId, Values};
-use crate::own_asks::{self, APP};
-use crate::{emit, store};
-use banda_kernel::{Error, Event, Listener, Participant, Refusal, Tx};
+use crate::model::{Body, Fact, Field, ItemId, ThreadId, Values};
+use crate::{emit, own_asks, store};
+use banda_kernel::{CommandId, Error, Event, Listener, Participant, Refusal, Tx};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Its listener, of what `pulls` says of each post.
 pub const HEARD: &str = "posted";
+
+/// The Person's answer, posted as their comment on the page its Question
+/// decides (#4297): `pulls` posts it, and says how it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export, export_to = "agents/")]
+pub enum Posted {
+    /// Asked, and not said yet.
+    Posting {
+        /// The command that asked to post. Absent on an older Question.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        attempt: Option<String>,
+    },
+    /// Posted, at `url`.
+    Posted { url: String },
+    /// No confirmation. Only an explicit refusal rules out a comment.
+    NotPosted {
+        why: String,
+        /// Pass this back to `agents.post` to retry this attempt alone.
+        #[serde(default = "legacy_attempt")]
+        #[ts(optional)]
+        attempt: Option<String>,
+        /// Older records kept words alone and cannot rule out a post.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        uncertain: Option<bool>,
+    },
+}
+
+/// One pre-upgrade outcome per Question. Its next attempt, like every
+/// new one, is named by a command ID and cannot match this name.
+fn legacy_attempt() -> Option<String> {
+    Some("legacy".to_owned())
+}
 
 /// What `agents.post` is asked: the Question whose answer goes again.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct PostAgain {
     pub item: ItemId,
+    /// The attempt the Person saw. Required if the comment may already exist.
+    #[serde(default)]
+    #[ts(optional)]
+    pub attempt: Option<String>,
 }
 
 /// The words that go: the question in bold, the Person's answer as they
@@ -102,31 +140,41 @@ pub fn post(
     author: Participant,
     item: ItemId,
     (thread, body): &(ThreadId, Body),
+    command: CommandId,
 ) -> Result<(), Error> {
     let Some(answer) = answer_of(body) else {
         return Ok(());
     };
+    let attempt = Some(command.to_string());
     let fact = match body {
         Body::Question {
-            app: Some(app),
+            app,
             title,
             on: Some(page),
             ..
-        } if app == APP => Fact::QuestionPosting {
+        } if own_asks::asked_with_ask(app.as_deref()) => Fact::QuestionPosting {
             item,
             page: page.clone(),
             words: words(title, &answer),
+            attempt: attempt.clone(),
         },
         _ => return Err(Refusal::invalid("This Question names no page to post on.").into()),
     };
-    keep(tx, author, item, Kept::Posted(Posted::Posting))?;
+    keep(tx, author, item, Kept::Posting(attempt))?;
     emit(tx, author, *thread, &fact)
 }
 
-/// The Question `item`, answered with its switch on and not posted yet,
-/// as its answer did not go or nothing came back of it: it goes again, as
-/// its one who answered alone asks, under their own sign-in.
-pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), Error> {
+/// Check the card and start the next attempt in the same transaction.
+/// An old client that cannot name the attempt can retry a refusal only.
+pub fn again(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    PostAgain {
+        item,
+        attempt: seen,
+    }: PostAgain,
+    command: CommandId,
+) -> Result<(), Error> {
     let (thread, found) = store::item(tx.sql(), item)?
         .ok_or_else(|| Refusal::not_found("There is no such Question."))?;
     let Body::Question {
@@ -141,8 +189,24 @@ pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), E
         return Err(Refusal::forbidden("Only the one who answered posts their answer.").into());
     }
     match posted {
-        Some(Posted::NotPosted { .. } | Posted::Posting) => {
-            post(tx, author, item, &(thread, found.body))
+        Some(Posted::Posting { .. }) => {
+            Err(Refusal::conflict("This answer is already being posted.").into())
+        }
+        Some(Posted::NotPosted {
+            attempt, uncertain, ..
+        }) => {
+            if seen.is_none() && *uncertain != Some(false) {
+                return Err(Refusal::conflict(
+                    "Your comment may already be on GitHub. Update Banda to check before posting again, or pass the current attempt to agents.post.",
+                ).into());
+            }
+            if seen.is_some() && &seen != attempt {
+                return Err(Refusal::conflict(
+                    "This answer has a newer attempt. Check its status before posting again.",
+                )
+                .into());
+            }
+            post(tx, author, item, &(thread, found.body), command)
         }
         Some(Posted::Posted { .. }) => Err(Refusal::conflict("Its answer is posted.").into()),
         None => Err(Refusal::invalid("Its answer was not posted.").into()),
@@ -152,7 +216,11 @@ pub fn again(tx: &mut Tx<'_>, author: Participant, item: ItemId) -> Result<(), E
 /// What the Question keeps of its page: how its answer's post stands, or
 /// whether the page is private.
 enum Kept {
-    Posted(Posted),
+    Posting(Option<String>),
+    Outcome {
+        attempt: Option<String>,
+        now: Posted,
+    },
     Private(bool),
 }
 
@@ -163,17 +231,26 @@ fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, kept: Kept) -> Resul
         return Ok(());
     };
     let Body::Question {
-        posted, private, ..
+        posted,
+        private,
+        answered_by,
+        ..
     } = &mut found.body
     else {
         return Ok(());
     };
     let fact = match kept {
-        Kept::Posted(Posted::Posting) => {
-            *posted = Some(Posted::Posting);
+        Kept::Posting(attempt) => {
+            *posted = Some(Posted::Posting { attempt });
             None
         }
-        Kept::Posted(now) => {
+        Kept::Outcome { attempt, now } => {
+            let Some(Posted::Posting { attempt: waiting }) = posted else {
+                return Ok(());
+            };
+            if *answered_by != Some(author) || *waiting != attempt {
+                return Ok(());
+            }
             *posted = Some(now.clone());
             Some(Fact::QuestionPosted { item, posted: now })
         }
@@ -193,11 +270,10 @@ fn keep(tx: &mut Tx<'_>, author: Participant, item: ItemId, kept: Kept) -> Resul
 #[derive(Deserialize)]
 struct Said {
     item: ItemId,
-    #[serde(default)]
+    attempt: Option<String>,
+    uncertain: Option<bool>,
     url: Option<String>,
-    #[serde(default)]
     why: Option<String>,
-    #[serde(default)]
     private: Option<bool>,
 }
 
@@ -214,16 +290,30 @@ pub async fn follow(mut heard: Listener) {
                 return;
             }
         };
-        let Some(project) = heard.project() else {
-            return;
-        };
-        let ack = heard.ack(&event);
-        let done = project.write(move |tx| {
-            tx.ack(&ack)?;
-            said(tx, &event)
-        });
-        if let Err(error) = done.await {
-            tracing::warn!(%error, "what was posted was not kept");
+        // Never advance past a result that failed to reach its Question.
+        loop {
+            let Some(project) = heard.project() else {
+                return;
+            };
+            let ack = heard.ack(&event);
+            let event = event.clone();
+            let done = project.write(move |tx| {
+                tx.ack(&ack)?;
+                said(tx, &event)
+            });
+            match done.await {
+                Ok(()) => break,
+                Err(Error::Closed) => return,
+                Err(error @ (Error::Database(_) | Error::Io(_))) => {
+                    tracing::warn!(%error, "retrying the Question's post result");
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the Tasks could not keep the post result");
+                    return;
+                }
+            }
+            drop(project);
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     }
 }
@@ -233,19 +323,27 @@ fn said(tx: &mut Tx<'_>, event: &Event) -> Result<(), Error> {
     let Ok(said) = Said::deserialize(&event.payload) else {
         return Ok(());
     };
-    let item = said.item;
-    let kept = match (event.kind.as_str(), said) {
-        ("answer.posted", Said { url: Some(url), .. }) => Kept::Posted(Posted::Posted { url }),
-        ("answer.unposted", Said { why: Some(why), .. }) => Kept::Posted(Posted::NotPosted { why }),
-        (
-            "page.read",
-            Said {
-                private: Some(is), ..
+    let attempt = said.attempt;
+    let kept = match event.kind.as_str() {
+        "answer.posted" => said.url.map(|url| Kept::Outcome {
+            attempt,
+            now: Posted::Posted { url },
+        }),
+        "answer.unposted" => said.why.map(|why| Kept::Outcome {
+            now: Posted::NotPosted {
+                why,
+                attempt: attempt.clone().or_else(legacy_attempt),
+                uncertain: said.uncertain,
             },
-        ) => Kept::Private(is),
-        _ => return Ok(()),
+            attempt,
+        }),
+        "page.read" => said.private.map(Kept::Private),
+        _ => None,
     };
-    keep(tx, event.author, item, kept)
+    if let Some(kept) = kept {
+        keep(tx, event.author, said.item, kept)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

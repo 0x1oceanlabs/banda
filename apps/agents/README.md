@@ -907,12 +907,17 @@ PR.
   choice's name are the Agent's and go as plain text, so no mention,
   reference, markup or HTML in them acts in the Person's name (#4355);
   the Person's own words go as written. In the answer's
-  transaction it says `question.posting` with the page and the words;
+  transaction it says `question.posting` with the page, the words and
+  the command's id as the attempt (#4397).
   `pulls` posts them and says `answer.posted` or `answer.unposted`, which
-  the Question keeps as `posted`, and `decisions` says; whether the
-  page is private, as `pulls` reads it before they answer (`page.read`),
-  it keeps as `private`. One that did not
-  go goes again with `agents.post`. So another Task reads an answer, with
+  the Question keeps as `posted` only for the attempt still waiting and
+  the Person who answered. Only that Person can ask `agents.post` to try
+  again. The call checks the attempt and starts the next in one write.
+  An older Window may omit the attempt only after a definite failure.
+  An older failure keeps its reason and counts as uncertain, with
+  `legacy` as its attempt. Whether the page is private, as `pulls` reads
+  it before they answer (`page.read`), the Question keeps as `private`.
+  `decisions` says both. So another Task reads an answer, with
   `banda decisions`, rather than having it typed again: a tool an Agent
   uses seldom, which `banda mcp` does not list (the tools' budget).
   `read` says such a Question so too, its answers and not the form's

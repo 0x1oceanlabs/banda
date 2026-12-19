@@ -44,15 +44,24 @@ The Person's answer to a Question on a pull request's or an issue's page
 goes there as their comment (#4297; `engine/src/posts.rs`): pulls hears
 `question.posting` from the Tasks, only from a Person, and posts its
 words as they are with the Person's own sign-in, `addComment` on the
-page's node. It acks the fact before it posts, so a comment in their
-name goes once at most, and says `answer.posted` with the comment's
-address, or `answer.unposted` with why: with no sign-in to GitHub, a
-why of its own, not a read's. gh's sign-in is missing in one of three
-ways, as `banda_system::gh` reads it and says by its error's kind, and
-a read and a post each say each in words of their own (#4396): signed
-out; the keyring that holds it locked, which is unlocked, not signed in
-to again; not read on this machine, why in the engine's log the first
-time. A page of another repository
+page's node. The listener posts one answer at a time (#4397). It keeps
+the request's sequence in `pulls_posts` in the same write as its ack.
+It clears the slot in the write that says `answer.posted` with the
+address, or `answer.unposted` with why and whether the outcome is
+uncertain. Both name the attempt. A failed write retries only that
+write. On reopening, an occupied slot means the comment may already
+be there. On first opening an older Project, `posts/recovery.rs` checks
+requests without a result against the listener's cursor. Its scan stops
+at the log position read with the slot, so a request arriving during
+recovery goes only to the listener. Queued requests go once. Those
+already acked count as uncertain. Only a new request from the Person
+ever sends again.
+
+A read and a post each have their own words for the three errors
+`banda_system::gh` distinguishes (#4396). The Person may be signed
+out, their keyring locked, or Banda unable to read the sign-in on this
+machine. For a locked keyring the card asks them to unlock it. A read
+error goes in the engine's log the first time. A page of another repository
 than the Project's is posted on too: the Person sees it on the card
 before they answer. The same listener hears `question.asked` with a page,
 reads whether its repository is private once a repository while the

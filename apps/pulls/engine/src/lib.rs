@@ -191,10 +191,7 @@ impl Module for Pulls {
             .await?;
         tokio::spawn(watch::follow(waits, live.clone()));
         // The Person's answers to post on the pages they decide (#4297).
-        let posts = project
-            .listen(posts::POSTS, project.hears(posts::POSTS)?)
-            .await?;
-        tokio::spawn(posts::follow(posts, self.gh.clone()));
+        posts::start(&project, self.gh.clone()).await?;
         // A pull request watched for its Task is read with no window open,
         // from the Project's start (ADR 0159, decision 3).
         live.poke(false);
