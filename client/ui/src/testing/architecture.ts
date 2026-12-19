@@ -99,10 +99,10 @@ export function drawingFiles(
 
 /**
  * How long a check that parses every drawing file may take, in
- * milliseconds. Each test file runs in a process of its own, so each such
- * check reads and parses the 450 files again: alone it takes about a
- * second, and on a machine busy with other builds, beside five more like
- * it, past six (#4426).
+ * milliseconds, set by each in its file. Each test file runs in a process
+ * of its own, so each such check reads and parses them all again: about a
+ * second alone, and past vitest's 5 s on a busy machine beside the others
+ * (#4426).
  */
 export const READS_EVERY_FILE = 30_000
 
