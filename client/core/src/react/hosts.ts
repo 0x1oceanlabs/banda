@@ -30,7 +30,6 @@ import { useSelected, useStore } from "./store"
 const NOWHERE: HostsDevice = {
   follow: () => undefined,
   engine: () => Promise.reject(new Error("No other machine here.")),
-  start: () => undefined,
 }
 
 /** The Window's hosts, for what it draws; none outside one. */
