@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, shot, withArc } from "./arc"
+import { type Arc, newArc, openTask, put, shot, withArc } from "./arc"
 import { toSection, recordProblem, type Window } from "./window"
 
 let window: Window | undefined
@@ -36,14 +36,9 @@ async function onArc() {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
-    .getByText(TITLE)
-    .click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await thread.getByRole("textbox", { name: "Message to Fake AI" }).focus()
   return { page, project, folder }
 }
@@ -185,7 +180,8 @@ test("General, Projects and Problems switch with Settings for: arc's engine, its
   ).toBeVisible()
   expect(scratch(arc!)).toBe(1)
   expect(scratch(window!)).toBe(before)
-  // Its Thread takes the keys, and the Sheet goes (ADR 0102, decision 5).
+  // The new window leaves Settings over its Task (#4427): closed here.
+  await settings.getByRole("button", { name: "Close Settings" }).click()
   await expect(settings).toHaveCount(0)
   const kept = window!.banda("problems")
   expect(kept).toContain("this machine's watch broke")

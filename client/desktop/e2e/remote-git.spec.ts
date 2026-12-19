@@ -13,7 +13,7 @@
 import { chmodSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
 import { git, type Window } from "./window"
 
 let window: Window | undefined
@@ -29,12 +29,6 @@ test.afterEach(async () => {
 
 /** The title of arc's Thread in its Project "banda". */
 const TITLE = "Bench remote Git"
-
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("group", { name: "arc", exact: true })
 
 /** Ten lines: a file whose both ends change is two hunks to act on. */
 const ten = Array.from({ length: 10 }, (_, n) => `line ${n + 1}`)
@@ -73,10 +67,9 @@ async function onArc() {
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe("done")
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { page, thread, composer, project, folder, remote }
@@ -136,7 +129,8 @@ test("arc's card's Changes row opens arc's Diff on what is not committed", async
   put(folder, { "ten.txt": "changed on arc\n" })
   await composer.focus()
   const details = await card(page)
-  await details.getByRole("button", { name: /^Changes/ }).click()
+  // Its section stands open, and its row opens the Diff.
+  await details.getByTitle("Choose changes for the next commit").click()
   const diff = page.getByRole("region", { name: "Diff" })
   await expect(diff.getByRole("button", { name: "Scope" })).toHaveText(
     "Next commit"

@@ -20,7 +20,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { type Arc, newArc, openTask, put, SHOTS, shot, withArc } from "./arc"
 import { git, sidebarOf, toastsOf, toSection, type Window } from "./window"
 
 let window: Window | undefined
@@ -36,10 +36,6 @@ test.afterEach(async () => {
 
 /** The Thread the Person moves, started on this machine. */
 const TITLE = "Release feed for the engine"
-
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  sidebarOf(page).getByRole("group", { name: "arc", exact: true })
 
 /** A Project's Threads, each its title and how its latest turn stands,
  * as the engine `banda` reaches lists them. */
@@ -75,7 +71,7 @@ async function onBoth() {
   git(here, "commit", "-qam", "Never pushed")
   put(here, { "feed.txt": "one\ntwo\nthree\n", "notes.txt": "new\n" })
   const theirs = JSON.parse(arc.banda("project", "add", there)).ok.id as string
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
   const ours = JSON.parse(window.banda("project", "add", here)).ok.id as string
   const notes = join(arc.code.here, "notes")
@@ -93,13 +89,10 @@ async function onBoth() {
   await expect
     .poll(() => threadsOf(window!.banda, ours))
     .toEqual([[TITLE, "done"]])
-  const card = sidebarOf(page).getByText(TITLE)
-  await card.click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   await expect(thread.getByText(`You said: ${TITLE}`)).toBeVisible()
   return {
     page,
-    card,
     thread,
     here,
     there: arc.disk(there),
@@ -254,7 +247,9 @@ test("a Thread moves to arc's Project with its folder's work, its Agent goes on 
   await expect
     .poll(() => threadsOf(arc!.banda, theirs).map(([title]) => title))
     .toEqual([TITLE])
-  await expect(arcOf(page).getByText(TITLE)).toBeVisible()
+  await expect(
+    sidebarOf(page).getByRole("option", { name: new RegExp(`^${TITLE},`) })
+  ).toBeVisible()
   // Its Pane shows it on arc, with the line of its move, and its Agent
   // went on with the message, handed the Thread's history.
   const thread = page.getByRole("region", { name: TITLE, exact: true })

@@ -10,8 +10,8 @@
  */
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { expect, type Locator, type Page, test } from "@playwright/test"
-import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
+import { expect, type Locator, test } from "@playwright/test"
+import { type Arc, newArc, put, SHOTS, shot, openTask, withArc } from "./arc"
 import { read, type Window } from "./window"
 
 let window: Window | undefined
@@ -28,14 +28,7 @@ test.afterEach(async () => {
 /** The title of arc's Thread in its Project "banda". */
 const TITLE = "Bench the hosts"
 
-const sidebarOf = (page: Page) =>
-  page.getByRole("complementary", { name: "Sidebar" })
-
-/** arc's part of the sidebar: its label and what it holds. */
-const arcOf = (page: Page) =>
-  sidebarOf(page).getByRole("group", { name: "arc", exact: true })
-
-/** The window and arc's Thread open from arc's part of the sidebar; with
+/** The window and arc's Thread open from its line; with
  * `account`, its first turn failed as its Person must sign in on arc. */
 async function onArc({
   account = false,
@@ -50,10 +43,9 @@ async function onArc({
   await expect
     .poll(() => arc!.states(project).find(([one]) => one === TITLE)?.[1])
     .toBe(account ? "failed" : "done")
-  window = await withArc(arc, { old: true })
+  window = await withArc(arc)
   const { page } = window
-  await arcOf(page).getByText(TITLE).click()
-  const thread = page.getByRole("region", { name: TITLE, exact: true })
+  const thread = await openTask(page, TITLE)
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toBeVisible()
   return { page, thread, composer, folder }
