@@ -993,7 +993,7 @@ banda_kernel::methods! {
         command pointer_watch(points::PointerWatch) -> (), Write;
         /// That a Question a pointer here points at, on another machine,
         /// moved there: its window reads it again (#4096).
-        command pointed_moved(points::Moved) -> (), Write;
+        command pointed_moved(points::PointedMove) -> (), Write;
         /// What your Person decided in this Project: the latest 50
         /// Questions its Agents asked with `ask`, open or answered, with
         /// its Task, what it is about, the answers offered, what they
@@ -2412,34 +2412,6 @@ impl Agents {
     async fn ask(&self, call: Call, ask: own_asks::AskPerson) -> Result<String, Refusal> {
         let author = call.participant();
         call.command(move |tx| own_asks::ask(tx, author, ask)).await
-    }
-
-    async fn point(&self, call: Call, point: points::Point) -> Result<String, Refusal> {
-        points::point(&call, point).await
-    }
-
-    async fn pointed(
-        &self,
-        call: Call,
-        ask: points::PointedAsk,
-    ) -> Result<points::Pointed, Refusal> {
-        points::pointed(&call, ask, self.machine_named()).await
-    }
-
-    async fn pointer_watch(&self, call: Call, watch: points::PointerWatch) -> Result<(), Refusal> {
-        points::pointer_watch(call, watch).await
-    }
-
-    async fn pointed_moved(&self, call: Call, moved: points::Moved) -> Result<(), Refusal> {
-        points::pointed_moved(call, moved).await
-    }
-
-    async fn pointing(
-        &self,
-        call: Call,
-        ask: points::PointingAsk,
-    ) -> Result<Vec<points::PointerWaits>, Refusal> {
-        points::pointing(&call, ask).await
     }
 
     async fn unask(&self, call: Call, unask: own_asks::Unask) -> Result<String, Refusal> {

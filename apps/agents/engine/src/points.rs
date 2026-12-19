@@ -92,6 +92,41 @@ pub async fn point(call: &Call, point: Point) -> Result<String, Refusal> {
     Ok(said)
 }
 
+/// The doors of pointing, which `methods!` names in `lib.rs`.
+impl crate::Agents {
+    pub(crate) async fn point(&self, call: Call, asked: Point) -> Result<String, Refusal> {
+        point(&call, asked).await
+    }
+
+    pub(crate) async fn pointed(&self, call: Call, ask: PointedAsk) -> Result<Pointed, Refusal> {
+        pointed(&call, ask, self.machine_named()).await
+    }
+
+    pub(crate) async fn pointing(
+        &self,
+        call: Call,
+        ask: PointingAsk,
+    ) -> Result<Vec<PointerWaits>, Refusal> {
+        pointing(&call, ask).await
+    }
+
+    pub(crate) async fn pointer_watch(
+        &self,
+        call: Call,
+        watch: PointerWatch,
+    ) -> Result<(), Refusal> {
+        pointer_watch(call, watch).await
+    }
+
+    pub(crate) async fn pointed_moved(
+        &self,
+        call: Call,
+        moved: PointedMove,
+    ) -> Result<(), Refusal> {
+        pointed_moved(call, moved).await
+    }
+}
+
 /// Asks the asking Project, of another machine, to say when the Question
 /// `watch` points at moves (#4096). One that does not keep it, as an
 /// engine from before, leaves the card to read it again by itself.
@@ -193,14 +228,14 @@ struct Move {
     id: CommandId,
     agent: AgentId,
     to: ProjectId,
-    moved: Moved,
+    moved: PointedMove,
 }
 
 /// What `pointed_moved` takes: the Question `entry`, a pointer of `thread`,
 /// points at moved.
 #[derive(Deserialize, Serialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
-pub struct Moved {
+pub struct PointedMove {
     thread: ThreadId,
     entry: ItemId,
 }
@@ -222,7 +257,7 @@ fn tell(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
             id: CommandId::new(),
             agent,
             to: at.project,
-            moved: Moved {
+            moved: PointedMove {
                 thread: at.thread,
                 entry,
             },
@@ -251,9 +286,9 @@ pub async fn carry_moved(project: ModuleProject, effect: &Effect) -> Outcome {
 
 /// Takes that the Question a pointer of this Project points at, on another
 /// machine, moved: its window reads it again. Nothing else is written.
-pub async fn pointed_moved(call: Call, moved: Moved) -> Result<(), Refusal> {
+pub async fn pointed_moved(call: Call, moved: PointedMove) -> Result<(), Refusal> {
     let author = crate::elsewhere::from_elsewhere(&call, None)?;
-    let Moved { thread, entry } = moved;
+    let PointedMove { thread, entry } = moved;
     call.command(move |tx| {
         let pointer = store::item(tx.sql(), entry)?.filter(|(of, item)| {
             *of == thread

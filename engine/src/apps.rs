@@ -1667,6 +1667,8 @@ mod tests {
                     "agents.said",
                     "agents.wake_arc",
                     "agents.warn_arc",
+                    "agents.pointer_watch",
+                    "agents.pointed_moved",
                 ],
             ),
             (
