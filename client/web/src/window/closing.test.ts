@@ -294,16 +294,23 @@ test("an archive's Undo brings back the Panes of the Group that closed at once, 
   // The file was in front of the card as the Task went to the Archive.
   put.run(at(true, withGroup(1)).on, { project: "p", item: "t1", group: true })
   closing.answer(true)
+  // A pick the window has not drawn yet opens nothing, and keeps them.
+  const early = at(true, {
+    list: [{ id: "w", focus: 0, columns: [] }],
+    current: 0,
+  })
+  pick.run(early.on, args)
+  expect(early.steps).toEqual([])
   const back = at(true, picked)
   pick.run(back.on, args)
   expect(run).toHaveBeenLastCalledWith(back.on, args)
-  // Each into the Agent's Group.
+  // Each from the Agent, as the card's + opens one into its Group.
   const opened = back.steps.map((step) => {
     const { command, focus } = step as {
-      command: { params: { kind: string; place: unknown } }
+      command: { params: { kind: string; from: string } }
       focus?: false
     }
-    expect(command.params.place).toEqual({ to: "group", pane: "agent" })
+    expect(command.params.from).toBe("agent")
     return [command.params.kind, focus]
   })
   // The tree first, the file in front last; neither terminal.
