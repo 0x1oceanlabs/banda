@@ -16,7 +16,8 @@ import { Emblem } from "@banda/ui/components/emblem"
 import { TONE } from "@banda/ui/lib/setup"
 import { cn } from "@banda/ui/lib/utils"
 import { clock } from "@banda/core/react"
-import { PlusIcon } from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
+import { useWrite } from "@banda/ui/hooks/use-write"
 import { useAccount } from "../harnesses"
 import { SetupAction } from "../setup/SetupRow"
 import { rowOf } from "../setup/setup"
@@ -34,7 +35,10 @@ import {
   whoWords,
 } from "./accounts"
 
-type CardProps = {
+export type CardProps = {
+  machine?: string
+  remote?: boolean
+  single?: boolean
   engine: Engine
   harness: HarnessView
   limits?: Limits
@@ -48,48 +52,38 @@ type CardProps = {
   onOpen: () => void
 }
 
-/** A Harness's accounts, and its Add card last. */
-export function HarnessGroup({
-  name,
-  children,
-  onAdd,
-}: {
-  name: string
-  children: ReactNode
-  onAdd?: () => void
-}) {
-  return (
-    <section
-      aria-label={`${name} accounts`}
-      className="@container flex flex-col gap-2"
-    >
-      <h3 className="text-ui font-semibold">{name}</h3>
-      <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
-        {children}
-        {onAdd && (
-          <button
-            type="button"
-            className="flex min-h-20 items-center justify-center gap-1.5 rounded-card border border-dashed text-ui text-muted-foreground outline-none hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={onAdd}
-          >
-            <PlusIcon className="size-4" />
-            Add {/^[aeiou]/i.test(name) ? "an" : "a"} {name} account
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
 /** An account's card: it asks the Harness who is signed in while on. */
 export function AccountCard(props: CardProps) {
+  const { write, refused } = useWrite()
   return props.harness.enabled ? (
     <Reading {...props} />
   ) : (
     <Frame {...props} dim>
-      <p className="text-meta text-muted-foreground">
-        Off: no new Task starts on it.
-      </p>
+      <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
+        Off for new Tasks
+        <Button
+          size="xs"
+          variant="outline"
+          className="relative"
+          onClick={() =>
+            write(
+              props.engine
+                .command("harnesses.update_account", {
+                  harness: props.harness.id,
+                  enabled: true,
+                })
+                .then(() => [])
+            )
+          }
+        >
+          Enable
+        </Button>
+      </div>
+      {refused.map((message) => (
+        <p key={message} className="text-meta text-destructive">
+          {message}
+        </p>
+      ))}
     </Frame>
   )
 }
@@ -106,13 +100,16 @@ function Reading(props: CardProps) {
   // up: then its card says where its setup is, and opens its sheet,
   // which stays while open to say the Harness is ready.
   const [sheet, setSheet] = useState(false)
-  const stuck = read.state === "refused" || signedOut
+  // An installed remote CLI may require device login. Its Account page
+  // offers only the ways that work from this computer (ADR 0186).
+  const stuck = read.state === "refused" || (signedOut && !props.remote)
   const setup = useSetup(engine, stuck || sheet ? harness.id : undefined)
   const settingUp =
     setup && setup.steps.length > 0 && (sheet || !setup.ready)
       ? setup
       : undefined
-  const words = settingUp && rowOf(settingUp)
+  const words =
+    settingUp && rowOf(settingUp, props.remote ? props.machine : undefined)
   const middle =
     settingUp && words ? (
       <div className="flex items-center justify-between gap-2">
@@ -128,6 +125,7 @@ function Reading(props: CardProps) {
           engine={engine}
           account={harness}
           setup={settingUp}
+          machine={props.machine}
           className="relative"
           onSheet={setSheet}
         />
@@ -170,7 +168,11 @@ function Reading(props: CardProps) {
   return (
     <Frame
       {...props}
-      who={whoWords(limits, who)}
+      who={
+        read.state === "loading"
+          ? "Checking…"
+          : whoWords(limits, who) || (who?.signed_in ? "Ready" : undefined)
+      }
       dim={read.state === "refused" || signedOut || out !== undefined}
     >
       {middle}
@@ -183,7 +185,8 @@ function Reading(props: CardProps) {
         />
       ) : (
         !signedOut &&
-        read.state !== "refused" && (
+        read.state === "ready" &&
+        (use || out) && (
           <p className="flex justify-between gap-2 text-meta text-muted-foreground">
             {out ? (
               <span className="text-destructive">
@@ -204,6 +207,8 @@ function Reading(props: CardProps) {
  * to click. */
 function Frame({
   harness,
+  machine,
+  single,
   roles,
   machines,
   onOpen,
@@ -222,23 +227,29 @@ function Frame({
       role="group"
       aria-label={harness.name}
       className={cn(
-        "relative flex min-w-0 flex-col gap-2.5 rounded-card border bg-card p-3 hover:border-foreground/30",
-        dim && "opacity-70"
+        "relative flex min-w-0 flex-col gap-2.5 rounded-control px-3 py-2 hover:bg-accent/60",
+        dim && "text-muted-foreground"
       )}
     >
       <button
         type="button"
-        aria-label={`Open ${harness.name}`}
+        aria-label={
+          machine
+            ? "Open " + harness.name + " on " + machine
+            : "Open " + harness.name
+        }
         className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
       />
       <div className="flex min-w-0 items-center gap-2.5">
-        <Emblem of={harness} className="size-6" />
+        {!single && <Emblem of={harness} className="size-6" />}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-ui font-semibold">{harness.name}</p>
-          <p className="truncate text-meta text-muted-foreground">
-            {who ?? " "}
+          <p className="truncate text-ui font-semibold">
+            {single ? who || "Account details" : harness.name}
           </p>
+          {!single && who && (
+            <p className="truncate text-meta text-muted-foreground">{who}</p>
+          )}
         </div>
         {role && (
           <span
@@ -250,6 +261,7 @@ function Frame({
             {role}
           </span>
         )}
+        <ChevronRightIcon className="size-4 text-muted-foreground" />
       </div>
       {children}
       <MachinesLine machines={machines} />

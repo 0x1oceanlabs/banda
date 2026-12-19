@@ -341,15 +341,21 @@ mod tests {
         let list = d.merge(known());
         assert_eq!(
             list.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
-            ["claude", "codex", "antigravity", "omarchy-claude-c2"]
+            [
+                "claude",
+                "codex",
+                "antigravity",
+                "grok",
+                "omarchy-claude-c2"
+            ]
         );
         assert_eq!(list[0].name, "C1");
-        assert_eq!(list[3].name, "C2");
-        assert_eq!(list[3].carried, list[0].carried);
-        assert_eq!(list[3].harness(), "claude");
+        assert_eq!(list[4].name, "C2");
+        assert_eq!(list[4].carried, list[0].carried);
+        assert_eq!(list[4].harness(), "claude");
         assert!(!d.state.join("claude/c2/.credentials.json").exists());
         registry(&d, r#"{"accounts":[]}"#);
-        assert_eq!(d.merge(known()).len(), 3);
+        assert_eq!(d.merge(known()).len(), known().len());
     }
     #[test]
     fn manual_accounts_and_disabled_harnesses_win() {
@@ -365,17 +371,17 @@ mod tests {
             d.state.join("claude/c2").display().to_string(),
         );
         list.push(manual);
-        assert_eq!(d.merge(list).len(), 4);
+        assert_eq!(d.merge(list).len(), known().len() + 1);
         let mut list = known();
         list[0].enabled = false;
-        assert_eq!(d.merge(list).len(), 3);
+        assert_eq!(d.merge(list).len(), known().len());
         let mut list = known();
         list[0]
             .env
             .insert("CLAUDE_CONFIG_DIR".into(), "/manual/account".into());
         assert_eq!(
             d.merge(list).len(),
-            3,
+            known().len(),
             "an explicit profile is independent of Omarchy"
         );
     }
@@ -383,12 +389,12 @@ mod tests {
     fn malformed_registry_and_escaping_paths_are_ignored() {
         let (_dir, d) = setup();
         registry(&d, "broken");
-        assert_eq!(d.merge(known()).len(), 3);
+        assert_eq!(d.merge(known()).len(), known().len());
         registry(
             &d,
             r#"{"accounts":[{"id":"../other","label":"bad"},{"id":"c2","label":"bad","home":"/tmp"}]}"#,
         );
-        assert_eq!(d.merge(known()).len(), 3);
+        assert_eq!(d.merge(known()).len(), known().len());
     }
     #[test]
     fn installed_acp_programs_do_not_override_explicit_entries() {

@@ -517,7 +517,9 @@ PR.
     (`use-shown-machine.ts`). One writer per section,
     `writerOf` in `machine-settings.ts`, writes a machine's key through
     its engine as the Person and the rest to this device's files, for its
-    rows and its Body alike.
+    rows and its Body alike. A section declaring `across` also gets the
+    other machines, each with its engine, writer and a link to its own
+    details. Agents combines their Account lists (ADR 0203).
   - What of it the Person may change, the engine that writes it says
     (`useMay`, `settings.may`, #4198): a row it would refuse says the
     engine's words and how it stands, with no control; an engine from

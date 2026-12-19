@@ -860,6 +860,16 @@ test("a login this machine has and arc lacks is named in arc's Task's picker, wi
   await page.keyboard.press("Alt+Comma")
   const settings = page.getByRole("region", { name: "Settings", exact: true })
   await toSection(settings, "Agents")
+  // Equal IDs on two machines share a heading. Each entry still opens
+  // on its own machine, even while the defaults are scoped to arc.
+  const fake = settings.getByRole("region", { name: "Fake AI accounts" })
+  await fake.getByRole("button", { name: /^Fake AI/ }).click()
+  await expect(
+    fake.getByRole("button", { name: /^Open Fake AI on / })
+  ).toHaveCount(2)
+  await expect(
+    fake.getByRole("button", { name: "Open Second on arc" })
+  ).toBeVisible()
   const lacks = settings.getByRole("group", { name: "Ours, on m1pro" })
   await expect(lacks.getByText("ours@example.com")).toBeVisible()
   await expect(

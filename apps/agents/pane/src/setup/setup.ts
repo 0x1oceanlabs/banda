@@ -21,7 +21,7 @@ const at = (setup: Setup, state: SetupStep["state"]) =>
 export const HISTORY = "git"
 
 /** What a Harness's row says of its setup. */
-export function rowOf(setup: Setup): RowWords {
+export function rowOf(setup: Setup, machine?: string): RowWords {
   const { steps } = setup
   if (steps.length === 0) return { line: "Set up by you" }
   if (setup.running) {
@@ -52,7 +52,10 @@ export function rowOf(setup: Setup): RowWords {
   )
   return installed
     ? { line: "Not signed in", button: "Sign in" }
-    : { line: "Not on this computer", button: "Set up" }
+    : {
+        line: machine ? "Not installed on " + machine : "Not on this computer",
+        button: "Set up",
+      }
 }
 
 /** What a sheet's head says: its title, and a line under it. */

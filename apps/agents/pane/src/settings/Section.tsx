@@ -8,6 +8,7 @@
  * any Project.
  */
 import { useMemo } from "react"
+import { rowsOf } from "@banda/contract/settings"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import { shownProjects } from "@banda/ui/lib/projects"
@@ -23,6 +24,7 @@ export const WORDS_LINK = "agents/instructions"
 function Agents({
   engine,
   there,
+  others,
   lit,
   run,
   writer,
@@ -55,6 +57,7 @@ function Agents({
     <AgentsSettings
       engine={engine}
       there={there}
+      others={others}
       project={project}
       open={(pane) => project && open(pane, project)}
       harnesses={files.harnesses}
@@ -70,8 +73,20 @@ export const agentsSection: Section = {
   title: "Agents",
   icon: BotIcon,
   work: true,
+  across: true,
   files: [
-    { name: "harnesses.toml", drawn: true },
+    {
+      name: "harnesses.toml",
+      drawn: true,
+      found: [
+        {
+          ...rowsOf("harnesses.toml").find((row) => row.key === "harness")!,
+          title: "Install an Agent or sign in",
+          about:
+            "Claude Code, Codex, Google Antigravity CLI (agy), Gemini, Grok Build, subscriptions and ACP accounts.",
+        },
+      ],
+    },
     // The Harnesses are the cards; how limits and usage are read, and
     // Omarchy's menu, are the file's (ADR 0149).
     { name: "harnesses.toml", tables: ["limits", "usage", "omarchy"] },
@@ -94,6 +109,6 @@ export const agentsSection: Section = {
     { name: "screen.toml", title: "The screen" },
   ],
   about:
-    "Claude Code, Codex and the other Agents Banda starts Tasks with, what a message written while an Agent works does, your words every Agent reads, and what your Agents sign.",
+    "Set up Claude Code, Codex, Antigravity CLI (Gemini), Grok Build and other Agents across your machines.",
   Body: Agents,
 }

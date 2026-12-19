@@ -19,6 +19,14 @@ pub struct AccountList {
     pub at: i64,
     /// Every entry, as `list` gives them.
     pub accounts: Vec<HarnessView>,
+    /// Built-ins the Person can add here. They are not Accounts and take no role.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<HarnessView>>")]
+    pub available: Vec<HarnessView>,
+    /// Help when setting up a built-in, by its ID.
+    #[serde(default)]
+    #[ts(optional, as = "Option<BTreeMap<String, String>>")]
+    pub setup_notes: BTreeMap<String, String>,
     /// The Harnesses they are accounts of, each where its first entry
     /// stands.
     pub harnesses: Vec<HarnessOf>,
@@ -129,6 +137,8 @@ pub(super) fn answer(
     AccountList {
         at,
         accounts,
+        available: vec![],
+        setup_notes: BTreeMap::new(),
         harnesses,
         default,
         fallback,

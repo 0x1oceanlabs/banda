@@ -645,7 +645,11 @@ PR.
     with the Project and the entry: `agents.setup` answers it with the
     same sheet in the Window's Top layer, of that entry or, where Banda
     does not set that one up, of the one a new Task starts on.
-  - The settings Pane's Agents, like T3 Code's provider settings, shows
+  - Settings → Agents groups each Agent's Accounts across the machines
+    the Window reaches (ADR 0203). An entry belongs to its machine, even
+    when another uses the same ID. Each machine offers its own setup,
+    enabled state and Account page. The selected machine supplies usage,
+    default and fallback, and the custom ACP entry form. The page shows
     each entry with its CLI and adapter versions, who is signed in, Sign
     in, and Sign out where a logout ends the sign-in: an account's, not a
     key's. Check again asks the Harness anew; a sign-in or sign-out

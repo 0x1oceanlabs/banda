@@ -123,24 +123,47 @@ function follow(engine: Engine, one: Shared): () => void {
  * answer while it is away. The readers mounted together share one read.
  */
 export function useAccountList(engine: Engine): Live<AccountList> {
-  const one = of(engine)
-  const live = useSyncExternalStore(
-    (changed) => {
-      one.readers.add(changed)
-      clearTimeout(one.lingering)
-      one.stop ??= follow(engine, one)
-      return () => {
-        one.readers.delete(changed)
-        if (one.readers.size > 0) return
-        one.lingering = setTimeout(() => {
-          one.stop?.()
-          one.stop = undefined
-        }, LINGER)
-      }
-    },
-    () => one.live
+  return useSyncExternalStore(
+    (changed) => subscribe(engine, changed),
+    () => of(engine).live
   )
-  return live
+}
+
+function subscribe(engine: Engine, changed: () => void) {
+  const one = of(engine)
+  one.readers.add(changed)
+  clearTimeout(one.lingering)
+  one.stop ??= follow(engine, one)
+  return () => {
+    one.readers.delete(changed)
+    if (one.readers.size > 0) return
+    one.lingering = setTimeout(() => {
+      one.stop?.()
+      one.stop = undefined
+    }, LINGER)
+  }
+}
+
+function snapshotOf(engines: readonly Engine[]) {
+  let last = engines.map((engine) => of(engine).live)
+  return () => {
+    if (engines.some((engine, i) => of(engine).live !== last[i])) {
+      last = engines.map((engine) => of(engine).live)
+    }
+    return last
+  }
+}
+
+/** Settings can compare a changing set of machines. Reuse the same lists
+ * as the picker, with a stable snapshot until one machine changes. */
+export function useAccountLists(
+  engines: readonly Engine[]
+): readonly Live<AccountList>[] {
+  const snapshot = useMemo(() => snapshotOf(engines), [engines])
+  return useSyncExternalStore((changed) => {
+    const stops = engines.map((engine) => subscribe(engine, changed))
+    return () => stops.forEach((stop) => stop())
+  }, snapshot)
 }
 
 /** {@link useAccountList}'s answer; none while it loads, or refused. */

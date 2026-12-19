@@ -296,6 +296,18 @@ impl Accounts {
                 list.elsewhere = network::elsewhere(&list.accounts, &held);
                 list.machines = network::machines(&list.accounts, &mine.borrow(), &held);
             }
+            list.available = crate::list::known()
+                .iter()
+                .filter(|entry| entries::missing(&listed, entry))
+                .map(|entry| HarnessView::of(entry, entry.name.chars().take(1).collect(), 0))
+                .collect();
+            let google = crate::kinds::ANTIGRAVITY;
+            let note = if harnesses.0.lock().unwrap().legacy_gemini {
+                "Found Gemini CLI. Install Antigravity CLI separately for Gemini with a personal Google account."
+            } else {
+                "Antigravity CLI (agy) uses one Google sign-in on this machine. Gemini CLI is a separate program."
+            };
+            list.setup_notes.insert(google.id.into(), note.into());
             list.omarchy = omarchy::offers(&harnesses);
             list
         }
@@ -307,6 +319,7 @@ impl Accounts {
     /// alike. Beside it, says this machine's logins in the network's log
     /// ([`Accounts::say_logins`]).
     pub(crate) fn follow(&self, project: ModuleProject) {
+        self.harnesses.discover();
         self.say_logins();
         let mut watch = match project.watch(self.harnesses.folders()) {
             Ok(watch) => watch,
@@ -323,6 +336,7 @@ impl Accounts {
             );
         }
         let reader = self.reader();
+        let programs = self.harnesses.clone();
         // Held weakly: a strong hold keeps the machine's Project, and its
         // lock, open after the engine lets it go.
         let project = project.downgrade();
@@ -337,8 +351,15 @@ impl Accounts {
             let Ok(mut was) = read().await else {
                 return;
             };
+            let mut probe = tokio::time::interval(Duration::from_secs(30));
+            probe.tick().await;
             loop {
                 tokio::select! {
+                    _ = probe.tick() => {
+                        if project.upgrade().is_none() { return; }
+                        let programs = programs.clone();
+                        let _ = tokio::task::spawn_blocking(move || programs.discover()).await;
+                    }
                     changed = watch.next() => match changed {
                         // An Account came or went: its login with it.
                         Some(_) => signed.notify_one(),

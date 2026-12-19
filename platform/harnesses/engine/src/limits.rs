@@ -224,7 +224,7 @@ impl Reader {
         let read = |harness: &Harness| {
             harness.enabled
                 && harness.kind != crate::model::AccountKind::Gateway
-                && Kind::of(harness).is_some()
+                && Kind::of(harness).is_some_and(|kind| kind != Kind::Grok)
         };
         let limited = (harnesses.iter())
             .filter(|harness| settings.read && read(harness))
@@ -306,6 +306,7 @@ impl Reader {
             let read = match kind {
                 Kind::Claude => claude::read(&harness, &reader.anthropic).await,
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
+                Kind::Grok => unreachable!("no limits reader for Grok"),
                 Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
             };
             let (good, wait) = (

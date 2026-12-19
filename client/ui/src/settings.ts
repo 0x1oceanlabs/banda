@@ -77,6 +77,8 @@ export type Section = {
    * Problems show what a machine's engine keeps, in no file (ADR 0124,
    * principle 9); Machines shows every machine itself. */
   machine?: boolean
+  /** Its Body compares the machines side by side (ADR 0203). */
+  across?: boolean
   /** Its own rows, by key. */
   custom?: { [key: string]: CustomRow }
   /** What it shows instead of its first file's rows; `lit` is the part a
@@ -103,6 +105,17 @@ export type SectionProps = {
   /** That other machine's name, as the Window shows it, for the words
    * that say whose a thing is; none for this one. */
   there?: string
+  /** Other targets supplied by Settings. Opening an entry selects its
+   * machine for the details page and for any Pane opened over it. */
+  others?: readonly {
+    key: string
+    name: string
+    remote: boolean
+    engine: Engine
+    away: boolean
+    writer: SettingsWriter
+    show: (entry: string) => void
+  }[]
   /** The part of it a link names. */
   lit?: string
   /** Runs a window's action for the machine it shows, through the router
