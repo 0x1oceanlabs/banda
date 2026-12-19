@@ -6777,6 +6777,15 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
   )
   // Its long rows cut inside the card, which never scrolls sideways
   // (#4458).
+  await expect
+    .poll(() =>
+      menu
+        .locator("[role=option] .truncate")
+        .evaluateAll((titles) =>
+          titles.some((title) => title.scrollWidth > title.clientWidth)
+        )
+    )
+    .toBe(true)
   expect(
     await page
       .locator("[data-slot=dialog-content]")
