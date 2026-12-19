@@ -18,6 +18,7 @@ import {
   Popover,
   PopoverClose,
   PopoverContent,
+  PopoverHeader,
   PopoverTitle,
 } from "@banda/ui/components/popover"
 import { XIcon } from "lucide-react"
@@ -75,9 +76,9 @@ export function WidgetCard({
         align="center"
         sideOffset={6}
         finalFocus={back}
-        className="w-105 max-w-[calc(100vw-1rem)] gap-0 p-0"
+        size="wide"
       >
-        <div className="flex items-center gap-1.5 border-b px-4 py-2">
+        <PopoverHeader className="flex-row items-center gap-1.5">
           <PopoverTitle>{name}</PopoverTitle>
           <span className="flex-1 text-meta text-muted-foreground">widget</span>
           <PopoverClose
@@ -92,17 +93,18 @@ export function WidgetCard({
           >
             <XIcon />
           </PopoverClose>
-        </div>
+        </PopoverHeader>
         {settings ? (
-          <div className="py-1">
+          // Settings' rows, at their own inset from the card's edge.
+          <div className="-mx-3">
             <Fields {...settings} />
           </div>
         ) : (
-          <p className="px-4 py-3 text-meta text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Nothing to set{when && `: it ${when}`}.
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-1 border-t p-2 text-muted-foreground">
+        <div className="-mx-1 flex flex-wrap items-center gap-1 text-muted-foreground">
           {PARTS.filter((part) => part !== zone).map((part) => (
             <Button
               key={part}

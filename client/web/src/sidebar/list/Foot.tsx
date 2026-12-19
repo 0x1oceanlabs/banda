@@ -4,6 +4,7 @@ import {
   PopoverClose,
   PopoverContent,
   PopoverDescription,
+  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
@@ -99,9 +100,9 @@ export function QuietBell() {
           className={cn("absolute", FADES, !quieted && "opacity-0")}
         />
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="gap-0 p-1">
-        <div className="px-2 pt-1.5 pb-1">
-          <PopoverTitle className="text-ui">{words}</PopoverTitle>
+      <PopoverContent side="top" align="start" variant="menu">
+        <PopoverHeader>
+          <PopoverTitle>{words}</PopoverTitle>
           <PopoverDescription>
             No sounds, no notifications, marks do not call. The inbox still
             fills.
@@ -124,7 +125,7 @@ export function QuietBell() {
               )}
             </PopoverDescription>
           )}
-        </div>
+        </PopoverHeader>
         <div role="separator" className={MENU_SEPARATOR} />
         {quieted ? (
           <PopoverClose

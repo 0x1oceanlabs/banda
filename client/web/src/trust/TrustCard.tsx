@@ -183,12 +183,7 @@ export function TrustCard({
   return (
     <Popover open={shown} onOpenChange={(open) => !open && onClose()}>
       {target && project && (
-        <PopoverContent
-          anchor={target.anchor}
-          align={align}
-          sideOffset={6}
-          className="w-88 gap-2"
-        >
+        <PopoverContent anchor={target.anchor} align={align} sideOffset={6}>
           <Card
             key={project.id}
             engine={engine}

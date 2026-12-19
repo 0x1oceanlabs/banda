@@ -33,6 +33,7 @@
  */
 import type { Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
+import { popoverVariants } from "@banda/ui/components/popover"
 import { slideOf } from "@banda/ui/lib/ease"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon } from "lucide-react"
@@ -329,9 +330,13 @@ export function Bar({
           aria-label="Edit bar"
           data-top="bar"
           tabIndex={-1}
-          className="absolute top-full left-1/2 mt-1.5 w-105 max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-card bg-popover p-2 text-popover-foreground shadow-float ring-1 ring-foreground/10 outline-none frame:[-webkit-app-region:no-drag]"
+          // A wide card of the Top layer's, as the widget's (#4350).
+          className={cn(
+            popoverVariants({ size: "wide" }),
+            "absolute top-full left-1/2 mt-1.5 max-w-[calc(100vw-1rem)] -translate-x-1/2 frame:[-webkit-app-region:no-drag]"
+          )}
         >
-          <div className="flex items-center gap-2 pb-2 pl-1 text-meta text-muted-foreground">
+          <div className="flex items-center gap-2 text-meta text-muted-foreground">
             <span className="min-w-0 flex-1">
               Off the bar · drag a widget here to take it off
             </span>

@@ -227,7 +227,7 @@ export function LaterPicker() {
           align="start"
           sideOffset={6}
           finalFocus={focusBack}
-          className="w-72 gap-0 p-1"
+          variant="menu"
         >
           <Picking
             key={`${target.thread.project}:${target.thread.listed.id}`}

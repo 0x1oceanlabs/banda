@@ -115,7 +115,7 @@ function AwakeWidget({ engine }: WidgetProps) {
         align="end"
         sideOffset={6}
         aria-label={`Keep ${name} awake`}
-        className="w-72 gap-0 p-1.5"
+        variant="menu"
       >
         {open && (
           <Card
@@ -175,9 +175,7 @@ function Card({
   return (
     <div className="flex flex-col">
       <div className="flex min-h-8 items-center gap-2 px-2">
-        <PopoverTitle className="flex-1 text-ui font-semibold">
-          Keep {name} awake
-        </PopoverTitle>
+        <PopoverTitle className="flex-1">Keep {name} awake</PopoverTitle>
         {can ? (
           <Switch
             label={`Keep ${name} awake`}
