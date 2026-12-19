@@ -606,8 +606,8 @@ ask: CommandMethod<AskPerson, string>,
  * Shows your Person another Task's Question, asked with `ask`, of
  * any Project or machine, where you are in your reply: they answer
  * it there or in its Task. A card that `calls: asking` names its
- * first Question as `stands.by`. Point at it; never retell or
- * relay it.
+ * first Question as `stands.by`: one its Harness asked is none to
+ * point at. Point at it; never retell or relay it.
  */
 point: CommandMethod<Point, string>, 
 /**
