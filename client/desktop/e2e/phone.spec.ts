@@ -84,14 +84,15 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
   await composer.press("Enter")
   await expect(page.getByText("You said: read one")).toBeVisible()
   const tab = await phoneAt(window)
+  // A window never shown may be laid out a pixel wide: a phone's, before
+  // its menu, whose card is as wide as the window lets it (#4458).
+  await tab.setViewportSize({ width: 390, height: 844 })
   await tab.keyboard.press("Alt+Space")
   const menu = tab.getByRole("dialog", { name: "Banda menu" })
   await menu.getByRole("combobox").fill("new window")
   await tab.keyboard.press("Enter")
   const list = tab.locator("[data-next-side]")
   await expect(list).toBeAttached()
-  // A window never shown may be laid out a pixel wide.
-  await tab.setViewportSize({ width: 390, height: 844 })
   await expect(list.getByRole("button", { name: "Settings" })).toBeAttached()
   await expect(list.getByRole("button", { name: /^Quiet/ })).toBeAttached()
 
