@@ -148,6 +148,7 @@ test("the composer's right click cuts, copies and pastes, as plain text too", as
     await expect(item("Paste")).toBeDisabled()
     await expect(item("Paste as plain text")).toBeDisabled()
     await page.keyboard.press("Escape")
+    await expect(composer).toBeFocused()
     await page.keyboard.press("ControlOrMeta+V")
     await expect(composer).toHaveText("hello")
     return

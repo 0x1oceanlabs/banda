@@ -913,7 +913,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onStop={stop}
             escStops={asks.escStops}
             // Where the router runs it: a tab at a door pastes by its keys
-            // alone (ADR 0063, decision 3), as the terminal's menu says.
+            // alone (ADR 0063, decision 3), as the terminal's menu says;
+            // edit.paste stands for both.
             paste={
               run && runs?.("edit.paste").runs !== false
                 ? (plain) => run(plain ? "edit.paste-plain" : "edit.paste")
