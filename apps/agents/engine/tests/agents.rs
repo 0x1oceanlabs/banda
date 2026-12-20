@@ -22096,18 +22096,25 @@ async fn make_arc(world: &World, task: &Value, hears: Option<Vec<ProjectId>>) {
 /// names its own. Its Person reads none of the IDs (#4581).
 fn woken_for(view: &ThreadView, task: &Value) -> usize {
     let task = task.as_str().unwrap();
-    let agent_reads = |item: &Item| match &item.body {
-        Body::Notice { text, agent } => {
-            assert!(!text.contains(task), "the Person reads an ID: {text}");
-            Some(agent.as_deref().unwrap_or(text).to_owned())
-        }
-        _ => None,
-    };
-    view.items
+    let theirs = notices(view);
+    assert!(
+        theirs.iter().all(|said| !said.contains(task)),
+        "the Person reads an ID: {theirs:?}"
+    );
+    agent_reads(view)
         .iter()
-        .filter_map(agent_reads)
         .filter(|said| said.contains(task) && !said.starts_with("This Task is an Arc now"))
         .count()
+}
+
+/// Banda's lines in `view` as its Agent reads them, where it reads other
+/// words than its Person (#4129, #4581).
+fn agent_reads(view: &ThreadView) -> Vec<String> {
+    let reads = |item: &Item| match &item.body {
+        Body::Notice { text, agent } => Some(agent.as_deref().unwrap_or(text).to_owned()),
+        _ => None,
+    };
+    view.items.iter().filter_map(reads).collect()
 }
 
 #[tokio::test]
@@ -22166,7 +22173,7 @@ async fn an_arc_is_told_which_news_the_turn_that_woke_it_was_on() {
         .await
         .unwrap();
     let view = home.until(&arc, |v| woken_for(v, &task) == 2).await;
-    let said: Vec<_> = (notices(&view).into_iter())
+    let said: Vec<_> = (agent_reads(&view).into_iter())
         .filter(|said| said.contains(task.as_str().unwrap()))
         .collect();
     assert!(!said[0].contains("news of"), "{}", said[0]);
@@ -22228,7 +22235,7 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
     let read = json!({ "read": true });
     (work.on_machine(work.person(), "limits", read).await).unwrap();
     let warned = |v: &ThreadView| -> Vec<String> {
-        (notices(v).into_iter())
+        (agent_reads(v).into_iter())
             .filter(|said| said.contains("has spent 90% of its weekly limit, which"))
             .collect()
     };
@@ -22327,7 +22334,7 @@ async fn an_arc_past_its_turns_a_day_opens_none_and_its_persons_message_still_do
     assert_eq!(view.turns.len(), 2, "no turn past the bound");
     let second = second.as_str().unwrap();
     let waits = |said: &String| said.contains(second) && said.contains("as its Person lets it (1)");
-    assert!(notices(&view).iter().any(waits));
+    assert!(agent_reads(&view).iter().any(waits));
 
     let (_, view) = home.finish(Some(&arc), "what came?").await;
     assert_eq!(view.turns.len(), 3, "its Person's message opens its turn");
@@ -23118,14 +23125,14 @@ async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_al
 
 /// What `scope: person` catch-ups told `view`'s Arc.
 fn caught_up(view: &ThreadView) -> Vec<String> {
-    let said = notices(view).into_iter();
+    let said = agent_reads(view).into_iter();
     said.filter(|said| said.contains("While Banda was off here"))
         .collect()
 }
 
 /// What catch-ups told `view`'s Arc as a machine was met again (#3170).
 fn caught_up_back(view: &ThreadView) -> Vec<String> {
-    let said = notices(view).into_iter();
+    let said = agent_reads(view).into_iter();
     said.filter(|said| said.contains("did not reach each other"))
         .collect()
 }
@@ -23165,6 +23172,13 @@ async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engi
     let told = caught_up_back(&view);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("1 of your Person's Tasks"), "{told:?}");
+    // Its Person reads it in words of their own, with no ID (#4581).
+    let theirs = "While your machines did not reach each other, 1 of your Task came to your turn.";
+    assert!(
+        notices(&view).iter().any(|said| said == theirs),
+        "{:?}",
+        notices(&view)
+    );
     assert!(caught_up(&view).is_empty(), "no start's words");
 
     // Met again with nothing new, it is told nothing more.
