@@ -98,6 +98,19 @@ const ENGINE_UP_WITHIN = 30_000
  * ms: its session starts a moment after its Task runs. */
 const MCP_WRITTEN_WITHIN = 10_000
 
+/** Where the editor of `composer` has its caret, in its paragraph: tiptap
+ * keeps the editor on its element. Keys move the page's caret at once and
+ * the editor's on the selection's news, a task later: a test polls this
+ * before a key that reads the editor's caret (issue #728). */
+export const editorCaret = (composer: Locator) =>
+  composer.evaluate(
+    (
+      el: HTMLElement & {
+        editor?: { state: { selection: { $head: { parentOffset: number } } } }
+      }
+    ) => el.editor?.state.selection.$head.parentOffset
+  )
+
 export type Window = {
   app: ElectronApplication
   page: Page
