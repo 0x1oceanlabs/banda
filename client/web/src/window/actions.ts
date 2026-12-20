@@ -92,8 +92,9 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   /** To the new window on this device, or back (`which.ts`). */
   switchWindow: () => void
   /** Starts Edit bar, with the card of the widget named open
-   * (`next/bar/Bar.tsx`). */
-  editBar: (edit: { card?: string }) => void
+   * (`next/bar/Bar.tsx`), or gives the words it may not with
+   * (`next/bar/edit.ts`). */
+  editBar: (edit: { card?: string }) => string | undefined
   /** The question before a hand's close, this Window's (`closing.ts`). */
   closing: Closing
   /** Shows the sidebar, as a notice of many calls asks (ADR 0011). */
@@ -762,7 +763,9 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     run: (shell, args) => {
       if (!shell.here.get().next) return
       const card = args?.widget
-      shell.editBar(typeof card === "string" ? { card } : {})
+      const no = shell.editBar(typeof card === "string" ? { card } : {})
+      // A caller by text hears what the window shows (#4642).
+      if (no) throw new Error(no)
     },
   },
   {
