@@ -131,6 +131,12 @@ PR.
     one, through the browser module's `start` (`openFromExtension`);
     tabs asked for while that new Pane is not drawn yet wait for it and
     go into it, each with the ID the extension was told (#4554).
+    A tab waits so for a Pane `placeBeside` opened in its window, by
+    where it goes: beside the Thread a workspace shows, else the browser
+    the Person was in last. Where the Pane is not drawn in 10 s, a tab
+    that waited is placed again once, and after a second wait, no more:
+    its card still has Watch. The module's stop ends its window's waits
+    (#4584).
   - `browser_open` opens a machine's tab (ADR 0132, slices 1 and 4),
     whichever window is open, so the tab lives on when the window
     closes; the Person's own `browser.open` does too. The window opens
@@ -366,8 +372,8 @@ PR.
     that appear together go into one Pane, the browser beside the Task
     or one new one, which shows the tab the Agent is in (`watchBeside`,
     #4292); a tab that comes while that new Pane is not drawn yet waits
-    for it and goes into it, or is placed again where it is not drawn
-    in 10 s (`placeBeside`, #4294). The card says Watching only while a browser Pane beside the Task, left
+    for it and goes into it, or is placed again once where it is not
+    drawn in 10 s (`placeBeside`, #4294, #4584). The card says Watching only while a browser Pane beside the Task, left
     or right of its Pane, shows the tab, as the Person sees it there; a
     Pane elsewhere that shows it leaves Watch, which opens it beside the
     Task (`browserBeside`, which both ask, #4363). The list

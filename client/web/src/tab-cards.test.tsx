@@ -43,6 +43,7 @@ let root: Root | undefined
 let stop: (() => void) | undefined
 
 afterEach(() => {
+  vi.useRealTimers()
   act(() => root?.unmount())
   stop?.()
   root = stop = undefined
@@ -174,7 +175,12 @@ test("the Agent drives: the page, its site and the step, Stop, which stops it th
   expect(task.cards()).toEqual([])
 })
 
+/** The ten seconds a tab waits for the Pane opened before it to be drawn,
+ * which this window never draws (#4584). */
+const undrawnFor = () => act(() => void vi.advanceTimersByTime(10_000))
+
 test("a tab of the Task that appears while its turn runs opens beside it by itself, once, and the Person's Pane keeps the focus", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   const task = docked("itself")
   task.says(tab(21, drives()))
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([21])
@@ -183,12 +189,17 @@ test("a tab of the Task that appears while its turn runs opens beside it by itse
   // Its next step, and its card drawn again, open nothing more.
   task.says(tab(21, drives("Clicking")))
   expect(task.opened).toHaveLength(1)
-  // The next tab does, once too.
+  // The next tab waits for the Pane opened before it, which a window
+  // draws at once and this one never (#4584); once that wait is over it
+  // opens, once too.
   task.says(tab(21, drives("Clicking")), tab(22, drives()))
+  expect(task.opened.map(({ pane }) => watches(pane))).toEqual([21])
+  undrawnFor()
   expect(task.opened.map(({ pane }) => watches(pane))).toEqual([21, 22])
 })
 
 test("which tabs opened by themselves the device keeps for a day: one its record has opens not again, as after a reload of the window, and one it had a day ago does (#4316)", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   const key = "banda.browser.shown-once"
   const task = docked("reloaded")
   task.says(tab(61, drives()))
@@ -206,6 +217,7 @@ test("which tabs opened by themselves the device keeps for a day: one its record
       "reloaded:63": Date.now() - day,
     })
   )
+  undrawnFor()
   task.says(tab(61, drives()), tab(62, drives()))
   expect(task.opened).toHaveLength(1)
   task.says(tab(62, drives()), tab(63, drives()))

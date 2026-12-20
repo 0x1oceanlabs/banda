@@ -12,7 +12,7 @@ import { searchNow } from "./address"
 import { browserPane } from "./BrowserPane"
 import { actionOf, BROWSER, BROWSER_KEYS, LEND } from "./keys"
 import { openWith } from "./pages"
-import { openFromExtension } from "./placing"
+import { forgetWaits, openFromExtension } from "./placing"
 import { BrowserFoot } from "./SettingsFoot"
 import { sitePane } from "./SitePane"
 import { sitesSource, webSource } from "./sources"
@@ -118,6 +118,7 @@ export const browser = defineModule({
     return () => {
       following()
       opening()
+      forgetWaits(window)
     }
   },
 })
