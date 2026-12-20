@@ -44,9 +44,8 @@ from?: FromTask, } | { "kind": "tool",
  */
 title: string, tool: ToolKind, status: ToolStatus, 
 /**
- * How many characters `entry` reads more in its own Project: what
- * it holds, what its command printed, and what its title leaves
- * out.
+ * How many characters `entry` reads more: what it holds, what
+ * its command printed, and what its title leaves out.
  */
 holds: number, } | { "kind": "plan", steps: Array<PlanStep>, } | { "kind": "question", title: string, 
 /**
