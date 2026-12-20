@@ -866,8 +866,10 @@ async fn catch_up(
             true => "While your machines did not reach each other",
             false => when,
         };
-        let tasks = if new == 1 { "Task" } else { "Tasks" };
-        let says = format!("{when}, {new} of your {tasks} came to your turn.");
+        let says = match new {
+            1 => format!("{when}, a Task of yours came to your turn."),
+            _ => format!("{when}, {new} of your Tasks came to your turn."),
+        };
         waits::tell_within(tx, arc, (&says, &agent), bound)
     };
     match project.write(caught).await {

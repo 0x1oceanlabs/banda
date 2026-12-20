@@ -23173,7 +23173,7 @@ async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engi
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("1 of your Person's Tasks"), "{told:?}");
     // Its Person reads it in words of their own, with no ID (#4581).
-    let theirs = "While your machines did not reach each other, 1 of your Task came to your turn.";
+    let theirs = "While your machines did not reach each other, a Task of yours came to your turn.";
     assert!(
         notices(&view).iter().any(|said| said == theirs),
         "{:?}",
