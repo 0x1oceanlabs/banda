@@ -127,16 +127,20 @@ fn copy_path(from: &Dir, to: &Dir, names: &[&OsStr], write: bool) -> Result<(), 
     let Some(found) = found.map_err(unread(&at))? else {
         return Ok(());
     };
-    let mut there: Option<Dir> = None;
+    let (mut there, mut whole): (Option<Dir>, bool) = (None, true);
     for name in before {
         match there.as_ref().unwrap_or(to).folder(name, write)? {
             Some(folder) => there = Some(folder),
             // Nothing there yet: all of it is new, and looked at all the
             // same, so what cannot be read refuses it before any write.
-            None => return copy_found(found, at, None, last, write),
+            None => {
+                whole = false;
+                break;
+            }
         }
     }
-    copy_found(found, at, Some(there.as_ref().unwrap_or(to)), last, write)
+    let into = whole.then(|| there.as_ref().unwrap_or(to));
+    copy_found(found, at, into, last, write)
 }
 
 /// How many folders deep a folder copied whole goes, it counted: Claude
