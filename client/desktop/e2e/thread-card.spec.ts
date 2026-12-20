@@ -3,6 +3,7 @@ import {
   agentSays,
   call,
   cardTask,
+  editorCaret,
   firstThread,
   startWindow,
   threadNamed,
@@ -317,9 +318,9 @@ test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502
   await expect(card.getByText(/You said: Сверь/)).toBeVisible()
   await composer.pressSequentially("A.")
   await composer.press("ArrowLeft")
-  expect(
-    await composer.evaluate(() => document.getSelection()?.anchorOffset)
-  ).toBe(1)
+  // Find opens once the editor has the caret: Escape gives back the
+  // editor's, not the page's.
+  await expect.poll(() => editorCaret(composer)).toBe(1)
   await composer.press("ControlOrMeta+f")
   const marks = () =>
     card.evaluate(() => Array.from(CSS.highlights.get("find") ?? [], String))
