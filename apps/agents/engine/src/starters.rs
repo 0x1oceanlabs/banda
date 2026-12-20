@@ -474,6 +474,7 @@ pub(crate) mod tests {
             crate::model::Body::Notice {
                 text: "a card's step".to_owned(),
                 agent: None,
+                task: None,
             },
         );
         put(child, Participant::Agent(bos), message());
@@ -653,6 +654,7 @@ pub(crate) mod tests {
                 body: crate::model::Body::Notice {
                     text: text.to_owned(),
                     agent: None,
+                    task: None,
                 },
             };
             store::insert_item(&sql, task, &item, None).unwrap();

@@ -22257,11 +22257,21 @@ fn woken_for(view: &ThreadView, task: &Value) -> usize {
         .count()
 }
 
+/// The Tasks Banda's lines in `view` are of, by their IDs alone: for its
+/// Person's window to name, none of their words (#4613).
+fn lines_of(view: &ThreadView) -> Vec<Value> {
+    let of = |item: &Item| match &item.body {
+        Body::Notice { task: Some(of), .. } => Some(serde_json::to_value(of).unwrap()),
+        _ => None,
+    };
+    view.items.iter().filter_map(of).collect()
+}
+
 /// Banda's lines in `view` as its Agent reads them, where it reads other
 /// words than its Person (#4129, #4581).
 fn agent_reads(view: &ThreadView) -> Vec<String> {
     let reads = |item: &Item| match &item.body {
-        Body::Notice { text, agent } => Some(agent.as_deref().unwrap_or(text).to_owned()),
+        Body::Notice { text, agent, .. } => Some(agent.as_deref().unwrap_or(text).to_owned()),
         _ => None,
     };
     view.items.iter().filter_map(reads).collect()
@@ -22280,6 +22290,8 @@ async fn an_arc_is_woken_once_as_a_task_of_its_person_comes_to_their_turn() {
     let (task, _) = work.finish(None, "the word is heron").await;
     let view = home.until(&arc, |v| woken_for(v, &task) == 1).await;
     assert!(notices(&view).iter().all(|said| !said.contains("heron")));
+    let of = json!({ "project": work.project, "thread": task });
+    assert_eq!(lines_of(&view), [of]);
     let told = home
         .until(&arc, |v| {
             v.turns.len() == 2 && !ongoing(v, &json!(v.turns[1].id))
@@ -23631,6 +23643,9 @@ async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engi
         notices(&view)
     );
     assert!(caught_up(&view).is_empty(), "no start's words");
+    // Of one Task, it says which, as a wake does (#4613).
+    let of = json!({ "project": on_arc.project, "thread": there });
+    assert!(lines_of(&view).contains(&of), "{:?}", lines_of(&view));
 
     // Met again with nothing new, it is told nothing more.
     met_again(&on_mac).await;

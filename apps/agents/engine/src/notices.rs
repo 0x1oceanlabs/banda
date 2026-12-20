@@ -13,7 +13,7 @@
 //! - **What a Task waits on** (ADR 0159), about a subject of the App's,
 //!   as `pulls`' about a pull request: [`crate::waits`] hears it.
 
-use crate::model::{Body, ThreadId};
+use crate::model::{Body, Place, ThreadId};
 use crate::rules::title::a_line;
 use crate::{store, transcript, waits};
 use banda_kernel::{Error, Listener, Participant, Tx};
@@ -68,7 +68,8 @@ pub async fn follow(mut heard: Listener, waits: bool) {
 /// Posts `text` in `thread`, for its Agent's next prompt; nothing in a
 /// Thread that is not there.
 pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> Result<(), Error> {
-    put(tx, by, thread, a_line(text, NOTICE, "notice")?, None)
+    let line = a_line(text, NOTICE, "notice")?;
+    put(tx, by, thread, line, (None, None))
 }
 
 /// [`post`] of a line of Banda's own, whole: its parts are each bounded
@@ -76,18 +77,19 @@ pub fn post(tx: &mut Tx<'_>, by: Participant, thread: ThreadId, text: &str) -> R
 /// ([`waits`]), or a path of Banda's data.
 ///
 /// Where its Agent is told what to do, and where, which the Person need
-/// not read, it reads `agent` in place of `text` (#4129).
+/// not read, it reads `agent` in place of `text` (#4129). A line of a
+/// Task says which, `task` (#4613).
 pub(crate) fn put(
     tx: &mut Tx<'_>,
     by: Participant,
     thread: ThreadId,
     text: &str,
-    agent: Option<String>,
+    (agent, task): (Option<String>, Option<Place>),
 ) -> Result<(), Error> {
     if store::thread(tx.sql(), thread)?.is_none() {
         return Ok(());
     }
-    let item = transcript::notice_for(tx, by, thread, None, text.to_owned(), agent)?;
+    let item = transcript::notice_for(tx, by, thread, None, text.to_owned(), agent, task)?;
     store::keep_notice(tx.sql(), thread, item)
 }
 
@@ -95,7 +97,7 @@ pub(crate) fn put(
 /// less, else what the Person reads (#4129); none for anything else.
 pub fn agent_reads(body: &Body) -> Option<&str> {
     match body {
-        Body::Notice { text, agent } => Some(agent.as_deref().unwrap_or(text)),
+        Body::Notice { text, agent, .. } => Some(agent.as_deref().unwrap_or(text)),
         _ => None,
     }
 }

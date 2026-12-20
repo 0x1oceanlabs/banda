@@ -542,7 +542,7 @@ pub fn became(tx: &mut Tx<'_>, by: Participant, arc: ThreadId, data: &Path) -> R
     );
     // Its Person reads a short line of it (#4129).
     let line = "Now an Arc, with a Memory of its own.";
-    notices::put(tx, by, arc, line, Some(text))
+    notices::put(tx, by, arc, line, (Some(text), None))
 }
 
 /// Tells `task`'s Agent, before its next message, that it is an Arc no
@@ -553,7 +553,7 @@ pub fn turned_back(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(
                 and keep what you learn as your Harness lets you, as before. What is there \
                 stays, and no session is told it.";
     let line = "An ordinary Task again: its Memory is kept, and no session is told it.";
-    notices::put(tx, by, task, line, Some(text.to_owned()))
+    notices::put(tx, by, task, line, (Some(text.to_owned()), None))
 }
 
 /// Where an Arc keeps what it learns, as its session and its Task are

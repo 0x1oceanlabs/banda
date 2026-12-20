@@ -38,7 +38,7 @@ pub use catch_up::made;
 use catch_up::{catch_up, catch_ups, read_elsewhere};
 
 use crate::counts;
-use crate::model::{ArcOf, Calls, Fact, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
+use crate::model::{ArcOf, Calls, Fact, Place, Stands, TaskKind, ThreadId, ThreadList, TurnId, gathered};
 use crate::sending::ArcSettings;
 use crate::{elsewhere, starters, store, waits};
 use banda_kernel::{
@@ -135,6 +135,8 @@ pub trait Wake: Serialize + Send + 'static {
     const METHOD: &'static str;
     /// The Arc it wakes.
     fn arc(&self) -> ThreadId;
+    /// The Task it is of, which its line names by its ID alone (#4613).
+    fn task(&self) -> ThreadId;
     /// What an Arc is told once by.
     fn once(&self) -> Once;
     /// Why a Task calls its Person; none for an account near its limit.
@@ -149,6 +151,10 @@ impl Wake for ArcWake {
 
     fn arc(&self) -> ThreadId {
         self.arc
+    }
+
+    fn task(&self) -> ThreadId {
+        self.task
     }
 
     fn once(&self) -> Once {
@@ -743,7 +749,11 @@ fn woken<W: Wake>(
         return Ok(());
     }
     let (says, agent) = wake.says(from);
-    waits::tell_within(tx, arc, (&says, &agent), rule.turns_a_day)
+    let task = Place {
+        project: from,
+        thread: wake.task(),
+    };
+    waits::tell_within(tx, arc, (&says, &agent), Some(task), rule.turns_a_day)
 }
 
 /// Whether `arc` is an Arc of `person` here, not in the Archive.

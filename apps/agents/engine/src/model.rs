@@ -12,6 +12,7 @@ mod opener;
 mod reactions;
 mod steps;
 mod turn_state;
+pub use crate::elsewhere::Place;
 pub use crate::posts::Posted;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
@@ -743,6 +744,12 @@ pub enum Body {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
+        /// The Task the line is of, where it is of one: by its IDs alone,
+        /// as a wake carries none of its words (ADR 0185, decision 7).
+        /// The window reads its title as its Person (#4613).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<Place>,
     },
     /// The Thread moved from the Harness entry `from` to `to` before this
     /// turn (ADR 0078), or `changed` else of who runs it: the Thread's
@@ -2132,6 +2139,10 @@ pub enum Fact in "agents/", version 1 {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
+        /// Its `Body::Notice`'s `task` (#4613).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<Place>,
     },
     /// A sub-agent started, a lane of the Thread, and `item` is where it
     /// shows: its anchor, an entry of the Thread's, or of its parent's lane
