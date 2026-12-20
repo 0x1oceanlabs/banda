@@ -295,7 +295,7 @@ impl Problems {
         let author = call.participant();
         let fact = Fact::IssueHanded(issue);
         let handed = move |tx: &mut Tx<'_>| {
-            fact.emit(tx, None, author)?;
+            tx.say(&fact, None, author)?;
             Ok(())
         };
         call.command(handed).await?;
@@ -395,7 +395,7 @@ fn keep(tx: &mut Tx<'_>, record: Record, author: Participant) -> Result<Recorded
         } else {
             Fact::Again(problem)
         };
-        fact.emit(tx, Some(&fingerprint), author)?;
+        tx.say(&fact, Some(&fingerprint), author)?;
     }
     Ok(Recorded { fingerprint, new })
 }

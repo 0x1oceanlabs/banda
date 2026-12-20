@@ -120,7 +120,7 @@ async fn follow(
             // result. Only the local write can run again.
             let fact = posted(&gh, post).await;
             save(project, move |tx| {
-                fact.emit(tx, subject.as_deref(), author)?;
+                tx.say(&fact, subject.as_deref(), author)?;
                 move_slot(tx, Some(seq), None)
             })
             .await?;
@@ -220,7 +220,7 @@ async fn private(gh: &Path, page: &PullRef) -> Option<bool> {
 /// Says `fact` of the Task `subject`, as `author` asked it.
 async fn say(project: &ModuleProject, subject: Option<String>, author: Participant, fact: Fact) {
     let told = project.write(move |tx| {
-        fact.emit(tx, subject.as_deref(), author)?;
+        tx.say(&fact, subject.as_deref(), author)?;
         Ok(())
     });
     if let Err(error) = told.await {

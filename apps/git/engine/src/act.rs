@@ -55,7 +55,7 @@ impl Card {
         let thread = self.thread.clone();
         let fact = Fact::Acted(acted);
         let told = self.project.write(move |tx| {
-            fact.emit(tx, Some(&thread), by)?;
+            tx.say(&fact, Some(&thread), by)?;
             Ok(())
         });
         if let Err(error) = told.await {

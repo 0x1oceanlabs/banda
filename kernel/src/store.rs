@@ -32,7 +32,7 @@ mod before;
 mod closed;
 mod fence;
 mod off;
-mod said;
+pub(crate) mod said;
 pub use beat::stepped_at;
 pub(crate) use before::back;
 use closed::Closed;

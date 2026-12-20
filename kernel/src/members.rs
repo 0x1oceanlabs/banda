@@ -455,7 +455,7 @@ async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> 
     let subject = changed.person.to_string();
     (machine.store())
         .write(MEMBERS, move |tx| {
-            let said = MembersFact::Changed(changed).emit(tx, Some(&subject), author)?;
+            let said = tx.say(&MembersFact::Changed(changed), Some(&subject), author)?;
             Ok(said.at)
         })
         .await

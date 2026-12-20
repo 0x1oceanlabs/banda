@@ -752,7 +752,7 @@ impl Browser {
         let by = call.participant();
         call.command(move |tx| {
             let thread = lent.thread.clone();
-            Fact::Lent(lent).emit(tx, Some(&thread), by)?;
+            tx.say(&Fact::Lent(lent), Some(&thread), by)?;
             Ok(())
         })
         .await

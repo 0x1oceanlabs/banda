@@ -118,7 +118,7 @@ pub fn link(
         url: pull.url(),
         by,
     };
-    Fact::Linked(linked).emit(tx, Some(thread), author)?;
+    tx.say(&Fact::Linked(linked), Some(thread), author)?;
     // One read merged or closed already has no news to wait on.
     let ended = read(tx.sql(), pull)?.is_some_and(|(read, _)| read.state != State::Open);
     if by.made() && !ended {
@@ -155,7 +155,7 @@ pub fn unlink(
         url: pull.url(),
         by: By::from_word(&by),
     };
-    Fact::Unlinked(unlinked).emit(tx, Some(thread), author)?;
+    tx.say(&Fact::Unlinked(unlinked), Some(thread), author)?;
     watch::ask(tx, author, thread, pull, false)?;
     Ok(true)
 }

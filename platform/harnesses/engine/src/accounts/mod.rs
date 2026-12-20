@@ -383,7 +383,7 @@ impl Accounts {
                 let owner = Participant::Person(project.owner());
                 let wrote = project
                     .write(move |tx| {
-                        Fact::ListChanged.emit(tx, None, owner)?;
+                        tx.say(&Fact::ListChanged, None, owner)?;
                         Ok(())
                     })
                     .await;
@@ -609,11 +609,11 @@ impl Accounts {
         let author = call.participant();
         let to = call
             .command(move |tx| {
-                let removed = Removed {
+                let removed = Fact::AccountChanged(Some(Removed {
                     removed: true,
                     to: to.clone(),
-                };
-                Fact::AccountChanged(Some(removed)).emit(tx, Some(&args.harness), author)?;
+                }));
+                tx.say(&removed, Some(&args.harness), author)?;
                 Ok(to)
             })
             .await?;
@@ -1122,7 +1122,7 @@ fn tell_changed(
     by: Participant,
     harness: &str,
 ) -> Result<(), banda_kernel::Error> {
-    let changed = Fact::AccountChanged(None).emit(tx, Some(harness), by);
+    let changed = tx.say(&Fact::AccountChanged(None), Some(harness), by);
     changed.map(|_| ())
 }
 

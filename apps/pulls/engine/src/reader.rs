@@ -276,8 +276,7 @@ impl Live {
                                 let ended = !open(snapshot)
                                     && was.as_ref().is_none_or(|(was, _)| open(was));
                                 for news in news {
-                                    news.fact(pull, &url, snapshot)
-                                        .emit(tx, Some(&url), author)?;
+                                    tx.say(&news.fact(pull, &url, snapshot), Some(&url), author)?;
                                 }
                                 // Merged or closed, it is waited on no
                                 // more: after its news, so that is told,

@@ -1498,7 +1498,7 @@ impl Workspaces {
                     .collect();
                 if let Some(said) = said {
                     let thread = said.thread.to_string();
-                    Fact::PaneAsked(said).emit(tx, Some(&thread), author)?;
+                    tx.say(&Fact::PaneAsked(said), Some(&thread), author)?;
                 }
                 // One shown already in an arrangement keeps its ID in each
                 // it is new in: the first's, this machine's own window's
@@ -1844,7 +1844,7 @@ impl Changing {
             device: whose.0,
         };
         let subject = self.subject.as_deref();
-        (self.kind)(said).emit(tx, subject, self.author)?;
+        tx.say(&(self.kind)(said), subject, self.author)?;
         Ok(())
     }
 

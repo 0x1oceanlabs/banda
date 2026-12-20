@@ -76,7 +76,7 @@ pub(super) async fn keep(
         }
         sql.execute("INSERT INTO harnesses_usage_files(source,path,cursor) VALUES(?1,?2,?3)
             ON CONFLICT(source,path) DO UPDATE SET cursor=excluded.cursor",(&source,&path,serde_json::to_string(&batch.cursor)?))?;
-        if changed>0 { Fact::UsageChanged.emit(tx,None,owner)?; }
+        if changed>0 { tx.say(&Fact::UsageChanged,None,owner)?; }
         Ok(())
     }).await
 }
@@ -98,7 +98,7 @@ pub(super) async fn read_done(
                     serde_json::to_string(&problems)?,
                 ),
             )?;
-            Fact::UsageChanged.emit(tx, None, owner)?;
+            tx.say(&Fact::UsageChanged, None, owner)?;
             Ok(())
         })
         .await

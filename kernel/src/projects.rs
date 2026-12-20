@@ -580,7 +580,7 @@ impl Kernel {
             let write = machine.store().write(PROJECTS, move |tx| {
                 for said in &changes {
                     let subject = said.project.to_string();
-                    ProjectsFact::Changed(*said).emit(tx, Some(&subject), author)?;
+                    tx.say(&ProjectsFact::Changed(*said), Some(&subject), author)?;
                 }
                 Ok(())
             });

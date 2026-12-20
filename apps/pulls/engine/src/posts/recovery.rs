@@ -60,7 +60,7 @@ impl Recovery {
                         why: "Banda stopped before it could confirm the comment.".to_owned(),
                         uncertain: Some(true),
                     });
-                    fact.emit(tx, event.subject.as_deref(), event.author)?;
+                    tx.say(&fact, event.subject.as_deref(), event.author)?;
                 }
             }
             if let Self::Interrupted(seq) = self {
