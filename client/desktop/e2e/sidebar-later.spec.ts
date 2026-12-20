@@ -13,7 +13,7 @@ import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import {
   agentSays,
-  firstThread,
+  draftTask,
   leaveSidebar,
   pickerOf,
   sidebarOf,
@@ -59,17 +59,17 @@ async function shots({ page, dir }: Window, name: string) {
 test("a Thread that asks is put off for a minute, waits with its question, and comes back Woke with it (ADR 0098, decision 11)", async () => {
   // Its Later's minute passes in real time: the host wakes it then.
   test.setTimeout(150_000)
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { page } = window
   await wide(window)
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("please ask first")
   await composer.press("Enter")
   const question = thread.getByRole("group", { name: "Run a check" })
   await expect(question).toContainText("Allow Fake AI to run a command?")
   const sidebar = sidebarOf(page)
   const row = sidebar.getByRole("option", { name: /please ask first/ })
-  await expect(row).toContainText("Asks Run a check")
+  await expect(row).toHaveAccessibleDescription(/Asks Run a check/)
   await expect(markOf(page)).toHaveAccessibleName(/Asks you/)
 
   // Alt+Z opens the picker on it, as on any Thread: no refusal, a note
@@ -106,25 +106,31 @@ test("a Thread that asks is put off for a minute, waits with its question, and c
   await expect(row.getByRole("img", { name: "Woke" })).toBeVisible()
   // A minute ago, as the minute's clock says it.
   await expect(row).toContainText(
-    /Woke You put it off (just now|\d+m ago) · Run a check/
+    /You put it off (just now|\d+m ago) · Run a check/
   )
   await expect(markOf(page)).toHaveAccessibleName(/Woke/)
+  // Opened again, it is a tile of its own, by its title.
   await row.click()
-  await expect(question).toContainText("Allow Fake AI to run a command?")
+  const again = page.getByRole("region", {
+    name: "please ask first",
+    exact: true,
+  })
+  const asked = again.getByRole("group", { name: "Run a check" })
+  await expect(asked).toContainText("Allow Fake AI to run a command?")
   await expect(markOf(page)).toHaveAccessibleName(/Asks you/)
-  await question.getByRole("button", { name: "Allow", exact: true }).click()
-  await expect(thread.getByText("The check passed.")).toBeVisible()
+  await asked.getByRole("button", { name: "Allow", exact: true }).click()
+  await expect(again.getByText("The check passed.")).toBeVisible()
 })
 
 test("a Thread put off Someday sleeps on as its turn ends, until a new question wakes it (ADR 0098, decision 12)", async () => {
-  window = await startWindow({ old: true, look: 'mode = "dark"\n' })
+  window = await startWindow({ look: 'mode = "dark"\n' })
   const { page } = window
   await wide(window)
   const sidebar = sidebarOf(page)
 
   // "pages 1" works until the file `go` is in Work's folder; "hello c"
   // opens last, so its Agent is the one `agentSays` speaks for.
-  const { composer } = await firstThread(page)
+  const { composer } = await draftTask(window)
   await composer.fill("pages 1")
   await composer.press("Enter")
   const a = page.getByRole("region", { name: "pages 1", exact: true })
@@ -168,11 +174,8 @@ test("a Thread put off Someday sleeps on as its turn ends, until a new question 
   // nothing else works or calls.
   await expect(markOf(page)).toHaveAccessibleName("Banda")
 
-  // Its card in Later says it keeps no time.
-  const tab = (name: string) =>
-    sidebar.getByRole("tab", { name: new RegExp(`^${name}`) })
-  await tab("Later").click()
-  await expect(tab("Later")).toHaveAttribute("aria-selected", "true")
+  // Its card in Later, a section folded, says it keeps no time.
+  await sidebar.getByRole("option", { name: /^Later · / }).click()
   await expect(row).toContainText("someday")
   await shots(window, "someday-row")
   await leaveSidebar(page)
@@ -195,10 +198,8 @@ test("a Thread put off Someday sleeps on as its turn ends, until a new question 
   await expect
     .poll(() => threadNamed(window, "pages 1")?.later?.woke?.by)
     .toBe("question")
-  // It has left Later for the Inbox's Your turn.
-  await expect(row).toBeHidden()
-  await tab("Inbox").click()
-  await expect(row).toContainText("Asks Run a check")
+  // It has left Later for Your turn.
+  await expect(row).toHaveAccessibleDescription(/Asks Run a check/)
   await expect(row).not.toContainText("someday")
   await expect(row.getByRole("img", { name: "Woke" })).toHaveCount(0)
   await expect(markOf(page)).toHaveAccessibleName(/Asks you/)

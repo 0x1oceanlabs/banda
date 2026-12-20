@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import {
-  firstThread,
+  draftTask,
   projectId,
   startWindow,
   tasksOf,
@@ -14,9 +14,9 @@ test.afterEach(async () => {
 })
 
 test("a Task's Pane opened by its ID alone, as an Agent's open_pane and workspaces.open give it, draws the Task (#3284)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill("hello there")
   await composer.press("Enter")
   await expect(thread.getByText("hello there").first()).toBeVisible()
@@ -39,7 +39,13 @@ test("a Task's Pane opened by its ID alone, as an Agent's open_pane and workspac
     kind: "agents.task",
     args: { thread: task },
   })
-  await expect(thread.getByText("hello there").first()).toBeVisible()
+  // A tile of its own, by the Task's title.
+  await expect(
+    page
+      .getByRole("region", { name: "hello there", exact: true })
+      .getByText("hello there")
+      .first()
+  ).toBeVisible()
   await expect(
     page.getByText("This Pane could not show what it keeps.")
   ).toHaveCount(0)

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
-import { firstThread, startWindow, type Window } from "./window"
+import { cardTab, draftTask, startWindow, type Window } from "./window"
 
 let window: Window
 
@@ -13,10 +13,10 @@ test.afterEach(async () => {
 const DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
 
-test("Quick Look steps through a reply's picture, table and diagram on ← →, keeps one as a Pane on ↵, and Space opens and closes it on a block (#3654)", async () => {
-  window = await startWindow({ old: true })
+test("Quick Look steps through a reply's picture, table and diagram on ← →, keeps one as a tab on ↵, and Space opens and closes it on a block (#3654)", async () => {
+  window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   const project = join(dir, "root", "Work")
   mkdirSync(project, { recursive: true })
   writeFileSync(join(project, "dot.png"), Buffer.from(DOT, "base64"))
@@ -122,21 +122,17 @@ test("Quick Look steps through a reply's picture, table and diagram on ← →, 
   await page.keyboard.press("Space")
   await expect(peek).toHaveAttribute("aria-label", "Quick Look: Table")
 
-  // ↵ keeps what it shows as a Pane beside the Thread.
+  // ↵ keeps what it shows as a tab beside the Task.
   await looks.nth(1).focus()
   await page.keyboard.press("Enter")
   await expect(peek).toBeHidden()
-  await expect(
-    page
-      .locator("section[data-tile]")
-      .filter({ has: page.getByRole("heading", { name: "Table" }) })
-  ).toHaveCount(1)
+  await expect(cardTab(page, "Table")).toHaveAttribute("aria-selected", "true")
 })
 
 test("in the new window, a block kept from Quick Look, by its button or ↵, is a tab beside its Agent (#2742)", async () => {
-  window = await startWindow({ old: true })
+  window = await startWindow()
   const { page } = window
-  const { thread, composer } = await firstThread(page)
+  const { thread, composer } = await draftTask(window)
   await composer.fill(
     [
       "Two blocks:",
@@ -149,7 +145,6 @@ test("in the new window, a block kept from Quick Look, by its button or ↵, is 
   await expect(
     thread.getByRole("img", { name: "Mermaid chart" }).last()
   ).toBeVisible()
-  window.banda("act", "window.next")
   const card = page.locator("[data-next-card]")
   const looks = card
     .locator("[data-quotable]")
