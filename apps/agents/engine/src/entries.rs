@@ -149,11 +149,11 @@ pub enum Said {
         images: Option<u32>,
         /// It answers what this Task's Agent asked another Task's.
         #[ts(as = "Option<bool>", optional)]
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         answers: bool,
         /// Another Task's Agent tells it, and waits for no reply.
         #[ts(as = "Option<bool>", optional)]
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         tells: bool,
         /// The Task of another Project whose Agent wrote it.
         #[ts(optional)]
@@ -199,7 +199,7 @@ pub enum Said {
         note: Option<String>,
         /// It has a form, which `entry` reads with what was filled in.
         #[ts(as = "Option<bool>", optional)]
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         form: bool,
     },
     Notice {
